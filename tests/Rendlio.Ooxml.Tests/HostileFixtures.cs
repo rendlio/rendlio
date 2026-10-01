@@ -19,6 +19,7 @@ internal static class HostileFixtures
     internal const string RatioBomb = "SEC/ratio-bomb";
     internal const string Xxe = "SEC/xxe";
     internal const string DeepXml = "SEC/deep-xml";
+    internal const string SandboxOptions = "SEC/sandbox-options";
 
     /// <summary>Element nesting in the deep-xml fixture — well past the 128 default (FS-12 §5).</summary>
     internal const int DeepXmlNesting = 200;
@@ -50,11 +51,16 @@ internal static class HostileFixtures
         RatioBomb => BuildRatioBomb(),
         Xxe => BuildXxe(),
         DeepXml => BuildDeepXml(),
+
+        // The one SEC fixture whose container is not the hostile part: FS-12 §16 refuses the
+        // OPTION before the file is opened, so the workbook has to be beyond reproach for the
+        // W8112 assertion to be about the deny-list and nothing else.
+        SandboxOptions => BuildBenign(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown SEC fixture."),
     };
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [ZipSlip, RatioBomb, Xxe, DeepXml];
+    internal static IReadOnlyList<string> All => [ZipSlip, RatioBomb, Xxe, DeepXml, SandboxOptions];
 
     private static byte[] BuildZipSlip() => ZipBuilder.Build(
     [

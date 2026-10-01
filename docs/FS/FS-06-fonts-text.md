@@ -49,6 +49,8 @@ Resolution is memoised per conversion in `Dictionary<FontKey, ResolvedFont>`. Re
 5. **Per-script fallback chain** (§6 step 5). Reason = `fallback`.
 6. **Last resort**: bundled Carlito Regular. Reason = `fallback`. Characters with no glyph even here render `.notdef` and emit W5004.
 
+**Sandbox mode.** Under `RENDLIO_SANDBOX=1` steps 1 and 2 are skipped entirely — resolution starts at step 3, bundled fonts only (FS-12 §16 items 1–2, §12.4). Whichever code assembles the sources for step 1 reads `SandboxPolicy.AllowsUserFontDirectories` and `SandboxPolicy.AllowsSystemFonts` rather than inferring it from the options: `RENDLIO_FONTS_DIR` arrives from the environment, so an option-level check alone would leave a route to a non-bundled font open. The flags that ask for either source are also refused up front (W8112, exit 3).
+
 **Family matching (steps 1–3):** compare the requested family against OpenType `name` IDs 16 then 1 (typographic family, then family), Unicode case-fold, trimmed. **Style matching:** exact (Bold, Italic) match on `OS/2.fsSelection`/`head.macStyle`; if the family matches but the exact style face is absent, pick by preference order Regular → Bold → Italic → BoldItalic (first available), emit W5009 (info), reason stays `null` (family honoured). No synthetic bold/oblique ever (OUT).
 
 **Reporting contract:** every resolution whose `UsedFamily != Requested.Family` appends to compat-report `fonts.substitutions[{requested, used, reason}]` (reason exactly one of `metric-substitute`, `fallback`, `missing-default`) and emits the matching W5xxx once per (requested family, reason) pair per conversion. Fonts requested but resolved only by step 5/6 also append the family to `fonts.missing[]`.
