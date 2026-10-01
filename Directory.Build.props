@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Directory.Build.props — repo-wide MSBuild defaults for Rendlio/rendlio.
+  Normative source: docs/FS/FS-00-architecture.md (platform, TFMs, warnings-as-errors).
+  This file is seeded from Rendlio/ops bootstrap/engine/ at repo creation; after the
+  first commit it is owned by the engine repo. Changes to anything marked NORMATIVE
+  need an FS-00 update first.
+-->
+<Project>
+
+  <!-- ======================= Identity & packaging ======================= -->
+  <PropertyGroup>
+    <Company>Dimitrie Vatra</Company>
+    <Authors>Dimitrie Vatra</Authors>
+    <Product>Rendlio</Product>
+    <Copyright>Copyright 2026 Dimitrie Vatra and contributors</Copyright>
+    <RepositoryUrl>https://github.com/Rendlio/rendlio</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- Rendlio Sheets is licensed under the Purpose Source License 1.0. Its SPDX identifier
+         is LicenseRef-PurposeSource-1.0, which is not on the SPDX License List, and NuGet
+         accepts only listed identifiers as a licence expression, so packages declare the
+         licence by FILE instead: PackageLicenseFile names LICENSE.txt, the full text at the
+         repo root. Accepting the licence is not made a condition of installing a package. -->
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <!-- Nothing packs by default; Rendlio.Tool (M2) and the Rendlio facade (M4)
+         opt in with <IsPackable>true</IsPackable> in their own project files. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- ===================== Language & compiler (NORMATIVE) ============== -->
+  <PropertyGroup>
+    <!-- FS-00: .NET 10 / C#, LangVersion latest, nullable enabled, warnings-as-errors. -->
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Features>strict</Features>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningLevel>9999</WarningLevel>
+    <AnalysisLevel>latest-Recommended</AnalysisLevel>
+    <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- GenerateDocumentationFile stays on repo-wide because IDE0005 (unnecessary
+         usings) only fires in build when it is on. CS1591 (missing XML doc) is
+         suppressed until M4, when RENDLIO004 + PublicAPI baselines make the public
+         facade's documentation enforceable (FS-14 §"Public API"); remove the NoWarn
+         for packable projects then. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- ===================== Target frameworks (NORMATIVE) ================ -->
+  <!-- FS-00: libraries target net8.0;net10.0; the CLI and test projects target
+       net10.0 only. Library projects set
+         <TargetFrameworks>$(RendlioLibraryTargetFrameworks)</TargetFrameworks>
+       Exception: src/Rendlio.Analyzers targets netstandard2.0 — a Roslyn host
+       requirement for analyzer assemblies, not a policy choice. -->
+  <PropertyGroup>
+    <RendlioLibraryTargetFrameworks>net8.0;net10.0</RendlioLibraryTargetFrameworks>
+    <RendlioExeTargetFramework>net10.0</RendlioExeTargetFramework>
+  </PropertyGroup>
+
+  <!-- ================== Determinism & reproducibility =================== -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <!-- Normalises embedded paths on CI so identical inputs give identical
+         binaries. GitHub Actions is the only CI (SETUP-STATUS: rendlio-github-oidc). -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- SourceLink for GitHub ships inside the .NET 8+ SDK — no package needed. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <DebugType>portable</DebugType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- Supply chain: NuGet lock files are committed (feeds the M0 SBOM pipeline);
+         CI restores in locked mode so a drifted graph fails loudly. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(GITHUB_ACTIONS)' == 'true'">true</RestoreLockedMode>
+  </PropertyGroup>
+
+  <!-- ========================= Globalization ============================ -->
+  <!-- Engine output must never vary with the host machine's culture or ICU
+       version. Locale-aware number/date rendering is Rendlio's own format engine
+       (FS-02), driven by workbook data — never by CultureInfo.CurrentCulture.
+       InvariantGlobalization only takes effect for executables (CLI, tests); it is
+       inert for libraries but harmless to set once here. Belt-and-braces: the
+       culture analyzers CA1304/CA1305/CA1307/CA1309/CA1310/CA1311 are errors
+       (.editorconfig), so every culture-sensitive call names its culture. -->
+  <PropertyGroup>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- ============ Release date — FS-15 §7 perpetual fallback ============ -->
+  <!-- CI release builds export SOURCE_DATE_EPOCH (unix seconds, UTC); the same
+       value drives reproducible builds. Local and dev builds deliberately fall
+       back to 1970-01-01. Do NOT "fix" the fallback to today's date — that would
+       break build determinism.
+       Single source of truth is $(RendlioReleaseDate):
+       - The AssemblyMetadata item below stamps every assembly for diagnostics
+         (visible via AssemblyMetadataAttribute).
+       - src/Rendlio.Licensing additionally applies the strongly-typed
+         [assembly: RendlioReleaseDate(...)] required by FS-15 §7 from this same
+         property, in its own project file. -->
+  <PropertyGroup>
+    <RendlioReleaseDate Condition="'$(SOURCE_DATE_EPOCH)' != ''">$([System.DateTimeOffset]::FromUnixTimeSeconds($(SOURCE_DATE_EPOCH)).UtcDateTime.ToString('yyyy-MM-dd'))</RendlioReleaseDate>
+    <RendlioReleaseDate Condition="'$(RendlioReleaseDate)' == ''">1970-01-01</RendlioReleaseDate>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="RendlioReleaseDate" Value="$(RendlioReleaseDate)" />
+  </ItemGroup>
+
+</Project>

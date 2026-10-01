@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "rendlio.charts": {
+        "type": "Project"
+      },
+      "rendlio.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Charts": "[1.0.0, )",
+          "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Layout": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Recalc": "[1.0.0, )",
+          "Rendlio.Render.Pdf": "[1.0.0, )",
+          "Rendlio.Render.Png": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )",
+          "Rendlio.Text": "[1.0.0, )"
+        }
+      },
+      "rendlio.ir": {
+        "type": "Project"
+      },
+      "rendlio.layout": {
+        "type": "Project"
+      },
+      "rendlio.licensing": {
+        "type": "Project"
+      },
+      "rendlio.model": {
+        "type": "Project"
+      },
+      "rendlio.numberformats": {
+        "type": "Project"
+      },
+      "rendlio.ooxml": {
+        "type": "Project"
+      },
+      "rendlio.recalc": {
+        "type": "Project"
+      },
+      "rendlio.render.pdf": {
+        "type": "Project"
+      },
+      "rendlio.render.png": {
+        "type": "Project"
+      },
+      "rendlio.report": {
+        "type": "Project"
+      },
+      "rendlio.text": {
+        "type": "Project"
+      }
+    }
+  }
+}

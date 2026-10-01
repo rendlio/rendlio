@@ -1,0 +1,338 @@
+# FS-12 — Security & Hostile Files
+
+**Purpose.** Rendlio runs on customers' machines against workbooks it must assume are hostile. This module defines the threat model, the guarded container/XML pipeline, the canonical resource-limit registry with `RENDLIO_MAX_*` overrides, limit-hit and cancellation semantics, the fuzzing programme, static code-safety enforcement, supply-chain controls, and the playground sandbox flag.
+
+## Scope
+
+| Milestone | In scope | Out of scope |
+|---|---|---|
+| M1 | Guarded ZIP/OPC walker; hardened XML parsing; full limits registry and `ResourceGovernor`; timeout, memory soft cap, cancellation; no-partial-output protocol; analyzer rules; sandbox flag implementation; fuzz targets for zip walker, XML part parsers, number-format parser | — |
+| M1S | Image pre-decode guarding (pixel cap, per-sheet count) — lands with raster images; chart-parser fuzz target — lands with charts | — |
+| M4 | Formula structural caps active in strict-v1 (defined in FS-11 §3.2); hyperlink scheme allowlist (with hyperlinks GA) | — |
+| M5 | Performance-tuned defaults re-validated against the 500-page/1 GB target | — |
+| OUT (permanent) | Macro/VBA execution (never executed, only detected by FS-01); external data refresh; any network access from the engine; decrypting encrypted workbooks | — |
+
+## 1. Trust model and principles
+
+1. **The input file is hostile.** Every byte of the `.xlsx`/`.xlsm` container is attacker-controlled: ZIP structures, XML, strings, styles, images, chart parts, formulas.
+2. **Fonts are trusted, by construction.** Rendlio never reads font data from the input file. The only fonts parsed (by HarfBuzzSharp/SkiaSharp) are (a) the bundled fonts shipped with Rendlio and (b) fonts from the user-configured fonts directory — the user's own trust domain: they choose what they place there, exactly as they choose what they install system-wide. The sandbox build removes (b) and system fonts entirely (§16).
+3. **No dynamic behaviour.** The engine contains no dynamic code loading, no reflection over input-derived data, no process spawning, and no network I/O. Enforced by analyzer RENDLIO001 (§13).
+4. **Fail closed, fail honestly.** Any limit or structural rejection produces a defined exit code, a compat report naming the cause, and never a truncated output document.
+5. **Determinism is preserved.** Governor checkpoints and limits introduce no output variance; there is no randomness anywhere in the engine (temp-file naming included, §10).
+
+## 2. Threat model
+
+| # | Threat | Vector | Impact if unmitigated | Mitigation | Verified by |
+|---|---|---|---|---|---|
+| T1 | Zip-slip / path traversal | OPC part names containing `..`, absolute paths, drive letters, backslashes | Writes outside target dir; part-name confusion | Never extract to disk; part-name validation (§3.2); reject, exit 3 | SEC-zip-slip; fuzz-zip |
+| T2 | Decompression bomb | Entries with extreme compression ratios | Memory/CPU exhaustion | Streaming decompression with per-entry ratio cap (200:1 past a 1 MB floor) and total-uncompressed cap | SEC-ratio-bomb |
+| T3 | Malicious ZIP structure | Overlapping entries, forged central directory, duplicate names, multi-disk/encrypted flags | Parser confusion, differential attacks | Central-directory-driven single walk; local/central cross-check; duplicates and unsupported features rejected, exit 3 | SEC-duplicate-part; fuzz-zip |
+| T4 | XXE | `DOCTYPE` with external entities in any XML part | Local file disclosure; SSRF | `DtdProcessing.Prohibit`; `XmlResolver = null`; any DOCTYPE rejects the file, exit 3 | SEC-xxe |
+| T5 | Billion laughs | Recursive entity expansion | CPU/memory exhaustion | Same DTD prohibition (no entities ever expanded) | SEC-billion-laughs |
+| T6 | Deep XML nesting | Thousands of nested elements | Stack overflow / crash | Guarded reader depth counter, cap 128, exit 4 | SEC-deep-xml; fuzz-xml-* |
+| T7 | sharedStrings/styles explosion | Millions of `si`/`xf` entries | Memory exhaustion | Entry-count caps (2M strings, 65,490 styles), streaming parse, exit 4 | SEC-sharedstrings-explosion; SEC-styles-overflow |
+| T8 | Merged-range explosion | 100k+ `mergeCell` entries | Quadratic layout CPU | Cap 100k, exit 4; interval-indexed merge lookup in Rendlio.Layout | SEC-merge-explosion |
+| T9 | Huge used range | Dimension spoofing; 1M-row sheets | CPU/memory exhaustion | Used-range cell cap 50M with graceful exit 4; row-loop governor checkpoints | SEC-cells-cap; SEC-timeout-1m-rows |
+| T10 | Formula bomb | 8 KB deeply nested formulas fed to the strict-v1 parser | Parser stack/CPU blowup | Off mode never parses formula text; strict-v1 caps: length 8,192, depth 64, args 255 (FS-11 §3.2), closure cap 10M cells | REC-strict fixtures; engine-side fuzzing (§14.3) |
+| T11 | Image decompression bomb | 100,000×100,000-pixel PNG/JPEG | Memory exhaustion during decode | Header-only bounds query before decode; 100 MP per-image cap; 1,000 images/sheet cap | SEC-image-100mp |
+| T12 | Font parsing attack | Malicious font file | Memory corruption in font stack | Fonts never read from input (§1.2); sandbox restricts to bundled fonts only | Code review; analyzer-audited font loading paths |
+| T13 | Memory exhaustion (general) | Any combination of the above | Host DoS | Memory soft cap with GC-monitored checkpoints (§7) | SEC memory tests |
+| T14 | CPU exhaustion (general) | Any combination | Host DoS | Wall-clock timeout + watchdog (§8); cooperative cancellation (§9) | SEC-timeout-1m-rows |
+| T15 | Encrypted / CFB container | File begins with CFB magic `D0 CF 11 E0` (encrypted OOXML or legacy `.xls`) | Parser confusion | Magic sniffing before ZIP walk; reject, exit 3 | SEC-encrypted-cfb |
+| T16 | Malicious hyperlink schemes (M4) | `javascript:`/`file:` link targets, PDF Launch actions | Code execution on PDF click | PDF emitter writes URI actions only, scheme allowlist `http`, `https`, `mailto`; never `/Launch` | Hyperlink fixtures (FS-07 companion) |
+
+Macros/VBA (`vbaProject.bin`) are never executed or parsed beyond presence detection (FS-01 reports the part; execution is permanently OUT).
+
+## 3. Guarded container walk (Rendlio.Ooxml)
+
+### 3.1 Walk algorithm
+
+1. Check file size against `RENDLIO_MAX_FILE_SIZE` before opening (W8001, exit 4).
+2. Sniff magic bytes: `50 4B 03 04` / `50 4B 05 06` required. File-identity failures belong to FS-01 §1.1: `D0 CF 11 E0` (CFB: encrypted workbook or legacy `.xls`) → FS-01 **W1002**, exit 3, with FS-01's refined message; anything else → FS-01 **W1001** (not a workbook), exit 3.
+3. Read the end-of-central-directory record and central directory once. Entry count > `RENDLIO_MAX_ZIP_ENTRIES` → W8002, exit 4. Multi-disk archives, encrypted entries, or compression methods other than Stored/Deflate → W8008, exit 3. ZIP64 is accepted within all caps.
+4. Validate every part name (§3.2). Duplicate names after validation → W8006, exit 3.
+5. For each part, on demand, stream-decompress with two live counters: `bytesOut` per entry and `totalOut` across entries. Abort when `bytesOut > RENDLIO_MAX_ENTRY_UNCOMPRESSED` (W8013, exit 4), when `totalOut > RENDLIO_MAX_UNCOMPRESSED_TOTAL` (W8003, exit 4), or when `bytesOut > 1 MB` and `bytesOut / bytesIn > RENDLIO_MAX_COMPRESSION_RATIO` (W8004, exit 4). The 1 MB floor prevents false positives on tiny, highly compressible parts.
+6. Cross-check each entry's local header against its central-directory record (offsets, sizes, method); mismatch → W8007, exit 3. Data is always read via central-directory offsets, never by scanning local headers, so overlapping-entry tricks resolve deterministically or fail.
+7. Parts are decompressed to memory streams only. Rendlio never extracts input content to the file system.
+
+### 3.2 OPC part-name validation
+
+Reject (W8005, exit 3) any entry name that:
+
+1. is not valid UTF-8 (when general-purpose flag bit 11 is set) or not valid CP437 otherwise, or contains code points below U+0020 or the DEL character;
+2. contains a backslash, begins with `/`, contains an empty segment (`//`), or has any segment equal to `.` or `..`;
+3. matches a drive-letter prefix (`^[A-Za-z]:`), or whose percent-decoded form violates rule 2 (`%2e`, `%2f`, `%5c` traversal encodings);
+4. exceeds 1,024 characters.
+
+Part-name comparison (for duplicates and lookups) is ASCII case-insensitive, matching OPC part-name equivalence.
+
+## 4. Hardened XML parsing
+
+All XML parts are read through a single factory, `GuardedXml.CreateReader(Stream, ResourceGovernor)` — direct `XmlReader.Create` calls elsewhere are an analyzer error (RENDLIO005, §13). The factory enforces:
+
+1. `DtdProcessing = DtdProcessing.Prohibit` and `XmlResolver = null`; any `DOCTYPE` therefore rejects the part → W8009, exit 3 (covers XXE and billion-laughs categorically).
+2. A wrapping depth counter: element depth > `RENDLIO_MAX_XML_DEPTH` → W8010, exit 4 (`XmlReaderSettings` has no depth limit of its own, so the guard counts `ReadStartElement`/`EndElement` pairs).
+3. String-length enforcement while reading text nodes: any single cell string, shared-string item, or attribute value longer than `RENDLIO_MAX_STRING_LENGTH` → W8102, exit 4.
+4. Governor checkpoints every 10,000 nodes.
+
+All SpreadsheetML parts are parsed streaming (`XmlReader`, never `XDocument`/DOM) so peak memory tracks the model, not the raw XML.
+
+## 5. Resource limits — canonical registry
+
+This table is the single source of truth for every quantitative limit in Rendlio. Precedence: CLI flag > environment variable > default. An unparseable override value is a usage error, exit 3.
+
+| Limit | Env override | CLI flag | Default | On breach |
+|---|---|---|---|---|
+| Input file size | `RENDLIO_MAX_FILE_SIZE` | — | 500 MB (524,288,000 B) | W8001, exit 4 |
+| ZIP entry count | `RENDLIO_MAX_ZIP_ENTRIES` | — | 10,000 | W8002, exit 4 |
+| Total uncompressed bytes | `RENDLIO_MAX_UNCOMPRESSED_TOTAL` | — | 2 GB (2,147,483,648 B) | W8003, exit 4 |
+| Per-entry uncompressed bytes | `RENDLIO_MAX_ENTRY_UNCOMPRESSED` | — | 512 MiB (536,870,912 B) | W8013, exit 4 |
+| Per-entry compression ratio | `RENDLIO_MAX_COMPRESSION_RATIO` | — | 200:1 (past 1 MB floor) | W8004, exit 4 |
+| XML element depth | `RENDLIO_MAX_XML_DEPTH` | — | 128 | W8010, exit 4 |
+| Shared-string entries | `RENDLIO_MAX_SHARED_STRINGS` | — | 2,000,000 | W8101, exit 4 |
+| Single string length | `RENDLIO_MAX_STRING_LENGTH` | — | 32,767 chars (the file format's own cell-text cap) | W8102, exit 4 |
+| Style records (`cellXfs` entries) | `RENDLIO_MAX_STYLES` | — | 65,490 (the format's own cap) | W8103, exit 4 |
+| Merged ranges | `RENDLIO_MAX_MERGED_RANGES` | — | 100,000 | W8104, exit 4 |
+| Images per sheet | `RENDLIO_MAX_IMAGES_PER_SHEET` | — | 1,000 | W8105, exit 4 |
+| Pixels per image decode | `RENDLIO_MAX_IMAGE_PIXELS` | — | 100,000,000 (100 MP) | W8106 warn; image skipped; exit ≥ 1 (§11) |
+| Sheet count | `RENDLIO_MAX_SHEETS` | — | 1,000 | W8107, exit 4 |
+| Used-range cells (workbook total) | `RENDLIO_MAX_CELLS` | — | 50,000,000 | W8108, graceful exit 4 |
+| Wall-clock timeout | `RENDLIO_TIMEOUT` (seconds) | `--timeout` | 300 s CLI; 60 s under `RENDLIO_SANDBOX=1` | W8109, exit 4 |
+| Memory soft cap | `RENDLIO_MAX_MEMORY` (bytes) | `--max-memory` | unset (no cap); sandbox/playground sets it (§16) | W8110, exit 4 |
+| Recalc closure cells (FS-11) | `RENDLIO_MAX_RECALC_CELLS` | — | 10,000,000 | W6108, exit 4 (defined in FS-11) |
+| Formula length / depth / args (FS-11, strict-v1 only) | — | — | 8,192 chars / 64 / 255 | W6109, exit 3 (defined in FS-11) |
+
+```csharp
+public sealed record ResourceLimits(
+    long MaxFileSizeBytes, int MaxZipEntries, long MaxUncompressedTotal,
+    long MaxEntryUncompressed,
+    int MaxCompressionRatio, int MaxXmlDepth, int MaxSharedStrings,
+    int MaxStringLength, int MaxStyles, int MaxMergedRanges,
+    int MaxImagesPerSheet, long MaxImagePixels, int MaxSheets,
+    long MaxUsedRangeCells, TimeSpan Timeout, long? MaxMemoryBytes);
+```
+
+Benign, recoverable parse malformations use the W1xxx range and are defined in FS-01. FS-12 owns every rejection whose purpose is defence: quantitative `RENDLIO_MAX_*` breaches map to exit 4 (resource limit); structural hostility that is not a tunable quantity (traversal, DTD, duplicate parts, header mismatch, unsupported zip features, encrypted/unknown containers, sandbox-disabled options) maps to exit 3 (invalid input).
+
+## 6. Enforcement — `ResourceGovernor`
+
+```csharp
+public sealed class ResourceGovernor
+{
+    public ResourceGovernor(ResourceLimits limits, CancellationToken hostToken);
+    public CancellationToken Token { get; }          // linked: host + watchdog
+    public void Checkpoint(PipelineStage stage);     // throws OperationCanceledException
+                                                     // or ResourceLimitException(LimitKind)
+    public void AddTrackedNativeBytes(long bytes);   // image decodes register expected buffers
+}
+public enum PipelineStage { Parse, Model, Recalc, Layout, Render, Report }
+```
+
+A single governor instance flows through all pipeline stages. **Checkpoint cadence (normative):**
+
+1. on entry and exit of every pipeline stage;
+2. every 1,000 rows inside worksheet parsing and inside layout row processing;
+3. every 10,000 entries inside sharedStrings/styles parsing and every 10,000 XML nodes in the guarded reader;
+4. per IR page during rendering; per image decode; per engine batch during strict-v1 evaluation.
+
+Each `Checkpoint` call performs, in order: (a) `Token.ThrowIfCancellationRequested()`; (b) elapsed wall clock vs timeout; (c) memory check per §7. A thrown `ResourceLimitException` unwinds to the single top-level handler, which runs the no-partial-output protocol (§10) and exits 4.
+
+## 7. Memory soft cap mechanism
+
+Applied only when `MaxMemoryBytes` is set:
+
+1. At each checkpoint, sample `usage = Environment.WorkingSet64` (captures managed heap and native Skia/HarfBuzz/engine allocations alike).
+2. If `usage > 0.9 × cap`: force one blocking, compacting Gen2 collection (`GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true)`) — rate-limited to at most once per 5 seconds — then re-sample.
+3. If `usage > cap` after step 2 → `ResourceLimitException(Memory)` → W8110, exit 4.
+4. Native pressure visibility: before each image decode, the expected buffer size (`width × height × 4` bytes) is registered via `AddTrackedNativeBytes`, which calls `GC.AddMemoryPressure` and pre-checks that `usage + expected ≤ cap`; the registration is released after the decode's IR op is emitted. The measurement rule's final form is OPEN-1.
+
+This is a soft cap: it bounds steady-state growth at checkpoint granularity; the hard backstop for a runaway spike between checkpoints is the host/container limit (the Docker image documentation tells operators to set one).
+
+## 8. Timeout and watchdog
+
+1. The deadline is `start + Timeout`, measured from conversion start with `Stopwatch`.
+2. Checkpoints enforce it cooperatively (W8109, exit 4).
+3. A watchdog timer fires at the deadline and cancels the governor's internal `CancellationTokenSource` — this catches code paths between checkpoints.
+4. If the pipeline has not unwound within a 10-second grace period (a stuck native call), the watchdog thread itself deletes temp outputs (§10), writes the compat report with `result.status = "resource-limit"` if the report stream is still writable, and terminates the process with exit code 4.
+
+## 9. Cancellation
+
+A `CancellationToken` flows from the entry point (CLI Ctrl-C handler; sidecar HTTP request abort at M5; NuGet library caller at M4) through every stage, every guarded reader, every P/Invoke batch boundary, and the governor. Cancellation observed at any checkpoint runs the no-partial-output protocol and exits 4 with informational W8111 and `result.status = "resource-limit"`.
+
+## 10. Limit-hit behaviour — no partial output, ever
+
+1. Every output document (PDF, PDF/A, each PNG page) is written to a temp name in the destination directory: `<output-name>.rendlio-partial` (fixed suffix — no randomness anywhere in the engine; a leftover from a crashed prior run is deleted before writing).
+2. Only after the full document is written and flushed is it atomically renamed onto the final path (`File.Move`, overwrite). Multi-page PNG output renames only after all pages succeeded.
+3. On any failure — limit, cancellation, internal error — all temp files are deleted in the top-level `finally`. A truncated document is never left behind and never silently emitted.
+4. The compat report is still produced on failure (stdout or `--report` path, itself written temp-then-rename): `result.status = "resource-limit"`, `result.exitCode = 4`, and a W8xxx warning naming the limit, its configured value and the measured value.
+5. Output to stdout is buffered fully in memory (counted against the memory cap) and emitted only on success.
+
+## 11. Image decode guarding (M1S, with raster images)
+
+1. Count images per sheet during drawing parse; images beyond `RENDLIO_MAX_IMAGES_PER_SHEET` → W8105, exit 4.
+2. Before decoding, query dimensions from the codec header only (SkiaSharp `SKCodec` bounds query — no pixel decode). If `width × height > RENDLIO_MAX_IMAGE_PIXELS`, the image is **not decoded**: nothing is drawn in its rectangle, a W8106 warning is emitted, and an `F-SEC-image-guard` occurrence with status `skipped` and location is recorded. Conversion continues, exit ≥ 1. (Skip-vs-abort is OPEN-3.)
+3. Decoded pixel buffers are registered with the governor (§7.4) before allocation.
+4. Rendlio does not fuzz image codecs: they are Skia's. Mitigation is CVE tracking (§15.4) plus the pre-decode caps above.
+
+## 12. Font trust domains
+
+1. Parsed font sources, exhaustively: bundled fonts shipped in the Rendlio package; fonts in the configured user fonts directory; system fonts via the platform enumeration that SkiaSharp uses.
+2. No font data is ever read from the input workbook. There is no code path from input bytes to HarfBuzz/Skia font parsing.
+3. The user fonts directory is the user's own trust domain — the user controls its contents exactly as they control system font installation; Rendlio documents this explicitly rather than pretending to sandbox it.
+4. Under `RENDLIO_SANDBOX=1`, the user fonts directory and system fonts are both hard-disabled: only bundled fonts are loadable (§16).
+
+## 13. Static enforcement — Rendlio.Analyzers
+
+Shipped as a project-referenced Roslyn analyzer package, severity **error**, enforced in CI on all `Rendlio.*` projects except tests and `Rendlio.Harness`.
+
+**RENDLIO001 — banned API used in engine code.** Bans, exhaustively:
+
+| Banned | Rationale |
+|---|---|
+| `System.Diagnostics.Process` (all members, including `Process.Start`) | No process spawning anywhere in the engine |
+| `System.Reflection.Emit.*`, `System.Reflection.Assembly.Load` / `LoadFrom` / `LoadFile`, `System.Runtime.Loader.AssemblyLoadContext.LoadFromStream` | No dynamic code |
+| `System.Activator.CreateInstance(string, ...)`, `System.Type.GetType(string)` | No reflection over input-derived type names |
+| `System.Net.*` (`Sockets`, `Http`, `WebRequest`, `Dns`) | Zero network I/O; zero phone-home |
+
+**RENDLIO005 — unguarded XML reader creation.** `XmlReader.Create` (and `XDocument` loading) is legal only inside `GuardedXml` (§4); matches FS-00 §9.
+
+`DllImport`/`LibraryImport` declarations are permitted only in `Rendlio.Text` (Skia/HarfBuzz, via their published bindings) and `Rendlio.Recalc` (the shim ABI, FS-11 §5) — enforced by the same analyzer package (RENDLIO001 scope rule).
+
+## 14. Fuzzing plan
+
+1. **Engine targets (SharpFuzz/libFuzzer):**
+
+| Target | Module under test | Input |
+|---|---|---|
+| fuzz-zip | Guarded ZIP/OPC walker (§3) | Raw container bytes |
+| fuzz-xml-workbook | `xl/workbook.xml` parser | Part bytes |
+| fuzz-xml-sheet | `xl/worksheets/sheetN.xml` parser | Part bytes |
+| fuzz-xml-styles | `xl/styles.xml` parser | Part bytes |
+| fuzz-xml-sst | `xl/sharedStrings.xml` parser | Part bytes |
+| fuzz-xml-calcchain | `xl/calcChain.xml` parser | Part bytes |
+| fuzz-xml-drawing | DrawingML anchor parser | Part bytes |
+| fuzz-xml-chart (M1S) | Chart parser | Minimised ChartML documents |
+| fuzz-numfmt | Rendlio.NumberFormats format-string parser | Format code strings |
+
+2. **Corpora.** Seeded from `spec/fixtures/**` (extracted parts), plus the minimised crash corpus committed under `spec/fuzz-corpus/`. New crashes are minimised and committed as regression seeds.
+3. **Explicit non-targets.** Image codecs are Skia's — tracked via CVE monitoring (§15.4), not fuzzed by Rendlio. The formula parser/evaluator belongs to the recalc engine vendor and is fuzzed upstream; Rendlio's protection is the preflight and structural caps (FS-11).
+4. **CI schedule.** Nightly job, 4-hour total budget split across targets on Linux runners.
+5. **Crash triage SLA.** Every fuzz crash is filed within 24 hours with its repro input; security-impact assessment within 48 hours; the fix ships **before the next release** — an open fuzz crash is a release blocker.
+
+## 15. Supply chain
+
+1. **Lockfiles.** NuGet `packages.lock.json` in every project; CI restores in locked mode. The recalc shim's `Cargo.lock` is checked in; native libraries are built by Rendlio CI from pinned upstream tags, never taken as third-party binaries.
+2. **Dependabot.** Weekly update PRs for NuGet, Cargo, and GitHub Actions; security advisories act immediately.
+3. **SBOM.** A CycloneDX SBOM is generated for every release (CLI, Docker image, NuGet packages) and published alongside the artifacts.
+4. **CVE tracking.** SkiaSharp/HarfBuzzSharp advisories are monitored (GitHub advisory feeds); a CVE affecting a shipped release triggers a patch release. Monthly dependency review regardless.
+5. **Signing.** All release artifacts (CLI archives, Docker image, NuGet packages, SBOMs) are cosign-signed; verification instructions ship in the docs. Key strategy (keyless OIDC vs Rendlio-held key) is OPEN-5.
+6. **Licence policy gate.** CI fails on any dependency outside MIT/Apache-2.0/BSD/OFL (shared contract; GPL/AGPL, iText, HyperFormula banned). PdfPig is harness-only; veraPDF is CI-only; neither ships in the product.
+
+## 16. Sandbox mode — `RENDLIO_SANDBOX=1` (playground builds)
+
+Read once at process start. When set, the engine additionally hard-disables:
+
+1. the user fonts directory option (any fonts-dir flag → W8112, exit 3);
+2. system font enumeration — bundled fonts only;
+3. `--recalculate=strict-v1` (W8112, exit 3);
+4. any future network-adjacent feature, categorically (the deny-list is in code next to the flag so every new feature must consciously pass it);
+5. and tightens defaults: timeout 60 s; the playground host also sets `RENDLIO_MAX_MEMORY` and a lower `RENDLIO_MAX_FILE_SIZE` via environment.
+
+The playground (marketing site, M2) wraps this sandboxed CLI; the sandbox flag is engine-level, so the same protection is available to any user embedding Rendlio in an untrusted-upload path.
+
+## Feature registry entries
+
+| id | title | milestone |
+|---|---|---|
+| F-SEC-zip-guard | Guarded ZIP/OPC container walk (traversal, bombs, structure checks) | M1 |
+| F-SEC-xml-guard | Hardened XML parsing (DTD prohibited, depth cap, streaming) | M1 |
+| F-SEC-limits | Quantitative resource-limit registry with env/CLI overrides | M1 |
+| F-SEC-timeout | Wall-clock timeout with watchdog backstop | M1 |
+| F-SEC-memory-cap | Cooperative memory soft cap | M1 |
+| F-SEC-cancellation | CancellationToken through all pipeline stages | M1 |
+| F-SEC-sandbox | Sandbox mode (`RENDLIO_SANDBOX=1`) | M1 |
+| F-SEC-image-guard | Pre-decode image bounds check and per-sheet count cap | M1S |
+| F-SEC-hyperlink-scheme | Hyperlink scheme allowlist in PDF output | M4 |
+| F-SEC-encrypted | Encrypted / CFB workbook containers (detected M1, rejected; never decrypted) | OUT |
+
+## Warning codes
+
+| Code | Severity | Message template | When | Exit |
+|---|---|---|---|---|
+| W8001 | error | "Input file is {size} bytes; limit is {max} (RENDLIO_MAX_FILE_SIZE)" | Pre-open size check | 4 |
+| W8002 | error | "Archive has {n} entries; limit is {max} (RENDLIO_MAX_ZIP_ENTRIES)" | Central directory read | 4 |
+| W8003 | error | "Total uncompressed size exceeds {max} bytes (RENDLIO_MAX_UNCOMPRESSED_TOTAL)" | Streaming decompression | 4 |
+| W8004 | error | "Entry '{part}' exceeds compression ratio {max}:1 (RENDLIO_MAX_COMPRESSION_RATIO)" | Streaming decompression, past 1 MB floor | 4 |
+| W8005 | error | "Invalid OPC part name '{name}' (traversal or malformed)" | Part-name validation (§3.2) | 3 |
+| W8006 | error | "Duplicate OPC part name '{name}'" | Part-name validation | 3 |
+| W8007 | error | "ZIP local header does not match central directory for '{part}'" | Header cross-check | 3 |
+| W8008 | error | "Unsupported ZIP feature: {feature} (encryption, multi-disk, or compression method)" | Central directory read | 3 |
+| W8009 | error | "XML DOCTYPE/DTD content is prohibited (part '{part}')" | Guarded XML reader | 3 |
+| W8010 | error | "XML depth exceeds {max} in part '{part}' (RENDLIO_MAX_XML_DEPTH)" | Guarded XML reader | 4 |
+| W8013 | error | "Entry '{part}' exceeds the per-entry uncompressed cap {max} (RENDLIO_MAX_ENTRY_UNCOMPRESSED)" | Streaming decompression | 4 |
+| W8101 | error | "Shared string count exceeds {max} (RENDLIO_MAX_SHARED_STRINGS)" | sharedStrings parse | 4 |
+| W8102 | error | "String longer than {max} characters in part '{part}' (RENDLIO_MAX_STRING_LENGTH)" | Guarded XML reader | 4 |
+| W8103 | error | "Style record count exceeds {max} (RENDLIO_MAX_STYLES)" | styles.xml parse | 4 |
+| W8104 | error | "Merged range count exceeds {max} (RENDLIO_MAX_MERGED_RANGES)" | Sheet parse | 4 |
+| W8105 | error | "Sheet '{sheet}' has more than {max} images (RENDLIO_MAX_IMAGES_PER_SHEET)" | Drawing parse | 4 |
+| W8106 | warn | "Image '{objectId}' on sheet '{sheet}' is {w}x{h} px, over the {max}-pixel decode cap; skipped" | Pre-decode bounds check | ≥ 1, continues |
+| W8107 | error | "Workbook has {n} sheets; limit is {max} (RENDLIO_MAX_SHEETS)" | workbook.xml parse | 4 |
+| W8108 | error | "Used range totals {n} cells; limit is {max} (RENDLIO_MAX_CELLS)" | Dimension accounting during parse | 4 |
+| W8109 | error | "Conversion exceeded the {t}-second timeout" | Governor / watchdog | 4 |
+| W8110 | error | "Memory use exceeded the {max}-byte cap" | Governor memory check | 4 |
+| W8111 | info | "Conversion cancelled by host request" | Cancellation observed | 4 |
+| W8112 | error | "Option '{option}' is disabled in sandbox mode" | `RENDLIO_SANDBOX=1` option validation | 3 |
+
+## Fixtures
+
+Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangerous to commit are generated at test run by `Rendlio.Harness.HostileFileFactory`; each such fixture directory holds `README.md` plus `gen.json` (generator parameters) instead of `input.xlsx`. Common assertions for abort fixtures: correct exit code and W-code, `result.status = "resource-limit"` or `"invalid-input"`, and **no output file exists** (including no `.rendlio-partial` leftovers).
+
+| Fixture id | Exercises | Key assertions |
+|---|---|---|
+| SEC-zip-slip | Entry named `../../evil.xml` and `%2e%2e%2f` variant | W8005, exit 3 |
+| SEC-duplicate-part | Two entries differing only in case for the same part | W8006, exit 3 |
+| SEC-header-mismatch | Local header sizes forged vs central directory | W8007, exit 3 |
+| SEC-zip-encrypted-entry | Entry with encryption flag set | W8008, exit 3 |
+| SEC-ratio-bomb (generated) | 10 MB entry inflating past 200:1 | W8004, exit 4, no output |
+| SEC-entry-bomb (generated) | Single entry inflating past 512 MiB at a legal ratio | W8013, exit 4, no output |
+| SEC-total-bomb (generated) | Entries totalling > 2 GB uncompressed | W8003, exit 4 |
+| SEC-xxe | `DOCTYPE` with external entity in sheet XML | W8009, exit 3 |
+| SEC-billion-laughs | Recursive entity DTD in sharedStrings | W8009, exit 3 (rejected at DOCTYPE, no expansion) |
+| SEC-deep-xml (generated) | 200-deep element nesting | W8010, exit 4 |
+| SEC-sharedstrings-explosion (generated) | 3M `si` entries | W8101, exit 4 |
+| SEC-styles-overflow (generated) | 70,000 `xf` records | W8103, exit 4 |
+| SEC-merge-explosion (generated) | 150k merged ranges | W8104, exit 4 |
+| SEC-string-too-long (generated) | 40,000-char cell string | W8102, exit 4 |
+| SEC-image-100mp (generated, M1S) | 12,000×12,000 px PNG | W8106 warn; image absent from IR; conversion succeeds, exit 1 |
+| SEC-images-count (generated, M1S) | 1,500 images on one sheet | W8105, exit 4 |
+| SEC-cells-cap (generated) | Sparse sheet with 60M used-range cells | W8108, exit 4, graceful (no crash) |
+| SEC-timeout-1m-rows (generated) | Dense 1M-row sheet with `--timeout 2` | W8109, exit 4, temp files deleted |
+| SEC-memory-cap (generated) | Conversion with `--max-memory` set low | W8110, exit 4 |
+| SEC-cancel | Cancellation triggered mid-layout in harness | W8111, exit 4, temp files deleted |
+| SEC-encrypted-cfb | CFB-magic file (encrypted OOXML) | FS-01 W1002, exit 3 (message names password protection) |
+| SEC-not-a-zip | Random bytes | FS-01 W1001, exit 3 |
+| SEC-sandbox-options | `RENDLIO_SANDBOX=1` with fonts-dir and `--recalculate=strict-v1` | W8112, exit 3 for each |
+
+## Traceability
+
+URS identifiers follow the signed URS numbering; the exact ID binding is verified in OPEN-6.
+
+| URS ref | Requirement (abbreviated) | Covered by |
+|---|---|---|
+| URS-SEC-01 | Hostile-file limits with graceful failure | §2–§8, §10, limits table |
+| URS-SEC-02 | No telemetry, no phone-home, no network I/O in the engine | §13 (RENDLIO001 net ban), §15 |
+| URS-SEC-03 | Macros/VBA never executed; encrypted files never decrypted | Scope table (OUT), T15, F-SEC-encrypted |
+| URS-NFR-01 | 500-page workbook < 60 s on 4 vCPU, ≤ 1 GB memory cap (M5) | §5 defaults, §7, M5 scope row |
+| URS-REP-01 | Every non-faithful outcome reported; no silent approximation | §10.4, §11.2, warning table |
+| URS-DET-01 | Deterministic output mode unaffected by resource machinery | §1.5, §10.1 |
+
+## Open decisions
+
+| # | Decision | Discovery task |
+|---|---|---|
+| OPEN-1 | Final memory measurement rule (working set vs GC heap + tracked native bytes) | Benchmark decoding a 90 MP image and a 10M-cell parse; record `Environment.WorkingSet64`, `GC.GetGCMemoryInfo().HeapSizeBytes`, and container-visible usage on Linux cgroup v2; encode the rule that best tracks real pressure |
+| OPEN-2 | Compression-ratio floor value (currently 1 MB) | Run the ratio detector over the full fixture corpus and 50 real-world workbooks; confirm zero false positives; adjust floor if any legitimate part trips it |
+| OPEN-3 | Image-over-pixel-cap: skip the image (current spec) vs abort the conversion | Ask 3 design partners whether a report-flagged missing image is acceptable output for their compliance flows; encode the answer, keep the other behaviour behind an env switch if demanded |
+| OPEN-4 | Fuzzing infrastructure: SharpFuzz on Linux CI runners only, or add Windows-native jobs | Prototype the fuzz-zip target on both runner types; compare execs/sec and crash reproducibility; document the chosen matrix |
+| OPEN-5 | Cosign strategy: keyless OIDC (CI identity) vs Rendlio-held long-lived key | Evaluate verification UX for offline/air-gapped customers (who cannot reach the transparency log); decide and document the verification procedure |
+| OPEN-6 | Binding of the traceability table to final URS requirement IDs | Cross-check against the signed URS index; update table |

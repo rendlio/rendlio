@@ -1,0 +1,163 @@
+# corpus-nightly.yml — nightly corpus scoring against the RUBRIC bands
+#
+# DISABLED BY DEFAULT. Enable by setting the repository variable NIGHTLY_ENABLED=true
+# ONLY once (a) the self-hosted runner exists (MANAGER-TODO M1 row) — nightly volume
+# exhausts the private-repo free minutes in days, and (b) for corpus-nightly, because
+# the CONFIDENTIAL corpus must never land on GitHub-hosted runners.
+#
+# WHY THE CORPUS IS NOT IN THIS REPO
+# The corpus is real-world workbooks plus the Excel-oracle reference renders produced by
+# the oracle rig (FS-13). It cannot live in the repo: this repo goes PUBLIC under
+# contains files we have no right to publish, and it is far
+# too large for git. It lives in a private Azure Blob container and is fetched at run
+# time using OIDC — no storage key, no SAS token, no secret of any kind is stored in
+# GitHub.
+#
+# HOW AUTHENTICATION WORKS (no secrets, by design)
+# The Entra app rendlio-github-oidc has NO client secret. azure/login@v2 exchanges this
+# job's GitHub OIDC token for an Azure token via the federated credential
+# gh-engine-main (subject repo:Rendlio/rendlio:ref:refs/heads/main), which ALREADY
+# EXISTS — the engine repo is pre-wired. Scheduled runs always execute on the default
+# branch, so the subject matches; running this workflow from any other branch fails
+# azure/login by design.
+#
+# REQUIRED GITHUB REPOSITORY VARIABLES (Settings → Secrets and variables → Actions →
+# Variables). These are IDs, not secrets — they go in Variables, never in Secrets:
+#   AZURE_CLIENT_ID        = 00000000-0000-0000-0000-000000000000   (app rendlio-github-oidc)
+#   AZURE_TENANT_ID        = 00000000-0000-0000-0000-000000000000
+#   AZURE_SUBSCRIPTION_ID  = 00000000-0000-0000-0000-000000000000
+#   CORPUS_STORAGE_ACCOUNT = (not yet known — see below)
+#   NIGHTLY_ENABLED        = 'true' to arm this workflow (see the header note)
+# The operator sets the first three when creating the repo. The corpus storage account
+# does not exist yet: the operator creates it in <resource-group> (Switzerland North),
+# creates the two private containers `corpus-public` and `corpus-confidential`, uploads
+# the corpus + oracle renders, grants the CI service principal (object
+# 00000000-0000-0000-0000-000000000000) the "Storage Blob Data Reader" role on that
+# account — note: its existing Contributor role is control-plane only and does NOT
+# grant blob data read — and then sets CORPUS_STORAGE_ACCOUNT. Tracked in ops
+# docs/MANAGER-TODO.md.
+#
+# SCORING CONTRACT
+# The harness renders every corpus file, diffs it against the Excel-oracle reference
+# (FS-13), and assigns each file a band as defined in RUBRIC.md. It compares each
+# file's band against spec/corpus-baseline.json (committed; ratcheted upwards by PR when
+# scores improve — the corpus steward commits the first baseline from the first green
+# run), honouring the steering-reviewed waivers in spec/corpus-waivers.yaml (also
+# committed and reviewable). Exit code 0 = no file below its baseline band; non-zero =
+# at least one file dropped a band, which fails this workflow. score.json (per-file
+# bands + diff metrics; schema owned by the harness) is always uploaded as an artifact.
+
+name: corpus-nightly
+
+on:
+  schedule:
+    - cron: '30 2 * * *'   # 02:30 UTC nightly
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write   # mint the GitHub OIDC token that azure/login exchanges — no stored Azure credential exists
+  contents: read
+
+concurrency:
+  group: corpus-nightly
+  cancel-in-progress: false
+
+env:
+  AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  CORPUS_STORAGE_ACCOUNT: ${{ vars.CORPUS_STORAGE_ACCOUNT }}
+
+jobs:
+  score:
+    # Armed only via repo variable NIGHTLY_ENABLED — see the header note for the two
+    # preconditions before flipping it.
+    if: ${{ vars.NIGHTLY_ENABLED == 'true' }}
+    # Must run on the trusted self-hosted runner (MANAGER-TODO M1 row): the
+    # confidential corpus must never land on GitHub-hosted runners.
+    runs-on: [self-hosted, corpus]
+    timeout-minutes: 180
+    steps:
+      - name: Preflight — required repository variables
+        run: |
+          missing=0
+          for v in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID CORPUS_STORAGE_ACCOUNT; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository variable $v is not set — see the header comment of this workflow for who provides it and the exact values."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Azure login (OIDC — no secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Two containers: `corpus-public` (publishable tier; additionally released as a
+      # separate repository at M5) and
+      # `corpus-confidential` (permissioned user/partner files — this is why the
+      # job requires the trusted self-hosted runner). Both are scored together.
+      - name: Fetch corpus from Azure Blob (public + confidential)
+        run: |
+          mkdir -p corpus/public corpus/confidential
+          az storage blob download-batch \
+            --account-name "$CORPUS_STORAGE_ACCOUNT" \
+            --source corpus-public \
+            --destination corpus/public \
+            --auth-mode login \
+            --output none
+          az storage blob download-batch \
+            --account-name "$CORPUS_STORAGE_ACCOUNT" \
+            --source corpus-confidential \
+            --destination corpus/confidential \
+            --auth-mode login \
+            --output none
+          count=$(find corpus -type f | wc -l)
+          echo "Fetched $count corpus files."
+          if [ "$count" -eq 0 ]; then
+            echo "::error::Both corpus containers are empty — nothing to score."
+            exit 1
+          fi
+
+      - name: Build harness
+        run: dotnet build tests/Rendlio.Harness -c Release
+
+      - name: Score corpus against RUBRIC bands
+        run: |
+          mkdir -p artifacts
+          dotnet run --project tests/Rendlio.Harness -c Release --no-build -- \
+            score \
+            --corpus corpus \
+            --baseline spec/corpus-baseline.json \
+            --out artifacts/score.json
+
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f artifacts/score.json ]; then
+            {
+              echo '## Corpus nightly'
+              echo
+              echo '```json'
+              jq '{files: (.files | length), bands: (.bandCounts // empty), regressions: ((.regressions // []) | length)} // .' artifacts/score.json 2>/dev/null || head -c 2000 artifacts/score.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload score.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-score
+          path: artifacts/score.json
+          if-no-files-found: warn
+          retention-days: 90

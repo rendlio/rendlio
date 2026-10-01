@@ -1,2 +1,35 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# LF in the repository and in checkouts; declare binaries explicitly so git never
+# attempts diffs, merges, or EOL rewriting on them. Matches the convention already
+# used in Rendlio/ops.
+* text=auto eol=lf
+
+# Windows launchers require CRLF to execute correctly.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=lf
+
+# Binary fixture inputs and assets (spec/fixtures/**). The corpus and oracle
+# outputs are never committed at all — see .gitignore.
+*.xlsx binary
+*.xlsm binary
+*.xltx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.bmp binary
+*.emf binary
+*.wmf binary
+*.ico binary
+
+# Fonts (bundled metrics/test fonts; OFL-1.1 only per the dependency policy).
+*.ttf binary
+*.otf binary
+*.ttc binary
+*.woff binary
+*.woff2 binary
+
+# Golden IR files and compat reports are JSON text and must diff cleanly in PRs —
+# they are the unit-level oracle (FS-00).
+*.ir.json text eol=lf

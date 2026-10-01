@@ -1,0 +1,45 @@
+# dependabot.yml — Rendlio engine repo
+#
+# Dependency licence policy (FS-00, normative): MIT / Apache-2.0 / BSD / OFL ONLY.
+# GPL, LGPL and AGPL in any form are banned, as are iText and HyperFormula. Dependabot
+# cannot check licences — the REVIEWER of every dependency PR verifies the licence of
+# any new or changed package, including transitive additions visible in the lock/deps
+# diff, before merging.
+
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Zurich"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      # Minor + patch bumps arrive as one weekly PR; majors arrive individually so
+      # breaking changes get their own review.
+      nuget-non-major:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Europe/Zurich"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    groups:
+      actions-all:
+        patterns:
+          - "*"

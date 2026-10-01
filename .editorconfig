@@ -1,0 +1,155 @@
+# .editorconfig — Rendlio engine repo. Root config; nothing is inherited from above.
+#
+# Enforcement model: Directory.Build.props sets TreatWarningsAsErrors +
+# EnforceCodeStyleInBuild, so every "warning" below is build-breaking. "error" is
+# reserved for rules that must also scream in the IDE before a build runs.
+# The RENDLIO001–005 rules (network, non-determinism, feature-ID constants,
+# public API, XmlReader guards) live in src/Rendlio.Analyzers, not here.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.{csproj,props,targets}]
+indent_size = 2
+
+[*.md]
+# Two trailing spaces are a hard line break in Markdown — do not strip them.
+trim_trailing_whitespace = false
+indent_size = 2
+
+[*.cs]
+
+#### Namespaces & usings ####
+csharp_style_namespace_declarations = file_scoped:error
+dotnet_diagnostic.IDE0161.severity = error
+csharp_using_directive_placement = outside_namespace:warning
+dotnet_sort_system_directives_first = true
+# Unnecessary usings fail the build (requires GenerateDocumentationFile, which
+# Directory.Build.props sets repo-wide).
+dotnet_diagnostic.IDE0005.severity = warning
+
+#### var ####
+# Explicit types except where the type is literally on the line already.
+csharp_style_var_for_built_in_types = false:warning
+csharp_style_var_when_type_is_apparent = true:warning
+csharp_style_var_elsewhere = false:warning
+
+#### Expression bodies ####
+csharp_style_expression_bodied_properties = true:warning
+csharp_style_expression_bodied_accessors = true:warning
+csharp_style_expression_bodied_indexers = true:warning
+csharp_style_expression_bodied_methods = when_on_single_line:suggestion
+csharp_style_expression_bodied_operators = when_on_single_line:suggestion
+csharp_style_expression_bodied_constructors = false:warning
+csharp_style_expression_bodied_lambdas = true:suggestion
+
+#### Braces, patterns, modern C# ####
+csharp_prefer_braces = true:error
+csharp_style_prefer_switch_expression = true:warning
+csharp_style_pattern_matching_over_is_with_cast_check = true:warning
+csharp_style_pattern_matching_over_as_with_null_check = true:warning
+csharp_style_inlined_variable_declaration = true:warning
+csharp_prefer_simple_using_statement = true:warning
+# Pipeline-stage classes read better with explicit constructors.
+csharp_style_prefer_primary_constructors = false:suggestion
+
+#### dotnet style ####
+dotnet_style_require_accessibility_modifiers = always:warning
+dotnet_style_readonly_field = true:warning
+dotnet_style_object_initializer = true:suggestion
+dotnet_style_collection_initializer = true:suggestion
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+dotnet_style_predefined_type_for_locals_parameters_members = true:warning
+dotnet_style_predefined_type_for_member_access = true:warning
+
+#### Culture correctness ####
+# Engine output must not depend on host culture (see FS-02: locale-aware
+# formatting is our own table-driven code). Every culture-sensitive BCL call
+# names its culture or comparison explicitly.
+dotnet_diagnostic.CA1304.severity = error
+dotnet_diagnostic.CA1305.severity = error
+dotnet_diagnostic.CA1307.severity = error
+dotnet_diagnostic.CA1309.severity = error
+dotnet_diagnostic.CA1310.severity = error
+dotnet_diagnostic.CA1311.severity = error
+
+#### Security-adjacent escalations (complements FS-12 + RENDLIO005) ####
+dotnet_diagnostic.CA3075.severity = error
+dotnet_diagnostic.CA5369.severity = error
+dotnet_diagnostic.CA5372.severity = error
+dotnet_diagnostic.CA2000.severity = warning
+
+#### Naming — first matching rule wins; specific rules stay above general ones ####
+
+# Interfaces: IPascalCase
+dotnet_naming_rule.interfaces_are_ipascalcase.symbols = interfaces
+dotnet_naming_rule.interfaces_are_ipascalcase.style = ipascalcase_style
+dotnet_naming_rule.interfaces_are_ipascalcase.severity = error
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+
+# Type parameters: TPascalCase
+dotnet_naming_rule.type_parameters_are_tpascalcase.symbols = type_parameters
+dotnet_naming_rule.type_parameters_are_tpascalcase.style = tpascalcase_style
+dotnet_naming_rule.type_parameters_are_tpascalcase.severity = error
+dotnet_naming_symbols.type_parameters.applicable_kinds = type_parameter
+
+# const fields: PascalCase
+dotnet_naming_rule.constants_are_pascalcase.symbols = constant_fields
+dotnet_naming_rule.constants_are_pascalcase.style = pascalcase_style
+dotnet_naming_rule.constants_are_pascalcase.severity = error
+dotnet_naming_symbols.constant_fields.applicable_kinds = field
+dotnet_naming_symbols.constant_fields.required_modifiers = const
+
+# static readonly fields: PascalCase
+dotnet_naming_rule.static_readonly_are_pascalcase.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_are_pascalcase.style = pascalcase_style
+dotnet_naming_rule.static_readonly_are_pascalcase.severity = error
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+
+# Private/internal instance fields: _camelCase
+dotnet_naming_rule.private_fields_are_underscored.symbols = private_fields
+dotnet_naming_rule.private_fields_are_underscored.style = underscore_camelcase_style
+dotnet_naming_rule.private_fields_are_underscored.severity = error
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, internal, private_protected
+
+# Parameters and locals: camelCase
+dotnet_naming_rule.locals_are_camelcase.symbols = locals_and_parameters
+dotnet_naming_rule.locals_are_camelcase.style = camelcase_style
+dotnet_naming_rule.locals_are_camelcase.severity = warning
+dotnet_naming_symbols.locals_and_parameters.applicable_kinds = parameter, local
+
+# Everything else visible: PascalCase
+dotnet_naming_rule.members_are_pascalcase.symbols = general_symbols
+dotnet_naming_rule.members_are_pascalcase.style = pascalcase_style
+dotnet_naming_rule.members_are_pascalcase.severity = error
+dotnet_naming_symbols.general_symbols.applicable_kinds = namespace, class, struct, enum, delegate, method, property, event, field, local_function
+
+# Styles
+dotnet_naming_style.pascalcase_style.capitalization = pascal_case
+dotnet_naming_style.ipascalcase_style.required_prefix = I
+dotnet_naming_style.ipascalcase_style.capitalization = pascal_case
+dotnet_naming_style.tpascalcase_style.required_prefix = T
+dotnet_naming_style.tpascalcase_style.capitalization = pascal_case
+dotnet_naming_style.underscore_camelcase_style.required_prefix = _
+dotnet_naming_style.underscore_camelcase_style.capitalization = camel_case
+dotnet_naming_style.camelcase_style.capitalization = camel_case
+
+#### Test projects: allow Given_When_Then style method names ####
+[tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,45 @@
+# ============================================================================
+# Rendlio engine repo .gitignore
+# ============================================================================
+
+# ---- NEVER COMMIT: corpora and Excel-oracle outputs ------------------------
+# The corpus (real-world workbooks, corpus/public + corpus/confidential) and the
+# oracle outputs (real Excel prints) are the project's moat; they live outside
+# git with their own backup regime (FS-13; URS SEC-07). The public corpus is
+# published from a separate repository at M5, never from here.
+# Authored fixtures under spec/fixtures/ ARE committed — never add a rule that
+# would swallow *.xlsx globally.
+corpus/
+oracle-output/
+
+# ---- Build outputs ----------------------------------------------------------
+bin/
+obj/
+artifacts/
+publish/
+*.binlog
+*.nupkg
+*.snupkg
+
+# ---- Test & coverage --------------------------------------------------------
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.cobertura.xml
+BenchmarkDotNet.Artifacts/
+
+# ---- IDE / editor local state ----------------------------------------------
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.DotSettings.user
+
+# ---- OS noise ----------------------------------------------------------------
+.DS_Store
+Thumbs.db
+
+# NOTE: packages.lock.json files ARE committed (RestorePackagesWithLockFile in
+# Directory.Build.props feeds the SBOM pipeline) — never add them here.

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Central package management for Rendlio/rendlio. Every <PackageReference> in the
+  repo takes its version from this file — project files carry NO Version attributes.
+
+  ============================ DEPENDENCY LICENCE POLICY ======================
+  (FS-00, normative)
+
+    ALLOWED licences: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, OFL-1.1.
+    BANNED outright:  anything GPL / AGPL / LGPL, iText (any version),
+                      HyperFormula, closed-source SDKs.
+
+    Adding ANY new package — including test-only and tool-only packages —
+    requires an ADR under docs/adr/ recording the licence check and the reason
+    the package is needed. PdfSharp usage is governed by ADR-001: it is the M1
+    PDF emitter behind IPdfEmitter, and no PdfSharp type may leak outside
+    src/Rendlio.Render.Pdf.
+
+    veraPDF (PDF/A validation) is CI-only: invoked as an external process in the
+    pipeline, never a package reference, never shipped — which is why its licence
+    does not appear in the allowed list.
+
+  Versions below were pinned on 2026-10-01. Whoever bootstraps the engine repo
+  runs `dotnet restore` on day one; if a pin no longer restores (yanked or
+  superseded), bump to the nearest later patch and note it in the bootstrap PR.
+  Automated version-bump PRs (Dependabot/Renovate) still go through the licence
+  check before merge.
+  ============================================================================
+-->
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Pin the transitive graph too — a compromised or relicensed transitive
+         dependency should not slide in silently. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Label="Engine (src/) — shipping dependencies">
+    <!-- MIT. Raster + canvas: Rendlio.Text and Rendlio.Render.Png. -->
+    <PackageVersion Include="SkiaSharp" Version="3.119.0" />
+    <!-- MIT. Self-contained Linux native assets (no distro-provided libfontconfig
+         etc.) — required for the linux-x64/linux-arm64 CLI publishes and the M2
+         Docker image. Referenced only by projects that publish for Linux RIDs. -->
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
+    <!-- MIT. Text shaping: Rendlio.Text only (FS-06). -->
+    <PackageVersion Include="HarfBuzzSharp" Version="8.3.1.1" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.1" />
+    <!-- MIT. M1 PDF emitter behind IPdfEmitter per ADR-001 — referenced only by
+         src/Rendlio.Render.Pdf. -->
+    <PackageVersion Include="PDFsharp" Version="6.2.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tests only — never referenced from src/">
+    <!-- MIT. -->
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- Apache-2.0. xunit v2 rather than xunit.v3: v2 is the friction-free path
+         for `dotnet test`, VS, and coverage tooling today; moving to v3 is an ADR
+         when its runner ecosystem settles. -->
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.0" />
+    <!-- BSD-3-Clause. Shouldly, NOT FluentAssertions: FluentAssertions v8+ moved
+         to a paid commercial licence (Xceed, January 2025), which the policy bans,
+         and pinning the frozen Apache-2.0 v7 forever is a dead end. Decision
+         recorded here so nobody "helpfully" adds FluentAssertions later. -->
+    <PackageVersion Include="Shouldly" Version="4.3.0" />
+    <!-- Apache-2.0. PDF *reading* for structural assertions in
+         tests/Rendlio.Harness ONLY (FS-00: PdfPig is harness-only). Any reference
+         from src/ fails review — the engine writes PDFs, it never reads them. -->
+    <PackageVersion Include="UglyToad.PdfPig" Version="0.1.10" />
+  </ItemGroup>
+
+  <ItemGroup Label="src/Rendlio.Analyzers only">
+    <!-- MIT. Roslyn compiler API for the build-breaking RENDLIO001–005 analyzers
+         (FS-00 analyzer table). The analyzer project targets netstandard2.0. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <!-- MIT. Meta-analyzers that keep our own analyzers correctly written. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Public API surface — RENDLIO004, M4+">
+    <!-- MIT. Referenced by the public facade project(s) from M4; maintains
+         PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt per FS-14 (any surface
+         diff not reflected in the baselines fails the build). Pinned now so the
+         M4 wiring is a one-line PackageReference. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
+  </ItemGroup>
+
+</Project>

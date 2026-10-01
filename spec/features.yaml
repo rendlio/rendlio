@@ -1,0 +1,255 @@
+# Rendlio feature registry — SINGLE SOURCE OF TRUTH (FS-00 §7)
+# Wire-through: FS docs ↔ engine Features.* constants (generated) ↔ compat report ↔ fixtures ↔ scoreboard.
+# id: F-<AREA>-<slug>   AREA ∈ PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC
+# milestone: M1 | M1S (stretch) | M2 | M4 | M5 | M6 | OUT
+# CI validates: every id referenced anywhere exists here; every entry has ≥1 fixture before its milestone gate.
+#
+# This file is the reconciled union of every FS module's "Feature registry entries" table
+# (FS-01..FS-12, FS-14, FS-15; FS-13 contributes no F-* ids). Module tables win on id spelling.
+# Owners: keep alphabetical within area.
+
+version: 1
+
+features:
+  # --- PARSE (FS-01, FS-09, FS-10, FS-14) ---
+  - { id: F-PARSE-api-load,             area: PARSE, title: "RendlioWorkbook.Load (path + stream) and Diagnose",          milestone: M4,  fs: FS-14 }
+  - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10 }
+  - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "stdin/stdout streaming",                                      milestone: M1,  fs: FS-10 }
+  - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01 }
+  - { id: F-PARSE-date-systems,         area: PARSE, title: "1900/1904 serial mapping incl. serial-60 and day-zero rules", milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-defined-names,        area: PARSE, title: "Print_Area / Print_Titles / defined-name model",              milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-diagnose,             area: PARSE, title: "structure-only diagnose mode",                                milestone: M1,  fs: FS-09 }
+  - { id: F-PARSE-embedded-objects,     area: PARSE, title: "embedded OLE objects (cached image render)",                  milestone: M4,  fs: FS-01 }
+  - { id: F-PARSE-encrypted-detect,     area: PARSE, title: "OLE/CFB detection (encrypted or legacy .xls) → invalid-input", milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-external-links-detect,  area: PARSE, title: "external links detected; skipped/unsupported reporting",    milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-external-links-refresh, area: PARSE, title: "external-link refresh",                                     milestone: OUT, fs: FS-01 }
+  - { id: F-PARSE-formula-cached,       area: PARSE, title: "cached formula values (normal/shared/array/dataTable)",       milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01 }
+  - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution (detected, never executed)",              milestone: OUT, fs: FS-01 }
+  - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-merged-cells,         area: PARSE, title: "merged ranges incl. overlap handling",                        milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-phonetic,             area: PARSE, title: "phonetic (furigana) guide text rendered",                     milestone: M5,  fs: FS-01 }
+  - { id: F-PARSE-pivot-refresh,        area: PARSE, title: "pivot/connection/customXml refresh",                          milestone: OUT, fs: FS-01 }
+  - { id: F-PARSE-report-emit,          area: PARSE, title: "compat report emitted for every run",                         milestone: M1,  fs: FS-09 }
+  - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01 }
+  - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
+  - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
+
+  # --- STY (FS-01) ---
+  - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01 }
+  - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01 }
+  - { id: F-STY-colors-indexed,       area: STY, title: "legacy palette + indexedColors override",                   milestone: M1, fs: FS-01 }
+  - { id: F-STY-colors-theme,         area: STY, title: "clrScheme slots, index swap, tint maths",                   milestone: M1, fs: FS-01 }
+  - { id: F-STY-dxf,                  area: STY, title: "differential formats for CF/table styles",                  milestone: M1, fs: FS-01 }
+  - { id: F-STY-fills-gradient,       area: STY, title: "gradient fills (banded)",                                   milestone: M4, fs: FS-01 }
+  - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01 }
+  - { id: F-STY-fills-pattern-exact,  area: STY, title: "pattern fills — exact 8×8 tiling",                          milestone: M4, fs: FS-01 }
+  - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01 }
+  - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01 }
+  - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01 }
+
+  # --- NUM (FS-02) ---
+  - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-cjk-era,        area: NUM, title: "era tokens g/e, [DBNum1..4] (detected+reported from M1)", milestone: M5,  fs: FS-02 }
+  - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-date1904,       area: NUM, title: "1904 date system incl. negative elapsed",            milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-elapsed,        area: NUM, title: "[h] [mm] [ss] elapsed with rollover",                milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-fill-skip,      area: NUM, title: "* fill and _ skip segments",                         milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-fraction,       area: NUM, title: "variable and fixed-denominator fractions",           milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-placeholders,   area: NUM, title: "0 # ? digit placeholders, decimal point",            milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-scaling,        area: NUM, title: "trailing-comma ÷1000 scaling",                       milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-scientific,     area: NUM, title: "E+ E- incl. engineering exponent snapping",          milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar (detected+reported)",        milestone: OUT, fs: FS-02 }
+
+  # --- LAY (FS-03) ---
+  - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-borders,         area: LAY, title: "border conflict resolution & painting",             milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-breaks,          area: LAY, title: "manual row/column breaks",                          milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
+  - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-chartsheet,      area: LAY, title: "chartsheet single-page print",                      milestone: M1S, fs: FS-03 }
+  - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
+  - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-halign,          area: LAY, title: "general/left/center/right alignment",               milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-halign-cc,       area: LAY, title: "center-continuous alignment",                       milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-halign-fill,     area: LAY, title: "fill alignment",                                    milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-halign-justify,  area: LAY, title: "justify/distributed (horizontal & vertical)",       milestone: M4,  fs: FS-03 }
+  - { id: F-LAY-headings,        area: LAY, title: "printed row/col headings",                          milestone: M4,  fs: FS-03 }
+  - { id: F-LAY-hf,              area: LAY, title: "headers/footers with field codes",                  milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-hf-path,         area: LAY, title: "&Z path field",                                     milestone: M4,  fs: FS-03 }
+  - { id: F-LAY-hf-picture,      area: LAY, title: "&G header/footer pictures",                         milestone: M4,  fs: FS-03 }
+  - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-paper,           area: LAY, title: "paper size, explicit dimensions, orientation",      milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-stacked,         area: LAY, title: "vertical stacked text (255)",                       milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-titles,          area: LAY, title: "print titles (repeat rows/cols)",                   milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-used-range,      area: LAY, title: "used-range trimming",                               milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-valign,          area: LAY, title: "top/center/bottom vertical alignment",              milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-wrap,            area: LAY, title: "wrap text",                                         milestone: M1,  fs: FS-03 }
+
+  # --- CF (FS-04) ---
+  - { id: F-CF-above-avg,    area: CF, title: "aboveAverage all variants",                          milestone: M1, fs: FS-04 }
+  - { id: F-CF-blanks,       area: CF, title: "containsBlanks/notContainsBlanks",                   milestone: M1, fs: FS-04 }
+  - { id: F-CF-cellis,       area: CF, title: "cellIs rules, literal/cell-ref operands",            milestone: M1, fs: FS-04 }
+  - { id: F-CF-cellis-expr,  area: CF, title: "cellIs with computed operands (recalc)",             milestone: M4, fs: FS-04 }
+  - { id: F-CF-color-scale,  area: CF, title: "2-/3-colour scales",                                 milestone: M1, fs: FS-04 }
+  - { id: F-CF-data-bar,     area: CF, title: "data bars incl. x14 attributes",                     milestone: M1, fs: FS-04 }
+  - { id: F-CF-dup-unique,   area: CF, title: "duplicateValues/uniqueValues",                       milestone: M1, fs: FS-04 }
+  - { id: F-CF-dxf,          area: CF, title: "dxf facet composition",                              milestone: M1, fs: FS-04 }
+  - { id: F-CF-errors,       area: CF, title: "containsErrors/notContainsErrors",                   milestone: M1, fs: FS-04 }
+  - { id: F-CF-expression,   area: CF, title: "expression rules (recalc)",                          milestone: M4, fs: FS-04 }
+  - { id: F-CF-icon-custom,  area: CF, title: "x14 custom icon lists",                              milestone: M4, fs: FS-04 }
+  - { id: F-CF-icon-set,     area: CF, title: "built-in icon sets",                                 milestone: M1, fs: FS-04 }
+  - { id: F-CF-pivot,        area: CF, title: "pivot-table conditional formatting",                 milestone: M6, fs: FS-04 }
+  - { id: F-CF-text-match,   area: CF, title: "containsText/notContainsText/beginsWith/endsWith",   milestone: M1, fs: FS-04 }
+  - { id: F-CF-time-period,  area: CF, title: "timePeriod rules (approximated)",                    milestone: M1, fs: FS-04 }
+  - { id: F-CF-top10,        area: CF, title: "top10 rank/percent/bottom",                          milestone: M1, fs: FS-04 }
+
+  # --- CHT (FS-05) ---
+  - { id: F-CHT-area,              area: CHT, title: "area charts (standard grouping)",                 milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-axis-category,     area: CHT, title: "category axis incl. label skipping",              milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-axis-numfmt,       area: CHT, title: "axis label number formats (sourceLinked/explicit)", milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-axis-value,        area: CHT, title: "value axis auto-scaling + explicit overrides",    milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-bar-clustered,     area: CHT, title: "clustered bar charts",                            milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-column-clustered,  area: CHT, title: "clustered column charts",                         milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-data-labels,       area: CHT, title: "data labels (value)",                             milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-date-axis,         area: CHT, title: "true date axis behaviour",                        milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-gridlines,         area: CHT, title: "major gridlines",                                 milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-legend,            area: CHT, title: "legend positions r/l/t/b/tr",                     milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-line,              area: CHT, title: "line charts (standard grouping)",                 milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-manual-layout,     area: CHT, title: "manual plot-area layout",                         milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-markers,           area: CHT, title: "line/scatter markers",                            milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-other,             area: CHT, title: "doughnut/radar/bubble/stock/surface/ofPie/3-D/chartEx", milestone: M6, fs: FS-05 }
+  - { id: F-CHT-pie,               area: CHT, title: "pie charts (single series)",                      milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-pie-explosion,     area: CHT, title: "exploded pie slices",                             milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-scatter,           area: CHT, title: "XY scatter charts",                               milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-secondary-axis,    area: CHT, title: "secondary value axes",                            milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-series-colors,     area: CHT, title: "accent cycle + tint/shade variants",              milestone: M1S, fs: FS-05 }
+  - { id: F-CHT-smooth,            area: CHT, title: "smoothed line/scatter curves",                    milestone: M4,  fs: FS-05 }
+  - { id: F-CHT-stacked,           area: CHT, title: "stacked/percentStacked groupings",                milestone: M6,  fs: FS-05 }
+  - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1S, fs: FS-05 }
+
+  # --- IMG (FS-01) ---
+  - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01 }
+  - { id: F-IMG-transcode,  area: IMG, title: "non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG",        milestone: M1S, fs: FS-01 }
+
+  # --- TXT (FS-06) ---
+  - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-cjk,              area: TXT, title: "CJK rendering (user fonts; hardened chain)",              milestone: M5,  fs: FS-06 }
+  - { id: F-TXT-fallback-config,  area: TXT, title: "deterministic configurable fallback chain",               milestone: M5,  fs: FS-06 }
+  - { id: F-TXT-fonts-dir,        area: TXT, title: "user fonts via --fonts-dir / RENDLIO_FONTS_DIR",          milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-metric-subst,     area: TXT, title: "metric substitution map (Calibri, Cambria, Aptos, Arial, Times)", milestone: M1, fs: FS-06 }
+  - { id: F-TXT-resolution,       area: TXT, title: "font resolution pipeline with honest substitution reporting", milestone: M1, fs: FS-06 }
+  - { id: F-TXT-rtl,              area: TXT, title: "UAX#9 bidi + RTL alignment flip",                          milestone: M4,  fs: FS-06 }
+  - { id: F-TXT-shaping,          area: TXT, title: "HarfBuzz shaping, kerning, standard ligatures",            milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-strike,           area: TXT, title: "strikethrough",                                            milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-subset,           area: TXT, title: "deterministic glyph subsetting for embedding",             milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: OUT, fs: FS-06 }
+  - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06 }
+
+  # --- PDF (FS-07, FS-08, FS-14) ---
+  - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-a2b,            area: PDF, title: "PDF/A-2b profile, veraPDF-clean",                      milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-alpha,          area: PDF, title: "alpha via shared ExtGStates, Normal blend only",       milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-annotations,    area: PDF, title: "annotations/forms/JS/embedded files",                  milestone: OUT, fs: FS-07 }
+  - { id: F-PDF-api-render,     area: PDF, title: "RendlioWorkbook.RenderPdf public API",                 milestone: M4,  fs: FS-14 }
+  - { id: F-PDF-deterministic,  area: PDF, title: "deterministic output mode",                            milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-embed-subset,   area: PDF, title: "font embedding with deterministic subsets",            milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-encryption,     area: PDF, title: "PDF encryption",                                       milestone: OUT, fs: FS-07 }
+  - { id: F-PDF-images,         area: PDF, title: "image XObjects (DCT passthrough / Flate)",             milestone: M1S, fs: FS-07 }
+  - { id: F-PDF-ir-emit,        area: PDF, title: "canonical IR emission (--emit-ir)",                    milestone: M1,  fs: FS-08 }
+  - { id: F-PDF-metadata,       area: PDF, title: "DocInfo + XMP metadata rules",                         milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-outputintent,   area: PDF, title: "embedded ICC sRGB OutputIntent",                       milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-size-budget,    area: PDF, title: "50 MB output warning",                                 milestone: M1,  fs: FS-07 }
+  - { id: F-PDF-tounicode,      area: PDF, title: "ToUnicode CMaps for text extraction",                  milestone: M1,  fs: FS-07 }
+
+  # --- PNG (FS-07, FS-10, FS-14) ---
+  - { id: F-PNG-api-render,  area: PNG, title: "RendlioWorkbook.RenderPng page-stream API",        milestone: M4, fs: FS-14 }
+  - { id: F-PNG-cli-pages,   area: PNG, title: "page selection & PNG naming",                      milestone: M1, fs: FS-10 }
+  - { id: F-PNG-dpi,         area: PNG, title: "--dpi 96–600 (default 150)",                       milestone: M1, fs: FS-07 }
+  - { id: F-PNG-naming,      area: PNG, title: "{stem}-{page}.png default + --png-pattern tokens", milestone: M1, fs: FS-07 }
+  - { id: F-PNG-raster,      area: PNG, title: "per-page PNG from shared IR",                      milestone: M1, fs: FS-07 }
+
+  # --- REC (FS-11, FS-14) ---
+  - { id: F-REC-api-recalc-option,      area: REC, title: "RecalcMode.Strict option passthrough to Rendlio.Recalc",     milestone: M4,  fs: FS-14 }
+  - { id: F-REC-cached-values,          area: REC, title: "formula results rendered from cached values",                milestone: M1,  fs: FS-11 }
+  - { id: F-REC-closure,                area: REC, title: "print-closure dependency analysis",                          milestone: M4,  fs: FS-11 }
+  - { id: F-REC-cse-array-cached,       area: REC, title: "legacy CSE array formulas rendered from cached values",      milestone: M1,  fs: FS-11 }
+  - { id: F-REC-dynamic-array-cached,   area: REC, title: "dynamic-array spill ranges rendered from cached values",     milestone: M1,  fs: FS-11 }
+  - { id: F-REC-dynamic-array-recalc,   area: REC, title: "dynamic-array recalculation (profile v2 candidate)",         milestone: OUT, fs: FS-11 }
+  - { id: F-REC-external-ref,           area: REC, title: "external workbook references — evaluation (detection M1)",   milestone: OUT, fs: FS-11 }
+  - { id: F-REC-iterative,              area: REC, title: "iterative calculation / circular references — evaluation",   milestone: OUT, fs: FS-11 }
+  - { id: F-REC-missing-cache,          area: REC, title: "formula cell without cached result rendered empty (skipped)", milestone: M1, fs: FS-11 }
+  - { id: F-REC-profile-preflight,      area: REC, title: "supported-profile preflight and collected refusal",          milestone: M4,  fs: FS-11 }
+  - { id: F-REC-profile-violation,      area: REC, title: "closure content outside Supported Profile (unsupported)",    milestone: M4,  fs: FS-11 }
+  - { id: F-REC-shared-formula,         area: REC, title: "shared formula groups rendered from per-cell caches",        milestone: M1,  fs: FS-11 }
+  - { id: F-REC-stale-detect,           area: REC, title: "staleness detection (fullCalcOnLoad / calcChain inconsistency)", milestone: M1, fs: FS-11 }
+  - { id: F-REC-strict-v1,              area: REC, title: "all-or-nothing recalculation via external engine",           milestone: M4,  fs: FS-11 }
+  - { id: F-REC-volatile,               area: REC, title: "excluded-by-design volatile functions — evaluation (detection M1)", milestone: OUT, fs: FS-11 }
+
+  # --- LIC (FS-10, FS-14, FS-15) ---
+  - { id: F-LIC-api-license-objects,    area: LIC, title: "RendlioLicense factories incl. Community()",       milestone: M4, fs: FS-14 }
+  - { id: F-LIC-cli-license-cmds,       area: LIC, title: "license info/validate commands",                   milestone: M2, fs: FS-10 }
+  - { id: F-LIC-community-embedded,     area: LIC, title: "embedded generic community licence resource",      milestone: M4, fs: FS-15 }
+  - { id: F-LIC-discovery,              area: LIC, title: "flag/env/file discovery order",                    milestone: M1, fs: FS-15 }
+  - { id: F-LIC-enterprise-affiliates,  area: LIC, title: "affiliates claim validation + display",            milestone: M1, fs: FS-15 }
+  - { id: F-LIC-jws-verify,             area: LIC, title: "ES256 compact-JWS licence verification",           milestone: M1, fs: FS-15 }
+  - { id: F-LIC-key-table,              area: LIC, title: "embedded key table, rotation + compromise handling", milestone: M1, fs: FS-15 }
+  - { id: F-LIC-license-info,           area: LIC, title: "--license-info command",                           milestone: M1, fs: FS-15 }
+  - { id: F-LIC-release-date-rule,      area: LIC, title: "perpetual-fallback maintenance validation",        milestone: M1, fs: FS-15 }
+  - { id: F-LIC-trial-expiry,           area: LIC, title: "30-day trial rule on system UTC",                  milestone: M1, fs: FS-15 }
+  - { id: F-LIC-watermark,              area: LIC, title: "evaluation watermark path emission",               milestone: M1, fs: FS-15 }
+
+  # --- SEC (FS-12, FS-14) ---
+  - { id: F-SEC-api-limits-options,  area: SEC, title: "Timeout/MaxMemoryMb options mapping to FS-12 limits",       milestone: M4,  fs: FS-14 }
+  - { id: F-SEC-cancellation,        area: SEC, title: "CancellationToken through all pipeline stages",              milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-encrypted,           area: SEC, title: "encrypted / CFB containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
+  - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
+  - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1S, fs: FS-12 }
+  - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-sandbox,             area: SEC, title: "sandbox mode (RENDLIO_SANDBOX=1)",                           milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-timeout,             area: SEC, title: "wall-clock timeout with watchdog backstop",                  milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-xml-guard,           area: SEC, title: "hardened XML parsing (DTD prohibited, depth cap, streaming)", milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-zip-guard,           area: SEC, title: "guarded ZIP/OPC container walk (traversal, bombs, structure checks)", milestone: M1, fs: FS-12 }
+
+# The generator (tools/gen-features) emits src/Rendlio.Report/Features.g.cs from this file.

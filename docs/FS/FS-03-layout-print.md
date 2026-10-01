@@ -1,0 +1,649 @@
+# FS-03 — Layout & Print
+
+**Status:** normative. This module owns page fidelity end-to-end: grid metrics (MDW column maths, row heights), cell content layout, the print model (`pageSetup`, print areas, titles, breaks), pagination, and the per-page IR assembly order (FS-08 §5 delegates ownership of that order here).
+**Traceability:** URS §3 M1 engine scope — row/col sizing incl. MDW font metrics; hidden rows/cols; complete print pipeline (print areas, manual+auto page breaks, fit-to-page, margins, headers/footers with field codes, repeat rows/cols, page order) — plus ENG-10..13 (report duty), ENG-33 (determinism). See final Traceability section.
+
+## Purpose
+
+Defines exactly how a resolved workbook model becomes a sequence of fixed-size pages: how columns and rows get their physical sizes, which cells are printed, where page breaks fall, and where every glyph, fill, border, gridline and header lands on the page. A contributor must be able to implement `Rendlio.Layout` from this text alone; every rule is either stated exactly or carried as an OPEN item with a discovery task.
+
+## Scope
+
+| Milestone | In scope in this module |
+|---|---|
+| M1 | Column width model (MDW), row height model incl. auto-height, hidden rows/cols, outline-collapse effects, print areas & used-range trimming, paper sizes, orientation, scale 10–400, fit-to-width/height, margins, print titles, manual breaks, automatic pagination, page order, centering, printed gridlines, all horizontal/vertical alignments except justify/distributed, indent (provisional constant, OPEN-2), wrap, rotation 1–180 & 255, shrink-to-fit, spill, merged-cell layout, border conflict resolution & painting, headers/footers with field codes incl. differentFirst/differentOddEven, `pageSetup/@errors`, per-page assembly order |
+| M1S | Placement/z-order slot for images & charts (geometry in FS-05); chartsheet as a single full page |
+| M4 | Row/column headings band (`printOptions/@headings`), justify & distributed alignment (h+v), header/footer pictures (`&G`), `&Z` path field |
+| M5 | `blackAndWhite`, `draft` print options; CJK/RTL interactions hardened (shaping itself is FS-06) |
+| M6 | Printing cell comments/notes (`pageSetup/@cellComments` ≠ `none`) — feature `F-LAY-comments-print`; until then detected & reported (W3016) |
+| OUT | VML print artefacts |
+| Ignored by design (no report entry) | Everything with zero print semantics: `sheetView` panes/freeze, selection, zoom, `printerSettings*.bin` parts, `tabColor` — see §10 |
+
+## 1. Position in the pipeline
+
+- **Inputs:** the immutable workbook model (FS-01: styles flattened, colors already sRGB), per-cell display strings + classification (FS-02), CF facets already evaluated to fills/borders/icons/bars (FS-04), text shaping & font metrics services (FS-06 / `Rendlio.Text`), drawing geometry (FS-05, M1S), render options (FS-10).
+- **Output:** `DocumentIr` (FS-08) plus per-sheet page maps for the compat report (FS-09 `pages`, `sheets[]`).
+- **Units:** points (`double`) everywhere; top-left origin, +y down. All MDW/pixel maths is defined at **96 dpi** and converted with `pt = px * 0.75` at the last step (FS-00 §6).
+- **Determinism:** layout is a pure function of (model, options). No clock, no locale, no randomness. All comparisons that could be FP-sensitive use the tolerance `EPS = 0.005 pt` stated where they occur (ENG-33).
+- Every deviation decided in this module (clip, substitution, approximation) is written to the `ReportBuilder` at the moment of decision with a feature id + warning code from the tables at the end.
+
+## 2. Column width model
+
+### 2.1 MDW — Maximum Digit Width
+
+The file stores column widths in units of 1/256 of the **Maximum Digit Width (MDW)** of the Normal cell style's font, measured in pixels at 96 dpi.
+
+Algorithm `MeasureMdw(normalFont)`:
+
+1. Resolve the Normal font: `styles.xml` `cellStyles/cellStyle[@builtinId="0"]` → its `xfId` into `cellStyleXfs` → `fontId` → font record (family, size pt, bold, italic). Resolution and font matching are FS-01/FS-06; this module receives the resolved physical font.
+2. If `(familyName, sizePt, bold, italic)` is in the built-in calibration table, use the constant. M1 table: `Calibri, 11, regular → 7 px`. (Grown via OPEN-1.)
+3. Otherwise shape each of the ten digits U+0030..U+0039 individually with FS-06 (HarfBuzz, default features) at `sizePt`; convert each advance to pixels: `advPx = advPt * 96 / 72`; `MDW = max(1, Ceiling(max(advPx)))` — round **up** to a whole pixel.
+
+Hinting differences between GDI (what Excel measured with) and unhinted HarfBuzz metrics can shift MDW by ±1 px, which shifts every column — hence the calibration table and OPEN-1.
+
+### 2.2 File width → pixels → points
+
+Given `w` = `col/@width` (or `sheetFormatPr/@defaultColWidth`), a `double` in character units (already includes the 5 px padding folded in by the writer):
+
+```
+px(w)  = Truncate(((256 * w + Truncate(128 / MDW)) / 256) * MDW)   // whole pixels, truncate toward zero, double math
+pt(px) = px * 0.75                                                  // exact, no further rounding
+```
+
+Worked example (Calibri 11, MDW 7): stored `width="10.7109375"` (a 10-character column) → `256*w = 2742`; `Truncate(128/7) = 18`; `(2742+18)/256 = 10.78125`; `*7 = 75.46…` → **75 px** → **56.25 pt**.
+
+The reverse formula (character count → stored width), needed only by the harness when building fixtures programmatically: `width = Truncate((chars * MDW + 5) / MDW * 256) / 256`.
+
+### 2.3 Default column width
+
+1. If `sheetFormatPr/@defaultColWidth` is present: `defaultPx = px(defaultColWidth)` per §2.2. **No** multiple-of-8 rounding on this path (the stored value is used verbatim; note it deliberately contains no +5 padding — this asymmetry is the file format's, not ours).
+2. If absent: `base = sheetFormatPr/@baseColWidth` (default **8**); `rawPx = base * MDW + 5` (2 px padding each side + 1 px gridline); `defaultPx = RoundUpToMultipleOf(rawPx, 8)`.
+
+Worked example (Calibri 11): `8*7+5 = 61 → 64 px → 48 pt`. Excel's displayed "8.43" default is exactly `(64−5)/7` rounded to 2 dp — our pixel result must be 64.
+
+### 2.4 Per-column resolution
+
+For each column index c (1-based), in this order:
+
+1. Find the innermost `cols/col` entry with `@min ≤ c ≤ @max` (last one in document order wins if writers overlap ranges).
+2. `@hidden="1"` or `@width="0"` → width **0 pt** (F-LAY-col-hidden).
+3. Else `@width` present → `pt(px(@width))` (the `@customWidth`/`@bestFit` flags are UI metadata and change nothing).
+4. Else → default column width (§2.3).
+5. Clamp stored widths to [0, 255] character units before conversion.
+
+Outline collapse needs no logic: when Excel collapses a group it writes `hidden="1"` on the member columns themselves; `@collapsed` marks only the summary column and hides nothing. We honor `@hidden` only. The same rule applies to rows.
+
+## 3. Row height model
+
+### 3.1 Sources and precedence
+
+- Row heights are stored **directly in points**: `row/@ht` (double, clamp to [0, 409.5]).
+- Default: `sheetFormatPr/@defaultRowHeight` (required by the schema when the element exists; Excel writes 15 for Calibri 11). If `sheetFormatPr` is absent entirely, use `AutoHeight` of an empty single line of the Normal font (§3.2 step 4 with lines=1).
+- `sheetFormatPr/@zeroHeight="1"`: rows **without** an explicit `row` entry have height 0 (hidden-by-default sheets).
+- `row/@hidden="1"` → height 0 pt.
+- `row/@customHeight="1"` → `@ht` is user-fixed: use it exactly, never auto-grow or shrink.
+- `@customHeight` absent/0: base height = `@ht` if present, else default. Auto-height (§3.2) may then **grow** the row above the base, never shrink below it. Rationale: Excel-written files carry Excel's own computed heights in `@ht` (maximum fidelity: trust them); generator-written files (openpyxl etc.) omit `@ht`, so wrapped content must be able to grow the row. Validated by OPEN-3.
+
+### 3.2 Auto row height
+
+Applies per row when `customHeight` is false and any cell in the row has: wrap with >1 laid-out line, a hard LF, rotation ≠ 0, or a font whose single-line height exceeds the base height.
+
+1. For each visible cell in the row that is **not** part of any merged range (merged cells never trigger auto-height — Excel rule) and has a display string:
+2. `lineHeightPt(font) = (ascent + descent + lineGap) / unitsPerEm * sizePt` from FS-06 hhea metrics.
+3. `contentH` = `lines * lineHeightPt` for wrapped/LF text (line count from §8.5 at the cell's inner width); for rotated text the rotated bounding-box height h′ from §8.6; for plain text `1 * lineHeightPt`.
+4. `need = RoundUpToMultipleOf((contentH + 1.5), 0.75)` — 1 px padding top + bottom, rounded up to a whole 96-dpi pixel (0.75 pt). Provisional; exact Excel padding/rounding is OPEN-3.
+5. Row height = `max(baseHeight, max(need over cells))`.
+
+Sanity anchor: Calibri 11 (hhea 1950+512? — metrics come from the actual font; with lineHeight ≈ 13.4 pt) → need ≈ 14.9 → 15 pt = Excel's default. Fixture LAY/row-auto-metrics asserts this within ±0.75 pt until OPEN-3 closes.
+
+Shrink-to-fit never affects row height. Spill never affects row height.
+
+### 3.3 Hidden rows
+
+Height 0; they are kept in the range (harmless), contribute nothing to pagination budgets, paint nothing, and their cells never spill or receive spill.
+
+## 4. What gets printed
+
+### 4.1 Print areas
+
+- Per sheet: defined name `_xlnm.Print_Area` with matching `@localSheetId`. Value may be a comma-separated union: `'Sheet1'!$A$1:$F$40,'Sheet1'!$H$1:$M$40`.
+- Each range is paginated **separately, in the order listed**; the resulting pages are concatenated. Ranges are clamped to sheet limits (XFD / 1048576).
+- Explicit print areas are **not trimmed** — an explicit area that is mostly empty still produces its full page grid (pages may be blank).
+- Unresolvable/#REF!/malformed value → `W3006`, fall back to §4.2.
+
+### 4.2 Used-range trimming (no print area)
+
+A cell is **significant** iff any of:
+
+a. it exists in `sheetData` with a cached value, inline string, or non-empty rich text (whitespace-only counts);
+b. its cell-level `@s` style resolves to fill patternType ≠ none, or any of its four borders ≠ none (font-only or number-format-only styling does **not** count);
+c. it lies inside a merged range that contains a cell significant under (a) or (b);
+d. an evaluated CF rule (FS-04, from cached values) currently applies a fill, border, icon, or data bar to it;
+e. (M1S) a drawing anchor rectangle (FS-05) intersects it.
+
+Row/column **default** styles (`col/@style`, `row/@s` with `customFormat`) do NOT make their cells significant — otherwise fully-styled columns would explode the range.
+
+Print range = the tight bounding rectangle of all significant cells (trimmed on all four sides — leading empty rows/cols are excluded too). No significant cells → the sheet emits zero pages, `sheets[].printed=false`, `W3021`.
+
+### 4.3 Sheets and chartsheets
+
+Sheet selection and order come from FS-10 (`--sheets`; default: all visible worksheets in workbook order). A chartsheet (M1S, with charts) produces exactly one page: the chart scaled proportionally to fill the printable area.
+
+## 5. Page setup
+
+All from `xl/worksheets/sheetN.xml` `pageSetup`, `pageMargins`, `printOptions`, `sheetPr/pageSetUpPr`. The `r:id` link to `printerSettings*.bin` is ignored (device-specific binary; everything print-semantic is in the XML).
+
+### 5.1 Paper size
+
+`pageSetup/@paperSize` (default **1**). If `@paperWidth`/`@paperHeight` are both present (ST_PositiveUniversalMeasure, e.g. `210mm`, `8.5in`; units mm|cm|in|pt|pc|pi), they override the code. Unknown code without explicit dimensions → Letter + `W3001`.
+
+| Code | Name | Size | Points (w × h, portrait) |
+|---|---|---|---|
+| 1 | Letter | 8.5 × 11 in | 612 × 792 |
+| 3 | Tabloid | 11 × 17 in | 792 × 1224 |
+| 4 | Ledger | 17 × 11 in | 1224 × 792 |
+| 5 | Legal | 8.5 × 14 in | 612 × 1008 |
+| 6 | Statement | 5.5 × 8.5 in | 396 × 612 |
+| 7 | Executive | 7.25 × 10.5 in | 522 × 756 |
+| 8 | A3 | 297 × 420 mm | 841.89 × 1190.55 |
+| 9 | A4 | 210 × 297 mm | 595.28 × 841.89 |
+| 11 | A5 | 148 × 210 mm | 419.53 × 595.28 |
+| 12 | B4 (JIS) | 257 × 364 mm | 728.50 × 1031.81 |
+| 13 | B5 (JIS) | 182 × 257 mm | 515.91 × 728.50 |
+| 14 | Folio | 8.5 × 13 in | 612 × 936 |
+| 15 | Quarto | 215 × 275 mm | 609.45 × 779.53 |
+| 16 | 10×14 | 10 × 14 in | 720 × 1008 |
+| 20 | Envelope #10 | 4.125 × 9.5 in | 297 × 684 |
+| 27 | Envelope DL | 110 × 220 mm | 311.81 × 623.62 |
+| 28 | Envelope C5 | 162 × 229 mm | 459.21 × 649.13 |
+| 37 | Envelope Monarch | 3.875 × 7.5 in | 279 × 540 |
+| 43 | Japanese postcard | 100 × 148 mm | 283.46 × 419.53 |
+| 66 | A2 | 420 × 594 mm | 1190.55 × 1683.78 |
+| 70 | A6 | 105 × 148 mm | 297.64 × 419.53 |
+
+mm → pt conversion constant: `72 / 25.4` exactly; table values are rounded to 2 dp for display, the implementation computes from the exact constant.
+
+### 5.2 Orientation
+
+`pageSetup/@orientation ∈ {default, portrait, landscape}`; `default` = portrait. Landscape swaps width and height of the resolved paper size.
+
+### 5.3 Scale and fit-to-page
+
+Effective scale `s` (integer percent):
+
+1. If `sheetPr/pageSetUpPr/@fitToPage` ≠ true: `s = clamp(pageSetup/@scale default 100, 10, 400)`; out-of-range values clamp with `W3002`. Done.
+2. Fit mode: `fw = @fitToWidth` (default 1), `fh = @fitToHeight` (default 1). `0` means that axis is unconstrained. Both 0 → `s = 100`.
+3. Manual page breaks are **ignored** in fit mode (`W3005` info if any existed).
+4. Fit never enlarges: the search range is [10, 100].
+5. `sX`: if `fw = 0` → 100; else the **largest** integer `s` in [10, 100] with `CountColStrips(s) ≤ fw` (the strip count from §6.3 including title-column budgets — monotone non-increasing in s, so binary-search the largest satisfying value). If even `s = 10` fails, `sX = 10` and flag.
+6. `sY` symmetrically with `CountRowBands(s) ≤ fh`.
+7. `s = min(sX, sY)`. If at final `s` either axis still exceeds its limit (only possible when step 5/6 flagged), emit `W3014` and proceed at `s = 10`.
+
+Scale application: pagination runs in unscaled "sheet space" against inflated budgets `printable / (s/100)`; at emission every coordinate, font size and glyph advance is multiplied by `s/100`. Because scaling is uniform, wrapping and pagination computed in sheet space are exact.
+
+### 5.4 Margins and the header/footer bands
+
+`pageMargins` attributes `left,right,top,bottom,header,footer` are **inches**; × 72 → pt. If the element is absent use Excel's Normal preset: left/right 0.7″ (50.4 pt), top/bottom 0.75″ (54 pt), header/footer 0.3″ (21.6 pt).
+
+- Printable body rect: `x ∈ [left, pageW − right]`, `y ∈ [top, pageH − bottom]`.
+- Header band: the header block's **top** edge sits at `y = header` (distance from page top). Lines stack downward. The body does not move for it — if `header ≥ top` the header can overlap body content; render both, no warning (matches the format's semantics).
+- Footer band: the footer block's **bottom** edge sits at `y = pageH − footer`. Lines stack upward.
+
+### 5.5 Remaining attributes
+
+| Attribute | Rule | Milestone |
+|---|---|---|
+| `pageSetup/@firstPageNumber`, `@useFirstPageNumber` | see §11.3 | M1 |
+| `pageSetup/@pageOrder` | see §6.4 | M1 |
+| `pageSetup/@errors` | error-cell display text: `displayed` → FS-02 string as-is; `blank` → empty; `dash` → `--`; `NA` → `#N/A` | M1 |
+| `pageSetup/@blackAndWhite`, `@draft` | ignored with `W3018` info; grayscale/skip-drawings at M5 | M5 |
+| `pageSetup/@cellComments` ≠ `none` | comments not printed until M6; detect → `W3016`, feature `F-LAY-comments-print` `unsupported` | M6 |
+| `pageSetup/@horizontalDpi`, `@verticalDpi`, `@copies`, `@useprinterDefaults` | no PDF semantics; PNG dpi comes from FS-10 options; ignored silently | — |
+| `printOptions/@horizontalCentered`, `@verticalCentered` | §6.5 | M1 |
+| `printOptions/@gridLines`, `@gridLinesSet` | §7 (print iff `gridLines="1"`; `gridLinesSet` is legacy and ignored) | M1 |
+| `printOptions/@headings` | §7, M4; until then `W3007`, feature `unsupported` | M4 |
+
+## 6. Pagination
+
+### 6.1 Print titles
+
+`_xlnm.Print_Titles` per sheet; value may hold a row range (`$1:$2`), a column range (`$A:$B`), or both (comma-separated). Invalid → `W3012`, titles ignored.
+
+- Title rows print at the top of every page whose first body row is **after** the last title row; pages that naturally contain the title rows do not duplicate them; pages entirely above/left of the titles get none.
+- Title columns symmetrically for column strips.
+- Titles are taken from the sheet even when the print area excludes them; hidden title rows/cols have size 0 (effectively skipped).
+- Titles consume budget on every page they appear on: `bodyBudgetH(page) = printableH/(s/100) − Σ heights(titleRows)` (sheet-space), same for widths. They therefore also count inside the fit-mode strip/band counting (§5.3).
+
+### 6.2 Manual breaks
+
+`rowBreaks`/`colBreaks` with `brk` children. `@id` is zero-based per ECMA-376 §18.3.1.3 — "breaks occur above the specified row / left of the specified column" — which means: **a break after 1-based row/column number `@id`**. Only `@man="1"` breaks are honored (non-manual ones are Excel's cached auto-breaks; we recompute our own). `@min/@max` spans are ignored — every break is treated as full-width/full-height. Breaks at or outside the print range edges are no-ops. Ignored entirely in fit mode (§5.3 step 3). A break referencing a hidden row/col is still honored positionally.
+
+### 6.3 Automatic pagination algorithm
+
+Run per print area (§4.1), in sheet space. Let `budgetW = printableW/(s/100)`, `budgetH = printableH/(s/100)`, `titleW = Σ` visible title-column widths, `titleH = Σ` visible title-row heights, `EPS = 0.005 pt`.
+
+Column strips (row bands are the identical algorithm transposed):
+
+1. `cols` = the area's columns left→right, **including** width-0 (hidden) columns, which simply add 0.
+2. Start strip 1 with the area's first column. For each strip: `avail = budgetW − (stripFirstCol > lastTitleCol ? titleW : 0)`.
+3. For each next column c with width w: if the strip is non-empty and `used + w > avail + EPS` → close the strip **before** c (never split a column) and start a new strip at c.
+4. If a strip's very first column alone exceeds `avail`: it gets a strip of its own and is clipped at the printable width — `W3003` (rows: `W3004`).
+5. A manual column break after column k forces the current strip to close after k (non-fit mode only).
+6. Trailing strip closes at the area's last column.
+
+Result: ordered lists `colStrips[]` and `rowBands[]`; pages = their cross product. A page slice records `{r1,r2,c1,c2, hasTitleRows, hasTitleCols}`.
+
+### 6.4 Page emission order
+
+`pageSetup/@pageOrder ∈ {downThenOver (default), overThenDown}`.
+
+- `downThenOver`: `for j in colStrips: for i in rowBands: emit(i,j)` — the whole first strip top-to-bottom, then the next strip.
+- `overThenDown`: `for i in rowBands: for j in colStrips: emit(i,j)`.
+- Multiple print-area ranges: all pages of range 1 (in the sheet's page order), then range 2, etc. Fit-mode strip/band counting (§5.3) sums across all ranges.
+
+### 6.5 Centering
+
+Per page: content block = titles + body slice at final scale. `horizontalCentered` → translate the block so its width is centered inside `[left, pageW−right]`; `verticalCentered` likewise. Otherwise the block is anchored top-left at `(left, top)`. Headers/footers are never affected by centering.
+
+### 6.6 Oversized single cells
+
+A column wider / row taller than the printable area is clipped at the page edge (§6.3 step 4). Its content lays out against its true cell size and is clipped with the page's body clip; the warning (`W3003`/`W3004`) is emitted once per column/row, not per page.
+
+## 7. Gridlines and headings
+
+**Gridlines** (`printOptions/@gridLines="1"`, M1): drawn as `line` ops on every interior and boundary cell edge of the page's body region — the page slice of the trimmed used range (auto) or of the full explicit print area. Never outside that region.
+
+- Color: provisional **sRGB (128,128,128)**, width **0.75 pt** (1 px), solid. Exact Excel print gray + width is OPEN-5; the constant lives in one place (`LayoutConstants.GridlineRgba`).
+- Suppression: an edge is not drawn as a gridline where (a) a border (any style ≠ none, incl. CF borders) paints that edge, or (b) either adjacent cell has an effective fill (fills paint over gridlines anyway — layer order §12 — but suppressing avoids hairline bleed at fill boundaries); edges adjacent to hidden rows/cols with zero extent don't exist.
+
+**Headings** (`printOptions/@headings="1"`): row numbers and column letters in a band left of / above the body. **M4.** Until then: feature `F-LAY-headings` reported `unsupported`, `W3007`, exit code path 2 per FS-10.
+
+## 8. Cell content layout
+
+### 8.1 The cell inner box
+
+For cell rect `[x, y, w, h]` (pt, at scale 1 in sheet space):
+
+- Horizontal text insets: **1.5 pt (2 px) on each side** → inner width `wIn = w − 3`. 
+- Vertical insets: **0.75 pt (1 px)** top and bottom → `hIn = h − 1.5`.
+- Borders and gridlines are stroked centered on the cell boundary coordinates and do not move the inner box.
+- The number-format `*` fill marker (FS-02 hands layout an `OutFill(char)` segment, FS-02 §17) expands here: `copies = max(0, Floor((wIn − otherContentW + EPS) / adv(char)))`.
+- The FS-02 **hash rule** trigger lives here: numeric/date/time classified cell (FS-02), not wrapped, no shrink-that-fits, and formatted width `> wIn + EPS` → ask FS-02 for the hash-fill string (`#` repeated to `max(1, Floor(wIn / adv('#')))`, FS-02 §17), render that instead. Numbers never spill.
+
+### 8.2 Horizontal alignment
+
+Effective `horizontal` from the resolved xf (`alignment/@horizontal`), exhaustively:
+
+| Value | Rule | Milestone |
+|---|---|---|
+| `general` | by FS-02 classification: text → left; numbers/dates/times → right; booleans and errors → center | M1 |
+| `left` | left edge of inner box + indent (§8.4) | M1 |
+| `center` | centered in inner box; indent ignored | M1 |
+| `right` | right edge of inner box − indent | M1 |
+| `fill` | draw `k = Floor((wIn + EPS)/textW)` whole copies of the string, left-packed from the left inner edge; `k = 0` → draw nothing; never spills. Whole-copies rule is OPEN-8 | M1 |
+| `centerContinuous` | run = this cell plus consecutive cells to the right whose style is also `centerContinuous` **and** which have no value; center the anchor's text across the union of the run's inner boxes; clip to the union; never crosses a merge, a non-empty cell, or a page-strip edge. Run conditions verified by OPEN-15 | M1 |
+| `justify` | wraps (implies wrap even if wrapText=0) and justifies interior lines, last line left. M4; until then: render as `left`+wrap, feature `approximated`, `W3010` | M4 |
+| `distributed` | like justify but last line distributed too; `@justifyLastLine` honored. M4; until then as justify's fallback | M4 |
+
+### 8.3 Vertical alignment
+
+`alignment/@vertical`: `top` | `center` | `bottom` (**default**) | `justify` | `distributed`. Content block height = `lines × lineHeightPt`. `top`: block top at inner-box top; `center`: centered; `bottom`: block bottom at inner-box bottom. First line's baseline = block top + ascent. `justify`/`distributed` are M4 (extra leading distributed between lines); until then rendered as `top`, `approximated`, `W3010`.
+
+### 8.4 Indent
+
+`alignment/@indent` (clamp 0–250). Applies to `left`, `right`, and `distributed` alignments only. **Provisional:** 1 indent unit = 2 × the advance of U+0020 in the cell's font at its size. The exact Excel constant is **OPEN-2** (do not silently trust the provisional value: the fixture task encodes it). Indent reduces `wIn` for wrapping and shrink-to-fit purposes.
+
+### 8.5 Wrapping and line breaking
+
+When effective `wrapText=1` (or alignment implies wrap — justify/distributed):
+
+1. Hard breaks: literal LF (U+000A) in the string always ends a line.
+2. Soft breaks: compute UAX #14 line-break opportunities over the logical string; greedy fill: place the longest prefix of break-units whose shaped width ≤ `wIn − indentPt + EPS`; a single break-unit wider than the line is placed alone and overflows (clipped by §8.10).
+3. Shape each line separately via FS-06 (runs split by font fallback/direction are FS-06's job; layout consumes shaped runs with widths).
+4. Wrapped cells never spill; auto row height per §3.2.
+
+Hard LF with `wrapText=0`: **provisionally** still breaks lines (OPEN-7); such a cell doesn't spill and is clipped to its cell rect.
+
+### 8.6 Text rotation
+
+`alignment/@textRotation`: `0` none; `1..90` = counterclockwise degrees; `91..180` = clockwise by `(value − 90)` degrees; `255` = vertical stacked.
+
+Angled (θ ≠ 0, signed: `v ≤ 90 → θ = +v` CCW, `v ≥ 91 → θ = −(v − 90)`):
+
+1. Lay out the text as unrotated lines (hard LF only; soft wrap is **not** applied to rotated text — OPEN-11 verifies). Block size: `wB = max line advance`, `hB = lines × lineHeight`.
+2. Rotated bounding box: `w′ = wB·|cosθ| + hB·|sinθ|`, `h′ = wB·|sinθ| + hB·|cosθ|`.
+3. Anchor the box in the cell per §8.2/§8.3 alignment (box, not baseline). Compute the block's transform: rotate by −θ (screen y-down makes CCW negative in matrix terms) about the block origin, then translate so the transformed corner extrema coincide with the anchored box.
+4. `h′` feeds auto row height (§3.2); rotated text is clipped to its cell rect (no spill, no overhang).
+5. **IR emission:** the IR has no transforms (FS-08 §3.2). Stacked and 0° use `text` ops. Angled runs are flattened producer-side: FS-06 provides glyph outlines; layout transforms the outline points by the rotation matrix and emits `fillPath` ops (fill = text color). Emit `W3017` info once per sheet (with count): rotated text is not text-extractable in the PDF. Revisit as OPEN-12 (possible `rotate` op in IR 1.1, jointly with FS-08).
+
+Stacked (255): split into grapheme clusters (UAX #29); shape each cluster; stack top→bottom, each cluster horizontally centered in a column as wide as the widest cluster; vertical pitch = lineHeight; emitted as ordinary upright `text` ops (one per cluster, `dxPt/dyPt` positioning). Row auto-height need = `clusters × lineHeight`.
+
+### 8.7 Shrink-to-fit
+
+Applies when `shrinkToFit=1`, `wrapText=0`, rotation = 0. Multi-line (hard LF) content shrinks so the **widest** line fits.
+
+1. Shape at natural size; if `widest ≤ wIn − indent + EPS` → done.
+2. Binary-search scale `f ∈ [fMin, 1]` (20 iterations), reshaping at `sizePt × f` each probe (advances are not assumed linear), for the largest f that fits.
+3. Quantize the final size **down** to 0.25 pt steps. Provisional floor `fMin`: final size ≥ 1 pt. Excel's true floor and quantization are **OPEN-4**.
+4. If the floor is hit and text still doesn't fit: render at floor, clip, `W3011` info.
+5. Never changes row height; shrunk cells never spill.
+
+### 8.8 Overflow into neighbours (spill)
+
+Applies only to: FS-02-classified **text** (never numbers/dates — §8.1 hash rule), `wrapText=0`, no shrink, rotation = 0, not merged, cell's own value non-empty, text wider than `wIn`.
+
+1. Spill direction(s): left-aligned → right; right-aligned → left; center → both, half the overhang each side; `fill`/`centerContinuous` → never.
+2. A neighbour admits spill iff it has **no cached value/inline string** (style-only cells admit spill) and is not part of a merged range and is not hidden (width 0 blocks nothing — skip over it, it contributes 0 width). Extend cell by cell until the first non-admitting cell or the edge of the page strip.
+3. Allowed paint rect = the union of the own inner box and the admitted neighbours' full widths, then clipped to the page body. Text never crosses a page/strip boundary.
+4. Text exceeding the allowed rect is clipped (§8.10). Vertically, content is always clipped to the cell rect.
+5. Spilled text paints in the content layer (over neighbours' fills and gridlines), exactly like Excel's print output. Two spilling cells cannot collide: each stops at the other (a spilling cell has a value, so it never admits spill).
+
+### 8.9 Merged cells
+
+From `mergeCells/mergeCell/@ref`:
+
+- Layout rect = union of the member cell rects (including hidden members' zero sizes). Content, alignment, wrap, rotation come from the **top-left anchor** cell only; values stored in non-anchor members are ignored.
+- Fill: the anchor's effective fill paints the whole union rect. Borders: the range perimeter takes the border resolved per FS-01's merged-range rule; interior edges have no borders and no gridlines.
+- Wrapping width = union inner width; auto row height is **not** triggered by merged cells (§3.2).
+- A merge crossing a strip/band boundary is laid out once in sheet space; every page draws it clipped to that page's slice (`W3013` info, once per merge). Content may therefore appear partially on two pages — this is faithful.
+
+### 8.10 Clipping and IR emission for content
+
+Per cell with potential overflow (text wider/taller than its allowed rect): emit `save` → `clipRect(allowedRect)` → text ops → `restore`. Cells whose content provably fits skip the clip (op-count economy; determinism holds because "fits" is a pure computation). Page body as a whole is additionally clipped to the printable body rect.
+
+## 9. Borders
+
+### 9.1 Conflict resolution — precedence of the 14 styles
+
+Every interior edge is shared by two cells; each may declare a border for it (after FS-01 style resolution, FS-04 CF borders, and merge perimeter mapping). The winner is the higher rank below; rank 0 never draws. This total order is normative for determinism; its match to Excel is verified by OPEN-9.
+
+| Rank | Style | Weight class |
+|---|---|---|
+| 13 | `double` | 3 px total (1-1-1) |
+| 12 | `thick` | 3 px |
+| 11 | `medium` | 2 px |
+| 10 | `slantDashDot` | 2 px |
+| 9 | `mediumDashed` | 2 px |
+| 8 | `mediumDashDot` | 2 px |
+| 7 | `mediumDashDotDot` | 2 px |
+| 6 | `thin` | 1 px |
+| 5 | `dashed` | 1 px |
+| 4 | `dashDot` | 1 px |
+| 3 | `dashDotDot` | 1 px |
+| 2 | `dotted` | 1 px |
+| 1 | `hair` | 1 px |
+| 0 | `none` | — |
+
+Tie (equal rank, different color): for a horizontal edge the **upper** cell wins; for a vertical edge the **left** cell wins (normative tie-break; OPEN-9 fixture also probes Excel's).
+
+### 9.2 Stroke geometry (provisional dash arrays — OPEN-10)
+
+Widths: 1 px = 0.75 pt, 2 px = 1.5 pt, 3 px = 2.25 pt. `double` = two 0.75 pt lines with a 0.75 pt gap, centered on the edge (offsets ±0.75 pt). Dash arrays in pt (on/off): `dashed` [2.25, 0.75]; `dotted` [0.75, 0.75]; `hair` [0.75, 1.5]; `dashDot` [2.25, 0.75, 0.75, 0.75]; `dashDotDot` [2.25, 0.75, 0.75, 0.75, 0.75, 0.75]; medium variants use the same arrays at 1.5 pt width; `slantDashDot` uses the `dashDot` array (the slant hatching is a raster-era artefact; approximation recorded per occurrence as `approximated`).
+
+### 9.3 Painting algorithm
+
+1. For the page slice (r1..r2, c1..c2) build two edge grids: horizontal edges `(r2−r1+2) × (c2−c1+1)`, vertical edges `(r2−r1+1) × (c2−c1+2)`.
+2. For each edge, gather the ≤2 adjacent cells' effective borders for that side; pick the winner by §9.1; record style+color.
+3. Coalesce collinear consecutive edges with identical style+color into single `line` ops (deduplicated shared edges, FS-08 §5 layer 5 — each edge drawn exactly **once**).
+4. Diagonals (`diagonalUp`/`diagonalDown`) are per-cell, no conflict; drawn in the border layer after edges, as `line` ops across the cell rect corners.
+5. Border ops are clipped to the page body rect; an edge on a strip boundary is drawn on **both** adjacent pages (each page shows the full boundary of its cells).
+
+## 10. Screen-only artefacts — ignored, and why no report entry
+
+`sheetView` (frozen/split panes, selection, `zoomScale*`, `topLeftCell`, `showGridLines`, view type), `sheetPr/@tabColor`, and `printerSettings*.bin` have **zero print semantics**: Excel's own printout is identical whatever their values. Ignoring them therefore loses no fidelity — there is nothing to "not render". Per FS-00 §7 the report lists deviations; a no-op is not a deviation, so these produce no feature occurrence and no warning. (`showGridLines` is the *screen* toggle; printing is governed solely by `printOptions/@gridLines`, §7.) The sheet **background image** (`picture` element) is likewise never printed by Excel; we detect it and emit `W3015` info once so report consumers see we saw it.
+
+## 11. Headers & footers
+
+### 11.1 Content model and parsing
+
+`headerFooter` element: `oddHeader`, `oddFooter`, `evenHeader`, `evenFooter`, `firstHeader`, `firstFooter` strings; attributes `differentFirst`, `differentOddEven` (both default false), `scaleWithDoc` (default true), `alignWithMargins` (default true).
+
+Parse each string with this tokenizer (single pass, case-insensitive on the code letter):
+
+1. `&L`, `&C`, `&R` switch the current section (left/center/right; initial = center — a string with no marker is a center section). Later repeats of a marker append to that section.
+2. `&&` → literal `&`.
+3. `&"Family,Style"` → font change; `Style ∈ {Regular, Bold, Italic, Bold Italic}` (unknown style string → Regular); `&"-,Style"` keeps the family, `&"Family,-"`? — not a real form; family `-` means "default family".
+4. `&` followed by 1–3 digits → font size in pt, clamp 1–409.
+5. Toggles (flip state): `&B` bold, `&I` italic, `&U` underline, `&E` double underline, `&S` strikethrough, `&X` superscript, `&Y` subscript (X and Y are mutually exclusive: enabling one disables the other).
+6. `&K` + 6 hex digits → sRGB text color; `&K` + theme form → theme color (exact syntax OPEN-14; until closed, unparseable `&K` sequences render as literal text minus the `&`, `W3019`).
+7. Field codes per §11.2.
+8. Any other `&x` → drop the `&`, keep `x` (lenient, matches observed Excel tolerance).
+9. Literal LF inside a section = line break (multi-line sections).
+
+### 11.2 Field codes
+
+| Code | Expands to | Milestone |
+|---|---|---|
+| `&P` | current page number (§11.3) | M1 |
+| `&P+n` / `&P-n` | page number ± n (digits greedily) | M1 |
+| `&N` | total page count of the whole output document | M1 |
+| `&D` | current date — under `--deterministic`: 2000-01-01, formatted per FS-02 short-date for the render culture (FS-10 `--culture`) | M1 |
+| `&T` | current time — deterministic: 00:00:00 | M1 |
+| `&F` | file name (FS-09 `input.fileName`; empty if withheld) | M1 |
+| `&A` | sheet tab name | M1 |
+| `&Z` | file path — M4; until then expands to empty + `W3020` warn | M4 |
+| `&G` | header/footer picture from `legacyDrawingHF` — M4; until then `W3008` warn, feature `unsupported` | M4 |
+
+### 11.3 Variant selection and page numbering
+
+- Logical page numbers run 1..N across the whole print job (all printed sheets, in output order). A sheet with `useFirstPageNumber=1` restarts the counter at its `firstPageNumber` for its first page; subsequent sheets continue from wherever the counter is. `&N` = the **physical** total page count of the document.
+- Per sheet: page 1 of the sheet uses first header/footer when `differentFirst=1`; otherwise (and for all other pages) `differentOddEven=1` selects odd/even by the **logical** page number's parity; plain `oddHeader`/`oddFooter` serve all pages when `differentOddEven=0`. Empty string = no header/footer.
+
+### 11.4 Geometry
+
+- Horizontal span: `[leftMargin, pageW − rightMargin]` when `alignWithMargins=1`. `alignWithMargins=0`: **provisionally treated the same**, `W3009` info — exact semantics is OPEN-6.
+- Left section left-aligned at span start; center section centered on the span's midpoint; right section right-aligned at span end. Sections that collide simply overlap (no reflow — faithful).
+- Vertical: §5.4. Line pitch = lineHeight of each line's largest font.
+- Default font when no `&"…"`/`&nn` appears: the Normal style font at its size — **provisional**, OPEN-13.
+- `scaleWithDoc=1`: multiply header/footer font sizes by `s/100`; `=0`: always 100%.
+- Headers/footers are never clipped against the body and ignore centering (§6.5).
+
+## 12. Page assembly — IR emission order
+
+Normative op order per page (this module owns it; FS-08 §5 mirrors it):
+
+1. Page background: explicit white `fillRect` covering the page (never assumed).
+2. Printed gridlines (§7), if enabled.
+3. Cell fills, row-major over the page slice (incl. merged-union fills).
+4. CF fills / data bars / color scales (FS-04 geometry), over cell fills.
+5. Borders (§9.3), deduplicated, after fills so strokes stay crisp.
+6. Cell content: text runs (+ `fillPath` for rotated), CF icons, in row-major cell order; per-cell clip wrappers per §8.10.
+7. Images then charts (M1S), in sheet drawing order (FS-05).
+8. Header & footer text runs.
+9. Reserved; nothing is drawn at this layer.
+
+The body layers 2–7 are wrapped in `save`/`clipRect(printable body rect)`/…/`restore`. Layers 8–9 emit outside that clip.
+
+## 13. Data structures (sketch)
+
+```csharp
+public sealed record ColMetric(int Index, double WidthPt, bool Hidden);
+public sealed record RowMetric(int Index, double HeightPt, bool Hidden, bool AutoGrown);
+public sealed record SheetGrid(IReadOnlyList<ColMetric> Cols, IReadOnlyList<RowMetric> Rows,
+                               double DefaultColWidthPt, double DefaultRowHeightPt, int MdwPx);
+
+public sealed record ResolvedPageSetup(
+    double PaperWPt, double PaperHPt, bool Landscape, int ScalePercent,
+    int? FitToWidth, int? FitToHeight, MarginsPt Margins,
+    bool HCenter, bool VCenter, PageOrder Order,
+    bool PrintGridlines, bool PrintHeadings, ErrorDisplay Errors,
+    int FirstPageNumber, bool UseFirstPageNumber, HeaderFooterSpec Hf);
+public sealed record MarginsPt(double Left, double Right, double Top, double Bottom, double Header, double Footer);
+public enum PageOrder { DownThenOver, OverThenDown }
+public enum ErrorDisplay { Displayed, Blank, Dash, NA }
+
+public sealed record PageSlice(int AreaIndex, int RowBand, int ColStrip,
+                               int R1, int R2, int C1, int C2, bool TitleRows, bool TitleCols);
+
+public interface ILayoutEngine
+{
+    LayoutResult Layout(WorkbookModel model, RenderOptions options, ReportBuilder report);
+}
+public sealed record LayoutResult(DocumentIr Ir, IReadOnlyList<SheetPageMap> PageMaps);
+public sealed record SheetPageMap(int SheetIndex, string SheetName, bool Printed, int PageCount);
+```
+
+## 14. Drawing anchors (M1S)
+
+This module owns the anchor → page-rectangle math consumed by images (FS-01 §2.1) and charts (FS-05 §1). All results are in points, top-left origin; EMU conversion is `pt = emu / 12700.0` (FS-00 §6).
+
+- `xdr:oneCellAnchor`: top-left corner = `(colX(from.col) + from.colOff/12700, rowY(from.row) + from.rowOff/12700)` where `colX`/`rowY` are the cumulative grid-metric offsets of this module (§2/§3, hidden rows/cols contribute 0); size = `xdr:ext` `@cx/@cy` / 12700.
+- `xdr:twoCellAnchor`: both corners resolved as above from `xdr:from`/`xdr:to`; the rect is their bounding box (its size therefore tracks row/column sizing, including auto-grown rows).
+- `xdr:absoluteAnchor`: `xdr:pos` and `xdr:ext` taken directly (EMU/12700), relative to the sheet origin.
+- The resulting `frameRect` is mapped through pagination (§6) to page coordinates; drawings paint in layer 7 of §12 and are clipped to the page body rect. `@editAs` has no print semantics and is ignored.
+
+## Feature registry entries
+
+All ids live in `spec/features.yaml` before implementation (CONTRIBUTING.md rule).
+
+| id | title | milestone |
+|---|---|---|
+| F-LAY-mdw | MDW measurement & px/pt conversion | M1 |
+| F-LAY-col-width | Per-column widths (`cols/col`) | M1 |
+| F-LAY-col-default | Default column width (defaultColWidth / baseColWidth) | M1 |
+| F-LAY-col-hidden | Hidden columns & collapsed outline groups | M1 |
+| F-LAY-row-height | Explicit & default row heights, zeroHeight | M1 |
+| F-LAY-row-auto | Auto row height (wrap / LF / rotation / large fonts) | M1 |
+| F-LAY-row-hidden | Hidden rows | M1 |
+| F-LAY-print-area | `_xlnm.Print_Area` incl. multi-range | M1 |
+| F-LAY-used-range | Used-range trimming | M1 |
+| F-LAY-paper | Paper size, explicit paper dimensions, orientation | M1 |
+| F-LAY-scale | Fixed scale 10–400 | M1 |
+| F-LAY-fit | Fit-to-width/height | M1 |
+| F-LAY-margins | Page + header/footer margins | M1 |
+| F-LAY-titles | Print titles (repeat rows/cols) | M1 |
+| F-LAY-breaks | Manual row/column breaks | M1 |
+| F-LAY-pagination | Automatic pagination | M1 |
+| F-LAY-page-order | downThenOver / overThenDown | M1 |
+| F-LAY-centering | Horizontal/vertical centering | M1 |
+| F-LAY-gridlines | Printed gridlines | M1 |
+| F-LAY-headings | Printed row/col headings | M4 |
+| F-LAY-halign | general/left/center/right alignment | M1 |
+| F-LAY-halign-fill | Fill alignment | M1 |
+| F-LAY-halign-cc | Center-continuous alignment | M1 |
+| F-LAY-halign-justify | Justify/distributed (horizontal & vertical) | M4 |
+| F-LAY-valign | top/center/bottom vertical alignment | M1 |
+| F-LAY-indent | Indent | M1 |
+| F-LAY-wrap | Wrap text | M1 |
+| F-LAY-rotation | Text rotation 1–180 | M1 |
+| F-LAY-stacked | Vertical stacked text (255) | M1 |
+| F-LAY-shrink | Shrink-to-fit | M1 |
+| F-LAY-spill | Text overflow into neighbours | M1 |
+| F-LAY-merge | Merged-cell layout | M1 |
+| F-LAY-borders | Border conflict resolution & painting | M1 |
+| F-LAY-hf | Headers/footers with field codes | M1 |
+| F-LAY-hf-variants | differentFirst / differentOddEven | M1 |
+| F-LAY-hf-picture | `&G` header/footer pictures | M4 |
+| F-LAY-hf-path | `&Z` path field | M4 |
+| F-LAY-print-errors | `pageSetup/@errors` display | M1 |
+| F-LAY-bw-draft | blackAndWhite / draft options | M5 |
+| F-LAY-comments-print | Printed cell comments (`cellComments` ≠ none) | M6 |
+| F-LAY-background | Sheet background image (detected, never printed) | M1 |
+| F-LAY-chartsheet | Chartsheet single-page print | M1S |
+
+## Warning codes
+
+| Code | Severity | Message template | When |
+|---|---|---|---|
+| W3001 | warn | `Unknown paperSize {code}; Letter substituted` | §5.1 unknown code, no explicit dimensions |
+| W3002 | info | `scale {value} outside 10–400; clamped to {clamped}` | §5.3 step 1 |
+| W3003 | warn | `Column {col} ({pt} pt) exceeds printable width; clipped` | §6.3 step 4 |
+| W3004 | warn | `Row {row} ({pt} pt) exceeds printable height; clipped` | §6.3 step 4 (rows) |
+| W3005 | info | `Manual page breaks ignored (fit-to-page active)` | §5.3 step 3 |
+| W3006 | warn | `Print area '{ref}' invalid; used range substituted` | §4.1 |
+| W3007 | warn | `Row/column headings printing not supported until M4` | §7 |
+| W3008 | warn | `Header/footer picture (&G) not rendered until M4` | §11.2 |
+| W3009 | info | `alignWithMargins=false treated as true (OPEN-6)` | §11.4 |
+| W3010 | warn | `Alignment '{align}' approximated as '{fallback}' until M4` | §8.2/§8.3 |
+| W3011 | info | `Shrink-to-fit floor reached in {ref}; text clipped` | §8.7 step 4 |
+| W3012 | warn | `Print titles '{ref}' invalid; ignored` | §6.1 |
+| W3013 | info | `Merged range {ref} crosses a page break; drawn clipped per page` | §8.9 |
+| W3014 | warn | `Fit-to-page target {fw}x{fh} unreachable at 10%; emitting {nx}x{ny} pages` | §5.3 step 7 |
+| W3015 | info | `Sheet background image not printed (matches Excel)` | §10 |
+| W3016 | warn | `cellComments='{value}' not supported until M6; comments not printed` | §5.5 |
+| W3017 | info | `{count} rotated text runs emitted as outlines; not text-extractable` | §8.6 step 5, once per sheet |
+| W3018 | info | `{option} print option ignored until M5` | §5.5 blackAndWhite/draft |
+| W3019 | warn | `Unparseable header/footer sequence '{seq}' rendered literally` | §11.1 step 6/8 |
+| W3020 | warn | `&Z path field rendered empty until M4` | §11.2 |
+| W3021 | info | `Sheet '{name}' has no printable content; skipped` | §4.2 |
+
+Severity `warn` rows above whose feature occurrence is `unsupported` participate in exit code 2 per FS-10 §4; `approximated` + warn → exit 1.
+
+## Fixtures
+
+All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json` (canonical serializer, FS-08 §6) unless marked *assertions* (targeted asserts instead of full golden).
+
+| Fixture id | Exercises | Key assertions |
+|---|---|---|
+| col-width-mdw | §2.2 formula, Calibri 11 | width 10.7109375 → 75 px → 56.25 pt exactly |
+| col-default-base | §2.3 absence path | no defaultColWidth → 64 px → 48 pt columns |
+| col-default-explicit | §2.3 presence path | defaultColWidth 10 → 70 px → 52.5 pt |
+| col-hidden-outline | §2.4, collapse | hidden + collapsed-group cols are 0 pt; pagination unaffected |
+| row-heights | §3.1 | ht honored; customHeight never grows; zeroHeight default-hidden |
+| row-auto-metrics | §3.2, OPEN-3 | wrapped 3-line cell grows row to 3×lineHeight+pad ±0.75 pt; merged cell does NOT grow |
+| used-range-trim | §4.2 | style-only fills extend range; font-only styling does not; leading empty rows trimmed |
+| print-area-multi | §4.1 | two ranges → pages concatenated in listed order; no trimming inside explicit area |
+| paper-orientation | §5.1–5.2 | A4 landscape pages are 841.89 × 595.28 pt; unknown code 99 → Letter + W3001 |
+| fit-to-width | §5.3 | fitToWidth=1,fitToHeight=0 → 1 strip; scale = largest passing integer; manual breaks ignored + W3005 |
+| scale-clamp | §5.3 | scale=500 → 400 + W3002 |
+| titles-repeat | §6.1 | rows 1–2 repeat on pages 2+; page-1 no duplication; titles reduce body budget |
+| manual-breaks | §6.2 | brk id=10 → last row of page 1 is row 10; non-manual brk ignored |
+| pagination-basic | §6.3 | break falls before overflowing column; hidden cols contribute 0 |
+| oversize-column | §6.3 step 4 | 800-pt column on A4 portrait → own strip + W3003, clipped |
+| page-order | §6.4 | same grid emitted in both orders; page sequence differs as specified |
+| centering | §6.5 | hCentered block x-offset = (printableW − blockW)/2 |
+| gridlines-print | §7 | line ops only inside used range; none where borders/fills sit; color = constant |
+| halign-general | §8.2 | text left, number right, bool/error centered (uses FS-02 classification) |
+| halign-fill | §8.2, OPEN-8 | 3 whole copies drawn, no partial; k=0 → nothing |
+| center-continuous | §8.2, OPEN-15 | text centered across 3-cell run; blocked by non-empty cell |
+| indent-units | §8.4, OPEN-2 discovery | indent 1..5 across 3 fonts; measured offsets encode the constant |
+| wrap-greedy | §8.5 | UAX-14 breaks; hard LF honored; long unbreakable token overflows+clips |
+| rotation-45 | §8.6 | bbox math: w′/h′ per formulas; fillPath emission; W3017 present |
+| rotation-stacked | §8.6 | one text op per cluster, vertical pitch = lineHeight |
+| shrink-to-fit | §8.7, OPEN-4 discovery | shrunk size quantized to 0.25 pt; floor behavior + W3011 |
+| spill | §8.8 | left/center/right spill directions; blocked by value cell; number never spills (hash rule) |
+| merged-layout | §8.9 | union rect; anchor content; break-crossing merge clipped per page + W3013 |
+| border-conflict | §9.1, OPEN-9 discovery | 14×14 conflict grid; each edge drawn once with §9.1 winner |
+| hf-field-codes | §11.1–11.2 | every M1 code expands; && literal; &12 sizes; toggles nest |
+| hf-variants | §11.3 | differentFirst + differentOddEven selection by logical page parity |
+| hf-align-margins | §11.4, OPEN-6 discovery | asymmetric margins; measure Excel's header x-extent |
+| grid-color | §7, OPEN-5 discovery | Excel print-to-PDF sampled for gridline RGB + width |
+| assembly-order | §12 | op sequence per page matches layers 1–9 exactly (golden IR) |
+
+## Traceability
+
+| URS item | Covered by |
+|---|---|
+| M1 scope: "row/col sizing incl. MDW font-metrics" | §2, §3 |
+| M1 scope: "hidden rows/cols" | §2.4, §3.3 |
+| M1 scope: "complete print pipeline — print areas" | §4 |
+| M1 scope: "manual + auto page breaks" | §6.2, §6.3 |
+| M1 scope: "fit-to-page, margins" | §5.3, §5.4 |
+| M1 scope: "headers/footers with field codes" | §11 |
+| M1 scope: "repeat rows/cols (print titles)" | §6.1 |
+| M1 scope: "page order" | §6.4 |
+| M1 scope: cell styles — alignment/rotation layout aspects | §8 |
+| M1 scope: merged cells (layout aspects; styles in FS-01) | §8.9 |
+| ENG-10..13 (honest report, no silent approximation) | every W3xxx emission point; §Scope OUT rows |
+| ENG-33 (determinism) | §1, §5.3 scale maths, §9.1 tie-breaks, EPS rules |
+| ENG-60 (language-neutral IR) | §8.6 step 5, §12 (emission stays within FS-08 ops) |
+
+## Open decisions
+
+| # | Question | Discovery task |
+|---|---|---|
+| OPEN-1 | MDW calibration for non-Calibri Normal fonts (GDI hinting vs HarfBuzz ±1 px) | Collect Excel-written files with Normal = Arial 10, Times 12, Aptos 11, Calibri 11 (+bold variants); derive Excel's MDW from stored widths of known-char columns; diff against §2.1 step 3; extend the calibration table |
+| OPEN-2 | Exact width of one indent unit | Fixture LAY/indent-units: Excel-print to PDF, measure text x-offsets for indent 1..5 across fonts/sizes; encode the constant (candidate hypotheses: 2× space advance; 3× space advance; MDW-based) |
+| OPEN-3 | Auto row height: exact line-height formula, padding, rounding; and validation of the "stored ht as minimum" trust rule | Fixture LAY/row-auto-metrics grid (fonts × sizes × 1–4 lines), compare Excel-printed row extents; also run generator-written corpus (no `@ht`) through Excel and diff |
+| OPEN-4 | Shrink-to-fit minimum size and step quantization | Fixture LAY/shrink-to-fit: very long strings in 30/20/10 px cells; measure rendered glyph sizes in Excel PDF output |
+| OPEN-5 | Printed gridline RGB and stroke width | Fixture LAY/grid-color: print to PDF from Excel, sample stroke color/width objects |
+| OPEN-6 | `alignWithMargins=0` true semantics | Fixture LAY/hf-align-margins: asymmetric margins (0.3/1.5 in), toggle attribute, measure header section x-positions in Excel output |
+| OPEN-7 | Hard LF when `wrapText=0` — does Excel break the line? | Fixture: Alt+Enter text, wrap cleared; observe Excel print; encode |
+| OPEN-8 | `fill` alignment: whole copies only, or clipped partial final copy? Behaviour when one copy doesn't fit | Fixture LAY/halign-fill with widths between k and k+1 copies |
+| OPEN-9 | Border precedence: verify §9.1 rank order and Excel's equal-rank tie-break | Fixture LAY/border-conflict: 14×14 grid of adjacent conflicting borders, zoomed print comparison |
+| OPEN-10 | Exact dash patterns (px on/off) for the 8 dashed styles + slantDashDot's slant | Zoomed Excel print-to-PDF sampling per style; replace §9.2 provisional arrays |
+| OPEN-11 | Rotated text interactions: soft wrap suppressed? overhang/clipping at cell bounds? | Fixture LAY/rotation-wrap: rotation 45 with wrapText=1, long text, fixed row height |
+| OPEN-12 | Keep fillPath flattening for rotated runs vs propose `rotate` op in IR 1.1 (with FS-08) | Measure corpus PDF size + extractability impact of outline flattening; joint decision with FS-08 before M4 |
+| OPEN-13 | Default header/footer font family & size when the string sets none | Fixture: bare `&P` header across workbooks with different Normal fonts; measure Excel output glyph sizes |
+| OPEN-14 | `&K` theme-color syntax exact grammar | Author theme-colored header in Excel UI; inspect stored string; encode grammar |
+| OPEN-15 | centerContinuous run membership: must run cells be value-empty? do style-only cells qualify? does it extend left? | Fixture LAY/center-continuous variants; observe Excel print |

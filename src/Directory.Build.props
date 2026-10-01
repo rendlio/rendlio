@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    src/Directory.Build.props — applies to every project under src/ ONLY.
+    Imports the repo-root Directory.Build.props first, then pins library TFMs.
+
+    FS-00 §5: libraries multi-target net8.0;net10.0. Two exceptions opt OUT below:
+      - Rendlio.Cli        : single-TFM net10.0 executable (self-contained publish per RID)
+      - Rendlio.Analyzers  : netstandard2.0 (Roslyn analyzer requirement)
+    Those two projects set their own <TargetFramework> and we skip the override
+    via the $(RendlioSingleTargetProject) guard they each set to true.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
+
+  <PropertyGroup Condition="'$(RendlioSingleTargetProject)' != 'true'">
+    <TargetFrameworks>$(RendlioLibraryTargetFrameworks)</TargetFrameworks>
+    <!-- Clear the single-TFM value the `dotnet new classlib` template writes -->
+    <TargetFramework></TargetFramework>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Engine code is pure computation: no implicit ASP.NET/WPF/etc. -->
+    <UseWindowsForms>false</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+    <!-- Packing is opt-in per project (Rendlio.Tool at M2, Rendlio facade at M4) -->
+    <IsPackable Condition="'$(IsPackable)' == ''">false</IsPackable>
+  </PropertyGroup>
+</Project>
