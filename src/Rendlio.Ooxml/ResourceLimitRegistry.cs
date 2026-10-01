@@ -43,9 +43,9 @@ public static class ResourceLimitRegistry
         Rows.ToFrozenDictionary(static row => row.Kind);
 
     /// <summary>
-    /// Set when the process runs in playground/sandbox mode (FS-12 §16). The registry reads it
-    /// because §5 makes one default — the timeout — depend on it; the option deny-list of §16
-    /// is enforced elsewhere.
+    /// Set when the process runs in playground/sandbox mode (FS-12 §16). The registry names it
+    /// because §5 makes one default — the timeout — depend on it; the flag itself is read by
+    /// <see cref="SandboxPolicy"/>, which also owns the §16 option deny-list.
     /// </summary>
     public const string SandboxVariable = "RENDLIO_SANDBOX";
 

@@ -73,7 +73,8 @@ public sealed record ResourceLimits(
     /// The defaults under <c>RENDLIO_SANDBOX=1</c>. FS-12 §5 tightens exactly one default in
     /// sandbox mode — the timeout, to 60 s; the lower file-size cap and the memory cap the
     /// playground also wants are set by the host through the ordinary environment overrides
-    /// (§16 item 5), not baked in here.
+    /// (§16 item 5), not baked in here. Everything else §16 hardens is an option or a
+    /// capability rather than a limit, and lives on <see cref="SandboxPolicy"/>.
     /// </summary>
     public static ResourceLimits SandboxDefaults { get; } = Defaults with { Timeout = TimeSpan.FromSeconds(60) };
 
@@ -92,9 +93,9 @@ public sealed record ResourceLimits(
     {
         ArgumentNullException.ThrowIfNull(lookup);
 
-        // §16: sandbox is read once at process start and only changes which defaults apply.
-        bool sandbox = string.Equals(lookup(ResourceLimitRegistry.SandboxVariable), "1", StringComparison.Ordinal);
-        ResourceLimits limits = sandbox ? SandboxDefaults : Defaults;
+        // §16: the flag has one reader, SandboxPolicy — so which defaults apply here and which
+        // options the deny-list refuses there can never disagree about what "sandboxed" means.
+        ResourceLimits limits = SandboxPolicy.FromEnvironment(lookup).IsEnabled ? SandboxDefaults : Defaults;
 
         return limits with
         {

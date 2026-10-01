@@ -250,6 +250,8 @@ Read once at process start. When set, the engine additionally hard-disables:
 
 The playground (marketing site, M2) wraps this sandboxed CLI; the sandbox flag is engine-level, so the same protection is available to any user embedding Rendlio in an untrusted-upload path.
 
+Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through a single reader shared with the §5 default selection), the item-4 deny-list as data, and the two font capabilities item 1 and item 2 take away — stated as capabilities as well as deny-list rows because `RENDLIO_FONTS_DIR` reaches the resolver through the environment (FS-06 §1 step 1), not only through a flag an option parser sees. A refusal is a W8112 `GuardFault`, one per refused option; the option's spelling in the message is the refused thing, so a value-scoped row reads `--recalculate=strict-v1` and never `--recalculate` (which stays available in `off` mode).
+
 ## Feature registry entries
 
 | id | title | milestone |
@@ -347,3 +349,4 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 | OPEN-5 | Cosign strategy: keyless OIDC (CI identity) vs Rendlio-held long-lived key | Evaluate verification UX for offline/air-gapped customers (who cannot reach the transparency log); decide and document the verification procedure |
 | OPEN-6 | Binding of the traceability table to final URS requirement IDs | Cross-check against the signed URS index; update table |
 | OPEN-7 | W-code for an entry whose data is not a decodable deflate stream (§3.1; currently W8008, exit 3) | Count how often this arises from ordinary corruption versus deliberate malformation across the corpus and the accumulated fuzz-zip crash set; if it is a category operators need to tell apart from encryption/multi-disk, give it a dedicated row (W8014) with its own message template instead of overloading W8008's |
+| OPEN-8 | Whether an explicitly passed `--use-system-fonts` under `RENDLIO_SANDBOX=1` is a W8112 usage error or a silently ignored no-op. Item 2 hard-disables the capability but, unlike items 1 and 3, names no W-code for the flag that asks for it; the deny-list currently refuses it, fail-closed | Ask the three hosts that drive the sandboxed CLI programmatically (playground worker, and the two design partners embedding it in upload paths) which they can act on: an exit-3 refusal tells the host its command line is wrong, a no-op converts with fonts the caller did not ask for and reports nothing. If the answer is no-op, item 2 needs the word "ignored" and W8112's `When` column needs to exclude it; if it is refusal, item 2 gains the `→ W8112, exit 3` that items 1 and 3 already carry |

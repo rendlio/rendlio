@@ -92,11 +92,16 @@ internal static class GuardedRun
             fault.Fault.Report(builder);
         }
 
-        CompatibilityReport report = builder.Build(Envelope(container, fault));
+        CompatibilityReport report = builder.Build(
+            Envelope(container, fault?.Fault.Terminal ?? TerminalCondition.None));
         return new GuardedRunResult(report, fault, partsRead);
     }
 
-    private static ReportEnvelope Envelope(byte[] container, ContainerGuardException? fault) => new(
+    /// <summary>The envelope a run of these bytes ends with, given how it ended.</summary>
+    /// <param name="container">The container bytes, whether or not the run got as far as reading them.</param>
+    /// <param name="terminal">The terminal condition the run observed.</param>
+    /// <returns>The envelope to build the report from.</returns>
+    internal static ReportEnvelope Envelope(byte[] container, TerminalCondition terminal) => new(
         new EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(), container.Length, "input.xlsx"),
         new JsonObject { ["deterministic"] = true },
@@ -104,5 +109,5 @@ internal static class GuardedRun
         PageCount: 0,
         new FormulaReport(0, 0, RecalcMode.Off, null),
         Timings.Zero,
-        fault?.Fault.Terminal ?? TerminalCondition.None);
+        terminal);
 }
