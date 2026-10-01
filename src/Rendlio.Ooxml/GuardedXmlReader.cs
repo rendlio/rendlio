@@ -66,16 +66,22 @@ internal sealed class GuardedXmlReader : XmlReader
         {
             read = _inner.Read();
         }
-        catch (XmlException exception)
+        catch (XmlException)
         {
             // DtdProcessing.Prohibit refuses the DOCTYPE, but its XmlException is not
             // distinguishable from an ordinary syntax error on the public surface — and W8009
             // (exit 3, "DTD prohibited") and FS-01's W1004 (exit 3, "malformed XML") are
             // different report entries. Classifying it needs the bytes, so the prolog is
             // scanned only here, on the error path, where the cost cannot matter.
-            throw PrologDeclaresDoctype()
-                ? InvalidContainerException.Security(SecurityWarnings.DtdProhibited, _partName)
-                : exception;
+            if (PrologDeclaresDoctype())
+            {
+                throw InvalidContainerException.Security(SecurityWarnings.DtdProhibited, _partName);
+            }
+
+            // Bare rethrow: FS-01 §1.4 hands this exception to W1004 reporting, and throwing
+            // the caught instance by value would reset its stack trace to this frame and lose
+            // the parse location that makes the report useful.
+            throw;
         }
 
         if (!read)

@@ -36,7 +36,13 @@ public static class OpcPartName
     /// ASCII case-insensitive ordinal comparison, which is what OPC part-name equivalence means.
     /// Used for duplicate detection and every part lookup.
     /// </summary>
-    public static StringComparer Comparer => StringComparer.OrdinalIgnoreCase;
+    /// <remarks>
+    /// Deliberately not <see cref="StringComparer.OrdinalIgnoreCase"/>: its case folding covers
+    /// the whole Unicode range, so it equates <c>xl/Ä.xml</c> with <c>xl/ä.xml</c> — two distinct
+    /// OPC parts — and a workbook holding both would be refused as a duplicate (W8006). FS-12
+    /// §3.2 says ASCII, so only <c>A</c>–<c>Z</c> fold here.
+    /// </remarks>
+    public static StringComparer Comparer { get; } = new AsciiCaseInsensitiveComparer();
 
     /// <summary>
     /// Decodes and validates a raw entry name.
@@ -237,5 +243,83 @@ public static class OpcPartName
         };
 
         return digit >= 0;
+    }
+
+    /// <summary>
+    /// Ordinal comparison that folds only the 26 ASCII letters, per FS-12 §3.2. Every other code
+    /// point compares by its own value, so two names that differ outside ASCII stay two names.
+    /// </summary>
+    private sealed class AsciiCaseInsensitiveComparer : StringComparer
+    {
+        public override int Compare(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return 0;
+            }
+
+            if (x is null)
+            {
+                return -1;
+            }
+
+            if (y is null)
+            {
+                return 1;
+            }
+
+            int shared = Math.Min(x.Length, y.Length);
+            for (int index = 0; index < shared; index++)
+            {
+                int difference = Fold(x[index]) - Fold(y[index]);
+                if (difference != 0)
+                {
+                    return difference;
+                }
+            }
+
+            return x.Length - y.Length;
+        }
+
+        public override bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
+            if (x is null || y is null || x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (int index = 0; index < x.Length; index++)
+            {
+                if (Fold(x[index]) != Fold(y[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public override int GetHashCode(string obj)
+        {
+            ArgumentNullException.ThrowIfNull(obj);
+
+            // Folded char by char so the hash agrees with Equals — the two must not disagree or
+            // the part dictionary would miss lookups that Equals says are the same part.
+            var hash = new HashCode();
+            foreach (char character in obj)
+            {
+                hash.Add(Fold(character));
+            }
+
+            return hash.ToHashCode();
+        }
+
+        private static char Fold(char value) =>
+            char.IsAsciiLetterUpper(value) ? (char)(value + ('a' - 'A')) : value;
     }
 }

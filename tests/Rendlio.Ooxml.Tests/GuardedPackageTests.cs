@@ -348,6 +348,99 @@ public sealed class GuardedPackageTests
         sandbox.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void A_forged_negative_zip64_entry_count_is_refused_rather_than_escaping_as_a_framework_exception()
+    {
+        // Review round 1, High: a 64-bit count is a raw read of attacker bytes, so it can be
+        // negative. The entry-count cap compares against a positive limit and let it through to
+        // the list allocation, which threw ArgumentOutOfRangeException — a fail-open, because the
+        // caller sees neither guard exception and so writes no report and returns no exit 3/4.
+        byte[] container = ZipBuilder.BuildWithForgedZip64EntryCount(
+            -1,
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>"));
+
+        InvalidContainerException exception = Should.Throw<InvalidContainerException>(() =>
+        {
+            using ResourceGovernor governor = GuardedRun.Governor();
+            Open(container, governor).Dispose();
+        });
+
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        exception.Fault.ExitCode.ShouldBe(3);
+        exception.Message.ShouldContain("negative entry count");
+    }
+
+    [Fact]
+    public void The_same_archive_with_an_honest_zip64_entry_count_opens()
+    {
+        // The negative-count test above has to fail for the count and not for the ZIP64 framing
+        // it is wrapped in, so the identical archive with a truthful count is the control.
+        byte[] container = ZipBuilder.BuildWithForgedZip64EntryCount(
+            1,
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>"));
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        package.Parts.Select(static p => p.Name).ShouldBe(["xl/workbook.xml"]);
+    }
+
+    [Fact]
+    public void An_entry_whose_data_is_not_a_deflate_stream_is_refused_as_W8008_and_exit_three()
+    {
+        // Review round 1, Medium: every structural check passes and DeflateStream then throws
+        // InvalidDataException, which OpenPart does not declare and no report entry names.
+        // FS-12 OPEN-7 records the code choice; this pins the documented fallback.
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with
+            {
+                RawPayload = [0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x22, 0x33, 0x44],
+            });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        InvalidContainerException exception =
+            Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]));
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        exception.Fault.ExitCode.ShouldBe(3);
+        exception.Message.ShouldContain("xl/workbook.xml");
+    }
+
+    [Fact]
+    public void A_zip64_extra_field_carrying_only_the_offset_is_read_at_the_right_position()
+    {
+        // Review round 1, Medium: the extra field holds only the placeholdered values, so an
+        // offset-only record (what a producer writes past 4 GB) put the offset in the slot a
+        // positional reader took for the uncompressed size — rejecting a conformant archive.
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { Zip64OffsetInExtra = true });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        using MemoryStream bytes = package.OpenPart(package.Parts[0]);
+        Encoding.UTF8.GetString(bytes.ToArray()).ShouldBe("<w/>");
+    }
+
+    [Fact]
+    public void A_zip64_offset_only_archive_reads_the_same_way_ZipArchive_reads_it()
+    {
+        // Parity check: the point of the fix is that Rendlio accepts what the platform's own
+        // reader accepts, so the two are compared on the identical bytes.
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { Zip64OffsetInExtra = true });
+
+        using var archive = new System.IO.Compression.ZipArchive(
+            new MemoryStream(container, writable: false),
+            System.IO.Compression.ZipArchiveMode.Read);
+        archive.Entries.Select(static e => e.FullName).ShouldBe(["xl/workbook.xml"]);
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+        package.Parts.Select(static p => p.Name).ShouldBe(["xl/workbook.xml"]);
+    }
+
     private sealed class ForwardOnlyStream(byte[] bytes) : MemoryStream(bytes, writable: false)
     {
         public override bool CanSeek => false;

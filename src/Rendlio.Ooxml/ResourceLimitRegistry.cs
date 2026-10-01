@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 
 namespace Rendlio.Ooxml;
 
@@ -18,7 +19,7 @@ public sealed record LimitDefinition(LimitKind Kind, string EnvironmentVariable,
 /// </summary>
 public static class ResourceLimitRegistry
 {
-    private static readonly LimitDefinition[] Rows =
+    private static readonly ImmutableArray<LimitDefinition> Rows =
     [
         new(LimitKind.FileSize, "RENDLIO_MAX_FILE_SIZE", SecurityWarnings.FileTooLarge),
         new(LimitKind.ZipEntries, "RENDLIO_MAX_ZIP_ENTRIES", SecurityWarnings.TooManyZipEntries),
@@ -48,7 +49,16 @@ public static class ResourceLimitRegistry
     /// </summary>
     public const string SandboxVariable = "RENDLIO_SANDBOX";
 
-    /// <summary>Every row, in FS-12 §5 table order.</summary>
+    /// <summary>
+    /// Every row, in FS-12 §5 table order.
+    /// </summary>
+    /// <remarks>
+    /// Backed by an <see cref="ImmutableArray{T}"/>, not by an array. This is a process-wide,
+    /// <see langword="static"/>, security-relevant table: a plain array handed out as
+    /// <see cref="IReadOnlyList{T}"/> can be cast straight back to <c>LimitDefinition[]</c> and
+    /// rewritten, which would let any consumer retarget a limit's environment variable or its
+    /// warning code for the whole process.
+    /// </remarks>
     public static IReadOnlyList<LimitDefinition> All => Rows;
 
     /// <summary>The row for a limit.</summary>

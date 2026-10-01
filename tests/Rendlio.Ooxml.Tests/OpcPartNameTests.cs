@@ -127,4 +127,44 @@ public sealed class OpcPartNameTests
         OpcPartName.Comparer.Equals("xl/Workbook.xml", "XL/workbook.XML").ShouldBeTrue();
         OpcPartName.Comparer.Equals("xl/workbook.xml", "xl/workbook2.xml").ShouldBeFalse();
     }
+
+    [Fact]
+    public void Case_folding_stops_at_ASCII()
+    {
+        // Review round 1, Low: StringComparer.OrdinalIgnoreCase folds the whole Unicode range,
+        // so it equated these two distinct OPC parts and a workbook holding both was refused as
+        // a duplicate. FS-12 §3.2 says ASCII, so only A-Z fold.
+        OpcPartName.Comparer.Equals("xl/Ä.xml", "xl/ä.xml").ShouldBeFalse();
+        OpcPartName.Comparer.Equals("xl/İ.xml", "xl/i.xml").ShouldBeFalse();
+
+        // ASCII still folds, and the hash has to agree with Equals or dictionary lookups miss.
+        OpcPartName.Comparer.GetHashCode("xl/Workbook.xml")
+            .ShouldBe(OpcPartName.Comparer.GetHashCode("XL/workbook.XML"));
+        OpcPartName.Comparer.Equals("xl/Ä.xml", "xl/Ä.xml").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Two_parts_differing_only_outside_ASCII_are_two_parts()
+    {
+        // The impact the comparer bug actually had, at the level a user would see it.
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/Ä.xml", "<upper/>"),
+            ZipEntrySpec.Text("xl/ä.xml", "<lower/>"));
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
+
+        package.Parts.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Ordering_is_total_and_ASCII_folded()
+    {
+        // Compare has to stay consistent with Equals: equal-by-Equals must compare 0, and the
+        // ordering must still be a strict order on everything else.
+        OpcPartName.Comparer.Compare("xl/A.xml", "xl/a.xml").ShouldBe(0);
+        OpcPartName.Comparer.Compare("xl/a.xml", "xl/b.xml").ShouldBeLessThan(0);
+        OpcPartName.Comparer.Compare("xl/b.xml", "xl/a.xml").ShouldBeGreaterThan(0);
+        OpcPartName.Comparer.Compare("xl/a", "xl/a.xml").ShouldBeLessThan(0);
+    }
 }

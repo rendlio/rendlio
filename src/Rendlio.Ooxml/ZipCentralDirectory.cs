@@ -81,6 +81,16 @@ internal static class ZipCentralDirectory
     {
         (long directoryOffset, long directorySize, long entryCount) = ReadDirectoryLocation(stream);
 
+        // A ZIP64 record's counts are 64-bit reads of attacker bytes, so they can be negative.
+        // The cap check below compares against a positive limit and would wave a negative count
+        // straight through to the allocation, which throws a framework exception the guarded
+        // walk never declares — a fail-open. FS-12 §1.4 requires the opposite, so the sign is
+        // rejected before the count is used for anything.
+        if (entryCount < 0)
+        {
+            throw Unsupported("negative entry count");
+        }
+
         if (entryCount > limits.MaxZipEntries)
         {
             throw new ResourceLimitException(LimitKind.ZipEntries, entryCount, limits.MaxZipEntries);
@@ -94,7 +104,15 @@ internal static class ZipCentralDirectory
             throw Unsupported("central directory outside the file");
         }
 
-        byte[] directory = ReadExactly(stream, directoryOffset, checked((int)directorySize));
+        // The directory is buffered in one array, so it has to fit one. Only reachable once an
+        // operator raises RENDLIO_MAX_FILE_SIZE past 2 GB; refusing it is honest, where the
+        // `checked` cast it replaces would have escaped as an OverflowException.
+        if (directorySize > int.MaxValue)
+        {
+            throw Unsupported("central directory larger than 2 GB");
+        }
+
+        byte[] directory = ReadExactly(stream, directoryOffset, (int)directorySize);
         var entries = new List<ZipEntryRecord>(checked((int)entryCount));
         int cursor = 0;
 
@@ -175,7 +193,15 @@ internal static class ZipCentralDirectory
         if (localUsesZip64)
         {
             byte[] extra = ReadExactly(stream, entry.LocalHeaderOffset + LocalFileHeaderLength + nameLength, extraLength);
-            (long? zip64Uncompressed, long? zip64Compressed, _) = ReadZip64Extra(extra, wantOffset: false);
+
+            // APPNOTE 4.5.3: a *local* header's ZIP64 extra field MUST carry both sizes, even
+            // when only one slot held the placeholder — unlike the central record above, where
+            // presence tracks the placeholders. So both are always requested here.
+            (long? zip64Uncompressed, long? zip64Compressed, _) = ReadZip64Extra(
+                extra,
+                wantUncompressed: true,
+                wantCompressed: true,
+                wantOffset: false);
             long resolvedCompressed = localCompressed == uint.MaxValue ? zip64Compressed ?? -1 : localCompressed;
             long resolvedUncompressed = localUncompressed == uint.MaxValue ? zip64Uncompressed ?? -1 : localUncompressed;
             if (resolvedCompressed != entry.CompressedSize || resolvedUncompressed != entry.UncompressedSize)
@@ -321,8 +347,11 @@ internal static class ZipCentralDirectory
         if (uncompressed == uint.MaxValue || compressed == uint.MaxValue || localOffset == uint.MaxValue
             || startDisk == ushort.MaxValue)
         {
-            (long? zip64Uncompressed, long? zip64Compressed, long? zip64Offset) =
-                ReadZip64Extra(extra, wantOffset: true);
+            (long? zip64Uncompressed, long? zip64Compressed, long? zip64Offset) = ReadZip64Extra(
+                extra,
+                wantUncompressed: uncompressed == uint.MaxValue,
+                wantCompressed: compressed == uint.MaxValue,
+                wantOffset: localOffset == uint.MaxValue);
             resolvedUncompressed = uncompressed == uint.MaxValue
                 ? zip64Uncompressed ?? throw Unsupported("ZIP64 extra field missing a size")
                 : uncompressed;
@@ -375,10 +404,16 @@ internal static class ZipCentralDirectory
         return entry;
     }
 
-    // APPNOTE 4.5.3: the ZIP64 extra field lists only the values whose 32-bit slot held the
-    // 0xFFFFFFFF placeholder, in a fixed order, so the caller says which slots it is filling.
+    // APPNOTE 4.5.3: the ZIP64 extra field holds only those values whose 32-bit slot held the
+    // 0xFFFFFFFF placeholder, in the fixed order uncompressed, compressed, offset, disk. Which
+    // ones are present is therefore a property of the *record*, not of the extra field, so the
+    // caller names the slots it is filling and the body is consumed in that order. Reading the
+    // body positionally instead would mis-assign every archive that placeholders only some of
+    // them — an offset-only record (what a producer writes past 4 GB) would be read as a size.
     private static (long? Uncompressed, long? Compressed, long? Offset) ReadZip64Extra(
         ReadOnlySpan<byte> extra,
+        bool wantUncompressed,
+        bool wantCompressed,
         bool wantOffset)
     {
         int cursor = 0;
@@ -399,13 +434,28 @@ internal static class ZipCentralDirectory
             }
 
             ReadOnlySpan<byte> body = extra.Slice(cursor, size);
-            long? uncompressed = body.Length >= 8 ? BinaryPrimitives.ReadInt64LittleEndian(body) : null;
-            long? compressed = body.Length >= 16 ? BinaryPrimitives.ReadInt64LittleEndian(body[8..]) : null;
-            long? offset = wantOffset && body.Length >= 24 ? BinaryPrimitives.ReadInt64LittleEndian(body[16..]) : null;
+            int at = 0;
+            long? uncompressed = Next(body, ref at, wantUncompressed);
+            long? compressed = Next(body, ref at, wantCompressed);
+            long? offset = Next(body, ref at, wantOffset);
             return (uncompressed, compressed, offset);
         }
 
         return (null, null, null);
+
+        // Null when the field is shorter than the record claimed it would be; the caller turns
+        // that into the "ZIP64 extra field missing a …" refusal rather than reading past it.
+        static long? Next(ReadOnlySpan<byte> body, ref int at, bool wanted)
+        {
+            if (!wanted || body.Length - at < 8)
+            {
+                return null;
+            }
+
+            long value = BinaryPrimitives.ReadInt64LittleEndian(body[at..]);
+            at += 8;
+            return value;
+        }
     }
 
     private static byte[] ReadExactly(Stream stream, long offset, int length)

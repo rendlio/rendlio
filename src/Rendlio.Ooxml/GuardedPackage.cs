@@ -133,7 +133,11 @@ public sealed class GuardedPackage : IDisposable
     /// <exception cref="ArgumentNullException"><paramref name="part"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="part"/> does not belong to this package.</exception>
     /// <exception cref="ResourceLimitException">The entry, total, or ratio cap was breached (exit 4).</exception>
-    /// <exception cref="InvalidContainerException">The local header contradicts the central directory (exit 3).</exception>
+    /// <exception cref="InvalidContainerException">
+    /// The local header contradicts the central directory, or the entry's data does not decode
+    /// (exit 3). These are the only two ways this method fails: a hostile entry never leaves the
+    /// walk as a framework exception type (FS-12 §1.4).
+    /// </exception>
     public MemoryStream OpenPart(OpcPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
@@ -300,6 +304,18 @@ public sealed class GuardedPackage : IDisposable
 
             output.Position = 0;
             return output;
+        }
+        catch (InvalidDataException)
+        {
+            // The entry passed every structural check and still will not inflate: its declared
+            // method is Deflate and its bytes are not a deflate stream. FS-12 defines no W-code
+            // for that, so this is the documented fallback of FS-12 OPEN-7 — refuse it as
+            // structural hostility (W8008, exit 3) rather than let DeflateStream's
+            // InvalidDataException escape a guard that declares neither it nor an exit code.
+            output.Dispose();
+            throw InvalidContainerException.Security(
+                SecurityWarnings.UnsupportedZipFeature,
+                "undecodable Deflate data in entry '" + name + "'");
         }
         catch
         {
