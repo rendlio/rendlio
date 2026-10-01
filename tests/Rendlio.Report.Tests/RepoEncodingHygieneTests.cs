@@ -3,14 +3,23 @@ namespace Rendlio.Report.Tests;
 /// <summary>
 /// Repo-encoding hygiene. <c>.editorconfig</c> declares <c>charset = utf-8</c> for <c>[*]</c> —
 /// UTF-8 <em>without</em> a byte-order mark, the same canonical form
-/// <c>CompatibilityReportSerializer</c> writes for the report itself (FS-09 §2).
+/// <c>CompatibilityReportSerializer</c> writes for the report itself (FS-09 §2) — with exactly one
+/// documented exception: <c>[*.sln] charset = utf-8-bom</c>, because Visual Studio and
+/// <c>dotnet sln</c> rewrite a solution file BOM-first unconditionally, so declaring anything else
+/// there would guarantee permanent churn.
 /// <para>
-/// <c>dotnet format --verify-no-changes</c> holds that contract for <c>.cs</c> files in the
+/// <c>dotnet format --verify-no-changes</c> holds that contract for the <c>.cs</c> files in the
 /// solution and for nothing else — measured, not assumed: putting a BOM back into
-/// <c>rendlio.sln</c> and <c>tests/Rendlio.Fuzz/Rendlio.Fuzz.csproj</c> leaves the format gate
-/// green, which is how those two acquired one at bootstrap without any gate noticing. This test
-/// covers the file types the formatter cannot see, and lives in <c>dotnet test</c> so the
-/// contract has one gate that every contributor already runs.
+/// <c>tests/Rendlio.Fuzz/Rendlio.Fuzz.csproj</c> leaves the format gate at exit 0, which is how
+/// that file carried one from bootstrap without any gate noticing. These tests cover the file
+/// types the formatter cannot see, and live in <c>dotnet test</c> so the contract has one gate
+/// that every contributor already runs.
+/// </para>
+/// <para>
+/// The exception is asserted in <em>both</em> directions on purpose: everything must be BOM-free
+/// and <c>*.sln</c> must have one. A one-directional test is what put an earlier revision of this
+/// file in conflict with the declared contract — it would pass just as happily if someone stripped
+/// the solution's BOM, reintroducing the churn the exception exists to prevent.
 /// </para>
 /// <para>
 /// It lives in this project because <c>RepoPaths</c> already resolves the repo root here and
@@ -19,6 +28,9 @@ namespace Rendlio.Report.Tests;
 /// </summary>
 public sealed class RepoEncodingHygieneTests
 {
+    /// <summary>The one extension <c>.editorconfig</c> excepts from <c>charset = utf-8</c>.</summary>
+    private const string SolutionExtension = ".sln";
+
     /// <summary>Directories under the repo root that hold committed sources.</summary>
     private static readonly string[] ScannedDirectories =
         [".github", "docs", "schemas", "spec", "src", "tests", "tools"];
@@ -51,9 +63,9 @@ public sealed class RepoEncodingHygieneTests
         List<string> offenders = [];
         foreach (string file in TextFiles())
         {
-            if (StartsWithUtf8Bom(file))
+            if (!IsSolution(file) && StartsWithUtf8Bom(file))
             {
-                offenders.Add(Path.GetRelativePath(RepoPaths.Root, file).Replace(Path.DirectorySeparatorChar, '/'));
+                offenders.Add(Relative(file));
             }
         }
 
@@ -63,7 +75,46 @@ public sealed class RepoEncodingHygieneTests
     }
 
     /// <summary>
-    /// Guards the test above against becoming vacuous. A renamed source directory or a typo in
+    /// The other half of the contract, asserted positively so that stripping a solution's BOM to
+    /// satisfy the rule above is a test failure rather than a silent regression.
+    /// </summary>
+    [Fact]
+    public void Every_solution_file_keeps_the_bom_the_editorconfig_excepts()
+    {
+        List<string> solutions = [];
+        List<string> stripped = [];
+        foreach (string file in TextFiles().Where(IsSolution))
+        {
+            solutions.Add(Relative(file));
+            if (!StartsWithUtf8Bom(file))
+            {
+                stripped.Add(Relative(file));
+            }
+        }
+
+        solutions.ShouldNotBeEmpty(
+            "The sweep reached no *.sln — update ScannedDirectories or TextExtensions.");
+
+        stripped.Sort(StringComparer.Ordinal);
+        string report = string.Join(", ", stripped);
+        report.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Pins the two tests above to the file they claim to enforce. Without this, the assertions
+    /// become the de facto source of truth: dropping the <c>[*.sln]</c> exception from
+    /// <c>.editorconfig</c> — a live possibility if the repo ever moves to <c>.slnx</c>, which has
+    /// no BOM convention — would leave a test still demanding a BOM that nothing declares.
+    /// </summary>
+    [Fact]
+    public void The_editorconfig_still_declares_the_charset_contract_these_tests_enforce()
+    {
+        DeclaredCharset("[*]").ShouldBe("utf-8");
+        DeclaredCharset($"[*{SolutionExtension}]").ShouldBe("utf-8-bom");
+    }
+
+    /// <summary>
+    /// Guards the tests above against becoming vacuous. A renamed source directory or a typo in
     /// <see cref="ScannedDirectories"/> would silently scan nothing and still pass green, so the
     /// roots must exist and the sweep must reach the order of magnitude of files the repo has.
     /// </summary>
@@ -78,6 +129,45 @@ public sealed class RepoEncodingHygieneTests
 
         TextFiles().Count().ShouldBeGreaterThan(150);
     }
+
+    /// <summary>
+    /// Reads the <c>charset</c> declared for one <c>.editorconfig</c> section, or
+    /// <see langword="null"/> when the section is absent or declares no charset. Deliberately a
+    /// plain line walk rather than a real parser: the assertion is about one literal line existing
+    /// under one literal header, and a parser would be a second implementation to keep honest.
+    /// </summary>
+    private static string? DeclaredCharset(string sectionHeader)
+    {
+        bool inSection = false;
+        foreach (string raw in File.ReadAllLines(Path.Combine(RepoPaths.Root, ".editorconfig")))
+        {
+            string line = raw.Trim();
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                inSection = string.Equals(line, sectionHeader, StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inSection || !line.StartsWith("charset", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int separator = line.IndexOf('=', StringComparison.Ordinal);
+            if (separator >= 0)
+            {
+                return line[(separator + 1)..].Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsSolution(string path) =>
+        string.Equals(Path.GetExtension(path), SolutionExtension, StringComparison.OrdinalIgnoreCase);
+
+    private static string Relative(string path) =>
+        Path.GetRelativePath(RepoPaths.Root, path).Replace(Path.DirectorySeparatorChar, '/');
 
     private static bool StartsWithUtf8Bom(string path)
     {
