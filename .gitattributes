@@ -3,6 +3,16 @@
 # used in Rendlio/ops.
 * text=auto eol=lf
 
+# Deliberately no `working-tree-encoding` here. `.editorconfig` requires UTF-8 *without* a
+# BOM (`[*] charset = utf-8`; `[*.sln]` is the one documented exception) and git cannot carry
+# that rule: measured on git 2.55, a file committed with a leading EF BB BF keeps those three
+# bytes in the blob and gets them back on checkout under both `text=auto eol=lf` and
+# `working-tree-encoding=UTF-8`, with `git status` clean — git treats a BOM as content, not as
+# encoding metadata. The attribute is also the wrong tool by its own definition: gitattributes(5)
+# says to use it "only if you cannot store a file in UTF-8 encoding", and every text file here
+# is stored as UTF-8. So the no-BOM rule is gate-enforced, not attribute-enforced — see the
+# `Format check (.editorconfig)` step in .github/workflows/build.yml.
+
 # Windows launchers require CRLF to execute correctly.
 *.cmd text eol=crlf
 *.bat text eol=crlf
