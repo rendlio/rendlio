@@ -1,0 +1,134 @@
+namespace Rendlio.Ir.Tests;
+
+/// <summary>
+/// The golden-file oracle for <c>spec/fixtures/IR/*</c> (FS-00 §11, FS-08 "Fixtures"). The goldens
+/// are authored from FS-08 §6, not captured from this code: if the serializer drifts, these tests
+/// fail rather than the goldens silently changing.
+/// </summary>
+public class IrGoldenFixtureTests
+{
+    [Fact]
+    public void RoundtripMinimal_SerializesToItsGolden()
+    {
+        byte[] golden = Goldens.ReadAllBytes("IR/roundtrip-minimal/expected.ir.json");
+
+        byte[] actual = IrJson.WriteUtf8(IrFixtures.RoundtripMinimal());
+
+        Goldens.AssertBytesEqual(golden, actual, "IR/roundtrip-minimal");
+    }
+
+    [Fact]
+    public void ZOrderStandard_SerializesToItsGolden()
+    {
+        byte[] golden = Goldens.ReadAllBytes("IR/zorder-standard/expected.ir.json");
+
+        byte[] actual = IrJson.WriteUtf8(IrFixtures.ZOrderStandard());
+
+        Goldens.AssertBytesEqual(golden, actual, "IR/zorder-standard");
+    }
+
+    [Theory]
+    [InlineData("IR/roundtrip-minimal/expected.ir.json")]
+    [InlineData("IR/zorder-standard/expected.ir.json")]
+    public void Golden_IsItsOwnCanonicalForm(string fixturePath)
+    {
+        byte[] golden = Goldens.ReadAllBytes(fixturePath);
+
+        byte[] rewritten = IrJson.WriteUtf8(IrJson.ReadUtf8(golden));
+
+        Goldens.AssertBytesEqual(golden, rewritten, fixturePath);
+    }
+
+    [Theory]
+    [InlineData("IR/roundtrip-minimal/expected.ir.json")]
+    [InlineData("IR/zorder-standard/expected.ir.json")]
+    public void Golden_PassesValidation(string fixturePath)
+    {
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes(fixturePath));
+
+        IrValidationResult result = IrValidator.Validate(document);
+
+        Assert.True(result.IsValid, string.Join('\n', result.Errors));
+    }
+
+    [Theory]
+    [InlineData("IR/roundtrip-minimal/expected.ir.json")]
+    [InlineData("IR/zorder-standard/expected.ir.json")]
+    [InlineData("IR/roundtrip-minimal/input.noncanonical.ir.json")]
+    public void Fixture_IsCommittedWithLfEndingsAndNoBom(string fixturePath)
+    {
+        byte[] bytes = Goldens.ReadAllBytes(fixturePath);
+
+        Assert.False(bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
+        Assert.DoesNotContain<byte>((byte)'\r', bytes);
+        Assert.Equal((byte)'\n', bytes[^1]);
+    }
+
+    [Fact]
+    public void ZOrderStandard_OpOrderFollowsTheZOrderContract()
+    {
+        // FS-08 §5, layer by layer: background, gridlines, cell fills, CF, borders, content text
+        // and CF icon, image (clipped) then chart, footer.
+        string[] expected =
+        [
+            IrOpNames.FillRect,   // 1. page background
+            IrOpNames.Line,       // 2. printed gridlines
+            IrOpNames.Line,
+            IrOpNames.FillRect,   // 3. cell fills, row-major
+            IrOpNames.FillRect,
+            IrOpNames.FillRect,   // 4. CF data bar
+            IrOpNames.Line,       // 5. borders
+            IrOpNames.Line,
+            IrOpNames.Text,       // 6. cell content, then the CF icon
+            IrOpNames.FillPath,
+            IrOpNames.Save,       // 7. images, then charts
+            IrOpNames.ClipRect,
+            IrOpNames.Image,
+            IrOpNames.Restore,
+            IrOpNames.StrokePath,
+            IrOpNames.Text,       // 8. headers/footers
+        ];
+
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes("IR/zorder-standard/expected.ir.json"));
+
+        Assert.Equal(expected, document.Pages[0].Ops.Select(op => op.Op));
+    }
+
+    [Fact]
+    public void ZOrderStandard_CoversEveryOpOfTheTable()
+    {
+        string[] table =
+        [
+            IrOpNames.Save,
+            IrOpNames.Restore,
+            IrOpNames.ClipRect,
+            IrOpNames.FillRect,
+            IrOpNames.Line,
+            IrOpNames.FillPath,
+            IrOpNames.StrokePath,
+            IrOpNames.Text,
+            IrOpNames.Image,
+        ];
+
+        DocumentIr document = IrFixtures.ZOrderStandard();
+        HashSet<string> used = [.. document.Pages[0].Ops.Select(op => op.Op)];
+
+        Assert.Equal(table.Order(StringComparer.Ordinal), used.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ZOrderStandard_ImageBytesAreTheCommittedPixels()
+    {
+        DocumentIr document = IrJson.ReadUtf8(Goldens.ReadAllBytes("IR/zorder-standard/expected.ir.json"));
+
+        IrImage image = document.Images[0];
+
+        Assert.Equal("png", image.Codec);
+        Assert.Equal(Convert.FromBase64String(IrFixtures.OnePixelPngBase64), image.Bytes);
+        Assert.Equal(IrFixtures.OnePixelPngSha256, Sha256Hex(image.Bytes));
+        Assert.Equal(image.Sha256, Sha256Hex(image.Bytes));
+    }
+
+    private static string Sha256Hex(byte[] bytes) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+}
