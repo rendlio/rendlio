@@ -339,13 +339,25 @@ internal static class ZipCentralDirectory
         ReadOnlySpan<byte> extra = directory.AsSpan(cursor + CentralFileHeaderLength + nameLength, extraLength);
         cursor += total;
 
-        // The ZIP64 extra field supplies whichever of the three values the 32-bit slots could
-        // not hold; the placeholders are read in APPNOTE 4.5.3's fixed order.
+        // FS-12 §3.1 step 3: multi-disk archives are refused, and that is decided on the field
+        // as stored, before any ZIP64 resolution. A single-volume archive's disk-start is 0, so
+        // APPNOTE 4.5.3's 0xFFFF placeholder — "the real disk number is in the extra field" —
+        // can only appear on an archive of at least 65,536 volumes: the placeholder is itself
+        // sufficient grounds, and 0xFFFF is caught by this comparison without a special case.
+        // Reading the extra field's 4-byte disk slot would only add an attacker-controlled path
+        // to a conclusion already reached, and rewriting the placeholder to 0 first — which is
+        // what this used to do — made the refusal unreachable on exactly the ZIP64 form.
+        if (startDisk != 0)
+        {
+            throw Unsupported("multi-disk archive");
+        }
+
+        // The ZIP64 extra field supplies whichever of the three remaining values the 32-bit
+        // slots could not hold; the placeholders are read in APPNOTE 4.5.3's fixed order.
         long resolvedUncompressed = uncompressed;
         long resolvedCompressed = compressed;
         long resolvedOffset = localOffset;
-        if (uncompressed == uint.MaxValue || compressed == uint.MaxValue || localOffset == uint.MaxValue
-            || startDisk == ushort.MaxValue)
+        if (uncompressed == uint.MaxValue || compressed == uint.MaxValue || localOffset == uint.MaxValue)
         {
             (long? zip64Uncompressed, long? zip64Compressed, long? zip64Offset) = ReadZip64Extra(
                 extra,
@@ -361,12 +373,6 @@ internal static class ZipCentralDirectory
             resolvedOffset = localOffset == uint.MaxValue
                 ? zip64Offset ?? throw Unsupported("ZIP64 extra field missing an offset")
                 : localOffset;
-            startDisk = startDisk == ushort.MaxValue ? (ushort)0 : startDisk;
-        }
-
-        if (startDisk != 0)
-        {
-            throw Unsupported("multi-disk archive");
         }
 
         var entry = new ZipEntryRecord(
