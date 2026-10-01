@@ -1,0 +1,116 @@
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// The FS-12 warning table: every W8xxx code Rendlio can raise, with the wording FS-12
+/// publishes for it. FS-09 §6 keeps message text out of call sites, so a guard raises a code
+/// and its arguments and this table decides how it reads.
+/// </summary>
+public static class SecurityWarnings
+{
+    /// <summary>Input file is larger than the file-size limit (FS-12 §3.1 step 1).</summary>
+    public const string FileTooLarge = "W8001";
+
+    /// <summary>Archive declares more entries than the entry-count limit (§3.1 step 3).</summary>
+    public const string TooManyZipEntries = "W8002";
+
+    /// <summary>Decompressed bytes across all parts exceeded the total cap (§3.1 step 5).</summary>
+    public const string UncompressedTotalExceeded = "W8003";
+
+    /// <summary>One entry inflated past the compression-ratio cap (§3.1 step 5).</summary>
+    public const string CompressionRatioExceeded = "W8004";
+
+    /// <summary>An OPC part name failed validation — traversal or malformed (§3.2).</summary>
+    public const string InvalidPartName = "W8005";
+
+    /// <summary>Two entries resolve to the same OPC part name (§3.1 step 4).</summary>
+    public const string DuplicatePartName = "W8006";
+
+    /// <summary>An entry local header contradicts its central-directory record (§3.1 step 6).</summary>
+    public const string LocalHeaderMismatch = "W8007";
+
+    /// <summary>The archive uses a ZIP feature Rendlio refuses to read (§3.1 step 3).</summary>
+    public const string UnsupportedZipFeature = "W8008";
+
+    /// <summary>An XML part carries a DOCTYPE (§4.1) — covers XXE and billion-laughs alike.</summary>
+    public const string DtdProhibited = "W8009";
+
+    /// <summary>Element nesting in an XML part exceeded the depth cap (§4.2).</summary>
+    public const string XmlDepthExceeded = "W8010";
+
+    /// <summary>One entry inflated past the per-entry uncompressed cap (§3.1 step 5).</summary>
+    public const string EntryUncompressedExceeded = "W8013";
+
+    /// <summary>The shared-string table declared more items than the cap allows (§5).</summary>
+    public const string SharedStringsExceeded = "W8101";
+
+    /// <summary>A single string exceeded the string-length cap (§4.3).</summary>
+    public const string StringTooLong = "W8102";
+
+    /// <summary>The style table declared more records than the cap allows (§5).</summary>
+    public const string StylesExceeded = "W8103";
+
+    /// <summary>A sheet declared more merged ranges than the cap allows (§5).</summary>
+    public const string MergedRangesExceeded = "W8104";
+
+    /// <summary>A sheet carried more images than the per-sheet cap allows (§11.1).</summary>
+    public const string ImagesPerSheetExceeded = "W8105";
+
+    /// <summary>An image is over the decode pixel cap and was skipped (§11.2).</summary>
+    public const string ImagePixelsExceeded = "W8106";
+
+    /// <summary>The workbook declared more sheets than the cap allows (§5).</summary>
+    public const string SheetsExceeded = "W8107";
+
+    /// <summary>The used range totalled more cells than the cap allows (§5).</summary>
+    public const string UsedRangeCellsExceeded = "W8108";
+
+    /// <summary>The conversion ran past its wall-clock deadline (§8).</summary>
+    public const string TimeoutExceeded = "W8109";
+
+    /// <summary>Measured memory use passed the soft cap (§7).</summary>
+    public const string MemoryCapExceeded = "W8110";
+
+    /// <summary>The host cancelled the conversion (§9).</summary>
+    public const string Cancelled = "W8111";
+
+    /// <summary>An option is disabled under <c>RENDLIO_SANDBOX=1</c> (§16).</summary>
+    public const string SandboxOptionDisabled = "W8112";
+
+    /// <summary>
+    /// The FS-12 warning-code table, verbatim. Compose it with the other modules' tables
+    /// through <see cref="WarningMessageTable.Combine"/> before handing the result to
+    /// <see cref="ReportBuilder"/>.
+    /// </summary>
+    public static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
+    [
+        new(FileTooLarge, "Input file is {0} bytes; limit is {1} (RENDLIO_MAX_FILE_SIZE)"),
+        new(TooManyZipEntries, "Archive has {0} entries; limit is {1} (RENDLIO_MAX_ZIP_ENTRIES)"),
+        new(UncompressedTotalExceeded, "Total uncompressed size exceeds {0} bytes (RENDLIO_MAX_UNCOMPRESSED_TOTAL)"),
+        new(CompressionRatioExceeded, "Entry '{0}' exceeds compression ratio {1}:1 (RENDLIO_MAX_COMPRESSION_RATIO)"),
+        new(InvalidPartName, "Invalid OPC part name '{0}' (traversal or malformed)"),
+        new(DuplicatePartName, "Duplicate OPC part name '{0}'"),
+        new(LocalHeaderMismatch, "ZIP local header does not match central directory for '{0}'"),
+        new(UnsupportedZipFeature, "Unsupported ZIP feature: {0} (encryption, multi-disk, or compression method)"),
+        new(DtdProhibited, "XML DOCTYPE/DTD content is prohibited (part '{0}')"),
+        new(XmlDepthExceeded, "XML depth exceeds {0} in part '{1}' (RENDLIO_MAX_XML_DEPTH)"),
+        new(
+            EntryUncompressedExceeded,
+            "Entry '{0}' exceeds the per-entry uncompressed cap {1} (RENDLIO_MAX_ENTRY_UNCOMPRESSED)"),
+        new(SharedStringsExceeded, "Shared string count exceeds {0} (RENDLIO_MAX_SHARED_STRINGS)"),
+        new(StringTooLong, "String longer than {0} characters in part '{1}' (RENDLIO_MAX_STRING_LENGTH)"),
+        new(StylesExceeded, "Style record count exceeds {0} (RENDLIO_MAX_STYLES)"),
+        new(MergedRangesExceeded, "Merged range count exceeds {0} (RENDLIO_MAX_MERGED_RANGES)"),
+        new(ImagesPerSheetExceeded, "Sheet '{0}' has more than {1} images (RENDLIO_MAX_IMAGES_PER_SHEET)"),
+        new(
+            ImagePixelsExceeded,
+            "Image '{0}' on sheet '{1}' is {2}x{3} px, over the {4}-pixel decode cap; skipped"),
+        new(SheetsExceeded, "Workbook has {0} sheets; limit is {1} (RENDLIO_MAX_SHEETS)"),
+        new(UsedRangeCellsExceeded, "Used range totals {0} cells; limit is {1} (RENDLIO_MAX_CELLS)"),
+        new(TimeoutExceeded, "Conversion exceeded the {0}-second timeout"),
+        new(MemoryCapExceeded, "Memory use exceeded the {0}-byte cap"),
+        new(Cancelled, "Conversion cancelled by host request"),
+        new(SandboxOptionDisabled, "Option '{0}' is disabled in sandbox mode"),
+    ]);
+}

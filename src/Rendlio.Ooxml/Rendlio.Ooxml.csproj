@@ -5,4 +5,17 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-09 §6: every W-code the container guards raise is worded by the report's
+         message table and recorded through ReportBuilder. Rendlio.Report is a leaf
+         library (FS-00 §4), so this is the only direction the edge can point. -->
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The governor's clock and memory probe are injected internally so the timeout and
+         soft-cap paths are testable without widening the public surface. -->
+    <InternalsVisibleTo Include="Rendlio.Ooxml.Tests" />
+  </ItemGroup>
+
 </Project>

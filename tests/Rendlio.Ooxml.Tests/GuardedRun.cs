@@ -1,0 +1,108 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using System.Xml;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>What one guarded walk produced: the fault, if any, and the report it becomes.</summary>
+/// <param name="Report">The compat report, built exactly as the engine will build it.</param>
+/// <param name="Fault">The guard exception, or <see langword="null"/> when the walk completed.</param>
+/// <param name="PartsRead">Names of the parts that were fully read before the walk stopped.</param>
+internal sealed record GuardedRunResult(
+    CompatibilityReport Report,
+    ContainerGuardException? Fault,
+    IReadOnlyList<string> PartsRead)
+{
+    internal int ExitCode => Report.Result.ExitCode;
+
+    internal ReportStatus Status => Report.Result.Status;
+
+    internal string? WarningCode => Fault?.Fault.Code;
+
+    internal IReadOnlyList<ReportWarning> Warnings => Report.Warnings;
+}
+
+/// <summary>
+/// The smallest thing that can honestly be called a run at PR-3: walk the container, read
+/// every part through the guarded reader, and turn whatever stops it into a compat report.
+/// The engine (FS-00 §3) will wrap far more around this, but the part these tests assert —
+/// a guard fires, the report names it, the exit code follows FS-00 §8 — is already whole.
+/// </summary>
+internal static class GuardedRun
+{
+    /// <summary>The FS-12 and FS-01 tables an engine composes before any guard can warn.</summary>
+    internal static WarningMessageTable Messages { get; } =
+        SecurityWarnings.Messages.Combine(ParseWarnings.Messages);
+
+    /// <summary>Walks a container from bytes.</summary>
+    /// <param name="container">The container bytes.</param>
+    /// <param name="limits">Limits for the run; the FS-12 §5 defaults when omitted.</param>
+    /// <returns>The run's outcome.</returns>
+    internal static GuardedRunResult Walk(byte[] container, ResourceLimits? limits = null)
+    {
+        using var stream = new MemoryStream(container, writable: false);
+        return Walk(governor => GuardedPackage.Open(stream, governor), container, limits);
+    }
+
+    /// <summary>Walks a container from a file, the way the CLI will.</summary>
+    /// <param name="path">Path to the container.</param>
+    /// <param name="limits">Limits for the run; the FS-12 §5 defaults when omitted.</param>
+    /// <returns>The run's outcome.</returns>
+    internal static GuardedRunResult WalkFile(string path, ResourceLimits? limits = null) =>
+        Walk(governor => GuardedPackage.Open(path, governor), File.ReadAllBytes(path), limits);
+
+    internal static ResourceGovernor Governor(ResourceLimits? limits = null) =>
+        new(limits ?? ResourceLimits.Defaults, CancellationToken.None);
+
+    private static GuardedRunResult Walk(
+        Func<ResourceGovernor, GuardedPackage> open,
+        byte[] container,
+        ResourceLimits? limits)
+    {
+        var builder = new ReportBuilder(Messages);
+        var partsRead = new List<string>();
+        ContainerGuardException? fault = null;
+
+        // One governor for the whole run, as FS-12 §6 requires: the caps are measured against
+        // the conversion, not against whichever call happens to notice first.
+        using ResourceGovernor governor = Governor(limits);
+
+        try
+        {
+            using GuardedPackage package = open(governor);
+            foreach (OpcPart part in package.Parts)
+            {
+                using MemoryStream bytes = package.OpenPart(part);
+                if (part.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                    || part.Name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+                {
+                    using XmlReader reader = GuardedXml.CreateReader(bytes, governor, part.Name);
+                    while (reader.Read())
+                    {
+                    }
+                }
+
+                partsRead.Add(part.Name);
+            }
+        }
+        catch (ContainerGuardException exception)
+        {
+            fault = exception;
+            fault.Fault.Report(builder);
+        }
+
+        CompatibilityReport report = builder.Build(Envelope(container, fault));
+        return new GuardedRunResult(report, fault, partsRead);
+    }
+
+    private static ReportEnvelope Envelope(byte[] container, ContainerGuardException? fault) => new(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(), container.Length, "input.xlsx"),
+        new JsonObject { ["deterministic"] = true },
+        ReportMode.Convert,
+        PageCount: 0,
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero,
+        fault?.Fault.Terminal ?? TerminalCondition.None);
+}

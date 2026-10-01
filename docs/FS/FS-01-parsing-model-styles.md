@@ -48,7 +48,7 @@ Content types accepted for the main workbook part: `application/vnd.openxmlforma
 
 The container walk — magic checking, central-directory-driven enumeration, OPC part-name validation, duplicate detection, per-entry/total decompression counters, the compression-ratio guard, and the local/central header cross-check — **is specified in FS-12 §3; FS-01 consumes its validated part stream.** Notes binding the implementation to that contract:
 
-1. Implementation: `System.IO.Compression.ZipArchive` in `ZipArchiveMode.Read` over a read-only `FileStream`, **supplemented by a raw central-directory scan** so FS-12 §3.1's local-header cross-check and Stored/Deflate-only rules can be enforced (`ZipArchive` alone does not expose them).
+1. Implementation: **a single central-directory-driven walk owned by `Rendlio.Ooxml`**, over a read-only `FileStream`, using `System.IO.Compression.DeflateStream` (Deflate) or a direct copy (Stored) to decompress the byte range each central-directory record points at. `ZipArchive` is *not* layered over the same bytes: two ZIP parsers reading one archive is the differential-attack surface FS-12 threat T3 names, and `ZipArchive` exposes neither the local-header fields FS-12 §3.1 step 6 cross-checks nor the consumed-input count step 5's ratio guard divides by. See the implementation note in FS-12 §3.1, which is normative for this.
 2. OPC part identity: entry names are compared **case-insensitively (ordinal, ASCII)** per FS-12 §3.2. Duplicate part names and invalid entry names are FS-12's **W8006**/**W8005** (exit 3).
 3. **Nested archives are never opened.** Rendlio never constructs a `ZipArchive` over an entry's content. Entries under `xl/embeddings/` or with an embedded-package content type are recorded for reporting (**W1021**) and their bytes are not decompressed at all.
 
@@ -65,7 +65,7 @@ Quantitative breaches during the walk map to FS-12 W8xxx codes: result `resource
 
 ### 1.4 XmlReader hardening
 
-Every XML part is read through FS-12 §4's `GuardedXml` factory — the analyzer rule RENDLIO005 forbids unguarded `XmlReader` creation anywhere else. Its shared `XmlReaderSettings`:
+Every XML part is read through FS-12 §4's `GuardedXml.CreateReader(Stream, ResourceGovernor, string partName)` factory — the analyzer rule RENDLIO005 forbids unguarded `XmlReader` creation anywhere else. Its shared `XmlReaderSettings` (a fresh instance per call: `XmlReaderSettings` is mutable, and one shared instance would let a single parser's tweak reach every other parser's hardening):
 
 ```csharp
 new XmlReaderSettings {

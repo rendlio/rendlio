@@ -52,8 +52,10 @@ Macros/VBA (`vbaProject.bin`) are never executed or parsed beyond presence detec
 3. Read the end-of-central-directory record and central directory once. Entry count > `RENDLIO_MAX_ZIP_ENTRIES` → W8002, exit 4. Multi-disk archives, encrypted entries, or compression methods other than Stored/Deflate → W8008, exit 3. ZIP64 is accepted within all caps.
 4. Validate every part name (§3.2). Duplicate names after validation → W8006, exit 3.
 5. For each part, on demand, stream-decompress with two live counters: `bytesOut` per entry and `totalOut` across entries. Abort when `bytesOut > RENDLIO_MAX_ENTRY_UNCOMPRESSED` (W8013, exit 4), when `totalOut > RENDLIO_MAX_UNCOMPRESSED_TOTAL` (W8003, exit 4), or when `bytesOut > 1 MB` and `bytesOut / bytesIn > RENDLIO_MAX_COMPRESSION_RATIO` (W8004, exit 4). The 1 MB floor prevents false positives on tiny, highly compressible parts.
-6. Cross-check each entry's local header against its central-directory record (offsets, sizes, method); mismatch → W8007, exit 3. Data is always read via central-directory offsets, never by scanning local headers, so overlapping-entry tricks resolve deterministically or fail.
+6. Cross-check each entry's local header against its central-directory record (signature, name bytes, general-purpose flags, method, CRC, sizes); mismatch → W8007, exit 3. Data is always read via central-directory offsets, never by scanning local headers, so overlapping-entry tricks resolve deterministically or fail. **Data descriptors:** when general-purpose bit 3 is set, APPNOTE 4.3.9/4.4.4 *requires* the local header's CRC and both sizes to be zero and repeats them after the data — every streaming ZIP producer writes this. Comparing those three fields to the central values would therefore reject a large share of legitimate workbooks; the cross-check instead requires them to be zero (i.e. that the local header asserts nothing), and compares the remaining fields as above. ZIP64 local headers store `0xFFFFFFFF` placeholders and their true sizes in the entry's own ZIP64 extra field, which is where the comparison reads them from.
 7. Parts are decompressed to memory streams only. Rendlio never extracts input content to the file system.
+
+**Implementation note (normative).** The walk owns its central-directory reader; it does not layer a second ZIP parser over the same bytes. Two parsers reading one archive is the differential-attack surface T3 names, and `System.IO.Compression.ZipArchive` in particular exposes neither the local-header fields step 6 needs nor the consumed-input count step 5's ratio guard divides by. Decompression itself uses `System.IO.Compression.DeflateStream` (Deflate) or a direct copy (Stored) over the byte range the central directory points at, with the counters wrapped around the input side. This supersedes FS-01 §1.2 item 1's earlier `ZipArchive`-plus-raw-scan sketch.
 
 ### 3.2 OPC part-name validation
 
@@ -66,11 +68,13 @@ Reject (W8005, exit 3) any entry name that:
 
 Part-name comparison (for duplicates and lookups) is ASCII case-insensitive, matching OPC part-name equivalence.
 
+**ZIP directory entries.** An empty entry whose name ends in `/` is a ZIP directory marker, not an OPC part. Rule 2's empty-segment clause is spelled `(//)` and is not aimed at a trailing slash; producers that emit directory markers are common and their workbooks are not hostile. The walk therefore drops such entries before validation — they contribute no part, take part in no duplicate check, and are never opened. The part-name validator itself stays strict: `xl/` presented as a part name is a rule-2 rejection.
+
 ## 4. Hardened XML parsing
 
-All XML parts are read through a single factory, `GuardedXml.CreateReader(Stream, ResourceGovernor)` — direct `XmlReader.Create` calls elsewhere are an analyzer error (RENDLIO005, §13). The factory enforces:
+All XML parts are read through a single factory, `GuardedXml.CreateReader(Stream, ResourceGovernor, string partName)` — direct `XmlReader.Create` calls elsewhere are an analyzer error (RENDLIO005, §13). The part name is an argument because every warning the factory can raise (W8009, W8010, W8102) names the part in its message template. The factory enforces:
 
-1. `DtdProcessing = DtdProcessing.Prohibit` and `XmlResolver = null`; any `DOCTYPE` therefore rejects the part → W8009, exit 3 (covers XXE and billion-laughs categorically).
+1. `DtdProcessing = DtdProcessing.Prohibit` and `XmlResolver = null`; any `DOCTYPE` therefore rejects the part → W8009, exit 3 (covers XXE and billion-laughs categorically). **Classification (normative).** `Prohibit` raises an ordinary `XmlException`, indistinguishable on the public surface from a syntax error — yet W8009 and FS-01's W1004 are different report entries. The guard therefore classifies on the error path only: when the reader throws, the part's prolog is scanned (UTF-8 with or without BOM, UTF-16 with BOM — the encodings FS-01 §1.4 admits) for a `DOCTYPE` ahead of the root element, skipping the XML declaration, processing instructions and comments. Found → W8009; not found → the `XmlException` stands and FS-01 reports it. The scan costs nothing on the success path and never depends on a localised exception message.
 2. A wrapping depth counter: element depth > `RENDLIO_MAX_XML_DEPTH` → W8010, exit 4 (`XmlReaderSettings` has no depth limit of its own, so the guard counts `ReadStartElement`/`EndElement` pairs).
 3. String-length enforcement while reading text nodes: any single cell string, shared-string item, or attribute value longer than `RENDLIO_MAX_STRING_LENGTH` → W8102, exit 4.
 4. Governor checkpoints every 10,000 nodes.
@@ -80,6 +84,8 @@ All SpreadsheetML parts are parsed streaming (`XmlReader`, never `XDocument`/DOM
 ## 5. Resource limits — canonical registry
 
 This table is the single source of truth for every quantitative limit in Rendlio. Precedence: CLI flag > environment variable > default. An unparseable override value is a usage error, exit 3.
+
+**What "parseable" means (normative).** An override is parseable when it is a base-10 integer of ASCII digits only — no sign, no separators, no whitespace, no radix prefix, no fractional part — read in the invariant culture, strictly greater than zero, and within the range of the row's type (`RENDLIO_TIMEOUT` is whole seconds). A variable that is unset **or set to the empty string** is not an override: clearing a variable is how a host removes one, and on Windows the two states are indistinguishable. Everything else is the usage error above: values are never clamped, rounded, or partially honoured, because a limit silently weaker than the operator asked for is worse than a refusal.
 
 | Limit | Env override | CLI flag | Default | On breach |
 |---|---|---|---|---|
@@ -135,13 +141,15 @@ A single governor instance flows through all pipeline stages. **Checkpoint caden
 3. every 10,000 entries inside sharedStrings/styles parsing and every 10,000 XML nodes in the guarded reader;
 4. per IR page during rendering; per image decode; per engine batch during strict-v1 evaluation.
 
-Each `Checkpoint` call performs, in order: (a) `Token.ThrowIfCancellationRequested()`; (b) elapsed wall clock vs timeout; (c) memory check per §7. A thrown `ResourceLimitException` unwinds to the single top-level handler, which runs the no-partial-output protocol (§10) and exits 4.
+Each `Checkpoint` call performs, in order: (a) throw if the **host's** token was cancelled; (b) elapsed wall clock vs timeout; (c) memory check per §7. A thrown `ResourceLimitException` unwinds to the single top-level handler, which runs the no-partial-output protocol (§10) and exits 4.
+
+Step (a) reads the host's token, not the linked `Token`: the watchdog of §8 item 3 cancels the linked source at the deadline, so checking the linked token first would report every timeout as W8111 (cancelled) instead of W8109 (timed out), contradicting §8 item 2. Downstream code still observes the linked `Token` — it only needs to stop, not to name the reason.
 
 ## 7. Memory soft cap mechanism
 
 Applied only when `MaxMemoryBytes` is set:
 
-1. At each checkpoint, sample `usage = Environment.WorkingSet64` (captures managed heap and native Skia/HarfBuzz/engine allocations alike).
+1. At each checkpoint, sample `usage = Environment.WorkingSet` (captures managed heap and native Skia/HarfBuzz/engine allocations alike). The member is `Environment.WorkingSet`, not `WorkingSet64`; the only other route to that number is `System.Diagnostics.Process`, which RENDLIO001 bans outright (§13).
 2. If `usage > 0.9 × cap`: force one blocking, compacting Gen2 collection (`GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true)`) — rate-limited to at most once per 5 seconds — then re-sample.
 3. If `usage > cap` after step 2 → `ResourceLimitException(Memory)` → W8110, exit 4.
 4. Native pressure visibility: before each image decode, the expected buffer size (`width × height × 4` bytes) is registered via `AddTrackedNativeBytes`, which calls `GC.AddMemoryPressure` and pre-checks that `usage + expected ≤ cap`; the registration is released after the decode's IR op is emitted. The measurement rule's final form is OPEN-1.
