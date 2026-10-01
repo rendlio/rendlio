@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 
@@ -244,7 +245,7 @@ public sealed class Fs01ProbeFixturePackageTests
     }
 
     private static int[] RowIndexes(string sheetXml) =>
-        [.. Regex.Matches(sheetXml, "<row r=\"(?<r>[0-9]+)\"").Select(m => int.Parse(m.Groups["r"].Value))];
+        [.. Regex.Matches(sheetXml, "<row r=\"(?<r>[0-9]+)\"").Select(m => int.Parse(m.Groups["r"].Value, CultureInfo.InvariantCulture))];
 
     private static string[] CellRefs(string sheetXml) =>
         [.. Regex.Matches(sheetXml, "<c r=\"(?<ref>[A-Z]+[0-9]+)\"").Select(m => m.Groups["ref"].Value)];
