@@ -26,13 +26,26 @@ namespace Rendlio.Cli.Tests;
 public sealed class BuildOutputPathTests
 {
     /// <summary>
-    /// Projects covered: the test assembly build.yml runs project-level, and the CLI that
-    /// release.yml packs and publishes project-level.
+    /// Every project a workflow drives PROJECT-level after a SOLUTION build, i.e. every project
+    /// where the two output trees disagreeing is load-bearing. One entry per such step:
+    /// <list type="bullet">
+    /// <item>build.yml "CLI spec snapshot check" — <c>dotnet test tests/Rendlio.Cli.Tests --no-build</c>.</item>
+    /// <item>release.yml — <c>dotnet pack src/Rendlio.Cli --no-build</c> plus the per-RID publishes.</item>
+    /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>.</item>
+    /// <item>corpus-nightly.yml — <c>dotnet build tests/Rendlio.Harness</c> then
+    /// <c>dotnet run --project tests/Rendlio.Harness --no-build</c>.</item>
+    /// </list>
+    /// Add a row here when a workflow gains a project-level step against another project.
+    /// <c>tests/Rendlio.Fuzz</c> and <c>tools/gen-features</c> are deliberately absent: the first
+    /// publishes to an explicit <c>-o</c>, the second builds in the same invocation that runs it,
+    /// so neither can read the other tree.
     /// </summary>
     public static TheoryData<string> ProjectLevelBuildTargets { get; } = new()
     {
         "tests/Rendlio.Cli.Tests/Rendlio.Cli.Tests.csproj",
         "src/Rendlio.Cli/Rendlio.Cli.csproj",
+        "src/Rendlio.Engine/Rendlio.Engine.csproj",
+        "tests/Rendlio.Harness/Rendlio.Harness.csproj",
     };
 
     /// <summary>The repo root, identified by <c>rendlio.sln</c>.</summary>
