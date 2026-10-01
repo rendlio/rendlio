@@ -1,0 +1,390 @@
+# FS-13 — Corpus, Oracle & Differential Harness
+
+## Purpose
+
+This module specifies the test corpus (taxonomy, metadata, intake, target counts), the Excel oracle rig that produces ground-truth PDFs from desktop Excel, and the differential pipeline that scores every Rendlio output against its oracle and emits a machine-readable `score.json` per file. It also specifies how those scores gate CI merges, feed the public fidelity scoreboard, and drive competitor benchmark runs. Severity thresholds and verdict bands are NOT defined here — they are defined normatively in `docs/RUBRIC.md` (URS COR-20); this module defines how every quantity referenced by the rubric is measured.
+
+## Scope
+
+| Item | In scope | Milestone |
+|---|---|---|
+| Fixture layout under `spec/fixtures/<AREA>/` (per FS-00 testing conventions) | Referenced, not redefined | M1 |
+| Corpus taxonomy: blob containers `corpus-public` / `corpus-confidential`, sidecar `meta.yaml` | Yes | M1 |
+| Corpus target ≥100 files, per-feature coverage ≥3 files per M1 feature ID | Yes | M1 |
+| Excel oracle rig (licensed Windows VMs, `ExportAsFixedFormat` runner, build-versioned baselines, re-baseline policy) | Yes | M1 |
+| Dual candidate font profiles (ms-fonts, ofl-only) captured and published (URS ENG-22) | Yes | M1 |
+| Differential pipeline (rasterise, SSIM, region analysis, text-layer diff, `score.json`) | Yes | M1 |
+| Nightly corpus CI run gating merges; PR-time fixture + smoke gate | Yes | M1 |
+| Scoreboard data flow `score.json` → `data/benchmarks/` → site build (URS WEB-05) | Yes | M2 |
+| Competitor benchmark adapters, version pinning, legal pre-clearance (URS COR-30 / GOV-03) | Yes | M2 |
+| Corpus growth ≥300 files; confidential corpus onboarding at volume; chart certification runs | Yes | M4 |
+| Corpus growth ≥1,000 files; CJK/RTL corpus expansion | Yes | M5 |
+| Rendering features themselves | No — FS-01…FS-12 | — |
+| Severity thresholds, verdict bands, gate arithmetic | No — `docs/RUBRIC.md` | — |
+| `.xls` / `.xlsb` corpus files, macro-execution fixtures | No | OUT |
+
+---
+
+## 1. Corpus taxonomy
+
+### 1.1 Three tiers
+
+| Tier | Location | Contents | Redistributable | Storage |
+|---|---|---|---|---|
+| Unit fixtures | `spec/fixtures/<AREA>/<fixture-name>/` | Hand-built minimal workbooks, one per behaviour: `input.xlsx` + `expected.ir.json` and/or expected assertions + `README.md` (FS-00 convention). Every feature ID has ≥1 fixture. | Yes (authored by us) | Git repo |
+| Public corpus | Azure Blob container `corpus-public`, prefix `<id>/` (never in git) | Real-world-shaped workbooks: (a) synthetic files we author, (b) files under a public licence permitting redistribution, (c) files explicitly contributed with written permission on record. | Yes — published as a separate repository at M5, not before | Blob storage; local working copy under `corpus/` is git-ignored |
+| Confidential corpus | Azure Blob container `corpus-confidential` (never in git) | Permissioned private user/partner files. | No | Separate container, separate access (§1.6) |
+
+Fixtures are the unit-level oracle (golden IR JSON comparison). The corpus is the system-level oracle (Excel visual diff). A file may exist in only one tier; no duplication.
+
+### 1.2 Directory layout
+
+```
+corpus/                       # LOCAL working mirror of the blob containers — git-ignored, never committed
+  public/
+    PUB-0001/
+      workbook.xlsx
+      meta.yaml
+    PUB-0002/
+      ...
+spec/
+  corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed
+  corpus-waivers.yaml         # recorded regression waivers (§4.2) — committed
+oracle/                       # oracle PDFs, keyed by Excel build (§2.3) — blob container `corpus-public`, prefix oracle/ (git-ignored locally)
+  16.0.19029.20144-MEC/
+    PUB-0001.pdf
+    PUB-0001.oracle.json
+runs/                         # candidate renders + scores, per engine version (CI artefacts, not committed)
+  <engineVersion>/<profile>/<id>/candidate.pdf, report.json, score.json
+data/
+  benchmarks/                 # scoreboard export (§5) — committed
+```
+
+Confidential corpus mirrors the `<id>/workbook.xlsx + meta.yaml` shape inside the private container, IDs prefixed `CNF-`. A redacted index (`id`, `sizeClass`, `locale`, `features` only — no source, no names) is committed to `spec/corpus-confidential-index.yaml` so coverage accounting (§1.7) works without exposing anything.
+
+### 1.3 Sidecar `meta.yaml`
+
+Every corpus file (both tiers) carries a sidecar. Missing or invalid sidecar = HRN005 (error); the file is excluded and the harness run fails.
+
+```yaml
+id: PUB-0113                      # ^(PUB|CNF)-\d{4}$, unique
+title: quarterly-invoice-fr
+source:
+  kind: contributed               # synthetic | public-licence | contributed | confidential
+  origin: "ACME SA sample pack"   # free text: where it came from
+  url: null                       # for public-licence files: canonical URL
+  licence: "written-permission"   # SPDX id for public-licence; "written-permission" otherwise
+  permissionRef: "legal/permissions/2026-03-ACME.pdf"  # REQUIRED for contributed/confidential
+sha256: "3f5a...c821"             # of workbook.xlsx bytes; verified at every run
+sizeClass: M                      # S | M | L | XL (§1.4)
+locale: fr-FR                     # BCP-47; drives --culture on the candidate render (FS-10)
+features:                         # feature IDs from spec/features.yaml this file exercises
+  - F-NUM-locale
+  - F-LAY-titles
+  - F-CF-data-bar
+smoke: false                      # true = included in the PR-time smoke set (§4.1)
+addedDate: 2026-03-14
+notes: "3 sheets, fr-FR number grouping with NBSP, data bars on col G"
+```
+
+C# sketch (deserialised by `Rendlio.Harness`):
+
+```csharp
+public sealed record CorpusMeta(
+    string Id, string Title, CorpusSource Source, string Sha256,
+    SizeClass SizeClass, string Locale, IReadOnlyList<string> Features,
+    bool Smoke, DateOnly AddedDate, string? Notes);
+public sealed record CorpusSource(SourceKind Kind, string? Origin, string? Url,
+    string? Licence, string? PermissionRef);
+public enum SourceKind { Synthetic, PublicLicence, Contributed, Confidential }
+public enum SizeClass { S, M, L, XL }
+```
+
+Validation rules (run by `harness validate`, all violations are errors):
+1. `id` matches tier prefix and is unique across both tiers.
+2. `sha256` matches the file bytes.
+3. Every entry in `features` exists in `spec/features.yaml` (else HRN006).
+4. `permissionRef` present and the referenced document exists for `kind: contributed`; present in the confidential legal store for `kind: confidential`.
+5. `kind: public-licence` requires `url` and an SPDX `licence` from the approved redistribution list (CC0-1.0, CC-BY-4.0, MIT, Apache-2.0).
+
+### 1.4 Size classes
+
+| Class | Workbook size |
+|---|---|
+| S | ≤ 256 KiB |
+| M | > 256 KiB and ≤ 2 MiB |
+| L | > 2 MiB and ≤ 16 MiB |
+| XL | > 16 MiB |
+
+### 1.5 Intake procedure
+
+1. Verify permission evidence (written permission scanned into `legal/permissions/`, or licence check for public files). No evidence, no intake.
+2. Hostile-file scan: run `Rendlio.Ooxml` guarded parse with default limits; a file that trips limits is either rejected or deliberately kept as a limits fixture under `spec/fixtures/SEC/` — never in the corpus unannotated.
+3. Strip nothing. Corpus files are kept byte-for-byte as received (fidelity testing requires the real thing). Contributors who need redaction redact before contributing.
+4. Author `meta.yaml`; run `harness validate`.
+5. Export oracle PDF(s) on the rig (§2) before first use.
+
+### 1.6 Confidential corpus handling
+
+- Storage: Azure Blob container `corpus-confidential`, encryption at rest, RBAC restricted to the confidential CI runner's managed identity plus at most 3 named maintainers. Access is logged.
+- Confidential files are processed only on the dedicated confidential runner and the oracle VM; they never appear in public CI logs, artefacts, or the scoreboard. Scoreboard aggregates may include confidential files only as counts inside aggregate percentages, never per-file rows.
+- Any harness invocation that would copy a `CNF-` file outside the confidential paths aborts with HRN008.
+- KILL clause: if the venture is killed, every confidential file is deleted within 30 calendar days (blobs plus oracle PDFs plus run artefacts), with a deletion record (file id, deletion date, operator) written to `legal/deletions/`, unless the contributor re-consents in writing to continued retention.
+- Re-consent: contributors are re-contacted at each milestone gate that materially changes usage (first use in competitor benchmarking requires explicit consent).
+
+### 1.7 Target counts and coverage requirement
+
+| Milestone | Corpus size (public + confidential) | Coverage requirement |
+|---|---|---|
+| M1 | ≥ 100 files | Every feature ID with milestone M1 in `spec/features.yaml` appears in the `features` tags of ≥ 3 corpus files. The public tier alone must satisfy this, so the scoreboard is reproducible from public data. |
+| M4 | ≥ 300 files | M1 rule extended to all M1S + M4 feature IDs; every chart family ≥ 15 tagged files (fixtures + corpus) for certification (RUBRIC §9) |
+| M5 | ≥ 1,000 files | Extended to M5 feature IDs; ≥ 100 files with non-Latin locales (CJK, RTL) |
+
+`harness coverage` computes the tag matrix and emits HRN007 for every gap; it runs weekly in CI and blocks each milestone gate review until clean.
+
+---
+
+## 2. Excel oracle rig
+
+### 2.1 Machines and licensing
+
+- Dedicated Azure Windows 11 VMs (`oracle-01`, `oracle-02`), each signed in with its own Microsoft 365 Apps for business licence (named account, licence assignment recorded in `docs/ops/oracle-rig.md`).
+- Excel COM automation is only supported by Microsoft in interactive user sessions. The VMs therefore run a permanently logged-in interactive desktop session (auto-logon, screen lock disabled, no RDP disconnect-logoff policy). The runner executes inside that session via a per-user scheduled task.
+- The VMs are isolated: no inbound network, outbound restricted to Microsoft update/licensing endpoints and the artefact storage account. Corpus files are the only user data on the machine.
+- Excel update channel is pinned (OPEN-2); automatic updates are applied only through the re-baseline procedure (§2.4).
+
+### 2.2 Export runner
+
+A C# console app (`Rendlio.Harness.OracleRunner`) drives desktop Excel via COM interop. Pinned settings — these exact values, never varied:
+
+```csharp
+var excel = new Microsoft.Office.Interop.Excel.Application();
+excel.AutomationSecurity = MsoAutomationSecurity.msoAutomationSecurityForceDisable; // macros NEVER run
+excel.DisplayAlerts = false;
+excel.AskToUpdateLinks = false;
+var wb = excel.Workbooks.Open(inputPath,
+    UpdateLinks: 0, ReadOnly: true, IgnoreReadOnlyRecommended: true,
+    CorruptLoad: XlCorruptLoad.xlNormalLoad);
+wb.ExportAsFixedFormat(
+    Type: XlFixedFormatType.xlTypePDF,
+    Filename: outputPath,
+    Quality: XlFixedFormatQuality.xlQualityStandard,
+    IncludeDocProperties: false,
+    IgnorePrintAreas: false,
+    OpenAfterPublish: false);          // From/To omitted => all pages, whole workbook
+wb.Close(SaveChanges: false);
+```
+
+Operational rules:
+1. One workbook at a time per VM; 300 s timeout per file; on timeout kill `EXCEL.EXE`, retry once, then record HRN001 and continue.
+2. `workbook.xlsm` files are opened with macros force-disabled (above); the oracle therefore reflects cached values, matching Rendlio's cached-value rendering model.
+3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`.
+
+### 2.3 Oracle versioning
+
+Oracle outputs are versioned per Excel build number: stored under `oracle/<build>-<channelCode>/` (e.g. `16.0.19029.20144-MEC` for Monthly Enterprise Channel). We store the build number and channel, NOT a copy of Excel and NOT `.xlsb` snapshots — the workbook bytes plus the recorded build fully identify how a baseline was produced. The harness config pins exactly one oracle build as current; scoring against any other build is HRN003 (error).
+
+### 2.4 Re-baseline policy on Excel updates
+
+1. Updates are applied manually on the rig (never silently) when the pinned channel publishes a new build.
+2. The full corpus is re-exported under the new build into a new `oracle/<newBuild>-.../` tree. The old tree is retained (keep the last 2 builds).
+3. The differential pipeline (§3) is run oracle-vs-oracle: old baseline as "oracle", new baseline as "candidate". Every file whose verdict is worse than band A (RUBRIC §6) goes to human review.
+4. Reviewers classify each change as (a) Excel rendering change — accept new baseline, note in `docs/ops/rebaseline-log.md`; or (b) rig fault — fix and re-export. HRN011 summarises the diff count.
+5. Only after review does the harness config pin move to the new build. The scoreboard records which Excel build each published score used.
+
+### 2.5 Font profiles (URS ENG-22)
+
+The oracle is always desktop Excel on Windows with the stock Microsoft font set (Aptos, Calibri, Cambria, Arial, Times New Roman, Segoe UI installed — the VM's font list is hashed into each `oracle.json`). The CANDIDATE (Rendlio) is rendered twice, under two pinned font directories:
+
+| Profile | Candidate font set | Mirrors | Runs on |
+|---|---|---|---|
+| `ms-fonts` | Same Microsoft fonts available to Rendlio font resolution | Windows customer with Office fonts | Windows CI runner |
+| `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container customer without Microsoft fonts | Linux CI runner, `rendlio/rendlio` image |
+
+Each profile directory carries a `fonts.lock.json` (family, file, sha256). Every corpus file yields two `score.json` results, one per profile; the scoreboard publishes both columns. Font substitutions in the `ofl-only` run must appear in the compat report `fonts.substitutions` — absence is an honest-flagging failure (RUBRIC §8).
+
+---
+
+## 3. Differential pipeline
+
+Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, in order:
+
+1. **Render candidate.** Invoke the Rendlio CLI (surface under test; exact flag names normative in FS-10): render to PDF with `--deterministic`, compat report emission on, `--culture` from `meta.yaml` `locale`, font directory = active profile. Record engine version, options, CLI exit code. Exit code 3/4/5 → finding `C-RENDER-FAIL` (CRITICAL), emit `score.json` with band D, stop for this file. Determinism makes candidate bytes a pure function of (input, options, engine version), so rasters are cached by that key.
+2. **Rasterise both PDFs at 150 dpi.** Renderer: pdfium via the PDFtoImage NuGet package (MIT wrapper over pdfium; licence chain audit is OPEN-1). Output per page: 24-bit sRGB PNG, plus an 8-bit grayscale derivation `Y = round(0.299R + 0.587G + 0.114B)`. 1 pt = 150/72 px ≈ 2.0833 px. If a page pair differs in pixel dimensions, the smaller is padded bottom/right with white before comparison and the media-box delta in points is fed to the drift rule (page edges are shared edges — RUBRIC §4). Rasterisation failure → HRN004, band D, stop.
+3. **Page-count compare.** `oraclePages != candidatePages` → finding `C-PAGE-COUNT` (CRITICAL), verdict band D, skip steps 4–5, emit `score.json`. Pages are otherwise paired index-to-index.
+4. **Per-page SSIM + region analysis.**
+   - Global SSIM per page on the grayscale rasters: 11×11 Gaussian window, σ = 1.5, K1 = 0.01, K2 = 0.03, L = 255, stride 1, mean over all window positions, no downsampling. Result per page → `ssimPerPage[]`. SSIM < 0.9700 → finding `M-SSIM-FLOOR` for that page (unless the page already carries a CRITICAL).
+   - Text-region masks: union of oracle word bounding boxes (from step 5's PdfPig extraction of the ORACLE pdf) inflated by 1.5 pt, mapped to pixels.
+   - Table masks: horizontal/vertical stroked path segments longer than 36 pt extracted from the oracle PDF content streams via PdfPig path enumeration.
+   - Probe regions: the harness computes chart frames and CF ranges in page coordinates by loading the workbook in-process through `Rendlio.Ooxml` + `Rendlio.Layout` (probe mode, no rendering): chart frames from `xdr:twoCellAnchor`/`xdr:oneCellAnchor` in `xl/drawings/drawing*.xml`, CF ranges from `conditionalFormatting/@sqref` in each `xl/worksheets/sheet*.xml`, both mapped through grid metrics and pagination to per-page rectangles.
+   - Per region (each text region, table mask, chart probe, CF probe): region SSIM (same parameters, windows fully inside the region) and mean colour error = mean CIEDE2000 over region pixels after 1-px erosion of the mask (erosion discards anti-aliased edges). sRGB → Lab conversion uses D65. These metrics feed the RUBRIC classification (M-COLOUR, M-CF-VISUAL, N-AA, N-COLOUR).
+5. **Text-layer diff.** Extract ordered text from BOTH PDFs with PdfPig (harness-only dependency, approved):
+   a. Words per page; normalise: Unicode NFC, collapse internal whitespace runs to one space, trim. Group words into lines by baseline Y with 2.0 pt tolerance; order lines top-to-bottom, words left-to-right within a line (RTL ordering normalisation is OPEN-3).
+   b. Align oracle vs candidate token sequences per page by longest common subsequence over normalised tokens.
+   c. Classify every non-match: token containing ≥ 1 ASCII digit after normalisation is a *numeric token*; any numeric-token mismatch → `C-TEXT-NUM` (CRITICAL). Any other missing/extra/changed token → `C-TEXT-MISSING` / `C-TEXT-EXTRA` (CRITICAL). A candidate token where > 20% of characters are U+FFFD or private-use, or an empty extraction where the oracle has text in the same region → `C-GARBLED` (CRITICAL).
+   d. Cross-page reconciliation: if tokens missing at the tail of page N reappear as extras at the head of page N+1 (or vice versa), reclassify those pairs as `C-PAGE-BREAK` (wrong page-break row/column assignment — still CRITICAL, but reported as a pagination fault, not a content fault).
+   e. Drift measurement from matched pairs: for each matched word pair compute `dx = candidate.left − oracle.left`, `dy = candidate.baselineY − oracle.baselineY` (points). Cluster oracle word left-edges per page with 0.5 pt tolerance; clusters with ≥ 3 words are *column edge lines*; baseline clusters with ≥ 3 words are *row lines*. Edge drift = median |dx| over the cluster (|dy| for rows). Max edge drift > 4.0 pt → `M-EDGE-DRIFT`; in (0.5, 4.0] → `N-DRIFT`; ≤ 0.5 pt ignored. Matched tokens whose relative vertical order changed within a page, or whose wrapped line count per region differs → `M-ROW-FLOW`. Substitution recorded in the compat report AND changed line count → `M-FONT-LINES`; same line count → `N-KERN`.
+6. **Emit `score.json`** (schema below): findings classified per RUBRIC, verdict band computed per RUBRIC §6, `worstFindings` = up to 10 findings ordered CRITICAL > MAJOR > MINOR then by page.
+
+### 3.1 `score.json` schema
+
+```csharp
+public sealed record ScoreJson(
+    int SchemaVersion,                 // 1
+    string CorpusId,
+    EngineInfo Engine,                 // {name, version}
+    OracleInfo Oracle,                 // {excelBuild, channel}
+    string FontProfile,                // "ms-fonts" | "ofl-only"
+    string RubricVersion,              // from docs/RUBRIC.md header
+    PageCounts Pages,                  // {oracle, candidate}
+    IReadOnlyList<double> SsimPerPage,
+    IReadOnlyList<TextDiff> TextDiffs,
+    IReadOnlyList<Finding> Findings,
+    Verdict Verdict,
+    IReadOnlyList<Finding> WorstFindings);
+public sealed record TextDiff(int Page, TextDiffKind Kind, string? OracleText,
+    string? CandidateText, RectPt? OracleBox);
+public enum TextDiffKind { NumericMismatch, MissingToken, ExtraToken, GarbledRun, PageBreakMoved }
+public sealed record Finding(Severity Severity, string Code, int? Page, string Detail, RectPt? Region);
+public enum Severity { Critical, Major, Minor }
+public sealed record Verdict(char Band, int Criticals, int Majors, int Minors, bool Acceptable);
+```
+
+Finding codes (closed set; RUBRIC references them): `C-RENDER-FAIL`, `C-PAGE-COUNT`, `C-TEXT-NUM`, `C-TEXT-MISSING`, `C-TEXT-EXTRA`, `C-GARBLED`, `C-PAGE-BREAK`, `M-SSIM-FLOOR`, `M-EDGE-DRIFT`, `M-ROW-FLOW`, `M-CHART-STRUCT`, `M-CF-VISUAL`, `M-FONT-LINES`, `M-COLOUR`, `N-AA`, `N-DRIFT`, `N-COLOUR`, `N-KERN`.
+
+Chart/CF attribution: a finding whose `Region` intersects a chart probe box is chart-attributed; likewise CF. For fixtures, expected chart structure (series count, axis min/max/major unit, chart type) is recorded in the fixture README and asserted mechanically; for corpus files, `M-CHART-STRUCT` and `M-CF-VISUAL` candidates flagged by region metrics are adjudicated by two reviewers (automation level is OPEN-4).
+
+PNG output is not corpus-diffed: PNG fidelity is covered at unit level by golden IR + deterministic PNG hash assertions in `Rendlio.Render.Png` tests.
+
+---
+
+## 4. CI integration and gating
+
+### 4.1 PR-time gate (every merge to main)
+
+1. All golden-IR fixture tests (xUnit, `spec/fixtures/**`) — hard fail on any mismatch.
+2. Smoke corpus: all files with `smoke: true` (target ~30, one per feature area minimum) run through the full pipeline on both profiles, budget < 10 minutes. Any file scoring below its baseline band fails the PR.
+
+### 4.2 Nightly full-corpus run
+
+1. Nightly, both profiles, full public corpus on the standard runners; confidential corpus on the confidential runner.
+2. Per-file verdict bands are compared against `spec/corpus-baseline.json` (keyed by file id, profile, rubric version).
+3. **Regression = any file whose band letter worsens** (A→B, B→C, C→D, or any new CRITICAL). A regression fails the nightly run, auto-files an issue with the `worstFindings`, and freezes merges to main until the regression is fixed, the baseline is legitimately re-approved (oracle re-baseline, §2.4), or a waiver is recorded in `spec/corpus-waivers.yaml` (requires two maintainers, a written rationale, and an expiry date; expired waivers fail the run again).
+4. Band improvements update the baseline automatically and are listed in the nightly summary.
+
+Harness process exit codes (distinct from engine exit codes): 0 = pass, 1 = gate failure (regression/coverage/honesty), 2 = infrastructure error.
+
+---
+
+## 5. Scoreboard data flow (URS WEB-05)
+
+1. The nightly run aggregates all `score.json` files into `data/benchmarks/<yyyy-MM-dd>.json` and updates `data/benchmarks/latest.json`.
+2. Aggregate schema (sketch): `{schemaVersion, generatedAtUtc, engine{version}, oracle{excelBuild, channel}, rubricVersion, profiles: {"ms-fonts": ProfileAgg, "ofl-only": ProfileAgg}, competitors: [CompetitorAgg]}` where `ProfileAgg = {files, bands{A,B,C,D}, acceptablePct, g1{denominator, acceptable, pct}, honestFlagging{files, pass, pct}, perArea{<AREA>: {files, acceptablePct}}}` (`perArea` derived from `meta.yaml` feature-tag prefixes). `CompetitorAgg` adds `{name, version}`.
+3. Per-file rows are published for public-tier files only; confidential files appear solely inside aggregate counts (§1.6).
+4. The marketing-site build (M2) reads `data/benchmarks/` at build time and renders the public fidelity scoreboard, always showing BOTH font profiles side by side (URS ENG-22) plus the Excel build the oracle used.
+
+---
+
+## 6. Competitor benchmark runs
+
+1. Same corpus, same oracle, same rasterise + score pipeline (§3 steps 2–6); only step 1 changes: the competitor adapter produces `candidate.pdf`.
+2. Adapter contract: `public interface ICompetitorAdapter { string Name { get; } string Version { get; } Task<AdapterResult> ConvertAsync(string xlsxPath, string pdfOutPath, CancellationToken ct); }`. Adapters run in network-isolated Docker containers where the competitor ships on Linux; Windows-only competitors run on a dedicated benchmark VM.
+3. Versions pinned in `tools/competitors.lock.json`: `{name, version, distribution (nuget|docker|msi), artefactSha256 or imageDigest, licenceRef}`. Every competitor `score.json` records the pinned version; a runtime version mismatch is HRN009.
+4. Legal pre-clearance (URS COR-30 / GOV-03): before any named competitor result is published, legal review confirms the competitor's licence/EULA does not prohibit benchmark publication (or records the basis on which we proceed). The cleared list plus review record lives in `legal/benchmark-clearance.md`. Uncleared competitors may be run internally but never published. Candidate list and review are OPEN-6.
+5. Competitor runs use the `ms-fonts` profile machine configuration and are re-run on every competitor version bump and every oracle re-baseline.
+
+---
+
+## 7. Harness CLI verbs
+
+| Verb | Effect |
+|---|---|
+| `harness validate` | Validate all `meta.yaml` sidecars and tier rules (§1.3) |
+| `harness coverage` | Feature-tag coverage matrix + gap report (§1.7) |
+| `harness oracle-export [--build <b>]` | Drive the rig runner for files lacking oracles under the pinned build (§2.2) |
+| `harness rebaseline --old <b1> --new <b2>` | Oracle-vs-oracle diff + review report (§2.4) |
+| `harness score --profile <p> [--ids ...]` | Steps 1–6 for the given files (§3) |
+| `harness run --nightly` | Full corpus, both profiles, gate evaluation (§4.2) |
+| `harness competitors [--name <n>]` | Competitor runs (§6) |
+| `harness export-benchmarks` | Aggregate to `data/benchmarks/` (§5) |
+
+---
+
+## Feature registry entries
+
+FS-13 is test infrastructure: it contributes **no** `F-*` entries to `spec/features.yaml` (that registry enumerates engine-rendered features consumed by the compat report). Harness deliverables are tracked with internal `H-*` IDs in the same table shape. Milestone values here track venture milestones (M2 appears because scoreboard/competitor deliverables are due at funnel launch); this does not extend the `F-*` registry enum.
+
+| id | title | milestone |
+|---|---|---|
+| H-HARN-corpus-taxonomy | Corpus tiers, `meta.yaml` sidecars, intake + validation | M1 |
+| H-HARN-corpus-100 | ≥100 corpus files, every M1 feature ID tagged in ≥3 files | M1 |
+| H-HARN-oracle-rig | Licensed interactive Excel VMs + pinned `ExportAsFixedFormat` runner | M1 |
+| H-HARN-oracle-versioning | Build+channel-keyed baselines, re-baseline diff/review flow | M1 |
+| H-HARN-font-profiles | Dual candidate profiles (ms-fonts, ofl-only), locked font sets | M1 |
+| H-HARN-diff-pipeline | Rasterise/SSIM/region/text-diff pipeline emitting `score.json` | M1 |
+| H-HARN-ci-gates | PR fixture+smoke gate, nightly band-regression gate, waivers | M1 |
+| H-HARN-scoreboard-export | `data/benchmarks/` aggregation feeding site build | M2 |
+| H-HARN-competitor-adapters | Pinned competitor adapters + legal pre-clearance flow | M2 |
+| H-HARN-corpus-300 | ≥300 files, M1S/M4 tag coverage, chart-family counts | M4 |
+| H-HARN-chart-cert-runs | Chart family certification measurement (RUBRIC §9) | M4 |
+| H-HARN-corpus-1000 | ≥1,000 files incl. ≥100 CJK/RTL-locale files | M5 |
+
+## Warning codes
+
+Harness diagnostics use the `HRN` namespace, deliberately outside the engine `W1xxx–W9xxx` ranges: they never appear in user compat reports.
+
+| Code | Severity | Message template | When |
+|---|---|---|---|
+| HRN001 | error | "Oracle export failed for {id}: {comError}" | Excel COM export throws or times out twice |
+| HRN002 | warn | "Oracle baseline missing for {id} under build {build}; queued" | Scoring requested before oracle exists |
+| HRN003 | error | "Excel build {actual} does not match pinned baseline {expected}" | Runner or scorer sees unpinned build |
+| HRN004 | error | "Rasterisation failed for {pdf} page {n}" | pdfium returns an error |
+| HRN005 | error | "meta.yaml missing or invalid for {path}: {reason}" | Sidecar validation failure |
+| HRN006 | error | "Feature tag {featureId} in {id} not present in spec/features.yaml" | Unknown tag |
+| HRN007 | warn | "Coverage gap: {featureId} tagged in {n} corpus files (<3)" | Coverage check |
+| HRN008 | error | "Confidential file {id} referenced outside confidential runner paths" | Isolation breach attempt |
+| HRN009 | warn | "Competitor {name} version drift: pinned {pinned}, found {actual}" | Adapter start-up check |
+| HRN010 | error | "score.json schema validation failed for {id}: {reason}" | Post-emit self-check |
+| HRN011 | warn | "Re-baseline diff: {n} files changed between {oldBuild} and {newBuild}; review required" | §2.4 step 3 |
+| HRN012 | error | "Honest-flagging failure: {featureId} not reported in compat report of {id}" | RUBRIC §8 check |
+
+## Fixtures
+
+Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserved for pipeline self-tests; inputs are prepared PDF pairs plus an expected `score.json` fragment, not workbooks).
+
+| Fixture id | Exercises | Key assertions |
+|---|---|---|
+| harness-identical-pair | Whole pipeline on byte-identical PDFs | ssimPerPage all 1.0; zero findings; band A |
+| harness-pagecount-mismatch | Step 3 early exit | Single `C-PAGE-COUNT`; band D; steps 4–5 skipped |
+| harness-number-typo | Numeric token rule | "1 234,56" vs "1 234,65" → `C-TEXT-NUM`; band D |
+| harness-missing-word | Text diff | One missing token → `C-TEXT-MISSING` |
+| harness-garbled-run | Garble detector | U+FFFD-laden run → `C-GARBLED` |
+| harness-pagebreak-shift | Cross-page reconciliation | Tail tokens moved to next page → `C-PAGE-BREAK`, not `C-TEXT-MISSING` |
+| harness-drift-5pt | Edge drift MAJOR | Column edge median dx = 5.0 pt → `M-EDGE-DRIFT` |
+| harness-drift-3pt | Edge drift MINOR | dx = 3.0 pt → `N-DRIFT` only; band A |
+| harness-ssim-degraded | SSIM floor | Blurred page, SSIM ≈ 0.95 → `M-SSIM-FLOOR` |
+| harness-colour-delta | Region colour metric | CF probe region CIEDE2000 ≈ 8 → `M-CF-VISUAL` candidate flagged |
+| harness-meta-invalid | Validation | Broken sidecar → HRN005, run fails |
+
+## Traceability
+
+| URS ID | Covered by |
+|---|---|
+| COR-20 | §3 measures every quantity the signable rubric (docs/RUBRIC.md) classifies; `score.json.Verdict` implements its bands |
+| ENG-22 | §2.5 dual font profiles; §5 scoreboard publishes both |
+| WEB-05 | §5 benchmarks data flow into site build |
+| COR-30 | §6 competitor benchmark legal pre-clearance before publication |
+| GOV-03 | §6 legal review record `legal/benchmark-clearance.md`; §1.5–1.6 permission evidence and confidential handling |
+
+## Open decisions
+
+| # | Decision | Discovery task |
+|---|---|---|
+| OPEN-1 | PDFtoImage/pdfium licence chain (MIT wrapper; bundled native pdfium binaries' exact licence + attribution/redistribution duties) | Enumerate NuGet transitive artefacts and native binary licences; record verdict in an ADR before first M1 release build; fallback candidate: SkiaSharp-based PDF rasterisation is NOT available (Skia does not parse PDF), so fallback = shelling out to a pinned pdfium build we compile ourselves |
+| OPEN-2 | Excel update channel pin (Monthly Enterprise vs Semi-Annual Enterprise) | Run the 100-file corpus across two consecutive updates on each channel; measure oracle churn (files leaving band A in oracle-vs-oracle diff); pick the lower-churn channel; encode in rig config |
+| OPEN-3 | Text-diff ordering normalisation for RTL and wrapped/hyphenated text | Build 10 fixtures (RTL sheets, wrapped cells, rotated text) in Excel; export; extract with PdfPig; observe token orders; encode comparator normalisation rules |
+| OPEN-4 | Automation level for chart/CF structural adjudication on non-fixture corpus files | Prototype series-mark counting + axis-label parsing on 20 chart corpus files; if precision ≥ 0.9 vs two-reviewer adjudication, automate; else keep two-reviewer protocol |
+| OPEN-5 | Confidential storage hardening detail (key management, audit alerting, runner network policy) | Security design doc for `corpus-confidential`; steering sign-off before the first confidential file is accepted |
+| OPEN-6 | Competitor list + EULA benchmark-clause clearance (candidates: LibreOffice headless, Aspose.Cells, Syncfusion XlsIO, GemBox.Spreadsheet, SpreadsheetGear) | Legal review per COR-30/GOV-03 of each licence's benchmark-publication terms; record cleared set + basis in `legal/benchmark-clearance.md` |
+| OPEN-7 | SSIM parameter sensitivity vs the fixed 0.97 floor (window size, σ) | Parameter sweep over 50 seed pairs with known-good and known-bad renders; confirm the floor separates them; fix parameters in harness config (the RUBRIC floor itself does not move) |
+| OPEN-8 | Oracle VM interactive-session reliability (auto-logon persistence, lock/screensaver suppression, update reboots) | 72-hour soak test of the runner across forced reboots; document the surviving configuration in `docs/ops/oracle-rig.md` |
