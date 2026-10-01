@@ -111,6 +111,78 @@ public sealed class BuildOutputPathTests
     }
 
     /// <summary>
+    /// Ambient <c>Platform</c> values worth a separate evaluation. Plain <c>x64</c> — what every
+    /// VsDevCmd and this repo's developer shells export — is already covered per-target below, and
+    /// <c>x86</c> would only walk the same code path again, so neither is repeated here. These
+    /// two are not redundant: <c>Any CPU</c> carries the space that <c>$(PlatformName)</c> does
+    /// not normalise, so a value passed through instead of pinned yields a third
+    /// <c>bin/Any CPU/&lt;Config&gt;/</c> tree; <c>ARM64</c> is a value rendlio.sln does not
+    /// declare at all, where a SOLUTION build fails outright with MSB4126 — the project-level
+    /// path must still resolve to the tree the solution writes.
+    /// </summary>
+    public static TheoryData<string> AmbientPlatformValues { get; } = new()
+    {
+        "Any CPU",
+        "ARM64",
+    };
+
+    /// <summary>
+    /// The project PR CI drives project-level with <c>--no-build</c> (build.yml's "CLI spec
+    /// snapshot check"), so the one where two disagreeing output trees breaks a gate first.
+    /// </summary>
+    private const string CiNoBuildTarget = "tests/Rendlio.Cli.Tests/Rendlio.Cli.Tests.csproj";
+
+    /// <summary>MSBuild platform names that must never appear as an output-path segment.</summary>
+    private static readonly string[] PlatformSegmentNames =
+        ["x64", "x86", "AnyCPU", "Any CPU", "ARM", "ARM32", "ARM64", "Win32", "Itanium"];
+
+    [Theory]
+    [MemberData(nameof(ProjectLevelBuildTargets))]
+    public void Project_level_output_path_carries_no_platform_segment(string project)
+    {
+        // The first test above pins the two evaluations against EACH OTHER, which a change that
+        // redirected both trees at once would satisfy by agreeing with itself. This one pins the
+        // shape instead, so bin/<Config>/ is asserted outright rather than inferred.
+        AssertPlatformFree(
+            Evaluate(project, platformSwitch: null, inheritedPlatform: "x64"),
+            project,
+            ambientPlatform: "x64");
+    }
+
+    [Theory]
+    [MemberData(nameof(AmbientPlatformValues))]
+    public void No_ambient_Platform_value_redirects_the_output_path(string ambientPlatform)
+    {
+        AssertPlatformFree(
+            Evaluate(CiNoBuildTarget, platformSwitch: null, inheritedPlatform: ambientPlatform),
+            CiNoBuildTarget,
+            ambientPlatform);
+    }
+
+    /// <summary>
+    /// Asserts an evaluated <c>OutputPath</c> is <c>bin/&lt;Configuration&gt;/</c> — optionally
+    /// with a TFM below it — and carries no platform segment anywhere.
+    /// </summary>
+    private static void AssertPlatformFree(string outputPath, string project, string ambientPlatform)
+    {
+        string because =
+            $"{project} evaluated OutputPath '{outputPath}' with Platform={ambientPlatform} in the "
+            + "environment. It must stay bin/<Configuration>/ so a project-level build lands where "
+            + "the solution build writes. A platform segment gives the repo a second output tree, "
+            + "and a no-build step against it then reports a verdict — green as easily as red — "
+            + "for an assembly it never compiled.";
+
+        string[] segments = outputPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        segments.ShouldNotBeEmpty(because);
+        segments[0].ShouldBe("bin", because);
+
+        string[] platformSegments =
+            [.. segments.Where(segment =>
+                PlatformSegmentNames.Contains(segment, StringComparer.OrdinalIgnoreCase))];
+        platformSegments.ShouldBeEmpty(because);
+    }
+
+    /// <summary>
     /// Runs <c>dotnet msbuild &lt;project&gt; -getProperty:OutputPath</c> and returns the value
     /// with separators normalised to <c>/</c> so the assertions read the same on every OS.
     /// </summary>
