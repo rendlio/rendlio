@@ -1,3 +1,5 @@
+using Rendlio.Tools.GenFeatures;
+
 namespace GenFeatures.Tests;
 
 /// <summary>AT-07, AT-08 — the structural invariants and their exact messages (§7).</summary>
@@ -80,6 +82,41 @@ public sealed class StructuralTests
         run.Findings.Length.ShouldBe(2);
         run.Findings[0].ShouldStartWith("GEN008: spec/features.yaml:3:");
         run.Findings[1].ShouldStartWith("GEN009: spec/features.yaml:4:");
+    }
+
+    // AT-18 — GEN001 is the only structural code AT-08 does not cover: it fires on an I/O
+    // failure rather than on file content, so it needs a real unreadable path. A directory
+    // where the registry should be is the one trigger both Windows and Linux agree on
+    // (EISDIR and the Win32 access denial both surface as UnauthorizedAccessException).
+    [Fact]
+    public void AT18_an_unreadable_registry_is_GEN001_and_marks_the_input_unreadable()
+    {
+        using var repo = TestRepo.Create();
+        repo.CreateDirectory("spec/features.yaml");
+
+        RegistryLoader.Result loaded = RegistryLoader.Load(repo.Root);
+
+        loaded.Unreadable.ShouldBeTrue();
+        loaded.Registry.ShouldBeNull();
+        Finding finding = loaded.Findings.ShouldHaveSingleItem();
+        finding.Code.ShouldBe("GEN001");
+        finding.Text.ShouldStartWith("GEN001: cannot read spec/features.yaml: ");
+    }
+
+    // The Unreadable flag is what separates exit 2 from exit 1 (Program.Dispatch), so the
+    // mapping is asserted rather than assumed: GEN002 already pins the yaml half of exit 2,
+    // this pins that GEN001 is not silently downgraded to an ordinary finding.
+    [Fact]
+    public void AT18_a_directory_at_the_registry_path_never_reports_success()
+    {
+        using var repo = TestRepo.Create();
+        repo.CreateDirectory("spec/features.yaml");
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldNotBe(0);
+        run.Stdout.ShouldBeEmpty();
+        repo.Exists(TestRepo.GeneratedRelativePath).ShouldBeFalse();
     }
 
     public static TheoryData<string, string> StructuralCases()

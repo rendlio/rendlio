@@ -60,6 +60,34 @@ public sealed class SerializerTests
         german.ShouldContain("\"parseMs\": 41.5");
     }
 
+    // The encoder is as much of the canonical form as the indent and the key order: it decides
+    // the bytes for every sheet name, file name and warning message a workbook can produce.
+    // Pinned rather than inherited — a framework default that started emitting raw UTF-8 would
+    // change every golden report without changing a line of Rendlio.
+    [Fact]
+    public void The_encoder_escapes_markup_quotes_and_all_non_ascii()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.AddSheet(new SheetEntry("売上 & <b> Ünïcode's", 0, Printed: true));
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForSheet("Лист1"));
+
+        string json = CompatibilityReportSerializer.ToJson(
+            builder.Build(ReportFactory.Envelope(fileName: "Kalkül.xlsx")));
+
+        // Markup and quotes: the playground renders reports (FS-16), so these never go out raw.
+        json.ShouldContain(@"""name"": ""\u58F2\u4E0A \u0026 \u003Cb\u003E \u00DCn\u00EFcode\u0027s""");
+        // Non-ASCII too — the whole document is ASCII bytes, which is what makes it byte-stable
+        // regardless of the host's encoding, and legible only after a JSON decode.
+        json.ShouldContain(@"""fileName"": ""Kalk\u00FCl.xlsx""");
+        json.ShouldContain(@"""sheet"": ""\u041B\u0438\u0441\u04421""");
+        json.ShouldAllBe(static c => c < 128);
+
+        // Escaped, not lost: a decode restores exactly what the workbook said.
+        using var document = JsonDocument.Parse(json);
+        document.RootElement.GetProperty("sheets")[0].GetProperty("name").GetString()
+            .ShouldBe("売上 & <b> Ünïcode's");
+    }
+
     [Fact]
     public void Absent_optional_fields_are_omitted_rather_than_written_null()
     {
