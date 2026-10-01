@@ -32,8 +32,9 @@ public sealed class BuildOutputPathTests
     /// <item>build.yml "CLI spec snapshot check" — <c>dotnet test tests/Rendlio.Cli.Tests --no-build</c>.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Cli --no-build</c> plus the per-RID publishes.</item>
     /// <item>release.yml — <c>dotnet pack src/Rendlio.Engine --no-build</c>.</item>
-    /// <item>corpus-nightly.yml — <c>dotnet build tests/Rendlio.Harness</c> then
-    /// <c>dotnet run --project tests/Rendlio.Harness --no-build</c>.</item>
+    /// <item>release.yml — <c>dotnet run --project tests/Rendlio.Harness --no-build</c> for the
+    /// PDF/A conformance set. (corpus-nightly.yml also runs the harness <c>--no-build</c>, but
+    /// builds it project-level first, so those two agree with each other either way.)</item>
     /// </list>
     /// Add a row here when a workflow gains a project-level step against another project.
     /// <c>tests/Rendlio.Fuzz</c> and <c>tools/gen-features</c> are deliberately absent: the first
