@@ -1,0 +1,137 @@
+# FS-09 — Compatibility Report
+
+**Status:** normative contract. The report is the product's honesty organ (URS ENG-10..13), the playground's hook (PLAY-02), the support deflector (SUP-03), and the recalc-demand instrument (ENG-50). Its schema is a public, versioned API.
+**Traceability:** URS ENG-10, ENG-11, ENG-12, ENG-13, PLAY-02, SUP-03, MKT-30.
+
+## 1. Purpose
+
+Every conversion (and every `diagnose`) emits one JSON report answering: *what was in this workbook, what did Rendlio do with each thing, and what should the user check?* The rule it enforces engine-wide: **nothing is ever silently approximated** — every deviation from faithful rendering is a report entry with a location.
+
+## 2. Schema
+
+Published at `https://rendlio.com/schemas/compat-report/v1.json`; the machine schema lives in-repo at `schemas/compat-report.v1.schema.json` and is the single source of truth (docs page is generated from it). `schemaVersion` is semver: additive optional fields bump minor; anything else bumps major (new $id URL). v1.0 frozen at M1.
+
+Top-level shape (all fields required unless marked `?`):
+
+```jsonc
+{
+  "schemaVersion": "1.0",
+  "engine": { "name": "Rendlio", "version": "0.3.1", "releaseDate": "2026-10-01" },
+  "input":  { "sha256": "…64 hex…", "sizeBytes": 183422, "fileName": "invoice.xlsx" }, // fileName? omitted for stdin
+  "options": { /* canonicalized effective options — exact echo of FS-10 flag values incl. defaults */ },
+  "mode": "convert",                       // "convert" | "diagnose"
+  "result": {
+    "status": "warnings",                  // success | warnings | unsupported-content | invalid-input | resource-limit | error
+    "exitCode": 1
+  },
+  "pages": { "count": 7 },                 // 0 for diagnose / failures
+  "sheets": [
+    { "name": "Summary", "index": 0, "printed": true },
+    { "name": "Data",    "index": 1, "printed": false }   // outside print area / hidden
+  ],
+  "features": [
+    {
+      "id": "F-CHT-stacked",
+      "status": "unsupported",             // rendered | approximated | unsupported | skipped
+      "count": 2,
+      "locations": [ { "sheet": "Summary", "objectId": "chart2" } ],   // ≤20, then truncated:true
+      "locationsTruncated": false,
+      "detail": "Stacked bar charts are not yet rendered (planned post-GA)."
+    }
+  ],
+  "fonts": {
+    "substitutions": [
+      { "requested": "Calibri", "used": "Carlito", "reason": "metric-substitute" },
+      { "requested": "Aptos Narrow", "used": "Carlito", "reason": "missing-default" }
+    ],
+    "missing": [ "Aptos Narrow" ]
+  },
+  "formulas": {
+    "cellsTotal": 1420,
+    "cachedMissing": 12,
+    "recalcMode": "off",                   // off | strict-v1
+    "closureSize": null                    // integer when strict-v1 evaluated/refused
+  },
+  "warnings": [
+    {
+      "code": "W5001",
+      "severity": "warn",                  // info | warn | error
+      "message": "Default font 'Aptos Narrow' is not available; substituted 'Carlito'. Column widths and line breaks may shift.",
+      "location": { "sheet": null, "ref": null, "objectId": null }   // location? — any subset
+    }
+  ],
+  "timings": { "parseMs": 41, "layoutMs": 118, "renderMs": 96, "totalMs": 262 }
+}
+```
+
+Location object: `{ "sheet": string?, "ref": string?, "objectId": string? }` — `ref` is an A1 cell or range (`"B7"`, `"A1:C30"`); `objectId` is the drawing/chart part-relative id. At least one field non-null.
+
+## 3. Status semantics (normative definitions)
+
+| Status | Meaning | Example |
+|---|---|---|
+| `rendered` | Faithful per the FS rule for this feature | merged cell drawn as specified |
+| `approximated` | Rendered, but a documented deviation applies — the `detail` says which | timePeriod CF evaluated at conversion date; pie explosion ignored |
+| `unsupported` | Present in the file, not rendered; space it would occupy follows the FS rule for that feature (usually rendered empty) | stacked chart at M1 |
+| `skipped` | Present but intentionally outside conversion semantics (not a fidelity gap) | VBA project (never executed), data validation rules |
+
+Reporting rule: `rendered` entries are recorded only in `diagnose` mode (convert-mode reports list only deviations, keeping reports small); `approximated`/`unsupported`/`skipped` always appear in both modes.
+
+## 4. Result status & exit-code derivation (normative)
+
+```
+if internal bug                          → error / 5
+elif resource limit hit                  → resource-limit / 4   (outputs deleted)
+elif input invalid (not xlsx, encrypted) → invalid-input / 3
+elif any feature status == unsupported   → unsupported-content / 2
+elif any warning OR any approximated     → warnings / 1
+else                                     → success / 0
+```
+
+`diagnose` mode uses the same ladder but never writes documents; exit 2 means "this file contains content Rendlio would not fully render".
+
+## 5. Diagnose mode & privacy
+
+`rendlio diagnose` (ENG-12) produces the same schema with `mode:"diagnose"`, `pages.count:0`, and **must not include cell contents**: `detail` strings and `message` templates are static text + counts + locations only. CI includes a leak test: run diagnose over fixtures with sentinel strings in cells; assert sentinels absent from output.
+
+## 6. ReportBuilder (engine-internal contract)
+
+- Thread-safe accumulator passed through all stages; `Add(featureId, status, location, detail?)` and `Warn(code, severity, messageArgs, location?)`.
+- Feature IDs only via generated `Features.*` constants (RENDLIO003).
+- Deduplication: same `(featureId, status)` aggregates `count` and appends locations up to 20 (`locationsTruncated`).
+- Warning messages come from a message table (code → template) so wording is consistent and translatable later; templates live beside the code tables in each FS module.
+- Ordering in output: features sorted by id; warnings by (severity desc, code, first location); deterministic.
+
+## 7. Human rendering
+
+The CLI prints a one-screen summary to stderr (FS-10 §6); the playground renders the full report visually (FS-16); both derive purely from this JSON — no side channels.
+
+## Feature registry entries
+
+| id | title | milestone |
+|---|---|---|
+| F-PARSE-report-emit | report emitted for every run | M1 |
+| F-PARSE-diagnose | structure-only diagnose mode | M1 |
+
+## Warning codes
+
+None owned here — all codes belong to their FS modules (ranges in FS-00 §8).
+
+## Fixtures
+
+| fixture | exercises | key assertions |
+|---|---|---|
+| REPORT/kitchen-sink | file tagged with ≥1 feature of each status | status ladder → exit 2; counts/locations exact; deterministic ordering |
+| REPORT/diagnose-privacy | sentinel cell strings | sentinels never appear in diagnose output |
+| REPORT/locations-truncate | 25 occurrences of one unsupported feature | 20 locations + truncated flag + count 25 |
+
+## Traceability
+
+URS ENG-10..13, ENG-50, PLAY-02, SUP-03.
+
+## Open decisions
+
+| # | Question | Discovery task |
+|---|---|---|
+| OPEN-1 | Whether convert-mode should optionally include `rendered` entries (`--report-full`) | Decide from early-user feedback at M3 |
+| OPEN-2 | Aggregated anonymous feature-status metrics from playground (consented) feeding §9.5 dashboard — exact aggregation grain | With FS-16 implementation; privacy review first |

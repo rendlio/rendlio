@@ -1,0 +1,526 @@
+# FS-02 — Number, Date and Text Format Engine
+
+**Purpose.** This module specifies `Rendlio.NumberFormats`: the engine that turns a cell's cached value plus its resolved number-format code into the exact display string (with colour, fill and skip metadata) that Excel would show and print. It is the single most fidelity-critical module: every visible cell value flows through it. It consumes format codes resolved by FS-01 (styles: `cellXfs/@numFmtId` → built-in table or `styleSheet/numFmts/numFmt/@formatCode`) and cached values from FS-01/Rendlio.Ooxml (`c/v`, `c/@t`), and feeds FS-03 (layout) with formatted segments, value class (alignment), and hash-fill eligibility.
+
+## Scope
+
+| Milestone | In scope | Out of scope |
+|---|---|---|
+| M1 | Full four-section format grammar; all digit/date/text tokens; grouping and trailing-comma scaling; percent; scientific; fractions (variable + fixed denominator); colour modifiers (8 named + `[Color1..56]`); condition modifiers; locale modifiers `[$-LCID]` incl. currency literals; complete date/time tokens incl. elapsed `[h]/[mm]/[ss]` and fractional seconds; exact General algorithm; text `@` sections; boolean/error passthrough; `#####` fill rule; alignment classes; built-in numFmtId table 0–58; 1900/1904 date systems incl. leap bug; compiled-format caching; `--culture` engine culture | Recalculation (values always cached, URS M1) |
+| M4 | No change (recalculated values from Rendlio.Recalc flow through the same engine unchanged) | — |
+| M5 | CJK era tokens `g/gg/ggg/e/ee`, `[DBNum1..4]` numeral shaping; hardened non-Gregorian name data | — |
+| OUT | — | Thai/Buddhist calendar `B1`/`B2` (detected, reported `unsupported`); natural-language `[ENG]`-style modifiers (detected, reported) |
+
+All M1 behaviour below is normative and complete enough to implement directly. Anything Excel-observable that is not fully pinned here is listed in Open decisions with a discovery task.
+
+## 1. Position in the pipeline and API surface
+
+`Rendlio.Layout` calls the engine once per rendered cell occurrence. The engine is pure and thread-safe: no globals, no clock, no randomness (determinism contract, FS-00).
+
+```csharp
+public enum CellValueKind { Blank, Number, Text, Boolean, Error }
+public enum ExcelError { Null, Div0, Value, Ref, Name, Num, NA,
+    GettingData, Spill, Calc, Field, Connect, Blocked, Python, Unknown }   // = FS-01 §4.3 CellError, the canonical 15 kinds
+public readonly record struct CellValue(CellValueKind Kind, double Number, string? Text, ExcelError Error, bool Boolean);
+
+public enum ValueClass { Number, Date, Text, Boolean, Error, Blank }
+
+public abstract record OutSegment;
+public sealed record OutText(string Text) : OutSegment;          // literal glyph run
+public sealed record OutFill(char Ch) : OutSegment;              // '*x' — repeat Ch to fill remaining cell width (layout resolves count, min 0)
+public sealed record OutSkip(char Ch) : OutSegment;              // '_x' — advance by the width of Ch in the cell font; emits no glyphs
+
+public sealed record FormatResult(
+    IReadOnlyList<OutSegment> Segments,
+    RgbaColor? ColorOverride,        // from [Red] etc.; null = use font colour from FS-01
+    ValueClass Class,                // drives general-alignment and hash eligibility
+    bool NumericHashEligible);       // true for Number/Date renderings (see §17)
+
+public interface INumberFormatEngine
+{
+    // palette = the resolved 56-entry legacy indexed palette (indices 0–55, incl. any
+    // workbook indexedColors override), supplied by FS-01 at hand-off (FS-01 §6.7.1)
+    // so [ColorN] resolves (§14) while Rendlio.NumberFormats stays model-free.
+    CompiledFormat Compile(string formatCode, CultureSpec culture, bool date1904,
+                           IReadOnlyList<RgbaColor> palette);   // cached, see §5
+    FormatResult Format(in CellValue value, CompiledFormat format);
+}
+```
+
+Inputs fixed elsewhere: `date1904` from `xl/workbook.xml` `workbookPr/@date1904`; engine culture from CLI `--culture` (default `en-US`); format code string and the resolved legacy palette from FS-01. Colour override flows into the IR by layout writing `TextRun.rgba = ColorOverride ?? fontColor` (FS-08).
+
+Culture data snapshot (determinism): the engine never reads OS/ICU culture data at run time. A build-time generator snapshots the required fields from .NET 10 for the supported LCID set into an embedded resource:
+
+```csharp
+public sealed record CultureSpec(
+    string Bcp47, string DecimalSep, string GroupSep, int[] GroupSizes,   // e.g. [3] en-US, [3,2] hi-IN
+    string[] MonthNames, string[] MonthAbbr, string[] DayNames, string[] DayAbbr,
+    string AmDesignator, string PmDesignator);
+```
+
+## 2. Value model and classification
+
+| Cached value (`c/@t`) | CellValueKind | Default handling |
+|---|---|---|
+| none or `n` | Number | full engine below |
+| `s` (shared string), `str`, `inlineStr` | Text | §12 |
+| `b` | Boolean | §13 — bypasses format |
+| `e` | Error | §13 — bypasses format |
+| absent `<v>` | Blank | empty output, class Blank |
+
+Dates are not a storage type: a Number becomes class `Date` iff the applied section is a date/elapsed section (§10).
+
+## 3. Format string structure: sections
+
+A format code is 1–4 sections separated by `;` (a `;` inside `"…"` or after `\` does not split). Section count semantics **without explicit conditions**:
+
+| Count | Section 1 | Section 2 | Section 3 | Section 4 |
+|---|---|---|---|---|
+| 1 | all numbers (minus sign auto-emitted for negatives) | — | — | — |
+| 2 | v ≥ 0 | v < 0, applied to \|v\| — **no automatic minus**; the section must supply `-` or `()` itself | — | — |
+| 3 | v > 0 | v < 0, applied to \|v\| (no auto minus) | v = 0 | — |
+| 4 | v > 0 | v < 0 (\|v\|) | v = 0 | text |
+
+An empty section (e.g. `0;;` zero section) renders the empty string — the value is hidden. More than 4 sections → invalid format (W2101, fall back to General).
+
+**Text sections.** A section containing `@` is a text section. Text sections are removed from the numeric positional list above; numeric selection runs over the remaining sections in order. Text values use the first text section; if none exists, text renders as-is (its own characters, class Text). If **only** text sections exist, a numeric value is first converted to its General string (§11) and that string substitutes each `@` (class Text). Subtle mixed orderings are fixture-verified (OPEN-6).
+
+## 4. Token grammar
+
+Tokens are recognised per section, longest-match, left to right. Everything not matching a token below is invalid (W2101 → General fallback).
+
+| Token | Meaning |
+|---|---|
+| `0` | Digit placeholder; pads with `0` when no significant digit |
+| `#` | Digit placeholder; pads with nothing |
+| `?` | Digit placeholder; pads with a space segment (width: OPEN-1) so decimals/fractions align |
+| `.` | Decimal point; emitted as the culture's `DecimalSep`. Only the first `.` in the numeric body is the decimal point; later `.` are literals |
+| `,` | Between two integer digit placeholders → enables grouping. Immediately after the **last** integer digit placeholder (one or more, before `.`, `E`, `%`, `/` or section end) → each such comma divides the value by 1000 (§7 step 2). Elsewhere → literal comma |
+| `%` | Each occurrence multiplies the value by 100 and emits the literal `%` at its position (quoted `"%"` does not scale) |
+| `E+` `E-` `e+` `e-` | Scientific notation marker (§8). `E+` always emits exponent sign; `E-` emits sign only when negative. The marker character is emitted as written in the code |
+| `/` | In a numeric section with digit placeholders on both sides → fraction separator (§9). In date sections and elsewhere → literal |
+| `*x` | Fill: repeat character `x` to fill remaining cell width (`OutFill`). Only the first `*` per section is honoured; later ones emit nothing (W2108, info; OPEN-8) |
+| `_x` | Skip: advance by the width of `x` without drawing (`OutSkip`) — used to align `()` accounting formats |
+| `\x` | Emit `x` literally. Dangling `\` at section end is dropped |
+| `"lit"` | Emit contents literally (no token recognition inside). Unterminated quote → invalid (W2101) |
+| `@` | Text placeholder (§12). `@` in a section that also contains digit or date tokens → invalid (W2101) |
+| `$ + - / ( ) : space ! ^ & ' ~ { } < > =` | Literal without quoting |
+| `General` (case-insensitive) | Render the value per §11 at this position |
+| `[Black] [Blue] [Cyan] [Green] [Magenta] [Red] [White] [Yellow]`, `[ColorN]` | Colour modifier (§14) |
+| `[<op><number>]` | Condition modifier, op ∈ `< <= > >= = <>`, number = optional sign, digits, optional `.digits`, optional `E±digits` (§6) |
+| `[$text-LCID]` | Locale/currency modifier (§15) |
+| `y yy yyy yyyy…` | Year: 1–2 `y` → 2-digit; ≥3 → 4-digit |
+| `m…` (run 1–2) | Month number or minute — disambiguation §10.3 |
+| `mmm mmmm mmmmm` | Month abbr / full name / first grapheme of full name; runs ≥6 behave as `mmmm` |
+| `d dd` | Day 1–31 / zero-padded |
+| `ddd dddd` | Day abbr / full name; runs ≥5 behave as `dddd` |
+| `h hh` | Hour (24h, or 12h when AM/PM present); runs ≥3 behave as `hh` |
+| `s ss` | Second; runs ≥3 behave as `ss` |
+| `s.0` `ss.00` `ss.000` | Fractional seconds, 1–3 decimals; >3 clamps to 3 (W2107) |
+| `[h] [hh] [m] [mm] [s] [ss]` | Elapsed hours/minutes/seconds (§10.5) |
+| `AM/PM` (any letter case), `A/P`, `a/p` | 12-hour switch + designator (§10.4) |
+| `g gg ggg e ee`, `[DBNum1..4]` | CJK era / numeral shaping — M5. In M1: detected, section renders with these tokens dropped, feature `F-NUM-cjk-era` reported `unsupported`, W2102 |
+| `B1 B2` | Thai/Buddhist calendar — OUT. Detected, dropped, reported `unsupported`, W2102 |
+
+Hostile limits: format code > 255 UTF-16 units → invalid (W2109 → General). At most one condition on each of sections 1–2; a condition on section 3+ → invalid (W2101).
+
+## 5. Compilation: grammar → `CompiledFormat`, and caching
+
+```csharp
+public sealed record CompiledFormat(FormatSection[] Sections, bool HasConditions, int TextSectionIndex /* -1 none */);
+public enum SectionKind { Number, Scientific, Fraction, Date, Elapsed, Text, General, LiteralOnly }
+public sealed record SectionCondition(CondOp Op, double Operand);
+public sealed record FormatSection(
+    SectionCondition? Condition, SectionKind Kind, FormatToken[] Tokens,
+    NumberSpec? Number, CultureSpec Culture /* section culture: [$-LCID] else engine */,
+    RgbaColor? Color, bool TwelveHour, bool Elapsed1904Negatable);
+
+public abstract record FormatToken;
+public sealed record DigitToken(char Placeholder, DigitZone Zone) : FormatToken;   // Zone: Int, Frac, Exp, FracNum, FracDen
+public sealed record LiteralToken(string Text) : FormatToken;
+public sealed record FillToken(char Ch) : FormatToken;
+public sealed record SkipToken(char Ch) : FormatToken;
+public sealed record DecimalPointToken : FormatToken;
+public sealed record PercentToken : FormatToken;
+public sealed record ExponentToken(bool AlwaysSign, char Marker, int MinDigits) : FormatToken;
+public sealed record FractionSlashToken : FormatToken;
+public sealed record TextAtToken : FormatToken;
+public sealed record GeneralToken : FormatToken;
+public sealed record DateToken(DateField Field, int Length) : FormatToken;
+public enum DateField { Year, MonthNum, MonthAbbr, MonthFull, MonthInitial, DayNum, DayAbbr, DayFull,
+    Hour, Minute, Second, SubSecond, AmPm, ApShort, ElapsedHour, ElapsedMinute, ElapsedSecond }
+
+public sealed record NumberSpec(int IntPlaceholders, int FracPlaceholders, bool Grouping, int ScaleCommas,
+    int PercentCount, int ExpDigits, FractionSpec? Fraction);
+public sealed record FractionSpec(int NumDigits, int DenDigits, int? FixedDenominator, bool HasIntegerPart, bool ZeroForced /* '0' placeholders present */);
+```
+
+Compilation steps: (1) split sections honouring quotes/escapes; (2) tokenize each section per §4; (3) classify `SectionKind` — Date/Elapsed if any DateToken, Text if `@`, Fraction if FractionSlashToken, Scientific if ExponentToken, LiteralOnly if no placeholders at all, else Number; (4) run the m/mm disambiguation pass (§10.3); (5) pre-compute `NumberSpec` (placeholder counts, grouping flag, trailing-scale commas, percent count); (6) validate; on any violation emit W2101 once per distinct code and substitute the compiled `General` program (result feature status `approximated`).
+
+**Caching.** `Compile` memoises in a `ConcurrentDictionary` keyed by `(formatCode, culture.Bcp47, date1904)` — the palette is workbook-constant, so it does not enter the key (the cache lives per conversion) — capacity 10 000 entries with LRU eviction (hostile files can carry thousands of distinct custom formats; eviction is silent). Compiled programs are immutable and shared across threads.
+
+## 6. Section selection algorithm (numbered, normative)
+
+Input: numeric value `v`, non-text sections `S[0..k-1]` in original order (text sections removed, §3).
+
+1. If any of `S[0]`, `S[1]` carries an explicit condition → **conditional mode**:
+   1. If `S[0]` has condition `C0` and `C0(v)` is true → apply `S[0]` to `v` **sign-preserved**.
+   2. Else if `S[1]` exists and has condition `C1` and `C1(v)` → apply `S[1]` to `v` sign-preserved.
+   3. Else if a later unconditional section exists (first of `S[1]`/`S[2]` without a condition) → apply it to `v` sign-preserved. *(Unmatched-negative minus-sign rule: in conditional mode the value is never negated by selection; a negative value therefore renders with an automatic leading `-` per §7 step 8 — e.g. `[>=100]"big";0` with −3 → `-3`.)*
+   4. Else (every section conditional, none matched) → output is a hash fill: `Segments = [OutFill('#')]`, `NumericHashEligible = true`, emit W2105. Char count resolved by layout (OPEN-3).
+2. Otherwise **implicit mode**:
+   1. k = 1 → apply `S[0]` to `v` (auto minus for negatives per §7 step 8).
+   2. k = 2 → `v ≥ 0`: apply `S[0]` to `v`; `v < 0`: apply `S[1]` to `|v|` (no auto minus — sign must come from section literals).
+   3. k ≥ 3 → `v > 0`: `S[0]`(v); `v < 0`: `S[1]`(|v|); `v = 0`: `S[2]`(0).
+3. Condition evaluation uses the raw (unscaled) value `v` with IEEE comparison; `<>` is `!=`; `=` uses exact double equality.
+
+## 7. Numeric rendering (plain Number sections)
+
+All decimal work is done on a 15-significant-digit decimal string, never on doubles, to reproduce Excel's display arithmetic:
+
+**decimal15(x):** (1) `x.ToString("R", invariant)`; (2) parse to (sign, digits, exponent); (3) if more than 15 significant digits, round half-away-from-zero at the 15th; (4) return the exact decimal triple. All subsequent scaling/rounding is exact decimal-string arithmetic.
+
+Render steps for value `v` under section `S`:
+
+1. `v' = v` (already negated by §6 where applicable).
+2. Trailing-comma scaling: `v' = v' / 1000^ScaleCommas`. (Rule of §4: only commas immediately after the last integer digit placeholder scale; `#,##0,,` has grouping **and** ÷10⁶.)
+3. Percent: `v' = v' × 100^PercentCount`.
+4. `D = decimal15(v')`.
+5. Round `D` half-away-from-zero to `FracPlaceholders` fraction digits; carries propagate into the integer digits naturally (e.g. `9.96` under `0.0` → `10.0`).
+6. Integer emission, right-to-left assignment: the rightmost integer placeholder gets the rightmost digit, and so on; **all surplus high-order digits are emitted at the leftmost integer placeholder** as one run. `0` pads missing positions with `0`; `?` pads with a space segment; `#` pads with nothing. If the integer part is zero and the format supplies no forced integer digit (`#.##` style), no integer digit is emitted (0.5 → `.5`).
+7. Grouping: if `Grouping`, insert the culture `GroupSep` between emitted integer digits at positions given by `GroupSizes` counted from the right over the full digit run (surplus digits included): en-US `1234567` under `#,##0` → `1,234,567`.
+8. Sign: if the value being rendered is negative, emit `-` immediately before the first character of the numeric core (first integer digit, or the decimal point when no integer digit) — after any leading literals: `"x"0.0` on −5 → `x-5.0`.
+9. Fraction digits left-to-right per placeholder; `0` forces, `?` space-pads, `#` drops trailing insignificant zeros beyond the rounded digits.
+10. Literals, fills and skips are emitted at their token positions. Percent tokens emit `%` where they sit.
+11. Sections with **no** digit placeholders (LiteralOnly, e.g. `"n/a"` or `;;;`) emit only their literals — the value is not shown.
+
+## 8. Scientific notation
+
+Let `i = IntPlaceholders` in the mantissa (before `.`), `f = FracPlaceholders`, `xd = ExponentToken.MinDigits`.
+
+1. `v' = value after §7 steps 1–4`. If `v' = 0`: mantissa 0, exponent 0.
+2. `e0 = floor(log10(|v'|))` computed on the decimal15 digits (position of first significant digit), not via floating log.
+3. `exp = i × floor(e0 / i)` — for `i = 1` this is plain normalised scientific; for `i = 3` (`##0.0E+0`) exponents snap to multiples of 3 (engineering).
+4. `mant = v' / 10^exp` (decimal shift), rounded half-away to `f` fraction digits.
+5. If `|mant| ≥ 10^i` after rounding: `mant /= 10^i`, `exp += i`, re-round.
+6. Emit mantissa per §7 steps 6–9; emit the marker char as written; emit exponent sign (`E+`: always; `E-`: only if negative); emit `|exp|` zero-padded to `xd` digits (more digits emitted if needed).
+
+## 9. Fractions
+
+Applies when the section has `FractionSlashToken`. Definitions: `HasIntegerPart` = integer digit placeholders exist before the fraction group; digit budgets `NumDigits`, `DenDigits`; optional `FixedDenominator` when the code has literal digits after `/` (e.g. `?/16`).
+
+1. Work on `a = |v'|` (sign per §6/§7 step 8). If `HasIntegerPart`: `i = floor(a)`, `f = a − i`; else `i = 0`, `f = a` (improper fraction).
+2. **Fixed denominator `den`:** `num = roundHalfAway(f × den)`. If `num = den`: `num = 0`, carry `i += 1`.
+3. **Variable denominator:** `Dmax = 10^DenDigits − 1`. Best rational approximation of `f` by continued fractions:
+   1. `p0=0, q0=1; p1=1, q1=0; x = f` (exact decimal → rational on the 15-digit value).
+   2. Loop: `a_k = floor(x)`; `p2 = a_k·p1 + p0`; `q2 = a_k·q1 + q0`; if `q2 > Dmax` break; shift (`p0,q0 ← p1,q1; p1,q1 ← p2,q2`); if `x = a_k` break (exact); `x = 1/(x − a_k)`.
+   3. If the loop broke on `q2 > Dmax`: compute the largest semiconvergent `j = floor((Dmax − q0)/q1)`, candidate `(p0 + j·p1)/(q0 + j·q1)`.
+   4. `best` = whichever of convergent `p1/q1` and the semiconvergent is closer to `f`; on an exact tie choose the smaller denominator (tie behaviour fixture-verified, OPEN-2).
+   5. If `best = 1/1`: carry `i += 1`, numerator 0.
+4. If numerator = 0 (including `f = 0`): with `?` placeholders the whole fraction area (numerator, `/`, denominator, surrounding `?`) is replaced by `OutSkip` segments of the corresponding characters — `5` under `# ?/?` prints as `5` followed by blank space, keeping columns aligned. With `0` placeholders the fraction is forced: `5` under `# 0/0` → `5 0/1`.
+5. Padding: numerator `?` pads on the **left**, denominator `?` pads on the **right** (alignment); `#` pads nothing; `0` pads zeros.
+6. Improper mode (`?/?` with no integer part): approximate `a` itself; the numerator may exceed its digit budget and is emitted in full (e.g. 3.5 under `??/??` → `7/2`).
+
+## 10. Date and time rendering
+
+### 10.1 Serial mapping
+
+1904 system (`date1904=1`): date = 1904-01-01 + `floor(serial)` days, proleptic Gregorian; weekday = table `[Fri,Sat,Sun,Mon,Tue,Wed,Thu][serial mod 7]`. Negative serials are legal in 1904 and display with a leading `-` on elapsed formats.
+
+1900 system: reproduce Excel's leap bug exactly:
+
+1. `serial < 0` → the whole cell renders as hash fill, W2106 (`NumericHashEligible` true).
+2. `0 ≤ serial < 60` → date = 1899-12-31 + serial days; `serial = 0` is the fictitious 1900-01-**00**: year 1900, month 1, day token renders `0`.
+3. `serial = 60` → the fictitious 1900-02-29: month 2, day 29.
+4. `serial > 60` → date = 1899-12-30 + serial days (real Gregorian from 1900-03-01 on).
+5. Weekday for **all** 1900-system serials: `[Sat,Sun,Mon,Tue,Wed,Thu,Fri][serial mod 7]` (Excel believes 1900-01-01 was a Sunday; this table reproduces that, and coincides with real weekdays from serial 61 on).
+
+### 10.2 Rounding and decomposition (numbered)
+
+1. Finest displayed unit `u`: subsecond token `.0..000` → `10⁻ⁿ s`; else any `s` → 1 s; else any minute → 60 s; else any hour → 3600 s; else 86400 s (date-only).
+2. `t = roundHalfAway(v × 86400 / u) × u / 86400` — rounding **before** decomposition so 23:59:59.6 under `hh:mm` correctly rolls to the next day.
+3. `serial = floor(t)`; `dayFrac = t − serial`; map serial per §10.1.
+4. `secOfDay = dayFrac × 86400` (exact after step 2). `h24 = floor(secOfDay/3600)`, `min = floor(secOfDay/60) mod 60`, `sec = floor(secOfDay) mod 60`, `subsec = secOfDay − floor(secOfDay)` rendered to n digits (already rounded).
+
+### 10.3 `m` vs `mm` disambiguation (numbered, exact)
+
+1. List the section's date-field tokens in order, ignoring literals, fills, skips and bracket modifiers other than elapsed tokens.
+2. For each `m` run of length 1–2: it is **minutes** iff (a) the nearest date-field token before it is an hour token (`h`, `hh`, `[h]`, `[hh]`), **or** (b) the nearest date-field token after it is a seconds token (`s`, `ss`, or a subsecond token). Otherwise it is **month number**.
+3. Runs of length ≥3 are always month names (§4 table). `[m]`/`[mm]` are always elapsed minutes.
+
+Examples: `h:mm` → minutes; `mm:ss` → minutes; `m/d/yyyy h:mm` → first run month, second minutes; `yyyy-mm-dd` → month.
+
+### 10.4 12-hour switching
+
+If the section contains `AM/PM`, `A/P` or `a/p` anywhere, all hour tokens render 12-hour: `h12 = ((h24 + 11) mod 12) + 1`. `AM/PM` (any letter case in the code) renders the culture designators (`AM`/`PM` in en-US); lowercase-designator behaviour is fixture-verified (OPEN-7). `A/P` renders `A`/`P` and `a/p` renders `a`/`p` (case as written). Without any such token, `h` renders 0–23.
+
+### 10.5 Elapsed `[h] [mm] [ss]` with rollover math
+
+1. The **first** elapsed token in the section absorbs all higher units: `[h]` → `floor(t × 24)`; `[m]` → `floor(t × 1440)`; `[s]` → `floor(t × 86400)` (t from §10.2 step 2).
+2. Subsequent smaller-unit tokens are modulo their parent: after `[h]`, `mm` = `floor(t×1440) mod 60`, `ss` = `floor(t×86400) mod 60`; after `[mm]`, `ss` = `floor(t×86400) mod 60`.
+3. Two-letter bracket forms zero-pad to 2 digits; values wider than the pad emit in full (`[h]:mm` on 1.5 → `36:00`).
+4. Negative `t`: 1900 system → hash fill W2106; 1904 system → emit `-` then rules 1–3 on `|t|`.
+
+### 10.6 Fractional seconds
+
+`ss.00` renders seconds then the culture decimal separator then n rounded subsecond digits. When a subsecond token is present, seconds do **not** round to integers (the §10.2 rounding already happened at 10⁻ⁿ s).
+
+## 11. The `General` algorithm (numbered, exact)
+
+Applies to numFmtId 0, to `General` tokens, and to numeric→text conversion (§3, §12). Budget: 11 characters for digits plus decimal point; the minus sign is excluded from the budget (assumption verified by OPEN-4).
+
+1. `v = 0` → `0`.
+2. `D = decimal15(v)`; work on `a = |v|` with sign re-attached at the end.
+3. **Integer branch:** if `D` is integral and has ≤ 11 integer digits → emit the integer digits.
+4. **Decimal branch:** if `a ≥ 1e-4` (i.e. first significant digit at position ≥ 10⁻⁴) and the integer digit count `ip ≤ 11`:
+   1. Available fraction digits `fd = 11 − ip − 1` (for `a < 1`, `ip = 1` for the leading `0`). If `fd < 0` → `fd = 0`.
+   2. Round half-away-from-zero at `fd` fraction digits; if the carry makes the integer part exceed 11 digits → go to step 5.
+   3. Trim trailing zeros, then a trailing decimal point. If the result is all zeros (rounded away) → go to step 5. Emit.
+5. **Scientific branch** (also for integral values with > 11 digits and for `a < 1e-4`):
+   1. Normalise: `exp = floor(log10 a)` on decimal digits, `mant = a / 10^exp`.
+   2. Exponent part `X = 'E' + sign + max(2, digits(|exp|))` digits, zero-padded to 2.
+   3. Mantissa digits: `md = 11 − len(X) − 1` fraction digits at most (i.e. total chars ≤ 11); round mantissa half-away at `md`; if it rounds to 10, `mant = 1`, `exp += 1`, recompute.
+   4. Trim trailing zeros and trailing point in the mantissa (`0.00001` → `1E-05`). Emit.
+6. Re-attach `-` for negatives.
+
+Results (fixtures): `1234.567` → `1234.567`; `123456789.123456` → `123456789.1`; `0.000123456789` → `0.000123457`; `0.000012345` → `1.2345E-05`; `1234567890123` → `1.23457E+12`.
+
+Note: Excel's on-screen General also adapts to column width (shrinking decimals). Rendlio reproduces the **print** behaviour: the full-width General string above, then the §17 hash rule if it does not fit. This matches Excel's printed output.
+
+## 12. Text values and `@`
+
+1. Select the text section per §3. No text section → emit the text verbatim, class Text.
+2. In the text section, each `@` emits the cell text (multiple `@` each emit it in full); literals/fills/skips emit normally; a text section with no `@` (e.g. `;;;"hidden"`) shows only its literals — the text value is hidden.
+3. Rich-text strings (FS-01) keep their run formatting; the format engine treats the concatenated text as the `@` substitution and layout re-applies runs — a text section with literals around `@` demotes runs to the cell font (matching Excel).
+4. Numeric value routed to a text section (text-only format): substitute the number's General string (§11) for `@`; resulting class is Text (left-aligned); hash-on-overflow behaviour is OPEN-5/OPEN-6.
+
+## 13. Booleans, errors, blanks
+
+- Boolean: render literal `TRUE`/`FALSE` (invariant, never localised), ignoring the format code entirely. Class Boolean (centred under general alignment). Never hash-filled.
+- Error: render the canonical literal ignoring the format — the full FS-01 §4.3 list: `#NULL!`, `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#N/A`, `#GETTING_DATA`, `#SPILL!`, `#CALC!`, `#FIELD!`, `#CONNECT!`, `#BLOCKED!`, `#PYTHON!`; kind `Unknown` renders the source text preserved by FS-01 (§4.3, W1018). Class Error (centred). Narrow-column behaviour is OPEN-5 (M1 default: clip, never hash).
+- Blank: empty segment list, class Blank.
+
+## 14. Colour modifiers
+
+Named colours map to fixed sRGB (these are the classic palette values, not theme colours):
+
+| Modifier | sRGB | Modifier | sRGB |
+|---|---|---|---|
+| `[Black]` | #000000 | `[Magenta]` | #FF00FF |
+| `[White]` | #FFFFFF | `[Yellow]` | #FFFF00 |
+| `[Red]` | #FF0000 | `[Cyan]` | #00FFFF |
+| `[Green]` | #00FF00 | `[Blue]` | #0000FF |
+
+`[ColorN]`, N = 1…56, resolves to entry `N − 1` of the 56-entry legacy palette passed to `Compile` (§1) — FS-01 supplies it already resolved, including any workbook-level `styleSheet/colors/indexedColors` override (FS-01 §6.7.1). N outside 1–56 → invalid (W2101). The selected section's colour lands in `FormatResult.ColorOverride`; layout writes it into `TextRun.rgba`, overriding the font colour for the whole cell text (fills and the `#` hash fill included). Colour names are case-insensitive; locale colour names other than English are not recognised (matches stored file format).
+
+## 15. Locale modifiers `[$-409]` / `[$€-407]`
+
+Syntax: `[$` currency-literal `-` LCID-hex `]`. The currency literal (possibly empty, possibly multi-char, e.g. `USD `) is emitted verbatim at the modifier's position. The LCID selects the **section culture**: when present, that LCID's `CultureSpec` (decimal separator, group separator, group sizes, month/day names, AM/PM designators) is used for the section; otherwise the engine culture (default `en-US`; CLI `--culture`) applies. A bare `$` outside a modifier is always a literal dollar sign.
+
+1. Parse LCID as hex. If value > 0xFFFF, the high bits encode calendar/numeral-system variants: strip to the low 16 bits, emit W2103, report the occurrence `approximated`.
+2. Special LCIDs: `[$-F800]` (system long date) → expand to `dddd, mmmm dd, yyyy`; `[$-F400]` (system time) → `h:mm:ss AM/PM`; both in the engine culture, W2110, status `approximated` (exact per-culture expansion: OPEN-9).
+3. Unknown/unsupported LCID → engine culture, W2104.
+4. Snapshot coverage (M1): 0409 en-US, 0809 en-GB, 0C09 en-AU, 1009 en-CA, 0407 de-DE, 0807 de-CH, 040C fr-FR, 100C fr-CH, 0410 it-IT, 0810 it-CH, 0C0A es-ES, 0416 pt-BR, 0413 nl-NL, 0419 ru-RU, 0415 pl-PL, 041D sv-SE, 0406 da-DK, 0414 nb-NO, 040B fi-FI, 0411 ja-JP, 0412 ko-KR, 0804 zh-CN, 0404 zh-TW, 0439 hi-IN, 0401 ar-SA (numerals kept Latin in M1), 041F tr-TR. Others fall to rule 3.
+
+## 16. Built-in numFmtId table (ECMA-376 §18.8.30)
+
+Ids 0–49 are implicit (no `numFmt` element). Rendlio pins them to these code strings for determinism; the section culture then localises separators/names:
+
+| Id | Code | Id | Code |
+|---|---|---|---|
+| 0 | `General` | 20 | `h:mm` |
+| 1 | `0` | 21 | `h:mm:ss` |
+| 2 | `0.00` | 22 | `m/d/yy h:mm` |
+| 3 | `#,##0` | 37 | `#,##0 ;(#,##0)` |
+| 4 | `#,##0.00` | 38 | `#,##0 ;[Red](#,##0)` |
+| 5 | `$#,##0_);($#,##0)` | 39 | `#,##0.00;(#,##0.00)` |
+| 6 | `$#,##0_);[Red]($#,##0)` | 40 | `#,##0.00;[Red](#,##0.00)` |
+| 7 | `$#,##0.00_);($#,##0.00)` | 45 | `mm:ss` |
+| 8 | `$#,##0.00_);[Red]($#,##0.00)` | 46 | `[h]:mm:ss` |
+| 9 | `0%` | 47 | `mmss.0` |
+| 10 | `0.00%` | 48 | `##0.0E+0` |
+| 11 | `0.00E+00` | 49 | `@` |
+| 12 | `# ?/?` | | |
+| 13 | `# ??/??` | | |
+| 14 | `m/d/yyyy` | | |
+| 15 | `d-mmm-yy` | | |
+| 16 | `d-mmm` | | |
+| 17 | `mmm-yy` | | |
+| 18 | `h:mm AM/PM` | | |
+| 19 | `h:mm:ss AM/PM` | | |
+
+Ids 23–36 and 50–58 are reserved/locale-specific (CJK and Thai date formats). M1: map to `General` (numbers) / `m/d/yyyy` (they are all date ids in the reserved CJK block: 27–36, 50–58 → `m/d/yyyy`; 23–26 → `General`), emit W2103 once per id, report `approximated`. M5 replaces this with real CJK data. A workbook that redefines a built-in id via an explicit `numFmt` element wins over this table.
+
+## 17. Fill `*`, skip `_`, the `#####` rule, and alignment
+
+**Fill.** `OutFill(ch)`: layout computes `n = floor(remainingCellWidth / advance(ch))`, `n ≥ 0`, and expands to `n` copies at that position, after all fixed segments are measured. One fill per section (§4).
+
+**Skip.** `OutSkip(ch)`: layout adds `advance(ch)` in the cell font to the pen position; no glyphs, no underline/strikethrough coverage.
+
+**Column-too-narrow rule (numbered):**
+
+1. Applies only when `NumericHashEligible` (class Number or Date, and per §6/§10 the hash-fill cases). Text is never hashed — it clips or spills per FS-03. Booleans are never hashed; errors per OPEN-5 (M1: clip).
+2. After formatting, layout measures the fixed segments' width `W` (fills counted at 0) in the cell font and computes available content width `A` (column width minus padding and indent, FS-03).
+3. If `W ≤ A` → render normally.
+4. Else replace the entire cell display with `#` repeated `max(1, floor(A / advance('#')))` times, clipped to the cell. `ColorOverride` still applies. The compat report is unaffected (hashing is faithful Excel behaviour, not a fidelity loss).
+
+**Alignment interaction.** When the cell's horizontal alignment is `general` (FS-01), layout aligns by `FormatResult.Class`: Number and Date → right; Text → left; Boolean and Error → centre; Blank → no content. Explicit alignment always wins over the class.
+
+## 18. Worked examples (normative; each row becomes a fixture assertion verified against real Excel)
+
+Engine culture en-US, 1900 date system unless stated. `·` marks a required space; `⌴(x)` marks an `OutSkip` of char x.
+
+| # | Value | Format code | Expected output |
+|---|---|---|---|
+| 1 | 0 | `General` | `0` |
+| 2 | 1234.567 | `General` | `1234.567` |
+| 3 | 1234567890123 | `General` | `1.23457E+12` |
+| 4 | 123456789.123456 | `General` | `123456789.1` |
+| 5 | 0.000123456789 | `General` | `0.000123457` |
+| 6 | 0.000012345 | `General` | `1.2345E-05` |
+| 7 | 2.5 | `0` | `3` |
+| 8 | -2.5 | `0` | `-3` |
+| 9 | 1234.567 | `#,##0.00` | `1,234.57` |
+| 10 | -1234.5 | `#,##0.0;[Red](#,##0.0)` | `(1,234.5)` in #FF0000 |
+| 11 | 0 | `0.0;-0.0;"zero"` | `zero` |
+| 12 | 0 | `0;;` | (empty string) |
+| 13 | 0.5 | `0%` | `50%` |
+| 14 | 0.123 | `0.0%` | `12.3%` |
+| 15 | 1234567 | `#,##0,` | `1,235` |
+| 16 | 12345678 | `0.0,,` | `12.3` |
+| 17 | 12200000 | `0.00E+00` | `1.22E+07` |
+| 18 | 12200000 | `##0.0E+0` | `12.2E+6` |
+| 19 | 0.5 | `# ?/?` | `·1/2` |
+| 20 | 2.5 | `# ?/?` | `2·1/2` |
+| 21 | 3.14159 | `# ??/??` | `3·14/99` |
+| 22 | 0.26 | `# ?/16` | `·4/16` |
+| 23 | 5 | `# ?/?` | `5` + `⌴( )⌴(?)⌴(/)⌴(?)` (fraction blanked) |
+| 24 | 12345 | `00000000` | `00012345` |
+| 25 | 44927 | `yyyy-mm-dd` | `2023-01-01` |
+| 26 | 44927.75 | `m/d/yy h:mm AM/PM` | `1/1/23 6:00 PM` |
+| 27 | 44927 | `[$-407]dddd, d. mmmm yyyy` | `Sonntag, 1. Januar 2023` |
+| 28 | 45000 | `mmmmm` | `M` |
+| 29 | 60 | `m/d/yyyy` | `2/29/1900` (leap bug) |
+| 30 | 0 | `m/d/yyyy` | `1/0/1900` |
+| 31 | 0.5 | `hh:mm:ss` | `12:00:00` |
+| 32 | 1.5 | `[h]:mm` | `36:00` |
+| 33 | 0.75 | `[mm]:ss` | `1080:00` |
+| 34 | 0.00001 | `hh:mm:ss.00` | `00:00:00.86` |
+| 35 | 45000.5209 | `h:mm` | `12:30` |
+| 36 | -0.25 | `hh:mm` | hash fill (`#…`) + W2106 |
+| 37 | -3 | `[>=100]"big";0` | `-3` (fallback, sign preserved) |
+| 38 | 7 | `[<5]"low";[<10]"mid"` | `mid` |
+| 39 | 12 | `[<5]"low";[<10]"mid"` | hash fill + W2105 |
+| 40 | `abc` (text) | `0.00;;;"--"@"--"` | `--abc--` |
+| 41 | 5 | `"Qty: "@` | `Qty: 5` (class Text) |
+| 42 | 255 | `[Blue]0" units"` | `255 units` in #0000FF |
+| 43 | 1234.5 | `[$€-407]#,##0.00` | `€1.234,50` |
+| 44 | 1234.5 | `[$-409]#,##0.00` | `1,234.50` |
+| 45 | TRUE | `0.00` | `TRUE` (centred) |
+| 46 | #DIV/0! | `0.00` | `#DIV/0!` (centred) |
+| 47 | -5 | `"x"0.0` | `x-5.0` |
+| 48 | 9.999 | `0.0E+0` | `1.0E+1` |
+| 49 | 5 | `# 0/0` | `5 0/1` |
+| 50 | 1234.567 | `0.00_);(0.00)` | `1234.57` + `⌴())` |
+
+## Feature registry entries
+
+All ids live in `spec/features.yaml`; statuses per occurrence use the FS-09 vocabulary.
+
+| Id | Title | Milestone |
+|---|---|---|
+| F-NUM-sections | 1–4 section selection incl. empty sections | M1 |
+| F-NUM-placeholders | `0 # ?` digit placeholders, decimal point | M1 |
+| F-NUM-grouping | Thousands grouping incl. culture group sizes | M1 |
+| F-NUM-scaling | Trailing-comma ÷1000 scaling | M1 |
+| F-NUM-percent | `%` scaling and literal | M1 |
+| F-NUM-scientific | `E+ E-` incl. engineering exponent snapping | M1 |
+| F-NUM-fraction | Variable and fixed-denominator fractions | M1 |
+| F-NUM-color | `[Red]` named + `[ColorN]` indexed colours | M1 |
+| F-NUM-condition | `[>=100]` conditions and fallback rules | M1 |
+| F-NUM-locale | `[$cur-LCID]` culture + currency literal | M1 |
+| F-NUM-date | Date/time tokens incl. m/mm disambiguation | M1 |
+| F-NUM-elapsed | `[h] [mm] [ss]` elapsed with rollover | M1 |
+| F-NUM-subsecond | Fractional seconds `s.0`–`ss.000` | M1 |
+| F-NUM-general | Exact General algorithm | M1 |
+| F-NUM-text | `@` text sections, numeric-through-text | M1 |
+| F-NUM-bool-error | TRUE/FALSE and error literal passthrough | M1 |
+| F-NUM-hash-fill | `#####` too-narrow fill for numerics | M1 |
+| F-NUM-fill-skip | `*` fill and `_` skip segments | M1 |
+| F-NUM-builtin | Built-in numFmtId 0–58 table incl. reserved fallback | M1 |
+| F-NUM-date1904 | 1904 date system incl. negative elapsed | M1 |
+| F-NUM-cjk-era | Era tokens `g/e`, `[DBNum1..4]` | M5 (detected+reported from M1) |
+| F-NUM-thai-calendar | `B1`/`B2` Buddhist calendar | OUT (detected+reported) |
+
+## Warning codes
+
+FS-02 owns sub-range **W2100–W2199** of the W2xxx styles/number-format range.
+
+| Code | Severity | Message template | When |
+|---|---|---|---|
+| W2101 | warn | Invalid number format code '{code}': {reason}; General used | Any grammar violation in §4/§5 (bad section count, unterminated quote, @ mixed with digits, condition on section 3+, ColorN out of range) |
+| W2102 | warn | Calendar/era modifier '{token}' not supported; token ignored | `g/gg/ggg/e/ee`, `[DBNumN]` (M1), `B1`/`B2` encountered |
+| W2103 | warn | Reserved built-in numFmtId {id} approximated with '{code}' | Ids 23–36/50–58 without workbook override; LCID with calendar/numeral high bits stripped |
+| W2104 | info | Unknown locale id 0x{lcid:X4}; engine culture '{culture}' used | LCID outside snapshot set |
+| W2105 | warn | Value {value} matched no conditional section in '{code}'; cell hashed | §6 step 1.4 |
+| W2106 | warn | Negative date/time value under 1900 date system; cell hashed | §10.1/§10.5 |
+| W2107 | info | Fractional-second precision clamped to 3 digits | Subsecond token longer than `.000` |
+| W2108 | info | Additional '*' fill tokens ignored (one per section) | Second and later `*` in a section |
+| W2109 | warn | Format code longer than 255 characters rejected; General used | Hostile-limit breach |
+| W2110 | info | System format [$-{F800\|F400}] expanded to fixed pattern | §15 rule 2 |
+
+## Fixtures
+
+All under `spec/fixtures/NUM/<id>/` (input.xlsx + expected.ir.json and/or expected-strings assertions + README.md). Rows 1–50 of §18 are distributed across these fixtures and asserted verbatim.
+
+| Fixture id | Exercises | Key assertions |
+|---|---|---|
+| NUM/sections-basic | F-NUM-sections | rows 10–12; empty-section hiding; 2-section abs-value negatives |
+| NUM/placeholders | F-NUM-placeholders | rows 7–9, 24, 47; `?` pad segments present; sign placement after literals |
+| NUM/grouping-scaling | F-NUM-grouping, F-NUM-scaling | rows 15–16; `#,##0,,` grouping+÷10⁶; hi-IN `[3,2]` group sizes |
+| NUM/percent | F-NUM-percent | rows 13–14; `%%` ×10⁴; quoted `%` does not scale |
+| NUM/scientific | F-NUM-scientific | rows 17–18, 48; E- sign suppression; exponent min-digit padding |
+| NUM/fractions | F-NUM-fraction | rows 19–23, 49; π→`3 14/99`; blanked-fraction skip segments; improper `7/2` |
+| NUM/colors | F-NUM-color | row 42; `[Color3]`→indexed 2; TextRun.rgba override in IR |
+| NUM/conditions | F-NUM-condition | rows 37–39; sign preservation in conditional mode; W2105 on no-match |
+| NUM/locale-lcid | F-NUM-locale | rows 27, 43–44; unknown LCID W2104; currency literal placement |
+| NUM/date-tokens | F-NUM-date | rows 25–30; m/mm disambiguation matrix (`h:mm`, `mm:ss`, `m/d`, `yyyy-mm`); mmmmm; weekday tables incl. serial 0/60 |
+| NUM/elapsed | F-NUM-elapsed | rows 32–33, 36; 1904 negative elapsed shows minus |
+| NUM/subseconds | F-NUM-subsecond | row 34; no double-rounding of seconds; midnight rollover 23:59:59.6→`hh:mm` |
+| NUM/general-11char | F-NUM-general | rows 1–6; integer/decimal/scientific switchovers; trailing-zero trimming |
+| NUM/text-at | F-NUM-text | rows 40–41; multiple `@`; text hidden by literal-only text section |
+| NUM/bool-error | F-NUM-bool-error | rows 45–46; centred alignment class in IR |
+| NUM/hash-fill | F-NUM-hash-fill | narrow column: numeric hashed, text clipped/spilled; hash count = floor(A/adv('#')) |
+| NUM/fill-skip | F-NUM-fill-skip | row 50; accounting `_($* #,##0.00_)` produces Fill+Skip segments; second `*` ignored (W2108) |
+| NUM/builtins | F-NUM-builtin | every id 0–49 renders per §16; id 47 `mmss.0`; reserved id 30 → W2103 |
+| NUM/date1904 | F-NUM-date1904 | same serials under both systems differ by 1462 days; negative serials |
+| NUM/cjk-era-detect | F-NUM-cjk-era, F-NUM-thai-calendar | `ggge"年"` and `B2` detected → status unsupported + W2102, rendering drops tokens |
+| NUM/invalid-formats | grammar | 5-section code, unterminated quote, 300-char code → W2101/W2109, General output |
+| NUM/cache-determinism | caching | 10 001 distinct codes: output stable, memory bounded, byte-identical PDF across two runs with `--deterministic` |
+
+## Traceability
+
+| URS clause (quoted) | Coverage in this FS |
+|---|---|
+| M1 committed: "full number/date/custom format engine (locale-aware)" | Entire module (§3–§16) |
+| M1 committed: "cached-value rendering only" | §1, §2 (engine consumes `c/v` only; no evaluation) |
+| M1 committed: "cell styles" interplay | §14 `[ColorN]` via FS-01 palette; §17 alignment classes |
+| M1 committed: "hostile-file limits" | §4 255-char limit, §5 cache cap, W2109 |
+| "deterministic output mode" | §1 culture snapshot; no clock/randomness; NUM/cache-determinism |
+| Differentiator 2: "machine-readable compatibility report … no silent approximation" | Every fallback path emits a W21xx warning and an `approximated`/`unsupported` feature status (§15, §16, §4 era rows) |
+| CLI `--culture` (FS-10) | §1, §15 engine-culture rule |
+
+## Open decisions
+
+| # | Question | Discovery task |
+|---|---|---|
+| OPEN-1 | Width of the `?` pad: plain space vs digit-width space in Excel's print output | Build fixture `NUM/pad-width` (Calibri + Arial, `??.??` and `# ??/??` columns), print to PDF from Excel, measure glyph x-positions, encode the observed pad width |
+| OPEN-2 | Fraction tie-break when convergent and semiconvergent are equidistant | Construct values with exact ties for `# ?/?` and `# ??/??` in Excel, record chosen fractions, pin the rule |
+| OPEN-3 | No-match conditional display: exact fill character and count vs literal `#####` behaviour on print | Fixture `NUM/cond-nomatch` printed at 3 column widths; record output |
+| OPEN-4 | General: is the minus sign inside or outside the 11-char budget; behaviour at `99999999999.5` and similar boundary values | Fixture `NUM/general-edge` with ±boundary values; record exact strings |
+| OPEN-5 | Error values in too-narrow columns: hash, clip, or shrink | Fixture with `#DIV/0!` in a 1-character column, print, observe |
+| OPEN-6 | Numeric value through `@` section: hash on overflow? ordering rules for multiple text sections (`0;@;@`) | Fixture matrix of mixed @/numeric sections; record selection and overflow behaviour |
+| OPEN-7 | Rendering of lowercase `am/pm` token (uppercase vs lowercase designators) | Fixture `NUM/ampm-case` with all four token spellings |
+| OPEN-8 | Excel behaviour for 2+ `*` fills in one section | Fixture with `*x0*y`; observe which fill wins on print |
+| OPEN-9 | Exact expansion of `[$-F800]`/`[$-F400]` per culture | Print fixtures on en-US and de-DE Excel installs; record patterns; extend §15 rule 2 table |
+| OPEN-10 | Lakh grouping (`hi-IN`, `[$-439]`) digit grouping in Excel print vs `#,##0` code | Fixture with hi-IN LCID formats; record separator positions |

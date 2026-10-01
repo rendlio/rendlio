@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
+    <ProjectReference Include="..\Rendlio.Layout\Rendlio.Layout.csproj" />
+    <ProjectReference Include="..\Rendlio.Charts\Rendlio.Charts.csproj" />
+    <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Render.Pdf\Rendlio.Render.Pdf.csproj" />
+    <ProjectReference Include="..\Rendlio.Render.Png\Rendlio.Render.Png.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+    <ProjectReference Include="..\Rendlio.Recalc\Rendlio.Recalc.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,253 @@
+# FS-06 — Fonts and text
+
+## Purpose
+
+Defines how Rendlio resolves requested fonts to concrete font binaries, measures text, shapes Unicode runs into positioned glyphs for the IR, and reports every substitution honestly. It is the single authority for font metrics consumed by FS-03 (layout, MDW, row heights) and for the glyph/subsetting contract consumed by FS-07 (PDF/PNG emission). Implemented in `Rendlio.Text` (HarfBuzzSharp + SkiaSharp).
+
+## Scope
+
+| Area | M1 | M1S | M4 | M5 | OUT |
+|---|---|---|---|---|---|
+| Font resolution pipeline (fonts-dir, bundled, metric substitution, fallback, last resort) | In | | | | |
+| System font lookup behind `--use-system-fonts` | In (default OFF) | | | | |
+| Bundled Carlito + Caladea (OFL) | In | | | | |
+| Shaping: LTR scripts, kerning, standard ligatures | In | | | | |
+| Superscript/subscript, underline (all 4 kinds), strikethrough | In | | | | |
+| Vertical text (rotation 255) | In | | | | |
+| RTL/bidi rendering (UAX#9) | Detect only (W5005) | | In | | |
+| CJK rendering with user-supplied fonts | Detect only (W5006) | | | Hardened | |
+| Deterministic font fallback configuration | | | | In | |
+| Liberation-family bundling | | | Evaluate (OPEN-1) | | |
+| Synthetic bold/oblique generation | | | | | Out |
+| Font hinting / subpixel LCD rendering | | | | | Out |
+
+## 1. Font resolution pipeline
+
+A font request is the key produced by FS-01 §6 style resolution:
+
+```csharp
+public sealed record FontKey(string Family, bool Bold, bool Italic);
+
+public enum FontSource { UserDir, System, Bundled, MetricSubstitute, ScriptFallback, LastResort }
+
+public sealed record ResolvedFont(
+    int IrFontId,               // dense, 0-based, assigned in first-use order -> IR fonts[].id (FS-08 §3)
+    FontKey Requested,
+    string UsedFamily, bool UsedBold, bool UsedItalic,
+    FontSource Source,
+    string? SubstitutionReason, // null | "metric-substitute" | "fallback" | "missing-default"
+    byte[] FontBytes,
+    string SourceSha256);       // lowercase hex SHA-256 of the font file bytes -> IR fonts[].sourceSha256
+```
+
+Resolution is memoised per conversion in `Dictionary<FontKey, ResolvedFont>`. Resolution order — first hit wins:
+
+1. **User fonts directory.** All `.ttf`/`.otf`/`.ttc` files under `--fonts-dir` (CLI) or `RENDLIO_FONTS_DIR` (env; CLI flag wins), scanned once, non-recursive, ordinal-case-insensitive filename sort for deterministic scan order. Unreadable/unparseable files emit W5007 and are skipped.
+2. **System fonts**, only if `--use-system-fonts` is passed. Default OFF because determinism is a product promise: the same input plus the same options must produce byte-identical output on every machine, and system font sets differ by OS, OS version and user installs. Machine state must never leak into output unless the user explicitly opts in.
+3. **Bundled fonts** (§2).
+4. **Metric-substitution table** (§3). Reason = `metric-substitute` (or `missing-default` for the Aptos rows).
+5. **Per-script fallback chain** (§6 step 5). Reason = `fallback`.
+6. **Last resort**: bundled Carlito Regular. Reason = `fallback`. Characters with no glyph even here render `.notdef` and emit W5004.
+
+**Family matching (steps 1–3):** compare the requested family against OpenType `name` IDs 16 then 1 (typographic family, then family), Unicode case-fold, trimmed. **Style matching:** exact (Bold, Italic) match on `OS/2.fsSelection`/`head.macStyle`; if the family matches but the exact style face is absent, pick by preference order Regular → Bold → Italic → BoldItalic (first available), emit W5009 (info), reason stays `null` (family honoured). No synthetic bold/oblique ever (OUT).
+
+**Reporting contract:** every resolution whose `UsedFamily != Requested.Family` appends to compat-report `fonts.substitutions[{requested, used, reason}]` (reason exactly one of `metric-substitute`, `fallback`, `missing-default`) and emits the matching W5xxx once per (requested family, reason) pair per conversion. Fonts requested but resolved only by step 5/6 also append the family to `fonts.missing[]`.
+
+**fsType gate:** during steps 1–2, a font whose `OS/2.fsType` has bit 0x0002 set (restricted embedding) and no installable/editable bit is rejected for resolution, W5008 emitted, and resolution continues to the next step. Bundled fonts are OFL (installable embedding) and always eligible.
+
+## 2. Bundled fonts
+
+| Family | Faces | Licence | Role |
+|---|---|---|---|
+| Carlito | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Calibri metric substitute; last-resort font |
+| Caladea | Regular, Bold, Italic, BoldItalic | SIL OFL 1.1 | Cambria metric substitute |
+
+Licence handling: the full OFL 1.1 texts (one per family, with copyright headers) ship inside every distribution — NuGet package `licenses/` content, Docker image `/usr/share/rendlio/licenses/`, CLI archive `licenses/`. They are **not** embedded in produced PDFs: the OFL does not require notices in documents that embed the fonts, and Rendlio does not rename the fonts, so Reserved Font Name rules are not triggered. Subsetting and embedding in PDFs is explicitly permitted by OFL §1.
+
+## 3. Metric-substitution table (M1, normative)
+
+| Requested family | Used | Reason | Warning | Compat status of affected text |
+|---|---|---|---|---|
+| Calibri | Carlito (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Cambria | Caladea (matching style) | metric-substitute | W5002 (info) | `approximated` |
+| Aptos | Carlito | missing-default | W5001 (warn) | `approximated` |
+| Aptos Narrow | Carlito | missing-default | W5001 (warn) | `approximated` |
+| Arial, Helvetica | Carlito | fallback | W5003 (warn) | `approximated` |
+| Times New Roman | Caladea | fallback | W5003 (warn) | `approximated` |
+
+Aptos and Aptos Narrow have **no metric-compatible open substitute**; W5001's message must state that column widths and line breaks will drift from Excel's output. Arial/Times mappings are stop-gaps: Liberation Sans/Serif (metric-compatible with Arial/Times) are licensed SIL OFL 1.1 since Liberation 2.x — verify and evaluate bundling at M4 (OPEN-1). Family comparison for this table is case-insensitive, exact string (no prefix matching).
+
+## 4. MDW interaction (cross-reference FS-03)
+
+FS-03 computes MDW (maximum digit width) from the **resolved** Normal-style font — i.e. from the `ResolvedFont` returned by §1 for the workbook's Normal cell style, not from the requested name. FS-06 exposes:
+
+```csharp
+// Max advance of U+0030..U+0039 in physical pixels at 96 dpi, ceiled to an integer.
+public static int MeasureMaxDigitWidthPx(ResolvedFont font, double sizePt)
+// pxAdvance(d) = hmtx.advance(gid(d)) / head.unitsPerEm * sizePt * 96.0 / 72.0
+// return (int)Math.Ceiling(max over d in '0'..'9')
+```
+
+All subsequent MDW pixel math and the ×0.75 px→pt conversion live in FS-03.
+
+## 5. Font metrics and line height
+
+```csharp
+// All values are ratios of the em (design units / unitsPerEm); multiply by sizePt.
+public sealed record FontMetrics(
+    double Ascent, double Descent /*positive*/, double LineGap,
+    double CapHeight, double XHeight,
+    double UnderlinePos /*negative = below baseline*/, double UnderlineThickness,
+    double StrikePos, double StrikeThickness);
+```
+
+Source precedence — **hhea wins**:
+
+1. If `hhea.ascender > 0` and `hhea.descender < 0`: Ascent = ascender/upem, Descent = −descender/upem, LineGap = max(0, lineGap)/upem.
+2. Otherwise fall back to `OS/2.usWinAscent`/`usWinDescent` with LineGap = 0.
+3. UnderlinePos/Thickness from `post`; StrikePos/Thickness from `OS/2.yStrikeoutPosition`/`yStrikeoutSize`; CapHeight/XHeight from `OS/2` (`sCapHeight`/`sxHeight`, fall back to 0.7/0.5 em if zero).
+
+`lineHeightPt(sizePt) = (Ascent + Descent + LineGap) × sizePt`.
+
+**Default row height derivation (consumed by FS-03):** when `sheetFormatPr/@defaultRowHeight` is absent and `@customHeight` is not set, FS-03 derives it as:
+
+```
+lineHeightPx      = ceil(lineHeightPt(normalFontSizePt) * 96 / 72)
+defaultRowHeightPx = lineHeightPx + ROW_PADDING_PX      // ROW_PADDING_PX = 5 (provisional, OPEN-2)
+defaultRowHeightPt = defaultRowHeightPx * 0.75
+```
+
+Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt. Baseline placement of text inside a cell is FS-03's responsibility; FS-06 only supplies `FontMetrics`.
+
+## 6. Shaping pipeline
+
+Input: one visual line segment (FS-03 has already applied wrapping and produced line breaks) consisting of styled runs from FS-02 rich text: `(text, FontKey, sizePt, rgba, vertAlign, underline, strike)`. Output: one or more IR `TextRun` ops plus underline/strike `FillRect` ops.
+
+1. **Character filtering.** No Unicode normalisation (render text as stored). Strip C0 controls except U+0009; U+0009 in cell text is replaced by a single U+0020 (provisional, OPEN-6).
+2. **Script itemization.** Split each styled run into maximal subruns of uniform Unicode Script property. Common/Inherited characters take the script of the preceding strong character; if none, the following strong character; if none, Latin.
+3. **Bidi.**
+   - **M1:** no reordering. If any character in the cell has Bidi_Class R or AL, emit W5005 once per cell and record feature `F-TXT-rtl` with status `unsupported` at that location; render in logical order, `dir = ltr`.
+   - **M4:** full UAX#9 — compute embedding levels with base direction = RTL when `sheetView/@rightToLeft="1"` or the cell's `alignment/@readingOrder=2`, else LTR; reorder subruns by level; set `TextRun.dir = rtl` for odd-level runs. **RTL alignment flip rule:** under `rightToLeft="1"`, horizontal alignment `general` maps text cells to right-aligned and numeric cells to left-aligned, and explicit left/right alignments are mirrored; `indent` applies from the mirrored edge.
+4. **Font itemization (after script itemization).** For each script subrun, walk clusters; a maximal contiguous cluster range not covered by the resolved font's `cmap` is re-resolved through §1 steps 3→6 restricted to fonts covering that range (M1 chain: bundled Carlito → Caladea → last resort). Each distinct font produces a separate shaping run and, if the family differs from the request, a `fallback` substitution record + W5003.
+5. **Shape** each (script, font, style) run with HarfBuzzSharp: direction LTR (M1) or per bidi level (M4); script and language from itemization; features `kern=1, liga=1, calt=1, dlig=0, hlig=0, smcp=0` — no optional/discretionary ligatures. This mirrors observed Excel behaviour but is recorded as a decision to verify: OPEN-3 builds a fixture with a diagnostic font whose kern/liga/dlig substitutions are visually distinct, renders it in Excel, and encodes the confirmed feature set here.
+6. **Emit glyphs.** For each shaped run create IR `TextRun{fontId, sizePt, rgba, xPt, yBaselinePt, dir, unicode, glyphs[]}` where `unicode` is the run's original UTF-16 substring (for FS-07 ToUnicode), and each glyph is `{gid, advPt, dxPt, dyPt}` with `advPt = hb_advance/upem × sizePt` and offsets likewise. The cluster map (glyph→character range) is retained internally for §8 and for FS-07's gid→unicode mapping.
+7. **Missing glyphs** after the full chain render gid 0 of the last-resort font; count per cell, one W5004 per cell with the count.
+
+Rotated text (1–180 encoding) is not handled here: FS-03 computes the rotated baseline and emits the run using the coordinate mechanism defined in FS-08; FS-06's contract is to shape horizontally and hand back glyphs + metrics.
+
+## 7. Superscript / subscript (`vertAlign` runs)
+
+- Effective size = `2/3 × sizePt` (glyphs shaped at the reduced size).
+- Baseline shift, IR y-down convention: superscript `yBaselinePt −= 0.33 × sizePt`; subscript `yBaselinePt += 0.25 × sizePt` (shifts computed from the **original** run size).
+- Both factors are provisional: OPEN-4 fixture measures Excel's rendering at high zoom and fixes the constants.
+- Underline/strike geometry for such runs uses the reduced size's metrics at the shifted baseline.
+
+## 8. Underline and strikethrough geometry
+
+All decorations are emitted as `FillRect` ops **after** the corresponding `TextRun` (paint order: line over glyph descenders). Let `pos = |UnderlinePos| × sizePt`, `t = max(UnderlineThickness × sizePt, 0.5pt)`, baseline `yB`, run advance width `wRun` (including interior and trailing spaces — OPEN-6 verifies trailing-space behaviour).
+
+| Kind | Rect(s), y-down | Span |
+|---|---|---|
+| single | y = yB + pos, height t | run width `wRun` |
+| double | y₁ = yB + pos; y₂ = y₁ + 2t; each height t | run width |
+| singleAccounting | y = yB + pos + t (provisional) | full cell content width (cell inner rect minus FS-03 text insets and indent) |
+| doubleAccounting | accounting y as above, second line +2t | full cell content width |
+
+Accounting variants' exact vertical position and edge gaps are OPEN-5 (fixture in Excel, measure at 400% zoom). Strikethrough: y = yB − StrikePos × sizePt, height = StrikeThickness × sizePt, span = run width. All decoration rects use the run's rgba.
+
+## 9. Vertical text (rotation 255)
+
+Upright glyphs stacked top-to-bottom. Algorithm: split the text into grapheme clusters; shape each cluster in isolation (no cross-cluster ligatures/kerning); vertical pitch = `lineHeightPt(sizePt)` per cluster; each cluster is horizontally centred on the stack axis using its shaped advance width; `yBaselinePt` of cluster *k* = stackTop + Ascent×sizePt + k×pitch. Emitted as one `TextRun` per cluster (or merged runs with per-glyph dx/dy — implementation's choice, IR output must be position-identical). Feature `F-TXT-vertical`, M1, status `rendered`.
+
+## 10. CJK (M5)
+
+No CJK font is bundled (Noto Sans CJK is ~35 MB per weight; bundling would triple package size). Behaviour by milestone:
+
+- **M1–M4:** Han/Hiragana/Katakana/Hangul/Bopomofo script runs that no resolved font covers emit W5006 once per sheet and feature `F-TXT-cjk` status `unsupported`; glyphs render as `.notdef`.
+- **Guidance (documented in user docs from M2):** place Noto Sans CJK (SC/TC/JP/KR as needed, OFL) in `--fonts-dir`; Rendlio then resolves it via §1 step 1 and renders normally.
+- **M5:** hardened — deterministic per-script fallback chain configurable via `--fallback-font <script>=<family>` (FS-10), vertical CJK metrics honoured, CI corpus includes CJK workbooks.
+
+## 11. Subsetting contract for PDF (consumed by FS-07)
+
+1. Subset per `IrFontId`, over the union of gids used in the whole document; gid 0 always retained.
+2. Retained TrueType tables: `glyf`, `loca`, `head`, `hhea`, `hmtx`, `maxp`, `cmap` (format 4, plus 12 if any retained mapping >U+FFFF), `name` (IDs 1,2,6 only), `post` (version 3.0), `OS/2`. CFF-flavoured fonts keep the analogous CFF/`hmtx` set.
+3. **No gid renumbering at M1**: unused `glyf` entries become empty; original gids survive so FS-07's ToUnicode and CIDSet math is trivial and deterministic. File-size cost accepted; revisited under ADR-001 criterion 4 at M4.
+4. The retained `cmap` maps every retained gid's original code point(s), preserving text extraction even without ToUnicode.
+5. Subset tag: `tag = concat over i in 0..5 of char('A' + SHA256(sourceSha256Bytes ∥ sortedGidListBigEndian)[i] mod 26)`, used as `TAG+Family` (e.g. `BCDEFG+Carlito`). Content-derived, never random.
+6. FS-06 hands FS-07, per font: subset bytes, used-gid set, and `gid → unicode string` map (from cluster maps; multi-char clusters map the whole cluster string to its lead glyph, ligature-safe).
+
+## Feature registry entries
+
+| id | title | milestone |
+|---|---|---|
+| F-TXT-resolution | Font resolution pipeline with honest substitution reporting | M1 |
+| F-TXT-fonts-dir | User fonts via --fonts-dir / RENDLIO_FONTS_DIR | M1 |
+| F-TXT-system-fonts | Opt-in system font lookup | M1 |
+| F-TXT-bundled | Bundled Carlito/Caladea OFL faces | M1 |
+| F-TXT-metric-subst | Metric substitution map (Calibri, Cambria, Aptos, Arial, Times) | M1 |
+| F-TXT-shaping | HarfBuzz shaping, kerning, standard ligatures | M1 |
+| F-TXT-vertalign | Superscript/subscript runs | M1 |
+| F-TXT-underline | Underline single/double/accounting variants | M1 |
+| F-TXT-strike | Strikethrough | M1 |
+| F-TXT-vertical | Vertical stacked text (rotation 255) | M1 |
+| F-TXT-rtl | UAX#9 bidi + RTL alignment flip | M4 |
+| F-TXT-cjk | CJK rendering (user fonts; hardened chain) | M5 |
+| F-TXT-fallback-config | Deterministic configurable fallback chain | M5 |
+| F-TXT-subset | Deterministic glyph subsetting for embedding | M1 |
+| F-TXT-synthetic-style | Synthetic bold/oblique | OUT |
+
+## Warning codes
+
+| Code | Severity | Message template | When |
+|---|---|---|---|
+| W5001 | warn | Font '{requested}' has no metric-compatible substitute; used '{used}'. Column widths and line breaks may drift from Excel. | Aptos/Aptos Narrow (or any missing-default mapping) resolved |
+| W5002 | info | Font '{requested}' substituted by metric-compatible '{used}'. | metric-substitute rows |
+| W5003 | warn | Font '{requested}' not available; fell back to '{used}'. | fallback resolution (step 5/6, Arial/Times rows) |
+| W5004 | warn | {count} character(s) in {location} have no glyph in any available font; rendered as placeholder. | missing glyphs after full chain |
+| W5005 | warn | Right-to-left text detected in {location}; rendered left-to-right (RTL support arrives in a later release). | M1/M2 only; retired at M4 |
+| W5006 | warn | CJK text detected in {location} with no covering font; supply one via --fonts-dir (e.g. Noto Sans CJK). | uncovered CJK runs |
+| W5007 | warn | Font file '{file}' in fonts directory could not be read; ignored. | unparseable file in step 1 |
+| W5008 | warn | Font '{family}' forbids embedding (fsType); not used. | restricted-embedding font rejected |
+| W5009 | info | Style {bold/italic} of '{family}' not available; used '{style}'. | family matched, style face missing |
+
+## Fixtures
+
+| Fixture id | Exercises | Key assertions |
+|---|---|---|
+| TXT/resolve-fonts-dir | step-1 resolution beats bundled | IR fonts[0].sourceSha256 = user font hash; no substitutions in report |
+| TXT/resolve-metric-subst | Calibri/Cambria mapping | substitutions has both entries, reason metric-substitute; W5002 ×2 |
+| TXT/resolve-aptos | missing-default path | used=Carlito, reason missing-default, W5001, status approximated |
+| TXT/resolve-fstype-restricted | fsType gate | restricted font skipped, W5008, next source used |
+| TXT/shape-kern-liga | feature set of §6.5 | golden IR glyph gids/advances stable; ties to OPEN-3 |
+| TXT/metrics-default-row-height | §5 derivation | Carlito 11pt → defaultRowHeightPt = 15.0 |
+| TXT/vertalign-super-sub | §7 factors | glyph size = 2/3, baseline offsets per §7 in golden IR |
+| TXT/underline-variants | §8 all four kinds + strike | FillRect geometry matches table formulas |
+| TXT/vertical-255 | §9 stacking | per-cluster yBaseline pitch = lineHeightPt; centred x |
+| TXT/rtl-detect-m1 | M1 bidi detection | W5005 present, F-TXT-rtl unsupported, dir=ltr |
+| TXT/cjk-detect | §10 detection | W5006, F-TXT-cjk unsupported; with fonts-dir Noto: rendered |
+| TXT/subset-determinism | §11 tag + bytes | two runs → byte-identical subset, same TAG |
+
+## Traceability
+
+| URS requirement | Covered by |
+|---|---|
+| URS-ENG-FNT-01 (faithful font resolution, no silent substitution) | §1, §3, Warning codes |
+| URS-ENG-FNT-02 (self-contained: bundled open fonts, no system dependency) | §1 step 2 rationale, §2 |
+| URS-ENG-FNT-03 (deterministic output) | §1 scan order, §11.5 |
+| URS-ENG-TXT-01 (rich-text runs, vertAlign, underline, strike) | §6–§8 |
+| URS-ENG-TXT-02 (rotation incl. 255) | §9 |
+| URS-ENG-TXT-03 (RTL first pass M4, CJK M5) | §6.3, §10 |
+| URS-RPT-01 (compat report lists every approximation) | §1 reporting contract |
+
+Exact URS clause numbers are bound in the FS-00 traceability matrix; IDs above use FS-00's naming scheme.
+
+## Open decisions
+
+| # | Decision | Discovery task |
+|---|---|---|
+| OPEN-1 | Bundle Liberation Sans/Serif (Arial/Times metric substitutes) at M4? | Verify Liberation 2.x licence is SIL OFL 1.1; measure package-size delta; if accepted, move Arial/Times rows in §3 to metric-substitute and retire their W5003. |
+| OPEN-2 | ROW_PADDING_PX constant (provisional 5) | Build fixture workbooks in Excel with Normal fonts at 8/9/10/11/12/14/18/24 pt; read stored defaultRowHeight; fit the padding rule; encode. |
+| OPEN-3 | Excel's OpenType feature set (kern/liga/calt) | Author a diagnostic font where each feature substitutes visually distinct glyphs; render in Excel; encode confirmed flags in §6.5. |
+| OPEN-4 | Super/subscript scale and baseline-shift factors | Excel fixture, 400% zoom screenshots, measure glyph size and shift; replace §7 constants. |
+| OPEN-5 | Accounting underline exact position and edge gaps | Excel fixture with accounting underlines at several sizes/column widths; measure; encode §8 rows. |
+| OPEN-6 | Tab character rendering and trailing-space underline span | Excel fixture with embedded tabs and trailing spaces under single underline; observe; encode in §6.1/§8. |

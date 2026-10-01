@@ -1,0 +1,98 @@
+# build.yml — PR + main CI for Rendlio/rendlio
+#
+# Gates enforced here (all merge-blocking once branch protection requires this workflow):
+#   1. Build with warnings-as-errors on Linux.
+#   2. Full test suite, results uploaded as artifacts.
+#   3. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
+#   4. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
+#
+# This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
+# needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the repository. Never widen this here —
+# add a separate workflow with its own narrow permissions block instead.
+permissions:
+  contents: read
+
+# Supersede stale runs: a new push to a PR cancels the in-flight run for that PR.
+# Runs on main are never cancelled — their results are the reference for the team.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Single Linux job while the repo is private — minutes-frugal (the org runs on the
+  # free Actions pool). The Windows leg is added at the M2 public flip, when minutes
+  # are free for public repos. The job id/name `build-test` is the required status
+  # check named in the main-protection ruleset — do not rename either without
+  # updating the ruleset.
+  build-test:
+    name: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The SDK version is pinned by global.json at the repo root (FS-00: .NET 10).
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore rendlio.sln
+
+      # TreatWarningsAsErrors is already set repo-wide in Directory.Build.props (FS-00);
+      # -warnaserror re-asserts it so a local override can never slip through CI.
+      # The Rendlio.Analyzers rules (RENDLIO001..005) are build-breaking and run here.
+      - name: Build (warnings are errors)
+        run: dotnet build rendlio.sln -c Release --no-restore -warnaserror
+
+      # Feature-registry gate (FS-00, FS-09):
+      #   * spec/features.yaml parses; every entry has a milestone and at least one
+      #     fixture path that actually exists before that milestone's gate;
+      #   * every feature ID referenced anywhere exists in the registry;
+      #   * src/Rendlio.Report/Features.g.cs is byte-identical to what tools/gen-features
+      #     emits from spec/features.yaml (the file is generated, never hand-edited).
+      # Together with analyzer RENDLIO003 (feature IDs only via generated Features.*
+      # constants) this closes the loop: no unregistered feature can be reported.
+      # Only the design note (tools/gen-features/README.md) ships at bootstrap;
+      # the tool itself lands in the Report+gen-features PR (PR-2, M1-WORK-PLAN §8).
+      # The hashFiles guard means this step no-ops until the tool lands.
+      - name: Feature registry check
+        if: ${{ hashFiles('tools/gen-features/**/*.csproj') != '' }}
+        run: dotnet run --project tools/gen-features -c Release -- --check
+
+      - name: Test
+        run: >
+          dotnet test rendlio.sln -c Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory artifacts/test-results
+
+      # CLI spec snapshot gate: re-runs the SpecSnapshot test category as a separately
+      # named check so a drift failure is visible at a glance in the PR checks list.
+      # These tests compare `rendlio` top-level help, per-verb help, and the exit-code
+      # table (0 clean / 1 warnings / 2 unsupported-content / 3 invalid input / 4 resource
+      # limit / 5 internal error, per FS-00) against committed snapshots under
+      # tests/Rendlio.Cli.Tests/Snapshots/. Any diff is a CLI surface change: update the
+      # CLI spec in docs/FS first, then the snapshots, in the same PR.
+      - name: CLI spec snapshot check
+        run: >
+          dotnet test tests/Rendlio.Cli.Tests -c Release --no-build
+          --filter "Category=SpecSnapshot"
+          --logger "trx;LogFileName=cli-spec-snapshot.trx"
+          --results-directory artifacts/test-results
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-ubuntu-latest
+          path: artifacts/test-results
+          retention-days: 30

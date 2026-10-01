@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Opts OUT of the src/ multi-target default (src/Directory.Build.props).
+         TargetFrameworks must be cleared explicitly: Directory.Build.props is
+         imported before this file, so the guard cannot see the flag in time. -->
+    <RendlioSingleTargetProject>true</RendlioSingleTargetProject>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
+
+</Project>

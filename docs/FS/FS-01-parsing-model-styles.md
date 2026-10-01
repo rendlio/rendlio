@@ -1,0 +1,594 @@
+# FS-01 — Parsing, Workbook Model and Styles
+
+**Module owner projects:** `Rendlio.Ooxml` (container + SpreadsheetML parsing), `Rendlio.Model` (immutable workbook model, style resolution).
+**Consumed by:** `Rendlio.Layout` (FS-03 area), `Rendlio.NumberFormats` (FS-02), conditional-formatting module, charts module, `Rendlio.Report` (FS-09), `Rendlio.Cli`.
+
+## Purpose
+
+This module specifies how Rendlio opens an `.xlsx`/`.xlsm` file safely, which OPC parts it reads, how it streams SpreadsheetML into an immutable in-memory workbook model, and how cell styles (number formats, fonts, fills, borders, alignment, colours) are resolved to concrete sRGB values. Everything downstream — layout, number formatting, conditional formatting, rendering, and the compatibility report — consumes the model defined here and nothing else reads the input file.
+
+## Scope
+
+| Item | Milestone | Notes |
+|---|---|---|
+| Guarded ZIP/OPC reading with hostile-file limits | M1 | §1 |
+| Hardened XML parsing (no DTD, no external resolution) | M1 | §1.4 |
+| workbook.xml, worksheets, sharedStrings, styles, theme | M1 | §2, §3 |
+| Immutable workbook model incl. typed cell values, cached formula values | M1 | §4 |
+| 1900/1904 date systems incl. serial-60 rule | M1 | §4.4 |
+| Defined names (`Print_Area`, `Print_Titles`) | M1 | §4.6 |
+| Merged cells | M1 | §4.7 |
+| Rich-text runs (shared + inline strings) | M1 | §5 |
+| Full style resolution: xf chain, built-in numFmt ids, fonts, pattern fills, borders, indexed + theme colours, dxf | M1 | §6 |
+| Pattern fills — exact 8×8 tiling (blend approximation at M1) | M4 | §6.5 |
+| Gradient fills (midpoint approximation at M1) | M4 | §6.5 |
+| Hyperlink model → PDF annotations | M4 | §4.8 |
+| Chartsheets (one full page; layout owned by FS-03, feature `F-LAY-chartsheet`) | M1S | §4.9 |
+| Phonetic (furigana) runs rendered | M5 | §5 |
+| Strict-namespace OOXML workbooks | M5 | §2.3 |
+| Macros/VBA execution, external-link refresh, connections, pivot refresh, `.xls`, `.xlsb` | OUT | detected and reported, never executed (§2.2) |
+
+Everything marked OUT or beyond the current milestone is still **detected at parse time and reported** in the compat report (shared contract).
+
+---
+
+## 1. Input acceptance and container guards
+
+### 1.1 File sniffing
+
+Read the first 8 bytes of the input before any other processing:
+
+1. `50 4B 03 04` (`PK\x03\x04`) or `50 4B 05 06` (`PK\x05\x06`, empty-archive marker) at offset 0 → treat as ZIP/OPC (magic set per FS-12 §3.1), continue to §1.2. Leading garbage (self-extracting archives) is **not** tolerated: any other content at offset 0 fails.
+2. `D0 CF 11 E0 A1 B1 1A E1` → OLE Compound File (CFB). Refine the message by scanning the first 4 MiB of the file for the UTF-16LE stream names `EncryptedPackage` (→ "password-protected workbook; Rendlio cannot open encrypted files — remove the password in Excel and retry") and `Workbook` or `Book` (→ "legacy binary .xls workbook; save as .xlsx and retry"). Emit **W1002** (error), result `invalid-input`, **exit 3**. The CFB directory is never parsed beyond this bounded name scan.
+3. Anything else → **W1001** (error), `invalid-input`, exit 3.
+
+Content types accepted for the main workbook part: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml`, `…template.main+xml`, `application/vnd.ms-excel.sheet.macroEnabled.main+xml`, `application/vnd.ms-excel.template.macroEnabled.main+xml`. Templates (`.xltx`/`.xltm`) are parsed identically to workbooks. `application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml` (`.xlsb`) → **W1003** variant message, exit 3 (OUT permanently).
+
+### 1.2 Guarded ZIP reading
+
+The container walk — magic checking, central-directory-driven enumeration, OPC part-name validation, duplicate detection, per-entry/total decompression counters, the compression-ratio guard, and the local/central header cross-check — **is specified in FS-12 §3; FS-01 consumes its validated part stream.** Notes binding the implementation to that contract:
+
+1. Implementation: `System.IO.Compression.ZipArchive` in `ZipArchiveMode.Read` over a read-only `FileStream`, **supplemented by a raw central-directory scan** so FS-12 §3.1's local-header cross-check and Stored/Deflate-only rules can be enforced (`ZipArchive` alone does not expose them).
+2. OPC part identity: entry names are compared **case-insensitively (ordinal, ASCII)** per FS-12 §3.2. Duplicate part names and invalid entry names are FS-12's **W8006**/**W8005** (exit 3).
+3. **Nested archives are never opened.** Rendlio never constructs a `ZipArchive` over an entry's content. Entries under `xl/embeddings/` or with an embedded-package content type are recorded for reporting (**W1021**) and their bytes are not decompressed at all.
+
+Quantitative breaches during the walk map to FS-12 W8xxx codes: result `resource-limit`, exit 4; structural rejections (traversal names, duplicates, header mismatch, unsupported ZIP features): `invalid-input`, exit 3.
+
+### 1.3 Limits and environment overrides
+
+**All quantitative limits and their environment overrides live in the canonical registry, FS-12 §5** (`RENDLIO_MAX_ZIP_ENTRIES`, `RENDLIO_MAX_UNCOMPRESSED_TOTAL`, `RENDLIO_MAX_ENTRY_UNCOMPRESSED`, `RENDLIO_MAX_COMPRESSION_RATIO`, `RENDLIO_MAX_XML_DEPTH`, `RENDLIO_MAX_STRING_LENGTH`, `RENDLIO_MAX_STYLES`, `RENDLIO_MAX_SHEETS`, `RENDLIO_MAX_CELLS`, `RENDLIO_MAX_SHARED_STRINGS`, …). An unparseable override value is a usage error, **exit 3** (FS-12 §5 rule). Behaviours unique to FS-01:
+
+| Rule | Value |
+|---|---|
+| Max attributes per element | 128 (fixed, no override) |
+| Nested archive opening | forbidden (fixed; §1.2) |
+
+### 1.4 XmlReader hardening
+
+Every XML part is read through FS-12 §4's `GuardedXml` factory — the analyzer rule RENDLIO005 forbids unguarded `XmlReader` creation anywhere else. Its shared `XmlReaderSettings`:
+
+```csharp
+new XmlReaderSettings {
+    DtdProcessing = DtdProcessing.Prohibit,   // any DOCTYPE → rejected, FS-12 W8009, exit 3
+    XmlResolver = null,                        // no external resolution, ever
+    MaxCharactersFromEntities = 0,             // belt-and-braces; DTD already prohibited
+    MaxCharactersInDocument = 0,               // capped at the ZIP layer instead (bytes)
+    CheckCharacters = true,
+    IgnoreProcessingInstructions = true,
+    CloseInput = true,
+}
+```
+
+Additional guards enforced in the read loop (FS-12 §4): `reader.Depth > RENDLIO_MAX_XML_DEPTH` → FS-12 **W8010**, exit 4; text/attribute values longer than `RENDLIO_MAX_STRING_LENGTH` → FS-12 **W8102**, exit 4. Encodings honoured: UTF-8 (with or without BOM) and UTF-16; any other declared encoding → **W1004**, exit 3. An `XmlException` in a **required** part (workbook, any selected worksheet, styles, sharedStrings when referenced) → **W1004**, `invalid-input`, exit 3. In an **optional** part (theme, drawing, comments, table) → **W1005** (warn), the part is skipped, conversion continues.
+
+---
+
+## 2. OPC part graph
+
+Parsing starts at `[Content_Types].xml` and `_rels/.rels`, follows the `officeDocument` relationship to `xl/workbook.xml`, then walks relationships by **relationship type** (never by hard-coded part names — part names below are the conventional locations only).
+
+### 2.1 Parts read into the model
+
+| Part (conventional name) | Relationship type (suffix after `…/officeDocument/2006/relationships/`) | Read mode |
+|---|---|---|
+| `xl/workbook.xml` | `officeDocument` (from package rels) | streamed |
+| `xl/worksheets/sheetN.xml` | `worksheet` | streamed (§3) |
+| `xl/sharedStrings.xml` | `sharedStrings` | streamed into string table |
+| `xl/styles.xml` | `styles` | fully parsed |
+| `xl/theme/theme1.xml` | `theme` | fully parsed |
+| `xl/worksheets/_rels/…` hyperlink targets | `hyperlink` (TargetMode External) | metadata only |
+| `xl/drawings/drawingN.xml` | `drawing` | parsed, handed to charts/images module (M1S) |
+| `xl/charts/chartN.xml` | `chart` | parsed, handed to charts module (M1S) |
+| `xl/media/*` | `image` | bytes exposed by id, decoded by images module (M1S) |
+| `docProps/core.xml` | package `metadata/core-properties` | `dc:title`, `dc:creator` only, offered to the PDF emitter |
+
+**Image codec normalisation (M1S).** The IR admits only `jpeg` and `png` payloads (FS-08 §3). At the model stage: JPEG and PNG bytes from `xl/media/*` pass through verbatim; any other raster format (BMP, GIF, TIFF) is decoded via SkiaSharp and re-encoded as PNG — **W4101** (info), feature `F-IMG-transcode`, status `rendered` (lossless re-encode). EMF/WMF vector metafiles are unsupported: nothing is drawn in their anchor rectangle, **W4102** (warn), feature `F-IMG-metafile`, status `unsupported` (exit 2). Anchor geometry for images is resolved per FS-03 §14 (drawing anchors).
+
+### 2.2 Parts detected and reported only (never executed, never followed)
+
+| Part | Relationship type | Warning | Compat status |
+|---|---|---|---|
+| `xl/vbaProject.bin` | `http://schemas.microsoft.com/office/2006/relationships/vbaProject` | W1010 | skipped |
+| `xl/externalLinks/*` | `externalLink` | W1011 | skipped (cached cell values still render) |
+| `xl/connections.xml` | `connections` | W1012 | skipped |
+| `xl/pivotCache/*` | `pivotCacheDefinition` | W1012 | skipped (pivot **cells** render from cached values) |
+| `customXml/*` | `customXml` | W1012 | skipped |
+| `xl/comments*.xml`, `xl/threadedComments/*` | `comments`, `…/2017/10/relationships/threadedComment` | W1013 | skipped (printing is FS-03's `F-LAY-comments-print`, M6) |
+| `xl/drawings/vmlDrawingN.vml` | `vmlDrawing` | W1013 | skipped (legacy note shapes) |
+| `xl/tables/tableN.xml` | `table` | W1026 | unsupported (table-style banding not applied; OPEN-8) |
+| `xl/embeddings/*`, OLE objects, ActiveX | `oleObject`, `control` | W1021 | unsupported |
+| `xl/calcChain.xml` | `calcChain` | none | ignored silently (no fidelity impact) |
+
+### 2.3 Namespaces and markup compatibility
+
+Rendlio parses **transitional** ECMA-376 only at M1–M4. If the root element of `xl/workbook.xml` is in the strict namespace (`http://purl.oclc.org/ooxml/spreadsheetml/main`) → **W1008** (error), result `unsupported-content`, exit 2. Strict support is M5.
+
+`mc:AlternateContent` rule: the understood-namespace set is `{spreadsheetml/2006/main, officeDocument/2006/relationships, markup-compatibility/2006, schemas.microsoft.com/office/spreadsheetml/2009/9/ac, schemas.microsoft.com/office/spreadsheetml/2014/revision}`. Process the first `mc:Choice` whose `@Requires` prefixes all map into that set; otherwise process `mc:Fallback`; if neither, skip the element and emit **W1029** (info). `mc:Ignorable` attributes are honoured by ignoring unknown attributes/elements in listed namespaces without warning.
+
+---
+
+## 3. Streaming strategy
+
+- **Fully parsed (bounded, small):** `styles.xml`, `theme1.xml`, `workbook.xml` — loaded via `XmlReader` into records (no `XDocument`; nothing in Rendlio materialises a DOM).
+- **Streamed:** `sharedStrings.xml` (one pass, each `si` → one immutable `RichText`, appended to an array; `@count`/`@uniqueCount` attributes ignored, actual count used) and each worksheet (one forward pass; rows and cells materialised as immutable records as they are read).
+- Worksheets are parsed **in workbook sheet order**; parallel parsing across sheets is permitted but model assembly and warning emission follow sheet order (§7 determinism).
+- Worksheet element handling, in document order: `sheetPr` (read `tabColor` ignored; `pageSetUpPr/@fitToPage` stored for print module) → `dimension` (ignored; used range computed from actual cells) → `sheetViews` (read `showPhonetic` flag only? no — read `sheetView/@rightToLeft` for RTL sheet flag, rest ignored) → `sheetFormatPr` → `cols` → `sheetData` (streamed) → `sheetProtection` (W1027 info) → `autoFilter` (ignored silently — filter arrows never print) → `mergeCells` → `conditionalFormatting*` (parsed into `CfRule` records, semantics owned by the CF module) → `dataValidations` (counted, W1015) → `hyperlinks` → `printOptions`/`pageMargins`/`pageSetup`/`headerFooter`/`rowBreaks`/`colBreaks` (parsed into `PrintSettings`, semantics owned by the layout/print module) → `drawing`/`legacyDrawing` (r:id recorded) → `tableParts` (W1026) → `extLst` (x14 conditional formatting detected and handed to CF module).
+- Rows: `row/@r` is optional — when absent the index is previous row + 1. Cells: `c/@r` optional — when absent the column is previous cell + 1 in the current row. Out-of-order `@r` values are accepted and normalised by sorting; no warning at M1 (OPEN-9).
+- Memory: cells store numbers inline (8 bytes) and share `RichText` references; a 1 M-cell numeric sheet must stay under 200 MB of managed heap (enforced by the harness, not by code).
+
+---
+
+## 4. Workbook model
+
+### 4.1 Core records (C# sketch, `Rendlio.Model`)
+
+```csharp
+public enum DateSystem { Date1900, Date1904 }
+public enum SheetKind { Worksheet, Chartsheet, DialogSheet, MacroSheet }
+public enum SheetVisibility { Visible, Hidden, VeryHidden }
+
+public sealed record WorkbookModel(
+    DateSystem DateSystem,
+    IReadOnlyList<Sheet> Sheets,
+    IReadOnlyList<DefinedName> DefinedNames,
+    StyleTable Styles,                 // §6 — colours already resolved to sRGB
+    ResolvedTheme Theme,
+    DocProperties? DocProps,           // title, creator
+    WorkbookDetections Detections);    // vba, externalLinks, connections, pivots, customXml, strictNs
+
+public sealed record Sheet(
+    int Index,                         // 0-based workbook order
+    string Name,
+    SheetKind Kind,
+    SheetVisibility Visibility,
+    bool RightToLeft,
+    SheetFormat Format,                // defaultRowHeightPt, customHeight flag, baseColWidth, defaultColWidth (char units)
+    IReadOnlyList<ColumnSpan> Columns, // min,max (1-based), widthChars?, hidden, customWidth, styleXf?, outlineLevel
+    IReadOnlyList<Row> Rows,           // sparse, ascending Index1
+    IReadOnlyList<CellRange> Merges,
+    IReadOnlyList<Hyperlink> Hyperlinks,
+    IReadOnlyList<CfBlock> ConditionalFormatting,   // consumed by CF module
+    PrintSettings? Print,                            // consumed by layout/print module
+    SheetDetections Detections);       // comments, validations(count), tables, embedded, phonetic
+
+public sealed record Row(
+    int Index1, double? HeightPt, bool Hidden, bool CustomHeight,
+    int StyleXf, bool CustomFormat, int OutlineLevel,
+    IReadOnlyList<Cell> Cells);        // sparse, ascending column
+
+public readonly record struct CellRef(int Row1, int Col1);   // 1-based; 1..1_048_576 / 1..16_384
+public readonly record struct CellRange(CellRef From, CellRef To);
+
+public sealed record Cell(CellRef Ref, CellValue Value, int XfIndex, CellFormula? Formula);
+
+public abstract record CellValue {
+    public sealed record Number(double Value) : CellValue;
+    public sealed record Text(RichText Value) : CellValue;
+    public sealed record Boolean(bool Value) : CellValue;
+    public sealed record Error(CellError Value) : CellValue;
+    public sealed record Blank : CellValue;   // shared singleton
+}
+
+public enum CellError { Null, Div0, Value, Ref, Name, Num, NA,
+    GettingData, Spill, Calc, Field, Connect, Blocked, Python, Unknown }
+
+public enum FormulaKind { Normal, Shared, Array, DataTable }
+public sealed record CellFormula(FormulaKind Kind, bool HasCachedValue, string? Text);
+// Text is retained only when recalculation is requested (M4); M1 always stores null.
+```
+
+### 4.2 Cell references
+
+A1 parsing algorithm: column letters `L1..Ln` (A–Z, at most 3) → `col = Σ (value(Li) × 26^(n−i))` with `value(A)=1`; row digits → `row`. Valid ranges: `1 ≤ row ≤ 1 048 576`, `1 ≤ col ≤ 16 384` (XFD). A reference outside these limits → the cell is skipped with **W1016** (warn). `$` markers are accepted and discarded (absoluteness is irrelevant to cached rendering).
+
+### 4.3 Cell values by `c/@t`
+
+| `@t` | Meaning | Rule |
+|---|---|---|
+| absent or `n` | number | `v` parsed as `double`, invariant culture, round-trip; parse failure → value becomes `Text(raw)` + **W1019** |
+| `s` | shared string | `v` = 0-based index; out of range → `Blank` + **W1017** |
+| `str` | formula cached string | plain single-run `Text` |
+| `inlineStr` | inline rich text | `is` element, same structure as `si` (§5) |
+| `b` | boolean | `v` ∈ {`0`,`1`} |
+| `e` | error | `v` mapped: `#NULL!`→Null, `#DIV/0!`→Div0, `#VALUE!`→Value, `#REF!`→Ref, `#NAME?`→Name, `#NUM!`→Num, `#N/A`→NA, `#GETTING_DATA`→GettingData, `#SPILL!`→Spill, `#CALC!`→Calc, `#FIELD!`→Field, `#CONNECT!`→Connect, `#BLOCKED!`→Blocked, `#PYTHON!`→Python; anything else → Unknown, rendered as the literal text, **W1018** |
+| `d` | ISO 8601 date | converted to a serial per §4.4 inverse mapping; date before the system epoch or carrying a UTC offset → kept as `Text` + **W1022** |
+
+Cell attributes `@cm`/`@vm` (rich-value metadata) are ignored; the cached `v` renders. `@ph` phonetic display flag is recorded (§4.9).
+
+### 4.4 Date systems (normative serial mapping, consumed by FS-02 and the CF module)
+
+The system is 1904 iff `xl/workbook.xml` `workbookPr/@date1904` = `1`/`true`. The model stores raw doubles; this function defines their calendar meaning:
+
+```
+SerialToDateParts(S: double, sys) -> (year, month, day, dayFraction) | InvalidDate
+  if S < 0: return InvalidDate            // FS-02 renders '#'-fill for date formats;
+                                          // negative elapsed-time formats are FS-02's duration path
+  days = floor(S); frac = S - days
+  if sys == Date1904:
+      if days > 2_957_003: return InvalidDate          // 9999-12-31
+      return gregorian(1904-01-01 + days) + frac
+  else:                                                 // Date1900
+      if days > 2_958_465: return InvalidDate          // 9999-12-31
+      if days == 0:  return (1900, 1, 0, frac)         // "day zero", renders as day 0 of January 1900
+      if days <= 59: return gregorian(1899-12-31 + days) + frac   // 1900-01-01 .. 1900-02-28
+      if days == 60: return (1900, 2, 29, frac)        // the fictitious 1900 leap day, rendered as-is
+      return gregorian(1899-12-30 + days) + frac       // 1900-03-01 onwards (real Gregorian)
+```
+
+Serial 60 therefore formats as 29 February 1900 — a date that never existed — and serials ≥ 61 align with the real Gregorian calendar. FS-01 delivers `(y, m, d, frac)`; FS-02 owns hour/minute/second derivation and all display rounding.
+
+Inverse (for `t="d"`): 1900 system — date ≥ 1900-03-01 → `days = date − 1899-12-30`; 1900-01-01 ≤ date ≤ 1900-02-28 → `days = date − 1899-12-31`; serial 60 is never produced. 1904 system — date ≥ 1904-01-01 → `days = date − 1904-01-01`. `serial = days + secondsOfDay/86400`.
+
+### 4.5 Formulas — cached values only (M1)
+
+Rendlio never evaluates formulas at M1 (recalculation is M4, `Rendlio.Recalc`). Rules:
+
+1. Every `c/f` is recorded as `CellFormula(kind, hasCachedValue, null)`. `@t="shared"` → Shared (the `@si` group and master `@ref` are not needed for cached rendering and are discarded); `@t="array"` → Array; `@t="dataTable"` → DataTable; otherwise Normal.
+2. The cell's **own** `v` is the only value source — including every cell inside an array-formula `@ref` range (each carries its own `v` when the producer saved calculated results).
+3. A formula cell with no `v` → value `Blank`, reported per FS-11 §2.2: feature `F-REC-missing-cache` status `skipped` per occurrence, and **W6001** emitted **once per affected sheet with the count** (FS-11 owns the W6xxx range). It increments `formulas.cachedMissing` in the compat report. `formulas.cellsTotal` counts all formula cells.
+4. `workbook.xml` `calcPr/@calcMode="manual"` or `@fullCalcOnLoad="1"` changes nothing at M1 (cached values still render) but both flags are recorded for the report.
+
+### 4.6 Defined names
+
+Parsed from `workbook.xml` `definedNames/definedName` (`@name`, `@localSheetId`, text content). Built-ins used by this engine: `_xlnm.Print_Area` and `_xlnm.Print_Titles` (always sheet-scoped via `@localSheetId`); `_xlnm._FilterDatabase` is recorded and ignored. Accepted reference grammar (anything else → **W1023**, name ignored for print, reported):
+
+```
+refUnion  := ref (',' ref)*
+ref       := sheet '!' area
+sheet     := unquoted-name | "'" (char | "''")* "'"
+area      := $A$1-style rect ($A$1:$B$5 | $A$1) | rowRange ($1:$3) | colRange ($A:$C)
+```
+
+`Print_Area` → list of rectangles (union = multiple print areas, each paginated separately by the layout module). `Print_Titles` → at most one row range and one column range, in either order. `$` markers are optional in the grammar (files in the wild contain both forms).
+
+### 4.7 Merged cells
+
+`mergeCells/mergeCell/@ref` → `CellRange` list. The top-left (anchor) cell supplies value and xf; other cells in the range render no content, and border edges are composed by the layout module. A merge overlapping a previously accepted merge is dropped with **W1020** (warn). Merges are clipped to sheet limits (clip silently).
+
+### 4.8 Hyperlinks (feature M4; parsed always)
+
+`hyperlinks/hyperlink`: `@ref` (range), `@r:id` → external target URI from the sheet's rels (`TargetMode="External"`), `@location` (internal anchor), `@tooltip`. Model: `Hyperlink(CellRange Range, string? ExternalUri, string? Location, string? Tooltip)`. At M1 hyperlinks have no visual effect (link **styling** comes from the cell's xf like any other cell) and are reported as feature `F-PARSE-hyperlinks` status `skipped`; at M4 the PDF emitter creates link annotations.
+
+### 4.9 Detect-only content rules
+
+- **Data validation** (`dataValidations`): counted, **W1015** (warn), status `skipped`. Dropdown arrows and input messages never print, so fidelity is unaffected.
+- **Comments/notes**: presence of a `comments`/`threadedComment` part → **W1013** (info), status `skipped`. Comment **printing** (`pageSetup/@cellComments` ≠ `none`) is owned by FS-03: feature `F-LAY-comments-print`, milestone M6, warning **W3016** (FS-03 §5.5). FS-01 only detects and reports the parts.
+- **Chartsheets** (`SheetKind.Chartsheet`): rendered as **one full page at M1S** (layout owned by FS-03 §4.3, feature `F-LAY-chartsheet`). While charts are not yet enabled, a chartsheet included in the print selection reports `unsupported` with **W1024** (warn), exit 2.
+- **Dialog/macro sheets**: never rendered (OUT); **W1024** variant, status `unsupported` only if explicitly selected, otherwise `skipped`.
+- **Phonetic runs** (`rPh`/`phoneticPr` in strings, `c/@ph`, `col/@phonetic`): recorded. If any sheet actually displays phonetics (flag set on a rendered cell) → status `unsupported`, **W1025** escalated to warn (exit 2); otherwise info + `skipped`. Rendering is M5.
+- **Embedded objects / ActiveX**: **W1021** (warn), `unsupported` (exit 2). At M1S, if the anchoring drawing provides a cached image, the images pipeline renders it and the status becomes `approximated`.
+- **Workbook/sheet protection**: **W1027** (info), no rendering effect.
+- **AutoFilter**: ignored silently — filter buttons are screen-only.
+
+---
+
+## 5. Shared strings and rich text
+
+Each `si` (shared strings) or `is` (inline) is either a single `t` child (one run, no properties) or a sequence of `r` runs. Model:
+
+```csharp
+public sealed record RichText(IReadOnlyList<RichRun> Runs);   // plain text = 1 run, null props
+public sealed record RichRun(string Text, RunProperties? Props);
+public sealed record RunProperties(  // every member nullable = "inherit from the cell font"
+    string? FontName, double? SizePt, bool? Bold, bool? Italic,
+    UnderlineKind? Underline,        // None|Single|Double|SingleAccounting|DoubleAccounting
+    bool? Strike, VertAlignKind? VertAlign,   // Baseline|Superscript|Subscript
+    Rgba? Color, FontScheme? Scheme);         // scheme resolved to theme typeface at build
+```
+
+Rules: `xml:space="preserve"` is honoured (whitespace kept exactly). OOXML character escapes are decoded in every `t`: `_xHHHH_` (exactly 4 uppercase or lowercase hex digits) → the UTF-16 code unit `U+HHHH`; the literal sequence is written `_x005F_xHHHH_`, so decoding replaces `_x005F_` with `_` **first-match, left-to-right in a single pass** (scan for `_x`, check 4 hex + `_`, emit char, continue after the trailing `_`; non-matching `_x` is literal). Legacy run properties `outline`, `shadow`, `condense`, `extend` are parsed, ignored for rendering, and reported once per workbook (**W2009**, info, status `approximated` on `F-PARSE-rich-text` occurrences that carry them). Unknown `u/@val` → Single + **W2010**.
+
+---
+
+## 6. Styles (`xl/styles.xml`)
+
+### 6.1 Tables and caps
+
+Parsed fully into `StyleTable`: `numFmts`, `fonts`, `fills`, `borders`, `cellStyleXfs`, `cellXfs`, `cellStyles`, `dxfs`, `colors/indexedColors` (palette override), `tableStyles` (recorded only). Style-record counts are capped per FS-12 §5 (`RENDLIO_MAX_STYLES`, default 65 490 — the format's own cap; FS-12 **W8103**, exit 4). Missing `styles.xml` → synthetic defaults (xf 0 = General/default font/no fill/no border). The named style with `cellStyles/cellStyle/@builtinId="0"` (Normal) identifies the **workbook default font**, which the layout module uses for MDW (maximum-digit-width) column metrics; if absent, cellStyleXfs[0]'s font is the default.
+
+### 6.2 xf resolution
+
+Style index selection per cell (first match wins):
+
+```
+s(cell) = cell.@s                     if present
+        | row.@s                      if row.@customFormat = 1
+        | colSpan.@style              if a cols/col span covering the column defines @style
+        | 0
+```
+
+Effective format = merge of `cellXfs[s]` over `cellStyleXfs[cellXfs[s].@xfId]` (out-of-range `@xfId` → master 0 + **W2007**), decided **per group** — the six groups are numFmt (`@numFmtId`), font (`@fontId`), fill (`@fillId`), border (`@borderId`), `alignment` (child element), `protection` (child element):
+
+```
+useOwn(group) = groupPresentOn(cellXf) AND (applyFlagAbsent(cellXf, group) OR applyFlag = true)
+effective(group) = useOwn ? cellXf.group : masterXf.group
+```
+
+An explicit `apply*="0"` therefore forces inheritance even when the id is present. This rule is validated by fixture `STY/xf-apply-flags` (**OPEN-1**). The resolved xf is cached per `cellXfs` index (pure function). `dxf` records (differential formats, used by conditional formatting and table styles) parse into `DxfRecord` with **per-property** nullable overrides for font, numFmt, fill, border, alignment; the CF module overlays them property-by-property on the effective xf. Out-of-range dxf index → **W2006**.
+
+### 6.3 Number format ids
+
+FS-01 does **id plumbing only**; the normative id → format-code mapping is **FS-02 §16**. Custom `numFmts/numFmt` entries map id → code and **override** the built-in table on collision (valid per ECMA-376; no warning). Effective id resolution: custom table first, then the FS-02 §16 built-in table, else **W2001** + General. Format-code semantics, the reserved/CJK id fallbacks (23–36, 50–58), and the locale overlay for locale-affected ids (5–8, 14–22, 37–44 — OPEN-4) are all owned by FS-02.
+
+### 6.4 Fonts
+
+`fonts/font` children parsed: `sz/@val` (pt), `name/@val`, `b`, `i`, `u/@val` (`single` default when element present, `double`, `singleAccounting`, `doubleAccounting`, `none`), `strike`, `vertAlign/@val` (`baseline`, `superscript`, `subscript`), `color`, `family/@val` (int, kept for fallback hints), `charset/@val` (kept), `scheme/@val` (`major`/`minor`). A `scheme` value replaces the typeface with the theme `fontScheme` major/minor **latin** typeface at model build (east-asian/complex-script theme faces are selected by the text module at shaping time, M5). Font **resolution to physical fonts** is owned by `Rendlio.Text` (W5xxx codes there); FS-01 stores the request verbatim plus resolved colour.
+
+### 6.5 Fills
+
+`patternFill`: `@patternType` (default `none` when the attribute is absent), `fgColor`, `bgColor`. Defaults when omitted: `fgColor` = opaque black, `bgColor` = opaque white (OPEN-7). For `solid`, the **fgColor** is the fill and bgColor is ignored. All 19 `ST_PatternType` values (18 patterns + `none`):
+
+| patternType | fg coverage c | M1 treatment | M4 treatment |
+|---|---|---|---|
+| `none` | 0 | no fill (gridlines show through) — rendered | same |
+| `solid` | 1 | fg solid — rendered | same |
+| `gray0625` | 0.0625 | blend — approximated (W2003) | exact 8×8 tile |
+| `gray125` | 0.125 | blend — approximated | exact 8×8 tile |
+| `lightGray` | 0.25 | blend — approximated | exact 8×8 tile |
+| `mediumGray` | 0.5 | blend — approximated | exact 8×8 tile |
+| `darkGray` | 0.75 | blend — approximated | exact 8×8 tile |
+| `lightHorizontal` | 0.25 | blend — approximated | exact 8×8 tile |
+| `lightVertical` | 0.25 | blend — approximated | exact 8×8 tile |
+| `lightDown` | 0.25 | blend — approximated | exact 8×8 tile |
+| `lightUp` | 0.25 | blend — approximated | exact 8×8 tile |
+| `lightGrid` | 0.4375 | blend — approximated | exact 8×8 tile |
+| `lightTrellis` | 0.4375 | blend — approximated | exact 8×8 tile |
+| `darkHorizontal` | 0.5 | blend — approximated | exact 8×8 tile |
+| `darkVertical` | 0.5 | blend — approximated | exact 8×8 tile |
+| `darkDown` | 0.5 | blend — approximated | exact 8×8 tile |
+| `darkUp` | 0.5 | blend — approximated | exact 8×8 tile |
+| `darkGrid` | 0.75 | blend — approximated | exact 8×8 tile |
+| `darkTrellis` | 0.75 | blend — approximated | exact 8×8 tile |
+
+M1 blend rule (per sRGB channel, rounded half away from zero): `out = fg×c + bg×(1−c)`, alpha forced FF. M4 exact tiling: each pattern is a fixed 8×8 px monochrome bitmap tiled at 96 dpi (one tile = 6 pt square): paint bg `FillRect`, then fg set-pixels as `FillRect` ops merged into row-run rectangles. The 19 canonical bitmaps are captured from Excel output in **OPEN-2** and stored as constants in `Rendlio.Model`.
+
+`gradientFill` (**M4** rendering): `@type` (`linear` default | `path`), `@degree`, `@left/@right/@top/@bottom`, `stop*` (`@position` 0..1 + colour). M1: render solid using the sRGB linear interpolation of the two stops surrounding position 0.5, status `approximated`, **W2004**. M4: linear gradients render as 32 equal bands perpendicular to the gradient axis clipped to the cell rect (within FS-08 §3.2's ≤32-strip banding rule); path gradients as 32 concentric inset bands; band colours = per-channel sRGB interpolation between stops.
+
+### 6.6 Borders
+
+`borders/border`: sides `left`, `right`, `top`, `bottom`, `diagonal` (+ `@diagonalUp`, `@diagonalDown` on `border`), each with `@style` and `color`. All 14 `ST_BorderStyle` values are parsed: `none`, `hair`, `thin`, `medium`, `thick`, `double`, `dotted`, `dashed`, `dashDot`, `dashDotDot`, `mediumDashed`, `mediumDashDot`, `mediumDashDotDot`, `slantDashDot`. The model stores `(style, rgba)` per side verbatim; stroke widths in points, dash arrays, edge-conflict resolution between adjacent cells, and merge-range edge composition are owned by the layout module (its FS defines the width/dash table; measurement fixture is shared **OPEN-11**).
+
+### 6.7 Colour resolution
+
+Every `color` element (fonts, fills, borders, dxf, rich runs) resolves at model build to opaque sRGB (`Rgba`, alpha forced FF — the `@rgb` alpha nibble pair is ignored). Attribute precedence, first present wins:
+
+1. `@auto="1"` → context default: text/border = `FF000000`; fill bg = `FFFFFFFF`.
+2. `@rgb` → 8 hex digits ARGB; malformed → **W2002** + context default.
+3. `@theme` (+ optional `@tint`) → §6.7.2.
+4. `@indexed` → §6.7.1.
+5. none of the above → context default.
+
+#### 6.7.1 Indexed colours (legacy palette)
+
+`styles.xml` `colors/indexedColors/rgbColor` (when present) **replaces the palette from index 0 upward** in file order; missing tail entries keep the defaults below. Index out of 0–65 → **W2005** + context default. Default palette (index: RRGGBB):
+
+| i | RGB | i | RGB | i | RGB | i | RGB |
+|---|---|---|---|---|---|---|---|
+| 0 | 000000 | 16 | 800000 | 32 | 000080 | 48 | 3366FF |
+| 1 | FFFFFF | 17 | 008000 | 33 | FF00FF | 49 | 33CCCC |
+| 2 | FF0000 | 18 | 000080 | 34 | FFFF00 | 50 | 99CC00 |
+| 3 | 00FF00 | 19 | 808000 | 35 | 00FFFF | 51 | FFCC00 |
+| 4 | 0000FF | 20 | 800080 | 36 | 800080 | 52 | FF9900 |
+| 5 | FFFF00 | 21 | 008080 | 37 | 800000 | 53 | FF6600 |
+| 6 | FF00FF | 22 | C0C0C0 | 38 | 008080 | 54 | 666699 |
+| 7 | 00FFFF | 23 | 808080 | 39 | 0000FF | 55 | 969696 |
+| 8 | 000000 | 24 | 9999FF | 40 | 00CCFF | 56 | 003366 |
+| 9 | FFFFFF | 25 | 993366 | 41 | CCFFFF | 57 | 339966 |
+| 10 | FF0000 | 26 | FFFFCC | 42 | CCFFCC | 58 | 003300 |
+| 11 | 00FF00 | 27 | CCFFFF | 43 | FFFF99 | 59 | 333300 |
+| 12 | 0000FF | 28 | 660066 | 44 | 99CCFF | 60 | 993300 |
+| 13 | FFFF00 | 29 | FF8080 | 45 | FF99CC | 61 | 993366 |
+| 14 | FF00FF | 30 | 0066CC | 46 | CC99FF | 62 | 333399 |
+| 15 | 00FFFF | 31 | CCCCFF | 47 | FFCC99 | 63 | 333333 |
+
+Index 64 = system foreground → `FF000000` (as fill bgColor: opaque white `FFFFFFFF`); index 65 = system background → `FFFFFFFF`.
+
+At the FS-02 hand-off, FS-01 passes the resolved 56-entry legacy palette (indices 0–55, including any `indexedColors` override) to `Compile(formatCode, culture, date1904, palette)` so `[ColorN]` modifiers resolve without `Rendlio.NumberFormats` referencing the workbook model (FS-02 §1/§14).
+
+#### 6.7.2 Theme colours
+
+`a:clrScheme` slots in theme order: `dk1, lt1, dk2, lt2, accent1..accent6, hlink, folHlink`. Each slot is `a:srgbClr/@val` or `a:sysClr` (use `@lastClr` when present; else `windowText` → `000000`, `window` → `FFFFFF`, other names → `000000` + **W2002**; OPEN-6). The SpreadsheetML `@theme` index maps with the well-known dk/lt swap:
+
+| @theme | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| slot | lt1 | dk1 | lt2 | dk2 | accent1 | accent2 | accent3 | accent4 | accent5 | accent6 | hlink | folHlink |
+
+**Tint algorithm** (`@tint` t ∈ [−1, 1], 0 = unchanged), operating in HSL:
+
+1. RGB→HSL with r,g,b ∈ [0,1]: `M = max(r,g,b)`, `m = min(r,g,b)`, `C = M − m`, `L = (M+m)/2`; `S = 0` if `C = 0` else `C / (1 − |2L − 1|)`; `H = 0` if `C = 0`, else `60·(((g−b)/C) mod 6)` if `M = r`, `60·((b−r)/C + 2)` if `M = g`, `60·((r−g)/C + 4)` if `M = b`.
+2. Luminance transform: `t < 0` → `L' = L·(1 + t)`; `t > 0` → `L' = L·(1 − t) + t`; `t = 0` → `L' = L`.
+3. HSL→RGB: `C' = (1 − |2L' − 1|)·S`; `X = C'·(1 − |((H/60) mod 2) − 1|)`; `m0 = L' − C'/2`; `(r',g',b')` by sextant of `H/60`: [0,1)→(C',X,0), [1,2)→(X,C',0), [2,3)→(0,C',X), [3,4)→(0,X,C'), [4,5)→(X,0,C'), [5,6)→(C',0,X); add `m0` to each.
+4. Channel = `round(255·x)`, half away from zero.
+
+DrawingML colour transforms used by charts/drawings (`a:tint`, `a:shade`, `a:lumMod`, `a:lumOff`, `a:satMod`, `a:alpha`) are implemented as a helper in `Rendlio.Model` for the charts module: linearise each channel `lin = (c/255)^2.2`, apply `tint`: `lin' = lin·t + (1 − t)` (t = val/100000), `shade`: `lin' = lin·s`, re-encode `c' = 255·lin'^(1/2.2)`; `lumMod/lumOff` operate on HSL L (`L' = L·mod + off`); exactness of the 2.2 exponent versus the piecewise sRGB curve is **OPEN-3**.
+
+### 6.8 Alignment (model contract; semantics in layout)
+
+`alignment` parses: `@horizontal` ∈ {general, left, center, right, fill, justify, centerContinuous, distributed}, `@vertical` ∈ {top, center, bottom, justify, distributed}, `@wrapText`, `@shrinkToFit`, `@indent` (int ≥ 0), `@readingOrder` ∈ {0 context, 1 LTR, 2 RTL}, `@textRotation` ∈ 0–180 (91–180 = negative angles: `angle = 90 − v`) or 255 (vertical stacked). Unknown enum values → attribute dropped + **W2002**-style warn (**W2010** reused for enums).
+
+---
+
+## 7. Determinism and error mapping
+
+- Parsing is a pure function of input bytes + options: no clocks, no randomness, no locale reads (invariant culture everywhere), no filesystem access beyond the input.
+- Warnings are emitted in deterministic order: sorted by (sheet index, part name, row, column, code); workbook-level warnings first. Feature `locations` lists are truncated to 20 in this order (shared contract).
+- Exit mapping from this module: W1001/W1002/W1003/W1004 → `invalid-input`, exit 3. FS-12 W8xxx breaches map per FS-12 §5 (quantitative → `resource-limit`, exit 4; structural → `invalid-input`, exit 3). Any feature occurrence with status `unsupported` (strict namespace, chartsheet selected pre-M1S, embedded objects, tables, metafiles, phonetics displayed) → `unsupported-content`, exit 2. Otherwise warnings present → exit 1, clean → exit 0. Unhandled exceptions → exit 5 (`error`).
+- Status policy: detections with **no visual impact** (macros, connections, pivot caches, customXml, validations, protection, calcChain, external-link refresh) → `skipped` and never escalate the exit code beyond 1; anything that **would change printed output** and is not rendered → `unsupported` (exit 2); anything rendered inexactly (pattern blends, gradient midpoint, legacy run properties) → `approximated` (exit 1).
+
+---
+
+## Feature registry entries
+
+(`spec/features.yaml`; every id below has ≥ 1 fixture.)
+
+| id | title | milestone |
+|---|---|---|
+| F-PARSE-container | Guarded ZIP/OPC container reading with limits | M1 |
+| F-PARSE-encrypted-detect | OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input | M1 |
+| F-PARSE-xml-hardening | DTD-prohibited, resolver-free, depth/size-capped XML | M1 |
+| F-PARSE-workbook | workbook.xml: sheet list, date system, calcPr, properties | M1 |
+| F-PARSE-worksheet | Streamed worksheet parse: rows, cells, cols, sheetFormatPr | M1 |
+| F-PARSE-shared-strings | Shared strings incl. rich runs and `_xHHHH_` escapes | M1 |
+| F-PARSE-inline-strings | Inline strings (`is`) incl. rich runs | M1 |
+| F-PARSE-cell-values | Typed cell values incl. all error literals and `t="d"` | M1 |
+| F-PARSE-date-systems | 1900/1904 serial mapping incl. serial-60 and day-zero rules | M1 |
+| F-PARSE-formula-cached | Cached formula values (normal/shared/array/dataTable) | M1 |
+| F-PARSE-defined-names | Print_Area / Print_Titles / defined-name model | M1 |
+| F-PARSE-merged-cells | Merged ranges incl. overlap handling | M1 |
+| F-PARSE-mc-compat | mc:AlternateContent Choice/Fallback selection | M1 |
+| F-PARSE-rich-text | Rich-run rendering properties on cells | M1 |
+| F-PARSE-hyperlinks | Hyperlinks → PDF link annotations | M4 |
+| F-PARSE-embedded-objects | Embedded OLE objects (cached image render) | M4 |
+| F-PARSE-tables | Table (listObject) style formatting applied | M4 (pending OPEN-8) |
+| F-PARSE-external-links-detect | External links detected; skipped/unsupported reporting (W1011) | M1 |
+| F-PARSE-phonetic | Phonetic (furigana) guide text rendered | M5 |
+| F-PARSE-strict-ooxml | Strict-namespace workbooks | M5 |
+| F-IMG-transcode | Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage | M1S |
+| F-IMG-metafile | EMF/WMF vector metafiles (detected, never rendered) | OUT |
+| F-PARSE-data-validation | Data-validation UI (never prints) | OUT |
+| F-PARSE-macros | VBA/macro execution | OUT |
+| F-PARSE-external-links-refresh | External-link refresh | OUT |
+| F-PARSE-pivot-refresh | Pivot/connection/customXml refresh | OUT |
+| F-STY-xf-resolution | cellXfs/cellStyleXfs group resolution + row/col precedence | M1 |
+| F-STY-numfmt-table | Built-in + custom numFmt id mapping | M1 |
+| F-STY-fonts | Font records incl. theme major/minor scheme | M1 |
+| F-STY-fills-pattern | Pattern fills — coverage blend | M1 |
+| F-STY-fills-pattern-exact | Pattern fills — exact 8×8 tiling | M4 |
+| F-STY-fills-gradient | Gradient fills (banded) | M4 |
+| F-STY-borders | Border records: 14 styles + diagonals | M1 |
+| F-STY-colors-indexed | Legacy palette + indexedColors override | M1 |
+| F-STY-colors-theme | clrScheme slots, index swap, tint maths | M1 |
+| F-STY-alignment | Alignment/rotation/wrap/shrink/indent/readingOrder model | M1 |
+| F-STY-dxf | Differential formats for CF/table styles | M1 |
+
+## Warning codes
+
+FS-01 owns W1001–W1099 (parse/content), W2001–W2099 (styles), and the W41xx sub-range of the shared W4xxx drawings/images range (image codec normalisation; FS-00 §8). The W6xxx range is owned by FS-11; the W8xxx range (container/limit guards) is owned by FS-12. Severities: info | warn | error.
+
+| code | severity | message template | when |
+|---|---|---|---|
+| W1001 | error | Input is not a ZIP archive (missing PK signature). | §1.1 sniff fails |
+| W1002 | error | Input is an OLE compound file: {detail}. | encrypted / legacy .xls / unknown CFB |
+| W1003 | error | Required part missing or unreadable: {part}. | no workbook part, missing sheet target, .xlsb main part |
+| W1004 | error | Malformed XML in required part {part}: {detail}. | bad encoding, malformed markup (DOCTYPE rejection is FS-12 W8009) |
+| W1005 | warn | Malformed XML in optional part {part}; part skipped. | theme/drawing/comments/table parse failure |
+| W1008 | error | Strict OOXML namespace not supported until M5. | §2.3 |
+| W1009 | warn | Unknown part ignored: {part}. | unrecognised relationship type |
+| W1010 | warn | VBA project present; macros are never executed. | vbaProject.bin |
+| W1011 | warn | External links present; not refreshed; cached values rendered. | externalLink parts |
+| W1012 | warn | {kind} present; ignored. | connections / pivotCache / customXml |
+| W1013 | info | Comments/notes present; not printed (cellComments=none). | comment parts found (printing: FS-03 W3016) |
+| W1015 | warn | {count} data-validation rules skipped. | dataValidations |
+| W1016 | warn | Cell reference {ref} outside sheet limits; cell skipped. | §4.2 |
+| W1017 | warn | Shared-string index {i} out of range; blank used. | §4.3 |
+| W1018 | warn | Unknown error literal '{v}' rendered as text. | §4.3 |
+| W1019 | warn | Unparseable numeric value '{v}' rendered as text. | §4.3 |
+| W1020 | warn | Overlapping merged range {ref} dropped. | §4.7 |
+| W1021 | warn | Embedded object '{name}' not rendered. | embeddings/OLE/ActiveX |
+| W1022 | warn | ISO date '{v}' outside date-system range; rendered as text. | t="d" inverse fails |
+| W1023 | warn | Defined name '{name}' is not a literal reference union; ignored for print. | §4.6 grammar fails |
+| W1024 | warn | Sheet '{name}' ({kind}) not rendered. | chartsheet selected before charts enabled (pre-M1S), dialog/macro sheet |
+| W1025 | info/warn | Phonetic guide text present{, displayed but not rendered}. | warn + unsupported when displayed |
+| W1026 | warn | Table formatting on '{name}' not applied. | tableParts |
+| W1027 | info | Workbook/sheet protection present; no rendering effect. | protection elements |
+| W1029 | info | AlternateContent element skipped (no understood Choice, no Fallback). | §2.3 |
+| W2001 | warn | Unknown numFmtId {id}; General used. | §6.3 |
+| W2002 | warn | Invalid colour on {element}; default substituted. | malformed @rgb, unknown sysClr |
+| W2003 | info | Pattern fill '{patternType}' approximated as coverage blend. | M1 non-solid patterns |
+| W2004 | info | Gradient fill approximated as midpoint solid. | M1 gradients |
+| W2005 | warn | Indexed colour {i} out of palette; default used. | §6.7.1 |
+| W2006 | warn | dxf index {i} out of range; differential format ignored. | §6.2 |
+| W2007 | warn | xfId {i} out of range; master xf 0 used. | §6.2 |
+| W2009 | info | Legacy run properties (outline/shadow/condense/extend) ignored. | §5 |
+| W2010 | warn | Unknown enum value '{v}' on {attr}; default used. | underline, alignment enums |
+| W4101 | info | Image '{name}' transcoded ({codec} → png). | §2.1 codec normalisation |
+| W4102 | warn | Vector metafile '{name}' ({codec}) not rendered. | §2.1 EMF/WMF |
+
+## Fixtures
+
+All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malformed bytes), `expected.ir.json` and/or assertion file, and `README.md`.
+
+| fixture id | exercises | key assertions |
+|---|---|---|
+| PARSE/not-a-zip | §1.1 sniffing | exit 3, W1001, result invalid-input |
+| PARSE/encrypted-cfb | EncryptedPackage stream detection | exit 3, W1002 message names password protection |
+| PARSE/legacy-xls-cfb | Workbook stream detection | exit 3, W1002 message names legacy .xls |
+| PARSE/zip-bomb-ratio | 1 KB → 4 GB entry | exit 4, FS-12 W8004, aborts before 512 MiB decompressed |
+| PARSE/zip-entry-flood | 10 001 entries | exit 4, FS-12 W8002 |
+| PARSE/zip-traversal-name | `..\evil` entry name | exit 3, FS-12 W8005 |
+| PARSE/dtd-doctype | DOCTYPE in sheet1.xml | exit 3, FS-12 W8009, no entity resolution attempted |
+| PARSE/date-1900-serial60 | serials 59, 60, 61, 0 | date parts (1900,2,28) / (1900,2,29) / (1900,3,1) / (1900,1,0) in IR text via FS-02 |
+| PARSE/date-1904 | same serials, date1904=1 | +1462-day offset; serial 0 → 1904-01-01 |
+| PARSE/cell-types-all | every `@t` incl. all 14 error literals, t="d" | typed model values; unknown literal → W1018 |
+| PARSE/formula-cached | shared + array + dataTable formulas, one missing `v` | values from per-cell `v`; blank + W6001 once for the sheet (FS-11 §2.2); report cachedMissing=1 |
+| PARSE/defined-names-print | multi-area Print_Area, rows+cols Print_Titles, quoted sheet names | parsed unions match; OFFSET-based name → W1023 |
+| PARSE/merged-overlap | overlapping + clipped merges | second merge dropped, W1020 |
+| PARSE/rich-text-escapes | runs, `_xHHHH_`, `_x005F_`, xml:space | decoded strings byte-exact in IR |
+| PARSE/detect-only-parts | xlsm with vba, externalLink, pivot, customXml, validations, comments | W1010/11/12/13/15; exit 1; statuses skipped |
+| PARSE/mc-alternatecontent | Choice requiring unknown ns + Fallback | Fallback content parsed; W1029 when no Fallback |
+| PARSE/strict-namespace | strict workbook.xml | exit 2, W1008 |
+| STY/xf-apply-flags | apply* absent / true / explicit 0 | resolution matches §6.2 rule (feeds OPEN-1) |
+| STY/rowcol-precedence | cell @s vs row customFormat vs col @style | §6.2 `s(cell)` order |
+| STY/numfmt-builtin-ids | cells with ids 0–49 + custom override of id 5 | rendering asserts against FS-02 §16: ids 23–26 → General + W2103; 27–36 → `m/d/yyyy` East-Asian fallback + W2103; 37–40 render with the literal-space forms; 47 = `mmss.0`; custom override wins; no W2001 |
+| STY/indexed-palette | all 66 indices + indexedColors override | resolved sRGB matches §6.7.1 tables |
+| STY/theme-tints | accent1–6 at tint ±0.25, ±0.5; dk/lt swap | exact sRGB per §6.7.2 algorithm; theme 0 → lt1 |
+| STY/pattern-fills-all | all 19 patternTypes | blend colours per coverage table; W2003 count = 17 |
+| STY/gradient-m1 | linear + path gradients | midpoint solid; W2004; status approximated |
+| STY/fonts-theme-scheme | major/minor scheme fonts | typeface replaced from fontScheme |
+| STY/dxf-records | dxf font/fill/border partials | per-property overlay records parsed |
+
+## Traceability
+
+Formal URS ids are cross-referenced in `spec/traceability.csv`; textual anchors from the signed URS engine scope:
+
+| URS commitment (M1 unless noted) | FS-01 coverage |
+|---|---|
+| Cell styles: fonts, fills, borders, alignment, rotation | §6.2, §6.4–§6.8 |
+| Merged cells | §4.7 |
+| Rich-text runs | §5 |
+| Number/date format engine — id plumbing and date systems (engine itself = FS-02) | §4.4, §6.3 |
+| Conditional formatting from cached values — dxf + CfRule parsing (semantics in CF module) | §3, §6.2 |
+| Hidden rows/cols — model flags (layout consumes) | §4.1 Row/ColumnSpan |
+| Theme colours | §6.7.2 |
+| Cached-value rendering only | §4.5 |
+| Hostile-file limits | §1.1–§1.4 |
+| Deterministic output mode | §7 |
+| M4: hyperlinks, images/embedded, optional recalculation (adapter fed by CellFormula) | §4.8, §4.9, §4.5 |
+| M5: CJK/RTL groundwork (readingOrder, rightToLeft, phonetic detection) | §3, §4.9, §6.8 |
+| OUT: macros, .xls, .xlsb, external refresh | §1.1, §2.2 |
+
+## Open decisions
+
+| # | question | discovery task |
+|---|---|---|
+| OPEN-1 | Exact xf apply-flag semantics (attribute present + apply absent/0/1 × 6 groups). | Build `STY/xf-apply-flags` variants by hand-editing styles.xml, open in Excel, print to PDF, encode the observed truth table into §6.2 and the fixture assertions. |
+| OPEN-2 | Canonical 8×8 bitmaps for the 17 non-trivial patternTypes. | Fill 17 cells in Excel, print at 100% to PDF, rasterise at 768 dpi, extract tiles, commit as constants + golden fixture for M4 tiling. |
+| OPEN-3 | DrawingML tint/shade gamma: fixed 2.2 vs piecewise sRGB curve. | Render themed chart fills in Excel, sample PDF colours, compare both formulas, pick the one within ΔE < 1. |
+| OPEN-4 | Built-in numFmt ids 23–36 and locale variants of 5–8/14/22/37–44 (joint with FS-02). | Save fixtures under en-US, de-DE, ja-JP Excel; harvest effective codes from rendered output; encode FS-02 locale overlay table. |
+| OPEN-5 | ~~Duplicate ZIP entry: first or last occurrence?~~ Resolved: duplicate part names are rejected outright by FS-12 §3.1 (W8006, exit 3) — no Excel-behaviour discovery needed. | — |
+| OPEN-6 | `a:sysClr` without `@lastClr`: confirm windowText/window fallbacks. | Hand-edit theme1.xml, observe Excel rendering, adjust §6.7.2. |
+| OPEN-7 | Default fg/bg colours when omitted, per patternType (notably solid with only bgColor present). | Fixture matrix of omitted-colour pattern fills; print; encode defaults. |
+| OPEN-8 | Table (listObject) style banding: confirm M4 commitment or move to M5/OUT. | Measure listObject frequency in the acquisition corpus; product decision recorded in features.yaml; until then status stays unsupported. |
+| OPEN-9 | Out-of-order rows/cells: tolerate silently (current rule) or warn. | Scan corpus for producers emitting unordered rows; if zero, add a warn code; else keep silent tolerance. |
+| OPEN-10 | Negative serials / 1904 negative elapsed-time display (joint with FS-02). | Build 1904 workbook with negative durations; observe `[h]:mm` and date-format output; encode in FS-02 with FS-01 delivering raw doubles. |
+| OPEN-11 | Border print widths and dash arrays for the 14 styles (owned by layout FS; fixture shared). | Print all 14 styles from Excel to PDF; measure stroke widths/dash patterns in PDF ops; encode table in the layout FS. |

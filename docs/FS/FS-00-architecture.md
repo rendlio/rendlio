@@ -1,0 +1,189 @@
+# FS-00 — Architecture, Vocabulary & Conventions
+
+**Status:** normative. Every other FS module builds on this document. Where another FS module and FS-00 conflict, FS-00 governs; file an issue to reconcile.
+**Traceability:** URS §1, §3 (ENG-*), §5 (PKG-*), ENG-60 (language decision), ENG-33 (determinism).
+
+## 1. Purpose
+
+Rendlio is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks into print-faithful **PDF 1.7**, **PDF/A-2b**, and **PNG** — with no Microsoft Office and no LibreOffice — plus a machine-readable **compatibility report** for every conversion. This document fixes the architecture, module boundaries, shared vocabulary, and conventions that make the FS modules composable and the codebase implementable by parallel contributors without coordination meetings.
+
+## 2. Product naming (fixed)
+
+| Thing | Name |
+|---|---|
+| Product / brand | **Rendlio** |
+| CLI binary / dotnet tool command | `rendlio` |
+| NuGet packages | `Rendlio.Tool` (global tool, M2) · `Rendlio` (library, M4) |
+| Docker image | `rendlio/rendlio` (Docker Hub) + `ghcr.io/rendlio/rendlio` |
+| GitHub org | `rendlio` |
+| Domains | `rendlio.com` (product, docs, playground) · `rendlio.org` (Rendlio, transparency) |
+| Env var prefix | `RENDLIO_` |
+| Licence file | `Rendlio.license` |
+| Schema URLs | `https://rendlio.com/schemas/<name>/v<major>.json` |
+
+The former working name "SheetRender" must not appear anywhere in code, docs, or marketing.
+
+## 3. The pipeline
+
+One-way data flow. Every stage has a single input type and a single output type; stages never reach backward.
+
+```
+ .xlsx/.xlsm bytes
+        │
+ ┌──────▼───────┐   guarded ZIP/OPC + hardened XmlReader          (FS-01, FS-12)
+ │ 1. PARSE     │──► raw parts → typed part models
+ └──────┬───────┘
+ ┌──────▼───────┐   immutable workbook model; theme/indexed/tint
+ │ 2. MODEL     │   colors resolved to sRGB; styles flattened      (FS-01)
+ └──────┬───────┘
+ ┌──────▼───────┐   cached values only (M1); strict-v1 closure
+ │ 3. VALUES    │   recalc via adapter (M4, gated)                 (FS-11)
+ └──────┬───────┘
+ ┌──────▼───────┐   number-format engine → display strings         (FS-02)
+ │ 4. FORMAT    │   CF evaluation → resolved cell facets           (FS-04)
+ └──────┬───────┘
+ ┌──────▼───────┐   grid metrics (MDW), text measurement/shaping,
+ │ 5. LAYOUT    │   print model, pagination                        (FS-03, FS-06)
+ └──────┬───────┘   charts → vector geometry                       (FS-05)
+ ┌──────▼───────┐
+ │ 6. IR        │   DocumentIr — serializable display list         (FS-08)
+ └──────┬───────┘
+ ┌──────▼───────┐   IR → PDF (IPdfEmitter)                         (FS-07)
+ │ 7. EMIT      │   IR → PNG (SkiaSharp)                           (FS-07)
+ └──────┬───────┘
+ ┌──────▼───────┐
+ │ 8. REPORT    │   compat report accumulates across ALL stages    (FS-09)
+ └──────────────┘
+```
+
+Rules:
+
+- **R1.** The IR (stage 6) is the only interface the emitters see. Emitters know nothing about spreadsheets; layout knows nothing about PDF.
+- **R2.** The compat report is an accumulator threaded through every stage (`ReportBuilder`), not a post-hoc scan. A stage that skips or approximates anything records it at the moment of decision.
+- **R3.** No stage performs I/O except PARSE (read) and EMIT (write). No network anywhere, ever (ENG-34; analyzer-enforced, see §9).
+- **R4.** Everything after PARSE is deterministic pure computation over the model. Given identical input bytes + options, the IR is byte-identical when serialized canonically (ENG-33).
+
+## 4. Solution layout
+
+```
+rendlio/
+├── src/
+│   ├── Rendlio.Ooxml/           # stage 1: guarded OPC/ZIP + SpreadsheetML parsing
+│   ├── Rendlio.Model/           # stage 2: immutable workbook model + style resolution
+│   ├── Rendlio.NumberFormats/   # stage 4: format engine (no deps on Model — pure)
+│   ├── Rendlio.Layout/          # stage 5: grid metrics, print model, pagination, CF paint
+│   ├── Rendlio.Charts/          # stage 5: ChartML → IR geometry
+│   ├── Rendlio.Text/            # font resolution, metrics, shaping (HarfBuzzSharp)
+│   ├── Rendlio.Ir/              # stage 6: IR types + canonical JSON (de)serialization
+│   ├── Rendlio.Render.Pdf/      # stage 7: IPdfEmitter + PdfSharp-backed M1 emitter
+│   ├── Rendlio.Render.Png/      # stage 7: SkiaSharp rasterizer
+│   ├── Rendlio.Report/          # stage 8: ReportBuilder, schema types, serializer
+│   ├── Rendlio.Recalc/          # stage 3 adapter (M4, gated) — see FS-11
+│   ├── Rendlio.Engine/          # the orchestrator: options → pipeline → outputs
+│   └── Rendlio.Cli/             # thin shell over Rendlio.Engine — see FS-10
+├── tests/                       # one test project per src project + Rendlio.Harness/ + Rendlio.Fuzz/ (FS-12 fuzz targets)
+├── spec/
+│   ├── features.yaml            # THE feature registry (single source of truth)
+│   ├── fixtures/<AREA>/...      # unit fixtures (input.xlsx + expected + README)
+│   └── recalc-profile-v1.yaml   # strict-v1 supported-function profile (M4)
+├── schemas/
+│   └── compat-report.v1.schema.json
+├── apps/
+│   ├── playground-api/          # FS-16 (M2)
+│   └── converter-worker/        # FS-16 (M2)
+├── site/                        # FS-17 Astro + Starlight (M2)
+└── docs/                        # URS, FS, RUBRIC, MANAGER-TODO, ADRs
+```
+
+Dependency direction is strictly downward in the pipeline order; `Rendlio.Ir`, `Rendlio.Report`, and `Rendlio.NumberFormats` are leaf libraries with no project references. `Rendlio.Engine` is the only project that references everything.
+
+## 5. Platform & dependency policy
+
+- **.NET 10 / C#**, `LangVersion latest`, nullable enabled, warnings-as-errors.
+- The engine targets `net8.0;net10.0` (library) and publishes the CLI as framework-dependent dotnet tool + self-contained NativeAOT-ready binaries per RID (`win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`).
+- **Dependency licence policy: MIT / Apache-2.0 / BSD / OFL only.**
+  - Approved: `SkiaSharp`, `HarfBuzzSharp`, `PdfSharp` 6.2+ (M1 emitter, behind `IPdfEmitter` — ADR-001), `PdfPig` (harness only), veraPDF (CI only, Java acceptable in CI).
+  - Banned: anything GPL/AGPL/LGPL, iText, HyperFormula, closed-source SDKs.
+  - Every new package requires a licence check recorded in `docs/adr/` and lands in the SBOM.
+- Language decision (URS ENG-60): **.NET core now**; Rust components only as pre-built native deps (recalc engines, M4). Flip-to-Rust criteria are pre-registered in the URS and scored at G3 — never argued mid-build. The IR and report schemas are language-neutral so a core swap never invalidates fixtures, harness, or scoreboard.
+
+## 6. Units, coordinates, colors
+
+| Convention | Rule |
+|---|---|
+| Canonical length unit | **points** (`double`), 1 pt = 1/72 in. All IR geometry, page sizes, font sizes in pt. |
+| EMU conversion | `pt = emu / 12700.0` (drawings, chart positions) |
+| Pixel math | Column-width (MDW) math is defined at **96 dpi**; convert `pt = px * 0.75` at the last step (FS-03) |
+| Excel column width | stored as 1/256 of Normal-font MDW characters — formulas in FS-03 §2 |
+| Row height | stored directly in points |
+| Page coordinates | origin **top-left**, +x right, +y down, in pt |
+| Text origin | `TextRun.yBaselinePt` is the **baseline**, not the ascender |
+| Colors | resolved to **sRGB RGBA** (`uint` 0xRRGGBBAA) in stage 2. Theme slots, indexed palette, and tint/shade math live in FS-01; nothing downstream of MODEL ever sees a theme reference |
+| Angles | degrees, clockwise-positive (matches ChartML `firstSliceAng`) |
+| Dates | serial date system per workbook (1900 incl. leap-bug rule / 1904), converted to `DateTime` only inside FS-02 formatting |
+
+## 7. The feature registry — `spec/features.yaml`
+
+The single source of truth wiring FS ↔ engine ↔ compat report ↔ fixtures ↔ docs ↔ scoreboard.
+
+- Feature ID format: `F-<AREA>-<slug>` with `AREA ∈ {PARSE, STY, NUM, LAY, CF, CHT, IMG, TXT, PDF, PNG, REC, LIC, SEC}`.
+- Registry entry fields: `id`, `area`, `title`, `milestone` (`M1 | M1S | M2 | M4 | M5 | M6 | OUT` — M2 covers launch-surface features such as licence tooling), `fs` (owning FS doc), `fixtures` (list).
+- **Every FS module declares its features**; CI validates that (a) every feature ID referenced in code (`Features.F_LAY_FitToPage` style constants generated from the yaml), tests, or report output exists in the registry, and (b) every registry feature has ≥1 fixture.
+- The engine's report accumulator only accepts registered feature IDs — an unregistered ID is a build error, not a runtime surprise.
+- Statuses a feature occurrence may carry in a report: `rendered | approximated | unsupported | skipped` (definitions in FS-09 §3). Content that is OUT of scope forever must still be **detected** at parse time and reported — silence is a defect (URS "no silent approximation").
+
+## 8. Warning codes & exit codes
+
+Warning code ranges (each FS module defines its codes in a table; the union is generated into `docs/reference/warning-codes.md` by CI):
+
+| Range | Domain | Owner |
+|---|---|---|
+| W1xxx | parse / OPC / ZIP | FS-01 |
+| W2xxx | styles / number formats | FS-01 (W2001–W2099), FS-02 (W2100–W2199) |
+| W25xx | conditional formatting | FS-04 |
+| W3xxx | layout / print | FS-03 |
+| W4xxx | charts / drawings / images | FS-05, FS-01 |
+| W5xxx | fonts / text | FS-06 |
+| W6xxx | formulas / recalculation | FS-11 |
+| W7xxx | PDF / PNG output | FS-07 |
+| W8xxx | limits / security | FS-12 |
+| W9xxx | reserved, family-shared | FS-15 (withdrawn; the range stays reserved) |
+
+Exit codes (normative, FS-10 §4): `0` clean · `1` rendered-with-warnings · `2` unsupported-content present · `3` invalid input · `4` resource limit hit · `5` internal error.
+
+## 9. Enforced invariants (Roslyn analyzers)
+
+Custom analyzers ship in `Rendlio.Analyzers` and fail the build:
+
+| Rule | Invariant |
+|---|---|
+| `RENDLIO001` | No `HttpClient`/sockets/DNS/`Process.Start` anywhere under `src/Rendlio.*` (engine has no network and spawns nothing) |
+| `RENDLIO002` | No `DateTime.Now`/`Random`/`Guid.NewGuid` in engine code paths — inject `IClock`/derive from input hash (determinism) |
+| `RENDLIO003` | Report feature IDs must come from the generated `Features` constants (no string literals) |
+| `RENDLIO004` | Public API changes require the `PublicAPI.txt` baseline update (M4+) |
+| `RENDLIO005` | No unguarded `XmlReader`/`XDocument` creation — XML parsing only through the hardened settings factory (FS-12) |
+
+## 10. Error philosophy
+
+- **Unsupported content is not an error.** The engine renders what it can, reports what it can't, and exits 2 only to signal "the report contains unsupported entries". It never throws for content.
+- Exceptions are reserved for: invalid input (not a workbook / encrypted / corrupt beyond recovery → exit 3), resource limits (exit 4, partial outputs deleted), and bugs (exit 5).
+- Every user-facing message states what happened *and what to do about it* (file, location, remedy or docs link).
+
+## 11. Testing & definition of done
+
+- **Fixture-driven.** Every feature ID has ≥1 fixture under `spec/fixtures/<AREA>/<name>/` containing `input.xlsx`, `README.md` (intent, provenance), and expectations: `expected.ir.json` (golden IR) and/or targeted assertions.
+- **Golden IR** comparison is the unit-level oracle; the Excel-oracle visual diff (FS-13) is the corpus-level oracle; **RUBRIC.md** defines pass/fail bands.
+- Deterministic mode makes golden-file tests exact: same input + options ⇒ identical canonical IR JSON and identical PDF bytes.
+- Definition of done for any PR: code + tests + fixture(s) + feature-registry entry + compat-report coverage + docs touched. CI enforces registry/fixture cross-checks, analyzer rules, corpus non-regression (nightly), veraPDF (for PDF/A paths), and fuzz smoke.
+
+## 12. Development contract
+
+The conventions that keep the work consistent are specified in `docs/DEVELOPMENT.md` and `CONTRIBUTING.md`; the load-bearing ones: work is sliced per FS section; the FS text is the requirement (contributors must not invent behavior — anything ambiguous becomes an `OPEN-n` item with a fixture-discovery task, never a guess); golden fixtures are written before implementation; "as Excel does" is banned in code comments and PRs alike.
+
+## 13. ADR index
+
+Architecture decisions live in `docs/adr/NNN-*.md`. Seeded:
+
+- **ADR-001 (accepted):** M1 PDF emitter = PdfSharp 6.2 (MIT) behind `IPdfEmitter`. Swap-to-own-writer triggers, evaluated at M4: PDF/A-2b conformance gaps vs veraPDF, non-deterministic output that can't be pinned, subsetting quality, or >2× file-size vs budget.
+- **ADR-002 (accepted):** cached-values-first; recalculation only via external permissive engines behind `IRecalcEngine` (FS-11). We never write a formula engine.
+- **ADR-003 (accepted):** .NET core, Rust only as pre-built deps; flip criteria pre-registered (URS ENG-60).

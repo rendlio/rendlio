@@ -1,0 +1,59 @@
+# CODEOWNERS
+#
+# How this file works: the LAST matching pattern wins. Matched owners are requested as
+# reviewers automatically and — once branch protection enables "Require review from
+# Code Owners" on main — become a merge gate.
+#
+# Front → steward mapping (team shape per ops docs/URS.md §13): each engineering front
+# has one steward who owns its spec sections and reviews every change on that front.
+# The 3-4 engine stewards cover parser / format engine / print pipeline / PDF+PNG
+# writers, with the compat report owned alongside the feature registry; the corpus pair
+# owns the harness, fixtures and baseline; security owns fuzzing, hostile-file handling
+# handling; the engine lead owns everything cross-cutting (specs, CI, analyzers).
+#
+# >>> THE OPERATOR FILLS IN THE REAL GITHUB HANDLES BELOW BEFORE INVITING THE TEAM. <<<
+# Every @rendlio-... name is a placeholder that matches no real account. GitHub
+# SILENTLY ignores rules whose owners do not exist, so until these are replaced there
+# is NO review gate at all. One handle per front is enough to start; add a second as
+# the team grows. A person may hold several fronts early on.
+
+# Default owner
+*                               @rendlio-engine-lead
+
+# Parser front — OOXML package handling + document model
+/src/Rendlio.Ooxml/             @rendlio-steward-parser
+/src/Rendlio.Model/             @rendlio-steward-parser
+
+# Format-engine front — number formats + text shaping
+/src/Rendlio.NumberFormats/     @rendlio-steward-format
+/src/Rendlio.Text/              @rendlio-steward-format
+
+# Print-pipeline front — layout, charts, and the IR (FS-08: the only interface emitters see)
+/src/Rendlio.Layout/            @rendlio-steward-layout
+/src/Rendlio.Charts/            @rendlio-steward-layout
+/src/Rendlio.Ir/                @rendlio-steward-layout
+
+# PDF-writer front — emitters (ADR-001: PdfSharp behind IPdfEmitter)
+/src/Rendlio.Render.Pdf/        @rendlio-steward-pdf
+/src/Rendlio.Render.Png/        @rendlio-steward-pdf
+
+# Compat-report front — the honesty machinery (FS-09) + the feature registry
+/src/Rendlio.Report/            @rendlio-steward-report
+/tools/gen-features/            @rendlio-steward-report
+/spec/features.yaml             @rendlio-steward-report @rendlio-engine-lead
+
+# Corpus front — harness, fixtures, rubric scoring (FS-13)
+/tests/Rendlio.Harness/         @rendlio-steward-corpus
+/spec/fixtures/                 @rendlio-steward-corpus
+/spec/corpus-baseline.json      @rendlio-steward-corpus @rendlio-engine-lead
+/spec/corpus-waivers.yaml       @rendlio-steward-corpus @rendlio-engine-lead
+
+# Security front — fuzzing (FS-12), hostile files
+/tests/Rendlio.Fuzz/            @rendlio-steward-security
+/spec/fuzz-seeds/               @rendlio-steward-security
+
+# Cross-cutting — specs, CI, analyzers. Per-front spec files still ping their steward
+# through the rules above; the lead co-owns the machinery that binds everyone.
+/docs/FS/                       @rendlio-engine-lead
+/.github/                       @rendlio-engine-lead
+/src/Rendlio.Analyzers/         @rendlio-engine-lead

@@ -1,0 +1,143 @@
+# fuzz-nightly.yml — nightly SharpFuzz run over the FS-12 fuzz targets
+#
+# DISABLED BY DEFAULT. Enable by setting the repository variable NIGHTLY_ENABLED=true
+# ONLY once (a) the self-hosted runner exists (MANAGER-TODO M1 row) — nightly volume
+# exhausts the private-repo free minutes in days, and (b) for corpus-nightly, because
+# the CONFIDENTIAL corpus must never land on GitHub-hosted runners. (This fuzz job
+# itself touches no corpus and may stay on ubuntu-latest, but it shares the
+# NIGHTLY_ENABLED switch and the minutes budget.)
+#
+# The tests/Rendlio.Fuzz harness does not exist at bootstrap — it lands in week 4-5
+# per ops docs/M1-WORK-PLAN.md. Until then the steps below skip cleanly via the
+# hashFiles guard instead of erroring.
+#
+# One matrix job per target; each fuzzes for BUDGET_MINUTES (default 120) so the whole
+# run lands inside the 2-4 hour budget (targets run in parallel; the hard job ceiling is
+# 235 minutes). Any crashing input fails the job and uploads a triage artifact with the
+# input bytes, its SHA-256 and the managed stack trace from a clean re-run.
+#
+# Contracts this workflow relies on (all owned by the security steward, per FS-12):
+#   * tests/Rendlio.Fuzz is a console harness: `dotnet Rendlio.Fuzz.dll <Target>` runs
+#     the SharpFuzz loop for that target; `dotnet Rendlio.Fuzz.dll <Target> <file>` runs
+#     the single input once, outside AFL, for reproduction.
+#   * spec/fuzz-seeds/<Target>/ holds at least one committed seed input per target.
+#   * The matrix below mirrors the target list in FS-12 — keep them in sync.
+
+name: fuzz-nightly
+
+on:
+  schedule:
+    - cron: '0 21 * * *'   # 21:00 UTC nightly
+  workflow_dispatch:
+    inputs:
+      minutes_per_target:
+        description: Fuzzing budget per target, in minutes
+        required: false
+        default: '120'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-nightly
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    # Armed only via repo variable NIGHTLY_ENABLED — see the header note.
+    if: ${{ vars.NIGHTLY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 235
+    strategy:
+      fail-fast: false
+      matrix:
+        # Authoritative list: FS-12 + the entry points in tests/Rendlio.Fuzz.
+        target: [OoxmlPackage, SheetXml, SharedStrings, StylesXml, NumberFormatParser, DrawingXml]
+    env:
+      BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # tests/Rendlio.Fuzz lands week 4-5 per the M1 plan; every step below no-ops
+      # cleanly until it exists.
+      - uses: actions/setup-dotnet@v4
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        with:
+          global-json-file: global.json
+
+      - name: Install AFL++
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y afl++
+          # AFL needs crashes delivered to the process, not the system crash handler:
+          sudo sh -c 'echo core > /proc/sys/kernel/core_pattern'
+
+      - name: Install SharpFuzz CLI
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: dotnet tool install --global SharpFuzz.CommandLine
+
+      - name: Publish fuzz harness
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
+
+      # sharpfuzz rewrites the IL of the engine assemblies the targets exercise so AFL
+      # sees coverage feedback. Instrument ONLY Rendlio.* assemblies under test — never
+      # the harness itself. Extend this list as new targets land.
+      - name: Instrument assemblies under test
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: |
+          for asm in fuzz-bin/Rendlio.Ooxml.dll fuzz-bin/Rendlio.Model.dll fuzz-bin/Rendlio.NumberFormats.dll; do
+            sharpfuzz "$asm"
+          done
+
+      - name: Fuzz ${{ matrix.target }}
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        env:
+          AFL_SKIP_BIN_CHECK: '1'   # the fuzz binary is `dotnet`, not an AFL-instrumented native binary
+          AFL_SKIP_CPUFREQ: '1'     # hosted runners cannot change the CPU governor
+          AFL_NO_UI: '1'            # plain log output for CI
+        run: |
+          if [ ! -d "spec/fuzz-seeds/${{ matrix.target }}" ]; then
+            echo "::error::No seed corpus at spec/fuzz-seeds/${{ matrix.target }} — every FS-12 target needs at least one committed seed."
+            exit 1
+          fi
+          afl-fuzz -i "spec/fuzz-seeds/${{ matrix.target }}" -o findings \
+            -m none -t 10000 -V $(( BUDGET_MINUTES * 60 )) -- \
+            dotnet fuzz-bin/Rendlio.Fuzz.dll ${{ matrix.target }}
+
+      - name: Triage crashes
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: |
+          mkdir -p triage
+          mapfile -t crashes < <(find findings -path '*crashes*' -name 'id*' -type f | sort)
+          if [ "${#crashes[@]}" -eq 0 ]; then
+            echo "No crashes for ${{ matrix.target }}."
+            exit 0
+          fi
+          {
+            echo "Crash triage — target ${{ matrix.target }} — run $GITHUB_RUN_ID"
+            for c in "${crashes[@]}"; do
+              echo
+              echo "=== $c"
+              sha256sum "$c"
+              cp "$c" triage/
+              # Re-run the crashing input once outside AFL to capture the managed stack trace.
+              dotnet fuzz-bin/Rendlio.Fuzz.dll ${{ matrix.target }} "$c" 2>&1 | head -n 60 || true
+            done
+          } | tee "triage/${{ matrix.target }}-triage.txt"
+          echo "::error::${{ matrix.target }}: ${#crashes[@]} crashing input(s) found — triage artifact uploaded"
+          exit 1
+
+      - name: Upload findings
+        if: ${{ always() && hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: |
+            triage/
+            findings/default/crashes/
+            findings/default/hangs/
+            findings/default/fuzzer_stats
+          if-no-files-found: ignore
+          retention-days: 30
