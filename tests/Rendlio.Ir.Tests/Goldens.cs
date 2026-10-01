@@ -9,7 +9,9 @@ namespace Rendlio.Ir.Tests;
 /// </summary>
 internal static class Goldens
 {
-    private static readonly string FixturesRoot = LocateFixturesRoot();
+    private static readonly string RepositoryRoot = LocateRepositoryRoot();
+
+    private static readonly string FixturesRoot = Path.Combine(RepositoryRoot, "spec", "fixtures");
 
     /// <summary>Reads a fixture file exactly as committed.</summary>
     /// <param name="relativePath">Path under <c>spec/fixtures/</c>, forward-slashed.</param>
@@ -21,6 +23,12 @@ internal static class Goldens
     /// <returns>The absolute path.</returns>
     internal static string Resolve(string relativePath) =>
         Path.Combine(FixturesRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>Resolves a path relative to the repository root, for gates that live outside <c>spec/fixtures/</c>.</summary>
+    /// <param name="relativePath">Path under the repository root, forward-slashed.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string ResolveRepositoryPath(string relativePath) =>
+        Path.Combine(RepositoryRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>Asserts byte equality, reporting the first differing line on failure.</summary>
     /// <param name="expected">The golden bytes.</param>
@@ -72,7 +80,7 @@ internal static class Goldens
 
     private static string Decode(byte[] bytes) => new UTF8Encoding(false).GetString(bytes);
 
-    private static string LocateFixturesRoot()
+    private static string LocateRepositoryRoot()
     {
         // Walk up from the test binaries to the repo root, recognised the way tools/gen-features
         // recognises it: the directory that contains spec/features.yaml.
@@ -81,7 +89,7 @@ internal static class Goldens
         {
             if (File.Exists(Path.Combine(directory.FullName, "spec", "features.yaml")))
             {
-                return Path.Combine(directory.FullName, "spec", "fixtures");
+                return directory.FullName;
             }
 
             directory = directory.Parent;

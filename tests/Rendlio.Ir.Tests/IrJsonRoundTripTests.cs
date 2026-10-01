@@ -277,6 +277,63 @@ public class IrJsonRoundTripTests
         Goldens.AssertBytesEqual(golden, canonical, "the canonicalized non-canonical input");
     }
 
+    [Fact]
+    public void WriteReadWrite_IsIdempotentAcrossTheNumberSweep()
+    {
+        // The property the golden-file oracle actually rests on: canonicalizing an already
+        // canonical document must be a no-op, including where the 1e-4 rule was deliberately lossy
+        // and where "R" would have emitted an exponent. Swept over binary scalings so the mantissa
+        // is exercised at every magnitude the writer treats differently (FS-08 §6.1 rule 6).
+        double[] seeds =
+        [
+            0.0, 1.0, 0.1, 6.41723456, 595.2755905511811, 24.499999999999996,
+            2.00005, 0.00025, 1.00005, 123456789.12345678, 1e16 + 2, 1.2345678901234567e16,
+            double.MaxValue,
+        ];
+        double[] scalings = [1.0, -1.0, 4096.0, -4096.0, 1.0 / 4096.0, -1.0 / 4096.0];
+
+        int swept = 0;
+        foreach (double seed in seeds)
+        {
+            foreach (double scaling in scalings)
+            {
+                double value = seed * scaling;
+                if (!double.IsFinite(value))
+                {
+                    continue;
+                }
+
+                string once = IrJson.Write(SinglePageWidth(value));
+                string twice = IrJson.Write(IrJson.Read(once));
+
+                Assert.Equal(once, twice);
+                swept++;
+            }
+        }
+
+        // Only double.MaxValue overflows, and only at the two ±4096 scalings — so this count is
+        // exact, and a silently empty sweep cannot pass.
+        Assert.Equal((seeds.Length * scalings.Length) - 2, swept);
+    }
+
+    [Fact]
+    public void ReadThenWrite_OfTheNonCanonicalInput_IsAlsoIdempotent()
+    {
+        byte[] messy = Goldens.ReadAllBytes("IR/roundtrip-minimal/input.noncanonical.ir.json");
+
+        byte[] once = IrJson.WriteUtf8(IrJson.ReadUtf8(messy));
+        byte[] twice = IrJson.WriteUtf8(IrJson.ReadUtf8(once));
+
+        Assert.Equal(once, twice);
+    }
+
+    private static DocumentIr SinglePageWidth(double widthPt) => new(
+        IrJson.IrVersion,
+        new IrMeta("0.0.0", IrFixtures.EmptyInputSha256, Deterministic: true, Title: null),
+        [],
+        [],
+        [new IrPage(widthPt, 100.0, [])]);
+
     private static string Document(string opJson) =>
         """
         {

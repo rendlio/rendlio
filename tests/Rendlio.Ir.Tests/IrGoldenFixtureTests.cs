@@ -129,6 +129,34 @@ public class IrGoldenFixtureTests
         Assert.Equal(image.Sha256, Sha256Hex(image.Bytes));
     }
 
+    [Fact]
+    public void FeatureRegistry_NamesBothIrFixtures_AndEachOneExists()
+    {
+        // Definition of done ties the feature entry to real fixture directories, and the CI
+        // registry gate that would enforce it (tools/gen-features --check) does not ship until
+        // PR-2. Until then this is the only thing standing between a renamed fixture directory
+        // and a registry entry that quietly points nowhere.
+        string[] registry = File.ReadAllLines(Goldens.ResolveRepositoryPath("spec/features.yaml"));
+        string entry = Array.Find(
+            registry,
+            line => line.Contains("id: F-PDF-ir-emit,", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("spec/features.yaml has no F-PDF-ir-emit entry.");
+
+        Assert.Contains("fs: FS-08", entry, StringComparison.Ordinal);
+
+        string[] claimed = ["IR/roundtrip-minimal", "IR/zorder-standard"];
+        foreach (string fixture in claimed)
+        {
+            Assert.Contains(fixture, entry, StringComparison.Ordinal);
+            Assert.True(
+                File.Exists(Goldens.Resolve(fixture + "/expected.ir.json")),
+                fixture + " is claimed by F-PDF-ir-emit but has no expected.ir.json.");
+            Assert.True(
+                File.Exists(Goldens.Resolve(fixture + "/README.md")),
+                fixture + " is claimed by F-PDF-ir-emit but has no README.md (FS-00 §11).");
+        }
+    }
+
     private static string Sha256Hex(byte[] bytes) =>
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
 }

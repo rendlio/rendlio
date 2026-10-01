@@ -298,6 +298,30 @@ public class IrValidatorTests
         Assert.Equal("pages[0].ops[0].path: a path needs at least one segment.", error.ToString());
     }
 
+    [Fact]
+    public void Validate_SaveAndRestore_BalanceWithinEachPage_NotAcrossPages()
+    {
+        // FS-08 §7 says "within the page": a page may not borrow the save depth of its neighbour,
+        // because emitters reset graphics state per page. Both halves must be reported.
+        DocumentIr minimal = IrFixtures.RoundtripMinimal();
+        DocumentIr document = minimal with
+        {
+            Pages =
+            [
+                minimal.Pages[0] with { Ops = [new IrSaveOp()] },
+                minimal.Pages[0] with { Ops = [new IrRestoreOp()] },
+            ],
+        };
+
+        IrValidationResult result = IrValidator.Validate(document);
+
+        Assert.Equal(2, result.Errors.Count);
+        Assert.Equal(IrValidationErrorCode.UnbalancedSave, result.Errors[0].Code);
+        Assert.Equal("pages[0].ops", result.Errors[0].Path);
+        Assert.Equal(IrValidationErrorCode.UnbalancedRestore, result.Errors[1].Code);
+        Assert.Equal("pages[1].ops[0]", result.Errors[1].Path);
+    }
+
     private static DocumentIr WithOps(IReadOnlyList<IrOp> ops)
     {
         DocumentIr minimal = IrFixtures.RoundtripMinimal();
