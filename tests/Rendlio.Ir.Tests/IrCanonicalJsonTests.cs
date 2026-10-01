@@ -96,6 +96,69 @@ public class IrCanonicalJsonTests
         Assert.Contains("\"widthPt\": " + expected + ",", json, StringComparison.Ordinal);
     }
 
+    [Theory]
+
+    // Exact ties after scaling by 1e4 — resolved to even, which is observable in both directions.
+    [InlineData(0.00025, "0.0002")]
+    [InlineData(0.00035, "0.0004")]
+    [InlineData(2.00005, "2")]
+    [InlineData(3.00005, "3")]
+    [InlineData(12.34575, "12.3458")]
+    [InlineData(0.00005, "0")]
+
+    // NOT ties: the operand is the binary64 value, not the decimal literal. 1.00005 scales to
+    // 10000.500000000002 (above the tie, rounds up); 0.00015 scales to 1.4999999999999998 (below).
+    [InlineData(1.00005, "1.0001")]
+    [InlineData(1.00015, "1.0002")]
+    [InlineData(0.00015, "0.0001")]
+    [InlineData(12.34565, "12.3456")]
+    public void Write_Midpoints_RoundHalfToEvenOnTheBinaryValue(double value, string expected)
+    {
+        // FS-08 §6.1 rule 6. Pinned because a future language port has to reproduce these bytes:
+        // Rust's and Go's default round() are half-away-from-zero, which would disagree here.
+        string json = WriteSinglePageWidth(value);
+
+        Assert.Contains("\"widthPt\": " + expected + ",", json, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1e15, "1000000000000000")]
+    [InlineData(1e16, "10000000000000000")]
+    [InlineData(1e17, "100000000000000000")]
+    [InlineData(1.2345e20, "123450000000000000000")]
+    [InlineData(-1.5e18, "-1500000000000000000")]
+    public void Write_LargeMagnitudes_ArePositionalNeverExponential(double value, string expected)
+    {
+        // .NET's "R" switches to 1E+17 above 1e16; the canonical form never carries an exponent, so
+        // the same digits are re-rendered positionally — the form Rust and Go already print.
+        string json = WriteSinglePageWidth(value);
+
+        Assert.Contains("\"widthPt\": " + expected + ",", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("E+", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("e+", json, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1e17)]
+    [InlineData(1.2345e20)]
+    [InlineData(double.MaxValue)]
+    public void Write_LargeMagnitudes_StillRoundTripExactly(double value)
+    {
+        // Positional re-rendering keeps the shortest round-trip digits, so nothing is lost.
+        DocumentIr reparsed = IrJson.Read(WriteSinglePageWidth(value));
+
+        Assert.Equal(value, reparsed.Pages[0].WidthPt);
+    }
+
+    [Fact]
+    public void Write_SmallestNonZeroValue_NeedsNoNegativeExponent()
+    {
+        // Rounding to 1e-4 makes a negative exponent unreachable: anything smaller becomes 0.
+        Assert.Contains("\"widthPt\": 0.0001,", WriteSinglePageWidth(0.0001), StringComparison.Ordinal);
+        Assert.Contains("\"widthPt\": 0,", WriteSinglePageWidth(1e-5), StringComparison.Ordinal);
+        Assert.Contains("\"widthPt\": 0,", WriteSinglePageWidth(1e-300), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Write_ExactNegativeZero_IsNormalizedToZero()
     {

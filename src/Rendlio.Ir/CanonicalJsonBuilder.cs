@@ -15,7 +15,6 @@ internal sealed class CanonicalJsonBuilder
     internal const int CanonicalDecimals = IrJson.CanonicalDecimalPlaces;
 
     private const int IndentWidth = 2;
-    private const string LowerHexDigits = "0123456789abcdef";
 
     private readonly StringBuilder _sb = new();
     private readonly List<bool> _hasChild = [];
@@ -78,7 +77,11 @@ internal sealed class CanonicalJsonBuilder
         _sb.Append(FormatPt(value));
     }
 
-    /// <summary>Rounds to 1e-4, normalizes -0 to 0 and formats shortest-round-trip (FS-08 §6).</summary>
+    /// <summary>
+    /// Applies the FS-08 §6.1 rule 6 number contract: round half-to-even at 1e-4 on the binary64
+    /// value, normalize <c>-0</c> to <c>0</c>, and write the shortest round-trip digits positionally
+    /// — the canonical form never contains an exponent.
+    /// </summary>
     internal static string FormatPt(double value)
     {
         if (!double.IsFinite(value))
@@ -87,10 +90,65 @@ internal sealed class CanonicalJsonBuilder
                 $"Cannot serialize the non-finite value {value}: IR geometry must be finite (FS-08 §7). Run IrValidator before serializing."));
         }
 
+        // Why the operand is the binary64 value, not the decimal a producer typed: Math.Round scales
+        // by 10^4 in binary64, so 1.00005 (which scales to 10000.500000000002) rounds up while
+        // 2.00005 (exactly 20000.5) is a true tie and goes down to even. Math.Round also leaves
+        // |x| >= 1e16 untouched, which is exactly right — every double that large is already an
+        // integer, hence already a multiple of 1e-4.
         double rounded = Math.Round(value, CanonicalDecimals, MidpointRounding.ToEven);
 
         // -0 compares equal to 0, so this single test normalizes both zeros to "0".
-        return rounded == 0.0 ? "0" : rounded.ToString("R", CultureInfo.InvariantCulture);
+        if (rounded == 0.0)
+        {
+            return "0";
+        }
+
+        string shortest = rounded.ToString("R", CultureInfo.InvariantCulture);
+        return shortest.Contains('E', StringComparison.Ordinal) ? ToPositional(shortest) : shortest;
+    }
+
+    /// <summary>
+    /// Re-renders the exponential form .NET's <c>R</c> uses above 1e16 into positional notation,
+    /// keeping the identical shortest-round-trip digits, so `1e17` writes as
+    /// <c>100000000000000000</c> rather than <c>1E+17</c>. This is the form Rust's and Go's default
+    /// float printers already produce, which is what makes the canonical bytes reproducible outside
+    /// .NET (FS-08 §6.1 rule 6, URS ENG-60).
+    /// </summary>
+    private static string ToPositional(string shortest)
+    {
+        int exponentAt = shortest.IndexOf('E', StringComparison.Ordinal);
+        int exponent = int.Parse(
+            shortest.AsSpan(exponentAt + 1),
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture);
+
+        ReadOnlySpan<char> mantissa = shortest.AsSpan(0, exponentAt);
+        string sign = string.Empty;
+        if (mantissa[0] is '-' or '+')
+        {
+            sign = mantissa[0] == '-' ? "-" : string.Empty;
+            mantissa = mantissa[1..];
+        }
+
+        int pointAt = mantissa.IndexOf('.');
+        string digits = pointAt < 0
+            ? mantissa.ToString()
+            : string.Concat(mantissa[..pointAt], mantissa[(pointAt + 1)..]);
+        int integerLength = (pointAt < 0 ? mantissa.Length : pointAt) + exponent;
+
+        if (integerLength >= digits.Length)
+        {
+            return sign + digits + new string('0', integerLength - digits.Length);
+        }
+
+        // Unreachable for a rounded value — anything under 5e-5 in magnitude has become 0 — but the
+        // conversion stays total so it can never silently emit a malformed number.
+        if (integerLength <= 0)
+        {
+            return sign + "0." + new string('0', -integerLength) + digits;
+        }
+
+        return sign + digits[..integerLength] + "." + digits[integerLength..];
     }
 
     /// <summary>Closes the document: appends the single trailing LF required by FS-08 §6.</summary>
@@ -177,9 +235,8 @@ internal sealed class CanonicalJsonBuilder
                 default:
                     if (c < ' ')
                     {
-                        _sb.Append("\\u00")
-                           .Append(LowerHexDigits[(c >> 4) & 0xF])
-                           .Append(LowerHexDigits[c & 0xF]);
+                        // Only C0 controls reach here, so two hex digits always suffice.
+                        _sb.Append("\\u00").Append(((int)c).ToString("x2", CultureInfo.InvariantCulture));
                     }
                     else
                     {

@@ -106,7 +106,7 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 ## 6. Canonical serialization
 
 - JSON, UTF-8, no BOM, `\n` line endings, 2-space indent, object keys in the exact order defined by the records above, arrays in emission order.
-- Doubles: shortest round-trip representation (`R`), with `-0` normalized to `0`, and values rounded to **1e-4 pt** before serialization (kills FP jitter across platforms; 1e-4 pt ≈ 3.5 nm — far below visibility).
+- Doubles: shortest round-trip digits, with `-0` normalized to `0`, and values rounded to **1e-4 pt** before serialization (kills FP jitter across platforms; 1e-4 pt ≈ 3.5 nm — far below visibility). The midpoint rule and the notation are **§6.1 rule 6** — .NET's `R` output is not itself the contract.
 - `IrImage.Bytes` as base64; the harness may replace with `"$file:images/0.png"` externalization for readable diffs (both forms valid on read).
 - The canonical serializer lives in `Rendlio.Ir` and is the ONLY serializer used by tests, the CLI `--emit-ir` flag, and the harness.
 
@@ -119,6 +119,12 @@ The rules above leave a few choices open, and a golden-file format cannot afford
 3. **String escaping is the JSON minimum** (RFC 8785 §3.2.2.2): `"` and `\` escaped, C0 controls as `\b \f \n \r \t` or lowercase `\u00xx`; every other character, including all non-ASCII, is written verbatim as UTF-8, so text stays readable in diffs.
 4. **`rgba` is written lowercase**; the reader accepts either case. Hex hashes are content, not formatting — the serializer never re-cases them, and a non-lowercase digest is a §7 validation error.
 5. **Reading is strict** where the contract is closed and lenient only where §6 states two forms exist: member order is free, a leading BOM is tolerated, and an absent optional member takes its documented default (`title` → `null`, `dash` → solid, `cap` → `butt`, `join` → `miter`). Unknown members, duplicate members, unknown `op` tokens, unknown enum tokens, comments and trailing commas are hard failures. Version checking is the validator's job, not the reader's, so a foreign `irVersion` parses and is then reported by §7.
+6. **Numbers are pinned as an algorithm, not an intent.** §6's "shortest round-trip, `-0` → `0`, rounded to 1e-4" does not say what happens at a midpoint or how a large magnitude is spelled, and neither is reproducible from prose. Both are fixed here:
+
+   - **Rounding.** For `|x| < 1e16` the written value is `roundHalfToEven(x × 10⁴) ÷ 10⁴`, every step evaluated in IEEE-754 **binary64**. For `|x| ≥ 1e16` the value is written unchanged — every binary64 value that large is already an integer, hence already an exact multiple of 1e-4, so this is the correctly-rounded result and not a special case. (.NET: `Math.Round(x, 4, MidpointRounding.ToEven)`. Rust: `(x * 1e4).round_ties_even() / 1e4`. Go: `math.RoundToEven(x*1e4) / 1e4`. A port must **not** use a default `round()`: Rust's and Go's are half-away-from-zero and disagree.)
+   - **The operand is the binary64 value, never the decimal literal a producer typed**, so a decimal-looking midpoint usually is not one. `1.00005` scales to `10000.500000000002` and rounds **up** to `1.0001`; `2.00005` scales to exactly `20000.5`, a true tie, and half-to-even sends it **down** to `2`. Ties are resolved to even in both directions and are observable: `0.00025` → `0.0002`, `0.00035` → `0.0004`, `0.00005` → `0`.
+   - **Notation.** The shortest round-trip digits are written **positionally**; the canonical form never contains an exponent. `1e17` is `100000000000000000`, not `1E+17` — .NET's `R` switches to exponential above `1e16` and the serializer re-renders those digits positionally, which is what Rust's and Go's default float printers already emit. Integral values are written bare (`200`, never `200.0`), and rounding to 1e-4 makes a negative exponent unreachable because anything below 5e-5 in magnitude has already become `0`.
+   - **`-0` normalizes to `0` after rounding**, so a sub-1e-4 negative value writes as `0`, never `-0`.
 
 ## 7. Validation
 

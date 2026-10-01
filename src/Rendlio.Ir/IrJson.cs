@@ -10,10 +10,12 @@ namespace Rendlio.Ir;
 /// <remarks>
 /// Canonical form: JSON, UTF-8 without BOM, LF line endings, two-space indent, one trailing LF;
 /// object keys in the order the FS-08 §3 records and §3.1 op table declare them; arrays in
-/// emission order; point values rounded to <see cref="CanonicalDecimalPlaces"/> decimals with
-/// <c>-0</c> normalized to <c>0</c> and written shortest-round-trip; colors as lowercase
-/// <c>"#rrggbbaa"</c>; image bytes as base64. Given the same document, two serializations are
-/// byte-identical (FS-00 §3 R4).
+/// emission order; point values rounded half-to-even at <see cref="CanonicalDecimalPlaces"/>
+/// decimals on the binary64 value, with <c>-0</c> normalized to <c>0</c> and the shortest
+/// round-trip digits written <em>positionally</em> — never in exponential notation; colors as
+/// lowercase <c>"#rrggbbaa"</c>; image bytes as base64. Given the same document, two
+/// serializations are byte-identical (FS-00 §3 R4), and the rules are stated as algorithms so a
+/// non-.NET port produces the same bytes (FS-08 §6.1, URS ENG-60).
 /// </remarks>
 public static class IrJson
 {
@@ -56,6 +58,7 @@ public static class IrJson
     /// <returns>The parsed document.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is <see langword="null"/>.</exception>
     /// <exception cref="IrFormatException">The text is not a well-formed IR 1.0 document.</exception>
+    /// <exception cref="EncoderFallbackException"><paramref name="json"/> is not well-formed UTF-16 (an unpaired surrogate).</exception>
     public static DocumentIr Read(string json) => Read(json, IrJsonReadOptions.Default);
 
     /// <summary>Reads IR JSON text with explicit options.</summary>
@@ -64,6 +67,7 @@ public static class IrJson
     /// <returns>The parsed document.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="IrFormatException">The text is not a well-formed IR 1.0 document.</exception>
+    /// <exception cref="EncoderFallbackException"><paramref name="json"/> is not well-formed UTF-16 (an unpaired surrogate).</exception>
     public static DocumentIr Read(string json, IrJsonReadOptions options)
     {
         ArgumentNullException.ThrowIfNull(json);

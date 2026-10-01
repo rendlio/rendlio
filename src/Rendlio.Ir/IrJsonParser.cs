@@ -69,17 +69,17 @@ internal static class IrJsonParser
 
                 case "fonts":
                     RejectDuplicate(fonts is not null, path, property.Name);
-                    fonts = ReadList(property.Value, Member(path, property.Name), static (e, p, _) => ReadFont(e, p), options);
+                    fonts = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadFont(e, p));
                     break;
 
                 case "images":
                     RejectDuplicate(images is not null, path, property.Name);
-                    images = ReadList(property.Value, Member(path, property.Name), static (e, p, o) => ReadImage(e, p, o), options);
+                    images = ReadList(property.Value, Member(path, property.Name), (e, p) => ReadImage(e, p, options));
                     break;
 
                 case "pages":
                     RejectDuplicate(pages is not null, path, property.Name);
-                    pages = ReadList(property.Value, Member(path, property.Name), static (e, p, _) => ReadPage(e, p), options);
+                    pages = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadPage(e, p));
                     break;
 
                 default:
@@ -263,7 +263,7 @@ internal static class IrJsonParser
 
                 case "ops":
                     RejectDuplicate(ops is not null, path, property.Name);
-                    ops = ReadList(property.Value, Member(path, property.Name), static (e, p, _) => ReadOp(e, p), IrJsonReadOptions.Default);
+                    ops = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadOp(e, p));
                     break;
 
                 default:
@@ -631,7 +631,7 @@ internal static class IrJsonParser
 
                 case "glyphs":
                     RejectDuplicate(glyphs is not null, path, property.Name);
-                    glyphs = ReadList(property.Value, Member(path, property.Name), static (e, p, _) => ReadGlyph(e, p), IrJsonReadOptions.Default);
+                    glyphs = ReadList(property.Value, Member(path, property.Name), static (e, p) => ReadGlyph(e, p));
                     break;
 
                 default:
@@ -774,7 +774,7 @@ internal static class IrJsonParser
     }
 
     private static List<IrPathSeg> ReadPath(JsonElement element, string path) =>
-        ReadList(element, path, static (e, p, _) => ReadPathSeg(e, p), IrJsonReadOptions.Default);
+        ReadList(element, path, static (e, p) => ReadPathSeg(e, p));
 
     private static IrPathSeg ReadPathSeg(JsonElement element, string path)
     {
@@ -844,7 +844,14 @@ internal static class IrJsonParser
                     $"{Describe(path)}: '{text}' is the externalized image form; set IrJsonReadOptions.ExternalImageResolver to resolve it (FS-08 §6)."));
             }
 
-            return resolver(reference);
+            byte[]? resolved = resolver(reference);
+            if (resolved is null)
+            {
+                throw new IrFormatException(FormattableString.Invariant(
+                    $"{Describe(path)}: IrJsonReadOptions.ExternalImageResolver returned null for '{reference}'; it must return the image bytes or throw."));
+            }
+
+            return resolved;
         }
 
         try
@@ -859,11 +866,7 @@ internal static class IrJsonParser
         }
     }
 
-    private static List<T> ReadList<T>(
-        JsonElement element,
-        string path,
-        Func<JsonElement, string, IrJsonReadOptions, T> readItem,
-        IrJsonReadOptions options)
+    private static List<T> ReadList<T>(JsonElement element, string path, Func<JsonElement, string, T> readItem)
     {
         RequireArray(element, path);
 
@@ -871,7 +874,7 @@ internal static class IrJsonParser
         int index = 0;
         foreach (JsonElement item in element.EnumerateArray())
         {
-            items.Add(readItem(item, Index(path, index), options));
+            items.Add(readItem(item, Index(path, index)));
             index++;
         }
 
