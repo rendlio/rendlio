@@ -138,4 +138,52 @@ public sealed class ZipStructureTests
         exception.Fault.ExitCode.ShouldBe(3);
         exception.Message.ShouldContain("multi-disk");
     }
+
+    [Fact]
+    public void A_disk_start_placeholder_claiming_disk_zero_in_the_extra_field_is_still_refused()
+    {
+        // The archive that tells the two candidate readers apart. FS-12 3.1 step 3 is decided on
+        // the disk-start field as stored, so the 0xFFFF placeholder is refused on its own; a
+        // reader that instead "properly" resolves the placeholder from the extra field reads
+        // disk 0 here and accepts. Both readers refuse the sibling test's disk 3, so that test
+        // alone cannot hold the boundary -- without this one, teaching ReadZip64Extra the fourth
+        // slot would reintroduce the fail-open with the whole suite still green.
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { Zip64DiskInExtra = 0 });
+
+        InvalidContainerException exception = Should.Throw<InvalidContainerException>(() =>
+        {
+            using ResourceGovernor governor = GuardedRun.Governor();
+            Open(container, governor).Dispose();
+        });
+
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        exception.Fault.ExitCode.ShouldBe(3);
+        exception.Message.ShouldContain("multi-disk");
+    }
+
+    [Fact]
+    public void An_archive_written_by_the_platform_zip_writer_opens_and_reads_back()
+    {
+        // Every other archive here is assembled field-by-field by ZipBuilder, which proves what
+        // the walk refuses but never that it accepts what a real producer emits. FS-12 3.1's
+        // refusals are meant to cost ordinary files nothing, and the multi-disk rule above is
+        // the kind of tightening whose damage shows up only on genuinely-written archives.
+        var raw = new MemoryStream();
+        using (var archive = new ZipArchive(raw, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using Stream entry = archive.CreateEntry("xl/workbook.xml", CompressionLevel.Optimal).Open();
+            entry.Write(Encoding.UTF8.GetBytes("<w/>"));
+        }
+
+        byte[] container = raw.ToArray();
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        package.Parts.Select(static p => p.Name).ShouldBe(["xl/workbook.xml"]);
+
+        using MemoryStream bytes = package.OpenPart(package.Parts[0]);
+        Encoding.UTF8.GetString(bytes.ToArray()).ShouldBe("<w/>");
+    }
 }

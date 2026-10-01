@@ -45,9 +45,11 @@ internal enum ZipMethod
 /// on another volume, which FS-12 §3.1 step 3 refuses.
 /// </param>
 /// <param name="Zip64DiskInExtra">
-/// Write the central record's disk-start as the ZIP64 0xFFFF placeholder and carry the real
-/// disk number in a ZIP64 extra field, the way APPNOTE 4.5.3 says a multi-volume archive past
-/// 65,535 disks is written.
+/// Write the central record's disk-start as the ZIP64 0xFFFF placeholder and carry this disk
+/// number in a ZIP64 extra field, the way APPNOTE 4.5.3 says a multi-volume archive past
+/// 65,535 disks is written. <see langword="null"/> leaves the placeholder unused. Zero is a
+/// meaningful value, not "off": placeholder-in-header with zero-in-extra is the archive that
+/// tells apart a reader which refuses on the stored field from one which resolves it first.
 /// </param>
 internal sealed record ZipEntrySpec(
     string Name,
@@ -62,7 +64,7 @@ internal sealed record ZipEntrySpec(
     bool Zip64OffsetInExtra = false,
     bool UseDataDescriptor = false,
     ushort? ForgedCentralDiskStart = null,
-    uint Zip64DiskInExtra = 0)
+    uint? Zip64DiskInExtra = null)
 {
     internal static ZipEntrySpec Text(string name, string content, ZipMethod method = ZipMethod.Deflate) =>
         new(name, Encoding.UTF8.GetBytes(content), method);
@@ -165,7 +167,7 @@ internal static class ZipBuilder
         foreach ((ZipEntrySpec spec, byte[] rawName, byte[] payload, uint crc, long offset, ushort flags) in records)
         {
             byte[] extra = spec.Zip64OffsetInExtra ? Zip64OffsetExtra(offset)
-                : spec.Zip64DiskInExtra != 0 ? Zip64DiskExtra(spec.Zip64DiskInExtra)
+                : spec.Zip64DiskInExtra is uint disk ? Zip64DiskExtra(disk)
                 : [];
 
             header.Clear();
@@ -184,7 +186,7 @@ internal static class ZipBuilder
             BinaryPrimitives.WriteUInt16LittleEndian(header[32..], 0);
             BinaryPrimitives.WriteUInt16LittleEndian(
                 header[34..],
-                spec.Zip64DiskInExtra != 0 ? Zip64DiskPlaceholder : spec.ForgedCentralDiskStart ?? 0);
+                spec.Zip64DiskInExtra is not null ? Zip64DiskPlaceholder : spec.ForgedCentralDiskStart ?? 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[36..], 0);
             BinaryPrimitives.WriteUInt32LittleEndian(header[38..], 0);
             BinaryPrimitives.WriteUInt32LittleEndian(
