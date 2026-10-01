@@ -101,6 +101,7 @@ Dependency direction is strictly downward in the pipeline order; `Rendlio.Ir`, `
 
 - **.NET 10 / C#**, `LangVersion latest`, nullable enabled, warnings-as-errors.
 - The engine targets `net8.0;net10.0` (library) and publishes the CLI as framework-dependent dotnet tool + self-contained NativeAOT-ready binaries per RID (`win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`).
+- **MSBuild `$(Platform)` is `AnyCPU` repo-wide**, pinned in `Directory.Build.props` rather than left to the SDK default. `rendlio.sln` maps every project to `Any CPU`, so a project-level build must resolve the same `bin/<Config>/` a solution build writes to; without the pin, a shell that exports a `Platform` variable (every VsDevCmd does) silently redirects project-level output to `bin/x64/<Config>/` and every no-build step reads a missing or stale assembly. Architecture selection is `RuntimeIdentifier` — the per-RID publishes above — never `Platform`. Pinned by `tests/Rendlio.Cli.Tests/BuildOutputPathTests.cs`.
 - **Dependency licence policy: MIT / Apache-2.0 / BSD / OFL only.**
   - Approved: `SkiaSharp`, `HarfBuzzSharp`, `PdfSharp` 6.2+ (M1 emitter, behind `IPdfEmitter` — ADR-001), `PdfPig` (harness only), veraPDF (CI only, Java acceptable in CI).
   - Banned: anything GPL/AGPL/LGPL, iText, HyperFormula, closed-source SDKs.
