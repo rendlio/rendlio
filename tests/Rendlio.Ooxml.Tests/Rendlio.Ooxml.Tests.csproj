@@ -7,6 +7,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- LimitsSurfaceTests forces de-DE, tr-TR and ar-SA to prove that resolving a
+         RENDLIO_MAX_* override and formatting a W8xxx message never read the current culture.
+         The repo-wide InvariantGlobalization would turn those into the invariant culture and
+         make the assertions vacuous, so this test project opts out — the same reason
+         Rendlio.Report.Tests does. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
