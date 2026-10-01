@@ -31,6 +31,12 @@ The build enforces the code-style analyzers; the format gate additionally enforc
 file-level rules the compiler cannot see — charset (no UTF-8 BOM, `*.sln` excepted),
 LF endings, final newline, no trailing whitespace.
 
+Output is always `bin/<Configuration>/<TFM>/`: MSBuild `Platform` is pinned to `AnyCPU`
+(`Directory.Build.props`, FS-00 §5), so a project-scoped `dotnet test <project> --no-build`
+runs exactly what `dotnet build rendlio.sln` wrote. Never pass `-p:Platform=…` — it overrides
+the pin, splits the output tree in two, and a later `--no-build` run then reports a verdict —
+green as easily as red — for a stale assembly.
+
 ## Definition of done (every PR)
 
 Code + tests + fixture(s) + `spec/features.yaml` entry + report coverage + FS/doc updates + no new analyzer suppressions. PR description links the FS section (e.g. `FS-03 §4.2`) it implements.
