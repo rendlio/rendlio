@@ -34,6 +34,21 @@ internal enum ZipMethod
 /// value in a ZIP64 extra field. Only the offset is placeholdered, which is the shape a producer
 /// emits for an archive past 4 GB and the case a positional reader of the extra field gets wrong.
 /// </param>
+/// <param name="UseDataDescriptor">
+/// Write the entry the way a streaming producer does: general-purpose bit 3 set, the local
+/// header's CRC and both sizes written as zero, and the true values repeated in a data
+/// descriptor after the payload (APPNOTE 4.3.9/4.4.4). The central record still carries the
+/// real values.
+/// </param>
+/// <param name="ForgedCentralDiskStart">
+/// A disk-start number to write into the central record. Non-zero means the entry's data lives
+/// on another volume, which FS-12 §3.1 step 3 refuses.
+/// </param>
+/// <param name="Zip64DiskInExtra">
+/// Write the central record's disk-start as the ZIP64 0xFFFF placeholder and carry the real
+/// disk number in a ZIP64 extra field, the way APPNOTE 4.5.3 says a multi-volume archive past
+/// 65,535 disks is written.
+/// </param>
 internal sealed record ZipEntrySpec(
     string Name,
     byte[] Content,
@@ -44,7 +59,10 @@ internal sealed record ZipEntrySpec(
     ushort? ForgedCentralMethod = null,
     byte[]? RawNameBytes = null,
     byte[]? RawPayload = null,
-    bool Zip64OffsetInExtra = false)
+    bool Zip64OffsetInExtra = false,
+    bool UseDataDescriptor = false,
+    ushort? ForgedCentralDiskStart = null,
+    uint Zip64DiskInExtra = 0)
 {
     internal static ZipEntrySpec Text(string name, string content, ZipMethod method = ZipMethod.Deflate) =>
         new(name, Encoding.UTF8.GetBytes(content), method);
@@ -62,10 +80,13 @@ internal sealed record ZipEntrySpec(
 internal static class ZipBuilder
 {
     private const ushort Utf8NameFlag = 0x0800;
+    private const ushort DataDescriptorFlag = 0x0008;
     private const ushort DosDate1980 = 0x0021;
     private const ushort DosTimeMidnight = 0x0000;
     private const uint Zip64Placeholder = uint.MaxValue;
+    private const ushort Zip64DiskPlaceholder = ushort.MaxValue;
     private const ushort Zip64ExtraFieldId = 0x0001;
+    private const uint DataDescriptorSignature = 0x0807_4B50;
 
     internal static byte[] Build(params ZipEntrySpec[] entries) => Build((IReadOnlyList<ZipEntrySpec>)entries);
 
@@ -89,8 +110,10 @@ internal static class ZipBuilder
     private static byte[] Build(IReadOnlyList<ZipEntrySpec> entries, long? forgedZip64EntryCount)
     {
         var output = new MemoryStream();
-        var records = new List<(ZipEntrySpec Spec, byte[] RawName, byte[] Payload, uint Crc, long Offset)>();
+        var records =
+            new List<(ZipEntrySpec Spec, byte[] RawName, byte[] Payload, uint Crc, long Offset, ushort Flags)>();
         Span<byte> header = stackalloc byte[46];
+        Span<byte> trailer = stackalloc byte[16];
 
         foreach (ZipEntrySpec spec in entries)
         {
@@ -99,38 +122,57 @@ internal static class ZipBuilder
                 ?? (spec.Method == ZipMethod.Stored ? spec.Content : Deflate(spec.Content));
             uint crc = Crc32(spec.Content);
             long offset = output.Position;
+            ushort flags = (ushort)(Utf8NameFlag
+                | spec.ExtraFlags
+                | (spec.UseDataDescriptor ? DataDescriptorFlag : 0));
+
+            // A streaming producer cannot know the CRC or the sizes when it writes the local
+            // header, so it writes zeros and repeats the truth in a descriptor after the data.
+            bool asserted = !spec.UseDataDescriptor;
 
             header.Clear();
             BinaryPrimitives.WriteUInt32LittleEndian(header, 0x0403_4B50);
             BinaryPrimitives.WriteUInt16LittleEndian(header[4..], 20);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[6..], (ushort)(Utf8NameFlag | spec.ExtraFlags));
+            BinaryPrimitives.WriteUInt16LittleEndian(header[6..], flags);
             BinaryPrimitives.WriteUInt16LittleEndian(header[8..], (ushort)spec.Method);
             BinaryPrimitives.WriteUInt16LittleEndian(header[10..], DosTimeMidnight);
             BinaryPrimitives.WriteUInt16LittleEndian(header[12..], DosDate1980);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[14..], spec.ForgedLocalCrc ?? crc);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[14..], asserted ? spec.ForgedLocalCrc ?? crc : 0);
             BinaryPrimitives.WriteUInt32LittleEndian(
                 header[18..],
-                spec.ForgedLocalCompressedSize ?? (uint)payload.Length);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[22..], (uint)spec.Content.Length);
+                asserted ? spec.ForgedLocalCompressedSize ?? (uint)payload.Length : 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[22..], asserted ? (uint)spec.Content.Length : 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[26..], (ushort)rawName.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[28..], 0);
             output.Write(header[..30]);
             output.Write(rawName);
             output.Write(payload);
 
-            records.Add((spec, rawName, payload, crc, offset));
+            if (spec.UseDataDescriptor)
+            {
+                trailer.Clear();
+                BinaryPrimitives.WriteUInt32LittleEndian(trailer, DataDescriptorSignature);
+                BinaryPrimitives.WriteUInt32LittleEndian(trailer[4..], crc);
+                BinaryPrimitives.WriteUInt32LittleEndian(trailer[8..], (uint)payload.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(trailer[12..], (uint)spec.Content.Length);
+                output.Write(trailer);
+            }
+
+            records.Add((spec, rawName, payload, crc, offset, flags));
         }
 
         long directoryStart = output.Position;
-        foreach ((ZipEntrySpec spec, byte[] rawName, byte[] payload, uint crc, long offset) in records)
+        foreach ((ZipEntrySpec spec, byte[] rawName, byte[] payload, uint crc, long offset, ushort flags) in records)
         {
-            byte[] extra = spec.Zip64OffsetInExtra ? Zip64OffsetExtra(offset) : [];
+            byte[] extra = spec.Zip64OffsetInExtra ? Zip64OffsetExtra(offset)
+                : spec.Zip64DiskInExtra != 0 ? Zip64DiskExtra(spec.Zip64DiskInExtra)
+                : [];
 
             header.Clear();
             BinaryPrimitives.WriteUInt32LittleEndian(header, 0x0201_4B50);
             BinaryPrimitives.WriteUInt16LittleEndian(header[4..], 20);
             BinaryPrimitives.WriteUInt16LittleEndian(header[6..], 20);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[8..], (ushort)(Utf8NameFlag | spec.ExtraFlags));
+            BinaryPrimitives.WriteUInt16LittleEndian(header[8..], flags);
             BinaryPrimitives.WriteUInt16LittleEndian(header[10..], spec.ForgedCentralMethod ?? (ushort)spec.Method);
             BinaryPrimitives.WriteUInt16LittleEndian(header[12..], DosTimeMidnight);
             BinaryPrimitives.WriteUInt16LittleEndian(header[14..], DosDate1980);
@@ -140,7 +182,9 @@ internal static class ZipBuilder
             BinaryPrimitives.WriteUInt16LittleEndian(header[28..], (ushort)rawName.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[30..], (ushort)extra.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[32..], 0);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[34..], 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(
+                header[34..],
+                spec.Zip64DiskInExtra != 0 ? Zip64DiskPlaceholder : spec.ForgedCentralDiskStart ?? 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[36..], 0);
             BinaryPrimitives.WriteUInt32LittleEndian(header[38..], 0);
             BinaryPrimitives.WriteUInt32LittleEndian(
@@ -213,6 +257,17 @@ internal static class ZipBuilder
         BinaryPrimitives.WriteUInt16LittleEndian(extra, Zip64ExtraFieldId);
         BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(2), 8);
         BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(4), offset);
+        return extra;
+    }
+
+    // APPNOTE 4.5.3 again: with only the disk number placeholdered, the body is that value
+    // alone — and it is 4 bytes wide, not 8 like the three that precede it.
+    private static byte[] Zip64DiskExtra(uint disk)
+    {
+        byte[] extra = new byte[8];
+        BinaryPrimitives.WriteUInt16LittleEndian(extra, Zip64ExtraFieldId);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(2), 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(extra.AsSpan(4), disk);
         return extra;
     }
 
