@@ -75,8 +75,13 @@
        environment property, while an explicit `-p:Platform=x64` still wins because global
        properties outrank project files — deliberate cross-targeting is unaffected.
        Write AnyCPU with NO space: $(PlatformName) is not normalised, so `Any CPU` yields a
-       third output tree, `bin/Any CPU/<Config>/`. Pinned by
-       tests/Rendlio.Cli.Tests/BuildOutputPathTests.cs. -->
+       third output tree, `bin/Any CPU/<Config>/`.
+       The solution's x64/x86 configurations stay: they all map onto `Any CPU`, so dropping
+       them closes nothing for a bare-project build and would make `dotnet build rendlio.sln`
+       fail outright (MSB4126) in any shell where `Platform=x64` is set. RID publishes are
+       unaffected — `PlatformTarget` is still inferred as x64 for `-r win-x64`.
+       Pinned by tests/Rendlio.Cli.Tests/BuildOutputPathTests.cs and
+       tests/Rendlio.Cli.Tests/RepoBuildConfigurationTests.cs. -->
   <PropertyGroup>
     <Platforms>AnyCPU</Platforms>
     <Platform>AnyCPU</Platform>
