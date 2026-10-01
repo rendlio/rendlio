@@ -39,21 +39,21 @@ features:
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01 }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01 }
-  - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/sheetdata-unordered] }
   - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
 
   # --- STY (FS-01) ---
   - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01 }
   - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01 }
   - { id: F-STY-colors-indexed,       area: STY, title: "legacy palette + indexedColors override",                   milestone: M1, fs: FS-01 }
-  - { id: F-STY-colors-theme,         area: STY, title: "clrScheme slots, index swap, tint maths",                   milestone: M1, fs: FS-01 }
+  - { id: F-STY-colors-theme,         area: STY, title: "clrScheme slots, index swap, tint maths",                   milestone: M1, fs: FS-01, fixtures: [STY/theme-sysclr-no-lastclr] }
   - { id: F-STY-dxf,                  area: STY, title: "differential formats for CF/table styles",                  milestone: M1, fs: FS-01 }
   - { id: F-STY-fills-gradient,       area: STY, title: "gradient fills (banded)",                                   milestone: M4, fs: FS-01 }
-  - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01 }
+  - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01, fixtures: [STY/fill-color-defaults] }
   - { id: F-STY-fills-pattern-exact,  area: STY, title: "pattern fills — exact 8×8 tiling",                          milestone: M4, fs: FS-01 }
   - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01 }
   - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01 }
-  - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01 }
+  - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags] }
 
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02 }

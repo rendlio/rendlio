@@ -133,7 +133,8 @@ Rendlio parses **transitional** ECMA-376 only at M1–M4. If the root element of
 - **Streamed:** `sharedStrings.xml` (one pass, each `si` → one immutable `RichText`, appended to an array; `@count`/`@uniqueCount` attributes ignored, actual count used) and each worksheet (one forward pass; rows and cells materialised as immutable records as they are read).
 - Worksheets are parsed **in workbook sheet order**; parallel parsing across sheets is permitted but model assembly and warning emission follow sheet order (§7 determinism).
 - Worksheet element handling, in document order: `sheetPr` (read `tabColor` ignored; `pageSetUpPr/@fitToPage` stored for print module) → `dimension` (ignored; used range computed from actual cells) → `sheetViews` (read `showPhonetic` flag only? no — read `sheetView/@rightToLeft` for RTL sheet flag, rest ignored) → `sheetFormatPr` → `cols` → `sheetData` (streamed) → `sheetProtection` (W1027 info) → `autoFilter` (ignored silently — filter arrows never print) → `mergeCells` → `conditionalFormatting*` (parsed into `CfRule` records, semantics owned by the CF module) → `dataValidations` (counted, W1015) → `hyperlinks` → `printOptions`/`pageMargins`/`pageSetup`/`headerFooter`/`rowBreaks`/`colBreaks` (parsed into `PrintSettings`, semantics owned by the layout/print module) → `drawing`/`legacyDrawing` (r:id recorded) → `tableParts` (W1026) → `extLst` (x14 conditional formatting detected and handed to CF module).
-- Rows: `row/@r` is optional — when absent the index is previous row + 1. Cells: `c/@r` optional — when absent the column is previous cell + 1 in the current row. Out-of-order `@r` values are accepted and normalised by sorting; no warning at M1 (OPEN-9).
+- Rows: `row/@r` is optional — when absent the index is previous row + 1. Cells: `c/@r` optional — when absent the column is previous cell + 1 in the current row. Omitting `@r` is ordinary, in-contract input and is **never** warned about.
+- Out-of-order `@r` values (a `row/@r` lower than a preceding row's, or a `c/@r` earlier than a preceding cell's within a row) are accepted and normalised by a stable sort, and emit **W1030** once per affected sheet. Tolerating is deliberate — Rendlio renders what it can — but it is not silent, because **Excel refuses to open such a workbook at all**: probed with rows emitted `3, 1, 2` and, separately, one row's cells emitted `C, A, B`, each differing from an otherwise identical ordered baseline in exactly that one respect, Excel 16.0.20228.20190 failed the open in both cases while accepting every implicit-`@r` shape. A file this malformed cannot have a corpus slot either — FS-13 §1.5 admits a file only once an oracle PDF exists for it, and that export requires Excel to open it — which is what settles **OPEN-9** in favour of warning rather than staying silent. Probe: `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6; fixtures under `spec/fixtures/PARSE/sheetdata-unordered/`.
 - Memory: cells store numbers inline (8 bytes) and share `RichText` references; a 1 M-cell numeric sheet must stay under 200 MB of managed heap (enforced by the harness, not by code).
 
 ---
@@ -317,14 +318,21 @@ s(cell) = cell.@s                     if present
         | 0
 ```
 
-Effective format = merge of `cellXfs[s]` over `cellStyleXfs[cellXfs[s].@xfId]` (out-of-range `@xfId` → master 0 + **W2007**), decided **per group** — the six groups are numFmt (`@numFmtId`), font (`@fontId`), fill (`@fillId`), border (`@borderId`), `alignment` (child element), `protection` (child element):
+Effective format = **`cellXfs[s]` alone**. There is no merge over `cellStyleXfs[cellXfs[s].@xfId]`, and the six `apply*` flags do not take part in resolution. For each of the six groups — numFmt (`@numFmtId`), font (`@fontId`), fill (`@fillId`), border (`@borderId`), `alignment` (child element), `protection` (child element):
 
 ```
-useOwn(group) = groupPresentOn(cellXf) AND (applyFlagAbsent(cellXf, group) OR applyFlag = true)
-effective(group) = useOwn ? cellXf.group : masterXf.group
+effective(group) = groupPresentOn(cellXf) ? cellXf.group : schemaDefault(group)
 ```
 
-An explicit `apply*="0"` therefore forces inheritance even when the id is present. This rule is validated by fixture `STY/xf-apply-flags` (**OPEN-1**). The resolved xf is cached per `cellXfs` index (pure function). `dxf` records (differential formats, used by conditional formatting and table styles) parse into `DxfRecord` with **per-property** nullable overrides for font, numFmt, fill, border, alignment; the CF module overlays them property-by-property on the effective xf. Out-of-range dxf index → **W2006**.
+with the schema defaults being `@numFmtId` 0 (General), `@fontId` 0, `@fillId` 0 (`patternType` none), `@borderId` 0 (no sides), no `alignment` (horizontal general, vertical bottom, no wrap, indent 0), and no `protection` (locked, not hidden).
+
+`@xfId` is a **style-membership back-pointer**, not a resolution input: it records which named `cellStyles` entry the cell is based on, which is what Excel's UI uses to propagate an edit of that named style to the cells built on it. Rendlio parses it, keeps it on the xf record for reporting, and never resolves through it. An out-of-range `@xfId` is therefore recorded with **W2007** and has **no effect on the resolved format**. Likewise `apply*="0"` alongside a present id does **not** force inheritance — the present id still wins.
+
+This is the observed behaviour of Excel 16.0.20228.20190 across a 6 × 6 matrix (six groups × own-value-present/absent × flag absent/`"0"`/`"1"`), plus a second workbook repeating it against a deliberately loud `builtinId="0"` *Normal* style: in all 36 + 7 cases the named style never contributed and no `apply*` flag changed any outcome. Probe and full truth table: `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §3; probe workbooks `spec/fixtures/STY/xf-apply-flags/input.xlsx` and `input-loud-normal.xlsx` (**OPEN-1**, resolved).
+
+Because absent ids collapse onto id 0 rather than onto the named style, `cellStyleXfs` has no bearing on cell rendering at all. It is still parsed — §6.1 reads the *Normal* entry for the workbook default font, and `cellStyles` names are needed to report style usage — but a producer's `cellStyleXfs` content can never change a cell's appearance.
+
+The resolved xf is cached per `cellXfs` index (pure function). `dxf` records (differential formats, used by conditional formatting and table styles) parse into `DxfRecord` with **per-property** nullable overrides for font, numFmt, fill, border, alignment; the CF module overlays them property-by-property on the effective xf. Out-of-range dxf index → **W2006**.
 
 ### 6.3 Number format ids
 
@@ -336,7 +344,29 @@ FS-01 does **id plumbing only**; the normative id → format-code mapping is **F
 
 ### 6.5 Fills
 
-`patternFill`: `@patternType` (default `none` when the attribute is absent), `fgColor`, `bgColor`. Defaults when omitted: `fgColor` = opaque black, `bgColor` = opaque white (OPEN-7). For `solid`, the **fgColor** is the fill and bgColor is ignored. All 19 `ST_PatternType` values (18 patterns + `none`):
+`patternFill`: `@patternType` (default `none` when the attribute is absent), `fgColor`, `bgColor`. Defaults when omitted: `fgColor` = opaque black `FF000000`, `bgColor` = opaque white `FFFFFFFF`. For `solid`, the **fgColor** is the fill and bgColor is ignored.
+
+Those two defaults and the `solid` rule compose into one case worth stating on its own, because it is a trap and because it is the case producers get wrong: a `solid` fill carrying **only** a `bgColor` renders **opaque black**. The omitted `fgColor` takes the black default and `bgColor` is *not* substituted for it:
+
+| `patternType` | `fgColor` | `bgColor` | resolved foreground | resolved background | painted result |
+|---|---|---|---|---|---|
+| `solid` | present | present | `fgColor` | ignored | `fgColor` |
+| `solid` | present | omitted | `fgColor` | ignored | `fgColor` |
+| `solid` | **omitted** | **present** | `FF000000` | ignored | **black** |
+| `solid` | omitted | omitted | `FF000000` | ignored | **black** |
+| any non-`none` pattern | present | omitted | `fgColor` | `FFFFFFFF` | pattern over white |
+| any non-`none` pattern | omitted | present | `FF000000` | `bgColor` | black over `bgColor` |
+| any non-`none` pattern | omitted | omitted | `FF000000` | `FFFFFFFF` | black over white |
+| `none` | either | either | — | — | no fill; both colours ignored |
+
+Observed on Excel 16.0.20228.20190 over 8 patternTypes × 4 colour-omission variants, read as
+pixels out of the exported PDF (Excel emits each non-solid pattern as an 8 × 8 `DeviceRGB`
+tile, so the rendered fg/bg are directly measurable). Note that for `solid` without a
+`fgColor`, Excel's *object model* reports white while Excel's *print* paints black — Rendlio
+matches the print. Probe and full tables: `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md`
+§5; probe workbook `spec/fixtures/STY/fill-color-defaults/input.xlsx` (**OPEN-7**, resolved).
+
+All 19 `ST_PatternType` values (18 patterns + `none`):
 
 | patternType | fg coverage c | M1 treatment | M4 treatment |
 |---|---|---|---|
@@ -359,6 +389,8 @@ FS-01 does **id plumbing only**; the normative id → format-code mapping is **F
 | `darkUp` | 0.5 | blend — approximated | exact 8×8 tile |
 | `darkGrid` | 0.75 | blend — approximated | exact 8×8 tile |
 | `darkTrellis` | 0.75 | blend — approximated | exact 8×8 tile |
+
+> **The `c` column above is not yet trustworthy.** Decoding the oracle's 8 × 8 tiles measured `c` directly for six patternTypes, and four disagree with this table: `gray125` measures 0.0625 (not 0.125), `lightGray` 0.125 (not 0.25), `mediumGray` 0.25 (not 0.5) and `darkGrid` 0.5 (not 0.75) — the gray-family values look shifted by one row. `lightHorizontal` (0.25) and `darkVertical` (0.5) matched. Only 6 of 19 were measured and the canonical bitmaps plus these constants are **OPEN-2**'s deliverable, so the table is left as-is rather than half-corrected; see `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5. Do not ship the blend without closing OPEN-2.
 
 M1 blend rule (per sRGB channel, rounded half away from zero): `out = fg×c + bg×(1−c)`, alpha forced FF. M4 exact tiling: each pattern is a fixed 8×8 px monochrome bitmap tiled at 96 dpi (one tile = 6 pt square): paint bg `FillRect`, then fg set-pixels as `FillRect` ops merged into row-run rectangles. The 19 canonical bitmaps are captured from Excel output in **OPEN-2** and stored as constants in `Rendlio.Model`.
 
@@ -407,7 +439,25 @@ At the FS-02 hand-off, FS-01 passes the resolved 56-entry legacy palette (indice
 
 #### 6.7.2 Theme colours
 
-`a:clrScheme` slots in theme order: `dk1, lt1, dk2, lt2, accent1..accent6, hlink, folHlink`. Each slot is `a:srgbClr/@val` or `a:sysClr` (use `@lastClr` when present; else `windowText` → `000000`, `window` → `FFFFFF`, other names → `000000` + **W2002**; OPEN-6). The SpreadsheetML `@theme` index maps with the well-known dk/lt swap:
+`a:clrScheme` slots in theme order: `dk1, lt1, dk2, lt2, accent1..accent6, hlink, folHlink`. Each slot is `a:srgbClr/@val` or `a:sysClr`.
+
+For `a:sysClr`, **`@val` decides and `@lastClr` is ignored** — even when `@lastClr` is present and disagrees. `@val` resolves through this pinned table:
+
+| `@val` | sRGB | `@val` | sRGB | `@val` | sRGB |
+|---|---|---|---|---|---|
+| `window` | `FFFFFF` | `grayText` | `6D6D6D` | `hotLight` | `0066CC` |
+| `windowText` | `000000` | `infoBk` | `FFFFE1` | `captionText` | `000000` |
+| `btnFace` | `F0F0F0` | `infoText` | `000000` | `menuHighlight` | `0078D4` |
+| `btnShadow` | `A0A0A0` | `menuText` | `000000` | `appWorkspace` | `ABABAB` |
+| `highlight` | `0078D4` | `3dDkShadow` | `696969` | | |
+
+A `@val` outside this table → `000000` + **W2002**. A `@val` outside `ST_SystemColorVal` entirely → `000000` + **W2002** as well, and the workbook still renders; this is a **deliberate deviation** — Excel refuses to open such a file outright, and Rendlio choosing to render it is a reported deviation, never a silent one.
+
+Observed on Excel 16.0.20228.20190: every one of the 14 names above resolved to the live Windows system colour for that name, identically for fill and font colours, with the four `a:srgbClr` tripwire slots matching exactly (so the theme demonstrably parsed); four `@lastClr` values that disagreed with their `@val` were all ignored; and an out-of-enum `@val` made Excel reject the workbook rather than repair the theme or fall back to `@lastClr`. Probe and full tables: `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §4; probe workbooks under `spec/fixtures/STY/theme-sysclr-no-lastclr/` (**OPEN-6**, resolved).
+
+The table is **pinned constants, not a system-palette query.** Excel derives these from the host's Windows theme, so the same file renders differently on a dark-themed machine — Rendlio must not reproduce that, because deterministic output is normative (FS-00 §3 R4) and a renderer whose colours depended on the operator's desktop theme would not be reproducible. The pinned values are the Windows 11 light-theme palette, which is what the FS-13 oracle rig runs; the rig must pin its Windows theme or `sysClr` baselines will not reproduce either. A workbook whose theme uses `a:sysClr` for a slot that a cell actually references is therefore faithful to Excel-on-default-theme only, which is the documented contract.
+
+The SpreadsheetML `@theme` index maps with the well-known dk/lt swap:
 
 | @theme | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -512,13 +562,14 @@ FS-01 owns W1001–W1099 (parse/content), W2001–W2099 (styles), and the W41xx 
 | W1026 | warn | Table formatting on '{name}' not applied. | tableParts |
 | W1027 | info | Workbook/sheet protection present; no rendering effect. | protection elements |
 | W1029 | info | AlternateContent element skipped (no understood Choice, no Fallback). | §2.3 |
+| W1030 | warn | Out-of-order rows/cells in sheet '{name}'; order normalised. | §3 — Excel refuses such files; once per affected sheet, never for omitted `@r` |
 | W2001 | warn | Unknown numFmtId {id}; General used. | §6.3 |
 | W2002 | warn | Invalid colour on {element}; default substituted. | malformed @rgb, unknown sysClr |
 | W2003 | info | Pattern fill '{patternType}' approximated as coverage blend. | M1 non-solid patterns |
 | W2004 | info | Gradient fill approximated as midpoint solid. | M1 gradients |
 | W2005 | warn | Indexed colour {i} out of palette; default used. | §6.7.1 |
 | W2006 | warn | dxf index {i} out of range; differential format ignored. | §6.2 |
-| W2007 | warn | xfId {i} out of range; master xf 0 used. | §6.2 |
+| W2007 | warn | xfId {i} out of range; named-style membership unresolved (no effect on formatting). | §6.2 — `@xfId` is a back-pointer, so an out-of-range value cannot change the resolved format |
 | W2009 | info | Legacy run properties (outline/shadow/condense/extend) ignored. | §5 |
 | W2010 | warn | Unknown enum value '{v}' on {attr}; default used. | underline, alignment enums |
 | W4101 | info | Image '{name}' transcoded ({codec} → png). | §2.1 codec normalisation |
@@ -547,7 +598,10 @@ All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malf
 | PARSE/detect-only-parts | xlsm with vba, externalLink, pivot, customXml, validations, comments | W1010/11/12/13/15; exit 1; statuses skipped |
 | PARSE/mc-alternatecontent | Choice requiring unknown ns + Fallback | Fallback content parsed; W1029 when no Fallback |
 | PARSE/strict-namespace | strict workbook.xml | exit 2, W1008 |
-| STY/xf-apply-flags | apply* absent / true / explicit 0 | resolution matches §6.2 rule (feeds OPEN-1) |
+| PARSE/sheetdata-unordered | §3 out-of-order rows / out-of-order cells / all-implicit `@r` | unordered inputs normalised by stable sort + **W1030** once per sheet, exit 1; the implicit-`@r` control emits **no** W1030 (OPEN-9) |
+| STY/xf-apply-flags | 6 groups × own-value present/absent × apply* absent / 0 / 1, plus a loud `builtinId="0"` *Normal* and an out-of-range `@xfId` | present → the cellXf's own value regardless of the flag; absent → the **schema default**, never the named style; W2007 on out-of-range `@xfId` with no formatting change (OPEN-1) |
+| STY/fill-color-defaults | 8 patternTypes × both / fgOnly / bgOnly / neither | omitted `fgColor` → `FF000000`, omitted `bgColor` → `FFFFFFFF`; `solid` with only `bgColor` renders **black**; `none` paints nothing (OPEN-7) |
+| STY/theme-sysclr-no-lastclr | `a:sysClr` slots without `@lastClr`, with a disagreeing `@lastClr`, and with an out-of-enum `@val` | resolves via §6.7.2's pinned table; `@lastClr` ignored; out-of-enum `@val` → default + W2002 and still renders (deviation: Excel rejects the file); byte-identical across two runs (OPEN-6) |
 | STY/rowcol-precedence | cell @s vs row customFormat vs col @style | §6.2 `s(cell)` order |
 | STY/numfmt-builtin-ids | cells with ids 0–49 + custom override of id 5 | rendering asserts against FS-02 §16: ids 23–26 → General + W2103; 27–36 → `m/d/yyyy` East-Asian fallback + W2103; 37–40 render with the literal-space forms; 47 = `mmss.0`; custom override wins; no W2001 |
 | STY/indexed-palette | all 66 indices + indexedColors override | resolved sRGB matches §6.7.1 tables |
@@ -581,14 +635,14 @@ Formal URS ids are cross-referenced in `spec/traceability.csv`; textual anchors 
 
 | # | question | discovery task |
 |---|---|---|
-| OPEN-1 | Exact xf apply-flag semantics (attribute present + apply absent/0/1 × 6 groups). | Build `STY/xf-apply-flags` variants by hand-editing styles.xml, open in Excel, print to PDF, encode the observed truth table into §6.2 and the fixture assertions. |
-| OPEN-2 | Canonical 8×8 bitmaps for the 17 non-trivial patternTypes. | Fill 17 cells in Excel, print at 100% to PDF, rasterise at 768 dpi, extract tiles, commit as constants + golden fixture for M4 tiling. |
+| OPEN-1 | ~~Exact xf apply-flag semantics (attribute present + apply absent/0/1 × 6 groups).~~ **Resolved** (Excel 16.0.20228.20190): the cellXf alone decides; absent attributes fall back to the schema default, **not** to `cellStyleXfs[@xfId]`; `@xfId` is a style-membership back-pointer and the six `apply*` flags have no rendering effect. This **reversed** the previously-documented rule (`apply*="0"` was said to force inheritance — it does not). §6.2 rewritten; W2007's message corrected. | Done — 36-cell matrix + loud-*Normal* variant, two independent read-out paths. Evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §3; probes `spec/fixtures/STY/xf-apply-flags/`. Re-run on the pinned rig when FS-13 §2 exists to confirm build-stability. |
+| OPEN-2 | Canonical 8×8 bitmaps for the 17 non-trivial patternTypes. **Now also blocking M1:** the OPEN-7 probe measured `c` for six of them and four disagree with §6.5's table (`gray125` 0.0625 not 0.125, `lightGray` 0.125 not 0.25, `mediumGray` 0.25 not 0.5, `darkGrid` 0.5 not 0.75), so the M1 blend column is not shippable as written. | No rasterisation needed — Excel emits each pattern as an 8×8 `DeviceRGB` image XObject in the PDF, so the tiles decode exactly; the method and 6 measured tiles are in `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5. Extend to all 19, commit as constants + golden fixture, and correct §6.5's `c` column in the same PR. |
 | OPEN-3 | DrawingML tint/shade gamma: fixed 2.2 vs piecewise sRGB curve. | Render themed chart fills in Excel, sample PDF colours, compare both formulas, pick the one within ΔE < 1. |
 | OPEN-4 | Built-in numFmt ids 23–36 and locale variants of 5–8/14/22/37–44 (joint with FS-02). | Save fixtures under en-US, de-DE, ja-JP Excel; harvest effective codes from rendered output; encode FS-02 locale overlay table. |
 | OPEN-5 | ~~Duplicate ZIP entry: first or last occurrence?~~ Resolved: duplicate part names are rejected outright by FS-12 §3.1 (W8006, exit 3) — no Excel-behaviour discovery needed. | — |
-| OPEN-6 | `a:sysClr` without `@lastClr`: confirm windowText/window fallbacks. | Hand-edit theme1.xml, observe Excel rendering, adjust §6.7.2. |
-| OPEN-7 | Default fg/bg colours when omitted, per patternType (notably solid with only bgColor present). | Fixture matrix of omitted-colour pattern fills; print; encode defaults. |
+| OPEN-6 | ~~`a:sysClr` without `@lastClr`: confirm windowText/window fallbacks.~~ **Resolved** (Excel 16.0.20228.20190): `@val` decides and `@lastClr` is **ignored** even when present and disagreeing — the previously-documented precedence was inverted. `windowText`→`000000` and `window`→`FFFFFF` were confirmed, but "other names → `000000`" was wrong: all 14 probed names resolve to the host Windows system colour. §6.7.2 now pins them as constants (determinism, FS-00 §3 R4) and states the deviation for out-of-enum `@val`, which Excel rejects the file over. | Done. Evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §4; probes `spec/fixtures/STY/theme-sysclr-no-lastclr/`. **Residual:** pinned values are the Windows 11 light-theme palette; the FS-13 rig must pin its Windows theme or `sysClr` baselines will not reproduce (filed against FS-13). |
+| OPEN-7 | ~~Default fg/bg colours when omitted, per patternType (notably solid with only bgColor present).~~ **Resolved, confirming §6.5 as written** (Excel 16.0.20228.20190): omitted `fgColor` = opaque black `FF000000`, omitted `bgColor` = opaque white `FFFFFFFF`, uniform across all 8 probed patternTypes. `solid` with only a `bgColor` prints **black** — `bgColor` is never substituted. §6.5 gains the explicit case table; no rule changed. | Done — measured as pixels from the oracle PDF's 8×8 tiles, 8 patternTypes × 4 omission variants. Evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §5; probe `spec/fixtures/STY/fill-color-defaults/input.xlsx`. Note Excel's object model reports white for solid-without-fg while its print paints black; the print governs. |
 | OPEN-8 | Table (listObject) style banding: confirm M4 commitment or move to M5/OUT. | Measure listObject frequency in the acquisition corpus; product decision recorded in features.yaml; until then status stays unsupported. |
-| OPEN-9 | Out-of-order rows/cells: tolerate silently (current rule) or warn. | Scan corpus for producers emitting unordered rows; if zero, add a warn code; else keep silent tolerance. |
+| OPEN-9 | ~~Out-of-order rows/cells: tolerate silently (current rule) or warn.~~ **Decided: tolerate and warn — new W1030.** Excel 16.0.20228.20190 **refuses to open** a workbook with out-of-order `row/@r` or out-of-order `c/@r` (each isolated against an identical ordered baseline), while accepting every implicit-`@r` shape. Such a file can never hold a corpus slot either — FS-13 §1.5 admits a file only after an oracle PDF is exported, which needs Excel to open it — so OPEN-9's own "if zero occurrences, add a warn code" branch is the one reached. §3 rewritten; W1030 added; omitted `@r` explicitly never warns. | **Partially blocked, and honestly so: the corpus frequency scan was NOT run — there is no corpus** (no `corpus/` checkout anywhere, `tests/Rendlio.Harness` is a stub, no `spec/corpus-baseline.json`). The decision above rests on the probe plus FS-13's intake rules, not on a count. Evidence `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6; fixtures `spec/fixtures/PARSE/sheetdata-unordered/`. **Still owed:** run the scan once the acquisition corpus exists (filed as a follow-up); revisit if intake is ever relaxed to admit files Excel refuses. |
 | OPEN-10 | Negative serials / 1904 negative elapsed-time display (joint with FS-02). | Build 1904 workbook with negative durations; observe `[h]:mm` and date-format output; encode in FS-02 with FS-01 delivering raw doubles. |
 | OPEN-11 | Border print widths and dash arrays for the 14 styles (owned by layout FS; fixture shared). | Print all 14 styles from Excel to PDF; measure stroke widths/dash patterns in PDF ops; encode table in the layout FS. |
