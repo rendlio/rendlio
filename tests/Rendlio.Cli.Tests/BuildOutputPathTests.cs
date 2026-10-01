@@ -1,0 +1,178 @@
+using System.Diagnostics;
+
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// Pins the repo's build-output-path invariant: a PROJECT-level MSBuild evaluation must resolve
+/// the same output directory a SOLUTION build writes to, on any host.
+/// <para>
+/// These tests live in this project because this project was the casualty. build.yml's "CLI spec
+/// snapshot check" is the only project-level no-build invocation in PR CI — it runs
+/// <c>dotnet test tests/Rendlio.Cli.Tests -c Release --no-build</c> after
+/// <c>dotnet build rendlio.sln</c>. rendlio.sln maps every project to <c>Any CPU</c>, so the
+/// solution build writes <c>bin/&lt;Config&gt;/</c>; but MSBuild seeds properties from the
+/// environment, and a shell that exports <c>Platform=x64</c> (every Visual Studio Developer
+/// Command Prompt does) outranks the SDK's own <c>AnyCPU</c> default and sends project-level
+/// builds to <c>bin/x64/&lt;Config&gt;/</c>. The step then dies with "The test source file ... was
+/// not found", and any project-level <c>--no-build</c> that happens to find an older assembly in
+/// the other tree silently tests stale bits instead.
+/// </para>
+/// <para>
+/// The root Directory.Build.props pins <c>$(Platform)</c> to close that gap; the tests below fail
+/// if the pin is removed, or written as <c>Any CPU</c> (with a space), which produces a third
+/// output tree because <c>$(PlatformName)</c> is not normalised.
+/// </para>
+/// </summary>
+public sealed class BuildOutputPathTests
+{
+    /// <summary>
+    /// Projects covered: the test assembly build.yml runs project-level, and the CLI that
+    /// release.yml packs and publishes project-level.
+    /// </summary>
+    public static TheoryData<string> ProjectLevelBuildTargets { get; } = new()
+    {
+        "tests/Rendlio.Cli.Tests/Rendlio.Cli.Tests.csproj",
+        "src/Rendlio.Cli/Rendlio.Cli.csproj",
+    };
+
+    /// <summary>The repo root, identified by <c>rendlio.sln</c>.</summary>
+    private static string RepoRoot { get; } = LocateRepoRoot();
+
+    /// <summary>
+    /// The muxer that launched this test host, so the nested evaluation resolves the same
+    /// global.json-pinned SDK. Falls back to PATH when the SDK did not export it.
+    /// </summary>
+    private static string DotnetHost { get; } =
+        Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet";
+
+    /// <summary>
+    /// Variables MSBuild exports to its children. The test host is itself a descendant of an
+    /// MSBuild invocation, so leaving these in place could point the nested evaluation at a
+    /// different SDK than global.json pins and make the result meaningless.
+    /// </summary>
+    private static readonly string[] LeakedMsbuildVariables =
+    [
+        "MSBUILD_EXE_PATH",
+        "MSBuildExtensionsPath",
+        "MSBuildExtensionsPath32",
+        "MSBuildExtensionsPath64",
+        "MSBuildLoadMicrosoftTargetsReadOnly",
+        "MSBuildSDKsPath",
+    ];
+
+    [Theory]
+    [MemberData(nameof(ProjectLevelBuildTargets))]
+    public void Project_level_output_path_matches_the_solution_build_even_when_the_shell_exports_Platform(
+        string project)
+    {
+        // What MSBuild hands a project when rendlio.sln builds it: Platform=AnyCPU as a genuine
+        // global property, from the solution's `Any CPU` mapping.
+        string solutionBuild = Evaluate(project, platformSwitch: "AnyCPU", inheritedPlatform: null);
+
+        // What a bare `dotnet build|test|pack <project>` resolves on a VsDevCmd-flavoured shell.
+        string projectBuild = Evaluate(project, platformSwitch: null, inheritedPlatform: "x64");
+
+        projectBuild.ShouldBe(
+            solutionBuild,
+            $"A project-level build of {project} resolves an output path the solution build never "
+            + "writes to, so every no-build step against it reads a missing or stale assembly. "
+            + "Root Directory.Build.props must pin <Platform>AnyCPU</Platform> — spelled without "
+            + "a space; see the rationale in that file.");
+    }
+
+    [Theory]
+    [MemberData(nameof(ProjectLevelBuildTargets))]
+    public void An_explicit_Platform_switch_still_overrides_the_pin(string project)
+    {
+        string pinned = Evaluate(project, platformSwitch: null, inheritedPlatform: null);
+        string overridden = Evaluate(project, platformSwitch: "x64", inheritedPlatform: null);
+
+        // Global properties outrank project files, so the pin must not swallow a deliberate
+        // cross-target. If this fails the pin has been written as something stronger than a
+        // plain property assignment (a TreatAsLocalProperty, say) and cross-targeting is broken.
+        overridden.ShouldNotBe(
+            pinned,
+            $"-p:Platform=x64 is a global property and must still win for {project}.");
+        overridden.ShouldContain("x64");
+    }
+
+    /// <summary>
+    /// Runs <c>dotnet msbuild &lt;project&gt; -getProperty:OutputPath</c> and returns the value
+    /// with separators normalised to <c>/</c> so the assertions read the same on every OS.
+    /// </summary>
+    /// <param name="projectRelativePath">Repo-relative project path, forward-slashed.</param>
+    /// <param name="platformSwitch">Value for <c>-p:Platform=</c>, or null to pass none.</param>
+    /// <param name="inheritedPlatform">Value for a <c>Platform</c> environment variable in the
+    /// child, or null to guarantee none — the host's own variable is always cleared first so the
+    /// result does not depend on how this test process was launched.</param>
+    private static string Evaluate(string projectRelativePath, string? platformSwitch, string? inheritedPlatform)
+    {
+        string project = Path.Combine(RepoRoot, projectRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        File.Exists(project).ShouldBeTrue($"'{projectRelativePath}' has moved — update this test.");
+
+        var startInfo = new ProcessStartInfo(DotnetHost)
+        {
+            WorkingDirectory = RepoRoot,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add("msbuild");
+        startInfo.ArgumentList.Add(project);
+        startInfo.ArgumentList.Add("-p:Configuration=Release");
+        if (platformSwitch is not null)
+        {
+            startInfo.ArgumentList.Add($"-p:Platform={platformSwitch}");
+        }
+
+        // -getProperty with no target evaluates the project and prints the value; it executes no
+        // targets and writes nothing under bin/ or obj/, so it is safe to run inside `dotnet test`.
+        startInfo.ArgumentList.Add("-getProperty:OutputPath");
+
+        foreach (string leaked in LeakedMsbuildVariables)
+        {
+            startInfo.Environment.Remove(leaked);
+        }
+
+        startInfo.Environment.Remove("Platform");
+        if (inheritedPlatform is not null)
+        {
+            startInfo.Environment["Platform"] = inheritedPlatform;
+        }
+
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Could not start '{DotnetHost} msbuild'.");
+
+        // A single short line on stdout and normally nothing on stderr, so draining them in turn
+        // before waiting cannot fill a pipe buffer.
+        string stdout = process.StandardOutput.ReadToEnd();
+        string stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+
+        process.ExitCode.ShouldBe(
+            0,
+            $"Evaluating {projectRelativePath} failed.\nstdout: {stdout}\nstderr: {stderr}");
+
+        return stdout.Trim().Replace('\\', '/');
+    }
+
+    /// <summary>
+    /// Walks up from the test assembly to <c>rendlio.sln</c> — not from a compile-time source
+    /// path, which CI's deterministic-source-path rewriting would break.
+    /// </summary>
+    private static string LocateRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
+}

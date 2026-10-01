@@ -60,6 +60,28 @@
     <RendlioExeTargetFramework>net10.0</RendlioExeTargetFramework>
   </PropertyGroup>
 
+  <!-- =============== Output paths — host-independent ==================== -->
+  <!-- $(Platform) is PINNED, not defaulted, and that is the whole point. MSBuild seeds
+       properties from the environment, and every Visual Studio Developer Command Prompt
+       (VsDevCmd) exports `Platform=x64`. An environment property beats the SDK's own
+       `<Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>` default, so on such a
+       host EVERY project-level build writes bin/x64/<Config>/, while a SOLUTION build —
+       rendlio.sln maps all projects to `Any CPU`, and MSBuild hands them Platform=AnyCPU as
+       a genuine global property — writes bin/<Config>/. The two trees then disagree and any
+       no-build step (build.yml's CLI spec-snapshot check, release.yml's project-level
+       `dotnet pack`, corpus-nightly.yml's harness run, or a developer testing one project after
+       a solution build) either fails outright or silently serves a STALE assembly from the
+       other tree. Pinning here fixes both halves: a project-file assignment overrides an
+       environment property, while an explicit `-p:Platform=x64` still wins because global
+       properties outrank project files — deliberate cross-targeting is unaffected.
+       Write AnyCPU with NO space: $(PlatformName) is not normalised, so `Any CPU` yields a
+       third output tree, `bin/Any CPU/<Config>/`. Pinned by
+       tests/Rendlio.Cli.Tests/BuildOutputPathTests.cs. -->
+  <PropertyGroup>
+    <Platforms>AnyCPU</Platforms>
+    <Platform>AnyCPU</Platform>
+  </PropertyGroup>
+
   <!-- ================== Determinism & reproducibility =================== -->
   <PropertyGroup>
     <Deterministic>true</Deterministic>
