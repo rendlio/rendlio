@@ -1,4 +1,4 @@
-﻿namespace Rendlio.Harness;
+namespace Rendlio.Harness;
 
 public class UnitTest1
 {

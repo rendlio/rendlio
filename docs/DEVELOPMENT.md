@@ -31,6 +31,9 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 
 ## 4. Consistency mechanics (what CI enforces)
 
+- `.editorconfig` conformance via `dotnet format --verify-no-changes` — the file-level rules
+  (charset, EOL, final newline, trailing whitespace) that `EnforceCodeStyleInBuild` does not see.
+  `*.sln` is the one documented charset exception (Visual Studio always writes it BOM-first).
 - `spec/features.yaml` ↔ code constants ↔ report output ↔ fixtures cross-validated.
 - Warning-code uniqueness and range ownership (FS-00 §8).
 - Canonical IR serializer is the only serializer in tests.

@@ -22,6 +22,13 @@ indent_size = 2
 [*.{csproj,props,targets}]
 indent_size = 2
 
+[*.sln]
+# The one documented exception to `charset = utf-8` above: Visual Studio and
+# `dotnet sln` rewrite a solution file with a UTF-8 BOM unconditionally, so
+# declaring anything else here would guarantee permanent churn. Every other
+# tracked file is BOM-free and the CI format gate keeps it that way.
+charset = utf-8-bom
+
 [*.md]
 # Two trailing spaces are a hard line break in Markdown — do not strip them.
 trim_trailing_whitespace = false

@@ -1,4 +1,4 @@
-﻿namespace Rendlio.Ooxml.Tests;
+namespace Rendlio.Ooxml.Tests;
 
 public class UnitTest1
 {

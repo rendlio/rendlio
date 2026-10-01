@@ -1,4 +1,4 @@
-﻿namespace Rendlio.NumberFormats.Tests;
+namespace Rendlio.NumberFormats.Tests;
 
 public class UnitTest1
 {

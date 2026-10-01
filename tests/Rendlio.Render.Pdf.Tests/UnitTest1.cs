@@ -1,4 +1,4 @@
-﻿namespace Rendlio.Render.Pdf.Tests;
+namespace Rendlio.Render.Pdf.Tests;
 
 public class UnitTest1
 {

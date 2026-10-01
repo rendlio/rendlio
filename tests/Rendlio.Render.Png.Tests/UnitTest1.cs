@@ -1,4 +1,4 @@
-﻿namespace Rendlio.Render.Png.Tests;
+namespace Rendlio.Render.Png.Tests;
 
 public class UnitTest1
 {
