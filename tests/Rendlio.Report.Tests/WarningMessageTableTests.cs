@@ -70,6 +70,38 @@ public sealed class WarningMessageTableTests
         Should.Throw<ArgumentException>(() => WarningMessageTable.Empty.Format("W1001", []));
     }
 
+    // Format routes the no-argument case through string.Format too, so `{{` unescapes the
+    // same way whether arguments were supplied or not. Returning the template verbatim when
+    // messageArgs is empty — the shape this method used to have — makes these two lines
+    // disagree, and a warning would then read differently depending on its arity.
+    [Fact]
+    public void Escaped_braces_mean_the_same_thing_whether_arguments_are_supplied_or_not()
+    {
+        var table = WarningMessageTable.Create(
+        [
+            new WarningMessageDefinition("W9001", "Range {{A1:B2}} lies outside the print area."),
+            new WarningMessageDefinition("W9002", "Range {{A1:B2}} on sheet '{0}' lies outside the print area."),
+        ]);
+
+        table.Format("W9001", []).ShouldBe("Range {A1:B2} lies outside the print area.");
+        table.Format("W9002", ["Summary"]).ShouldBe(
+            "Range {A1:B2} on sheet 'Summary' lies outside the print area.");
+    }
+
+    // The documented FormatException: a template and its argument list disagreeing is a
+    // caller bug at the decision point, and it must surface there rather than reach the
+    // report as a half-rendered message.
+    [Fact]
+    public void A_template_with_more_placeholders_than_arguments_is_a_format_error() =>
+        Should.Throw<FormatException>(() => ReportFactory.Messages.Format("W5001", ["Aptos Narrow"]));
+
+    [Fact]
+    public void An_unescaped_brace_in_a_template_is_a_format_error() =>
+        Should.Throw<FormatException>(() =>
+            WarningMessageTable
+                .Create([new WarningMessageDefinition("W9003", "Sheet {name} has no print area.")])
+                .Format("W9003", []));
+
     [Fact]
     public void Null_arguments_are_rejected()
     {

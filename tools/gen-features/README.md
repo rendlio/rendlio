@@ -203,6 +203,8 @@ All in `tools/gen-features.Tests/`; goldens in `testdata/`. The suite MUST pass 
 
 AT-17 (added in implementation): `RealRepositoryTests` runs `check` and `validate` against THIS repository and asserts exit 0, dumping stderr on failure. Every other test works in a temp tree so the suite stays stable as the registry grows; without AT-17 the invocation CI actually gates on had no coverage at all.
 
+AT-18 (added in test): GEN001 is the one structural code AT-08 does not reach — it fires on an I/O failure rather than on file content. `StructuralTests` puts a directory where `spec/features.yaml` belongs (the one unreadable-path trigger Windows and Linux agree on) and asserts `RegistryLoader.Load` returns the exact GEN001 line with `Unreadable: true`, which is what separates exit 2 from exit 1.
+
 CI integration smoke (not a unit test): the workflow itself runs `check` + `validate` against the real repo — with 216 entries the whole run must stay comfortably under 10 seconds; there is no other performance requirement.
 
 ## 10. Definition of done for the tool PR
