@@ -37,7 +37,10 @@
         "type": "Project"
       },
       "rendlio.ooxml": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.recalc": {
         "type": "Project"
