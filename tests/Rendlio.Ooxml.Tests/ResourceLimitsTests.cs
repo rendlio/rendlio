@@ -109,6 +109,36 @@ public sealed class ResourceLimitsTests
             .Message.ShouldContain("4294967296");
     }
 
+    [Theory]
+    // TimeSpan.FromSeconds overflows outright.
+    [InlineData("1000000000000")]
+    // Parses and fits a TimeSpan, but the watchdog's CancellationTokenSource delay caps at
+    // uint.MaxValue - 1 ms, so this used to throw from the ResourceGovernor constructor instead.
+    [InlineData("4294968")]
+    public void A_timeout_out_of_range_is_a_usage_error_not_a_framework_exception(string value)
+    {
+        // Review round 1, Medium: FS-12 §5 puts "within the range of the row's type" on the
+        // usage-error side, and every Int32 row already honoured it — only RENDLIO_TIMEOUT did
+        // not, so an out-of-range override left the engine as an ArgumentOutOfRangeException
+        // (an internal error) rather than exit 3.
+        Should.Throw<LimitOverrideException>(
+            () => ResourceLimits.FromEnvironment(Env(("RENDLIO_TIMEOUT", value))))
+            .Message.ShouldContain("RENDLIO_TIMEOUT");
+    }
+
+    [Fact]
+    public void A_timeout_at_the_ceiling_is_accepted_and_the_governor_can_be_built_from_it()
+    {
+        // The boundary from the legal side: the largest accepted value must actually work,
+        // otherwise the ceiling would just be a different place to fail.
+        var limits = ResourceLimits.FromEnvironment(
+            Env(("RENDLIO_TIMEOUT", ResourceLimits.MaxTimeoutSeconds.ToString(CultureInfo.InvariantCulture))));
+
+        limits.Timeout.ShouldBe(TimeSpan.FromSeconds(ResourceLimits.MaxTimeoutSeconds));
+        using var governor = new ResourceGovernor(limits, CancellationToken.None);
+        governor.Checkpoint(PipelineStage.Parse);
+    }
+
     [Fact]
     public void Sandbox_mode_tightens_the_timeout_and_nothing_else()
     {

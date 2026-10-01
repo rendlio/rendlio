@@ -172,10 +172,36 @@ public sealed record ResourceLimits(
                 int.MaxValue);
     }
 
+    /// <summary>
+    /// The largest <c>RENDLIO_TIMEOUT</c> Rendlio accepts, in seconds (just under 49.7 days).
+    /// FS-12 §8 item 3 backs the deadline with a watchdog built on
+    /// <see cref="CancellationTokenSource"/>, whose delay cannot exceed
+    /// <see cref="uint.MaxValue"/> − 1 milliseconds — so a larger value is not a longer timeout,
+    /// it is a governor that cannot be constructed.
+    /// </summary>
+    public const long MaxTimeoutSeconds = (uint.MaxValue - 1) / 1000;
+
     private static TimeSpan Seconds(Func<string, string?> lookup, TimeSpan fallback)
     {
         long? seconds = OptionalInt64(lookup, LimitKind.Timeout, null);
-        return seconds is null ? fallback : TimeSpan.FromSeconds(seconds.Value);
+        if (seconds is null)
+        {
+            return fallback;
+        }
+
+        // FS-12 §5 puts "within the range of the row's type" on the usage-error side of the
+        // line, so the ceiling is enforced here rather than left to surface as an
+        // ArgumentOutOfRangeException from TimeSpan.FromSeconds or from the watchdog's timer.
+        if (seconds.Value > MaxTimeoutSeconds)
+        {
+            string variable = ResourceLimitRegistry.For(LimitKind.Timeout).EnvironmentVariable;
+            throw LimitOverrideException.OutOfRange(
+                variable,
+                lookup(variable) ?? string.Empty,
+                MaxTimeoutSeconds);
+        }
+
+        return TimeSpan.FromSeconds(seconds.Value);
     }
 
     private static long? OptionalInt64(Func<string, string?> lookup, LimitKind kind, long? fallback)

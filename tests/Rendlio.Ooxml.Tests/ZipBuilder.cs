@@ -23,6 +23,17 @@ internal enum ZipMethod
 /// <param name="ForgedLocalCrc">A CRC to write into the local header only.</param>
 /// <param name="ForgedCentralMethod">A method to write into the central directory only.</param>
 /// <param name="RawNameBytes">Name bytes to write instead of encoding <paramref name="Name"/>.</param>
+/// <param name="RawPayload">
+/// Bytes to store verbatim instead of compressing <paramref name="Content"/>. Both headers still
+/// describe <paramref name="Content"/>'s length and CRC, so the entry is structurally sound and
+/// only its payload is wrong — which is how an undecodable stream is reached without tripping an
+/// earlier guard.
+/// </param>
+/// <param name="Zip64OffsetInExtra">
+/// Write the central record's local-header offset as the ZIP64 placeholder and carry the real
+/// value in a ZIP64 extra field. Only the offset is placeholdered, which is the shape a producer
+/// emits for an archive past 4 GB and the case a positional reader of the extra field gets wrong.
+/// </param>
 internal sealed record ZipEntrySpec(
     string Name,
     byte[] Content,
@@ -31,7 +42,9 @@ internal sealed record ZipEntrySpec(
     uint? ForgedLocalCompressedSize = null,
     uint? ForgedLocalCrc = null,
     ushort? ForgedCentralMethod = null,
-    byte[]? RawNameBytes = null)
+    byte[]? RawNameBytes = null,
+    byte[]? RawPayload = null,
+    bool Zip64OffsetInExtra = false)
 {
     internal static ZipEntrySpec Text(string name, string content, ZipMethod method = ZipMethod.Deflate) =>
         new(name, Encoding.UTF8.GetBytes(content), method);
@@ -51,10 +64,29 @@ internal static class ZipBuilder
     private const ushort Utf8NameFlag = 0x0800;
     private const ushort DosDate1980 = 0x0021;
     private const ushort DosTimeMidnight = 0x0000;
+    private const uint Zip64Placeholder = uint.MaxValue;
+    private const ushort Zip64ExtraFieldId = 0x0001;
 
     internal static byte[] Build(params ZipEntrySpec[] entries) => Build((IReadOnlyList<ZipEntrySpec>)entries);
 
-    internal static byte[] Build(IReadOnlyList<ZipEntrySpec> entries)
+    internal static byte[] Build(IReadOnlyList<ZipEntrySpec> entries) =>
+        Build(entries, forgedZip64EntryCount: null);
+
+    /// <summary>
+    /// Builds an archive whose ZIP64 end-of-central-directory record declares
+    /// <paramref name="forgedZip64EntryCount"/> entries, whatever it actually holds. The 32-bit
+    /// record is written with the 0xFFFF entry-count placeholder so the reader is forced down the
+    /// ZIP64 path and reads the forged count.
+    /// </summary>
+    /// <param name="forgedZip64EntryCount">The count to declare — may be negative.</param>
+    /// <param name="entries">The entries actually written.</param>
+    /// <returns>The archive bytes.</returns>
+    internal static byte[] BuildWithForgedZip64EntryCount(
+        long forgedZip64EntryCount,
+        params ZipEntrySpec[] entries) =>
+        Build(entries, forgedZip64EntryCount);
+
+    private static byte[] Build(IReadOnlyList<ZipEntrySpec> entries, long? forgedZip64EntryCount)
     {
         var output = new MemoryStream();
         var records = new List<(ZipEntrySpec Spec, byte[] RawName, byte[] Payload, uint Crc, long Offset)>();
@@ -63,7 +95,8 @@ internal static class ZipBuilder
         foreach (ZipEntrySpec spec in entries)
         {
             byte[] rawName = spec.RawNameBytes ?? Encoding.UTF8.GetBytes(spec.Name);
-            byte[] payload = spec.Method == ZipMethod.Stored ? spec.Content : Deflate(spec.Content);
+            byte[] payload = spec.RawPayload
+                ?? (spec.Method == ZipMethod.Stored ? spec.Content : Deflate(spec.Content));
             uint crc = Crc32(spec.Content);
             long offset = output.Position;
 
@@ -91,6 +124,8 @@ internal static class ZipBuilder
         long directoryStart = output.Position;
         foreach ((ZipEntrySpec spec, byte[] rawName, byte[] payload, uint crc, long offset) in records)
         {
+            byte[] extra = spec.Zip64OffsetInExtra ? Zip64OffsetExtra(offset) : [];
+
             header.Clear();
             BinaryPrimitives.WriteUInt32LittleEndian(header, 0x0201_4B50);
             BinaryPrimitives.WriteUInt16LittleEndian(header[4..], 20);
@@ -103,31 +138,82 @@ internal static class ZipBuilder
             BinaryPrimitives.WriteUInt32LittleEndian(header[20..], (uint)payload.Length);
             BinaryPrimitives.WriteUInt32LittleEndian(header[24..], (uint)spec.Content.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[28..], (ushort)rawName.Length);
-            BinaryPrimitives.WriteUInt16LittleEndian(header[30..], 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(header[30..], (ushort)extra.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[32..], 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[34..], 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[36..], 0);
             BinaryPrimitives.WriteUInt32LittleEndian(header[38..], 0);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[42..], (uint)offset);
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                header[42..],
+                spec.Zip64OffsetInExtra ? Zip64Placeholder : (uint)offset);
             output.Write(header);
             output.Write(rawName);
+            output.Write(extra);
         }
 
         long directorySize = output.Position - directoryStart;
+
+        if (forgedZip64EntryCount is long forged)
+        {
+            WriteZip64End(output, forged, directoryStart, directorySize);
+        }
 
         Span<byte> end = header[..22];
         end.Clear();
         BinaryPrimitives.WriteUInt32LittleEndian(end, 0x0605_4B50);
         BinaryPrimitives.WriteUInt16LittleEndian(end[4..], 0);
         BinaryPrimitives.WriteUInt16LittleEndian(end[6..], 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(end[8..], (ushort)records.Count);
-        BinaryPrimitives.WriteUInt16LittleEndian(end[10..], (ushort)records.Count);
+
+        // The 0xFFFF placeholder is what sends the reader to the ZIP64 record written above.
+        ushort declared = forgedZip64EntryCount is null ? (ushort)records.Count : ushort.MaxValue;
+        BinaryPrimitives.WriteUInt16LittleEndian(end[8..], declared);
+        BinaryPrimitives.WriteUInt16LittleEndian(end[10..], declared);
         BinaryPrimitives.WriteUInt32LittleEndian(end[12..], (uint)directorySize);
         BinaryPrimitives.WriteUInt32LittleEndian(end[16..], (uint)directoryStart);
         BinaryPrimitives.WriteUInt16LittleEndian(end[20..], 0);
         output.Write(end);
 
         return output.ToArray();
+    }
+
+    // APPNOTE 4.3.14 / 4.3.15: the ZIP64 record, then the locator that points at it, both
+    // immediately ahead of the 32-bit end record.
+    private static void WriteZip64End(MemoryStream output, long entryCount, long directoryStart, long directorySize)
+    {
+        long recordOffset = output.Position;
+
+        Span<byte> record = stackalloc byte[56];
+        record.Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(record, 0x0606_4B50);
+        BinaryPrimitives.WriteInt64LittleEndian(record[4..], 44);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[12..], 45);
+        BinaryPrimitives.WriteUInt16LittleEndian(record[14..], 45);
+        BinaryPrimitives.WriteUInt32LittleEndian(record[16..], 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(record[20..], 0);
+        BinaryPrimitives.WriteInt64LittleEndian(record[24..], entryCount);
+        BinaryPrimitives.WriteInt64LittleEndian(record[32..], entryCount);
+        BinaryPrimitives.WriteInt64LittleEndian(record[40..], directorySize);
+        BinaryPrimitives.WriteInt64LittleEndian(record[48..], directoryStart);
+        output.Write(record);
+
+        Span<byte> locator = stackalloc byte[20];
+        locator.Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(locator, 0x0706_4B50);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator[4..], 0);
+        BinaryPrimitives.WriteInt64LittleEndian(locator[8..], recordOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(locator[16..], 1);
+        output.Write(locator);
+    }
+
+    // APPNOTE 4.5.3: only the placeholdered values appear, in the order uncompressed,
+    // compressed, offset, disk. Here that is the offset alone.
+    private static byte[] Zip64OffsetExtra(long offset)
+    {
+        byte[] extra = new byte[12];
+        BinaryPrimitives.WriteUInt16LittleEndian(extra, Zip64ExtraFieldId);
+        BinaryPrimitives.WriteUInt16LittleEndian(extra.AsSpan(2), 8);
+        BinaryPrimitives.WriteInt64LittleEndian(extra.AsSpan(4), offset);
+        return extra;
     }
 
     private static byte[] Deflate(byte[] content)
