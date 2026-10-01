@@ -81,7 +81,7 @@ Invariants (the tool enforces all of these in **every** verb; codes in §7):
 - **I5** `milestone` is one of the seven tokens (GEN008).
 - **I6** `fs` matches `^FS-[0-9]{2}$` (GEN009); the file `docs/FS/FS-NN-*.md` must exist (REG014, `validate` only — for `scope: service` entries the check is skipped when the doc is absent, since FS-16/17/18 stay in the ops repo).
 - **I7** `title` non-empty, single-line, ≤120 chars (GEN012).
-- **I8** every `fixtures` element matches `^(PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC)/[a-z0-9]+(-[a-z0-9]+)*$` (GEN013); cross-area references are allowed (one workbook may exercise several areas); no duplicates within one entry.
+- **I8** every `fixtures` element matches `^(PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC|IR)/[a-z0-9]+(-[a-z0-9]+)*$` (GEN013); cross-area references are allowed (one workbook may exercise several areas); no duplicates within one entry. `IR` is in that list but is **not** a feature-id area (I3 is unchanged): it is a reserved *fixture directory* for the IR-kind fixtures of FS-08 — see §6.5. `HARNESS` is deliberately absent: harness self-tests are never listed against a feature.
 - **I9** `scope`, when present, is `engine` or `service` (GEN014).
 - **I10** ids unique, compared case-insensitively (GEN010).
 - **I11** generated C# identifiers unique (GEN011). Distinct ids CAN collide because digit-led slug segments carry no capital marker: `F-CHT-pie-3d` and `F-CHT-pie3d` both mangle to `Pie3d`. <!-- registry:ignore -->
@@ -212,11 +212,21 @@ Escape hatch: a line containing the token `registry:ignore` anywhere (e.g. `// r
 
 Layout per FS-00 §11: `spec/fixtures/<AREA>/<name>/` with `input.xlsx`, `README.md` (intent, provenance), and expectations — `expected.ir.json` (golden IR, canonical serializer per FS-08 §6) and/or targeted assertions in test code. Hostile SEC fixtures keep the `input.xlsx` filename even when the content is deliberately malformed (the filename is the input contract, not a validity claim). `spec/fixtures/HARNESS/` is reserved for harness self-tests (FS-13) and is exempt from all fixture checks here.
 
+**Fixture kinds.** A fixture's input is defined by its directory, not assumed to be a workbook (resolving FS-08 OPEN-3):
+
+| directory | kind | required files | checks applied |
+|---|---|---|---|
+| the 13 areas | workbook fixture | `input.xlsx`, `README.md` | all of REG003–REG006, REG013 |
+| `IR/` | IR fixture (FS-08) — its input *is* a hand-authored display list, and at M1 no producer exists that could emit a workbook for one | `expected.ir.json`, `README.md` | all of REG003–REG006, REG013 |
+| `HARNESS/` | harness self-test (FS-13) | — | none |
+
+`IR` is a fixture directory only. It is not a feature-id area: no feature is `F-IR-*`, I3 is unchanged, and `schemas/compat-report.v1.schema.json`'s id pattern is untouched. IR fixtures are listed against the feature that owns them like any other (today `F-PDF-ir-emit`), so REG006 still catches an orphan and REG003 still catches a dangling path.
+
 - **REG003** — every path in a `fixtures` list resolves to an existing directory (any milestone, any gate: a listed path must never dangle).
-- **REG004** — every fixture directory (all areas except `HARNESS`) contains `input.xlsx` and `README.md`.
-- **REG005** — for fixtures listed by a **gate-required** entry (§6.3): the directory contains `expected.ir.json`, OR the string `<AREA>/<name>` appears in at least one line of `tests/**/*.cs` (not `registry:ignore`d). Fixtures of not-yet-required entries may sit with only `input.xlsx` + `README.md` — fixtures are written before implementation (CONTRIBUTING.md hard rules).
+- **REG004** — every fixture directory (all areas except `HARNESS`) contains `README.md`, plus its kind's input: `input.xlsx` for a workbook fixture, `expected.ir.json` for an IR fixture under `spec/fixtures/IR/`.
+- **REG005** — for fixtures listed by a **gate-required** entry (§6.3): the directory contains `expected.ir.json`, OR the string `<AREA>/<name>` appears in at least one line of `tests/**/*.cs` (not `registry:ignore`d). The match is anchored: an occurrence followed by another path character (`[A-Za-z0-9_-]`) does not count, so a fixture whose name is a prefix of a sibling's is not credited for the sibling's test. Fixtures of not-yet-required entries may sit with only `input.xlsx` + `README.md` — fixtures are written before implementation (CONTRIBUTING.md hard rules).
 - **REG006** — no orphans: every `spec/fixtures/<AREA>/<name>/` outside `HARNESS/` is listed by ≥1 registry entry.
-- **REG013** — directories directly under `spec/fixtures/` are one of the 13 areas or `HARNESS`.
+- **REG013** — directories directly under `spec/fixtures/` are one of the 13 areas, `IR`, or `HARNESS`.
 
 ### 6.6 FS-module table match
 
@@ -354,6 +364,10 @@ Rename = remove + add: update the yaml (module tables win on id spelling — yam
 - `spec/gate.current` — **seeded with `none` in PR-2.** Flipped to `G1` by the engine lead when the M1 fixture backlog is authored. A gate cannot be scored until the file names it (§6.1). `validate --gate G1` prints that backlog today: 173 entries at the time PR-2 landed.
 - YamlDotNet licence-check ADR — **recorded in PR-2** as [`docs/adr/004-yamldotnet-feature-registry-tooling.md`](adr/004-yamldotnet-feature-registry-tooling.md), per FS-00 §5.
 
-## 13. First-run reconciliation (historical note)
+## 13. Decisions this tooling has absorbed
+
+**FS-08 OPEN-3 — fixture shape for IR fixtures.** FS-08 named the Report+gen-features PR as the decision point. Resolved as the fixture-kind table in §6.5: `spec/fixtures/IR/` is recognised, REG004 asks it for `expected.ir.json` instead of `input.xlsx`, and every other fixture check still applies. Chosen over a blanket `HARNESS`-style exemption because a blanket exemption would stop catching an IR fixture that lost its golden, and over adding `IR` to FS-00 §7's area list because no feature id needs it and the compat-report schema's id pattern would have had to change. FS-00 §11 may still want an explicit "input is area-defined" sentence; that is editorial.
+
+## 14. First-run reconciliation (historical note)
 
 §6.6 warned that the first full run over the existing FS modules would surface drift. It did: 44 REG010 title mismatches and 3 REG009 milestone mismatches. Three of those were tooling artefacts and produced the two normalisation clarifications now in §6.6; the remaining 18 were genuine drift and were fixed in `spec/features.yaml` per REG010's direction (module table wins). One is worth a second look by the FS-14 owner rather than the registry owner: FS-14's row for `F-SEC-api-limits-options` says "mapping to FS-01 limits", while the limits registry lives in FS-12 §5. The rule was applied as written — the yaml now says FS-01 — so if the table is the thing that is wrong, fix FS-14 and the yaml together.

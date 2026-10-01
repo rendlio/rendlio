@@ -103,7 +103,7 @@ From first public release: flags are never repurposed; removals go through one m
 | id | title | milestone |
 |---|---|---|
 | F-PARSE-cli-convert | convert command end-to-end | M1 |
-| F-PARSE-cli-stdin-stdout | `-` stdin/stdout streaming | M1 |
+| F-PARSE-cli-stdin-stdout | stdin/stdout streaming via the `-` argument | M1 |
 | F-PNG-cli-pages | page selection & PNG patterns | M1 |
 
 ## Warning codes

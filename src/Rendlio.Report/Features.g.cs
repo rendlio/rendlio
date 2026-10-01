@@ -371,7 +371,7 @@ public static class Features
     /// <summary>convert command end-to-end (FS-10, milestone M1).</summary>
     public const string F_PARSE_CliConvert = "F-PARSE-cli-convert";
 
-    /// <summary>- stdin/stdout streaming (FS-10, milestone M1).</summary>
+    /// <summary>stdin/stdout streaming via the - argument (FS-10, milestone M1).</summary>
     public const string F_PARSE_CliStdinStdout = "F-PARSE-cli-stdin-stdout";
 
     /// <summary>guarded ZIP/OPC container reading with limits (FS-01, milestone M1).</summary>
