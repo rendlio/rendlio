@@ -1,0 +1,394 @@
+using System.Text.RegularExpressions;
+
+namespace Rendlio.Tools.GenFeatures;
+
+/// <summary>
+/// The cross-checks of docs/FEATURE-REGISTRY-TOOLING.md §6 (REG001–REG016). Runs only
+/// once the structural invariants are clean (§6.1), reports every finding rather than
+/// failing fast, and never touches anything outside the repo tree it was pointed at.
+/// </summary>
+internal sealed class RegistryValidator
+{
+    /// <summary>The escape-hatch token: a line carrying it is exempt from the reference scan (§6.4).</summary>
+    internal const string IgnoreToken = "registry:ignore";
+
+    private const string FixturesRoot = "spec/fixtures";
+
+    private static readonly string[] RequiredFixtureFiles = ["input.xlsx", "README.md"];
+
+    private readonly string _repoRoot;
+    private readonly Registry _registry;
+    private readonly string _gate;
+    private readonly List<Finding> _findings = [];
+
+    internal RegistryValidator(string repoRoot, Registry registry, string gate)
+    {
+        _repoRoot = repoRoot;
+        _registry = registry;
+        _gate = gate;
+    }
+
+    /// <summary>Number of fixture directories discovered under spec/fixtures/ (reported in the summary line).</summary>
+    internal int FixtureDirectoryCount { get; private set; }
+
+    internal IReadOnlyList<Finding> Validate()
+    {
+        CheckOrdering();
+        CheckFsDocsExist();
+        CheckReferences();
+        CheckFixtures();
+        CheckFsModuleTables();
+        return _findings;
+    }
+
+    // ---- REG012 / REG015: ordering invariants (I12) ----
+
+    private void CheckOrdering()
+    {
+        var blockStart = new Dictionary<string, int>(StringComparer.Ordinal);
+        string? previousArea = null;
+        RegistryEntry? previousEntry = null;
+
+        foreach (RegistryEntry entry in _registry.Entries)
+        {
+            bool newBlock = !string.Equals(entry.Area, previousArea, StringComparison.Ordinal);
+            if (newBlock)
+            {
+                if (blockStart.TryGetValue(entry.Area, out int firstLine))
+                {
+                    _findings.Add(Finding.AtFile(
+                        "REG015",
+                        RepoLocator.RegistryRelativePath,
+                        Message.Reg015(entry.Area, firstLine, entry.Line)));
+                }
+                else
+                {
+                    blockStart.Add(entry.Area, entry.Line);
+                }
+            }
+            else if (previousEntry is not null && string.CompareOrdinal(entry.Id, previousEntry.Id) < 0)
+            {
+                _findings.Add(new Finding(
+                    "REG012",
+                    RepoLocator.RegistryRelativePath,
+                    entry.Line,
+                    Message.Reg012(entry.Line, entry.Id, entry.Area, previousEntry.Id)));
+            }
+
+            previousArea = entry.Area;
+            previousEntry = entry;
+        }
+    }
+
+    // ---- REG014: the owning FS module exists ----
+
+    private void CheckFsDocsExist()
+    {
+        string fsDirectory = RepoLocator.Absolute(_repoRoot, "docs/FS");
+        var known = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (RegistryEntry entry in _registry.Entries)
+        {
+            if (!known.TryGetValue(entry.Fs, out bool exists))
+            {
+                exists = Directory.Exists(fsDirectory)
+                    && Directory.EnumerateFiles(fsDirectory, entry.Fs + "-*.md").Any();
+                known.Add(entry.Fs, exists);
+            }
+
+            // Service-scoped rows may point at FS-16/17/18, which stay in the ops repo.
+            if (!exists && entry.IsEngineScoped)
+            {
+                _findings.Add(Finding.AtFile(
+                    "REG014",
+                    RepoLocator.RegistryRelativePath,
+                    Message.Reg014(entry.Id, entry.Fs)));
+            }
+        }
+    }
+
+    // ---- REG001: every id referenced anywhere in the repo is registered ----
+
+    private void CheckReferences()
+    {
+        var registered = _registry.Entries.Select(static e => e.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (string file in ScanFiles())
+        {
+            string relative = RepoLocator.Relative(_repoRoot, file);
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.Contains(IgnoreToken, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (Match match in RegistryAreas.FeatureIdReference().Matches(line))
+                {
+                    if (!registered.Contains(match.Value))
+                    {
+                        _findings.Add(new Finding(
+                            "REG001",
+                            relative,
+                            i + 1,
+                            Message.Reg001(relative, i + 1, match.Value)));
+                    }
+                }
+            }
+        }
+    }
+
+    private IEnumerable<string> ScanFiles()
+    {
+        foreach ((string root, string pattern) in new[]
+        {
+            ("src", "*.cs"),
+            ("tests", "*.cs"),
+            ("docs", "*.md"),
+            ("spec", "*.md"),
+            ("spec", "*.json"),
+            ("spec", "*.yaml"),
+        })
+        {
+            string directory = RepoLocator.Absolute(_repoRoot, root);
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            foreach (string file in Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories))
+            {
+                string relative = RepoLocator.Relative(_repoRoot, file);
+                if (relative.EndsWith(".g.cs", StringComparison.Ordinal)
+                    || string.Equals(relative, RepoLocator.RegistryRelativePath, StringComparison.Ordinal)
+                    || relative.StartsWith("tools/gen-features/", StringComparison.Ordinal)
+                    || relative.StartsWith("tools/gen-features.Tests/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                yield return file;
+            }
+        }
+    }
+
+    // ---- REG002–REG006, REG013: fixture coverage and quality ----
+
+    private void CheckFixtures()
+    {
+        string fixturesRoot = RepoLocator.Absolute(_repoRoot, FixturesRoot);
+        var listed = new Dictionary<string, List<RegistryEntry>>(StringComparer.Ordinal);
+        foreach (RegistryEntry entry in _registry.Entries.Where(static e => e.IsEngineScoped))
+        {
+            if (entry.Fixtures.Count == 0 && Gate.RequiresFixture(entry.Milestone, _gate))
+            {
+                _findings.Add(Finding.AtFile(
+                    "REG002",
+                    RepoLocator.RegistryRelativePath,
+                    Message.Reg002(entry.Id, entry.Milestone, _gate, entry.Area)));
+            }
+
+            foreach (string fixture in entry.Fixtures)
+            {
+                if (!listed.TryGetValue(fixture, out List<RegistryEntry>? owners))
+                {
+                    owners = [];
+                    listed.Add(fixture, owners);
+                }
+
+                owners.Add(entry);
+
+                if (!Directory.Exists(Path.Combine(fixturesRoot, fixture.Replace('/', Path.DirectorySeparatorChar))))
+                {
+                    _findings.Add(Finding.AtFile(
+                        "REG003",
+                        RepoLocator.RegistryRelativePath,
+                        Message.Reg003(entry.Id, fixture)));
+                }
+            }
+        }
+
+        if (!Directory.Exists(fixturesRoot))
+        {
+            return;
+        }
+
+        IReadOnlyList<string> testLines = ReadTestLines();
+        foreach (string areaDirectory in Directory.EnumerateDirectories(fixturesRoot).OrderBy(static d => d, StringComparer.Ordinal))
+        {
+            string area = Path.GetFileName(areaDirectory);
+            if (string.Equals(area, RegistryAreas.HarnessDirectory, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!RegistryAreas.AllSet.Contains(area))
+            {
+                _findings.Add(Finding.AtFile("REG013", FixturesRoot, Message.Reg013(area)));
+                continue;
+            }
+
+            foreach (string fixtureDirectory in Directory.EnumerateDirectories(areaDirectory).OrderBy(static d => d, StringComparer.Ordinal))
+            {
+                CheckFixtureDirectory(area + "/" + Path.GetFileName(fixtureDirectory), fixtureDirectory, listed, testLines);
+            }
+        }
+    }
+
+    private void CheckFixtureDirectory(
+        string fixture,
+        string absolutePath,
+        Dictionary<string, List<RegistryEntry>> listed,
+        IReadOnlyList<string> testLines)
+    {
+        FixtureDirectoryCount++;
+
+        foreach (string required in RequiredFixtureFiles)
+        {
+            if (!File.Exists(Path.Combine(absolutePath, required)))
+            {
+                _findings.Add(Finding.AtFile("REG004", FixturesRoot + "/" + fixture, Message.Reg004(fixture, required)));
+            }
+        }
+
+        if (!listed.TryGetValue(fixture, out List<RegistryEntry>? owners))
+        {
+            _findings.Add(Finding.AtFile("REG006", FixturesRoot + "/" + fixture, Message.Reg006(fixture)));
+            return;
+        }
+
+        bool gateRequired = owners.Any(o => Gate.RequiresFixture(o.Milestone, _gate));
+        if (!gateRequired
+            || File.Exists(Path.Combine(absolutePath, "expected.ir.json"))
+            || testLines.Any(line => line.Contains(fixture, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        _findings.Add(Finding.AtFile("REG005", FixturesRoot + "/" + fixture, Message.Reg005(fixture, _gate)));
+    }
+
+    private List<string> ReadTestLines()
+    {
+        string tests = RepoLocator.Absolute(_repoRoot, "tests");
+        if (!Directory.Exists(tests))
+        {
+            return [];
+        }
+
+        var lines = new List<string>();
+        foreach (string file in Directory.EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories))
+        {
+            foreach (string line in File.ReadAllLines(file))
+            {
+                if (!line.Contains(IgnoreToken, StringComparison.Ordinal))
+                {
+                    lines.Add(line);
+                }
+            }
+        }
+
+        return lines;
+    }
+
+    // ---- REG007–REG011, REG016: FS module tables agree with the yaml ----
+
+    private void CheckFsModuleTables()
+    {
+        string fsDirectory = RepoLocator.Absolute(_repoRoot, "docs/FS");
+        if (!Directory.Exists(fsDirectory))
+        {
+            return;
+        }
+
+        var byId = _registry.Entries.ToDictionary(static e => e.Id, StringComparer.Ordinal);
+        var ownedInTables = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        foreach (string file in Directory.EnumerateFiles(fsDirectory, "FS-*.md").OrderBy(static f => f, StringComparer.Ordinal))
+        {
+            string relative = RepoLocator.Relative(_repoRoot, file);
+            string module = Path.GetFileName(file)[..5];
+            FsModuleTable.Parsed parsed = FsModuleTable.Parse(relative, File.ReadAllLines(file));
+            _findings.AddRange(parsed.Findings);
+
+            foreach (FsTableRow row in parsed.Rows)
+            {
+                if (!byId.TryGetValue(row.Id, out RegistryEntry? entry))
+                {
+                    _findings.Add(new Finding("REG007", relative, row.Line, Message.Reg007(relative, row.Line, row.Id)));
+                    continue;
+                }
+
+                if (!string.Equals(
+                        FsModuleTable.MilestoneToken(row.Milestone),
+                        entry.Milestone,
+                        StringComparison.Ordinal))
+                {
+                    _findings.Add(new Finding(
+                        "REG009",
+                        relative,
+                        row.Line,
+                        Message.Reg009(relative, row.Line, row.Id, row.Milestone, entry.Milestone)));
+                }
+
+                if (row.IsConsumed)
+                {
+                    if (!string.Equals(row.ConsumedOwner, entry.Fs, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _findings.Add(new Finding(
+                            "REG011",
+                            relative,
+                            row.Line,
+                            Message.Reg011(relative, row.Line, row.Id, row.ConsumedOwner!, entry.Fs)));
+                    }
+
+                    continue;
+                }
+
+                if (!ownedInTables.TryGetValue(module, out HashSet<string>? owned))
+                {
+                    owned = new HashSet<string>(StringComparer.Ordinal);
+                    ownedInTables.Add(module, owned);
+                }
+
+                owned.Add(row.Id);
+
+                if (!FsModuleTable.TitlesMatch(row.Title, entry.Title))
+                {
+                    _findings.Add(new Finding(
+                        "REG010",
+                        relative,
+                        row.Line,
+                        Message.Reg010(relative, row.Line, row.Id, row.Title, entry.Title)));
+                }
+            }
+        }
+
+        CheckOwnedRowsPresent(fsDirectory, ownedInTables);
+    }
+
+    private void CheckOwnedRowsPresent(string fsDirectory, Dictionary<string, HashSet<string>> ownedInTables)
+    {
+        var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string file in Directory.EnumerateFiles(fsDirectory, "FS-*.md"))
+        {
+            moduleFiles[Path.GetFileName(file)[..5]] = RepoLocator.Relative(_repoRoot, file);
+        }
+
+        foreach (RegistryEntry entry in _registry.Entries.Where(static e => e.IsEngineScoped))
+        {
+            if (!moduleFiles.TryGetValue(entry.Fs, out string? relative))
+            {
+                // REG014 already reported the missing module.
+                continue;
+            }
+
+            if (ownedInTables.TryGetValue(entry.Fs, out HashSet<string>? owned) && owned.Contains(entry.Id))
+            {
+                continue;
+            }
+
+            _findings.Add(Finding.AtFile("REG008", relative, Message.Reg008(relative, entry.Id, entry.Fs)));
+        }
+    }
+}

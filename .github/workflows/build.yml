@@ -54,20 +54,30 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build rendlio.sln -c Release --no-restore -warnaserror
 
-      # Feature-registry gate (FS-00, FS-09):
-      #   * spec/features.yaml parses; every entry has a milestone and at least one
-      #     fixture path that actually exists before that milestone's gate;
-      #   * every feature ID referenced anywhere exists in the registry;
-      #   * src/Rendlio.Report/Features.g.cs is byte-identical to what tools/gen-features
-      #     emits from spec/features.yaml (the file is generated, never hand-edited).
+      # Feature-registry gate (FS-00 §7, FS-09; full semantics in
+      # docs/FEATURE-REGISTRY-TOOLING.md):
+      #   * check   — src/Rendlio.Report/Features.g.cs is byte-identical to what
+      #               tools/gen-features emits from spec/features.yaml (GEN100/GEN101).
+      #               The file is generated and committed, never built (spec §3.3).
+      #   * validate — the registry's structural invariants (GEN001-GEN014), every feature
+      #               ID referenced in src/tests/docs/spec exists (REG001), fixture coverage
+      #               and quality for the current gate (REG002-REG006, REG013), and every FS
+      #               module's registry table agreeing with the yaml (REG007-REG011, REG016).
+      #               The gate comes from spec/gate.current.
       # Together with analyzer RENDLIO003 (feature IDs only via generated Features.*
       # constants) this closes the loop: no unregistered feature can be reported.
-      # Only the design note (tools/gen-features/README.md) ships at bootstrap;
-      # the tool itself lands in the Report+gen-features PR (PR-2, M1-WORK-PLAN §8).
-      # The hashFiles guard means this step no-ops until the tool lands.
-      - name: Feature registry check
-        if: ${{ hashFiles('tools/gen-features/**/*.csproj') != '' }}
-        run: dotnet run --project tools/gen-features -c Release -- --check
+      - name: Feature registry — generated file fresh, registry valid
+        run: |
+          dotnet run --project tools/gen-features -c Release -- check
+          dotnet run --project tools/gen-features -c Release -- validate
+
+      # Informational while spec/gate.current is `none`: REG002's output IS the M1
+      # fixture-writing backlog (docs/FEATURE-REGISTRY-TOOLING.md §6.1, §8). Never blocking —
+      # the engine lead flips gate.current to G1 once the backlog is authored, and from then on
+      # the validate step above enforces it.
+      - name: Fixture backlog toward G1 (informational)
+        continue-on-error: true
+        run: dotnet run --project tools/gen-features -c Release -- validate --gate G1
 
       - name: Test
         run: >

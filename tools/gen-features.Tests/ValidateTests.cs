@@ -1,0 +1,529 @@
+namespace GenFeatures.Tests;
+
+/// <summary>AT-12..AT-15 — the registry cross-checks (§6.4–§6.6).</summary>
+public sealed class ValidateTests
+{
+    private const string OneEntry =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03 }
+        """;
+
+    private const string FsModule =
+        """
+        # FS-03 — Layout
+
+        ## 10. Feature registry entries
+
+        | id | title | milestone |
+        |---|---|---|
+        | F-LAY-fit | fit | M1 |
+
+        ## 11. Next section
+        """;
+
+    private static TestRepo Repo(string yaml = OneEntry, string gate = "none")
+    {
+        var repo = TestRepo.WithRegistry(yaml);
+        repo.Write("spec/gate.current", gate + "\n");
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule);
+        return repo;
+    }
+
+    [Fact]
+    public void A_clean_repo_validates()
+    {
+        using TestRepo repo = Repo();
+
+        ToolRun run = repo.Run("validate");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        run.Stdout.ShouldBe("gen-features: registry valid — 1 ids, 0 fixture directories, gate none, 0 errors\n");
+    }
+
+    // ---- AT-12: REG001 reference scan and its escape hatch ----
+
+    [Fact]
+    public void AT12_an_unknown_id_in_source_is_reported_with_path_and_line()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("src/Rendlio.Layout/Fit.cs", "// nothing\n// see F-LAY-no-such for the plan\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG001: src/Rendlio.Layout/Fit.cs:2: unknown feature id 'F-LAY-no-such' — not in spec/features.yaml "
+            + "(add the entry and regenerate, or fix the reference)");
+    }
+
+    [Fact]
+    public void AT12_the_registry_ignore_token_exempts_a_line()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("src/Rendlio.Layout/Fit.cs", "// see F-LAY-no-such for the plan // registry:ignore\n");
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT12_generated_files_are_not_scanned()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("src/Rendlio.Report/Features.g.cs", "// F-LAY-no-such\n");
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT12_csharp_identifier_forms_never_match()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("src/Rendlio.Layout/Fit.cs", "// Features.F_LAY_FitToPage is the constant\n");
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT12_docs_and_spec_files_are_scanned_too()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/notes.md", "The plan mentions F-LAY-no-such.\n");
+        repo.Write("spec/plan.yaml", "note: F-PDF-no-such\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.Length.ShouldBe(2);
+        run.Findings.ShouldContain(
+            "REG001: docs/notes.md:1: unknown feature id 'F-LAY-no-such' — not in spec/features.yaml "
+            + "(add the entry and regenerate, or fix the reference)");
+    }
+
+    // ---- AT-13: gate logic for REG002 ----
+
+    [Fact]
+    public void AT13_a_later_milestone_is_not_due_at_an_earlier_gate()
+    {
+        using TestRepo repo = Repo(M4Entry, "none");
+        repo.Write("docs/FS/FS-03-layout-print.md", M4FsModule);
+
+        repo.Run("validate", "--gate", "G1").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT13_a_milestone_is_due_at_its_own_gate()
+    {
+        using TestRepo repo = Repo(M4Entry, "none");
+        repo.Write("docs/FS/FS-03-layout-print.md", M4FsModule);
+
+        ToolRun run = repo.Run("validate", "--gate", "G4");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG002: 'F-LAY-fit' (milestone M4) needs at least one fixture at gate G4 — "
+            + "create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field");
+    }
+
+    [Fact]
+    public void AT13_forever_out_content_still_needs_a_fixture_at_G1()
+    {
+        using TestRepo repo = Repo(OutEntry, "none");
+        repo.Write("docs/FS/FS-03-layout-print.md", OutFsModule);
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG002: 'F-LAY-fit' (milestone OUT) needs at least one fixture at gate G1 — "
+            + "create spec/fixtures/LAY/<name>/ and list it in the entry's fixtures field");
+    }
+
+    [Fact]
+    public void AT13_gate_none_switches_REG002_off()
+    {
+        using TestRepo repo = Repo(OutEntry, "none");
+        repo.Write("docs/FS/FS-03-layout-print.md", OutFsModule);
+
+        repo.Run("validate", "--gate", "none").ExitCode.ShouldBe(0);
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    // ---- AT-14: fixture checks ----
+
+    [Fact]
+    public void AT14_a_listed_fixture_that_does_not_exist_is_REG003()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule);
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG003: 'F-LAY-fit': listed fixture spec/fixtures/LAY/fit-basic/ does not exist");
+    }
+
+    [Fact]
+    public void AT14_an_incomplete_fixture_is_REG004_once_per_missing_file()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.CreateDirectory("spec/fixtures/LAY/fit-basic");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx");
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
+    }
+
+    [Fact]
+    public void AT14_a_gate_required_fixture_needs_an_executable_expectation()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        WriteCompleteFixture(repo, "LAY/fit-basic");
+
+        ToolRun atG1 = repo.Run("validate", "--gate", "G1");
+
+        atG1.ExitCode.ShouldBe(1);
+        atG1.Findings.ShouldContain(
+            "REG005: spec/fixtures/LAY/fit-basic/ has no expected.ir.json and is not referenced by any test "
+            + "under tests/ — gate G1 requires an executable expectation");
+
+        // Either a golden IR or a test that names the fixture satisfies it.
+        repo.Write("tests/Rendlio.Layout.Tests/FitTests.cs", "// covers LAY/fit-basic\n");
+        repo.Run("validate", "--gate", "G1").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT14_a_golden_ir_also_satisfies_REG005()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        WriteCompleteFixture(repo, "LAY/fit-basic");
+        repo.Write("spec/fixtures/LAY/fit-basic/expected.ir.json", "{}\n");
+
+        repo.Run("validate", "--gate", "G1").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT14_an_unlisted_fixture_is_an_orphan()
+    {
+        using TestRepo repo = Repo();
+        WriteCompleteFixture(repo, "LAY/stray");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG006: spec/fixtures/LAY/stray/ is not listed by any entry in spec/features.yaml — "
+            + "list it under a feature or delete it");
+    }
+
+    [Fact]
+    public void AT14_a_directory_that_is_not_an_area_is_REG013()
+    {
+        using TestRepo repo = Repo();
+        WriteCompleteFixture(repo, "REPORT/locations-truncate");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG013: spec/fixtures/REPORT/ is not a registry area or HARNESS");
+    }
+
+    [Fact]
+    public void AT14_the_harness_tree_is_exempt()
+    {
+        using TestRepo repo = Repo();
+        repo.CreateDirectory("spec/fixtures/HARNESS/self-test");
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/HARNESS/self-test/input.xlsx").ShouldBeFalse();
+    }
+
+    // ---- AT-15: FS-module table checks ----
+
+    [Fact]
+    public void AT15_an_id_in_the_table_but_not_the_yaml_is_REG007()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M1 |\n| F-LAY-ghost | ghost | M1 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG007: docs/FS/FS-03-layout-print.md:8: 'F-LAY-ghost' appears in the registry table "
+            + "but not in spec/features.yaml");
+    }
+
+    [Fact]
+    public void AT15_an_owned_id_missing_from_the_table_is_REG008()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-other | other | M1 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG008: docs/FS/FS-03-layout-print.md: 'F-LAY-fit' has fs: FS-03 in spec/features.yaml "
+            + "but is missing from this module's registry table");
+    }
+
+    [Fact]
+    public void AT15_a_milestone_disagreement_is_REG009()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M2 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG009: docs/FS/FS-03-layout-print.md:7: 'F-LAY-fit': table milestone 'M2' disagrees "
+            + "with spec/features.yaml 'M1'");
+    }
+
+    [Fact]
+    public void AT15_an_annotated_milestone_cell_is_accepted()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M1 (pending OPEN-8) |",
+            StringComparison.Ordinal));
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT15_a_title_disagreement_is_REG010()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit to width | M1 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG010: docs/FS/FS-03-layout-print.md:7: 'F-LAY-fit': table title 'fit to width' disagrees "
+            + "with spec/features.yaml 'fit' (module table wins — fix the yaml)");
+    }
+
+    [Theory]
+    [InlineData("| F-LAY-fit | `fit` | M1 |")]
+    [InlineData("| `F-LAY-fit` | Fit | M1 |")]
+    [InlineData("| F-LAY-fit |   fit    | M1 |")]
+    public void AT15_backticks_case_and_whitespace_do_not_count_as_drift(string row)
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            row,
+            StringComparison.Ordinal));
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT15_a_consumed_row_naming_the_wrong_owner_is_REG011()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule);
+        repo.Write("docs/FS/FS-07-pdf-png-output.md",
+            """
+            # FS-07
+
+            ## Feature registry entries
+
+            | id | title | milestone |
+            |---|---|---|
+            | F-LAY-fit | fit (consumed; owned by FS-08) | M1 |
+            """);
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG011: docs/FS/FS-07-pdf-png-output.md:7: 'F-LAY-fit' is marked consumed (owned by FS-08) "
+            + "but spec/features.yaml says fs: FS-03");
+    }
+
+    [Fact]
+    public void AT15_a_correct_consumed_row_is_clean_and_is_not_an_ownership_claim()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-07-pdf-png-output.md",
+            """
+            # FS-07
+
+            ## Feature registry entries
+
+            | id | title | milestone |
+            |---|---|---|
+            | F-LAY-fit | anything at all (consumed; owned by FS-03) | M1 |
+            """);
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void AT15_a_table_without_the_three_columns_is_REG016()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md",
+            """
+            # FS-03
+
+            ## 10. Feature registry entries
+
+            | id | note |
+            |---|---|
+            | F-LAY-fit | fit |
+            """);
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG016: docs/FS/FS-03-layout-print.md:5: registry table needs columns id, title, milestone "
+            + "(found: id, note)");
+    }
+
+    [Fact]
+    public void AT15_non_feature_rows_such_as_harness_ids_are_ignored()
+    {
+        using TestRepo repo = Repo();
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M1 |\n| H-CORPUS-run | harness row | M1 |",
+            StringComparison.Ordinal));
+
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_missing_fs_module_is_REG014()
+    {
+        using var repo = TestRepo.WithRegistry(OneEntry);
+        repo.Write("spec/gate.current", "none\n");
+        repo.CreateDirectory("docs/FS");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG014: 'F-LAY-fit': fs 'FS-03' has no matching file docs/FS/FS-03-*.md");
+    }
+
+    [Fact]
+    public void An_area_block_split_in_two_is_REG015()
+    {
+        using TestRepo repo = Repo(
+            """
+            version: 1
+            features:
+              - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03 }
+              - { id: F-PDF-a2b, area: PDF, title: "a2b", milestone: M1, fs: FS-03 }
+              - { id: F-LAY-zoom, area: LAY, title: "zoom", milestone: M1, fs: FS-03 }
+            """);
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M1 |\n| F-PDF-a2b | a2b | M1 |\n| F-LAY-zoom | zoom | M1 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG015: spec/features.yaml: area LAY appears in more than one block (lines 3 and 5)");
+    }
+
+    [Fact]
+    public void Ids_out_of_order_within_a_block_are_REG012()
+    {
+        using TestRepo repo = Repo(
+            """
+            version: 1
+            features:
+              - { id: F-LAY-zoom, area: LAY, title: "zoom", milestone: M1, fs: FS-03 }
+              - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03 }
+            """);
+        repo.Write("docs/FS/FS-03-layout-print.md", FsModule.Replace(
+            "| F-LAY-fit | fit | M1 |",
+            "| F-LAY-fit | fit | M1 |\n| F-LAY-zoom | zoom | M1 |",
+            StringComparison.Ordinal));
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG012: spec/features.yaml:4: 'F-LAY-fit' is out of alphabetical order within area LAY "
+            + "(must precede 'F-LAY-zoom')");
+    }
+
+    [Fact]
+    public void Service_scoped_entries_are_excluded_from_fixture_coverage()
+    {
+        using var repo = TestRepo.WithRegistry(
+            """
+            version: 1
+            features:
+              - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-16, scope: service }
+            """);
+        repo.Write("spec/gate.current", "G1\n");
+        repo.CreateDirectory("docs/FS");
+
+        // No FS-16 in the engine repo, no fixture, milestone M1 at gate G1: still clean.
+        repo.Run("validate").ExitCode.ShouldBe(0);
+    }
+
+    private const string WithFixture =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ LAY/fit-basic ] }
+        """;
+
+    private const string M4Entry =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M4, fs: FS-03 }
+        """;
+
+    private const string OutEntry =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: OUT, fs: FS-03 }
+        """;
+
+    private static readonly string M4FsModule = FsModule.Replace(
+        "| F-LAY-fit | fit | M1 |",
+        "| F-LAY-fit | fit | M4 |",
+        StringComparison.Ordinal);
+
+    private static readonly string OutFsModule = FsModule.Replace(
+        "| F-LAY-fit | fit | M1 |",
+        "| F-LAY-fit | fit | OUT |",
+        StringComparison.Ordinal);
+
+    private static void WriteCompleteFixture(TestRepo repo, string fixture)
+    {
+        repo.Write($"spec/fixtures/{fixture}/input.xlsx", "not a real workbook");
+        repo.Write($"spec/fixtures/{fixture}/README.md", "# intent\n");
+    }
+}
