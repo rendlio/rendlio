@@ -100,7 +100,8 @@ else                                     → success / 0
 - Feature IDs only via generated `Features.*` constants (RENDLIO003).
 - Deduplication: same `(featureId, status)` aggregates `count` and appends locations up to 20 (`locationsTruncated`).
 - Warning messages come from a message table (code → template) so wording is consistent and translatable later; templates live beside the code tables in each FS module.
-- Ordering in output: features sorted by id; warnings by (severity desc, code, first location); deterministic.
+- Ordering in output: features sorted by id, then by status in the §3 declaration order when one id carries several; warnings by (severity desc, code, first location); locations within a feature entry ordinal-ordered by (sheet, ref, objectId) — see OPEN-3. All ties break stably, so output is deterministic even when stages record concurrently.
+- `detail` for an aggregated entry is the first non-null detail recorded for it: the detail describes the *rule* that fired, not the occurrence, so a stage must vary the location and not the wording.
 
 ## 7. Human rendering
 
@@ -119,11 +120,16 @@ None owned here — all codes belong to their FS modules (ranges in FS-00 §8).
 
 ## Fixtures
 
+Fixture directories live under one of the thirteen registry areas (FS-00 §7); `REPORT` is not
+an area, and `gen-features validate` rejects a directory that is not one (REG013). These
+fixtures therefore sit under `PARSE`, the area of the two features this module owns — see
+OPEN-4.
+
 | fixture | exercises | key assertions |
 |---|---|---|
-| REPORT/kitchen-sink | file tagged with ≥1 feature of each status | status ladder → exit 2; counts/locations exact; deterministic ordering |
-| REPORT/diagnose-privacy | sentinel cell strings | sentinels never appear in diagnose output |
-| REPORT/locations-truncate | 25 occurrences of one unsupported feature | 20 locations + truncated flag + count 25 |
+| PARSE/report-kitchen-sink | file tagged with ≥1 feature of each status | status ladder → exit 2; counts/locations exact; deterministic ordering |
+| PARSE/report-diagnose-privacy | sentinel cell strings | sentinels never appear in diagnose output |
+| PARSE/report-locations-truncate | 25 occurrences of one feature | 20 locations + truncated flag + count 25 |
 
 ## Traceability
 
@@ -135,3 +141,5 @@ URS ENG-10..13, ENG-50, PLAY-02, SUP-03.
 |---|---|---|
 | OPEN-1 | Whether convert-mode should optionally include `rendered` entries (`--report-full`) | Decide from early-user feedback at M3 |
 | OPEN-2 | Aggregated anonymous feature-status metrics from playground (consented) feeding §9.5 dashboard — exact aggregation grain | With FS-16 implementation; privacy review first |
+| OPEN-3 | §6 says locations are "appended up to 20" but does not say how they are ordered in the output. `ReportBuilder` retains the first 20 in recording order (matching "appended") and emits them ordinal-sorted by (sheet, ref, objectId), because stages may record concurrently and unsorted output would not be reproducible. Open question: should the *retained* 20 also be chosen deterministically — e.g. the 20 ordinally-first locations rather than the first 20 recorded? | Decide when the first stage records a feature from more than one thread (FS-03 per-sheet layout is the likely first case). Fixture: extend `PARSE/report-locations-truncate` with a concurrent-recording assertion once a stage does this. |
+| OPEN-4 | FS-09's fixture table originally named a `REPORT/` fixture area, which contradicts the thirteen areas fixed by FS-00 §7, `schemas/compat-report.v1.schema.json`'s id pattern, and GEN013/REG013. Resolved in favour of the area list: the fixtures live under `PARSE/report-*`. Open question: is a fourteenth area for cross-cutting engine behaviour (report, CLI, diagnose) worth having, or is `PARSE` the right long-term home? | Decide with the FS-00 owner before G1, when the two remaining fixtures in the table above are authored. Adding an area touches FS-00 §7, the compat-report schema's id pattern, and `RegistryAreas` in `tools/gen-features`. |

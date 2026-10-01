@@ -70,6 +70,15 @@
     <PackageVersion Include="UglyToad.PdfPig" Version="0.1.10" />
   </ItemGroup>
 
+  <ItemGroup Label="tools/gen-features only — never referenced from src/">
+    <!-- MIT. YAML reader for spec/features.yaml in tools/gen-features (the feature
+         registry generator + CI validator). Licence check recorded in
+         docs/adr/004-yamldotnet-feature-registry-tooling.md. The tool uses the
+         representation model (YamlStream) because the failure messages need
+         line/column marks. Not referenced from src/ or from the engine tests. -->
+    <PackageVersion Include="YamlDotNet" Version="16.3.0" />
+  </ItemGroup>
+
   <ItemGroup Label="src/Rendlio.Analyzers only">
     <!-- MIT. Roslyn compiler API for the build-breaking RENDLIO001–005 analyzers
          (FS-00 analyzer table). The analyzer project targets netstandard2.0. -->

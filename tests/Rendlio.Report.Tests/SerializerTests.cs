@@ -1,0 +1,183 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Rendlio.Report.Tests;
+
+/// <summary>FS-09 §2 — the canonical JSON form: key order, framing, omissions, determinism.</summary>
+public sealed class SerializerTests
+{
+    [Fact]
+    public void Top_level_keys_are_written_in_the_declared_order()
+    {
+        using var document = JsonDocument.Parse(Json());
+
+        document.RootElement.EnumerateObject().Select(static p => p.Name).ShouldBe(
+        [
+            "schemaVersion", "engine", "input", "options", "mode", "result", "pages",
+            "sheets", "features", "fonts", "formulas", "warnings", "timings",
+        ]);
+    }
+
+    [Fact]
+    public void The_canonical_form_is_lf_two_space_indented_and_newline_terminated()
+    {
+        string json = Json();
+
+        json.ShouldNotContain("\r");
+        json.ShouldEndWith("\n");
+        json.ShouldContain("\n  \"engine\": {");
+        json.ShouldContain("\n    \"name\": \"Rendlio\"");
+    }
+
+    [Fact]
+    public void The_stream_overload_writes_utf8_without_a_bom()
+    {
+        using var buffer = new MemoryStream();
+
+        CompatibilityReportSerializer.Write(buffer, Report());
+
+        byte[] bytes = buffer.ToArray();
+        bytes.Take(3).ShouldNotBe(new byte[] { 0xEF, 0xBB, 0xBF });
+        Encoding.UTF8.GetString(bytes).ShouldBe(Json());
+    }
+
+    [Fact]
+    public void Identical_input_serializes_to_identical_bytes()
+    {
+        Json().ShouldBe(Json());
+    }
+
+    [Fact]
+    public void Host_culture_does_not_change_the_output()
+    {
+        string invariant = WithCulture(CultureInfo.InvariantCulture, Json);
+        string german = WithCulture(new CultureInfo("de-DE"), Json);
+
+        // de-DE would render 3.5 as "3,5" if any number went through the current culture.
+        german.ShouldBe(invariant);
+        german.ShouldContain("\"parseMs\": 41.5");
+    }
+
+    [Fact]
+    public void Absent_optional_fields_are_omitted_rather_than_written_null()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Add(Features.F_PARSE_Macros, FeatureStatus.Skipped, ReportLocation.ForSheet("Summary"));
+        builder.Warn("W1011", WarningSeverity.Info, []);
+
+        string json = CompatibilityReportSerializer.ToJson(builder.Build(ReportFactory.Envelope(fileName: null)));
+
+        json.ShouldNotContain("fileName");
+        json.ShouldNotContain("\"detail\"");
+        json.ShouldNotContain("\"location\"");
+        json.ShouldNotContain("\"ref\": null");
+        json.ShouldNotContain("\"objectId\": null");
+    }
+
+    [Fact]
+    public void A_location_writes_only_its_non_null_components()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForObject(null, "chart2"));
+
+        using var document = JsonDocument.Parse(
+            CompatibilityReportSerializer.ToJson(builder.Build(ReportFactory.Envelope())));
+
+        JsonElement location = document.RootElement
+            .GetProperty("features")[0].GetProperty("locations")[0];
+        location.EnumerateObject().Select(static p => p.Name).ShouldBe(["objectId"]);
+    }
+
+    [Fact]
+    public void The_options_echo_is_canonicalized_with_ordinal_sorted_keys()
+    {
+        var options = new JsonObject
+        {
+            ["zebra"] = 1,
+            ["Alpha"] = new JsonObject { ["nested"] = true, ["Nested"] = false },
+            ["beta"] = new JsonArray("keep", "this", "order"),
+        };
+
+        using var document = JsonDocument.Parse(
+            CompatibilityReportSerializer.ToJson(
+                ReportFactory.Builder().Build(ReportFactory.Envelope(options: options))));
+
+        JsonElement echoed = document.RootElement.GetProperty("options");
+        echoed.EnumerateObject().Select(static p => p.Name).ShouldBe(["Alpha", "beta", "zebra"]);
+        echoed.GetProperty("Alpha").EnumerateObject().Select(static p => p.Name).ShouldBe(["Nested", "nested"]);
+        echoed.GetProperty("beta").EnumerateArray().Select(static e => e.GetString()).ShouldBe(["keep", "this", "order"]);
+    }
+
+    [Fact]
+    public void Mutating_the_options_object_after_building_does_not_change_the_report()
+    {
+        var options = new JsonObject { ["dpi"] = 300 };
+        CompatibilityReport report = ReportFactory.Builder().Build(ReportFactory.Envelope(options: options));
+
+        options["dpi"] = 96;
+
+        CompatibilityReportSerializer.ToJson(report).ShouldContain("\"dpi\": 300");
+    }
+
+    [Fact]
+    public void Enum_values_are_written_as_their_schema_tokens()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForSheet("S"));
+        builder.AddFontSubstitution(new FontSubstitution("Calibri", "Carlito", FontSubstitutionReason.MetricSubstitute));
+
+        string json = CompatibilityReportSerializer.ToJson(builder.Build(ReportFactory.Envelope(
+            ReportMode.Diagnose,
+            formulas: new FormulaReport(1, 0, RecalcMode.StrictV1, 3))));
+
+        json.ShouldContain("\"mode\": \"diagnose\"");
+        json.ShouldContain("\"status\": \"unsupported-content\"");
+        json.ShouldContain("\"reason\": \"metric-substitute\"");
+        json.ShouldContain("\"recalcMode\": \"strict-v1\"");
+    }
+
+    [Fact]
+    public void Null_arguments_are_rejected()
+    {
+        using var buffer = new MemoryStream();
+
+        Should.Throw<ArgumentNullException>(() => CompatibilityReportSerializer.ToJson(null!));
+        Should.Throw<ArgumentNullException>(() => CompatibilityReportSerializer.Write(null!, Report()));
+        Should.Throw<ArgumentNullException>(() => CompatibilityReportSerializer.Write(buffer, null!));
+    }
+
+    private static CompatibilityReport Report()
+    {
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.AddSheet(new SheetEntry("Summary", 0, Printed: true));
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForObject("Summary", "chart2"), "not rendered");
+        builder.Warn("W5001", WarningSeverity.Warn, ["Aptos Narrow", "Carlito"]);
+
+        return builder.Build(new ReportEnvelope(
+            new EngineInfo("0.3.1", "2026-10-01"),
+            new InputInfo(ReportFactory.Sha256, 183422, "invoice.xlsx"),
+            ReportFactory.Options(),
+            ReportMode.Convert,
+            7,
+            new FormulaReport(1420, 12, RecalcMode.Off, null),
+            new Timings(41.5, 118, 96, 262)));
+    }
+
+    private static string Json() => CompatibilityReportSerializer.ToJson(Report());
+
+    private static string WithCulture(CultureInfo culture, Func<string> action)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            return action();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+}

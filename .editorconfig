@@ -153,3 +153,9 @@ dotnet_naming_style.camelcase_style.capitalization = camel_case
 [tests/**.cs]
 dotnet_diagnostic.IDE1006.severity = suggestion
 dotnet_diagnostic.CA1707.severity = none
+
+# Tool test suites live beside their tool rather than under tests/ — the layout is fixed by
+# tools/gen-features/README.md §1 — so they need the same relaxation.
+[tools/*.Tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.CA1707.severity = none

@@ -15,25 +15,25 @@ features:
   - { id: F-PARSE-api-load,             area: PARSE, title: "RendlioWorkbook.Load (path + stream) and Diagnose",          milestone: M4,  fs: FS-14 }
   - { id: F-PARSE-cell-values,          area: PARSE, title: "typed cell values incl. all error literals and t=\"d\"",     milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-cli-convert,          area: PARSE, title: "convert command end-to-end",                                  milestone: M1,  fs: FS-10 }
-  - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "stdin/stdout streaming",                                      milestone: M1,  fs: FS-10 }
+  - { id: F-PARSE-cli-stdin-stdout,     area: PARSE, title: "- stdin/stdout streaming",                                      milestone: M1,  fs: FS-10 }
   - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01 }
   - { id: F-PARSE-date-systems,         area: PARSE, title: "1900/1904 serial mapping incl. serial-60 and day-zero rules", milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-defined-names,        area: PARSE, title: "Print_Area / Print_Titles / defined-name model",              milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-diagnose,             area: PARSE, title: "structure-only diagnose mode",                                milestone: M1,  fs: FS-09 }
   - { id: F-PARSE-embedded-objects,     area: PARSE, title: "embedded OLE objects (cached image render)",                  milestone: M4,  fs: FS-01 }
-  - { id: F-PARSE-encrypted-detect,     area: PARSE, title: "OLE/CFB detection (encrypted or legacy .xls) → invalid-input", milestone: M1,  fs: FS-01 }
-  - { id: F-PARSE-external-links-detect,  area: PARSE, title: "external links detected; skipped/unsupported reporting",    milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-encrypted-detect,     area: PARSE, title: "OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input", milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-external-links-detect,  area: PARSE, title: "External links detected; skipped/unsupported reporting (W1011)",    milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-external-links-refresh, area: PARSE, title: "external-link refresh",                                     milestone: OUT, fs: FS-01 }
   - { id: F-PARSE-formula-cached,       area: PARSE, title: "cached formula values (normal/shared/array/dataTable)",       milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-hyperlinks,           area: PARSE, title: "hyperlinks → PDF link annotations",                           milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01 }
-  - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution (detected, never executed)",              milestone: OUT, fs: FS-01 }
+  - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution",              milestone: OUT, fs: FS-01 }
   - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-merged-cells,         area: PARSE, title: "merged ranges incl. overlap handling",                        milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-phonetic,             area: PARSE, title: "phonetic (furigana) guide text rendered",                     milestone: M5,  fs: FS-01 }
   - { id: F-PARSE-pivot-refresh,        area: PARSE, title: "pivot/connection/customXml refresh",                          milestone: OUT, fs: FS-01 }
-  - { id: F-PARSE-report-emit,          area: PARSE, title: "compat report emitted for every run",                         milestone: M1,  fs: FS-09 }
+  - { id: F-PARSE-report-emit,          area: PARSE, title: "report emitted for every run",                         milestone: M1,  fs: FS-09, fixtures: [PARSE/report-locations-truncate] }
   - { id: F-PARSE-rich-text,            area: PARSE, title: "rich-run rendering properties on cells",                      milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01 }
@@ -58,7 +58,7 @@ features:
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02 }
   - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-cjk-era,        area: NUM, title: "era tokens g/e, [DBNum1..4] (detected+reported from M1)", milestone: M5,  fs: FS-02 }
+  - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02 }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02 }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02 }
   - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02 }
@@ -77,7 +77,7 @@ features:
   - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02 }
   - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02 }
   - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar (detected+reported)",        milestone: OUT, fs: FS-02 }
+  - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar",        milestone: OUT, fs: FS-02 }
 
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03 }
@@ -107,7 +107,7 @@ features:
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03 }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03 }
   - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-paper,           area: LAY, title: "paper size, explicit dimensions, orientation",      milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-paper,           area: LAY, title: "Paper size, explicit paper dimensions, orientation",      milestone: M1,  fs: FS-03 }
   - { id: F-LAY-print-area,      area: LAY, title: "_xlnm.Print_Area incl. multi-range",                milestone: M1,  fs: FS-03 }
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
   - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03 }
@@ -167,7 +167,7 @@ features:
 
   # --- IMG (FS-01) ---
   - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01 }
-  - { id: F-IMG-transcode,  area: IMG, title: "non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG",        milestone: M1S, fs: FS-01 }
+  - { id: F-IMG-transcode,  area: IMG, title: "Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage",        milestone: M1S, fs: FS-01 }
 
   # --- TXT (FS-06) ---
   - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06 }
@@ -204,27 +204,27 @@ features:
 
   # --- PNG (FS-07, FS-10, FS-14) ---
   - { id: F-PNG-api-render,  area: PNG, title: "RendlioWorkbook.RenderPng page-stream API",        milestone: M4, fs: FS-14 }
-  - { id: F-PNG-cli-pages,   area: PNG, title: "page selection & PNG naming",                      milestone: M1, fs: FS-10 }
+  - { id: F-PNG-cli-pages,   area: PNG, title: "page selection & PNG patterns",                      milestone: M1, fs: FS-10 }
   - { id: F-PNG-dpi,         area: PNG, title: "--dpi 96–600 (default 150)",                       milestone: M1, fs: FS-07 }
   - { id: F-PNG-naming,      area: PNG, title: "{stem}-{page}.png default + --png-pattern tokens", milestone: M1, fs: FS-07 }
   - { id: F-PNG-raster,      area: PNG, title: "per-page PNG from shared IR",                      milestone: M1, fs: FS-07 }
 
   # --- REC (FS-11, FS-14) ---
-  - { id: F-REC-api-recalc-option,      area: REC, title: "RecalcMode.Strict option passthrough to Rendlio.Recalc",     milestone: M4,  fs: FS-14 }
+  - { id: F-REC-api-recalc-option,      area: REC, title: "RecalcMode.StrictV1 option passthrough to Rendlio.Recalc",     milestone: M4,  fs: FS-14 }
   - { id: F-REC-cached-values,          area: REC, title: "formula results rendered from cached values",                milestone: M1,  fs: FS-11 }
   - { id: F-REC-closure,                area: REC, title: "print-closure dependency analysis",                          milestone: M4,  fs: FS-11 }
   - { id: F-REC-cse-array-cached,       area: REC, title: "legacy CSE array formulas rendered from cached values",      milestone: M1,  fs: FS-11 }
   - { id: F-REC-dynamic-array-cached,   area: REC, title: "dynamic-array spill ranges rendered from cached values",     milestone: M1,  fs: FS-11 }
   - { id: F-REC-dynamic-array-recalc,   area: REC, title: "dynamic-array recalculation (profile v2 candidate)",         milestone: OUT, fs: FS-11 }
-  - { id: F-REC-external-ref,           area: REC, title: "external workbook references — evaluation (detection M1)",   milestone: OUT, fs: FS-11 }
+  - { id: F-REC-external-ref,           area: REC, title: "External workbook references — evaluation (detection is M1 via §2.4)",   milestone: OUT, fs: FS-11 }
   - { id: F-REC-iterative,              area: REC, title: "iterative calculation / circular references — evaluation",   milestone: OUT, fs: FS-11 }
-  - { id: F-REC-missing-cache,          area: REC, title: "formula cell without cached result rendered empty (skipped)", milestone: M1, fs: FS-11 }
+  - { id: F-REC-missing-cache,          area: REC, title: "Formula cell without cached result rendered empty (status skipped)", milestone: M1, fs: FS-11 }
   - { id: F-REC-profile-preflight,      area: REC, title: "supported-profile preflight and collected refusal",          milestone: M4,  fs: FS-11 }
-  - { id: F-REC-profile-violation,      area: REC, title: "closure content outside Supported Profile (unsupported)",    milestone: M4,  fs: FS-11 }
+  - { id: F-REC-profile-violation,      area: REC, title: "Closure content outside Supported Profile (status unsupported)",    milestone: M4,  fs: FS-11 }
   - { id: F-REC-shared-formula,         area: REC, title: "shared formula groups rendered from per-cell caches",        milestone: M1,  fs: FS-11 }
   - { id: F-REC-stale-detect,           area: REC, title: "staleness detection (fullCalcOnLoad / calcChain inconsistency)", milestone: M1, fs: FS-11 }
   - { id: F-REC-strict-v1,              area: REC, title: "all-or-nothing recalculation via external engine",           milestone: M4,  fs: FS-11 }
-  - { id: F-REC-volatile,               area: REC, title: "excluded-by-design volatile functions — evaluation (detection M1)", milestone: OUT, fs: FS-11 }
+  - { id: F-REC-volatile,               area: REC, title: "Excluded-by-design volatile/environment functions — evaluation (detection M1)", milestone: OUT, fs: FS-11 }
 
   # --- LIC (FS-10, FS-14, FS-15) ---
   - { id: F-LIC-api-license-objects,    area: LIC, title: "RendlioLicense factories incl. Community()",       milestone: M4, fs: FS-14 }
@@ -234,15 +234,15 @@ features:
   - { id: F-LIC-enterprise-affiliates,  area: LIC, title: "affiliates claim validation + display",            milestone: M1, fs: FS-15 }
   - { id: F-LIC-jws-verify,             area: LIC, title: "ES256 compact-JWS licence verification",           milestone: M1, fs: FS-15 }
   - { id: F-LIC-key-table,              area: LIC, title: "embedded key table, rotation + compromise handling", milestone: M1, fs: FS-15 }
-  - { id: F-LIC-license-info,           area: LIC, title: "--license-info command",                           milestone: M1, fs: FS-15 }
+  - { id: F-LIC-license-info,           area: LIC, title: "license info command",                           milestone: M1, fs: FS-15 }
   - { id: F-LIC-release-date-rule,      area: LIC, title: "perpetual-fallback maintenance validation",        milestone: M1, fs: FS-15 }
   - { id: F-LIC-trial-expiry,           area: LIC, title: "30-day trial rule on system UTC",                  milestone: M1, fs: FS-15 }
   - { id: F-LIC-watermark,              area: LIC, title: "evaluation watermark path emission",               milestone: M1, fs: FS-15 }
 
   # --- SEC (FS-12, FS-14) ---
-  - { id: F-SEC-api-limits-options,  area: SEC, title: "Timeout/MaxMemoryMb options mapping to FS-12 limits",       milestone: M4,  fs: FS-14 }
+  - { id: F-SEC-api-limits-options,  area: SEC, title: "Timeout/MaxMemoryMb options mapping to FS-01 limits",       milestone: M4,  fs: FS-14 }
   - { id: F-SEC-cancellation,        area: SEC, title: "CancellationToken through all pipeline stages",              milestone: M1,  fs: FS-12 }
-  - { id: F-SEC-encrypted,           area: SEC, title: "encrypted / CFB containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
+  - { id: F-SEC-encrypted,           area: SEC, title: "Encrypted / CFB workbook containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
   - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
   - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1S, fs: FS-12 }
   - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12 }

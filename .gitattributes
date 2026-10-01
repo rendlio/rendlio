@@ -33,3 +33,8 @@
 # Golden IR files and compat reports are JSON text and must diff cleanly in PRs —
 # they are the unit-level oracle (FS-00).
 *.ir.json text eol=lf
+
+# tools/gen-features writes this file with LF endings and compares byte-for-byte in CI
+# (gen-features check). A CRLF checkout would not fail the check — the comparison
+# normalises newlines — but pinning LF keeps the working copy identical to the output.
+src/Rendlio.Report/Features.g.cs text eol=lf

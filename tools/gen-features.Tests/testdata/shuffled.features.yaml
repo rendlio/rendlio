@@ -1,0 +1,8 @@
+version: 1
+
+# AT-05: same three entries as sample.features.yaml, shuffled and with the area blocks
+# interleaved. The generator sorts, so the output bytes must be identical.
+features:
+  - { id: F-STY-xf-resolution, area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01 }
+  - { id: F-PDF-17,            area: PDF, title: "PDF 1.7 baseline output",   milestone: M1, fs: FS-07 }
+  - { id: F-LAY-fit,           area: LAY, title: "fit-to-width/height",       milestone: M1, fs: FS-03 }
