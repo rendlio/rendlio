@@ -2,9 +2,11 @@
 #
 # Gates enforced here (all merge-blocking once branch protection requires this workflow):
 #   1. Build with warnings-as-errors on Linux.
-#   2. Full test suite, results uploaded as artifacts.
-#   3. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
-#   4. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
+#   2. Formatting: `dotnet format --verify-no-changes` — the file-level .editorconfig
+#      rules (charset, EOL, final newline, trailing whitespace) the build cannot see.
+#   3. Full test suite, results uploaded as artifacts.
+#   4. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
+#   5. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -53,6 +55,16 @@ jobs:
       # The Rendlio.Analyzers rules (RENDLIO001..005) are build-breaking and run here.
       - name: Build (warnings are errors)
         run: dotnet build rendlio.sln -c Release --no-restore -warnaserror
+
+      # Formatting gate. The build above already enforces the code-style analyzers
+      # (EnforceCodeStyleInBuild + TreatWarningsAsErrors), but NOT the file-level
+      # .editorconfig rules — charset, end_of_line, insert_final_newline,
+      # trim_trailing_whitespace. Nothing checked those, so 15 `dotnet new`-generated
+      # files sat on main with a UTF-8 BOM violating `charset = utf-8` while CI stayed
+      # green. This is the same command the local local lint step runs, so the two
+      # can no longer disagree. Fix a failure with `dotnet format rendlio.sln`.
+      - name: Format check (.editorconfig)
+        run: dotnet format rendlio.sln --verify-no-changes --no-restore
 
       # Feature-registry gate (FS-00 §7, FS-09; full semantics in
       # docs/FEATURE-REGISTRY-TOOLING.md):

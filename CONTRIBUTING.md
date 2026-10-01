@@ -23,7 +23,13 @@ Rendlio is a native `.xlsx`/`.xlsm` → PDF / PDF/A-2b / PNG rendering engine (n
 ```bash
 dotnet build rendlio.sln -c Release   # warnings are errors
 dotnet test rendlio.sln               # unit + fixture tests
+dotnet format rendlio.sln --verify-no-changes   # .editorconfig gate; CI blocks on it
 ```
+
+`dotnet format rendlio.sln` (without `--verify-no-changes`) fixes what the gate reports.
+The build enforces the code-style analyzers; the format gate additionally enforces the
+file-level rules the compiler cannot see — charset (no UTF-8 BOM, `*.sln` excepted),
+LF endings, final newline, no trailing whitespace.
 
 ## Definition of done (every PR)
 

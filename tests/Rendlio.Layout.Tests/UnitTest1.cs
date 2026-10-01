@@ -1,4 +1,4 @@
-﻿namespace Rendlio.Layout.Tests;
+namespace Rendlio.Layout.Tests;
 
 public class UnitTest1
 {
