@@ -66,8 +66,17 @@ Against `input.xlsx`:
 
 Against `input-loud-normal.xlsx`:
 
-6. `B2`–`F2` and `H2` all resolve to DEFAULT even though *Normal* is loud in all six groups.
-7. `G2` (`fontId="2"` + `applyFont="0"`) resolves to the **own** font.
+6. `B2`–`F2` and `H2` all resolve to DEFAULT even though *Normal* **declares** loud values in
+   all six groups. Note the one group this workbook cannot settle: Excel does **not** honour the
+   `fontId="1"` declared on `cellStyleXfs[0]` — `Styles("Normal")` comes back `Calibri`/11, not
+   Times New Roman 20 bold, while every other declared group (numFmt, fill, alignment,
+   protection) does come back loud. So for the font group here, "fell back to `fonts[0]`" and
+   "inherited from *Normal*" predict the same reading and the assertion is vacuous. The font
+   group is settled by `input.xlsx` instead, where `ProbeMaster` *does* come back loud in the
+   font group and the absent-`fontId` cells still resolve to Calibri 11. Do not cite `B2`–`F2`
+   as font-group evidence.
+7. `G2` (`fontId="2"` + `applyFont="0"`) resolves to the **own** font. This one is *not*
+   affected by the caveat in 6: it asserts the own font wins, which needs no loud master.
 8. `F2`'s out-of-range `@xfId="99"` emits **W2007** and has no effect on the resolved format
    (the code records the out-of-range reference; it must not claim the master was applied).
 
