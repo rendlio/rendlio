@@ -7,6 +7,13 @@ namespace Rendlio.Tools.GenFeatures;
 /// The 13 feature areas of FS-00 §7 and the id/fixture shapes built from them.
 /// The area list is closed: adding one is an FS-00 change, not a tooling change.
 /// </summary>
+/// <remarks>
+/// Feature-id areas and fixture directories are deliberately NOT the same set. Every feature
+/// id is `F-&lt;AREA&gt;-&lt;slug&gt;` over the 13 areas, and the compat-report schema's id
+/// pattern says so too. Fixture directories additionally admit two reserved names, each for a
+/// fixture *kind* whose input is not a workbook: `HARNESS` (harness self-tests, FS-13) and
+/// `IR` (hand-authored display lists, FS-08 — resolves FS-08 OPEN-3).
+/// </remarks>
 internal static partial class RegistryAreas
 {
     /// <summary>Area tokens in the FS-00 §7 order (pipeline order, not alphabetical).</summary>
@@ -17,6 +24,17 @@ internal static partial class RegistryAreas
 
     /// <summary>Fixture directory reserved for harness self-tests (FS-13); exempt from fixture checks.</summary>
     internal const string HarnessDirectory = "HARNESS";
+
+    /// <summary>
+    /// Fixture directory reserved for IR-kind fixtures (FS-08). Their input *is* IR, so they
+    /// carry `expected.ir.json` where a workbook fixture carries `input.xlsx`; every other
+    /// fixture check still applies to them.
+    /// </summary>
+    internal const string IrDirectory = "IR";
+
+    /// <summary>Directory names accepted directly under spec/fixtures/ (REG013), excluding HARNESS.</summary>
+    internal static readonly FrozenSet<string> FixtureDirectorySet =
+        All.Append(IrDirectory).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>The seven milestone tokens of FS-00 §7.</summary>
     internal static readonly IReadOnlyList<string> Milestones = ["M1", "M1S", "M2", "M4", "M5", "M6", "OUT"];
@@ -31,9 +49,13 @@ internal static partial class RegistryAreas
         RegexOptions.CultureInvariant)]
     internal static partial Regex FeatureId();
 
-    /// <summary>Invariant I8 — `AREA/kebab-name` relative to spec/fixtures/.</summary>
+    /// <summary>
+    /// Invariant I8 — `AREA/kebab-name` relative to spec/fixtures/, where AREA is a feature
+    /// area or the reserved `IR` directory. `HARNESS` is absent on purpose: harness self-tests
+    /// are never listed against a feature.
+    /// </summary>
     [GeneratedRegex(
-        @"^(PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC)/[a-z0-9]+(-[a-z0-9]+)*$",
+        @"^(PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC|IR)/[a-z0-9]+(-[a-z0-9]+)*$",
         RegexOptions.CultureInvariant)]
     internal static partial Regex FixturePath();
 

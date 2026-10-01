@@ -22,7 +22,20 @@ public static class CompatibilityReportSerializer
     // The default encoder escapes <, > and & . Reports are rendered by the playground
     // (FS-16), so leaving those characters raw would hand a workbook author an injection
     // surface. Escaping is deterministic, so goldens are unaffected.
-    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    //
+    // Indentation is pinned rather than inherited wherever the framework lets it be: the
+    // canonical form is two spaces, and a changed framework default must not be able to move
+    // it. IndentCharacter/IndentSize arrived in .NET 9, so on net8.0 the two-space default is
+    // relied on and guarded by test instead (SerializerTests asserts the byte-level shape on
+    // every target framework).
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        Indented = true,
+#if NET9_0_OR_GREATER
+        IndentCharacter = ' ',
+        IndentSize = 2,
+#endif
+    };
 
     /// <summary>Serializes a report to its canonical JSON text.</summary>
     /// <param name="report">The report.</param>

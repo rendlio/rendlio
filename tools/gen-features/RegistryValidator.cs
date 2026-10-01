@@ -14,7 +14,11 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    private static readonly string[] RequiredFixtureFiles = ["input.xlsx", "README.md"];
+    // A workbook fixture's input is input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures,
+    // resolving FS-08 OPEN-3), so expected.ir.json takes that slot. README.md is required either way.
+    private static readonly string[] RequiredWorkbookFixtureFiles = ["input.xlsx", "README.md"];
+
+    private static readonly string[] RequiredIrFixtureFiles = ["expected.ir.json", "README.md"];
 
     private readonly string _repoRoot;
     private readonly Registry _registry;
@@ -222,7 +226,7 @@ internal sealed class RegistryValidator
                 continue;
             }
 
-            if (!RegistryAreas.AllSet.Contains(area))
+            if (!RegistryAreas.FixtureDirectorySet.Contains(area))
             {
                 _findings.Add(Finding.AtFile("REG013", FixturesRoot, Message.Reg013(area)));
                 continue;
@@ -243,7 +247,8 @@ internal sealed class RegistryValidator
     {
         FixtureDirectoryCount++;
 
-        foreach (string required in RequiredFixtureFiles)
+        bool isIrFixture = fixture.StartsWith(RegistryAreas.IrDirectory + "/", StringComparison.Ordinal);
+        foreach (string required in isIrFixture ? RequiredIrFixtureFiles : RequiredWorkbookFixtureFiles)
         {
             if (!File.Exists(Path.Combine(absolutePath, required)))
             {
@@ -260,13 +265,34 @@ internal sealed class RegistryValidator
         bool gateRequired = owners.Any(o => Gate.RequiresFixture(o.Milestone, _gate));
         if (!gateRequired
             || File.Exists(Path.Combine(absolutePath, "expected.ir.json"))
-            || testLines.Any(line => line.Contains(fixture, StringComparison.Ordinal)))
+            || testLines.Any(line => ReferencesFixture(line, fixture)))
         {
             return;
         }
 
         _findings.Add(Finding.AtFile("REG005", FixturesRoot + "/" + fixture, Message.Reg005(fixture, _gate)));
     }
+
+    // Anchored so that a fixture whose name is a prefix of another's ("PARSE/report" vs
+    // "PARSE/report-locations-truncate") is not counted as covered by the longer one's test.
+    private static bool ReferencesFixture(string line, string fixture)
+    {
+        int at = line.IndexOf(fixture, StringComparison.Ordinal);
+        while (at >= 0)
+        {
+            int after = at + fixture.Length;
+            if (after >= line.Length || !IsPathCharacter(line[after]))
+            {
+                return true;
+            }
+
+            at = line.IndexOf(fixture, after, StringComparison.Ordinal);
+        }
+
+        return false;
+    }
+
+    private static bool IsPathCharacter(char value) => char.IsAsciiLetterOrDigit(value) || value is '-' or '_';
 
     private List<string> ReadTestLines()
     {

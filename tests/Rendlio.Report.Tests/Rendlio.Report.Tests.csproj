@@ -1,7 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <!-- Rendlio.Report multi-targets net8.0;net10.0 (src/Directory.Build.props). "Identical
+         input gives identical bytes" is a TFM-sensitive claim, and the serializer now has a
+         net9.0+ conditional, so the suite runs against both halves of the shipped library. -->
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

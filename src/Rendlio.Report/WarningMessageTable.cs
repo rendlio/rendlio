@@ -97,6 +97,13 @@ public sealed partial class WarningMessageTable
     /// <returns>The formatted message.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="messageArgs"/> is null.</exception>
     /// <exception cref="ArgumentException">The code has no template in this table.</exception>
+    /// <exception cref="FormatException">
+    /// The template and the arguments disagree — an unescaped brace, or a placeholder with no
+    /// corresponding argument. Every template goes through
+    /// <see cref="string.Format(IFormatProvider, string, object?[])"/>, including the
+    /// no-argument case, so brace escaping means the same thing whether arguments were
+    /// supplied or not.
+    /// </exception>
     public string Format(string code, IReadOnlyList<object?> messageArgs)
     {
         ArgumentNullException.ThrowIfNull(messageArgs);
@@ -107,8 +114,6 @@ public sealed partial class WarningMessageTable
                 nameof(code));
         }
 
-        return messageArgs.Count == 0
-            ? template
-            : string.Format(CultureInfo.InvariantCulture, template, [.. messageArgs]);
+        return string.Format(CultureInfo.InvariantCulture, template, [.. messageArgs]);
     }
 }

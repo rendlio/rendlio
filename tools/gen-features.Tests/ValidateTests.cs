@@ -233,6 +233,103 @@ public sealed class ValidateTests
     }
 
     [Fact]
+    public void An_IR_fixture_needs_expected_ir_json_and_a_readme_but_no_workbook()
+    {
+        // FS-08 §Fixtures: an IR fixture's input IS its IR, so expected.ir.json takes the slot
+        // input.xlsx holds for a workbook fixture. Resolves FS-08 OPEN-3.
+        using TestRepo repo = Repo(IrEntry);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/expected.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/IR/roundtrip-minimal/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_IR_fixture_missing_its_golden_is_still_REG004()
+    {
+        using TestRepo repo = Repo(IrEntry);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
+        run.Findings.ShouldNotContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx");
+    }
+
+    [Fact]
+    public void A_workbook_fixture_is_not_let_off_by_the_IR_carve_out()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/expected.ir.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx");
+    }
+
+    [Fact]
+    public void IR_is_a_fixture_directory_but_never_a_feature_id_area()
+    {
+        // The two sets are deliberately different: no feature is F-IR-*, and the compat-report
+        // schema's id pattern does not admit one.
+        using TestRepo repo = Repo(
+            """
+            version: 1
+            features:
+              - { id: F-IR-emit, area: IR, title: "ir", milestone: M1, fs: FS-08 }
+            """);
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(finding => finding.StartsWith("GEN006:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void REG005_does_not_credit_a_fixture_for_a_longer_siblings_test()
+    {
+        // "LAY/fit" must not be counted as covered by a test that names "LAY/fit-basic".
+        using TestRepo repo = Repo(PrefixFixtures);
+        foreach (string fixture in new[] { "LAY/fit", "LAY/fit-basic" })
+        {
+            repo.Write($"spec/fixtures/{fixture}/input.xlsx", "not a real workbook");
+            repo.Write($"spec/fixtures/{fixture}/README.md", "# intent\n");
+        }
+
+        repo.Write("tests/Rendlio.Layout.Tests/T.cs", "// covers LAY/fit-basic\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG005: spec/fixtures/LAY/fit/ has no expected.ir.json and is not referenced by any test "
+            + "under tests/ — gate G1 requires an executable expectation");
+        run.Findings.ShouldNotContain(finding =>
+            finding.StartsWith("REG005: spec/fixtures/LAY/fit-basic/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void REG005_accepts_a_fixture_named_at_the_end_of_a_line_or_before_a_delimiter()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/input.xlsx", "not a real workbook");
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("tests/Rendlio.Layout.Tests/T.cs", "// LAY/fit-basic\n");
+
+        repo.Run("validate", "--gate", "G1").ExitCode.ShouldBe(0);
+
+        repo.Write("tests/Rendlio.Layout.Tests/T.cs", "Fixture(\"LAY/fit-basic\");\n");
+        repo.Run("validate", "--gate", "G1").ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
     public void AT14_the_harness_tree_is_exempt()
     {
         using TestRepo repo = Repo();
@@ -489,6 +586,20 @@ public sealed class ValidateTests
         // No FS-16 in the engine repo, no fixture, milestone M1 at gate G1: still clean.
         repo.Run("validate").ExitCode.ShouldBe(0);
     }
+
+    private const string IrEntry =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ IR/roundtrip-minimal ] }
+        """;
+
+    private const string PrefixFixtures =
+        """
+        version: 1
+        features:
+          - { id: F-LAY-fit, area: LAY, title: "fit", milestone: M1, fs: FS-03, fixtures: [ LAY/fit, LAY/fit-basic ] }
+        """;
 
     private const string WithFixture =
         """
