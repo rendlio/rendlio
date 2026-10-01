@@ -1,0 +1,91 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 200,
+      "heightPt": 100,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 200,
+            "h": 100
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 12,
+          "yBaselinePt": 24.5,
+          "dir": "ltr",
+          "unicode": "Rendlio",
+          "glyphs": [
+            {
+              "gid": 53,
+              "advPt": 6.4172,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 72,
+              "advPt": 5.5814,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 81,
+              "advPt": 6.1094,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 71,
+              "advPt": 6.1094,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 79,
+              "advPt": 2.6455,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 76,
+              "advPt": 2.6455,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 82,
+              "advPt": 6.0006,
+              "dxPt": -0.1,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

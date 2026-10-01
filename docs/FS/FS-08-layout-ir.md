@@ -12,7 +12,7 @@
 1. **Flat and dumb.** No cell references, no styles, no fonts-by-name — only resolved geometry, resolved colors, resolved glyphs. If an emitter needs to make a decision, the IR is under-specified; fix the IR.
 2. **Deterministic.** Op order, ID assignment, and serialization are canonical (§6). Same input+options ⇒ byte-identical canonical JSON.
 3. **Complete for text extraction.** Every `TextRun` carries both shaped glyphs *and* the original Unicode string so the PDF emitter can build `ToUnicode` CMaps and the harness can text-diff.
-4. **Versioned.** `irVersion` is semver; additive fields bump minor; anything else bumps major and requires harness migration. Frozen at M1 (`1.0`).
+4. **Versioned.** `irVersion` is semver; additive fields bump minor; anything else bumps major and requires harness migration. Frozen at M1 (`1.0`). The freeze is in force from the `Rendlio.Ir` PR onward: the §3 type set, the §3.1 op table and the §6 canonical form now have golden fixtures under `spec/fixtures/IR/`, so touching any of them invalidates every `expected.ir.json` in the repo — a plan-level event, never a refactor.
 
 ## 3. Types
 
@@ -79,6 +79,8 @@ public sealed record IrPathSeg(char Cmd, double[] Args);
 
 `text` semantics: pen starts at `(xPt, yBaselinePt)`; each glyph draws at `pen + (dxPt, dyPt)` and then pen advances by `advPt` along +x (for `rtl`, runs are already in visual order — emitters never reorder). `unicode` is the logical-order string of exactly this run.
 
+C# shape of the op table (`Rendlio.Ir`): a **closed** hierarchy — `abstract record IrOp` with a `private protected` constructor, so only these nine sealed records exist and consumers can switch over them exhaustively. One record per row, named after the `op` token: `IrSaveOp`, `IrRestoreOp`, `IrClipRectOp`, `IrFillRectOp`, `IrLineOp`, `IrFillPathOp`, `IrStrokePathOp`, `IrTextOp`, `IrImageOp`. Each exposes `Op` (its JSON discriminator; the tokens are also constants on `IrOpNames`). `rgba` is a `uint` in memory (§4); the constrained value sets are enums — `IrFillRule`, `IrLineCap`, `IrLineJoin`, `IrTextDirection`. `dash` is `IReadOnlyList<double>?`, `null` meaning solid. Record equality is **not** a document comparison — every collection member compares by reference — so structural comparison always goes through canonical JSON (§6).
+
 ### 3.2 What the IR does NOT have (by design)
 
 No transforms/rotation matrices (rotated cell text is pre-positioned glyph-by-glyph via `dxPt/dyPt`, or a rotated run is emitted as per-glyph placement — see FS-03 §rotation; charts pre-flatten). No transparency groups, no blend modes (flat alpha in `rgba` only). No gradients in 1.0 — gradient fills are producer-side banded into ≤32 `fillRect`/`fillPath` strips (FS-01 gradients are M4; the banding rule lives there). No layers/tags (PDF/UA is out of scope per URS).
@@ -108,10 +110,39 @@ Per page, producers append in this fixed order (FS-03 owns the assembly):
 - `IrImage.Bytes` as base64; the harness may replace with `"$file:images/0.png"` externalization for readable diffs (both forms valid on read).
 - The canonical serializer lives in `Rendlio.Ir` and is the ONLY serializer used by tests, the CLI `--emit-ir` flag, and the harness.
 
+### 6.1 Exactly one form per document
+
+The rules above leave a few choices open, and a golden-file format cannot afford choices: two producers of the same document must emit the same bytes, in .NET today and in any future port (ENG-60). The remaining rules, therefore, normatively:
+
+1. **Every object member and every array element sits on its own line**, including arrays of numbers (`args`, `dash`). Empty containers are written inline: `[]`, `{}`. The file ends with exactly **one** trailing `\n`.
+2. **Optional op fields are written only when they differ from their documented default** — `dash` when it is not absent/`null`, `cap` when it is not `butt`, `join` when it is not `miter`. Everything else declared in §3 / §3.1 is always written, including `"title": null`.
+3. **String escaping is the JSON minimum** (RFC 8785 §3.2.2.2): `"` and `\` escaped, C0 controls as `\b \f \n \r \t` or lowercase `\u00xx`; every other character, including all non-ASCII, is written verbatim as UTF-8, so text stays readable in diffs.
+4. **`rgba` is written lowercase**; the reader accepts either case. Hex hashes are content, not formatting — the serializer never re-cases them, and a non-lowercase digest is a §7 validation error.
+5. **Reading is strict** where the contract is closed and lenient only where §6 states two forms exist: member order is free, a leading BOM is tolerated, and an absent optional member takes its documented default (`title` → `null`, `dash` → solid, `cap` → `butt`, `join` → `miter`). Unknown members, duplicate members, unknown `op` tokens, unknown enum tokens, comments and trailing commas are hard failures. Version checking is the validator's job, not the reader's, so a foreign `irVersion` parses and is then reported by §7.
+
 ## 7. Validation
 
-`IrValidator` (used in debug builds, tests, and `--emit-ir`):
-save/restore balanced; clip only within save depth ≥1; all `fontId`/`imageId` resolve; all geometry finite, non-NaN; page sizes within 1×1 pt … 14400×14400 pt (PDF limit); glyph counts == advances; `unicode` non-empty when glyphs non-empty; ops after `restore` at depth 0 never rely on clip.
+`IrValidator` (used in debug builds, tests, and `--emit-ir`) returns every finding it can see, each with a JSON path into the canonical form (`pages[0].ops[3].rect.w`), so one run tells a producer everything that is wrong. The checks:
+
+| Check | Finding |
+|---|---|
+| `irVersion` is the frozen `1.0` | `UnsupportedIrVersion` |
+| `meta.sourceSha256`, `fonts[*].sourceSha256`, `images[*].sha256` are 64 lowercase hex characters | `InvalidSha256` |
+| font/image `id` equals its index — dense, 0-based, order of first use (§3) | `NonDenseResourceId` |
+| font `weight` ∈ {400, 700} (§3) | `InvalidFontWeight` |
+| image `codec` ∈ {`jpeg`, `png`} (§3) | `UnsupportedImageCodec` |
+| every `fontId` / `imageId` resolves | `UnknownFontId`, `UnknownImageId` |
+| page sides within 1 pt … 14400 pt (PDF limit) | `PageSizeOutOfRange` |
+| all geometry finite, non-NaN | `NonFiniteValue` |
+| rect `w`/`h`, `widthPt`, `sizePt` and dash lengths are non-negative (FS-00 §6: they are lengths) | `NegativeLength` |
+| `save`/`restore` balance within the page | `UnbalancedSave`, `UnbalancedRestore` |
+| `clipRect` only at save depth ≥ 1 | `ClipOutsideSave` |
+| `unicode` non-empty when glyphs non-empty | `MissingUnicode` |
+| a path is non-empty, starts with `M`, and every segment is `M`/`L`/`C`/`Z` with 2/2/6/0 arguments (§3.1) | `EmptyPath`, `PathMustStartWithMoveTo`, `InvalidPathCommand`, `InvalidPathArgumentCount` |
+| a present `dash` is non-empty — a solid stroke omits it | `EmptyDash` |
+| `fillRule`/`cap`/`join`/`dir` are defined enum values | `UndefinedEnumValue` |
+
+Two clauses of this contract need no runtime check because the §3 types satisfy them structurally: **glyph counts == advances** (each `IrGlyph` carries its own `advPt`) and **ops after `restore` at depth 0 never rely on clip** (implied by the balance and clip-depth checks). Validation findings are *not* warning codes — an invalid IR document is an engine bug (exit 5), never something the user can act on.
 
 ## 8. CLI/debug surface
 
@@ -131,9 +162,11 @@ None — IR problems are engine bugs (exit 5), never warnings.
 
 | fixture | exercises | key assertions |
 |---|---|---|
-| IR/roundtrip-minimal | 1-page, one fill + one text run | canonical JSON byte-identical across two runs; validator passes |
-| IR/zorder-standard | fills+borders+text+image | op order matches §5 |
+| IR/roundtrip-minimal | 1-page, one fill + one text run | canonical JSON byte-identical across two runs; validator passes; the fixture's `input.noncanonical.ir.json` canonicalizes to the golden |
+| IR/zorder-standard | fills+borders+text+image (plus the clipped image, the CF icon path and a dashed chart stroke — all nine ops of §3.1) | op order matches §5 |
 | IR/glyph-run-rtl | one RTL run (M4) | visual-order glyphs, `dir:"rtl"`, unicode logical order |
+
+IR fixture directories hold IR, not workbooks: their input is `expected.ir.json` (plus optional non-canonical variants), and they carry **no `input.xlsx`** — the golden-file oracle deliberately lands before any producer that could generate one (see OPEN-3).
 
 ## Traceability
 
@@ -144,4 +177,6 @@ URS ENG-33, ENG-60, ENG-10 (report interplay), COR-40 (scoreboard consumes harne
 | # | Question | Discovery task |
 |---|---|---|
 | OPEN-1 | Whether pattern fills (FS-01 §patterns) band into `fillPath` tiles or a dedicated `patternRect` op in IR 1.1 | Build fixture STY/pattern-fills-all (FS-01's fixture); measure op-count blowup; decide before M1 code-freeze |
-| OPEN-2 | Externalized-image form (`$file:`) inside shipped `--emit-ir` output or harness-only | Decide with harness implementation (FS-13) |
+| OPEN-2 | Externalized-image form (`$file:`) inside shipped `--emit-ir` output or harness-only | Decide with harness implementation (FS-13). Read support exists (`IrJsonReadOptions.ExternalImageResolver`, so `Rendlio.Ir` stays I/O-free); writing the form is not implemented |
+| OPEN-3 | Fixture shape for IR fixtures: FS-00 §11 requires `input.xlsx` + `README.md` in every `spec/fixtures/<AREA>/<name>/`, but an IR fixture's input *is* IR — there is no workbook, and at M1 no producer could generate one for a hand-authored display list. Does the registry tooling exempt `spec/fixtures/IR/` (as it already exempts `HARNESS/`), or does FS-00 §11 gain an explicit "input is area-defined" clause? | Decide with the gen-features fixture checks (REG003–REG006, REG013) in the Report+gen-features PR; the two IR fixtures are the concrete cases. Until then IR fixtures ship `README.md` + `expected.ir.json` and no `input.xlsx` |
+| OPEN-4 | Golden IR embeds `meta.engineVersion`, so a version bump would invalidate every `expected.ir.json` in the repo. Does the harness normalize `meta` before diffing, or does `--deterministic` pin `engineVersion` in emitted IR? | Decide with the harness (FS-13) before the first release that bumps the engine version. Until then IR fixtures pin `engineVersion: "0.0.0"` in their goldens, which is why golden churn has not bitten yet |

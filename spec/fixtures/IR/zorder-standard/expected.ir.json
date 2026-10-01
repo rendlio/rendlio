@@ -1,0 +1,295 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": "Z-order standard"
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "ad3748e5c14c5dcf988bcba2b28f406dad8ad84d848699b6848d74fee02f3702"
+    },
+    {
+      "id": 1,
+      "family": "Carlito",
+      "weight": 700,
+      "italic": false,
+      "sourceSha256": "df294f6fb9c9ecc77d155738d906876989ed3e1d27a6b5a4cfeae95e9b1ac4b9"
+    }
+  ],
+  "images": [
+    {
+      "id": 0,
+      "codec": "png",
+      "sha256": "be82c36a6dd76c6ed5ae06589c17f2ce8f50e24dcac22ea4e0cc9ab396374203",
+      "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNoaGgAAAMEAYF1LgG8AAAAAElFTkSuQmCC"
+    }
+  ],
+  "pages": [
+    {
+      "widthPt": 595.2756,
+      "heightPt": 841.8898,
+      "ops": [
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 595.2756,
+            "h": 841.8898
+          },
+          "rgba": "#ffffffff"
+        },
+        {
+          "op": "line",
+          "x1": 56.7,
+          "y1": 42.5,
+          "x2": 56.7,
+          "y2": 800,
+          "rgba": "#d0d7deff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "line",
+          "x1": 42.5,
+          "y1": 56.7,
+          "x2": 552.7,
+          "y2": 56.7,
+          "rgba": "#d0d7deff",
+          "widthPt": 0.5
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 42.5,
+            "y": 42.5,
+            "w": 80,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 122.5,
+            "y": 42.5,
+            "w": 80,
+            "h": 15
+          },
+          "rgba": "#fff2ccff"
+        },
+        {
+          "op": "fillRect",
+          "rect": {
+            "x": 122.5,
+            "y": 57.5,
+            "w": 48.32,
+            "h": 13
+          },
+          "rgba": "#638ec6ff"
+        },
+        {
+          "op": "line",
+          "x1": 42.5,
+          "y1": 42.5,
+          "x2": 202.5,
+          "y2": 42.5,
+          "rgba": "#000000ff",
+          "widthPt": 1
+        },
+        {
+          "op": "line",
+          "x1": 42.5,
+          "y1": 42.5,
+          "x2": 42.5,
+          "y2": 57.5,
+          "rgba": "#000000ff",
+          "widthPt": 1
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#000000ff",
+          "xPt": 45,
+          "yBaselinePt": 54,
+          "dir": "ltr",
+          "unicode": "Total",
+          "glyphs": [
+            {
+              "gid": 55,
+              "advPt": 6.0006,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 82,
+              "advPt": 6.0006,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 87,
+              "advPt": 5.5814,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 68,
+              "advPt": 2.6455,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 79,
+              "advPt": 2.6455,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "fillPath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                186.5,
+                46
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                194.5,
+                46
+              ]
+            },
+            {
+              "cmd": "L",
+              "args": [
+                190.5,
+                53
+              ]
+            },
+            {
+              "cmd": "Z",
+              "args": []
+            }
+          ],
+          "rgba": "#63be7bff",
+          "fillRule": "nonzero"
+        },
+        {
+          "op": "save"
+        },
+        {
+          "op": "clipRect",
+          "rect": {
+            "x": 220,
+            "y": 42.5,
+            "w": 160,
+            "h": 120
+          }
+        },
+        {
+          "op": "image",
+          "imageId": 0,
+          "rect": {
+            "x": 220,
+            "y": 42.5,
+            "w": 160,
+            "h": 120
+          }
+        },
+        {
+          "op": "restore"
+        },
+        {
+          "op": "strokePath",
+          "path": [
+            {
+              "cmd": "M",
+              "args": [
+                240,
+                150
+              ]
+            },
+            {
+              "cmd": "C",
+              "args": [
+                280,
+                90,
+                320,
+                130,
+                360,
+                70
+              ]
+            }
+          ],
+          "rgba": "#4472c4ff",
+          "widthPt": 1.5,
+          "dash": [
+            3,
+            1.5
+          ],
+          "cap": "round",
+          "join": "bevel"
+        },
+        {
+          "op": "text",
+          "fontId": 1,
+          "sizePt": 8,
+          "rgba": "#595959ff",
+          "xPt": 280,
+          "yBaselinePt": 810,
+          "dir": "ltr",
+          "unicode": "Page 1",
+          "glyphs": [
+            {
+              "gid": 51,
+              "advPt": 4.4448,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 68,
+              "advPt": 4.0384,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 74,
+              "advPt": 4.4448,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 72,
+              "advPt": 4.0384,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 3,
+              "advPt": 2.0192,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 20,
+              "advPt": 4.0384,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
