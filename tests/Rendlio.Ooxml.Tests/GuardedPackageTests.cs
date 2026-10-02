@@ -100,11 +100,26 @@ public sealed class GuardedPackageTests
         exception.Fault.ExitCode.ShouldBe(3);
     }
 
-    [Fact]
-    public void An_encrypted_entry_is_W8008_and_exit_three()
+    /// <summary>
+    /// FS-12 §3.1 step 3 refuses "encrypted entries" without qualifying which cipher.
+    /// APPNOTE.TXT §4.4.4 spells three ways the general-purpose word says so: bit 0 (the
+    /// traditional PKWARE cipher), bit 6 (strong encryption) and bit 13 (the local header
+    /// masked, which central-directory encryption forces). Rendlio never decrypts — FS-12's
+    /// scope table marks that permanently OUT — so all three are the same refusal, and each is
+    /// asserted separately because a walk that lost the bit-6 or bit-13 arm would still pass
+    /// on bit 0 alone.
+    /// </summary>
+    [Theory]
+    [InlineData(0x0001)] // bit 0 — encrypted
+    [InlineData(0x0040)] // bit 6 — strong encryption
+    [InlineData(0x2000)] // bit 13 — masked local header
+    public void An_encrypted_entry_is_W8008_and_exit_three(int generalPurposeFlags)
     {
         byte[] container = ZipBuilder.Build(
-            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { ExtraFlags = 0x0001 });
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with
+            {
+                ExtraFlags = (ushort)generalPurposeFlags,
+            });
 
         InvalidContainerException exception = Should.Throw<InvalidContainerException>(() =>
         {
