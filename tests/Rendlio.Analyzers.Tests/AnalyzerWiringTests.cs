@@ -361,25 +361,7 @@ public sealed class AnalyzerWiringTests
         return projects;
     }
 
-    private static string SourceRoot() => Path.Combine(RepoRoot(), "src");
+    private static string SourceRoot() => RepoPaths.SourceRoot;
 
-    /// <summary>
-    /// The repo root, identified by <c>rendlio.sln</c>. Walks up from the test assembly rather than
-    /// using a compile-time source path, which CI's deterministic-path rewriting breaks.
-    /// </summary>
-    private static string RepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
-    }
+    private static string RepoRoot() => RepoPaths.Root;
 }

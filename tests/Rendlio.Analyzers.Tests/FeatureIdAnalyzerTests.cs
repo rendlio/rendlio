@@ -532,6 +532,36 @@ public sealed class FeatureIdAnalyzerTests
     }
 
     [Fact]
+    public async Task A_method_group_conversion_drops_the_marker_and_is_not_checked()
+    {
+        // The second boundary of an attribute-anchored rule, pinned next to the optional-parameter
+        // one above rather than left to be discovered. A delegate type carries no parameter
+        // attributes, so once ReportBuilder.Add is converted to an Action the invocation binds to
+        // the delegate's own unannotated parameter and there is nothing for the rule to key on.
+        // Roslyn offers no way around that — the marker genuinely is not there any more — so the
+        // backstop is ReportBuilder.Add's Features.IsRegistered guard, which still runs on the
+        // invocation (docs/FEATURE-REGISTRY-TOOLING.md §5). Strengthening this would take a
+        // dataflow rule over conversions, which is a rule extension and not a test change.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sheet
+            {
+                internal static void Record(ReportBuilder report)
+                {
+                    Action<string, FeatureStatus> add = report.Add;
+                    add("F-SEC-zip-guard", FeatureStatus.Rendered);
+                }
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Every_offending_argument_in_one_file_is_reported()
     {
         // The rule does not stop at the first, and the legal call in the middle stays clean.
