@@ -3,10 +3,21 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml;
 
 /// <summary>
-/// The FS-01 W1xxx codes the container layer can raise — file identity only (FS-01 §1.1).
-/// FS-01 owns W1001–W1099; the SpreadsheetML parser adds the rest of that range as it lands,
-/// so this is a partial view of the module table rather than the whole of it.
+/// The FS-01 warning table: every code the module owns, with the wording FS-01 publishes for
+/// it. FS-01 owns W1001–W1099 (parse/content), W2001–W2099 (styles) and the W41xx sub-range of
+/// the shared drawings/images range (FS-00 §8).
 /// </summary>
+/// <remarks>
+/// <para>Registered exactly once, and complete. <see cref="WarningMessageTable.Create"/> throws
+/// on a duplicate code and <see cref="WarningMessageTable.Combine"/> throws rather than picking
+/// a winner, so a second FS-01 table carrying any of these rows would be a hard failure at
+/// composition. Later parsers therefore <em>emit</em> these codes; they do not re-register
+/// them.</para>
+/// <para>Templates are the FS text verbatim. The only mechanical change is the placeholder
+/// spelling: FS-01 writes named holes (<c>{part}</c>, <c>{detail}</c>) and
+/// <see cref="WarningMessageTable.Format"/> is <see cref="string.Format(IFormatProvider, string, object?[])"/>,
+/// so they become positional in FS order.</para>
+/// </remarks>
 public static class ParseWarnings
 {
     /// <summary>Input carries no PK signature, so it is not a ZIP/OPC container (FS-01 §1.1 rule 3).</summary>
@@ -14,6 +25,108 @@ public static class ParseWarnings
 
     /// <summary>Input is an OLE compound file: encrypted OOXML, legacy <c>.xls</c>, or neither (FS-01 §1.1 rule 2).</summary>
     public const string OleCompoundFile = "W1002";
+
+    /// <summary>A required part is absent or cannot be read (FS-01 §1.1, §2.1).</summary>
+    public const string RequiredPartMissing = "W1003";
+
+    /// <summary>A required part is not well-formed XML, or declares an encoding FS-01 §1.4 does not honour.</summary>
+    public const string MalformedRequiredPart = "W1004";
+
+    /// <summary>An optional part is not well-formed XML; it is skipped and the conversion continues (§1.4).</summary>
+    public const string MalformedOptionalPart = "W1005";
+
+    /// <summary>The workbook root element is in the strict ECMA-376 namespace (§2.3).</summary>
+    public const string StrictNamespace = "W1008";
+
+    /// <summary>A relationship type FS-01 §2 does not recognise; its target is not read (§2.1).</summary>
+    public const string UnknownPart = "W1009";
+
+    /// <summary>A VBA project is present. Macros are never executed (§2.2).</summary>
+    public const string VbaProjectPresent = "W1010";
+
+    /// <summary>External links are present; they are not refreshed and cached values render (§2.2).</summary>
+    public const string ExternalLinksPresent = "W1011";
+
+    /// <summary>A connections, pivot-cache or customXml part is present and ignored (§2.2).</summary>
+    public const string IgnoredPart = "W1012";
+
+    /// <summary>Comment, threaded-comment or VML note parts are present and not printed (§2.2).</summary>
+    public const string CommentsPresent = "W1013";
+
+    /// <summary>Data-validation rules were skipped (§2.2).</summary>
+    public const string DataValidationSkipped = "W1015";
+
+    /// <summary>A cell reference lies outside the sheet's addressable range (§4.2).</summary>
+    public const string CellOutsideSheetLimits = "W1016";
+
+    /// <summary>A shared-string index does not address the string table (§4.3).</summary>
+    public const string SharedStringIndexOutOfRange = "W1017";
+
+    /// <summary>A cell carries an error literal outside the 14 known ones (§4.3).</summary>
+    public const string UnknownErrorLiteral = "W1018";
+
+    /// <summary>A numeric cell value does not parse as a number (§4.3).</summary>
+    public const string UnparseableNumericValue = "W1019";
+
+    /// <summary>A merged range overlaps one already accepted and was dropped (§4.7).</summary>
+    public const string OverlappingMergedRange = "W1020";
+
+    /// <summary>An embedded object, OLE object or ActiveX control is not rendered (§2.2).</summary>
+    public const string EmbeddedObjectNotRendered = "W1021";
+
+    /// <summary>An ISO 8601 cell date falls outside the workbook's date system (§4.4).</summary>
+    public const string IsoDateOutOfRange = "W1022";
+
+    /// <summary>A defined name is not a literal reference union, so print use ignores it (§4.6).</summary>
+    public const string DefinedNameNotReferenceUnion = "W1023";
+
+    /// <summary>A sheet is selected that this milestone does not render (§4.9).</summary>
+    public const string SheetNotRendered = "W1024";
+
+    /// <summary>Phonetic (furigana) guide text is present (§5).</summary>
+    public const string PhoneticGuidePresent = "W1025";
+
+    /// <summary>Table (listObject) style formatting was not applied (§2.2, OPEN-8).</summary>
+    public const string TableFormattingNotApplied = "W1026";
+
+    /// <summary>Workbook or sheet protection is present; it has no rendering effect (§2.2).</summary>
+    public const string ProtectionPresent = "W1027";
+
+    /// <summary>An <c>mc:AlternateContent</c> element had no understood Choice and no Fallback (§2.3).</summary>
+    public const string AlternateContentSkipped = "W1029";
+
+    /// <summary>A cell references a <c>numFmtId</c> that resolves to nothing (§6.3).</summary>
+    public const string UnknownNumberFormatId = "W2001";
+
+    /// <summary>A colour element is malformed and the default was substituted (§6.7).</summary>
+    public const string InvalidColour = "W2002";
+
+    /// <summary>A non-solid pattern fill was rendered as a coverage blend (§6.5).</summary>
+    public const string PatternFillApproximated = "W2003";
+
+    /// <summary>A gradient fill was rendered as its midpoint solid (§6.5).</summary>
+    public const string GradientFillApproximated = "W2004";
+
+    /// <summary>An indexed colour lies outside the legacy palette (§6.7.1).</summary>
+    public const string IndexedColourOutOfPalette = "W2005";
+
+    /// <summary>A <c>dxf</c> index does not address the differential-format table (§6.2).</summary>
+    public const string DxfIndexOutOfRange = "W2006";
+
+    /// <summary>An <c>xfId</c> does not address <c>cellStyleXfs</c> (§6.2).</summary>
+    public const string XfIdOutOfRange = "W2007";
+
+    /// <summary>Legacy run properties were ignored (§5).</summary>
+    public const string LegacyRunPropertiesIgnored = "W2009";
+
+    /// <summary>An enumeration attribute carries a value outside its declared set (§6).</summary>
+    public const string UnknownEnumValue = "W2010";
+
+    /// <summary>A raster image was re-encoded as PNG for the IR (§2.1).</summary>
+    public const string ImageTranscoded = "W4101";
+
+    /// <summary>An EMF/WMF vector metafile is not rendered (§2.1).</summary>
+    public const string MetafileNotRendered = "W4102";
 
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
     public const string EncryptedDetail =
@@ -30,10 +143,65 @@ public static class ParseWarnings
     public const string UnknownCompoundFileDetail =
         "not a recognised Excel compound file; Rendlio reads .xlsx and .xlsm only";
 
-    /// <summary>The FS-01 warning-code rows for the two file-identity codes, verbatim.</summary>
+    /// <summary>
+    /// FS-01 §1.1 detail completing the <see cref="RequiredPartMissing"/> variant for a
+    /// <c>.xlsb</c> main part. Binary workbooks are permanently OUT of scope, so the message
+    /// says what to do rather than only what failed.
+    /// </summary>
+    public const string BinaryWorkbookDetail = "binary .xlsb main part; save as .xlsx and retry";
+
+    /// <summary>
+    /// <see cref="PhoneticGuidePresent"/> detail when the guide text is displayed in the
+    /// workbook. FS-01 spells W1025's template with an optional clause,
+    /// "Phonetic guide text present{, displayed but not rendered}.", and the "when" column
+    /// splits it: info when the text is merely present, warn plus <c>unsupported</c> when it is
+    /// displayed. One code carries one template, so the clause is the template's argument —
+    /// this constant for the displayed branch and <see cref="string.Empty"/> for the other.
+    /// </summary>
+    public const string PhoneticDisplayedDetail = ", displayed but not rendered";
+
+    /// <summary>The FS-01 warning-code table, verbatim (FS-01 "Warning codes").</summary>
     public static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
     [
         new(NotAZipArchive, "Input is not a ZIP archive (missing PK signature)."),
         new(OleCompoundFile, "Input is an OLE compound file: {0}."),
+        new(RequiredPartMissing, "Required part missing or unreadable: {0}."),
+        new(MalformedRequiredPart, "Malformed XML in required part {0}: {1}."),
+        new(MalformedOptionalPart, "Malformed XML in optional part {0}; part skipped."),
+        new(StrictNamespace, "Strict OOXML namespace not supported until M5."),
+        new(UnknownPart, "Unknown part ignored: {0}."),
+        new(VbaProjectPresent, "VBA project present; macros are never executed."),
+        new(ExternalLinksPresent, "External links present; not refreshed; cached values rendered."),
+        new(IgnoredPart, "{0} present; ignored."),
+        new(CommentsPresent, "Comments/notes present; not printed (cellComments=none)."),
+        new(DataValidationSkipped, "{0} data-validation rules skipped."),
+        new(CellOutsideSheetLimits, "Cell reference {0} outside sheet limits; cell skipped."),
+        new(SharedStringIndexOutOfRange, "Shared-string index {0} out of range; blank used."),
+        new(UnknownErrorLiteral, "Unknown error literal '{0}' rendered as text."),
+        new(UnparseableNumericValue, "Unparseable numeric value '{0}' rendered as text."),
+        new(OverlappingMergedRange, "Overlapping merged range {0} dropped."),
+        new(EmbeddedObjectNotRendered, "Embedded object '{0}' not rendered."),
+        new(IsoDateOutOfRange, "ISO date '{0}' outside date-system range; rendered as text."),
+        new(
+            DefinedNameNotReferenceUnion,
+            "Defined name '{0}' is not a literal reference union; ignored for print."),
+        new(SheetNotRendered, "Sheet '{0}' ({1}) not rendered."),
+        new(PhoneticGuidePresent, "Phonetic guide text present{0}."),
+        new(TableFormattingNotApplied, "Table formatting on '{0}' not applied."),
+        new(ProtectionPresent, "Workbook/sheet protection present; no rendering effect."),
+        new(AlternateContentSkipped, "AlternateContent element skipped (no understood Choice, no Fallback)."),
+        new(UnknownNumberFormatId, "Unknown numFmtId {0}; General used."),
+        new(InvalidColour, "Invalid colour on {0}; default substituted."),
+        new(PatternFillApproximated, "Pattern fill '{0}' approximated as coverage blend."),
+        new(GradientFillApproximated, "Gradient fill approximated as midpoint solid."),
+        new(IndexedColourOutOfPalette, "Indexed colour {0} out of palette; default used."),
+        new(DxfIndexOutOfRange, "dxf index {0} out of range; differential format ignored."),
+        new(XfIdOutOfRange, "xfId {0} out of range; master xf 0 used."),
+        new(
+            LegacyRunPropertiesIgnored,
+            "Legacy run properties (outline/shadow/condense/extend) ignored."),
+        new(UnknownEnumValue, "Unknown enum value '{0}' on {1}; default used."),
+        new(ImageTranscoded, "Image '{0}' transcoded ({1} → png)."),
+        new(MetafileNotRendered, "Vector metafile '{0}' ({1}) not rendered."),
     ]);
 }

@@ -1,0 +1,55 @@
+using System.Collections.Frozen;
+
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// The XML namespaces FS-01 names. Held as constants because two of them are load-bearing
+/// decisions rather than decoration: <see cref="SpreadsheetMlStrict"/> ends the conversion
+/// (§2.3, W1008) and <see cref="Understood"/> decides which <c>mc:AlternateContent</c> branch
+/// is taken.
+/// </summary>
+public static class OoxmlNamespaces
+{
+    /// <summary>Transitional SpreadsheetML — the only workbook dialect Rendlio parses at M1–M4.</summary>
+    public const string SpreadsheetMl = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    /// <summary>Strict SpreadsheetML. A workbook root in this namespace is W1008, exit 2 (§2.3).</summary>
+    public const string SpreadsheetMlStrict = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+
+    /// <summary>The relationship namespace used by <c>r:id</c> attributes inside parts.</summary>
+    public const string OfficeDocumentRelationships =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// <summary>Markup Compatibility: <c>mc:AlternateContent</c>, <c>mc:Ignorable</c> (ECMA-376 Part 3).</summary>
+    public const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    /// <summary>The <c>x14ac</c> extension namespace, understood per §2.3.</summary>
+    public const string SpreadsheetMlAc = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac";
+
+    /// <summary>The <c>xr</c> revision namespace, understood per §2.3.</summary>
+    public const string SpreadsheetMlRevision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
+
+    /// <summary>The OPC package relationships namespace, used by <c>_rels/*.rels</c> parts.</summary>
+    public const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    /// <summary>The OPC content-types namespace, used by <c>[Content_Types].xml</c>.</summary>
+    public const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    /// <summary>Dublin Core, where <c>docProps/core.xml</c> keeps title and creator.</summary>
+    public const string DublinCore = "http://purl.org/dc/elements/1.1/";
+
+    /// <summary>
+    /// The understood-namespace set of FS-01 §2.3, exactly as listed there. An
+    /// <c>mc:Choice</c> is taken when every prefix in its <c>@Requires</c> resolves into this
+    /// set; the set is closed, so a namespace Rendlio happens to tolerate elsewhere still does
+    /// not qualify a Choice.
+    /// </summary>
+    public static FrozenSet<string> Understood { get; } = new[]
+    {
+        SpreadsheetMl,
+        OfficeDocumentRelationships,
+        MarkupCompatibility,
+        SpreadsheetMlAc,
+        SpreadsheetMlRevision,
+    }.ToFrozenSet(StringComparer.Ordinal);
+}

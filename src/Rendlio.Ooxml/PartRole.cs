@@ -1,0 +1,126 @@
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// What a part is, as decided by the relationship that reached it (FS-01 §2.1, §2.2).
+/// Roles — never part names: §2 states that conventional names like <c>xl/workbook.xml</c> are
+/// illustrative, so a producer is free to place the same role anywhere in the package.
+/// </summary>
+public enum PartRole
+{
+    /// <summary>
+    /// A relationship type FS-01 §2 does not list. Its target is not read and W1009 is raised;
+    /// this is the only role that warns by existing.
+    /// </summary>
+    Unknown,
+
+    /// <summary>The main workbook part, reached by the package's <c>officeDocument</c> relationship.</summary>
+    Workbook,
+
+    /// <summary>A worksheet part (§3 streams it).</summary>
+    Worksheet,
+
+    /// <summary>The shared-string table.</summary>
+    SharedStrings,
+
+    /// <summary>The style part: number formats, fonts, fills, borders, xf chains (§6).</summary>
+    Styles,
+
+    /// <summary>The theme part: colour scheme and font scheme (§6.7.2).</summary>
+    Theme,
+
+    /// <summary>An external hyperlink target. Metadata only — Rendlio never dereferences it.</summary>
+    Hyperlink,
+
+    /// <summary>A DrawingML part, recorded at M1 and handed to the drawings module at M1S.</summary>
+    Drawing,
+
+    /// <summary>A ChartML part, recorded at M1 and handed to the charts module at M1S.</summary>
+    Chart,
+
+    /// <summary>An image part. Bytes are exposed by id; decoding is the images module's at M1S.</summary>
+    Image,
+
+    /// <summary>Package core properties — <c>dc:title</c> and <c>dc:creator</c> only.</summary>
+    CoreProperties,
+
+    /// <summary>A VBA project (§2.2). Never executed, never followed — W1010.</summary>
+    VbaProject,
+
+    /// <summary>An external-link part (§2.2). Cached values still render — W1011.</summary>
+    ExternalLink,
+
+    /// <summary>A data-connections part (§2.2) — W1012.</summary>
+    Connections,
+
+    /// <summary>A pivot-cache definition (§2.2). Pivot cells render from cached values — W1012.</summary>
+    PivotCacheDefinition,
+
+    /// <summary>A custom-XML part (§2.2) — W1012.</summary>
+    CustomXml,
+
+    /// <summary>A comments or threaded-comments part (§2.2) — W1013.</summary>
+    Comments,
+
+    /// <summary>A legacy VML drawing carrying note shapes (§2.2) — W1013.</summary>
+    VmlDrawing,
+
+    /// <summary>A table (listObject) part (§2.2) — W1026, pending OPEN-8.</summary>
+    Table,
+
+    /// <summary>An embedded package, OLE object or ActiveX control (§2.2) — W1021.</summary>
+    EmbeddedObject,
+
+    /// <summary>The calculation chain (§2.2). Ignored silently: it carries no fidelity.</summary>
+    CalcChain,
+}
+
+/// <summary>
+/// How much of a part FS-01 §2.1 reads. The mode is a property of the role, so a reader
+/// cannot decide to fully materialise something the FS streams.
+/// </summary>
+public enum PartReadMode
+{
+    /// <summary>Detected and reported; the target is never opened (§2.2).</summary>
+    Detected,
+
+    /// <summary>Read forward-only, one element at a time, never materialised as a tree (§3).</summary>
+    Streamed,
+
+    /// <summary>Small enough to hold whole: styles and theme.</summary>
+    FullyParsed,
+
+    /// <summary>Only the part's identity or target is taken — no content is parsed.</summary>
+    MetadataOnly,
+
+    /// <summary>
+    /// Present in the graph by id with its bytes untouched. Drawings, charts and media are
+    /// recorded at M1 and decoded at M1S — recording them now is what lets the later
+    /// milestone attach without re-walking the container.
+    /// </summary>
+    Recorded,
+}
+
+/// <summary>
+/// Whether a malformed part stops the conversion (FS-01 §1.4). This governs
+/// <see cref="System.Xml.XmlException"/> mapping only: W1004 for a required part, W1005 for an
+/// optional one. Which <em>absences</em> are fatal is a separate, narrower rule — see
+/// <see cref="OpcPartGraph"/>.
+/// </summary>
+public enum PartRequirement
+{
+    /// <summary>
+    /// Malformed content is W1005 (warn), the part is skipped and the conversion continues.
+    /// The default: §1.4 states the required side as a closed list, so everything outside it
+    /// is optional by construction rather than by assumption.
+    /// </summary>
+    Optional,
+
+    /// <summary>Malformed content is W1004 (error), result <c>invalid-input</c>, exit 3.</summary>
+    Required,
+
+    /// <summary>
+    /// Required once something points at it — a selected worksheet, or the shared-string table
+    /// when a cell carries <c>t="s"</c>. Unreferenced, it is optional.
+    /// </summary>
+    RequiredWhenReferenced,
+}

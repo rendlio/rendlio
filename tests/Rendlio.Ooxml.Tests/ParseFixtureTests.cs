@@ -1,0 +1,204 @@
+using System.Xml;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// The committed fixtures under <c>spec/fixtures/PARSE/</c> for FS-01 §1.1 and §2.3. Each
+/// asserts the outcome FS-01's own fixture table states for it.
+/// </summary>
+public sealed class ParseFixtureTests
+{
+    public static TheoryData<string, string, string> CompoundFiles => new()
+    {
+        // fixture, detail the message must carry, detail it must not
+        { ParseFixtures.EncryptedCfb, ParseWarnings.EncryptedDetail, ParseWarnings.LegacyWorkbookDetail },
+        { ParseFixtures.LegacyXlsCfb, ParseWarnings.LegacyWorkbookDetail, ParseWarnings.EncryptedDetail },
+    };
+
+    public static TheoryData<string> AllFixtures
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (string fixture in ParseFixtures.All)
+            {
+                data.Add(fixture);
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void The_committed_fixture_still_matches_its_generator(string fixture)
+    {
+        // The tests read the committed bytes, not freshly generated ones — a self-updating
+        // oracle proves nothing. This is what keeps the two from drifting apart silently.
+        File.ReadAllBytes(RepoPaths.FixtureInput(fixture)).ShouldBe(ParseFixtures.Build(fixture), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_fixture_stays_under_the_size_limit(string fixture)
+    {
+        // CONTRIBUTING.md: fixtures are under 200 KB.
+        new FileInfo(RepoPaths.FixtureInput(fixture)).Length.ShouldBeLessThan(200 * 1024, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(CompoundFiles))]
+    public void The_compound_file_fixture_is_refused_with_its_message(
+        string fixture,
+        string expectedDetail,
+        string otherDetail)
+    {
+        GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(fixture));
+
+        result.FaultCode.ShouldBe(ParseWarnings.OleCompoundFile, fixture);
+        result.ExitCode.ShouldBe(3, fixture);
+        result.Status.ShouldBe(ReportStatus.InvalidInput, fixture);
+
+        ReportWarning warning = result.Warning(ParseWarnings.OleCompoundFile);
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+
+        // Which detail the message carries is the whole point of the pair: the two fixtures
+        // share a code and differ only in the remedy they tell the user about.
+        warning.Message.ShouldContain(expectedDetail, customMessage: fixture);
+        warning.Message.ShouldNotContain(otherDetail, customMessage: fixture);
+    }
+
+    [Fact]
+    public void The_strict_fixture_is_unsupported_at_exit_2()
+    {
+        GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));
+
+        // Content, not invalid input: a strict workbook is valid and simply not renderable yet,
+        // so no terminal condition is raised and the exit code comes from the FS-09 §4 ladder.
+        result.Fault.ShouldBeNull();
+        result.ExitCode.ShouldBe(2);
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+    }
+
+    [Fact]
+    public void The_strict_fixture_raises_W1008_at_error_severity()
+    {
+        ReportWarning warning = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
+            .Warning(ParseWarnings.StrictNamespace);
+
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+        warning.Message.ShouldBe("Strict OOXML namespace not supported until M5.");
+    }
+
+    [Fact]
+    public void The_strict_fixture_records_the_feature_as_unsupported()
+    {
+        FeatureEntry entry = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
+            .Features.ShouldHaveSingleItem();
+
+        entry.Id.ShouldBe(Features.F_PARSE_StrictOoxml);
+        entry.Status.ShouldBe(FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void The_strict_fixture_stops_before_walking_the_workbook()
+    {
+        OpcPartGraph graph = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace))
+            .Graph.ShouldNotBeNull();
+
+        graph.StrictNamespace.ShouldBeTrue();
+        graph.OfRole(PartRole.Worksheet).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_fixture_reads_the_fallback_and_the_understood_choice()
+    {
+        Read read = ReadAlternateContentFixture();
+
+        // §2.3's three outcomes, in the fixture's own order: the Fallback when the Choice
+        // cannot be taken, nothing at all when there is no usable branch, and the Choice when
+        // its requirements resolve.
+        read.Texts.ShouldBe([
+            ParseFixtures.FallbackText,
+            ParseFixtures.UnderstoodChoiceText,
+            ParseFixtures.PlainText,
+        ]);
+
+        read.Texts.ShouldNotContain(ParseFixtures.RejectedChoiceText);
+        read.Texts.ShouldNotContain(ParseFixtures.UnusedFallbackText);
+    }
+
+    [Fact]
+    public void The_fixture_raises_W1029_once()
+    {
+        Read read = ReadAlternateContentFixture();
+
+        read.Warnings.Count(static warning =>
+                string.Equals(warning.Code, ParseWarnings.AlternateContentSkipped, StringComparison.Ordinal))
+            .ShouldBe(1);
+
+        // The ignorable x14ac attribute on row 4 must not have added anything: honouring
+        // mc:Ignorable is observable exactly as silence.
+        read.Warnings.ShouldHaveSingleItem().Severity.ShouldBe(WarningSeverity.Info);
+    }
+
+    [Fact]
+    public void The_fixture_exits_with_warnings()
+    {
+        Read read = ReadAlternateContentFixture();
+
+        read.Status.ShouldBe(ReportStatus.Warnings);
+        read.ExitCode.ShouldBe(1);
+    }
+
+    /// <summary>What reading the AlternateContent fixture's worksheet produced.</summary>
+    private sealed record Read(
+        IReadOnlyList<string> Texts,
+        IReadOnlyList<ReportWarning> Warnings,
+        ReportStatus Status,
+        int ExitCode);
+
+    /// <summary>
+    /// Builds the graph over the fixture and then reads its worksheet through the §2.3 filter,
+    /// accumulating into one report — the two stages an engine runs back to back.
+    /// </summary>
+    private static Read ReadAlternateContentFixture()
+    {
+        var report = new ReportBuilder(GuardedRun.Messages);
+        var texts = new List<string>();
+
+        using var stream = new MemoryStream(
+            File.ReadAllBytes(RepoPaths.FixtureInput(ParseFixtures.McAlternateContent)),
+            writable: false);
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(stream, governor);
+
+        var graph = OpcPartGraph.Build(package, governor, report);
+        GraphPart sheet = graph.OfRole(PartRole.Worksheet).ShouldHaveSingleItem();
+
+        PartReader.Read(
+            package,
+            governor,
+            report,
+            sheet.Part.ShouldNotBeNull(),
+            sheet.Requirement,
+            reader =>
+            {
+                while (reader.Read())
+                {
+                    if (reader.NodeType == XmlNodeType.Text)
+                    {
+                        texts.Add(reader.Value);
+                    }
+                }
+
+                return texts;
+            });
+
+        CompatibilityReport sealed_ = GraphRun.Seal(report);
+        return new Read(texts, sealed_.Warnings, sealed_.Result.Status, sealed_.Result.ExitCode);
+    }
+}

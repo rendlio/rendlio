@@ -1,0 +1,157 @@
+using System.Text;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>One relationship to write into a <c>.rels</c> part.</summary>
+/// <param name="Id">The <c>Id</c> attribute.</param>
+/// <param name="Type">The full relationship-type URI.</param>
+/// <param name="Target">The <c>Target</c> attribute.</param>
+/// <param name="External">Whether to write <c>TargetMode="External"</c>.</param>
+internal sealed record Rel(string Id, string Type, string Target, bool External = false)
+{
+    /// <summary>A relationship of one of the <c>officeDocument/2006/relationships/</c> types.</summary>
+    /// <param name="id">The <c>Id</c>.</param>
+    /// <param name="suffix">The type suffix, as FS-01 §2.1's table spells it.</param>
+    /// <param name="target">The <c>Target</c>.</param>
+    /// <returns>The relationship.</returns>
+    internal static Rel Office(string id, string suffix, string target) =>
+        new(id, RelationshipRegistry.OfficeDocumentPrefix + suffix, target);
+}
+
+/// <summary>
+/// Composes OPC packages part by part, so a part-graph test can state the one thing it is about
+/// — an unknown relationship type, an absent target, an unconventional part name — and inherit
+/// a package that is otherwise ordinary.
+/// </summary>
+internal static class TestPackage
+{
+    internal const string WorkbookType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+
+    internal const string WorksheetType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+
+    internal const string CorePropertiesType = "application/vnd.openxmlformats-package.core-properties+xml";
+
+    private const string ContentTypesNamespace =
+        "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    private const string RelationshipsNamespace =
+        "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private const string RelationshipsPrefix = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// <summary>Builds a package from explicit parts.</summary>
+    /// <param name="parts">Part name and content, in the order they should appear.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] Of(params (string Name, string Content)[] parts) =>
+        ZipBuilder.Build([.. parts.Select(static part => ZipEntrySpec.Text(part.Name, part.Content))]);
+
+    /// <summary>
+    /// The ordinary five-part package: content types, package rels, workbook, workbook rels and
+    /// one worksheet — with the workbook's own relationships replaced by
+    /// <paramref name="workbookRels"/>.
+    /// </summary>
+    /// <param name="workbookRels">The workbook's relationships. A worksheet is not implied.</param>
+    /// <param name="extra">Further parts to include.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] WithWorkbookRels(
+        IEnumerable<Rel> workbookRels,
+        params (string Name, string Content)[] extra) =>
+        Of(
+        [
+            ("[Content_Types].xml", ContentTypes(("/xl/workbook.xml", WorkbookType))),
+            ("_rels/.rels", Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", Workbook()),
+            ("xl/_rels/workbook.xml.rels", Rels([.. workbookRels])),
+            .. extra,
+        ]);
+
+    /// <summary>A <c>[Content_Types].xml</c> with the two conventional defaults plus overrides.</summary>
+    /// <param name="overrides">Package-absolute part name and content type.</param>
+    /// <returns>The part's content.</returns>
+    internal static string ContentTypes(params (string PartName, string Type)[] overrides)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<Types xmlns=\"").Append(ContentTypesNamespace).Append("\">");
+        xml.Append(
+            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+        foreach ((string partName, string type) in overrides)
+        {
+            xml.Append("<Override PartName=\"").Append(partName)
+                .Append("\" ContentType=\"").Append(type).Append("\"/>");
+        }
+
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    /// <summary>A <c>.rels</c> part.</summary>
+    /// <param name="relationships">The relationships to write.</param>
+    /// <returns>The part's content.</returns>
+    internal static string Rels(params Rel[] relationships)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<Relationships xmlns=\"").Append(RelationshipsNamespace).Append("\">");
+        foreach (Rel relationship in relationships)
+        {
+            xml.Append("<Relationship Id=\"").Append(relationship.Id)
+                .Append("\" Type=\"").Append(relationship.Type)
+                .Append("\" Target=\"").Append(relationship.Target).Append('"');
+            if (relationship.External)
+            {
+                xml.Append(" TargetMode=\"External\"");
+            }
+
+            xml.Append("/>");
+        }
+
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    /// <summary>A minimal workbook part in a given main namespace.</summary>
+    /// <param name="mainNamespace">The root element's namespace; transitional by default.</param>
+    /// <returns>The part's content.</returns>
+    internal static string Workbook(string? mainNamespace = null) =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{mainNamespace ?? Main}" xmlns:r="{RelationshipsPrefix}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
+
+    /// <summary>A minimal worksheet part.</summary>
+    /// <returns>The part's content.</returns>
+    internal static string Worksheet() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetData/></worksheet>""";
+
+    /// <summary>A core-properties part carrying a title and a creator.</summary>
+    /// <param name="title">The <c>dc:title</c>, or null to omit the element.</param>
+    /// <param name="creator">The <c>dc:creator</c>, or null to omit the element.</param>
+    /// <returns>The part's content.</returns>
+    internal static string CoreProperties(string? title, string? creator)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            """<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/">""");
+
+        // Written in the order Excel writes them, with a dcterms element between the two, so the
+        // reader is shown a part where the two elements it wants are not adjacent.
+        if (title is not null)
+        {
+            xml.Append("<dc:title>").Append(title).Append("</dc:title>");
+        }
+
+        xml.Append("""<dcterms:created xsi:type="dcterms:W3CDTF" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">1970-01-01T00:00:00Z</dcterms:created>""");
+        if (creator is not null)
+        {
+            xml.Append("<dc:creator>").Append(creator).Append("</dc:creator>");
+        }
+
+        xml.Append("<cp:revision>1</cp:revision>");
+        xml.Append("</cp:coreProperties>");
+        return xml.ToString();
+    }
+}

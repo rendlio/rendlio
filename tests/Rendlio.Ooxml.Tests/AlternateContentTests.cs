@@ -1,0 +1,268 @@
+using System.Text;
+using System.Xml;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// FS-01 §2.3's <c>mc:AlternateContent</c> rule: which branch is taken, what happens when none
+/// can be, and that the filter is invisible to the reader it wraps.
+/// </summary>
+public sealed class AlternateContentTests
+{
+    private const string Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string Unknown = "http://example.invalid/not-understood";
+
+    /// <summary>What one pass through the filter saw.</summary>
+    private sealed record Filtered(
+        IReadOnlyList<string> Elements,
+        IReadOnlyList<string> Texts,
+        IReadOnlyCollection<string> Ignorable,
+        IReadOnlyList<ReportWarning> Warnings)
+    {
+        internal string Text => string.Concat(Texts);
+
+        internal int Skips => Warnings.Count(warning =>
+            string.Equals(warning.Code, ParseWarnings.AlternateContentSkipped, StringComparison.Ordinal));
+    }
+
+    public static TheoryData<string> UnderstoodNamespaces => new()
+    {
+        OoxmlNamespaces.SpreadsheetMl,
+        OoxmlNamespaces.OfficeDocumentRelationships,
+        OoxmlNamespaces.MarkupCompatibility,
+        OoxmlNamespaces.SpreadsheetMlAc,
+        OoxmlNamespaces.SpreadsheetMlRevision,
+    };
+
+    [Fact]
+    public void An_unsatisfiable_choice_yields_to_the_fallback()
+    {
+        Filtered filtered = Run(Wrap(
+            $"""<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe("fallback");
+        filtered.Elements.ShouldBe(["root@0", "b@1"]);
+        filtered.Skips.ShouldBe(0);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnderstoodNamespaces))]
+    public void Every_namespace_in_the_understood_set_satisfies_a_choice(string uri)
+    {
+        // §2.3 lists five namespaces. Each is asserted separately: a set that silently lost one
+        // would still pass a test that only exercised the popular one. The namespace under test
+        // is always bound to "p" so the document cannot collide with the mc declaration it needs.
+        string xml =
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:p="{uri}"><mc:AlternateContent><mc:Choice Requires="p"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback></mc:AlternateContent></root>""";
+
+        Run(xml).Text.ShouldBe("choice", uri);
+    }
+
+    [Fact]
+    public void A_choice_requiring_several_prefixes_needs_all_of_them()
+    {
+        // "all resolve into that set" — one bad prefix out of two is enough to reject.
+        Filtered filtered = Run(Wrap(
+            """<mc:Choice Requires="x14ac un"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe("fallback");
+    }
+
+    [Fact]
+    public void A_choice_requiring_only_understood_prefixes_wins_over_its_fallback()
+    {
+        Filtered filtered = Run(Wrap(
+            """<mc:Choice Requires="x14ac mc"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe("choice");
+    }
+
+    [Fact]
+    public void The_first_satisfiable_choice_wins()
+    {
+        Filtered filtered = Run(Wrap(
+            """<mc:Choice Requires="un"><a>first</a></mc:Choice><mc:Choice Requires="x14ac"><b>second</b></mc:Choice><mc:Choice Requires="mc"><c>third</c></mc:Choice><mc:Fallback><d>fallback</d></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe("second");
+    }
+
+    [Fact]
+    public void No_satisfiable_choice_and_no_fallback_skips_the_element_and_warns()
+    {
+        Filtered filtered = Run(Wrap("""<mc:Choice Requires="un"><a>dropped</a></mc:Choice>"""));
+
+        filtered.Text.ShouldBeEmpty();
+        filtered.Elements.ShouldBe(["root@0"]);
+        filtered.Skips.ShouldBe(1);
+
+        ReportWarning warning = filtered.Warnings.ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("AlternateContent element skipped (no understood Choice, no Fallback).");
+    }
+
+    [Fact]
+    public void An_empty_alternate_content_element_warns_rather_than_passing_silently()
+    {
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}"><mc:AlternateContent/></root>""");
+
+        filtered.Skips.ShouldBe(1);
+        filtered.Elements.ShouldBe(["root@0"]);
+    }
+
+    [Fact]
+    public void A_requires_naming_an_undeclared_prefix_does_not_win()
+    {
+        // The prefix resolves to nothing at all, which is not "into that set".
+        Run(Wrap(
+            """<mc:Choice Requires="nosuchprefix"><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""))
+            .Text.ShouldBe("fallback");
+    }
+
+    [Fact]
+    public void A_choice_without_requires_does_not_win()
+    {
+        // ECMA-376 Part 3 makes @Requires mandatory. Markup without it states no requirement to
+        // check, so it is not "a Choice whose @Requires prefixes all map into the set" — the
+        // Fallback the format provides for this carries the content instead.
+        Run(Wrap("""<mc:Choice><a>choice</a></mc:Choice><mc:Fallback><b>fallback</b></mc:Fallback>"""))
+            .Text.ShouldBe("fallback");
+    }
+
+    [Fact]
+    public void An_empty_winning_branch_still_suppresses_the_branches_after_it()
+    {
+        // A Fallback that contributes nothing is still the winner: falling through to a
+        // rejected Choice would resurrect content §2.3 just excluded.
+        Filtered filtered = Run(Wrap(
+            """<mc:Choice Requires="un"><a>choice</a></mc:Choice><mc:Fallback/>"""));
+
+        filtered.Text.ShouldBeEmpty();
+        filtered.Elements.ShouldBe(["root@0"]);
+        filtered.Skips.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Spliced_content_arrives_at_the_depth_it_would_have_had_inline()
+    {
+        // The property that makes the filter usable by a reader that tracks nesting by depth:
+        // <b> is a child of <root>, so it must be reported at depth 1 even though the wrapper
+        // and the branch element put it at 3 in the underlying stream.
+        Filtered wrapped = Run(Wrap("""<mc:Fallback><b>x</b></mc:Fallback>"""));
+        Filtered inline = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}"><b>x</b></root>""");
+
+        wrapped.Elements.ShouldBe(inline.Elements);
+    }
+
+    [Fact]
+    public void Nested_alternate_content_resolves_at_every_level()
+    {
+        string inner =
+            """<mc:AlternateContent><mc:Choice Requires="un"><deep>no</deep></mc:Choice><mc:Fallback><deep>yes</deep></mc:Fallback></mc:AlternateContent>""";
+        Filtered filtered = Run(Wrap(
+            $"""<mc:Choice Requires="un"><a>no</a></mc:Choice><mc:Fallback><b>{inner}</b></mc:Fallback>"""));
+
+        filtered.Text.ShouldBe("yes");
+
+        // Depth still corrects: <b> is a child of root, <deep> a child of <b>.
+        filtered.Elements.ShouldBe(["root@0", "b@1", "deep@2"]);
+        filtered.Skips.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Content_after_a_resolved_element_is_unaffected()
+    {
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}"><mc:AlternateContent><mc:Choice Requires="un"><a>no</a></mc:Choice><mc:Fallback><b>yes</b></mc:Fallback></mc:AlternateContent><after>tail</after></root>""");
+
+        filtered.Text.ShouldBe("yestail");
+        filtered.Elements.ShouldBe(["root@0", "b@1", "after@1"]);
+    }
+
+    [Fact]
+    public void Ignorable_namespaces_are_recorded_and_never_warned_about()
+    {
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:x14ac="{OoxmlNamespaces.SpreadsheetMlAc}" xmlns:un="{Unknown}" mc:Ignorable="x14ac un"><row x14ac:dyDescent="0.25"><un:thing>ignored</un:thing></row></root>""");
+
+        filtered.Ignorable.ShouldBe([OoxmlNamespaces.SpreadsheetMlAc, Unknown], ignoreOrder: true);
+
+        // FS-01 gives no code for unfamiliar markup inside a part — W1009 is about unknown
+        // parts — so honouring mc:Ignorable is observable exactly as silence.
+        filtered.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_part_with_no_alternate_content_passes_through_untouched()
+    {
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}"><a>one</a><b><c>two</c></b></root>""");
+
+        filtered.Elements.ShouldBe(["root@0", "a@1", "b@1", "c@2"]);
+        filtered.Text.ShouldBe("onetwo");
+        filtered.Warnings.ShouldBeEmpty();
+        filtered.Ignorable.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Two_unresolvable_elements_warn_once_each()
+    {
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}"><mc:AlternateContent><mc:Choice Requires="un"><a/></mc:Choice></mc:AlternateContent><mc:AlternateContent><mc:Choice Requires="un"><b/></mc:Choice></mc:AlternateContent></root>""");
+
+        filtered.Skips.ShouldBe(2);
+    }
+
+    [Fact]
+    public void The_factory_rejects_null_arguments()
+    {
+        var report = new ReportBuilder(ParseWarnings.Messages);
+        using var stream = new MemoryStream("<a/>"u8.ToArray());
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using XmlReader inner = GuardedXml.CreateReader(stream, governor, "part.xml");
+
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(null!, report));
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, null!));
+    }
+
+    /// <summary>An <c>mc:AlternateContent</c> holding <paramref name="branches"/>, inside a root.</summary>
+    private static string Wrap(string branches) =>
+        $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:x14ac="{OoxmlNamespaces.SpreadsheetMlAc}" xmlns:un="{Unknown}"><mc:AlternateContent>{branches}</mc:AlternateContent></root>""";
+
+    private static Filtered Run(string xml)
+    {
+        var report = new ReportBuilder(ParseWarnings.Messages);
+        var elements = new List<string>();
+        var texts = new List<string>();
+
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using XmlReader guarded = GuardedXml.CreateReader(stream, governor, "part.xml");
+        using AlternateContentReader filtered = AlternateContent.Create(guarded, report);
+
+        while (filtered.Read())
+        {
+            switch (filtered.NodeType)
+            {
+                case XmlNodeType.Element:
+                    elements.Add(filtered.LocalName + "@" + filtered.Depth.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture));
+                    break;
+                case XmlNodeType.Text:
+                    texts.Add(filtered.Value);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        return new Filtered(
+            elements,
+            texts,
+            [.. filtered.IgnorableNamespaces],
+            GraphRun.Seal(report).Warnings);
+    }
+}
