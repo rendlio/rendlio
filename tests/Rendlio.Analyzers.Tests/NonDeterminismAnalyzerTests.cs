@@ -82,6 +82,29 @@ public sealed class NonDeterminismAnalyzerTests
         diagnostics.ShouldBeSingleError(Rule, "'System.DateTime.Now'");
     }
 
+    [Fact]
+    public async Task A_using_static_directive_does_not_hide_DateTime_Now()
+    {
+        // The member row's half of the evasion path A_using_static_directive_does_not_hide_Random
+        // covers for the type row, and it reaches the property by a different route: the call site
+        // names no type at all, so what carries the diagnostic here is the member reference itself.
+        // The directive is not the error — `using static System.DateTime;` imports Today and
+        // MinValue too, and neither is banned.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+            using static System.DateTime;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static int Stamp() => Now.Year;
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.DateTime.Now'");
+    }
+
     [Theory]
     [InlineData("UtcNow")]
     [InlineData("Today")]
