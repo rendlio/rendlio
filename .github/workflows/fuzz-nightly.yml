@@ -7,9 +7,9 @@
 # itself touches no corpus and may stay on ubuntu-latest, but it shares the
 # NIGHTLY_ENABLED switch and the minutes budget.)
 #
-# The tests/Rendlio.Fuzz harness does not exist at bootstrap — it lands in week 4-5
-# per ops docs/M1-WORK-PLAN.md. Until then the steps below skip cleanly via the
-# hashFiles guard instead of erroring.
+# The tests/Rendlio.Fuzz harness now exists. The hashFiles guard on every step below dates
+# from the bootstrap, when it did not; it is inert today and stays only so a branch that
+# predates the harness still resolves this workflow cleanly.
 #
 # One matrix job per target; each fuzzes for BUDGET_MINUTES (default 120) so the whole
 # run lands inside the 2-4 hour budget (targets run in parallel; the hard job ceiling is
@@ -51,8 +51,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Authoritative list: FS-12 + the entry points in tests/Rendlio.Fuzz.
-        target: [OoxmlPackage, SheetXml, SharedStrings, StylesXml, NumberFormatParser, DrawingXml]
+        # Authoritative list: FS-12 §14.1 + the entry points in tests/Rendlio.Fuzz. The names
+        # here are substituted verbatim into the command line and into the seed-corpus path, so
+        # every one of them has to exist in BOTH — tests/Rendlio.Fuzz.Tests asserts that for the
+        # targets the harness exposes, on every PR.
+        # Live today: OoxmlPackage, WorkbookXml, SheetXml, SharedStrings, StylesXml.
+        # NumberFormatParser and DrawingXml still need their entry point and their seeds; their
+        # jobs fail until then, which is why this workflow stays disarmed (NIGHTLY_ENABLED).
+        target: [OoxmlPackage, WorkbookXml, SheetXml, SharedStrings, StylesXml, NumberFormatParser, DrawingXml]
     env:
       BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
     steps:
@@ -84,11 +90,46 @@ jobs:
       # sharpfuzz rewrites the IL of the engine assemblies the targets exercise so AFL
       # sees coverage feedback. Instrument ONLY Rendlio.* assemblies under test — never
       # the harness itself. Extend this list as new targets land.
+      # An assembly no current target reaches is not published into fuzz-bin at all, and
+      # sharpfuzz exits non-zero on a path that is not there, so the list is a superset and
+      # each entry is checked. The skips are logged rather than silent: an assembly that
+      # quietly stopped being instrumented is a coverage hole that looks like a clean run.
       - name: Instrument assemblies under test
         if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
         run: |
-          for asm in fuzz-bin/Rendlio.Ooxml.dll fuzz-bin/Rendlio.Model.dll fuzz-bin/Rendlio.NumberFormats.dll; do
-            sharpfuzz "$asm"
+          under_test=(
+            fuzz-bin/Rendlio.Ooxml.dll
+            fuzz-bin/Rendlio.Report.dll
+            fuzz-bin/Rendlio.Model.dll
+            fuzz-bin/Rendlio.NumberFormats.dll
+          )
+          for asm in "${under_test[@]}"; do
+            if [ -f "$asm" ]; then
+              sharpfuzz "$asm"
+            else
+              echo "::notice::$asm is not in this publish — no live target references it yet."
+            fi
+          done
+
+      # Seconds, and it catches the one failure mode instrumentation introduces. sharpfuzz
+      # rewrites every basic block to write a coverage byte through a pointer that only
+      # SharpFuzz's Fuzzer.Run aims somewhere; engine code reached outside it dereferences null.
+      # An uninstrumented build — every local run, and the whole PR test suite — cannot see that,
+      # so without this step the symptom would first appear as a NullReferenceException filling
+      # the triage artifact of a crash it has nothing to do with, after a two-hour fuzz run.
+      # Replaying the seeds is also a non-vacuity check on the seed corpus itself.
+      - name: Reproduction smoke test — ${{ matrix.target }} seeds, instrumented
+        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: |
+          shopt -s nullglob
+          seeds=(spec/fuzz-seeds/${{ matrix.target }}/*)
+          if [ "${#seeds[@]}" -eq 0 ]; then
+            echo "::error::No seed corpus at spec/fuzz-seeds/${{ matrix.target }} — every FS-12 target needs at least one committed seed."
+            exit 1
+          fi
+          for seed in "${seeds[@]}"; do
+            echo "--- $seed"
+            dotnet fuzz-bin/Rendlio.Fuzz.dll ${{ matrix.target }} "$seed"
           done
 
       - name: Fuzz ${{ matrix.target }}

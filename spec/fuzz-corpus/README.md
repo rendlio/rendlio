@@ -1,0 +1,48 @@
+# `spec/fuzz-corpus/` — minimised crash regressions
+
+FS-12 §14.2: *"New crashes are minimised and committed as regression seeds."* This tree is where
+they go. It is **empty at the time of writing** — no fuzz crash has been found yet — and it is
+committed empty on purpose, so the first crash has an obvious home and the replay net below is
+wired before it is needed rather than after.
+
+## Layout
+
+```
+spec/fuzz-corpus/<Target>/<short-descriptive-name>
+```
+
+`<Target>` is the harness target name (`OoxmlPackage`, `WorkbookXml`, `SheetXml`, `StylesXml`,
+`SharedStrings`, …) — the same name `spec/fuzz-seeds/` uses and the same one the nightly matrix
+passes on the command line. Without it a committed crash is un-replayable: nothing in the bytes
+says which target produced it.
+
+Give the file a name that says what it broke (`eocd-offset-overflow`, `zip64-extra-truncated`),
+not the `id:000000,sig:06,…` AFL assigned it. No extension is required.
+
+## What is committed with a crash
+
+1. **The minimised input.** `afl-tmin` first — a 400-byte repro is a regression test, a 60 KB one
+   is a liability.
+2. **A line in the target's section below**: the date, the W-code or exception it produced before
+   the fix, and the WI/PR that fixed it.
+
+## The regression net
+
+`tests/Rendlio.Fuzz.Tests/FuzzTargetReplayTests.cs` walks every file here and replays it through
+its target on every PR. A crash that comes back fails the build — which is the whole point of
+committing the bytes rather than just filing the finding. FS-12 §14.5 makes an open fuzz crash a
+release blocker; this is the mechanism that keeps a *closed* one closed.
+
+Replay one by hand exactly as the nightly triage step does:
+
+```bash
+dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
+dotnet fuzz-bin/Rendlio.Fuzz.dll <Target> spec/fuzz-corpus/<Target>/<file>
+```
+
+An input that is *refused* by a guard is not a crash — the harness prints the W-code and exits 0.
+Only an undeclared exception counts, and that is what these files pin.
+
+## Crashes filed so far
+
+_None._

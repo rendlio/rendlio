@@ -212,19 +212,23 @@ Shipped as a project-referenced Roslyn analyzer package, severity **error**, enf
 
 1. **Engine targets (SharpFuzz/libFuzzer):**
 
-| Target | Module under test | Input |
-|---|---|---|
-| fuzz-zip | Guarded ZIP/OPC walker (§3) | Raw container bytes |
-| fuzz-xml-workbook | `xl/workbook.xml` parser | Part bytes |
-| fuzz-xml-sheet | `xl/worksheets/sheetN.xml` parser | Part bytes |
-| fuzz-xml-styles | `xl/styles.xml` parser | Part bytes |
-| fuzz-xml-sst | `xl/sharedStrings.xml` parser | Part bytes |
-| fuzz-xml-calcchain | `xl/calcChain.xml` parser | Part bytes |
-| fuzz-xml-drawing | DrawingML anchor parser | Part bytes |
-| fuzz-xml-chart (M1S) | Chart parser | Minimised ChartML documents |
-| fuzz-numfmt | Rendlio.NumberFormats format-string parser | Format code strings |
+The **Harness target** column is the name the harness, the `fuzz-nightly.yml` matrix and the seed directory `spec/fuzz-seeds/<name>/` all use; the row name here stays the spec's. A blank cell means the target is not implemented yet. The three names are asserted to agree by `tests/Rendlio.Fuzz.Tests`; keep this column filled in when a target lands, because a spec row with no harness name is how `fuzz-xml-workbook` came to be missing from the matrix for a while.
 
-2. **Corpora.** Seeded from `spec/fixtures/**` (extracted parts), plus the minimised crash corpus committed under `spec/fuzz-corpus/`. New crashes are minimised and committed as regression seeds.
+| Target | Harness target | Module under test | Input |
+|---|---|---|---|
+| fuzz-zip | `OoxmlPackage` | Guarded ZIP/OPC walker (§3) | Raw container bytes |
+| fuzz-xml-workbook | `WorkbookXml` | `xl/workbook.xml` parser | Part bytes |
+| fuzz-xml-sheet | `SheetXml` | `xl/worksheets/sheetN.xml` parser | Part bytes |
+| fuzz-xml-styles | `StylesXml` | `xl/styles.xml` parser | Part bytes |
+| fuzz-xml-sst | `SharedStrings` | `xl/sharedStrings.xml` parser | Part bytes |
+| fuzz-xml-calcchain | — | `xl/calcChain.xml` parser | Part bytes |
+| fuzz-xml-drawing | — | DrawingML anchor parser | Part bytes |
+| fuzz-xml-chart (M1S) | — | Chart parser | Minimised ChartML documents |
+| fuzz-numfmt | — | Rendlio.NumberFormats format-string parser | Format code strings |
+
+Until FS-01's part parsers exist, the four part-bytes targets that are implemented drive `GuardedXml` (§4) rather than a parser — the boundary those parsers will sit behind. Each target refuses input only through the exception types the FS declares for its path (§1.4); anything else escaping is the finding. Harness contract: `tests/Rendlio.Fuzz/README.md`; dependency: `docs/adr/005-sharpfuzz-fuzzing.md`.
+
+2. **Corpora.** Seeded from `spec/fixtures/**` (extracted parts), plus the minimised crash corpus committed under `spec/fuzz-corpus/`. New crashes are minimised and committed as regression seeds. Both trees are `-text` in `.gitattributes`, so a seed's bytes are identical on every checkout.
 3. **Explicit non-targets.** Image codecs are Skia's — tracked via CVE monitoring (§15.4), not fuzzed by Rendlio. The formula parser/evaluator belongs to the recalc engine vendor and is fuzzed upstream; Rendlio's protection is the preflight and structural caps (FS-11).
 4. **CI schedule.** Nightly job, 4-hour total budget split across targets on Linux runners.
 5. **Crash triage SLA.** Every fuzz crash is filed within 24 hours with its repro input; security-impact assessment within 48 hours; the fix ships **before the next release** — an open fuzz crash is a release blocker.

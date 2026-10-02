@@ -44,6 +44,16 @@
 # they are the unit-level oracle (FS-00).
 *.ir.json text eol=lf
 
+# Fuzzing corpora are byte-exact by definition (FS-12 §14.2). `* text=auto eol=lf` above
+# would rewrite the line endings of any seed git decides is text, so a seed's bytes would
+# differ between a Windows and a Linux checkout and AFL would be starting from a different
+# corpus on each. `-text` disables every conversion here. The two READMEs are prose, not
+# inputs, and are opted back in — the later pattern wins.
+spec/fuzz-seeds/** -text
+spec/fuzz-corpus/** -text
+spec/fuzz-seeds/README.md text eol=lf
+spec/fuzz-corpus/README.md text eol=lf
+
 # tools/gen-features writes this file with LF endings and compares byte-for-byte in CI
 # (gen-features check). A CRLF checkout would not fail the check — the comparison
 # normalises newlines — but pinning LF keeps the working copy identical to the output.
