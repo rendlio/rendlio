@@ -50,6 +50,19 @@ public sealed class ScaleFixtureTests
 
     private const string DimensionOpen = "<dimension ref=\"";
 
+    /// <summary>The feature id FS-12 §5's rows are registered under.</summary>
+    private const string LimitsFeature = "id: F-SEC-limits";
+
+    /// <summary>Every key a <c>gen.json</c> holds (docs/FEATURE-REGISTRY-TOOLING.md §6.5).</summary>
+    private static readonly string[] DocumentedGenKeys =
+        ["generator", "fixture", "limit", "warning", "parameters"];
+
+    /// <summary>
+    /// The cultures this repo's guards are held to (<c>LimitsSurfaceTests</c>): a swapped group
+    /// separator, the dotless-i casing rule, and a culture that can select Arabic-Indic digits.
+    /// </summary>
+    private static readonly string[] HostileCultures = ["de-DE", "tr-TR", "ar-SA"];
+
     // Generated once per test run rather than once per test: the shared-strings package is 66 MiB
     // and costs about a second to build.
     private static readonly ConcurrentDictionary<string, byte[]> Inputs = new(StringComparer.Ordinal);
@@ -114,8 +127,13 @@ public sealed class ScaleFixtureTests
                 static (measured, cap) => [measured, cap],
 
                 // 1.6 KB at full scale — spoofing a used range costs nothing — so unlike its three
-                // siblings this fixture's walk is of the fixture itself.
-                static () => Input(HostileFileFactory.CellsCap)),
+                // siblings this fixture's walk is of the fixture itself. Built rather than taken
+                // from the Inputs cache so that Legible() returns fresh bytes on every call for
+                // every row, which is what keeps the repeat-build and culture pins below from
+                // comparing one cached array against itself.
+                static () => HostileFileFactory.BuildCellsCap(
+                    HostileFileFactory.UsedRangeColumns,
+                    HostileFileFactory.UsedRangeRows)),
         };
 
     public static TheoryData<string> Fixtures => new(HostileFileFactory.ScaleFixtures);
@@ -276,6 +294,96 @@ public sealed class ScaleFixtureTests
 
         sheet.ShouldContain($"{DimensionOpen}A1:{corner}\"/>");
         sheet.ShouldContain($"<c r=\"{corner}\" ");
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_generator_writes_the_same_bytes_every_time(string fixture)
+    {
+        // A generated fixture's whole contract is that gen.json's parameters reproduce it: the
+        // bytes a reviewer inspected are not in the tree, so "the same parameters give the same
+        // input" is the only thing standing in for the committed provenance its siblings have
+        // (FS-00 §3 R4). ZipBuilder's 1980-01-01 timestamps are what make it hold, and nothing
+        // else here would notice a clock or a hash order leaking into the generator.
+        // At LegibleScale rather than at full scale: same builders, same writer, same formatting,
+        // and 138 MB of shared strings compared twice is not worth the second it would add.
+        ScaleFixture row = Rows[fixture];
+
+        row.Legible().ShouldBe(row.Legible(), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_generator_ignores_the_current_culture(string fixture)
+    {
+        // Every quantity in these packages is written into XML as a number — si indices, the
+        // cellXfs and mergeCells counts, row references, the dimension corner — and a generator
+        // that formatted one of them through the ambient culture would emit a fixture that is
+        // hostile in a different way, or not at all, on a German or Turkish machine. de-DE swaps
+        // the group separator, tr-TR has the dotless-i casing rule, ar-SA can select Arabic-Indic
+        // digits. Compared against invariant bytes rather than merely re-parsed: a fixture nobody
+        // commits has no golden to fall back on.
+        ScaleFixture row = Rows[fixture];
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            byte[] invariant = row.Legible();
+
+            foreach (string culture in HostileCultures)
+            {
+                CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+                // Without this the assertion would pass on a runtime that pinned the culture
+                // (InvariantGlobalization), which the csproj turns off for exactly this reason.
+                CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+                row.Legible().ShouldBe(invariant, fixture + " under " + culture);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_gen_json_carries_no_undocumented_key(string fixture)
+    {
+        // docs/FEATURE-REGISTRY-TOOLING.md §6.5 records this shape because four sibling WIs are
+        // about to write more generated fixtures against it, and nothing in gen-features reads
+        // the file — REG004 only checks that it is there. So a key the documented shape does not
+        // have is a key no reader would ever look at, and the assertion above would not see it.
+        using var document = JsonDocument.Parse(File.ReadAllBytes(GenPath(fixture)));
+        string[] expected = [.. DocumentedGenKeys.Order(StringComparer.Ordinal)];
+        string[] present =
+        [
+            .. document.RootElement.EnumerateObject()
+                .Select(static property => property.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        present.ShouldBe(expected, fixture);
+    }
+
+    [Fact]
+    public void The_feature_registry_lists_every_scale_fixture_under_its_feature()
+    {
+        // FS-12 §5's rows belong to F-SEC-limits, and the definition of done ties a feature entry
+        // to real fixture directories. gen-features' REG006 catches a directory no feature lists
+        // at all, but nothing checks *which* feature claims it — a fixture parked under some
+        // other entry would leave the registry, the FS table and the tests disagreeing with each
+        // other while every gate stayed green.
+        string[] registry = File.ReadAllLines(Path.Combine(RepoPaths.Root, "spec", "features.yaml"));
+        string entry = Array.Find(registry, static line => line.Contains(LimitsFeature + ",", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("spec/features.yaml has no " + LimitsFeature + " entry.");
+
+        entry.ShouldContain("fs: FS-12");
+        foreach (string fixture in HostileFileFactory.ScaleFixtures)
+        {
+            entry.ShouldContain(fixture, customMessage: fixture);
+            Directory.Exists(RepoPaths.Fixture(fixture)).ShouldBeTrue(fixture);
+        }
     }
 
     private static byte[] Input(string fixture) => Inputs.GetOrAdd(fixture, HostileFileFactory.Build);
