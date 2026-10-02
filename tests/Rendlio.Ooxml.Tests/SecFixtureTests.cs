@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -426,6 +427,55 @@ public sealed class SecFixtureTests
         text.Length.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxStringLength);
     }
 
+    [Fact]
+    public void Each_DTD_fixture_is_refused_on_the_part_that_carries_its_DOCTYPE()
+    {
+        // SEC/xxe and SEC/billion-laughs are indistinguishable in the table above — same W8009,
+        // same exit 3, same status — and the only thing separating them is which part the DOCTYPE
+        // is in. Both "really carries a DTD" tests read the fixture's own bytes rather than the
+        // run, so a reader that named the wrong part, or a fixture whose DTD moved into the
+        // benign worksheet the other one uses, would leave every assertion about either fixture
+        // green. W8009 carries the part name (GuardedXmlReader), so the message is what holds
+        // each of the two to the row it was written for.
+        Refusal(HostileFileFactory.Xxe).Message.ShouldContain("xl/worksheets/sheet1.xml");
+        Refusal(HostileFileFactory.BillionLaughs).Message.ShouldContain("xl/sharedStrings.xml");
+    }
+
+    [Fact]
+    public void The_string_too_long_fixture_is_refused_on_its_own_part_at_the_default_cap()
+    {
+        // W8102 carries both the part and the cap it breached, and neither was pinned: the run
+        // assertions above ask only for the code, and the fixture-shape test above reads the
+        // produced bytes rather than the report. So a guard that measured a different part — this
+        // package has five others, four of them XML — or one that fired against an override
+        // rather than FS-12 §5's 32,767 default would leave this fixture entirely green.
+        ReportWarning warning = Refusal(HostileFileFactory.StringTooLong);
+
+        warning.Message.ShouldContain("xl/worksheets/sheet1.xml");
+        warning.Message.ShouldContain(
+            ResourceLimits.Defaults.MaxStringLength.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [MemberData(nameof(GeneratedFixtures))]
+    public void A_generated_fixtures_input_is_produced_into_the_build_output(string fixture)
+    {
+        // The other half of Every_generated_fixture_holds_gen_json_where_a_workbook_would_be,
+        // asserted where the decision is made instead of on its aftermath. That test reads the
+        // fixture directory, so it only catches a producer writing into the tree once the two
+        // have run in that order — xUnit promises no order within a collection, and the failure
+        // would then read as flake rather than as the megabytes-in-git regression it is. This one
+        // cannot be ordered wrong: it asks the producer where it put the file. Under
+        // AppContext.BaseDirectory is also what makes the produced input git-ignored (bin/) and
+        // removed by `dotnet clean`, which is the rest of the claim HostileInputs makes.
+        string produced = Path.GetFullPath(HostileInputs.InputDirectory(fixture));
+
+        // Case-insensitively, because that is how Windows compares the paths these came from.
+        produced.ShouldStartWith(Path.GetFullPath(AppContext.BaseDirectory));
+        produced.ShouldNotStartWith(Path.GetFullPath(Path.Combine(RepoPaths.Root, "spec", "fixtures")));
+        File.Exists(Path.Combine(produced, HostileFileFactory.InputFileName)).ShouldBeTrue(fixture);
+    }
+
     [Theory]
     [MemberData(nameof(Expectations))]
     public void A_generated_fixtures_gen_json_says_what_the_generator_does(
@@ -542,6 +592,11 @@ public sealed class SecFixtureTests
 
         return reader.ReadToEnd();
     }
+
+    // The one warning a hostile fixture's walk produces. ShouldHaveSingleItem rather than First:
+    // a guard that fired twice would be a different failure, and one the abort contract forbids.
+    private static ReportWarning Refusal(string fixture) =>
+        GuardedRun.WalkFile(HostileInputs.Locate(fixture)).Warnings.ShouldHaveSingleItem();
 
     private static GenJson Parameters(string fixture) => Gen(fixture).Object("parameters");
 
