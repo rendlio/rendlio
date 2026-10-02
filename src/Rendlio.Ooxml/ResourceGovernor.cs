@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Rendlio.Ooxml;
 
 /// <summary>
@@ -130,9 +128,7 @@ public sealed class ResourceGovernor : IDisposable
         TimeSpan elapsed = Elapsed;
         if (elapsed >= Limits.Timeout)
         {
-            throw new ResourceLimitException(
-                LimitKind.Timeout,
-                Limits.Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture));
+            throw ResourceLimitException.Timeout(Limits.Timeout);
         }
 
         CheckMemory(stage);

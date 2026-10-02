@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -72,15 +72,25 @@ public static class OutputProtocol
     /// <returns>The outcome, carrying the report, the promoted outputs and any failure.</returns>
     /// <exception cref="ArgumentNullException">Any argument other than <paramref name="governor"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="builder"/>'s message table does not know the code a failure raised.
+    /// <paramref name="builder"/>'s message table does not know the code a failure raised — raised
+    /// <em>after</em> the report has been emitted, so §10.4 still holds (see remarks).
+    /// </exception>
+    /// <exception cref="FormatException">
+    /// The table's template for that code disagrees with the fault's arguments. Same timing as
+    /// above.
     /// </exception>
     /// <remarks>
-    /// A failure inside <paramref name="convert"/> is classified, never rethrown: the run's
+    /// <para>A failure inside <paramref name="convert"/> is classified, never rethrown: the run's
     /// verdict is the report's, and the exception travels out on
-    /// <see cref="ConversionOutcome.Failure"/>. A failure inside
-    /// <paramref name="emitReport"/> is the one thing this method does propagate — by then the
-    /// documents are promoted and there is no second report to fall back on, so the caller has
-    /// to hear about it.
+    /// <see cref="ConversionOutcome.Failure"/>.</para>
+    /// <para>Two things do propagate. A failure inside <paramref name="emitReport"/>, because by
+    /// then the documents are promoted and there is no second report to fall back on. And a
+    /// message table that cannot spell the failure's W-code — but only once the report has been
+    /// written, so the destination carries the <c>resource-limit</c> verdict and the exit code
+    /// §10.4 requires even though the warning entry is missing. Composing
+    /// <see cref="SecurityWarnings.Messages"/> into <paramref name="builder"/> is what avoids
+    /// that; nothing here can check it, because <see cref="ReportBuilder"/> does not publish its
+    /// table.</para>
     /// </remarks>
     public static ConversionOutcome Run(
         ReportBuilder builder,
@@ -137,7 +147,22 @@ public static class OutputProtocol
             ? TerminalCondition.None
             : fault?.Terminal ?? TerminalCondition.InternalError;
 
-        fault?.Report(builder);
+        // §10.4 is unconditional, so recording the W-code must not be able to cost the report.
+        // ReportBuilder.Warn formats through the caller's composed table and throws when that
+        // table cannot spell the code (ArgumentException) or disagrees with its arguments
+        // (FormatException) — a host defect either way, and one that would otherwise escape
+        // here, before the report was built, leaving exactly the empty destination §10.4 exists
+        // to prevent. Warn formats before it mutates, so the builder is untouched and the report
+        // below is a clean one, minus this entry.
+        Exception? unreportableFault = null;
+        try
+        {
+            fault?.Report(builder);
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException)
+        {
+            unreportableFault = exception;
+        }
 
         // A failed run wrote no document, so it reports no pages — §10.3 leaves nothing behind
         // that a page count could describe.
@@ -147,6 +172,16 @@ public static class OutputProtocol
                 : envelope with { Terminal = terminal, PageCount = 0 });
 
         emitReport(report);
+
+        // Emitted first, raised second: the report on disk still carries the verdict and the
+        // exit code (they come from the envelope's terminal condition, not from the warning),
+        // and the missing entry is a defect the host has to hear about rather than a silence it
+        // gets to keep. Rethrown through ExceptionDispatchInfo so the original stack survives.
+        if (unreportableFault is not null)
+        {
+            ExceptionDispatchInfo.Capture(unreportableFault).Throw();
+        }
+
         return new ConversionOutcome(report, outputs, failure);
     }
 
@@ -178,13 +213,15 @@ public static class OutputProtocol
         // between checkpoints still unwinds — which means an OperationCanceledException whose
         // real cause is the timeout, not the host. Naming that W8111 would contradict §8
         // item 2, so the deadline is consulted before the cause is named.
+        //
+        // The fault comes from ResourceLimitException.Timeout rather than being assembled here:
+        // that factory is the single place W8109's code, severity, terminal condition and
+        // seconds argument are decided, and it is what ResourceGovernor.Checkpoint throws. Two
+        // assembly sites could drift; one cannot. Building the exception to read its Fault is
+        // the cost, and it is paid once per failed run.
         if (governor is not null && governor.Elapsed >= governor.Limits.Timeout)
         {
-            return new GuardFault(
-                SecurityWarnings.TimeoutExceeded,
-                WarningSeverity.Error,
-                TerminalCondition.ResourceLimit,
-                [FormatTimeoutSeconds(governor.Limits.Timeout)]);
+            return ResourceLimitException.Timeout(governor.Limits.Timeout).Fault;
         }
 
         return new GuardFault(
@@ -193,9 +230,4 @@ public static class OutputProtocol
             TerminalCondition.ResourceLimit,
             []);
     }
-
-    // Must read exactly as ResourceGovernor's own W8109 argument does: one code raised from two
-    // places must not produce two messages. Pinned by OutputProtocolTests.
-    private static string FormatTimeoutSeconds(TimeSpan timeout) =>
-        timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
 }
