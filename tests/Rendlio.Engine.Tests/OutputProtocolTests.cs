@@ -1,0 +1,365 @@
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// FS-12 §10 items 3 and 4: the single top-level handler that deletes every temp file on any
+/// failure and still produces the compat report — <c>result.status = "resource-limit"</c>,
+/// <c>result.exitCode = 4</c>, and the W8xxx naming the limit.
+/// </summary>
+public sealed class OutputProtocolTests
+{
+    [Fact]
+    public void A_successful_run_promotes_its_outputs_and_reports_success()
+    {
+        using var directory = new OutputDirectory();
+        CompatibilityReport? emitted = null;
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                return OutputFixtures.Envelope(pageCount: 7);
+            },
+            report => emitted = report);
+
+        outcome.Status.ShouldBe(ReportStatus.Success);
+        outcome.ExitCode.ShouldBe(0);
+        outcome.Failure.ShouldBeNull();
+        outcome.Outputs.ShouldBe([directory.PathTo("invoice.pdf")]);
+        outcome.Report.PageCount.ShouldBe(7);
+        emitted.ShouldBeSameAs(outcome.Report);
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+    }
+
+    [Fact]
+    public void The_body_may_not_commit_the_scope_itself()
+    {
+        // Promoting the set is the protocol's job — that is what makes multi-document output
+        // all-or-nothing. A body that commits early is a bug, and it surfaces as exit 5.
+        using var directory = new OutputDirectory();
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                scope.CommitAll();
+                return OutputFixtures.Envelope(pageCount: 1);
+            },
+            static _ => { });
+
+        outcome.Status.ShouldBe(ReportStatus.Error);
+        outcome.ExitCode.ShouldBe(5);
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void A_resource_limit_deletes_the_outputs_and_still_writes_the_report()
+    {
+        using var directory = new OutputDirectory();
+        CompatibilityReport? emitted = null;
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+                throw new ResourceLimitException(LimitKind.Memory, 1_048_576L);
+            },
+            report => emitted = report);
+
+        // §10.4, verbatim.
+        outcome.Status.ShouldBe(ReportStatus.ResourceLimit);
+        outcome.ExitCode.ShouldBe(4);
+        outcome.Report.Result.ExitCode.ShouldBe(4);
+        outcome.Outputs.ShouldBeEmpty();
+        outcome.Report.PageCount.ShouldBe(0);
+
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.MemoryCapExceeded);
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+        warning.Message.ShouldBe("Memory use exceeded the 1048576-byte cap");
+
+        emitted.ShouldNotBeNull();
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_defined_error_is_carried_out_rather_than_downgraded()
+    {
+        // FS-00 §10: a resource limit is never swallowed. It becomes the report's verdict and
+        // it stays available to the host for the stderr summary of FS-10 §6.
+        var limit = new ResourceLimitException(LimitKind.UsedRangeCells, 60_000_000L, 50_000_000L);
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw limit,
+            static _ => { });
+
+        outcome.Failure.ShouldBeSameAs(limit);
+        outcome.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.UsedRangeCellsExceeded);
+        outcome.ExitCode.ShouldBe(4);
+    }
+
+    [Fact]
+    public void Structural_hostility_reports_invalid_input_and_exit_three()
+    {
+        // FS-12 §5's other half: not a tunable quantity, so exit 3 — and the protocol must not
+        // flatten the two refusals into one code.
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw InvalidContainerException.Security(SecurityWarnings.DuplicatePartName, "xl/styles.xml"),
+            static _ => { });
+
+        outcome.Status.ShouldBe(ReportStatus.InvalidInput);
+        outcome.ExitCode.ShouldBe(3);
+        outcome.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.DuplicatePartName);
+    }
+
+    [Fact]
+    public void Cancellation_reports_W8111_as_information_and_still_exits_four()
+    {
+        // FS-12 §9: informational W8111, status resource-limit, temp files deleted.
+        using var directory = new OutputDirectory();
+        using ResourceGovernor governor = OutputFixtures.Governor();
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                throw new OperationCanceledException();
+            },
+            static _ => { },
+            governor);
+
+        outcome.Status.ShouldBe(ReportStatus.ResourceLimit);
+        outcome.ExitCode.ShouldBe(4);
+
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.Cancelled);
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Conversion cancelled by host request");
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Cancellation_with_no_governor_is_reported_as_cancellation()
+    {
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw new OperationCanceledException(),
+            static _ => { });
+
+        outcome.Report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.Cancelled);
+        outcome.ExitCode.ShouldBe(4);
+    }
+
+    [Fact]
+    public void Cancellation_past_the_deadline_is_reported_as_the_timeout_that_caused_it()
+    {
+        // FS-12 §8 item 3 cancels the governor's token at the deadline, so code between
+        // checkpoints unwinds as a cancellation whose real cause is the timeout. Reporting that
+        // as W8111 would contradict §8 item 2. A zero timeout puts the deadline in the past
+        // without waiting for one.
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(ResourceLimits.Defaults with { Timeout = TimeSpan.Zero });
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw new OperationCanceledException(),
+            static _ => { },
+            governor);
+
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+        outcome.ExitCode.ShouldBe(4);
+    }
+
+    [Fact]
+    public void The_timeout_warning_reads_the_same_here_as_it_does_from_a_checkpoint()
+    {
+        // One code raised from two places must not produce two messages: the protocol formats
+        // the seconds itself, so this pins it against the governor's own W8109 argument.
+        ResourceLimits limits = ResourceLimits.Defaults with { Timeout = TimeSpan.FromSeconds(2) };
+        using ResourceGovernor expired = OutputFixtures.Governor(limits with { Timeout = TimeSpan.Zero });
+        using ResourceGovernor checkpointing = OutputFixtures.Governor(limits with { Timeout = TimeSpan.Zero });
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw new OperationCanceledException(),
+            static _ => { },
+            expired);
+        ResourceLimitException fromCheckpoint =
+            Should.Throw<ResourceLimitException>(() => checkpointing.Checkpoint(PipelineStage.Render));
+
+        string fromProtocol = outcome.Report.Warnings.ShouldHaveSingleItem().Message;
+        fromCheckpoint.Message.ShouldBe(SecurityWarnings.TimeoutExceeded + ": " + fromProtocol);
+    }
+
+    [Fact]
+    public void An_internal_error_deletes_the_outputs_reports_exit_five_and_keeps_the_exception()
+    {
+        // FS-00 §10: a bug is exit 5 and is never silently swallowed. §10.3 names internal
+        // error alongside limit and cancellation, so the cleanup applies just the same.
+        using var directory = new OutputDirectory();
+        var bug = new InvalidCastException("the emitter handed back the wrong op");
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                throw bug;
+            },
+            static _ => { });
+
+        outcome.Status.ShouldBe(ReportStatus.Error);
+        outcome.ExitCode.ShouldBe(5);
+        outcome.Failure.ShouldBeSameAs(bug);
+        outcome.Report.Warnings.ShouldBeEmpty();
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_failing_promotion_is_a_failed_run_with_no_outputs()
+    {
+        using var directory = new OutputDirectory();
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                File.Delete(directory.PathTo("invoice.pdf.rendlio-partial"));
+                return OutputFixtures.Envelope(pageCount: 1);
+            },
+            static _ => { });
+
+        outcome.ExitCode.ShouldBe(5);
+        outcome.Outputs.ShouldBeEmpty();
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_report_is_emitted_exactly_once_whatever_the_outcome()
+    {
+        int emits = 0;
+
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            static _ => OutputFixtures.Envelope(),
+            _ => emits++);
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            static _ => throw new ResourceLimitException(LimitKind.Timeout, "300"),
+            _ => emits++);
+
+        emits.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Every_required_argument_is_checked()
+    {
+        ReportBuilder builder = OutputFixtures.Builder();
+        ReportEnvelope envelope = OutputFixtures.Envelope();
+
+        Should.Throw<ArgumentNullException>(
+            () => OutputProtocol.Run(null!, envelope, _ => envelope, static _ => { }));
+        Should.Throw<ArgumentNullException>(
+            () => OutputProtocol.Run(builder, null!, _ => envelope, static _ => { }));
+        Should.Throw<ArgumentNullException>(
+            () => OutputProtocol.Run(builder, envelope, null!, static _ => { }));
+        Should.Throw<ArgumentNullException>(
+            () => OutputProtocol.Run(builder, envelope, _ => envelope, null!));
+    }
+
+    [Fact]
+    public void The_report_file_is_written_temp_then_renamed()
+    {
+        // §10.4: "itself written temp-then-rename", so no reader ever sees half a report.
+        using var directory = new OutputDirectory();
+        CompatibilityReport report = OutputFixtures.Builder().Build(OutputFixtures.Envelope(pageCount: 3));
+
+        OutputProtocol.WriteReportFile(directory.PathTo("report.json"), report);
+
+        directory.FileNames().ShouldBe(["report.json"]);
+        directory.Read("report.json").ShouldBe(CompatibilityReportSerializer.ToJson(report));
+
+        // The canonical form of FS-09 §2 is UTF-8 without a BOM, and File.ReadAllText would
+        // strip one silently — so the first bytes are checked as bytes.
+        byte[] written = File.ReadAllBytes(directory.PathTo("report.json"));
+        written.Take(3).ShouldBe<byte>([(byte)'{', (byte)'\n', (byte)' ']);
+        written.ShouldBe(OutputFixtures.Utf8.GetBytes(CompatibilityReportSerializer.ToJson(report)));
+    }
+
+    [Fact]
+    public void The_report_file_replaces_a_leftover_from_a_crashed_prior_run()
+    {
+        using var directory = new OutputDirectory();
+        directory.Plant("report.json.rendlio-partial", "{\"half\":");
+        CompatibilityReport report = OutputFixtures.Builder().Build(OutputFixtures.Envelope());
+
+        OutputProtocol.WriteReportFile(directory.PathTo("report.json"), report);
+
+        directory.FileNames().ShouldBe(["report.json"]);
+        directory.Read("report.json").ShouldBe(CompatibilityReportSerializer.ToJson(report));
+    }
+
+    [Fact]
+    public void A_failing_report_file_write_leaves_no_partial_report_behind()
+    {
+        using var directory = new OutputDirectory();
+        CompatibilityReport report = OutputFixtures.Builder().Build(OutputFixtures.Envelope());
+
+        Should.Throw<Exception>(() => OutputProtocol.WriteReportFile(
+            Path.Combine(directory.FullPath, "no-such-directory", "report.json"),
+            report));
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_resource_limit_report_written_to_file_names_the_limit()
+    {
+        // The whole of §10.4 in one pass: the run fails, the documents vanish, and the report
+        // on disk says resource-limit / 4 / W8110.
+        using var directory = new OutputDirectory();
+        string reportPath = directory.PathTo("report.json");
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                throw new ResourceLimitException(LimitKind.Memory, 1_048_576L);
+            },
+            report => OutputProtocol.WriteReportFile(reportPath, report));
+
+        directory.FileNames().ShouldBe(["report.json"]);
+        string json = directory.Read("report.json");
+        json.ShouldContain("\"status\": \"resource-limit\"");
+        json.ShouldContain("\"exitCode\": 4");
+        json.ShouldContain("\"code\": \"W8110\"");
+        json.ShouldContain("Memory use exceeded the 1048576-byte cap");
+        outcome.ExitCode.ShouldBe(4);
+    }
+}
