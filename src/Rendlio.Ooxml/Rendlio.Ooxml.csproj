@@ -10,6 +10,10 @@
          message table and recorded through ReportBuilder. Rendlio.Report is a leaf
          library (FS-00 §4), so this is the only direction the edge can point. -->
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+    <!-- FS-00 §4: dependencies run downward in pipeline order, and the parser (stage 1)
+         produces the model (stage 2) — so the arrow points this way, never back. FS-01 §2.1's
+         docProps/core.xml lands in Rendlio.Model.DocProperties. -->
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
   </ItemGroup>
 
   <ItemGroup>

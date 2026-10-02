@@ -15,13 +15,41 @@ public sealed class FixtureRegeneration
     private const string OptIn = "RENDLIO_WRITE_FIXTURES";
 
     [Fact]
-    public void Rewrites_the_SEC_fixtures_only_when_asked()
+    public void Rewrites_the_SEC_fixtures_only_when_asked() =>
+        Rewrite(
+            HostileFileFactory.All,
+            // Only the committed kind is rewritten. A generated fixture's directory holds
+            // README.md + gen.json and its input is produced into the build output at test run
+            // (FS-12 §Fixtures), so writing one here would commit the megabytes that kind exists
+            // to keep out of the tree. The directory still has to exist — hence All above.
+            HostileFileFactory.CommittedFixtures,
+            static fixture => HostileFileFactory.Write(RepoPaths.Fixture(fixture), fixture));
+
+    /// <summary>
+    /// The same opt-in for the FS-01 §1.1 and §2.3 fixtures. One entry point for both
+    /// generators, so there is no second regeneration switch to remember.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_PARSE_fixtures_only_when_asked() =>
+        Rewrite(
+            ParseFixtures.All,
+            ParseFixtures.All,
+            static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), ParseFixtures.Build(fixture)));
+
+    /// <summary>
+    /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
+    /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
+    /// </summary>
+    private static void Rewrite(
+        IReadOnlyList<string> present,
+        IReadOnlyList<string> writable,
+        Action<string> write)
     {
         if (!string.Equals(Environment.GetEnvironmentVariable(OptIn), "1", StringComparison.Ordinal))
         {
             // The default path still asserts the thing that matters: every fixture the
             // generator knows about has a directory to be written into.
-            foreach (string fixture in HostileFileFactory.All)
+            foreach (string fixture in present)
             {
                 Directory.Exists(RepoPaths.Fixture(fixture)).ShouldBeTrue(fixture);
             }
@@ -29,12 +57,10 @@ public sealed class FixtureRegeneration
             return;
         }
 
-        // Only the committed kind. A generated fixture's directory holds README.md + gen.json
-        // and its input is produced into the build output at test run (FS-12 §Fixtures), so
-        // writing one here would commit the megabytes that kind exists to keep out of the tree.
-        foreach (string fixture in HostileFileFactory.CommittedFixtures)
+        foreach (string fixture in writable)
         {
-            HostileFileFactory.Write(RepoPaths.Fixture(fixture), fixture);
+            Directory.CreateDirectory(RepoPaths.Fixture(fixture));
+            write(fixture);
         }
     }
 }
