@@ -54,7 +54,8 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
 - `The_fixture_is_refused_with_its_code_and_exit_code` — W8009, exit 3, `invalid-input`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the part.
+- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
+  the FS-12 message table.
 - `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_committed_container_still_matches_its_generator` — the committed archive's entry shapes.
 - `The_billion_laughs_fixture_really_would_expand_a_billion_times` — nine `<!ENTITY`

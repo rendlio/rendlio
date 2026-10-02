@@ -2,6 +2,7 @@
   "fixture": "SEC/string-too-long",
   "generator": "Rendlio.Harness.HostileFileFactory",
   "reason": "FS-12 §Fixtures marks this row generated; a 40,000-character line is nothing a reviewer can read",
+  "fileBytes": 1629,
   "parameters": {
     "hostilePart": "xl/worksheets/sheet1.xml",
     "cell": "A1",

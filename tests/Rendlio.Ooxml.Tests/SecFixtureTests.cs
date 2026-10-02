@@ -194,10 +194,12 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
-    public void Every_generated_fixture_is_held_to_the_abort_contract()
+    public void Every_fixture_the_generator_knows_is_held_to_the_abort_contract()
     {
-        // Without this, adding a fixture to the generator and forgetting to add its row above
-        // would leave it committed, listed in features.yaml, and asserted by nothing.
+        // Every fixture on HostileFileFactory.All, committed or generated — "generated" in this
+        // file now also means the narrower FS-12 §Fixtures kind, so this one is named for what it
+        // covers. Without it, adding a fixture to the generator and forgetting to add its row
+        // above would leave it in the tree, listed in features.yaml, and asserted by nothing.
         // SEC/sandbox-options is the single exception, and it is named here rather than filtered
         // loosely so a new fixture still cannot slip through: FS-12 §16 refuses the OPTION before
         // the file is opened, so that fixture's container is the benign control and walks clean.
@@ -441,35 +443,81 @@ public sealed class SecFixtureTests
         // fixture a reviewer *does* read. Nothing in the toolchain parses it — REG004 only
         // checks that it is there — so without this it would be prose free to drift from the
         // generator it documents, on a fixture with no committed bytes to contradict it.
-        JsonNode gen = Gen(fixture);
+        GenJson gen = Gen(fixture);
 
-        gen["fixture"]?.GetValue<string>().ShouldBe(fixture);
-        gen["generator"]?.GetValue<string>().ShouldBe(typeof(HostileFileFactory).FullName);
-        gen["reason"]?.GetValue<string>().ShouldNotBeNullOrWhiteSpace();
-        gen["expect"]?["code"]?.GetValue<string>().ShouldBe(code, fixture);
-        gen["expect"]?["exitCode"]?.GetValue<int>().ShouldBe(exitCode, fixture);
-        gen["expect"]?["status"]?.GetValue<string>().ShouldBe(status.ToToken(), fixture);
-        gen["parameters"].ShouldNotBeNull(fixture);
+        gen.Text("fixture").ShouldBe(fixture);
+        gen.Text("generator").ShouldBe(typeof(HostileFileFactory).FullName);
+        gen.Text("reason").ShouldNotBeNullOrWhiteSpace();
+
+        GenJson expect = gen.Object("expect");
+        expect.Text("code").ShouldBe(code);
+        expect.Number("exitCode").ShouldBe(exitCode);
+        expect.Text("status").ShouldBe(status.ToToken());
+
+        // The file's size is the argument for this fixture being the generated kind at all, so
+        // it is measured against the produced file rather than quoted in prose.
+        gen.Number("fileBytes").ShouldBe(Produced(fixture));
     }
 
     [Fact]
     public void The_bomb_fixtures_gen_json_carries_the_sizes_the_generator_uses()
     {
         // The parameters half of the same argument, per fixture because each row's hostility is
-        // a different number. These are the values the READMEs quote.
-        JsonNode entry = Parameters(HostileFileFactory.EntryBomb);
-        entry["uncompressedBytes"]?.GetValue<long>().ShouldBe(HostileFileFactory.EntryBombBytes);
-        entry["declaredUncompressedBytes"]?.GetValue<int>().ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        // a different number. Every key in all three files is pinned — a parameter nobody checks
+        // is exactly the drift this test exists to prevent — and these are the values the
+        // READMEs quote. The ratio comes from the encoding rather than a literal: 258 bytes per
+        // 20 bits is what keeps these bombs clear of the W8004 guard.
+        long ratio = DeflateBomb.MatchLength * 8 / DeflateBomb.BitsPerMatch;
 
-        JsonNode total = Parameters(HostileFileFactory.TotalBomb);
-        total["entries"]?.GetValue<int>().ShouldBe(HostileFileFactory.TotalBombEntries);
-        total["uncompressedBytesPerEntry"]?.GetValue<long>().ShouldBe(HostileFileFactory.TotalBombEntryBytes);
-        total["uncompressedBytesInHostileParts"]?.GetValue<long>()
+        GenJson entry = Parameters(HostileFileFactory.EntryBomb);
+        entry.Number("uncompressedBytes").ShouldBe(HostileFileFactory.EntryBombBytes);
+        entry.Number("declaredUncompressedBytes").ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        entry.Number("compressionRatio").ShouldBe(ratio);
+
+        // Part names are checked against the container, not against another literal: a name
+        // that agreed with the test and with nothing in the file would document a part that
+        // does not exist.
+        PartsOf(HostileFileFactory.EntryBomb).ShouldContain(entry.Text("hostilePart"));
+
+        GenJson total = Parameters(HostileFileFactory.TotalBomb);
+        total.Number("entries").ShouldBe(HostileFileFactory.TotalBombEntries);
+        total.Number("uncompressedBytesPerEntry").ShouldBe(HostileFileFactory.TotalBombEntryBytes);
+        total.Number("uncompressedBytesInHostileParts")
             .ShouldBe(HostileFileFactory.TotalBombEntryBytes * HostileFileFactory.TotalBombEntries);
-        total["declaredUncompressedBytes"]?.GetValue<int>().ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        total.Number("declaredUncompressedBytes").ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        total.Number("compressionRatio").ShouldBe(ratio);
 
-        JsonNode strings = Parameters(HostileFileFactory.StringTooLong);
-        strings["characters"]?.GetValue<int>().ShouldBe(HostileFileFactory.StringTooLongChars);
+        // A range rather than one name, so both ends are pinned — the count between them is
+        // `entries` above.
+        string named = total.Text("hostileParts");
+        IReadOnlyList<string> parts = PartsOf(HostileFileFactory.TotalBomb);
+        string first = HostileFileFactory.TotalBombPartName(1);
+        string last = HostileFileFactory.TotalBombPartName(HostileFileFactory.TotalBombEntries);
+
+        named.ShouldContain(first);
+        named.ShouldContain(last);
+        parts.ShouldContain(first);
+        parts.ShouldContain(last);
+
+        GenJson strings = Parameters(HostileFileFactory.StringTooLong);
+        string part = strings.Text("hostilePart");
+        string cell = strings.Text("cell");
+
+        strings.Number("characters").ShouldBe(HostileFileFactory.StringTooLongChars);
+        PartsOf(HostileFileFactory.StringTooLong).ShouldContain(part);
+        PartText(HostileFileFactory.StringTooLong, part).ShouldContain($"r=\"{cell}\"");
+    }
+
+    [Fact]
+    public void The_bomb_fixtures_are_the_generated_kind_because_they_are_too_large_to_commit()
+    {
+        // Why these two carry gen.json instead of bytes, as an assertion rather than a README
+        // sentence. SEC/string-too-long is the deliberate exception and is asserted as one: it
+        // would fit in the tree, and is the generated kind because FS-12's Fixtures table marks
+        // its row generated — not because of its size.
+        Produced(HostileFileFactory.EntryBomb).ShouldBeGreaterThan(CommittableBytes);
+        Produced(HostileFileFactory.TotalBomb).ShouldBeGreaterThan(CommittableBytes);
+        Produced(HostileFileFactory.StringTooLong).ShouldBeLessThan(CommittableBytes);
     }
 
     [Fact]
@@ -495,12 +543,17 @@ public sealed class SecFixtureTests
         return reader.ReadToEnd();
     }
 
-    private static JsonNode Parameters(string fixture) =>
-        Gen(fixture)["parameters"].ShouldNotBeNull(fixture);
+    private static GenJson Parameters(string fixture) => Gen(fixture).Object("parameters");
 
-    private static JsonNode Gen(string fixture) =>
+    private static GenJson Gen(string fixture) => new(
+        fixture,
         JsonNode.Parse(File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), GenFile)))
-            .ShouldNotBeNull(fixture);
+            .ShouldNotBeNull(fixture));
+
+    private static long Produced(string fixture) => new FileInfo(HostileInputs.Locate(fixture)).Length;
+
+    private static IReadOnlyList<string> PartsOf(string fixture) =>
+        PartNames(File.ReadAllBytes(HostileInputs.Locate(fixture)));
 
     private static int Occurrences(string text, string value) =>
         (text.Length - text.Replace(value, string.Empty, StringComparison.Ordinal).Length) / value.Length;
@@ -654,6 +707,26 @@ public sealed class SecFixtureTests
         ushort GeneralPurposeFlags,
         ushort Method,
         bool LocalHeaderRepeatsCentralRecord);
+
+    /// <summary>
+    /// One generated fixture's <c>gen.json</c>, read so that a missing key fails instead of
+    /// passing. Every lookup here once went through <c>?.</c>, and C#'s null-conditional
+    /// short-circuits the whole remaining chain — the <c>ShouldBe</c> included — so a file that
+    /// dropped a key asserted nothing at all. On three fixtures with no committed bytes to
+    /// contradict their prose, that is the one drift these tests exist to catch.
+    /// </summary>
+    /// <param name="Fixture">The fixture the file belongs to, so a failure names it.</param>
+    /// <param name="Node">The parsed object.</param>
+    private readonly record struct GenJson(string Fixture, JsonNode Node)
+    {
+        internal string Text(string key) => Value(key).GetValue<string>();
+
+        internal long Number(string key) => Value(key).GetValue<long>();
+
+        internal GenJson Object(string key) => new(Fixture, Value(key));
+
+        private JsonNode Value(string key) => Node[key].ShouldNotBeNull($"{Fixture} → {key}");
+    }
 
     /// <summary>
     /// What one entry declares it stores against what it really produces. The ratio is the

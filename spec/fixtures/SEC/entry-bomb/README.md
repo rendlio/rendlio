@@ -9,9 +9,9 @@
 
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
-docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio a 512 MiB bomb needs
-5 MiB of deflate to carry it (5,204,170 bytes), well past the 200 KB a fixture directory
-commits.
+docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio a 512 MiB bomb takes
+5 MiB of deflate to carry, and the file holding it is 5,204,170 bytes — well past the 200 KB a
+fixture directory commits.
 
 ## Intent
 
@@ -61,7 +61,11 @@ Produced into the test output directory on first use — `HostileInputs` in
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
 - `The_fixture_is_refused_with_its_code_and_exit_code` — W8013, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the part and the cap.
+- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
+  the FS-12 message table.
+- `The_entry_bomb_is_refused_on_the_part_that_is_the_bomb` — the message names
+  `xl/sharedStrings.xml`, which is the only thing that says the counter fired on the bomb
+  rather than on one of the five ordinary parts around it.
 - `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_entry_bomb_fixture_really_inflates_past_the_per_entry_cap` — the entry is inflated to a
   counting sink and measured: exactly 536,871,170 bytes out, over the cap, at a ratio under
@@ -69,8 +73,10 @@ Produced into the test output directory on first use — `HostileInputs` in
   numbers are asserted rather than trusted.
 - `The_entry_bomb_fixture_declares_a_size_the_pre_check_would_let_through` — the declaration is
   under the cap, so the live counter is what fires.
-- `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be` and the two `gen.json`
-  pins — this directory keeps no `input.xlsx`, and `gen.json` still says what the generator does.
+- `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be`, the two `gen.json` pins
+  and `The_bomb_fixtures_are_the_generated_kind_because_they_are_too_large_to_commit` — this
+  directory keeps no `input.xlsx`, every key in `gen.json` is checked against the generator or
+  the produced file, and the file really is past what a fixture directory commits.
 
 `GuardedPackageTests.An_entry_over_the_per_entry_cap_is_W8013_and_exit_four` covers the same
 guard at a lowered cap, where the declared size trips the pre-check. This fixture is the other
