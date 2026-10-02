@@ -130,6 +130,35 @@ public sealed class TransientLockRetryTests
     }
 
     [Fact]
+    public void Every_operation_starts_the_schedule_again()
+    {
+        // One retry is shared by every rename and every delete of a scope, so "it keeps no state
+        // between operations" is a load-bearing claim rather than a note: a backoff hoisted into a
+        // field would leave the second refused operation of a run starting at 80 ms and the fifth
+        // starting past a second, and no existing assertion would notice because each of them
+        // provokes only one refusal.
+        List<TimeSpan> waits = [];
+        TransientLockRetry retry = Retry(waits);
+
+        Should.Throw<UnauthorizedAccessException>(() => retry.Run(Refuse));
+        List<TimeSpan> first = [.. waits];
+        waits.Clear();
+
+        Should.Throw<UnauthorizedAccessException>(() => retry.Run(Refuse));
+
+        waits.ShouldBe(first);
+        first.ShouldBe(
+        [
+            TimeSpan.FromMilliseconds(10),
+            TimeSpan.FromMilliseconds(20),
+            TimeSpan.FromMilliseconds(40),
+            TimeSpan.FromMilliseconds(80),
+        ]);
+
+        static void Refuse() => throw new UnauthorizedAccessException("the destination is held open");
+    }
+
+    [Fact]
     public void Zero_retries_leaves_the_single_attempt_the_protocol_had_before()
     {
         List<TimeSpan> waits = [];

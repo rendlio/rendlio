@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Rendlio.Ooxml;
 
 namespace Rendlio.Engine.Tests;
@@ -469,6 +470,117 @@ public sealed class PartialOutputScopeTests
         // Nothing was promoted, so there was nothing to roll back — and §10.3 still took the temp
         // file with it.
         directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_scope_a_real_run_builds_retries_without_a_test_handing_it_a_schedule()
+    {
+        // Every other retry test injects its schedule, so all of them stay green if the public
+        // constructor stops passing TransientLockRetry.Default — which would silently restore the
+        // single attempt this WI exists to remove, on the one code path a conversion actually
+        // takes (OutputProtocol builds the scope through `new(governor)`).
+        //
+        // The seam is unavailable here by construction, so the pin is the wall clock: the same
+        // permanent refusal that A_final_path_that_can_never_be_replaced_fails_only_after_the_whole_retry_budget
+        // counts at DefaultRetries waits schedules DefaultTotalDelay of Thread.Sleep, and
+        // Thread.Sleep never returns before it is asked to.
+        //
+        // Only CommitAll is timed, and only after an identical scope has run the whole path once
+        // through an injected no-wait retry. Creating the temp file and JITting the commit cost
+        // tens of milliseconds cold — enough to approach the floor on their own, which would make
+        // the pin pass on a scope that never retried. Warm, and with the write outside the
+        // measurement, a refusal that is not retried returns in about a millisecond, so half the
+        // published budget sits two orders of magnitude above the negative case.
+        using var directory = new OutputDirectory();
+        directory.PlantDirectory("warm-up.pdf");
+        directory.PlantDirectory("invoice.pdf");
+
+        using (var warmUp = new PartialOutputScope(null, new TransientLockRetry(
+            TransientLockRetry.DefaultRetries, TimeSpan.Zero, static _ => { })))
+        {
+            warmUp.Write(directory.PathTo("warm-up.pdf"), OutputFixtures.Document("%PDF"));
+            Record.Exception(warmUp.CommitAll).ShouldNotBeNull();
+        }
+
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+
+            long before = Stopwatch.GetTimestamp();
+            Exception? refusal = Record.Exception(scope.CommitAll);
+            TimeSpan elapsed = Stopwatch.GetElapsedTime(before);
+
+            refusal.ShouldNotBeNull();
+            scope.IsCommitted.ShouldBeFalse();
+            elapsed.ShouldBeGreaterThan(TransientLockRetry.DefaultTotalDelay / 2);
+        }
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_page_that_can_never_be_promoted_rolls_the_earlier_pages_back_after_the_whole_budget()
+    {
+        // The rollback path of §10.2 (OPEN-9) with the budget actually spent: page 1 is promoted,
+        // page 2's rename is refused for good, and the retry must not change what happens next —
+        // page 1 still comes back, both temp files still go, and the destination is still left as
+        // the run found it. A_promotion_whose_temp_file_is_gone_does_not_spend_the_retry_budget
+        // reaches the rollback through a refusal that is never retried; this is the same rollback
+        // reached through an exhausted budget.
+        using var directory = new OutputDirectory();
+        directory.PlantDirectory("invoice-2.png");
+
+        List<TimeSpan> waits = [];
+        using (var scope = new PartialOutputScope(null, Retry(waits)))
+        {
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(directory.PathTo("invoice-2.png"), OutputFixtures.Document("page 2"));
+
+            Exception? refusal = Record.Exception(scope.CommitAll);
+            refusal.ShouldNotBeNull();
+            scope.IsCommitted.ShouldBeFalse();
+        }
+
+        // Page 2's rename paid the whole budget once; page 1's rollback delete was accepted first
+        // time and paid nothing, so the budget is per refused operation and not per commit.
+        waits.Count.ShouldBe(TransientLockRetry.DefaultRetries);
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_temp_file_disposal_can_never_delete_exhausts_the_budget_and_still_does_not_throw()
+    {
+        // §10.3's cleanup is the one place the retry runs inside a catch, and both halves of that
+        // matter: it has to spend the budget (the promise is "no leftover", not "usually no
+        // leftover") and it has to stay silent afterwards, because a disposal that threw would
+        // replace the ResourceLimitException the report has to name. Swapping the temp file for a
+        // directory once the write has closed it is the permanent, every-platform version of the
+        // scanner lock the retry exists for.
+        using var directory = new OutputDirectory();
+        string partial = directory.PathTo("invoice.pdf" + PartialOutputScope.PartialSuffix);
+
+        List<TimeSpan> waits = [];
+        var scope = new PartialOutputScope(null, Retry(waits));
+        try
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+
+            File.Delete(partial);
+            Directory.CreateDirectory(partial);
+
+            Record.Exception(scope.Dispose).ShouldBeNull();
+        }
+        finally
+        {
+            scope.Dispose();
+        }
+
+        waits.Count.ShouldBe(TransientLockRetry.DefaultRetries);
+
+        // The delete never succeeded — otherwise the assertion above would be measuring a retry
+        // that had nothing to retry. Disposal is idempotent, so the finally above added no waits.
+        Directory.Exists(partial).ShouldBeTrue();
     }
 
     [Fact]
