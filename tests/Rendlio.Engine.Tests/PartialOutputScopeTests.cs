@@ -317,7 +317,7 @@ public sealed class PartialOutputScopeTests
     public void A_promotion_that_fails_part_way_takes_the_promoted_paths_back()
     {
         // No file system renames several files atomically, so a half-promoted set is possible —
-        // and a half-promoted set is itself a partial output (§10.3, FS-12 OPEN-8). Removing
+        // and a half-promoted set is itself a partial output (§10.3, FS-12 OPEN-9). Removing
         // page 2's temp file from under the scope fails exactly one rename, on every platform.
         using var directory = new OutputDirectory();
         using (var scope = new PartialOutputScope())
