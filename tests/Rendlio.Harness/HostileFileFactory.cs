@@ -1,23 +1,25 @@
+using System.Globalization;
 using System.Text;
 
 namespace Rendlio.Harness;
 
 /// <summary>
-/// The generator behind <c>spec/fixtures/SEC/*/input.xlsx</c> (FS-12 §Fixtures). The committed
-/// files are what the tests read — a fixture that is generated at run time proves nothing about
-/// the bytes a reviewer looked at — but the generator stays here so each one can be rebuilt,
-/// inspected and varied without archaeology, and so the hostile inputs that are genuinely too
-/// large to commit have one place to be produced from.
+/// The generator behind <c>spec/fixtures/SEC/*/input.xlsx</c> (FS-12 §Fixtures). For a committed
+/// fixture the committed file is what the tests read — a fixture that is generated at run time
+/// proves nothing about the bytes a reviewer looked at — but the generator stays here so each one
+/// can be rebuilt, inspected and varied without archaeology, and so the hostile inputs that are
+/// genuinely too large to commit have one place to be produced from.
 /// </summary>
 /// <remarks>
 /// <para>Every container fixture is a real OPC package apart from the one thing it is testing.
 /// That matters: a hostile file that is also structurally broken would be rejected for the wrong
 /// reason and the guard under test would never run.</para>
 /// <para><see cref="Build(string)"/> returns a whole file as a <see cref="byte"/> array, which
-/// bounds it to the fixtures that fit in one. The generated fixtures whose whole point is not
-/// fitting anywhere — FS-12's entry-bomb and total-bomb rows — need a content source the writer
-/// can stream instead, and they land with the children that consume them rather than being
-/// guessed at here.</para>
+/// bounds it to fixtures whose *file* fits in one. That is no bound at all on how far a fixture
+/// inflates: the decompression bombs of <see cref="GeneratedFixtures"/> carry a hand-written
+/// deflate stream from <see cref="DeflateBomb"/>, so 2 GiB of uncompressed content costs 21 MiB
+/// of bits to write and nothing at all to hold. What makes those fixtures uncommittable is the
+/// 21 MiB, not the 2 GiB.</para>
 /// </remarks>
 internal static class HostileFileFactory
 {
@@ -33,6 +35,18 @@ internal static class HostileFileFactory
 
     /// <summary>An entry inflating far past the compression-ratio cap (W8004).</summary>
     internal const string RatioBomb = "SEC/ratio-bomb";
+
+    /// <summary>One entry inflating past the per-entry uncompressed cap (W8013).</summary>
+    internal const string EntryBomb = "SEC/entry-bomb";
+
+    /// <summary>Entries whose uncompressed bytes together pass the run-wide cap (W8003).</summary>
+    internal const string TotalBomb = "SEC/total-bomb";
+
+    /// <summary>A shared-string part carrying a recursive-entity DTD (W8009).</summary>
+    internal const string BillionLaughs = "SEC/billion-laughs";
+
+    /// <summary>A cell string past the single-string length cap (W8102).</summary>
+    internal const string StringTooLong = "SEC/string-too-long";
 
     /// <summary>A worksheet part carrying a DOCTYPE with an external entity (W8009).</summary>
     internal const string Xxe = "SEC/xxe";
@@ -63,6 +77,53 @@ internal static class HostileFileFactory
 
     /// <summary>Uncompressed size of the ratio-bomb part: over the 1 MB floor, far over 200:1.</summary>
     internal const int RatioBombBytes = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// The per-entry uncompressed cap of FS-12 §5 (<c>RENDLIO_MAX_ENTRY_UNCOMPRESSED</c>,
+    /// 512 MiB) and the run-wide total (<c>RENDLIO_MAX_UNCOMPRESSED_TOTAL</c>, 2 GiB). Spelled
+    /// here rather than read from <c>ResourceLimits</c> because this project references no
+    /// engine assembly on purpose (Rendlio.Harness.csproj) — a fixture built from the value
+    /// the guard uses would still be over the cap after someone raised the cap. SecFixtureTests
+    /// pins the two together instead.
+    /// </summary>
+    internal const long EntryUncompressedCapBytes = 536_870_912L;
+
+    /// <inheritdoc cref="EntryUncompressedCapBytes"/>
+    internal const long UncompressedTotalCapBytes = 2_147_483_648L;
+
+    /// <summary>Bytes the entry-bomb's hostile part inflates to: the cap plus one match.</summary>
+    internal const long EntryBombBytes = EntryUncompressedCapBytes + DeflateBomb.MatchLength;
+
+    /// <summary>
+    /// Uncompressed bytes the entry-bomb's headers declare. A lie, and the whole point of the
+    /// fixture: FS-12 §3.1 step 5's pre-check reads the declaration, so a bomb that declared
+    /// its true size would be refused without a byte being inflated and the live counter —
+    /// the thing the step actually specifies — would never run.
+    /// </summary>
+    internal const int DeclaredBombBytes = 64 * 1024;
+
+    /// <summary>
+    /// Uncompressed bytes in each of the total-bomb's hostile parts: a quarter of
+    /// <see cref="EntryUncompressedCapBytes"/>, so nothing here can trip the per-entry cap.
+    /// </summary>
+    internal const long TotalBombEntryBytes = 128L * 1024L * 1024L;
+
+    /// <summary>
+    /// How many of those the total-bomb carries. Sixteen of them are
+    /// <see cref="UncompressedTotalCapBytes"/> exactly — the cap is not breached until the
+    /// seventeenth entry's first block, which is what makes the run-wide counter the only
+    /// thing that can stop this file.
+    /// </summary>
+    internal const int TotalBombEntries = (int)(UncompressedTotalCapBytes / TotalBombEntryBytes) + 1;
+
+    /// <summary>Characters in the string-too-long fixture's one cell string (FS-12 §Fixtures).</summary>
+    internal const int StringTooLongChars = 40_000;
+
+    /// <summary>Entity declarations in the billion-laughs DTD: nine levels of ten references.</summary>
+    internal const int BillionLaughsEntities = 9;
+
+    /// <summary>References each billion-laughs entity makes to the level below it.</summary>
+    internal const int BillionLaughsFanOut = 10;
 
     /// <summary>Compressed size the header-mismatch fixture's local header claims.</summary>
     /// <remarks>
@@ -119,12 +180,43 @@ internal static class HostileFileFactory
     private const string ShadowSheet =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>shadow</t></is></c></row></sheetData></worksheet>""";
 
+    // The one part of the total-bomb's package that its own hostility forces: seventeen binary
+    // media parts, which the base content types do not cover. An OPC package with seventeen
+    // undeclared parts would be malformed for a reason that has nothing to do with threat T2.
+    private const string ContentTypesWithBinaryParts =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="bin" ContentType="application/octet-stream"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""";
+
+    // The classic billion laughs (Kohlbrenner/Elsberg 2002), sized to 10^9 expansions of a
+    // three-byte entity: nine levels, each referencing the one below it ten times. Written out
+    // rather than generated so that what a reviewer reads is what the fixture carries, and so
+    // the fan-out is visible at a glance instead of implied by a loop bound. It is never
+    // expanded: FS-12 §4 item 1 refuses the DOCTYPE, which is the point of threat T5.
+    private const string BillionLaughsSharedStrings =
+        """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <!DOCTYPE sst [
+          <!ENTITY lol "lol">
+          <!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">
+          <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">
+          <!ENTITY lol4 "&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;">
+          <!ENTITY lol5 "&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;">
+          <!ENTITY lol6 "&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;">
+          <!ENTITY lol7 "&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;">
+          <!ENTITY lol8 "&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;">
+          <!ENTITY lol9 "&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;">
+        ]>
+        <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="1" uniqueCount="1"><si><t>&lol9;</t></si></sst>
+        """;
+
     /// <summary>
     /// Fixtures whose committed bytes are a ZIP archive from <see cref="ZipBuilder"/>. Their
     /// deflate output is not pinned to one runtime, so provenance is compared by structure.
     /// </summary>
     internal static IReadOnlyList<string> ZipFixtures =>
-        [ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry, SandboxOptions];
+    [
+        ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry,
+        SandboxOptions, BillionLaughs,
+    ];
 
     /// <summary>
     /// Fixtures with no compressed stream anywhere, so the committed bytes are reproducible
@@ -132,8 +224,24 @@ internal static class HostileFileFactory
     /// </summary>
     internal static IReadOnlyList<string> RawFixtures => [NotAZip, EncryptedCfb];
 
-    /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [.. ZipFixtures, .. RawFixtures];
+    /// <summary>
+    /// The generated-fixture kind of FS-12 §Fixtures: too large or too dangerous to commit, so
+    /// the directory carries <c>README.md</c> + <c>gen.json</c> and the input is produced at
+    /// test run instead (docs/FEATURE-REGISTRY-TOOLING.md §6.5, REG004).
+    /// </summary>
+    /// <remarks>
+    /// Two of these are the decompression bombs, whose payloads are megabytes of deflate no
+    /// clone should have to carry. <see cref="StringTooLong"/> is here because FS-12's Fixtures
+    /// table marks its row generated: the file would fit in the tree, but a 40,000-character
+    /// line is not something a reviewer can read, so nothing is gained by committing it.
+    /// </remarks>
+    internal static IReadOnlyList<string> GeneratedFixtures => [EntryBomb, TotalBomb, StringTooLong];
+
+    /// <summary>Fixtures whose <c>input.xlsx</c> is committed under <c>spec/fixtures/SEC/</c>.</summary>
+    internal static IReadOnlyList<string> CommittedFixtures => [.. ZipFixtures, .. RawFixtures];
+
+    /// <summary>Every fixture this generator can produce, committed or not.</summary>
+    internal static IReadOnlyList<string> All => [.. CommittedFixtures, .. GeneratedFixtures];
 
     /// <summary>The compound-file signature (MS-CFB §2.2).</summary>
     internal static ReadOnlySpan<byte> CompoundFileSignature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -146,8 +254,12 @@ internal static class HostileFileFactory
     {
         ZipSlip => BuildZipSlip(),
         RatioBomb => BuildRatioBomb(),
+        EntryBomb => BuildEntryBomb(),
+        TotalBomb => BuildTotalBomb(),
         Xxe => BuildXxe(),
+        BillionLaughs => BuildBillionLaughs(),
         DeepXml => BuildDeepXml(),
+        StringTooLong => BuildStringTooLong(),
         DuplicatePart => BuildDuplicatePart(),
         HeaderMismatch => BuildHeaderMismatch(),
         ZipEncryptedEntry => BuildZipEncryptedEntry(),
@@ -277,6 +389,73 @@ internal static class HostileFileFactory
         return ZipBuilder.Build(entries);
     }
 
+    private static byte[] BuildEntryBomb()
+    {
+        // One part, past the per-entry cap, at 103:1 — half of the 200:1 the ratio guard
+        // refuses. A bomb only trips W8004 if it is careless about how many bits it spends;
+        // this one is not, so the per-entry byte counter is the only thing left to stop it.
+        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
+        entries.Insert(
+            entries.Count - 1,
+            new ZipEntrySpec(
+                "xl/sharedStrings.xml",
+                DeclaredContent(),
+                RawPayload: DeflateBomb.Create(EntryBombBytes)));
+
+        return ZipBuilder.Build(entries);
+    }
+
+    private static byte[] BuildTotalBomb()
+    {
+        // The run-wide counter is the target, so no single entry goes anywhere near its own
+        // cap: TotalBombEntries parts of TotalBombEntryBytes each, of which all but the last
+        // fit inside the total exactly. One payload serves every entry — they are identical
+        // by construction, and building it once keeps the fixture at seventeen references to
+        // the same few megabytes of deflate rather than seventeen copies of it.
+        byte[] payload = DeflateBomb.Create(TotalBombEntryBytes);
+        byte[] declared = DeclaredContent();
+
+        // BasePackage opens with the content types, and this is the one fixture that needs a
+        // different set of them: replaced rather than appended, because two [Content_Types].xml
+        // entries would be the duplicate-part fixture instead.
+        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
+        entries[0] = ZipEntrySpec.Text("[Content_Types].xml", ContentTypesWithBinaryParts);
+
+        for (int index = 1; index <= TotalBombEntries; index++)
+        {
+            entries.Add(new ZipEntrySpec(TotalBombPartName(index), declared, RawPayload: payload));
+        }
+
+        return ZipBuilder.Build(entries);
+    }
+
+    /// <summary>Name of the total-bomb's <paramref name="index"/>-th hostile part, 1-based.</summary>
+    /// <param name="index">The part's position among the hostile parts.</param>
+    /// <returns>The OPC part name.</returns>
+    /// <remarks>
+    /// Binary parts, not XML: the walk aborts partway through these, so every earlier one is
+    /// decompressed in full and handed on. A part named <c>.xml</c> would then reach the guarded
+    /// reader as 128 MiB of filler and be refused as malformed XML — the right file rejected for
+    /// the wrong reason. Invariant formatting because the fixture's bytes have to be the same on
+    /// every machine, and this is the only number in the generator that reaches a string.
+    /// </remarks>
+    internal static string TotalBombPartName(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"xl/media/bomb{index:00}.bin");
+
+    // What a bomb's headers say about itself. Both size fields in a ZIP are attacker-controlled
+    // (FS-12 §3.1 step 5), and the declared uncompressed size is read by the pre-check that
+    // guards the buffer allocation — so a bomb declares something small and harmless. These are
+    // real bytes rather than a bare length: the whole payload inflates to DeflateBomb.Filler, so
+    // what the headers describe is a genuine prefix of what the entry holds, just far too little
+    // of it. The CRC they carry is the prefix's; nothing in the walk verifies an entry's CRC
+    // against its data, and an entry that lied about its size could not have a truthful one.
+    private static byte[] DeclaredContent()
+    {
+        byte[] declared = new byte[DeclaredBombBytes];
+        Array.Fill(declared, DeflateBomb.Filler);
+        return declared;
+    }
+
     private static byte[] BuildXxe()
     {
         const string Sheet =
@@ -287,6 +466,36 @@ internal static class HostileFileFactory
             """;
 
         return BuildWithSheet(Sheet);
+    }
+
+    private static byte[] BuildBillionLaughs()
+    {
+        // In the shared-string table, where FS-12's fixture row puts it: a workbook's strings
+        // are the one part an attacker can fill with arbitrary text, and they are read before
+        // any sheet. Ahead of the worksheet for the same reason SEC/ratio-bomb's part is.
+        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
+        entries.Insert(
+            entries.Count - 1,
+            ZipEntrySpec.Text("xl/sharedStrings.xml", BillionLaughsSharedStrings));
+
+        return ZipBuilder.Build(entries);
+    }
+
+    private static byte[] BuildStringTooLong() => BuildWithSheet(LongCellStringSheet());
+
+    // One inline cell string of StringTooLongChars characters — over the 32,767 cap, which is
+    // the file format's own limit on cell text, so no legitimate workbook can carry this cell.
+    // A single run of one character on purpose: what is under test is the length the guarded
+    // reader measures, and anything else in there would be a second variable.
+    private static string LongCellStringSheet()
+    {
+        var builder = new StringBuilder();
+        builder.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        builder.Append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
+        builder.Append("""<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>""");
+        builder.Append('x', StringTooLongChars);
+        builder.Append("</t></is></c></row></sheetData></worksheet>");
+        return builder.ToString();
     }
 
     private static byte[] BuildDeepXml() => BuildWithSheet(DeeplyNestedSheet());

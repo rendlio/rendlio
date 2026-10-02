@@ -1,19 +1,25 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json.Nodes;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The committed hostile fixtures under <c>spec/fixtures/SEC/</c> (FS-12 §Fixtures). Each one
-/// asserts what FS-12 calls the common abort contract: the right code, the right exit code,
-/// the right <c>result.status</c>, and no output anywhere.
+/// The hostile fixtures under <c>spec/fixtures/SEC/</c> (FS-12 §Fixtures) — the committed ones
+/// and the generated ones, which carry <c>README.md</c> + <c>gen.json</c> and are produced at
+/// test run. Each one asserts what FS-12 calls the common abort contract: the right code, the
+/// right exit code, the right <c>result.status</c>, and no output anywhere.
 /// </summary>
 [Collection(SerialWorkingDirectory.Name)]
 public sealed class SecFixtureTests
 {
     private const long CommittableBytes = 200 * 1024;
+
+    private const string ReadmeFile = "README.md";
+
+    private const string GenFile = "gen.json";
 
     public static TheoryData<string, string, int, ReportStatus> Expectations => new()
     {
@@ -29,13 +35,20 @@ public sealed class SecFixtureTests
         { HostileFileFactory.NotAZip, ParseWarnings.NotAZipArchive, 3, ReportStatus.InvalidInput },
         { HostileFileFactory.EncryptedCfb, ParseWarnings.OleCompoundFile, 3, ReportStatus.InvalidInput },
 
+        { HostileFileFactory.BillionLaughs, SecurityWarnings.DtdProhibited, 3, ReportStatus.InvalidInput },
+
         { HostileFileFactory.RatioBomb, SecurityWarnings.CompressionRatioExceeded, 4, ReportStatus.ResourceLimit },
+        { HostileFileFactory.EntryBomb, SecurityWarnings.EntryUncompressedExceeded, 4, ReportStatus.ResourceLimit },
+        { HostileFileFactory.TotalBomb, SecurityWarnings.UncompressedTotalExceeded, 4, ReportStatus.ResourceLimit },
         { HostileFileFactory.DeepXml, SecurityWarnings.XmlDepthExceeded, 4, ReportStatus.ResourceLimit },
+        { HostileFileFactory.StringTooLong, SecurityWarnings.StringTooLong, 4, ReportStatus.ResourceLimit },
     };
 
     public static TheoryData<string> ContainerFixtures => new(HostileFileFactory.ZipFixtures);
 
     public static TheoryData<string> RawFixtures => new(HostileFileFactory.RawFixtures);
+
+    public static TheoryData<string> GeneratedFixtures => new(HostileFileFactory.GeneratedFixtures);
 
     [Theory]
     [MemberData(nameof(Expectations))]
@@ -45,7 +58,7 @@ public sealed class SecFixtureTests
         int exitCode,
         ReportStatus status)
     {
-        GuardedRunResult result = GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture));
+        GuardedRunResult result = GuardedRun.WalkFile(HostileInputs.Locate(fixture));
 
         result.WarningCode.ShouldBe(code, fixture);
         result.ExitCode.ShouldBe(exitCode, fixture);
@@ -64,7 +77,7 @@ public sealed class SecFixtureTests
         _ = status;
 
         // FS-12 §10.4: the report survives the rejection and says what stopped the run.
-        ReportWarning warning = GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture))
+        ReportWarning warning = GuardedRun.WalkFile(HostileInputs.Locate(fixture))
             .Warnings.ShouldHaveSingleItem();
 
         warning.Code.ShouldBe(code);
@@ -88,7 +101,7 @@ public sealed class SecFixtureTests
         // so there is nothing to clean up and no `.rendlio-partial` to leave behind.
         using var sandbox = new CurrentDirectorySandbox("rendlio-sec-");
 
-        GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture)).Fault.ShouldNotBeNull();
+        GuardedRun.WalkFile(HostileInputs.Locate(fixture)).Fault.ShouldNotBeNull();
 
         sandbox.ShouldBeEmpty();
     }
@@ -109,10 +122,12 @@ public sealed class SecFixtureTests
         // "no output file exists (including no .rendlio-partial leftovers)" also has to hold
         // where the input is, which is where a writer deriving its output path from the input
         // would put one — and a fixture directory is the one place a leftover would be committed.
-        string directory = RepoPaths.Fixture(fixture);
+        // For a generated fixture "where the input is" is where it was produced, which is why
+        // this reads the input's own directory rather than the fixture directory.
+        string directory = HostileInputs.InputDirectory(fixture);
         string[] before = Contents(directory);
 
-        GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture)).Fault.ShouldNotBeNull();
+        GuardedRun.WalkFile(HostileInputs.Locate(fixture)).Fault.ShouldNotBeNull();
 
         Contents(directory).ShouldBe(before, fixture);
     }
@@ -141,12 +156,12 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
-    public void Every_generated_fixture_is_committed()
+    public void Every_committed_fixture_is_in_the_tree_with_its_README()
     {
-        foreach (string fixture in HostileFileFactory.All)
+        foreach (string fixture in HostileFileFactory.CommittedFixtures)
         {
             File.Exists(RepoPaths.FixtureInput(fixture)).ShouldBeTrue(fixture);
-            File.Exists(Path.Combine(RepoPaths.Fixture(fixture), "README.md")).ShouldBeTrue(fixture);
+            File.Exists(Path.Combine(RepoPaths.Fixture(fixture), ReadmeFile)).ShouldBeTrue(fixture);
         }
     }
 
@@ -155,14 +170,27 @@ public sealed class SecFixtureTests
     {
         // FS-12 §Fixtures draws the line at what a fixture directory may hold: an input too large
         // or too dangerous to commit ships as README.md + gen.json and is produced at test run
-        // instead (docs/FEATURE-REGISTRY-TOOLING.md §6.5, which this WI taught REG004). Committing
-        // a multi-megabyte workbook to satisfy that check instead is the failure this catches —
-        // the ratio bomb is the reminder that a hostile input's *inflated* size says nothing about
-        // the size of the bytes that carry it.
-        foreach (string fixture in HostileFileFactory.All)
+        // instead (docs/FEATURE-REGISTRY-TOOLING.md §6.5, where REG004 learned the kind).
+        // Committing a multi-megabyte workbook to satisfy that check instead is the failure this
+        // catches — the ratio bomb is the reminder that a hostile input's *inflated* size says
+        // nothing about the size of the bytes that carry it.
+        foreach (string fixture in HostileFileFactory.CommittedFixtures)
         {
             new FileInfo(RepoPaths.FixtureInput(fixture)).Length.ShouldBeLessThan(CommittableBytes, fixture);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(GeneratedFixtures))]
+    public void Every_generated_fixture_holds_gen_json_where_a_workbook_would_be(string fixture)
+    {
+        // The other half of the same rule, and the half REG004 keys on: a generated fixture's
+        // directory carries README.md + gen.json and *no* input.xlsx. Producing one at test run
+        // and then leaving it in the tree would satisfy REG004 the wrong way round and commit
+        // the megabytes the kind exists to avoid, so the absence is asserted, not assumed.
+        string directory = RepoPaths.Fixture(fixture);
+
+        Contents(directory).Select(Path.GetFileName).ShouldBe([GenFile, ReadmeFile], ignoreOrder: true, fixture);
     }
 
     [Fact]
@@ -278,6 +306,173 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
+    public void The_entry_bomb_fixture_really_inflates_past_the_per_entry_cap()
+    {
+        // The generated bombs have no committed bytes for a reviewer to check, so every claim
+        // their README makes is asserted here instead — and the claims are exact numbers, not
+        // "large".
+        EntryMeasurement bomb = Measure(HostileFileFactory.EntryBomb, "xl/sharedStrings.xml");
+
+        bomb.UncompressedBytes.ShouldBe(HostileFileFactory.EntryBombBytes);
+        bomb.UncompressedBytes.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxEntryUncompressed);
+
+        // And it has to be the *byte* cap that stops it. A bomb over the ratio cap as well
+        // would be refused with W8004 before the per-entry counter was ever consulted, and this
+        // fixture would silently become a second SEC/ratio-bomb.
+        bomb.Ratio.ShouldBeLessThan(ResourceLimits.Defaults.MaxCompressionRatio);
+    }
+
+    [Fact]
+    public void The_entry_bomb_is_refused_on_the_part_that_is_the_bomb()
+    {
+        // W8013 says a cap was breached but not by what, and the bomb sits behind five ordinary
+        // parts in this package. Only the message can hold the fixture to the entry it was
+        // written for — a bomb that ended up on a different part would raise the same code.
+        GuardedRun.WalkFile(HostileInputs.Locate(HostileFileFactory.EntryBomb))
+            .Warnings.ShouldHaveSingleItem()
+            .Message.ShouldContain("xl/sharedStrings.xml");
+    }
+
+    [Fact]
+    public void The_entry_bomb_fixture_declares_a_size_the_pre_check_would_let_through()
+    {
+        // FS-12 §3.1 step 5 is a live counter over produced bytes; the implementation also reads
+        // the declared size first, to avoid allocating a buffer the caps already forbid. A bomb
+        // that declared the truth would stop at that pre-check and this fixture would prove
+        // nothing about the counter, which is the guard the step actually specifies.
+        using var archive = new ZipArchive(
+            File.OpenRead(HostileInputs.Locate(HostileFileFactory.EntryBomb)),
+            ZipArchiveMode.Read);
+
+        ZipArchiveEntry bomb = archive.GetEntry("xl/sharedStrings.xml").ShouldNotBeNull();
+
+        bomb.Length.ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        bomb.Length.ShouldBeLessThan(ResourceLimits.Defaults.MaxEntryUncompressed);
+    }
+
+    [Fact]
+    public void The_total_bomb_fixture_really_passes_the_run_wide_cap_and_nothing_else()
+    {
+        // Two numbers, and the fixture is only about W8003 while both hold: every entry well
+        // inside the per-entry cap, and the set of them past the run-wide total. Lose the first
+        // and the file is an entry bomb; lose the second and it is a benign large workbook.
+        long total = HostileFileFactory.TotalBombEntryBytes * HostileFileFactory.TotalBombEntries;
+
+        HostileFileFactory.TotalBombEntryBytes.ShouldBeLessThan(ResourceLimits.Defaults.MaxEntryUncompressed);
+        total.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxUncompressedTotal);
+
+        // And past it by a whole entry, not by the handful of bytes the package's ordinary parts
+        // happen to contribute. A fixture that crossed the cap by 1,726 bytes would be one edit
+        // to [Content_Types].xml away from not crossing it, and would pass as benign.
+        (total - ResourceLimits.Defaults.MaxUncompressedTotal)
+            .ShouldBeGreaterThanOrEqualTo(HostileFileFactory.TotalBombEntryBytes);
+
+        // Every hostile entry is the same payload, so measuring one measures all of them; the
+        // count is what turns one 128 MiB part into 2 GiB of them.
+        EntryMeasurement part = Measure(HostileFileFactory.TotalBomb, HostileFileFactory.TotalBombPartName(1));
+
+        part.UncompressedBytes.ShouldBe(HostileFileFactory.TotalBombEntryBytes);
+        part.Ratio.ShouldBeLessThan(ResourceLimits.Defaults.MaxCompressionRatio);
+        PartNames(File.ReadAllBytes(HostileInputs.Locate(HostileFileFactory.TotalBomb)))
+            .Count(static name => name.EndsWith(".bin", StringComparison.Ordinal))
+            .ShouldBe(HostileFileFactory.TotalBombEntries);
+    }
+
+    [Fact]
+    public void The_total_bomb_walk_stops_where_the_counter_trips_and_reads_no_further()
+    {
+        // W8003's message names no part, so what the walk had finished reading is the only
+        // evidence of where the run-wide counter fired. Sixteen entries are the cap exactly, and
+        // the package's five ordinary parts contribute 1,726 uncompressed bytes ahead of them —
+        // so the crossing is inside the sixteenth bomb, which is what a counter scoped to the
+        // run rather than to the entry means. The seventeenth is never opened.
+        GuardedRunResult result = GuardedRun.WalkFile(HostileInputs.Locate(HostileFileFactory.TotalBomb));
+
+        // All but two: the one it aborted inside, and the one it never reached.
+        result.PartsRead.Count(static name => name.EndsWith(".bin", StringComparison.Ordinal))
+            .ShouldBe(HostileFileFactory.TotalBombEntries - 2);
+        result.PartsRead.ShouldNotContain(HostileFileFactory.TotalBombPartName(HostileFileFactory.TotalBombEntries - 1));
+        result.PartsRead.ShouldNotContain(HostileFileFactory.TotalBombPartName(HostileFileFactory.TotalBombEntries));
+    }
+
+    [Fact]
+    public void The_billion_laughs_fixture_really_would_expand_a_billion_times()
+    {
+        // The DTD is never expanded — that is the whole of threat T5's mitigation — so nothing
+        // in the run can tell whether the entities were recursive. Only the bytes can, and a
+        // fixture that lost its fan-out would still be refused, still be W8009, and no longer
+        // be the billion-laughs test. Nine levels of ten is 10^9 expansions of "lol".
+        string strings = PartText(HostileFileFactory.BillionLaughs, "xl/sharedStrings.xml");
+
+        strings.ShouldContain("<!DOCTYPE sst [");
+        Occurrences(strings, "<!ENTITY ").ShouldBe(HostileFileFactory.BillionLaughsEntities);
+        Occurrences(strings, "&lol8;").ShouldBe(HostileFileFactory.BillionLaughsFanOut);
+        Occurrences(strings, "&lol9;").ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_string_too_long_fixture_really_carries_a_string_over_the_cap()
+    {
+        // The cell's text node is what the guarded reader measures, so the assertion reads that
+        // node rather than counting characters over the whole part — the part's own markup
+        // contributes three of them, which is how far a looser count is from meaning anything.
+        string sheet = PartText(HostileFileFactory.StringTooLong, "xl/worksheets/sheet1.xml");
+        int open = sheet.IndexOf("<t>", StringComparison.Ordinal) + "<t>".Length;
+        string text = sheet[open..sheet.IndexOf("</t>", StringComparison.Ordinal)];
+
+        text.Length.ShouldBe(HostileFileFactory.StringTooLongChars);
+        text.Length.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxStringLength);
+    }
+
+    [Theory]
+    [MemberData(nameof(Expectations))]
+    public void A_generated_fixtures_gen_json_says_what_the_generator_does(
+        string fixture,
+        string code,
+        int exitCode,
+        ReportStatus status)
+    {
+        if (!HostileFileFactory.GeneratedFixtures.Contains(fixture, StringComparer.Ordinal))
+        {
+            return;
+        }
+
+        // gen.json stands in for bytes nobody can read, so it is the one piece of a generated
+        // fixture a reviewer *does* read. Nothing in the toolchain parses it — REG004 only
+        // checks that it is there — so without this it would be prose free to drift from the
+        // generator it documents, on a fixture with no committed bytes to contradict it.
+        JsonNode gen = Gen(fixture);
+
+        gen["fixture"]?.GetValue<string>().ShouldBe(fixture);
+        gen["generator"]?.GetValue<string>().ShouldBe(typeof(HostileFileFactory).FullName);
+        gen["reason"]?.GetValue<string>().ShouldNotBeNullOrWhiteSpace();
+        gen["expect"]?["code"]?.GetValue<string>().ShouldBe(code, fixture);
+        gen["expect"]?["exitCode"]?.GetValue<int>().ShouldBe(exitCode, fixture);
+        gen["expect"]?["status"]?.GetValue<string>().ShouldBe(status.ToToken(), fixture);
+        gen["parameters"].ShouldNotBeNull(fixture);
+    }
+
+    [Fact]
+    public void The_bomb_fixtures_gen_json_carries_the_sizes_the_generator_uses()
+    {
+        // The parameters half of the same argument, per fixture because each row's hostility is
+        // a different number. These are the values the READMEs quote.
+        JsonNode entry = Parameters(HostileFileFactory.EntryBomb);
+        entry["uncompressedBytes"]?.GetValue<long>().ShouldBe(HostileFileFactory.EntryBombBytes);
+        entry["declaredUncompressedBytes"]?.GetValue<int>().ShouldBe(HostileFileFactory.DeclaredBombBytes);
+
+        JsonNode total = Parameters(HostileFileFactory.TotalBomb);
+        total["entries"]?.GetValue<int>().ShouldBe(HostileFileFactory.TotalBombEntries);
+        total["uncompressedBytesPerEntry"]?.GetValue<long>().ShouldBe(HostileFileFactory.TotalBombEntryBytes);
+        total["uncompressedBytesInHostileParts"]?.GetValue<long>()
+            .ShouldBe(HostileFileFactory.TotalBombEntryBytes * HostileFileFactory.TotalBombEntries);
+        total["declaredUncompressedBytes"]?.GetValue<int>().ShouldBe(HostileFileFactory.DeclaredBombBytes);
+
+        JsonNode strings = Parameters(HostileFileFactory.StringTooLong);
+        strings["characters"]?.GetValue<int>().ShouldBe(HostileFileFactory.StringTooLongChars);
+    }
+
+    [Fact]
     public void A_structurally_sound_package_walks_all_the_way_through()
     {
         // The control case. Without it, a guard that refused everything would pass every test
@@ -293,11 +488,52 @@ public sealed class SecFixtureTests
     private static string PartText(string fixture, string partName)
     {
         using var archive = new ZipArchive(
-            File.OpenRead(RepoPaths.FixtureInput(fixture)),
+            File.OpenRead(HostileInputs.Locate(fixture)),
             ZipArchiveMode.Read);
         using var reader = new StreamReader(archive.GetEntry(partName).ShouldNotBeNull().Open(), Encoding.UTF8);
 
         return reader.ReadToEnd();
+    }
+
+    private static JsonNode Parameters(string fixture) =>
+        Gen(fixture)["parameters"].ShouldNotBeNull(fixture);
+
+    private static JsonNode Gen(string fixture) =>
+        JsonNode.Parse(File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), GenFile)))
+            .ShouldNotBeNull(fixture);
+
+    private static int Occurrences(string text, string value) =>
+        (text.Length - text.Replace(value, string.Empty, StringComparison.Ordinal).Length) / value.Length;
+
+    /// <summary>
+    /// What one stored entry really is. <c>ZipArchive</c> cannot answer this for the bombs:
+    /// it hands the inflater the entry's *declared* uncompressed size and stops there, so a
+    /// 64 KiB declaration reads back as 64 KiB however much the payload holds — which is the
+    /// forgery under test. The stored bytes are therefore located through the central directory
+    /// and inflated raw, to a counting sink: measuring a bomb by materialising it is how a test
+    /// suite becomes the denial of service it is testing for.
+    /// </summary>
+    /// <param name="fixture">The fixture whose entry to measure.</param>
+    /// <param name="partName">The entry name.</param>
+    /// <returns>The entry's compressed and uncompressed byte counts.</returns>
+    private static EntryMeasurement Measure(string fixture, string partName)
+    {
+        byte[] container = File.ReadAllBytes(HostileInputs.Locate(fixture));
+        CentralRecord record = CentralRecords(container)
+            .Single(name => string.Equals(name.Name, partName, StringComparison.Ordinal));
+
+        using var stored = new MemoryStream(container, record.DataOffset, (int)record.CompressedSize, writable: false);
+        using var inflater = new DeflateStream(stored, CompressionMode.Decompress);
+
+        byte[] buffer = new byte[81_920];
+        long uncompressed = 0;
+        int read;
+        while ((read = inflater.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            uncompressed += read;
+        }
+
+        return new EntryMeasurement(record.CompressedSize, uncompressed);
     }
 
     // Ordinal-sorted so the comparison is about what is there, not about the order the file
@@ -324,7 +560,27 @@ public sealed class SecFixtureTests
     /// The sizes are compared to each other rather than reported, because a deflate length is
     /// the one value here that legitimately shifts with the runtime (SEC/ratio-bomb's README).
     /// </summary>
-    private static List<EntryShape> EntryShapes(byte[] container)
+    private static List<EntryShape> EntryShapes(byte[] container) =>
+    [
+        .. CentralRecords(container).Select(record => new EntryShape(
+            record.Name,
+            record.GeneralPurposeFlags,
+            record.Method,
+
+            // APPNOTE.TXT 4.3.7: the local header repeats the CRC at +14 and the two sizes at
+            // +18 and +22 — the same three words the central record holds at +16, +20 and +24,
+            // in the same order, which is why twelve bytes compare against twelve.
+            container.AsSpan(record.LocalHeaderOffset + 14, 12)
+                .SequenceEqual(container.AsSpan(record.CentralHeaderOffset + 16, 12)))),
+    ];
+
+    /// <summary>
+    /// Reads the central directory the way FS-12 §3.1 step 3 requires a walker to: once, from
+    /// the end-of-central-directory record, never by scanning for local headers.
+    /// </summary>
+    /// <param name="container">The archive bytes.</param>
+    /// <returns>One record per entry, in central-directory order.</returns>
+    private static List<CentralRecord> CentralRecords(byte[] container)
     {
         // APPNOTE.TXT 4.3.16: the end-of-central-directory record is last, and it is a fixed 22
         // bytes because none of these fixtures carries an archive comment.
@@ -334,7 +590,7 @@ public sealed class SecFixtureTests
 
         int count = BinaryPrimitives.ReadUInt16LittleEndian(end[8..]);
         int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(end[16..]);
-        var shapes = new List<EntryShape>(count);
+        var records = new List<CentralRecord>(count);
 
         for (int remaining = count; remaining > 0; remaining--)
         {
@@ -347,23 +603,46 @@ public sealed class SecFixtureTests
             int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(central[32..]);
             int localOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(central[42..]);
 
-            // APPNOTE.TXT 4.3.7: the local header repeats the CRC at +14 and the two sizes at
-            // +18 and +22 — the same three words the central record holds at +16, +20 and +24,
-            // in the same order, which is why twelve bytes compare against twelve.
             ReadOnlySpan<byte> local = bytes[localOffset..];
             BinaryPrimitives.ReadUInt32LittleEndian(local).ShouldBe(0x0403_4B50u);
 
-            shapes.Add(new EntryShape(
+            // APPNOTE.TXT 4.3.7: the entry's data begins after the local header's own name and
+            // extra field, whose lengths need not match the central record's.
+            int dataOffset = localOffset + 30
+                + BinaryPrimitives.ReadUInt16LittleEndian(local[26..])
+                + BinaryPrimitives.ReadUInt16LittleEndian(local[28..]);
+
+            records.Add(new CentralRecord(
                 Encoding.UTF8.GetString(central.Slice(46, nameLength)),
                 BinaryPrimitives.ReadUInt16LittleEndian(central[8..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(central[10..]),
-                local.Slice(14, 12).SequenceEqual(central.Slice(16, 12))));
+                BinaryPrimitives.ReadUInt32LittleEndian(central[20..]),
+                offset,
+                localOffset,
+                dataOffset));
 
             offset += 46 + nameLength + extraLength + commentLength;
         }
 
-        return shapes;
+        return records;
     }
+
+    /// <summary>One central-directory record, and where the entry it describes actually is.</summary>
+    /// <param name="Name">The entry name as written.</param>
+    /// <param name="GeneralPurposeFlags">The general-purpose flag word.</param>
+    /// <param name="Method">The compression method.</param>
+    /// <param name="CompressedSize">Stored bytes the record declares.</param>
+    /// <param name="CentralHeaderOffset">Offset of this record.</param>
+    /// <param name="LocalHeaderOffset">Offset of the entry's local header.</param>
+    /// <param name="DataOffset">Offset of the entry's stored bytes.</param>
+    private readonly record struct CentralRecord(
+        string Name,
+        ushort GeneralPurposeFlags,
+        ushort Method,
+        long CompressedSize,
+        int CentralHeaderOffset,
+        int LocalHeaderOffset,
+        int DataOffset);
 
     /// <summary>
     /// One archive entry as the provenance check sees it: the raw name, the general-purpose
@@ -375,4 +654,15 @@ public sealed class SecFixtureTests
         ushort GeneralPurposeFlags,
         ushort Method,
         bool LocalHeaderRepeatsCentralRecord);
+
+    /// <summary>
+    /// What one entry declares it stores against what it really produces. The ratio is the
+    /// one FS-12 §3.1 step 5 measures: produced bytes over consumed bytes.
+    /// </summary>
+    /// <param name="CompressedBytes">Stored bytes.</param>
+    /// <param name="UncompressedBytes">Bytes the stored data inflates to.</param>
+    private readonly record struct EntryMeasurement(long CompressedBytes, long UncompressedBytes)
+    {
+        internal long Ratio => UncompressedBytes / CompressedBytes;
+    }
 }

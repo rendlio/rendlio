@@ -249,7 +249,7 @@ features:
   - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12 }
   - { id: F-SEC-sandbox,             area: SEC, title: "sandbox mode (RENDLIO_SANDBOX=1)",                           milestone: M1,  fs: FS-12, fixtures: [SEC/sandbox-options] }
   - { id: F-SEC-timeout,             area: SEC, title: "wall-clock timeout with watchdog backstop",                  milestone: M1,  fs: FS-12 }
-  - { id: F-SEC-xml-guard,           area: SEC, title: "hardened XML parsing (DTD prohibited, depth cap, streaming)", milestone: M1,  fs: FS-12, fixtures: [SEC/xxe, SEC/deep-xml] }
-  - { id: F-SEC-zip-guard,           area: SEC, title: "guarded ZIP/OPC container walk (traversal, bombs, structure checks)", milestone: M1, fs: FS-12, fixtures: [SEC/zip-slip, SEC/ratio-bomb, SEC/duplicate-part, SEC/header-mismatch, SEC/zip-encrypted-entry] }
+  - { id: F-SEC-xml-guard,           area: SEC, title: "hardened XML parsing (DTD prohibited, depth cap, streaming)", milestone: M1,  fs: FS-12, fixtures: [SEC/xxe, SEC/billion-laughs, SEC/deep-xml, SEC/string-too-long] }
+  - { id: F-SEC-zip-guard,           area: SEC, title: "guarded ZIP/OPC container walk (traversal, bombs, structure checks)", milestone: M1, fs: FS-12, fixtures: [SEC/zip-slip, SEC/ratio-bomb, SEC/entry-bomb, SEC/total-bomb, SEC/duplicate-part, SEC/header-mismatch, SEC/zip-encrypted-entry] }
 
 # The generator (tools/gen-features) emits src/Rendlio.Report/Features.g.cs from this file.

@@ -28,7 +28,8 @@ internal enum ZipMethod
 /// Bytes to store verbatim instead of compressing <paramref name="Content"/>. Both headers still
 /// describe <paramref name="Content"/>'s length and CRC, so the entry is structurally sound and
 /// only its payload is wrong — which is how an undecodable stream is reached without tripping an
-/// earlier guard.
+/// earlier guard, and equally how an entry that declares a harmless size and decompresses to
+/// gigabytes is reached (<c>HostileFileFactory</c>'s two bomb fixtures).
 /// </param>
 /// <param name="Zip64OffsetInExtra">
 /// Write the central record's local-header offset as the ZIP64 placeholder and carry the real
