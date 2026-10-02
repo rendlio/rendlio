@@ -337,7 +337,7 @@ Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through 
 
 ## Fixtures
 
-Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangerous to commit are generated at test run by `Rendlio.Harness.HostileFileFactory`; each such fixture directory holds `README.md` plus `gen.json` (generator parameters) instead of `input.xlsx`. Common assertions for abort fixtures: correct exit code and W-code, `result.status = "resource-limit"` or `"invalid-input"`, and **no output file exists** (including no `.rendlio-partial` leftovers).
+Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangerous to commit are generated at test run by `Rendlio.Harness.HostileFileFactory`; each such fixture directory holds `README.md` plus `gen.json` (generator parameters) instead of `input.xlsx`; the keys that file carries are recorded in `docs/FEATURE-REGISTRY-TOOLING.md` §6.5, which is also where REG004 admits the shape. Common assertions for abort fixtures: correct exit code and W-code, `result.status = "resource-limit"` or `"invalid-input"`, and **no output file exists** (including no `.rendlio-partial` leftovers).
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|

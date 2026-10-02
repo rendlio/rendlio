@@ -93,6 +93,8 @@ internal static class ZipBuilder
     private const ushort Zip64ExtraFieldId = 0x0001;
     private const uint DataDescriptorSignature = 0x0807_4B50;
 
+    private static readonly uint[] Crc32Table = BuildCrc32Table();
+
     internal static byte[] Build(params ZipEntrySpec[] entries) => Build((IReadOnlyList<ZipEntrySpec>)entries);
 
     internal static byte[] Build(IReadOnlyList<ZipEntrySpec> entries) =>
@@ -289,20 +291,43 @@ internal static class ZipBuilder
         return compressed.ToArray();
     }
 
-    // The ZIP CRC-32 (IEEE 802.3, reflected). System.IO.Hashing would add a package reference
-    // for fifteen lines of test-only arithmetic.
-    private static uint Crc32(ReadOnlySpan<byte> data)
+    /// <summary>
+    /// The ZIP CRC-32 (IEEE 802.3, reflected). <c>System.IO.Hashing</c> would add a package
+    /// reference for twenty lines of test-only arithmetic.
+    /// </summary>
+    /// <param name="data">The bytes to sum.</param>
+    /// <returns>Their CRC-32.</returns>
+    /// <remarks>
+    /// Table-driven rather than per-bit: FS-12's scale fixtures put tens of megabytes through
+    /// here, where eight shifts a byte costs seconds. Same polynomial and same reflected
+    /// algorithm, so the same values — <c>ZipBuilderTests</c> pins one against the CRC-32 check
+    /// value published with the algorithm.
+    /// </remarks>
+    internal static uint Crc32(ReadOnlySpan<byte> data)
     {
         uint crc = 0xFFFF_FFFF;
         foreach (byte value in data)
         {
-            crc ^= value;
-            for (int bit = 0; bit < 8; bit++)
-            {
-                crc = (crc >> 1) ^ (0xEDB8_8320 & (uint)-(int)(crc & 1));
-            }
+            crc = Crc32Table[(byte)(crc ^ value)] ^ (crc >> 8);
         }
 
         return ~crc;
+    }
+
+    private static uint[] BuildCrc32Table()
+    {
+        uint[] table = new uint[256];
+        for (uint index = 0; index < table.Length; index++)
+        {
+            uint entry = index;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                entry = (entry >> 1) ^ (0xEDB8_8320 & (uint)-(int)(entry & 1));
+            }
+
+            table[index] = entry;
+        }
+
+        return table;
     }
 }

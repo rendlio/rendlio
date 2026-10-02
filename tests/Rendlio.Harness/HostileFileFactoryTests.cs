@@ -73,6 +73,93 @@ public sealed class HostileFileFactoryTests
     }
 
     [Fact]
+    public void No_scale_fixture_is_also_a_committed_fixture()
+    {
+        // The two groups are what tells the committed fixtures apart from the generated ones, and
+        // CommittedFixtures is what FixtureRegeneration's write mode walks: one that leaked into it
+        // would put 66 MiB into spec/fixtures/ the next time somebody regenerated. It would also
+        // fail SecFixtureTests' "every generated fixture is committed" — after writing the file.
+        HostileFileFactory.All.Intersect(HostileFileFactory.ScaleFixtures, StringComparer.Ordinal)
+            .ShouldBeEmpty();
+        HostileFileFactory.ScaleFixtures.Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBe(HostileFileFactory.ScaleFixtures.Count);
+    }
+
+    [Fact]
+    public void Every_scale_fixture_is_built_from_its_id()
+    {
+        // At a legible scale: Build() produces the FS-12 §Fixtures sizes, and 66 MiB per call is
+        // not what this test is about. ScaleFixtureTests asserts the full-scale quantities.
+        HostileFileFactory.BuildSharedStringsExplosion(10).ShouldNotBeEmpty();
+        HostileFileFactory.BuildStylesOverflow(10).ShouldNotBeEmpty();
+        HostileFileFactory.BuildMergeExplosion(10).ShouldNotBeEmpty();
+        HostileFileFactory.BuildCellsCap(10, 10).ShouldNotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(1, "A")]
+    [InlineData(26, "Z")]
+    [InlineData(27, "AA")]
+    [InlineData(702, "ZZ")]
+    [InlineData(703, "AAA")]
+    [InlineData(HostileFileFactory.GridColumns, "XFD")]
+    public void A_column_number_names_the_column_the_grid_calls_it(int column, string name)
+    {
+        // The cells-cap fixture's used range is only 60,014,592 cells if XFD really is column
+        // 16,384; an off-by-one here would put the fixture under the 50M cap with every other
+        // assertion still green. The boundaries are where bijective base-26 goes wrong.
+        HostileFileFactory.ColumnName(column).ShouldBe(name);
+    }
+
+    [Fact]
+    public void A_column_number_outside_the_grid_is_refused()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.ColumnName(0));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => HostileFileFactory.ColumnName(HostileFileFactory.GridColumns + 1));
+    }
+
+    [Fact]
+    public void Write_mode_refuses_a_scale_fixture()
+    {
+        // FS-12 §Fixtures: a scale fixture's directory carries gen.json *instead of* input.xlsx.
+        // Writing one would put 66 MiB into spec/fixtures/ and quietly turn it into the committed
+        // kind. FixtureRegeneration walks All and so cannot reach this, which is exactly why the
+        // refusal belongs on the writer rather than on that one caller.
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-");
+        try
+        {
+            Should.Throw<ArgumentOutOfRangeException>(
+                () => HostileFileFactory.Write(temp.FullName, HostileFileFactory.CellsCap));
+
+            temp.EnumerateFileSystemInfos().ShouldBeEmpty();
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_scale_beyond_what_the_generator_can_write_is_refused()
+    {
+        // The shared-string index is fixed-width, and the buffer estimate is a product of that
+        // width: past seven digits both claims quietly stop holding, so the builder refuses
+        // rather than producing a part whose README no longer describes it.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => HostileFileFactory.BuildSharedStringsExplosion(HostileFileFactory.MaxGeneratedSharedStrings + 1));
+
+        // One range per row, and a sheet cannot have more rows than the grid.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => HostileFileFactory.BuildMergeExplosion(HostileFileFactory.GridRows + 1));
+
+        // Below two, the far corner of the used range would be A1 itself.
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.BuildCellsCap(1, 10));
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.BuildCellsCap(10, 1));
+    }
+
+    [Fact]
     public void An_unknown_fixture_id_is_refused()
     {
         Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.Build("SEC/no-such-fixture"));

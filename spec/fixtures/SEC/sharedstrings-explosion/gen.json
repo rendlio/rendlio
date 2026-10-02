@@ -1,0 +1,9 @@
+{
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "fixture": "SEC/sharedstrings-explosion",
+  "limit": "RENDLIO_MAX_SHARED_STRINGS",
+  "warning": "W8101",
+  "parameters": {
+    "sharedStringEntries": 3000000
+  }
+}

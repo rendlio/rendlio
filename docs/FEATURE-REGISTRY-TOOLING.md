@@ -223,6 +223,20 @@ Layout per FS-00 §11: `spec/fixtures/<AREA>/<name>/` with `input.xlsx`, `README
 
 The generated kind is keyed on `gen.json` being present, not on an area. FS-12 is where the shape is normative, but the shape is not SEC-specific — FS-12's own table has M1S image rows, and a 60M-cell LAY fixture would want the same treatment — and an area-wide carve-out would stop catching a *workbook* SEC fixture that lost its `input.xlsx`, which is the argument that kept the `IR/` kind from being a blanket exemption too. So outside `IR/` the two inputs are **alternatives, not an exemption**: a directory with neither is still REG004, and because either would satisfy it, the finding names both. A `gen.json` does not fill an `IR/` fixture's slot — a generated display list is a display list nobody authored, which is the opposite of what FS-08 asks for.
 
+**What a `gen.json` holds.** REG004 checks that the file is *there*; nothing in `gen-features` reads it, and nothing should — a validator that parsed generator parameters would have to know every generator, and the file's real reader is the test that reproduces the fixture. The shape the first generated fixtures established (`spec/fixtures/SEC/{sharedstrings-explosion,styles-overflow,merge-explosion,cells-cap}/`, FS-12 §2 T7–T9), and the one a new generated fixture should follow:
+
+```json
+{
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "fixture": "SEC/merge-explosion",
+  "limit": "RENDLIO_MAX_MERGED_RANGES",
+  "warning": "W8104",
+  "parameters": { "mergedRanges": 150000 }
+}
+```
+
+`generator` is the fully-qualified type that builds the bytes; `fixture` is the `<AREA>/<name>` the registry lists, repeated so the file identifies itself when it is read on its own; `limit` and `warning` are the FS-12 §5 registry row the input is built to cross and the code its breach raises, which for a non-limit fixture are simply absent; `parameters` holds the numbers the generator takes — FS-12 §Fixtures' "Exercises" column in machine-readable form. Enforcement is a test's job, not this tool's: `tests/Rendlio.Ooxml.Tests/ScaleFixtureTests.cs` pins every field of the four SEC files above against `ResourceLimitRegistry` and the generator's own constants, so a number cannot move on one side alone.
+
 `IR` is a fixture directory only. It is not a feature-id area: no feature is `F-IR-*`, I3 is unchanged, and `schemas/compat-report.v1.schema.json`'s id pattern is untouched. IR fixtures are listed against the feature that owns them like any other (today `F-PDF-ir-emit`), so REG006 still catches an orphan and REG003 still catches a dangling path.
 
 - **REG003** — every path in a `fixtures` list resolves to an existing directory (any milestone, any gate: a listed path must never dangle).

@@ -4,16 +4,21 @@ using System.Text;
 namespace Rendlio.Harness;
 
 /// <summary>
-/// The generator behind <c>spec/fixtures/SEC/*/input.xlsx</c> (FS-12 §Fixtures). For a committed
-/// fixture the committed file is what the tests read — a fixture that is generated at run time
-/// proves nothing about the bytes a reviewer looked at — but the generator stays here so each one
-/// can be rebuilt, inspected and varied without archaeology, and so the hostile inputs that are
-/// genuinely too large to commit have one place to be produced from.
+/// The generator behind the <c>spec/fixtures/SEC/</c> inputs (FS-12 §Fixtures). Where a fixture's
+/// bytes are committed, those bytes are what the tests read — a fixture that is generated at run
+/// time proves nothing about the bytes a reviewer looked at — but the generator stays here so each
+/// one can be rebuilt, inspected and varied without archaeology, and so the hostile inputs that
+/// are genuinely too large to commit have one place to be produced from.
 /// </summary>
 /// <remarks>
 /// <para>Every container fixture is a real OPC package apart from the one thing it is testing.
 /// That matters: a hostile file that is also structurally broken would be rejected for the wrong
 /// reason and the guard under test would never run.</para>
+/// <para>Which list an id is on decides how its input is stored. <see cref="CommittedFixtures"/>
+/// is the committed group: small enough to keep in the tree, so the bytes a reviewer read are the
+/// bytes the tests run. <see cref="GeneratedFixtures"/> and <see cref="ScaleFixtures"/> are the
+/// groups FS-12 §Fixtures marks "generated" and this repo never commits — reproduced from the
+/// parameters in the fixture directory's <c>gen.json</c> at test run.</para>
 /// <para><see cref="Build(string)"/> returns a whole file as a <see cref="byte"/> array, which
 /// bounds it to fixtures whose *file* fits in one. That is no bound at all on how far a fixture
 /// inflates: the decompression bombs of <see cref="GeneratedFixtures"/> carry a hand-written
@@ -72,6 +77,18 @@ internal static class HostileFileFactory
     /// <summary>A compound file holding an <c>EncryptedPackage</c> stream (FS-01 W1002).</summary>
     internal const string EncryptedCfb = "SEC/encrypted-cfb";
 
+    /// <summary>A shared-string table past the entry cap (W8101). Generated, never committed.</summary>
+    internal const string SharedStringsExplosion = "SEC/sharedstrings-explosion";
+
+    /// <summary>A <c>cellXfs</c> table past the style-record cap (W8103). Generated, never committed.</summary>
+    internal const string StylesOverflow = "SEC/styles-overflow";
+
+    /// <summary>A worksheet past the merged-range cap (W8104). Generated, never committed.</summary>
+    internal const string MergeExplosion = "SEC/merge-explosion";
+
+    /// <summary>A sparse sheet past the used-range cell cap (W8108). Generated, never committed.</summary>
+    internal const string CellsCap = "SEC/cells-cap";
+
     /// <summary>Element nesting in the deep-xml fixture — well past the 128 default (FS-12 §5).</summary>
     internal const int DeepXmlNesting = 200;
 
@@ -125,6 +142,39 @@ internal static class HostileFileFactory
 
     /// <summary>References each billion-laughs entity makes to the level below it.</summary>
     internal const int BillionLaughsFanOut = 10;
+    /// <summary><c>si</c> entries in the shared-strings explosion — FS-12 §Fixtures' 3M, over the 2M cap.</summary>
+    internal const int SharedStringEntries = 3_000_000;
+
+    /// <summary><c>xf</c> records in the styles overflow — FS-12 §Fixtures' 70,000, over the 65,490 cap.</summary>
+    internal const int StyleRecords = 70_000;
+
+    /// <summary><c>mergeCell</c> entries in the merge explosion — FS-12 §Fixtures' 150k, over the 100k cap.</summary>
+    internal const int MergedRanges = 150_000;
+
+    /// <summary>Columns the cells-cap fixture's used range spans: the whole grid, XFD.</summary>
+    internal const int UsedRangeColumns = GridColumns;
+
+    /// <summary>
+    /// Rows the cells-cap fixture's used range spans. The smallest count that puts the product
+    /// past the 50M cap by a clear margin — FS-12 §Fixtures asks for 60M cells.
+    /// </summary>
+    internal const int UsedRangeRows = 3_663;
+
+    /// <summary>Cells in the cells-cap fixture's used range: 60,014,592, over the 50M cap.</summary>
+    internal const long UsedRangeCells = (long)UsedRangeColumns * UsedRangeRows;
+
+    /// <summary>Columns in a SpreadsheetML grid (ECMA-376): the last one is <c>XFD</c>.</summary>
+    internal const int GridColumns = 16_384;
+
+    /// <summary>Rows in a SpreadsheetML grid (ECMA-376).</summary>
+    internal const int GridRows = 1_048_576;
+
+    /// <summary>
+    /// Most <c>si</c> entries <see cref="BuildSharedStringsExplosion"/> will write. Seven digits
+    /// is what the fixed-width index format holds, and the item length the buffer estimate uses
+    /// only describes an item while every index is that wide.
+    /// </summary>
+    internal const int MaxGeneratedSharedStrings = 9_999_999;
 
     /// <summary>Compressed size the header-mismatch fixture's local header claims.</summary>
     /// <remarks>
@@ -160,8 +210,55 @@ internal static class HostileFileFactory
     /// <summary>General-purpose bit 0 — the entry declares its data encrypted (APPNOTE 4.4.4).</summary>
     private const ushort EncryptedFlag = 0x0001;
 
-    private const string ContentTypes =
-        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""";
+    // The repeated pieces of the three scale parts. Each is spelled once so the byte estimate the
+    // builders size their buffers with is derived from the thing being written, not guessed at.
+    private const string SharedStringItemOpen = "<si><t>";
+
+    private const string SharedStringItemClose = "</t></si>";
+
+    private const string SstClose = "</sst>";
+
+    // Fixed width, so every item is the same size and the part's length is a plain product.
+    private const string SharedStringIndexFormat = "D7";
+
+    private const int SharedStringItemBytes = 23;
+
+    private const string StyleRecord = """<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>""";
+
+    private const string StylesClose = "</cellXfs></styleSheet>";
+
+    private const string MergedRangeOpen = """<mergeCell ref="A""";
+
+    private const string MergedRangeClose = "\"/>";
+
+    // The widest a merged range gets: <mergeCell ref="A1048576:B1048576"/>.
+    private const int MergedRangeBytes = 35;
+
+    private const string MergedSheetClose = "</mergeCells></worksheet>";
+
+    // A1 references the first shared string, so the table the fixture is built around is used
+    // rather than merely present.
+    private const string SharedStringSheet =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>""";
+
+    // A1 carries style 0, the first cellXfs record, for the same reason.
+    private const string StyledSheet =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" s="0" t="inlineStr"><is><t>ok</t></is></c></row></sheetData></worksheet>""";
+
+    // StreamWriter writes its encoding's preamble on the first write, and Encoding.UTF8 has one:
+    // a BOM ahead of the XML declaration would make one part differ from every other for no
+    // reason a reader of the fixture could see.
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    // Split at the closing tag so an extra part can be declared without rewriting the bytes the
+    // committed fixtures already have: with nothing to declare, Open + Close is the same string
+    // it always was.
+    private const string ContentTypesOpen =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""";
+
+    private const string ContentTypesClose = "</Types>";
+
+    private const string ContentTypes = ContentTypesOpen + ContentTypesClose;
 
     private const string PackageRels =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
@@ -169,8 +266,12 @@ internal static class HostileFileFactory
     private const string Workbook =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
 
-    private const string WorkbookRels =
-        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""";
+    private const string WorkbookRelsOpen =
+        """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>""";
+
+    private const string WorkbookRelsClose = "</Relationships>";
+
+    private const string WorkbookRels = WorkbookRelsOpen + WorkbookRelsClose;
 
     private const string BenignSheet =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ok</t></is></c></row></sheetData></worksheet>""";
@@ -244,10 +345,25 @@ internal static class HostileFileFactory
     /// <summary>Every fixture this generator can produce, committed or not.</summary>
     internal static IReadOnlyList<string> All => [.. CommittedFixtures, .. GeneratedFixtures];
 
+    /// <summary>
+    /// The scale/limit fixtures of FS-12 §2 T7–T9: shared strings, style records, merged ranges
+    /// and used-range cells, each built past its FS-12 §5 cap. Deliberately **not** in
+    /// <see cref="All"/> — these are the "generated" rows of FS-12 §Fixtures, tens of megabytes
+    /// apiece, so their directories carry <c>README.md</c> + <c>gen.json</c> and no
+    /// <c>input.xlsx</c>. Keeping them out of <see cref="All"/> is what stops
+    /// <c>FixtureRegeneration</c>'s write mode from putting 69 MB into <c>spec/fixtures/</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> ScaleFixtures =>
+        [SharedStringsExplosion, StylesOverflow, MergeExplosion, CellsCap];
+
     /// <summary>The compound-file signature (MS-CFB §2.2).</summary>
     internal static ReadOnlySpan<byte> CompoundFileSignature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-    /// <summary>The bytes of one fixture's <c>input.xlsx</c>.</summary>
+    /// <summary>
+    /// The bytes of one fixture's input: its committed <see cref="InputFileName"/> for a fixture in
+    /// <see cref="CommittedFixtures"/>, and the input a test reproduces for one in
+    /// <see cref="GeneratedFixtures"/> or <see cref="ScaleFixtures"/>.
+    /// </summary>
     /// <param name="fixture">One of the <c>SEC/*</c> constants on this type.</param>
     /// <returns>The container bytes.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fixture"/> is not a known fixture.</exception>
@@ -271,6 +387,13 @@ internal static class HostileFileFactory
         SandboxOptions => BuildBenign(),
         NotAZip => BuildNotAZip(),
         EncryptedCfb => BuildCompoundFile(EncryptedPackageStream),
+
+        // The scale fixtures at the sizes FS-12 §Fixtures asks for. The count is a parameter of
+        // the builders below so a test can walk the same package at a legible scale.
+        SharedStringsExplosion => BuildSharedStringsExplosion(SharedStringEntries),
+        StylesOverflow => BuildStylesOverflow(StyleRecords),
+        MergeExplosion => BuildMergeExplosion(MergedRanges),
+        CellsCap => BuildCellsCap(UsedRangeColumns, UsedRangeRows),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown SEC fixture."),
     };
 
@@ -280,10 +403,26 @@ internal static class HostileFileFactory
     /// the decision to overwrite (see <c>FixtureRegeneration</c>'s opt-in).
     /// </summary>
     /// <param name="fixtureDirectory">The fixture's directory.</param>
-    /// <param name="fixture">One of the <c>SEC/*</c> constants on this type.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fixture"/> is not a known fixture.</exception>
+    /// <param name="fixture">One of the <see cref="All"/> constants on this type.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="fixture"/> is not a known fixture, or is one of the
+    /// <see cref="ScaleFixtures"/>, which have no committed input by design.
+    /// </exception>
     internal static void Write(string fixtureDirectory, string fixture)
     {
+        // A scale fixture's directory carries gen.json *instead of* input.xlsx (FS-12 §Fixtures).
+        // Writing one would put tens of megabytes into spec/fixtures/ and turn the fixture into
+        // the committed kind, which is the one thing REG004's generated kind exists to avoid. The
+        // caller that walks All can never reach this; the refusal is here for the one that
+        // enumerates a list it built itself.
+        if (ScaleFixtures.Contains(fixture, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(fixture),
+                fixture,
+                "Scale fixtures are generated at test run and have no committed input.");
+        }
+
         Directory.CreateDirectory(fixtureDirectory);
         File.WriteAllBytes(Path.Combine(fixtureDirectory, InputFileName), Build(fixture));
     }
@@ -356,14 +495,35 @@ internal static class HostileFileFactory
 
     // The five parts of a minimal but complete workbook. Every container fixture starts from
     // these so that the one hostile thing it adds is the only thing wrong with it.
-    private static List<ZipEntrySpec> BasePackage(string sheetXml) =>
-    [
-        ZipEntrySpec.Text("[Content_Types].xml", ContentTypes),
-        ZipEntrySpec.Text("_rels/.rels", PackageRels),
-        ZipEntrySpec.Text("xl/workbook.xml", Workbook),
-        ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels),
-        ZipEntrySpec.Text("xl/worksheets/sheet1.xml", sheetXml),
-    ];
+    private static List<ZipEntrySpec> BasePackage(string sheetXml) => BasePackage(sheetXml, declared: null);
+
+    // The same five parts, plus one workbook part that is *declared* as well as carried: an
+    // [Content_Types].xml override and a workbook relationship. Declaring it is not decoration —
+    // a parser reaches xl/sharedStrings.xml and xl/styles.xml through the workbook's
+    // relationships, so an undeclared part is one no counter would ever open, and the fixture
+    // would be hostile in a way nothing could observe.
+    private static List<ZipEntrySpec> BasePackage(string sheetXml, DeclaredPart? declared)
+    {
+        List<ZipEntrySpec> entries =
+        [
+            ZipEntrySpec.Text(
+                "[Content_Types].xml",
+                declared is null ? ContentTypes : ContentTypesOpen + declared.Override + ContentTypesClose),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook),
+            ZipEntrySpec.Text(
+                "xl/_rels/workbook.xml.rels",
+                declared is null ? WorkbookRels : WorkbookRelsOpen + declared.Relationship + WorkbookRelsClose),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", sheetXml),
+        ];
+
+        if (declared is not null)
+        {
+            entries.Add(new ZipEntrySpec(declared.Name, declared.Content, declared.Method));
+        }
+
+        return entries;
+    }
 
     private static byte[] BuildZipSlip() => ZipBuilder.Build(
     [
@@ -558,5 +718,228 @@ internal static class HostileFileFactory
         }
 
         return noise;
+    }
+
+    // ---- The scale fixtures: FS-12 §2 T7–T9, generated at test run and never committed ----
+
+    /// <summary>
+    /// A package whose <c>xl/sharedStrings.xml</c> carries <paramref name="entries"/> distinct
+    /// shared strings — FS-12's shared-string entry cap (W8101).
+    /// </summary>
+    /// <param name="entries">Number of <c>si</c> elements to write.</param>
+    /// <returns>The container bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="entries"/> is negative or over <see cref="MaxGeneratedSharedStrings"/>.
+    /// </exception>
+    internal static byte[] BuildSharedStringsExplosion(int entries) => ZipBuilder.Build(BasePackage(
+        SharedStringSheet,
+        new DeclaredPart(
+            "xl/sharedStrings.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings",
+            SharedStringTable(entries),
+
+            // Stored, not deflated — the reason every large scale part is, and the one thing here
+            // that is not obvious. Megabytes of near-identical elements compress far past the
+            // 200:1 cap, so a deflated part would be refused as a ratio bomb (W8004, FS-12 §3.1
+            // step 5) before any parser counted anything: the fixture would be green for the wrong
+            // guard, and would stay green after the counter it was written for landed. Stored puts
+            // the ratio at exactly 1:1, where no runtime's deflate implementation can move it.
+            // SEC/ratio-bomb is the fixture for W8004; these three have to get past it.
+            ZipMethod.Stored)));
+
+    /// <summary>
+    /// A package whose <c>xl/styles.xml</c> carries <paramref name="records"/> <c>cellXfs</c>
+    /// records — FS-12's style-record cap (W8103).
+    /// </summary>
+    /// <param name="records">Number of <c>xf</c> elements to write.</param>
+    /// <returns>The container bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="records"/> is negative.</exception>
+    internal static byte[] BuildStylesOverflow(int records) => ZipBuilder.Build(BasePackage(
+        StyledSheet,
+        new DeclaredPart(
+            "xl/styles.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
+            StyleTable(records),
+
+            // Stored for the reason BuildSharedStringsExplosion gives.
+            ZipMethod.Stored)));
+
+    /// <summary>
+    /// A package whose only worksheet declares <paramref name="ranges"/> merged ranges — FS-12's
+    /// merged-range cap (W8104).
+    /// </summary>
+    /// <param name="ranges">Number of <c>mergeCell</c> elements to write.</param>
+    /// <returns>The container bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="ranges"/> is negative or over <see cref="GridRows"/> — one range per row.
+    /// </exception>
+    internal static byte[] BuildMergeExplosion(int ranges)
+    {
+        List<ZipEntrySpec> entries = BasePackage(MergedSheet(ranges));
+
+        // The worksheet is the last of the five, and it is stored rather than deflated for the
+        // reason BuildSharedStringsExplosion gives — here it is the sheet itself that is
+        // megabytes of near-identical elements, so the method has to be set after the fact.
+        entries[^1] = entries[^1] with { Method = ZipMethod.Stored };
+        return ZipBuilder.Build(entries);
+    }
+
+    /// <summary>
+    /// A package whose only worksheet holds two cells far apart, with a <c>dimension</c> spanning
+    /// every cell between them — FS-12's used-range cell cap (W8108).
+    /// </summary>
+    /// <param name="columns">Columns the used range spans.</param>
+    /// <param name="rows">Rows the used range spans.</param>
+    /// <returns>The container bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Either dimension is below 2 — the two corner cells would be one cell — or over the grid.
+    /// </exception>
+    internal static byte[] BuildCellsCap(int columns, int rows) =>
+        ZipBuilder.Build(BasePackage(SparseSheet(columns, rows)));
+
+    /// <summary>The A1-style name of a one-based column number: 1 is <c>A</c>, 16,384 is <c>XFD</c>.</summary>
+    /// <param name="column">The one-based column number.</param>
+    /// <returns>Its column letters.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="column"/> is below 1 or over <see cref="GridColumns"/>.
+    /// </exception>
+    internal static string ColumnName(int column)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(column, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(column, GridColumns);
+
+        // Bijective base-26: the alphabet has no zero digit, so each step takes one off before
+        // dividing. A = 1, Z = 26, AA = 27, XFD = 16,384.
+        var name = new StringBuilder(3);
+        for (int remaining = column; remaining > 0; remaining = (remaining - 1) / 26)
+        {
+            name.Insert(0, (char)('A' + ((remaining - 1) % 26)));
+        }
+
+        return name.ToString();
+    }
+
+    private static byte[] SharedStringTable(int entries)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(entries);
+
+        // Past seven digits the fixed-width indices below stop being fixed-width, and
+        // SharedStringItemBytes stops describing an item.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(entries, MaxGeneratedSharedStrings);
+
+        // `uniqueCount` is the number of `si` elements, and it is written truthfully. `count` —
+        // the number of cell references into the table — is left out rather than filled with a
+        // number this one-cell sheet cannot back: a false declaration would make the file hostile
+        // in a second way, and a fixture refusable for two reasons proves neither.
+        string open = $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="{Number(entries)}">""";
+        var table = new MemoryStream(open.Length + SstClose.Length + (entries * SharedStringItemBytes));
+
+        // A writer rather than a StringBuilder: at three million entries the part is 69 MB, and a
+        // StringBuilder would hold twice that in UTF-16 and copy it again on ToString().
+        using (var writer = new StreamWriter(table, Utf8NoBom, leaveOpen: true))
+        {
+            writer.Write(open);
+
+            // Distinct entries, not one string repeated: the cap counts `si` elements, and
+            // identical text would leave room to argue that a parser interning duplicates never
+            // has to hold three million of anything.
+            for (int index = 0; index < entries; index++)
+            {
+                writer.Write(SharedStringItemOpen);
+                writer.Write(index.ToString(SharedStringIndexFormat, CultureInfo.InvariantCulture));
+                writer.Write(SharedStringItemClose);
+            }
+
+            writer.Write(SstClose);
+        }
+
+        return table.ToArray();
+    }
+
+    private static byte[] StyleTable(int records)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(records);
+
+        // The font, fill and border every xf points at are present, so the only thing wrong with
+        // the part is how many xf records follow: a cellXfs whose fontId named nothing would be
+        // malformed, and a malformed styles part can be refused for that instead of for its size.
+        // There is no cellStyleXfs — it is optional, and it would put an `xf` element in the part
+        // that the cap does not count.
+        string open = $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellXfs count="{Number(records)}">""";
+        var builder = new StringBuilder(open.Length + StylesClose.Length + (records * StyleRecord.Length));
+        builder.Append(open);
+        for (int record = 0; record < records; record++)
+        {
+            builder.Append(StyleRecord);
+        }
+
+        return Encoding.UTF8.GetBytes(builder.Append(StylesClose).ToString());
+    }
+
+    private static string MergedSheet(int ranges)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ranges);
+
+        // One range per row, so the grid is what bounds the fixture.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ranges, GridRows);
+
+        // ECMA-376 CT_Worksheet orders mergeCells after sheetData, and the count attribute is
+        // truthful — every reading of "how many merged ranges" gives the same number.
+        string open = $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ok</t></is></c></row></sheetData><mergeCells count="{Number(ranges)}">""";
+        var builder = new StringBuilder(open.Length + MergedSheetClose.Length + (ranges * MergedRangeBytes));
+        builder.Append(open);
+
+        // A1:B1, A2:B2, … — disjoint two-cell blocks, one per row. Overlapping ranges would be a
+        // second malformation on a file that needs exactly one.
+        for (int range = 1; range <= ranges; range++)
+        {
+            string row = Number(range);
+            builder.Append(MergedRangeOpen).Append(row).Append(":B").Append(row).Append(MergedRangeClose);
+        }
+
+        return builder.Append(MergedSheetClose).ToString();
+    }
+
+    private static string SparseSheet(int columns, int rows)
+    {
+        // Below two the far corner would be A1 itself, and the sheet would declare a used range
+        // its contents do not reach; the upper bounds are the grid's own.
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(columns, GridColumns);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rows, GridRows);
+
+        // Sparse in the sense FS-12 §Fixtures means: two cells, and a used range spanning
+        // columns × rows of them. The far corner is a real cell, so the range is what the sheet
+        // declares *and* what its contents span — over the cap for a parser that trusts
+        // `dimension` and for one that derives the extent from the cells it reads.
+        string corner = ColumnName(columns) + Number(rows);
+        return $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:{corner}"/><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>near</t></is></c></row><row r="{Number(rows)}"><c r="{corner}" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>""";
+    }
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A workbook part the package declares as well as carries. The relationship is written as
+    /// <c>rId2</c>: <see cref="WorkbookRels"/> spends <c>rId1</c> on the worksheet.
+    /// </summary>
+    /// <param name="Name">The OPC part name.</param>
+    /// <param name="ContentType">Its content type, for the <c>[Content_Types].xml</c> override.</param>
+    /// <param name="RelationshipType">Its relationship type, for the workbook's rels part.</param>
+    /// <param name="Content">The part's bytes.</param>
+    /// <param name="Method">How the entry is stored.</param>
+    private sealed record DeclaredPart(
+        string Name,
+        string ContentType,
+        string RelationshipType,
+        byte[] Content,
+        ZipMethod Method)
+    {
+        internal string Override => $"""<Override PartName="/{Name}" ContentType="{ContentType}"/>""";
+
+        internal string Relationship =>
+            $"""<Relationship Id="rId2" Type="{RelationshipType}" Target="{Name[(Name.LastIndexOf('/') + 1)..]}"/>""";
     }
 }
