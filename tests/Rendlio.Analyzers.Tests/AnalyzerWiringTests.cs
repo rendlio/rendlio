@@ -29,8 +29,16 @@ public sealed class AnalyzerWiringTests
 {
     private const string AnalyzerProject = "Rendlio.Analyzers";
 
-    /// <summary>FS-00 §9's live rules. RENDLIO002/003 are separate work items; RENDLIO004 is M4.</summary>
-    private static readonly string[] LiveRules = ["RENDLIO001", "RENDLIO005"];
+    /// <summary>FS-00 §9's live rules. RENDLIO004 (public-API baseline) is M4.</summary>
+    private static readonly string[] LiveRules = ["RENDLIO001", "RENDLIO002", "RENDLIO003", "RENDLIO005"];
+
+    /// <summary>
+    /// The categories those rules report under. Every one is a bulk-configuration handle
+    /// (<c>dotnet_analyzer_diagnostic.category-&lt;name&gt;.severity</c>), so
+    /// <see cref="EditorConfigDowngrades"/> has to watch them by name as well as the ids.
+    /// </summary>
+    private static readonly string[] LiveCategories =
+        ["Rendlio.Correctness", "Rendlio.Determinism", "Rendlio.Security"];
 
     /// <summary>MSBuild properties that can suppress a diagnostic id the analyzer reports.</summary>
     private static readonly string[] SuppressingProperties = ["NoWarn", "WarningsNotAsErrors"];
@@ -155,6 +163,12 @@ public sealed class AnalyzerWiringTests
         descriptors.Select(descriptor => descriptor.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
             .ShouldBe(LiveRules);
 
+        // LiveCategories drives the config sweep above, so a rule reporting under a category that
+        // list does not know about would be silently bulk-disableable.
+        descriptors.Select(descriptor => descriptor.Category).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(LiveCategories);
+
         // FS-12 §13: "severity error". A warning would be an advisory, and the CI build step that
         // relies on these being build-breaking would pass with a violation in the tree.
         foreach (DiagnosticDescriptor descriptor in descriptors)
@@ -187,20 +201,32 @@ public sealed class AnalyzerWiringTests
     private static string? AttributeOrNull(XElement element, string name) => element.Attribute(name)?.Value;
 
     /// <summary>
-    /// Every analyzer-config line that sets a RENDLIO rule to anything but error. Reads
-    /// <c>.globalconfig</c> as well as <c>.editorconfig</c>: both can carry
-    /// <c>dotnet_diagnostic.&lt;id&gt;.severity</c>, and the repo has no <c>.globalconfig</c> today
-    /// — which is precisely why adding one would be an unwatched way in.
+    /// Every analyzer-config line that sets a RENDLIO rule, or the category one reports under, to
+    /// anything but error. Reads <c>.globalconfig</c> as well as <c>.editorconfig</c>: both can
+    /// carry <c>dotnet_diagnostic.&lt;id&gt;.severity</c>, and the repo has no <c>.globalconfig</c>
+    /// today — which is precisely why adding one would be an unwatched way in.
     /// </summary>
+    /// <remarks>
+    /// The category form is watched too, and it is the wider door of the two: one
+    /// <c>dotnet_analyzer_diagnostic.category-Rendlio.Determinism.severity = none</c> switches off
+    /// every rule in that category at once while naming no id, so an id-only sweep would report
+    /// nothing wrong.
+    /// </remarks>
     private static IEnumerable<string> EditorConfigDowngrades()
     {
+        string[] watched =
+        [
+            "dotnet_diagnostic.RENDLIO",
+            .. LiveCategories.Select(static category => $"dotnet_analyzer_diagnostic.category-{category}."),
+        ];
+
         foreach (string file in RepoFiles(".editorconfig").Concat(RepoFiles("*.globalconfig")))
         {
             string[] lines = File.ReadAllLines(file);
             for (int index = 0; index < lines.Length; index++)
             {
                 string line = lines[index].Trim();
-                if (!line.StartsWith("dotnet_diagnostic.RENDLIO", StringComparison.Ordinal)
+                if (!watched.Any(prefix => line.StartsWith(prefix, StringComparison.Ordinal))
                     || line.EndsWith("= error", StringComparison.Ordinal))
                 {
                     continue;

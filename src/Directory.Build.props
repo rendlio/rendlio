@@ -25,7 +25,7 @@
     <IsPackable Condition="'$(IsPackable)' == ''">false</IsPackable>
   </PropertyGroup>
 
-  <!-- ============ RENDLIO001 / RENDLIO005 (FS-12 §13, FS-00 §9) ============= -->
+  <!-- ======== RENDLIO001 / 002 / 003 / 005 (FS-00 §9, FS-12 §13) ============ -->
   <!-- The engine-invariant analyzers are attached HERE rather than in fifteen project
        files, because the rule they enforce is "anywhere under src/Rendlio.*" — a new
        engine project has to be in scope the moment it exists, not the moment someone

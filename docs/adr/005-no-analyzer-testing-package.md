@@ -1,6 +1,6 @@
 # ADR-005 — No analyzer-testing package; the RENDLIO rules are tested against raw compilations
 
-**Status:** accepted (RENDLIO001 + RENDLIO005, `src/Rendlio.Analyzers`)
+**Status:** accepted (RENDLIO001, RENDLIO002, RENDLIO003 + RENDLIO005, `src/Rendlio.Analyzers`)
 **Context:** FS-00 §5 (dependency licence policy), FS-00 §9 + FS-12 §13 (the analyzer rules),
 `Directory.Packages.props`
 
@@ -55,8 +55,10 @@ project reuses the same pin. `CentralPackageTransitivePinningEnabled` has nothin
 - References come from the test host's own shared framework
   (`TRUSTED_PLATFORM_ASSEMBLIES`), so the rules are matched against real BCL symbols rather than
   stubs — `System.Net.Http.HttpClient`, `System.Xml.XmlReader`, `System.Type.GetType(string)`.
-- If a future rule genuinely needs code-fix verification (RENDLIO003's "use the generated
-  `Features.*` constant" is the likely candidate), revisit this ADR then — a code-fix test is
-  the case the testing package is actually built for.
+- If a future rule genuinely needs code-fix verification, revisit this ADR then — a code-fix test
+  is the case the testing package is actually built for. RENDLIO003 was the anticipated candidate
+  and turned out not to be one: it ships no code fix, because a fix would have to guess which
+  `Features.*` constant the author meant, and the case that actually matters is the one where the
+  id is not in `spec/features.yaml` at all — which no code fix can repair.
 - Unit tests cannot see whether the analyzers are *attached* to the engine projects, so that is
   pinned separately in `tests/Rendlio.Analyzers.Tests/AnalyzerWiringTests.cs`.
