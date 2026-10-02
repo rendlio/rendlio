@@ -129,8 +129,14 @@ public sealed class SecFixtureTests
     {
         // Without this, adding a fixture to the generator and forgetting to add its row above
         // would leave it committed, listed in features.yaml, and asserted by nothing.
+        // SEC/sandbox-options is the single exception, and it is named here rather than filtered
+        // loosely so a new fixture still cannot slip through: FS-12 §16 refuses the OPTION before
+        // the file is opened, so that fixture's container is the benign control and walks clean.
+        // SandboxOptionsFixtureTests owns its W8112 assertions.
         Expectations.Select(static row => (string)row[0])
-            .ShouldBe(HostileFileFactory.All, ignoreOrder: true);
+            .ShouldBe(
+                HostileFileFactory.All.Where(static fixture => fixture != HostileFileFactory.SandboxOptions),
+                ignoreOrder: true);
     }
 
     [Fact]
