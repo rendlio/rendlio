@@ -23,7 +23,7 @@
          Already pinned in Directory.Packages.props for src/Rendlio.Analyzers; the analyzer
          project itself takes it with ExcludeAssets="runtime" (the compiler host supplies it
          there), so this project needs its own copy at run time. No analyzer-testing package
-         is used — see docs/adr/005-no-analyzer-testing-package.md. -->
+         is used — see docs/adr/008-no-analyzer-testing-package.md. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 

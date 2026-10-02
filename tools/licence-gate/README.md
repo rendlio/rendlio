@@ -37,7 +37,7 @@ Three inputs, all already in the repo:
 
 | Input | What it contributes |
 |---|---|
-| every `packages.lock.json` (one per project, 36 today) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
+| every `packages.lock.json` (one per project, 37 today) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
 | `Directory.Packages.props` | every `PackageVersion` pin, including pins nothing references yet |
 | `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
@@ -80,7 +80,7 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
 - `licence`, `evidence` and `restriction` are **mandatory** on every package entry; `id`,
   `patterns`, `licence` and `evidence` on every CI-only tool. `evidence` is the FS-00 §5
   "licence check recorded" requirement in machine form — it must say where the licence was read
-  from, because three of the repo's packages declare no SPDX expression at all and can be
+  from, because seven of the repo's packages declare no SPDX expression at all and can be
   admitted no other way.
 - Unknown fields are rejected. Entries are listed in **ordinal order by id** with no duplicates,
   so adding a dependency is a one-line diff.

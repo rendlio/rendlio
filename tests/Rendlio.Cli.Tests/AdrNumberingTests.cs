@@ -9,11 +9,17 @@ namespace Rendlio.Cli.Tests;
 /// the FS modules, `spec/dependency-policy.json` and `.github/dependabot.yml` all cite those
 /// records as "ADR-NNN" — so a duplicate prefix makes a normative citation ambiguous.
 /// <para>
-/// This exists because it happened. Two work items branched when <c>docs/adr/005-*</c> did not
-/// exist and both claimed 005 (SharpFuzz for FS-12 §14, and the licence-policy gate for §15.6).
-/// The filenames differ, so git merged both without a conflict and no gate went red: the repo
-/// silently acquired two ADR-005s and every "ADR-005" in the FS text became ambiguous. Renumbering
-/// fixed that instance; this fails the next one at author time, before it merges.
+/// This exists because it happened — three times over, in one week. <c>docs/adr/005-*</c> did not
+/// exist when RE-49 (no analyzer-testing package, FS-12 §13), RE-54 (SharpFuzz, §14) and RE-50 (the
+/// licence-policy gate, §15.6) all branched, and all three claimed 005. The filenames differ, so git
+/// merged them without a conflict and no gate went red: the repo silently accumulated duplicates and
+/// every "ADR-005" in the FS text became ambiguous.
+/// </para>
+/// <para>
+/// The third instance is why this suite is not merely documentation. It was written to stop the
+/// *next* collision, and on its first run it failed against a pair already sitting on <c>main</c> —
+/// RE-49's and RE-54's — that had merged green because nothing there could see it. 005 stayed with
+/// SharpFuzz (every bare citation in the repo means that one) and the other two moved to 007 and 008.
 /// </para>
 /// <para>
 /// These tests live in this project for the same reason as

@@ -109,6 +109,13 @@
       "why": "Roslyn API for the RENDLIO001-005 analyzers (src/Rendlio.Analyzers)."
     },
     {
+      "id": "Microsoft.CodeAnalysis.Common",
+      "licence": "MIT",
+      "evidence": "nuspec 4.14.0: license type=expression value=MIT; repository https://github.com/dotnet/roslyn",
+      "restriction": "none",
+      "why": "The Roslyn workspace/compiler core. Transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers."
+    },
+    {
       "id": "Microsoft.CodeAnalysis.PublicApiAnalyzers",
       "licence": "MIT",
       "evidence": "nuspec 3.3.4: license type=expression value=MIT",
@@ -217,6 +224,13 @@
       "why": "Self-contained Linux native assets for the linux-x64/linux-arm64 CLI publishes and the M2 Docker image."
     },
     {
+      "id": "System.Buffers",
+      "licence": "MIT",
+      "evidence": "nuspec 4.5.1 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
       "id": "System.CodeDom",
       "licence": "MIT",
       "evidence": "nuspec 6.0.0: license type=expression value=MIT",
@@ -224,11 +238,60 @@
       "why": "Transitive via Shouldly -> DiffEngine -> System.Management."
     },
     {
+      "id": "System.Collections.Immutable",
+      "licence": "MIT",
+      "evidence": "nuspec 9.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
       "id": "System.Management",
       "licence": "MIT",
       "evidence": "nuspec 6.0.1: license type=expression value=MIT",
       "restriction": "not-in-src",
       "why": "Transitive via Shouldly -> DiffEngine (Windows process discovery)."
+    },
+    {
+      "id": "System.Memory",
+      "licence": "MIT",
+      "evidence": "nuspec 4.5.5 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Numerics.Vectors",
+      "licence": "MIT",
+      "evidence": "nuspec 4.5.0 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Reflection.Metadata",
+      "licence": "MIT",
+      "evidence": "nuspec 9.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Runtime.CompilerServices.Unsafe",
+      "licence": "MIT",
+      "evidence": "nuspec 6.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Text.Encoding.CodePages",
+      "licence": "MIT",
+      "evidence": "nuspec 7.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Threading.Tasks.Extensions",
+      "licence": "MIT",
+      "evidence": "nuspec 4.5.4 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
     },
     {
       "id": "YamlDotNet",
