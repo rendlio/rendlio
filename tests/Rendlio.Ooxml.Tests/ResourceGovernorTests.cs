@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -248,6 +249,45 @@ public sealed class ResourceGovernorTests
         thrown.Fault.Code.ShouldBe(expected.Code);
         thrown.Fault.MessageArgs.ShouldBe(expected.MessageArgs);
         thrown.Message.ShouldContain("0.063-second timeout");
+    }
+
+    /// <summary>
+    /// The factory formats a <see cref="double"/>, which makes it the one culture-sensitive step
+    /// on the §10.4 report path: a deadline that reads "0,063" on a German host is not the
+    /// machine-readable value FS-09 §6 promises, and CA1305 is satisfied by
+    /// <c>CultureInfo.CurrentCulture</c> just as happily as by the invariant one. de-DE swaps the
+    /// decimal separator, tr-TR carries the dotless-i casing rule and ar-SA can select
+    /// Arabic-Indic digits.
+    /// </summary>
+    /// <param name="culture">The ambient culture to format under.</param>
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_timeout_factory_spells_the_deadline_the_same_under_any_culture(string culture)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            var timeout = TimeSpan.FromMilliseconds(62.5);
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // Self-check: a host whose ICU data is missing collapses every culture onto the
+            // invariant one and would make the assertions below vacuous. This project opts out of
+            // InvariantGlobalization (its .csproj says why) precisely so that it is not.
+            CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator.ShouldNotBe(".");
+
+            GuardFault fault = ResourceLimitException.Timeout(timeout).Fault;
+
+            fault.MessageArgs.ShouldBe(["0.063"]);
+            SecurityWarnings.Messages
+                .Format(fault.Code, fault.MessageArgs)
+                .ShouldBe("Conversion exceeded the 0.063-second timeout");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 }
 
