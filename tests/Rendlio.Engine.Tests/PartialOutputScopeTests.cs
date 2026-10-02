@@ -254,6 +254,41 @@ public sealed class PartialOutputScopeTests
     }
 
     [Fact]
+    public void Two_output_paths_differing_only_in_case_cannot_be_written_in_one_scope()
+    {
+        // On a case-insensitive volume these are one file, so the guard above has to fold case
+        // or it lets exactly the collision it exists to stop straight through: the pre-write
+        // delete of §10.1 would then remove the first document's flushed temp file, CreateNew
+        // would not fire either, and the commit would put document 2's bytes on document 1's
+        // final path before failing. Case folding is a volume property, not a platform one
+        // (NTFS can be case-sensitive, APFS is usually not), so the refusal is unconditional.
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("document 1"));
+
+        Should.Throw<ArgumentException>(
+            () => scope.Write(directory.PathTo("INVOICE.PDF"), OutputFixtures.Document("document 2")));
+
+        // Nothing was disturbed: document 1's temp file is still the only thing on disk.
+        directory.FileNames().ShouldBe(["invoice.pdf.rendlio-partial"]);
+        scope.FinalPaths.Count.ShouldBe(1);
+
+        scope.CommitAll();
+        directory.Read("invoice.pdf").ShouldBe("document 1");
+    }
+
+    [Fact]
+    public void An_output_path_carrying_the_partial_suffix_in_any_case_is_refused()
+    {
+        // Same volume-not-platform reasoning: 'page-1.png.RENDLIO-PARTIAL' and the suffix this
+        // scope generates are one file where case folds.
+        using var directory = new OutputDirectory();
+
+        Should.Throw<ArgumentException>(
+            () => PartialOutputScope.PartialPathFor(directory.PathTo("page-1.png.RENDLIO-PARTIAL")));
+    }
+
+    [Fact]
     public void A_committed_scope_refuses_further_work()
     {
         using var directory = new OutputDirectory();

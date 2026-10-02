@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
@@ -52,6 +53,18 @@ public sealed class ResourceLimitException : ContainerGuardException
 
     /// <summary>The registry row that was breached.</summary>
     public LimitKind Kind { get; }
+
+    /// <summary>
+    /// Creates the exception for a breached wall-clock deadline (FS-12 §8, W8109). The only
+    /// place the deadline's seconds are spelled: the same W8109 is raised cooperatively by
+    /// <see cref="ResourceGovernor.Checkpoint(PipelineStage)"/> and by the top-level handler
+    /// that classifies a watchdog cancellation (FS-12 §8 item 2, §10.4), and one code must not
+    /// read two ways depending on which noticed.
+    /// </summary>
+    /// <param name="timeout">The configured deadline.</param>
+    /// <returns>The exception, ready to throw — or to read <see cref="ContainerGuardException.Fault"/> from.</returns>
+    public static ResourceLimitException Timeout(TimeSpan timeout) =>
+        new(LimitKind.Timeout, timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture));
 }
 
 /// <summary>

@@ -1,3 +1,5 @@
+using Rendlio.Report;
+
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
@@ -196,6 +198,56 @@ public sealed class ResourceGovernorTests
         governor.Limits.ShouldBe(ResourceLimits.Defaults);
         governor.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(30));
         Should.NotThrow(() => governor.Checkpoint(PipelineStage.Parse));
+    }
+
+    /// <summary>
+    /// W8109 is raised from two places — here, cooperatively, and from the top-level handler that
+    /// classifies a watchdog cancellation as the timeout that caused it (FS-12 §8 item 2, §10.4).
+    /// <see cref="ResourceLimitException.Timeout(TimeSpan)"/> is the single spelling both use, so
+    /// its argument is pinned at the site that owns it rather than at each consumer.
+    /// </summary>
+    /// <param name="milliseconds">The configured deadline.</param>
+    /// <param name="expected">The seconds as W8109's template must render them.</param>
+    [Theory]
+    [InlineData(2000, "2")]
+    [InlineData(300_000, "300")]
+    [InlineData(500, "0.5")]
+    [InlineData(62.5, "0.063")]
+    [InlineData(0, "0")]
+    public void The_timeout_factory_spells_the_deadline_once_for_every_caller(
+        double milliseconds,
+        string expected)
+    {
+        var timeout = TimeSpan.FromMilliseconds(milliseconds);
+
+        var exception = ResourceLimitException.Timeout(timeout);
+
+        exception.Kind.ShouldBe(LimitKind.Timeout);
+        exception.Fault.Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        exception.Fault.Severity.ShouldBe(WarningSeverity.Error);
+        exception.Fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit);
+        exception.Fault.ExitCode.ShouldBe(4);
+        exception.Fault.MessageArgs.ShouldBe([expected]);
+        SecurityWarnings.Messages
+            .Format(exception.Fault.Code, exception.Fault.MessageArgs)
+            .ShouldBe($"Conversion exceeded the {expected}-second timeout");
+    }
+
+    [Fact]
+    public void A_checkpoint_past_the_deadline_raises_exactly_what_the_factory_builds()
+    {
+        var time = new FakeTimeProvider();
+        var timeout = TimeSpan.FromMilliseconds(62.5);
+        using ResourceGovernor governor = Governor(ResourceLimits.Defaults with { Timeout = timeout }, time);
+
+        time.Advance(timeout);
+
+        ResourceLimitException thrown =
+            Should.Throw<ResourceLimitException>(() => governor.Checkpoint(PipelineStage.Render));
+        GuardFault expected = ResourceLimitException.Timeout(timeout).Fault;
+        thrown.Fault.Code.ShouldBe(expected.Code);
+        thrown.Fault.MessageArgs.ShouldBe(expected.MessageArgs);
+        thrown.Message.ShouldContain("0.063-second timeout");
     }
 }
 

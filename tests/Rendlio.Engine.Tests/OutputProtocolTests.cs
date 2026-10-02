@@ -189,25 +189,94 @@ public sealed class OutputProtocolTests
     }
 
     [Fact]
-    public void The_timeout_warning_reads_the_same_here_as_it_does_from_a_checkpoint()
+    public void The_timeout_fault_is_the_governors_own_and_not_a_second_spelling()
     {
-        // One code raised from two places must not produce two messages: the protocol formats
-        // the seconds itself, so this pins it against the governor's own W8109 argument.
-        ResourceLimits limits = ResourceLimits.Defaults with { Timeout = TimeSpan.FromSeconds(2) };
-        using ResourceGovernor expired = OutputFixtures.Governor(limits with { Timeout = TimeSpan.Zero });
-        using ResourceGovernor checkpointing = OutputFixtures.Governor(limits with { Timeout = TimeSpan.Zero });
+        // W8109's seconds argument now has exactly one spelling —
+        // ResourceLimitException.Timeout, which is also what ResourceGovernor.Checkpoint throws.
+        // A zero timeout could not prove the protocol uses it: every plausible format string
+        // renders zero as "0", so an assertion at zero holds for "0.###", "0.##", "F0" and a
+        // bare ToString() alike. 62.5 ms separates them, and the deadline is put behind us by
+        // waiting for it rather than by faking a clock.
+        var timeout = TimeSpan.FromMilliseconds(62.5);
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(ResourceLimits.Defaults with { Timeout = timeout });
 
         ConversionOutcome outcome = OutputProtocol.Run(
             OutputFixtures.Builder(),
             OutputFixtures.Envelope(),
-            _ => throw new OperationCanceledException(),
-            static _ => { },
-            expired);
-        ResourceLimitException fromCheckpoint =
-            Should.Throw<ResourceLimitException>(() => checkpointing.Checkpoint(PipelineStage.Render));
+            _ =>
+            {
+                while (governor.Elapsed < timeout)
+                {
+                    Thread.Sleep(1);
+                }
 
-        string fromProtocol = outcome.Report.Warnings.ShouldHaveSingleItem().Message;
-        fromCheckpoint.Message.ShouldBe(SecurityWarnings.TimeoutExceeded + ": " + fromProtocol);
+                throw new OperationCanceledException();
+            },
+            static _ => { },
+            governor);
+
+        GuardFault governors = ResourceLimitException.Timeout(timeout).Fault;
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(governors.Code);
+        warning.Severity.ShouldBe(governors.Severity);
+        warning.Message.ShouldBe(SecurityWarnings.Messages.Format(governors.Code, governors.MessageArgs));
+        warning.Message.ShouldBe("Conversion exceeded the 0.063-second timeout");
+        outcome.ExitCode.ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_builder_that_cannot_spell_the_code_still_gets_its_report()
+    {
+        // §10.4 is unconditional. Before this, ReportBuilder.Warn's ArgumentException escaped
+        // Run before the report was built: the caller got an exception and an empty destination,
+        // which is precisely the outcome §10.4 exists to prevent. Now the report is written
+        // first and the host's table defect is raised after it.
+        using var directory = new OutputDirectory();
+        string reportPath = directory.PathTo("report.json");
+        var blind = new ReportBuilder(WarningMessageTable.Empty);
+
+        ArgumentException gap = Should.Throw<ArgumentException>(() => _ = OutputProtocol.Run(
+            blind,
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                throw new ResourceLimitException(LimitKind.Memory, 1_048_576L);
+            },
+            report => OutputProtocol.WriteReportFile(reportPath, report)));
+
+        gap.Message.ShouldContain(SecurityWarnings.MemoryCapExceeded);
+
+        // The verdict and the exit code come from the envelope's terminal condition, not from the
+        // warning, so the report on disk is still the one §10.4 asks for — minus the entry, whose
+        // absence is loud rather than silent. The documents are still deleted (§10.3).
+        directory.FileNames().ShouldBe(["report.json"]);
+        string json = directory.Read("report.json");
+        json.ShouldContain("\"status\": \"resource-limit\"");
+        json.ShouldContain("\"exitCode\": 4");
+        json.ShouldNotContain(SecurityWarnings.MemoryCapExceeded);
+    }
+
+    [Fact]
+    public void A_template_that_disagrees_with_the_faults_arguments_still_gets_its_report()
+    {
+        // The other half of the same hole: the code is known but the two modules' templates
+        // disagree about its arity, so Warn throws FormatException instead of ArgumentException.
+        // Same rule — report first, defect second.
+        using var directory = new OutputDirectory();
+        string reportPath = directory.PathTo("report.json");
+        var arityless = WarningMessageTable.Create(
+            [new WarningMessageDefinition(SecurityWarnings.MemoryCapExceeded, "no placeholders here")]);
+
+        Should.Throw<FormatException>(() => _ = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => throw new InvalidContainerException(SecurityWarnings.MemoryCapExceeded, arityless),
+            report => OutputProtocol.WriteReportFile(reportPath, report)));
+
+        directory.FileNames().ShouldBe(["report.json"]);
+        directory.Read("report.json").ShouldContain("\"status\": \"invalid-input\"");
     }
 
     [Fact]

@@ -33,6 +33,18 @@ public sealed class PartialOutputScope : IDisposable
     /// </summary>
     public const string PartialSuffix = ".rendlio-partial";
 
+    /// <summary>
+    /// How two output paths are compared for "would these be the same file?". Case-insensitive
+    /// unconditionally, and deliberately not <c>OperatingSystem.IsWindows() ? … : Ordinal</c>:
+    /// case folding is a property of the <em>volume</em>, not of the platform — NTFS can be made
+    /// case-sensitive per directory, APFS is case-insensitive by default, and ext4 supports
+    /// casefolding — so a platform test would still miss the case it exists to catch. Refusing a
+    /// pair of outputs that differ only in case costs nothing real (a page file name comes from
+    /// the <c>{page}</c> token of FS-10 §2's <c>--png-pattern</c>, which never varies by case)
+    /// and is loud rather than silent, which is the trade FS-12 §1.4 asks for.
+    /// </summary>
+    private const StringComparison PathComparison = StringComparison.OrdinalIgnoreCase;
+
     private readonly ResourceGovernor? _governor;
     private readonly List<PendingDocument> _documents = [];
     private readonly List<BufferedDocument> _buffered = [];
@@ -94,7 +106,11 @@ public sealed class PartialOutputScope : IDisposable
     /// </exception>
     /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
     /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
-    /// <exception cref="IOException">The temp file could not be created or written.</exception>
+    /// <exception cref="IOException">The temp file could not be created, written or closed.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// A leftover temp file could not be deleted — it is read-only, or the path is a directory —
+    /// or the temp file could not be opened for writing.
+    /// </exception>
     /// <exception cref="ResourceLimitException">A governor checkpoint refused the run (§7, §8).</exception>
     /// <exception cref="OperationCanceledException">A governor checkpoint observed cancellation (§9).</exception>
     public void Write(string finalPath, Action<Stream> writeDocument)
@@ -103,7 +119,7 @@ public sealed class PartialOutputScope : IDisposable
         (string final, string partial) = Resolve(finalPath);
         EnsureWritable();
 
-        if (_documents.Exists(document => string.Equals(document.FinalPath, final, StringComparison.Ordinal)))
+        if (_documents.Exists(document => string.Equals(document.FinalPath, final, PathComparison)))
         {
             throw new ArgumentException(
                 $"Output '{final}' is already written in this scope; two writers would share one temp file.",
@@ -114,7 +130,8 @@ public sealed class PartialOutputScope : IDisposable
         // rather than Create so that a leftover which survived the delete — held open by
         // another process, say — fails loudly instead of being silently appended to.
         File.Delete(partial);
-        using (FileStream stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        FileStream stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
         {
             // Registered before the body runs: if the body throws half way through a document,
             // the temp file exists and §10.3 has to be able to find it.
@@ -125,7 +142,21 @@ public sealed class PartialOutputScope : IDisposable
             // cannot promote a document the operating system has not finished storing.
             stream.Flush(flushToDisk: true);
         }
+        catch
+        {
+            // Closed here rather than by a `using`, because a `using`'s implicit Dispose also
+            // flushes: on a full disk it would throw an IOException *over* the
+            // ResourceLimitException the body was unwinding, and the top-level handler would
+            // then file the run as an internal error instead of the limit it was. The handle
+            // still has to be released — Windows cannot delete an open file — so closing it is
+            // best-effort and never displaces the pending exception.
+            TryDispose(stream);
+            throw;
+        }
 
+        // On the success path a failure closing the handle *is* this document's failure, so it
+        // propagates: the scope stays uncommitted and disposal deletes the temp file.
+        stream.Dispose();
         _governor?.Checkpoint(PipelineStage.Render);
     }
 
@@ -169,6 +200,10 @@ public sealed class PartialOutputScope : IDisposable
     /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
     /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
     /// <exception cref="IOException">A rename or a buffered emit failed; the destination is rolled back as far as it can be (see remarks).</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// A final path could not be replaced — it is read-only, or it is a directory. Rolled back
+    /// the same way (see remarks).
+    /// </exception>
     /// <remarks>
     /// No file system offers one atomic rename across several files, so a failure part way
     /// through the promotion is possible. A half-promoted set is itself a partial output, so
@@ -255,11 +290,11 @@ public sealed class PartialOutputScope : IDisposable
             throw new ArgumentException($"'{finalPath}' is not a usable output path.", nameof(finalPath), exception);
         }
 
-        // Case-insensitively, because on Windows 'out.RENDLIO-PARTIAL' and the suffix this
-        // scope generates are the same file: an output named for the temp suffix would make
-        // one document's final path another document's leftover, and §10.1's pre-write delete
-        // would then eat it.
-        if (full.EndsWith(PartialSuffix, StringComparison.OrdinalIgnoreCase))
+        // Under PathComparison, because on a case-insensitive volume 'out.RENDLIO-PARTIAL' and
+        // the suffix this scope generates are the same file: an output named for the temp suffix
+        // would make one document's final path another document's leftover, and §10.1's
+        // pre-write delete would then eat it.
+        if (full.EndsWith(PartialSuffix, PathComparison))
         {
             throw new ArgumentException(
                 $"An output path may not end in '{PartialSuffix}' — that suffix is reserved for the FS-12 §10 temp files.",
@@ -278,6 +313,27 @@ public sealed class PartialOutputScope : IDisposable
         catch (IOException)
         {
             // Best-effort, per Dispose's remarks.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same.
+        }
+    }
+
+    // Releases a temp file's handle while another exception is unwinding. Same reasoning as
+    // TryDelete: the pending exception is the one the run has to report, so a second failure
+    // here is absorbed rather than allowed to replace it. Disposal flushes, which is why this
+    // can fail at all.
+    private static void TryDispose(FileStream stream)
+    {
+        try
+        {
+            stream.Dispose();
+        }
+        catch (IOException)
+        {
+            // Absorbed; the handle leaks until the process exits and the temp file's deletion
+            // then also fails best-effort, which §10.1's pre-write delete recovers from.
         }
         catch (UnauthorizedAccessException)
         {
