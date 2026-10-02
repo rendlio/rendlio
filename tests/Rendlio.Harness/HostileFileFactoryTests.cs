@@ -20,7 +20,10 @@ public sealed class HostileFileFactoryTests
 
     public static TheoryData<string> AllFixtures => new(HostileFileFactory.All);
 
-    public static TheoryData<string> ContainerFixtures => new(HostileFileFactory.ZipFixtures);
+    // Every fixture that is an archive: the committed ones and the generated ones alike. Only
+    // the raw pair (not-a-zip, encrypted-cfb) is deliberately not a container.
+    public static TheoryData<string> ContainerFixtures =>
+        new([.. HostileFileFactory.ZipFixtures, .. HostileFileFactory.GeneratedFixtures]);
 
     [Theory]
     [MemberData(nameof(AllFixtures))]
@@ -33,8 +36,10 @@ public sealed class HostileFileFactoryTests
     [MemberData(nameof(AllFixtures))]
     public void Building_a_fixture_twice_gives_the_same_bytes(string fixture)
     {
-        // The committed file is the oracle, so a generator that varied between runs would make
-        // the provenance assertions in SecFixtureTests unfalsifiable rather than green.
+        // For a committed fixture the committed file is the oracle, so a generator that varied
+        // between runs would make the provenance assertions in SecFixtureTests unfalsifiable
+        // rather than green. For a generated one there is no committed oracle at all, so this
+        // is the only place its determinism is established.
         HostileFileFactory.Build(fixture).ShouldBe(HostileFileFactory.Build(fixture), fixture);
     }
 
@@ -50,11 +55,21 @@ public sealed class HostileFileFactoryTests
     [Fact]
     public void The_fixture_lists_are_disjoint_and_All_is_their_union()
     {
-        HostileFileFactory.ZipFixtures.Intersect(HostileFileFactory.RawFixtures, StringComparer.Ordinal)
-            .ShouldBeEmpty();
-        HostileFileFactory.All.Count.ShouldBe(
-            HostileFileFactory.ZipFixtures.Count + HostileFileFactory.RawFixtures.Count);
+        // Three kinds, and which one a fixture belongs to decides what is asserted about it:
+        // a committed zip is compared to the tree by entry shape, a committed raw file byte for
+        // byte, and a generated one is produced at test run and never committed at all. A
+        // fixture in two lists, or in none, would quietly get the wrong treatment.
+        IReadOnlyList<string>[] lists =
+        [
+            HostileFileFactory.ZipFixtures,
+            HostileFileFactory.RawFixtures,
+            HostileFileFactory.GeneratedFixtures,
+        ];
+
+        HostileFileFactory.All.Count.ShouldBe(lists.Sum(static list => list.Count));
         HostileFileFactory.All.Distinct(StringComparer.Ordinal).Count().ShouldBe(HostileFileFactory.All.Count);
+        HostileFileFactory.CommittedFixtures.ShouldBe(
+            HostileFileFactory.All.Except(HostileFileFactory.GeneratedFixtures, StringComparer.Ordinal));
     }
 
     [Fact]

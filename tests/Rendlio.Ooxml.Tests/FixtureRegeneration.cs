@@ -29,7 +29,10 @@ public sealed class FixtureRegeneration
             return;
         }
 
-        foreach (string fixture in HostileFileFactory.All)
+        // Only the committed kind. A generated fixture's directory holds README.md + gen.json
+        // and its input is produced into the build output at test run (FS-12 §Fixtures), so
+        // writing one here would commit the megabytes that kind exists to keep out of the tree.
+        foreach (string fixture in HostileFileFactory.CommittedFixtures)
         {
             HostileFileFactory.Write(RepoPaths.Fixture(fixture), fixture);
         }

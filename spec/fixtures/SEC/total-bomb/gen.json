@@ -1,0 +1,18 @@
+{
+  "fixture": "SEC/total-bomb",
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "reason": "22,120,661 bytes of deflate — past the 200 KB a fixture directory commits",
+  "parameters": {
+    "hostileParts": "xl/media/bomb01.bin … bomb17.bin",
+    "entries": 17,
+    "uncompressedBytesPerEntry": 134217728,
+    "uncompressedBytesInHostileParts": 2281701376,
+    "declaredUncompressedBytes": 65536,
+    "compressionRatio": 103
+  },
+  "expect": {
+    "code": "W8003",
+    "exitCode": 4,
+    "status": "resource-limit"
+  }
+}
