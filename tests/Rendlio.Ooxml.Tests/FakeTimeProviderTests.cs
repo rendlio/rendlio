@@ -91,4 +91,91 @@ public sealed class FakeTimeProviderTests
         time.Advance(TimeSpan.FromDays(1));
         fired.ShouldBe(0);
     }
+
+    [Fact]
+    public void Successive_reschedules_each_measure_from_the_moment_they_are_made()
+    {
+        var time = new FakeTimeProvider();
+        int fired = 0;
+        using ITimer timer = time.CreateTimer(
+            _ => fired++,
+            state: null,
+            TimeSpan.FromMinutes(1),
+            Timeout.InfiniteTimeSpan);
+
+        time.Advance(TimeSpan.FromSeconds(10));
+        timer.Change(TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan).ShouldBeTrue();
+
+        time.Advance(TimeSpan.FromSeconds(10));
+        timer.Change(TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan).ShouldBeTrue();
+
+        // 0:40 was the first reschedule's deadline. Passing it unfired is what proves the second
+        // reschedule REPLACED that deadline instead of being folded into it.
+        time.Advance(TimeSpan.FromSeconds(20));
+        fired.ShouldBe(0);
+
+        // 0:50 — thirty seconds past the second reschedule, made at 0:20.
+        time.Advance(TimeSpan.FromSeconds(10));
+        fired.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_rescheduled_timer_fires_on_the_tick_it_comes_due_and_not_before()
+    {
+        var time = new FakeTimeProvider();
+        int fired = 0;
+        using ITimer timer = time.CreateTimer(
+            _ => fired++,
+            state: null,
+            TimeSpan.FromSeconds(10),
+            Timeout.InfiniteTimeSpan);
+
+        timer.Change(TimeSpan.FromSeconds(1), Timeout.InfiniteTimeSpan).ShouldBeTrue();
+
+        // The boundary is inclusive and exact: one tick short is not yet due, the tick itself is.
+        // An off-by-one in the due-time arithmetic would shift every watchdog test by a tick.
+        time.Advance(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
+        fired.ShouldBe(0);
+        time.Advance(TimeSpan.FromTicks(1));
+        fired.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_timer_rescheduled_to_zero_comes_due_at_once_and_fires_on_the_next_advance()
+    {
+        var time = new FakeTimeProvider();
+        int fired = 0;
+        using ITimer timer = time.CreateTimer(
+            _ => fired++,
+            state: null,
+            TimeSpan.FromMinutes(1),
+            Timeout.InfiniteTimeSpan);
+
+        timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan).ShouldBeTrue();
+
+        // Due now, but this clock only fires on a pump: Change schedules, Advance delivers.
+        fired.ShouldBe(0);
+        time.Advance(TimeSpan.FromTicks(1));
+        fired.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Creating_a_timer_too_far_out_to_count_saturates_to_never_rather_than_wrapping()
+    {
+        var time = new FakeTimeProvider();
+        int fired = 0;
+
+        // The same saturation the reschedule path needs, at the other call site: CreateTimer
+        // reads the clock live too, so once now is past zero an unbounded due time overflows
+        // there as well.
+        time.Advance(TimeSpan.FromTicks(1));
+        using ITimer timer = time.CreateTimer(
+            _ => fired++,
+            state: null,
+            TimeSpan.MaxValue,
+            Timeout.InfiniteTimeSpan);
+
+        time.Advance(TimeSpan.FromDays(1));
+        fired.ShouldBe(0);
+    }
 }
