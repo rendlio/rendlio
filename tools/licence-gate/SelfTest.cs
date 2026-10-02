@@ -124,6 +124,25 @@ internal static class SelfTest
                 RequireNuspec: false,
                 ["DEP004"]),
 
+            // The pin surface needs its own licence scenarios, not just the id one below: a pin
+            // appears in no lock file, so nothing in the resolved-graph path can reach it. Round-1
+            // review proved this exact case passed the gate before CheckPins ran the licence rules.
+            new Scenario(
+                "gpl-licence-recorded-on-a-pin-nothing-references",
+                policy.With(Entry("Contoso.Copyleft.Pinned", "GPL-3.0-only")),
+                graph.WithPins(new PinnedPackage("Contoso.Copyleft.Pinned", "1.0.0")),
+                observed,
+                RequireNuspec: false,
+                ["DEP005"]),
+
+            new Scenario(
+                "licence-outside-allow-list-on-a-pin-nothing-references",
+                policy.With(Entry("Contoso.Weak.Pinned", "EPL-2.0")),
+                graph.WithPins(new PinnedPackage("Contoso.Weak.Pinned", "1.0.0")),
+                observed,
+                RequireNuspec: false,
+                ["DEP004"]),
+
             new Scenario(
                 "allow-list-widened-to-copyleft",
                 policy with { AllowedLicences = [.. policy.AllowedLicences, "LGPL-2.1-only"] },

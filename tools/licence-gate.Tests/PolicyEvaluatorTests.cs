@@ -52,6 +52,40 @@ public sealed class PolicyEvaluatorTests
     }
 
     [Theory]
+    [InlineData("EPL-2.0", "DEP004")]
+    [InlineData("GPL-3.0-only", "DEP005")]
+    public void The_licence_rules_reach_a_pin_that_nothing_references(string licence, string expected)
+    {
+        // Round-1 review found this hole: a pin appears in no lock file, so the resolved-graph path
+        // cannot see it, and CheckPins used to check only the id and the entry's existence. A pin
+        // carrying a GPL attestation therefore passed the gate — with PdfPig, the repo's only
+        // unreferenced pin, as the live instance.
+        var graph = new DependencyGraph([], [new PinnedPackage("Contoso.Pinned", "1.0.0")]);
+
+        IReadOnlyList<Finding> findings = Evaluate(
+            Policy(Entry("Contoso.Pinned", licence, Restriction.None)),
+            graph);
+
+        Codes(findings).ShouldBe([expected]);
+        findings[0].File.ShouldBe("Directory.Packages.props");
+    }
+
+    [Fact]
+    public void A_package_that_is_both_pinned_and_resolved_is_reported_once()
+    {
+        // The resolved path sees richer evidence (which project's graph, plus the nuspec
+        // cross-check), so the pin path skips ids it already covered rather than double-reporting.
+        var graph = new DependencyGraph(
+            [Use("src/Rendlio.Ooxml", "Contoso.Weak")],
+            [new PinnedPackage("Contoso.Weak", "1.0.0")]);
+
+        IReadOnlyList<Finding> findings = Evaluate(Policy(Entry("Contoso.Weak", "EPL-2.0", Restriction.None)), graph);
+
+        Codes(findings).ShouldBe(["DEP004"]);
+        findings[0].File.ShouldBe("src/Rendlio.Ooxml/packages.lock.json");
+    }
+
+    [Theory]
     [InlineData("GPL-3.0-only")]
     [InlineData("LGPL-2.1-or-later")]
     [InlineData("AGPL-3.0-only")]

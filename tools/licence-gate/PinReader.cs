@@ -57,12 +57,18 @@ internal static class PinReader
         return pins;
     }
 
-    /// <summary>Reads the pins file from the repo root; a missing file yields no pins and no finding.</summary>
+    /// <summary>
+    /// Reads the pins file from the repo root. A missing file is a DEP001 finding, not an empty
+    /// pin list: this repo sets <c>ManagePackageVersionsCentrally</c> repo-wide, so the file's
+    /// absence means the gate silently lost a whole input surface — and a fail-closed tool must
+    /// not report clean on inputs it never read.
+    /// </summary>
     internal static IReadOnlyList<PinnedPackage> Load(string repoRoot, List<Finding> findings)
     {
         string path = RepoLocator.Absolute(repoRoot, Message.PinsRelativePath);
         if (!File.Exists(path))
         {
+            findings.Add(Finding.At(Message.PinsRelativePath, Message.Dep001NoPinsFile()));
             return [];
         }
 

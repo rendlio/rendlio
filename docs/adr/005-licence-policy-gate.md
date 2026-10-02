@@ -65,7 +65,14 @@ permissively licensed and would have worked, and both were rejected:
   management makes the pin the moment a reviewer can still say no, and
   `CentralPackageTransitivePinningEnabled` means a pin enters the graph as soon as anything in
   the repo requests that id. The policy is therefore a mirror of pins ∪ graph: a stale entry
-  fails too (DEP010).
+  fails too (DEP010). The **licence** rules run on both surfaces through one shared
+  `CheckRecordedLicence`, because a pin appears in no lock file and the resolved path cannot
+  reach it — round-1 review proved a GPL attestation on an unreferenced pin passed the gate when
+  only the resolved path ran those checks.
+- **No verdict beats a partial one.** Any DEP001 — unparseable policy, malformed lock file,
+  missing `Directory.Packages.props`, no lock file anywhere — exits 2 before either verb
+  evaluates. A "clean" computed from inputs the gate only half-read is the one failure mode a
+  gate must never have.
 - **Relicensing is caught automatically.** DEP011 compares the recorded licence against the
   restored package's own SPDX expression. FluentAssertions v8 moving to a paid commercial
   licence is the motivating case; a manifest nobody re-reads would not have noticed.

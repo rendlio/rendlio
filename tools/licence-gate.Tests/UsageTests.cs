@@ -1,3 +1,4 @@
+using System.Reflection;
 using Rendlio.Tools.LicenceGate;
 
 namespace LicenceGate.Tests;
@@ -71,10 +72,28 @@ public sealed class UsageTests
     }
 
     [Fact]
-    public void The_self_test_matrix_covers_every_code_the_evaluator_can_emit()
+    public void The_self_test_matrix_covers_every_policy_violation_code_the_gate_can_emit()
     {
-        // A scenario matrix that quietly stops covering a rule is the failure mode this whole
-        // verb exists to prevent, so the matrix's own coverage is asserted rather than trusted.
+        // A scenario matrix that quietly stops covering a rule is the failure mode this whole verb
+        // exists to prevent, so the matrix's coverage is asserted rather than trusted — and the
+        // expected set is DERIVED from Message's own members, not hardcoded. Adding a Dep014…
+        // message without a scenario to exercise it fails here.
+        //
+        // DEP001/DEP002 are excluded by design: they report an unreadable or malformed *input*
+        // rather than a bad dependency, so they need a broken file, not a broken graph.
+        // PolicyLoaderTests and ReaderTests cover them.
+        string[] emittable =
+        [
+            .. typeof(Message)
+                .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Select(method => method.Name)
+                .Where(name => name.StartsWith("Dep", StringComparison.Ordinal) && name.Length >= 6)
+                .Select(name => "DEP" + name[3..6])
+                .Where(code => code is not "DEP001" and not "DEP002")
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
         DependencyPolicy policy = PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
         RepoScanner.Result scanned = RepoScanner.Scan(RepoRoot.Path);
 
@@ -86,11 +105,8 @@ public sealed class UsageTests
                 .Order(StringComparer.Ordinal),
         ];
 
-        covered.ShouldBe(
-        [
-            "DEP003", "DEP004", "DEP005", "DEP006", "DEP007",
-            "DEP008", "DEP009", "DEP010", "DEP011", "DEP012", "DEP013",
-        ]);
+        emittable.ShouldNotBeEmpty("reflection over Message found no DEP codes — the derivation broke");
+        covered.ShouldBe(emittable);
     }
 
     [Fact]

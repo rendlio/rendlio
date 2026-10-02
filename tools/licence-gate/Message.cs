@@ -29,6 +29,10 @@ internal static class Message
     internal static string Dep001LockShape(string path, string detail) =>
         $"DEP001: {path}: not a NuGet lock file: {detail}";
 
+    internal static string Dep001NoPinsFile() =>
+        $"DEP001: {PinsRelativePath} not found — central package management is repo-wide "
+        + "(ManagePackageVersionsCentrally), so the pin surface the gate polices has gone missing";
+
     internal static string Dep001NoLockFiles() =>
         "DEP001: no packages.lock.json found anywhere in the repo — "
         + "RestorePackagesWithLockFile is repo-wide (Directory.Build.props), so the gate would be vacuous";
@@ -143,6 +147,9 @@ internal static class Message
 
     internal static string Violated(int errors) =>
         $"licence-gate: {N(errors)} error(s) — dependency policy violated";
+
+    internal static string Unreadable(int errors) =>
+        $"licence-gate: {N(errors)} error(s) — an input could not be read, so no verdict was reached";
 
     internal static string SelfTestScenario(string name, bool passed, string expected, string actual) =>
         passed
