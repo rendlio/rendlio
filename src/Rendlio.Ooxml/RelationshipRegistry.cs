@@ -113,23 +113,10 @@ public static class RelationshipRegistry
         return ByType.TryGetValue(type, out RelationshipDefinition? row) ? row : null;
     }
 
-    /// <summary>The row for a role, when exactly one type confers it.</summary>
-    /// <param name="role">The role.</param>
-    /// <returns>The first row conferring <paramref name="role"/>.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">No row confers <paramref name="role"/>.</exception>
-    public static RelationshipDefinition For(PartRole role)
-    {
-        foreach (RelationshipDefinition row in Rows)
-        {
-            if (row.Role == role)
-            {
-                return row;
-            }
-        }
-
-        throw new ArgumentOutOfRangeException(nameof(role), role, null);
-    }
-
+    // Deliberately no For(PartRole) accessor: the map is many-to-one — `comments` and
+    // `threadedComment` both confer Comments, `oleObject` and `control` both confer
+    // EmbeddedObject — so a by-role lookup would have to pick one arbitrarily while reading as
+    // authoritative. Callers that need the rows walk All.
     private static RelationshipDefinition Office(
         string suffix,
         PartRole role,

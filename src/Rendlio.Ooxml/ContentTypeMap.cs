@@ -154,8 +154,12 @@ public sealed class ContentTypeMap
             return declared;
         }
 
+        // The extension is the last dot in the last *segment*. Searching the whole name reads
+        // "xl/v1.2/sheet" as having the extension "2/sheet": the lookup misses and returns null
+        // anyway, but for the wrong reason.
+        int slash = partName.LastIndexOf('/');
         int dot = partName.LastIndexOf('.');
-        if (dot < 0 || dot == partName.Length - 1)
+        if (dot <= slash || dot == partName.Length - 1)
         {
             return null;
         }

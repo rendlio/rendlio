@@ -40,19 +40,28 @@ public static class AlternateContent
     /// The filter takes ownership and disposes it.
     /// </param>
     /// <param name="report">
-    /// The run accumulator. W1029 (info) is recorded here when an element has neither an
-    /// understood <c>mc:Choice</c> nor an <c>mc:Fallback</c>.
+    /// The run accumulator. W1029 (info) and an <c>F-PARSE-mc-compat</c> occurrence are both
+    /// recorded here when an element has neither an understood <c>mc:Choice</c> nor an
+    /// <c>mc:Fallback</c>.
+    /// </param>
+    /// <param name="partName">
+    /// The OPC part being read. Carried because a feature occurrence needs a location
+    /// (FS-09 §2) and a skipped element has no cell or sheet to name.
     /// </param>
     /// <returns>A reader in which <c>mc:AlternateContent</c> has already been resolved.</returns>
-    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
-    public static XmlReader CreateReader(XmlReader inner, ReportBuilder report) =>
-        Create(inner, report);
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    public static XmlReader CreateReader(XmlReader inner, ReportBuilder report, string partName) =>
+        Create(inner, report, partName);
 
-    internal static AlternateContentReader Create(XmlReader inner, ReportBuilder report)
+    internal static AlternateContentReader Create(
+        XmlReader inner,
+        ReportBuilder report,
+        string partName)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(report);
-        return new AlternateContentReader(inner, report);
+        ArgumentNullException.ThrowIfNull(partName);
+        return new AlternateContentReader(inner, report, partName);
     }
 
     /// <summary>
@@ -106,11 +115,13 @@ internal sealed class AlternateContentReader : XmlReader
     private readonly HashSet<string> _ignorable = new(StringComparer.Ordinal);
     private readonly XmlReader _inner;
     private readonly ReportBuilder _report;
+    private readonly string _partName;
 
-    internal AlternateContentReader(XmlReader inner, ReportBuilder report)
+    internal AlternateContentReader(XmlReader inner, ReportBuilder report, string partName)
     {
         _inner = inner;
         _report = report;
+        _partName = partName;
     }
 
     /// <summary>
@@ -297,6 +308,14 @@ internal sealed class AlternateContentReader : XmlReader
             // Reached only after every preceding Choice failed: ECMA-376 Part 3 fixes the
             // content model as Choice+ then an optional Fallback, so "otherwise process
             // mc:Fallback" (§2.3) and "the Fallback is last" are the same position.
+            //
+            // Known limitation, deliberately not closed: a schema-invalid producer that wrote
+            // the Fallback *before* a satisfiable Choice loses that Choice. §2.3 words the rule
+            // position-independently, so honouring it for such markup would mean buffering the
+            // Fallback subtree and reading on — which this filter cannot do and stay streaming
+            // (FS-01 §3), and which the content model makes unreachable for a conforming file.
+            // Pinned by AlternateContentTests.A_fallback_before_a_satisfiable_choice_still_wins
+            // so the limitation is asserted rather than assumed.
             return true;
         }
 
@@ -347,6 +366,25 @@ internal sealed class AlternateContentReader : XmlReader
         }
     }
 
-    private void ReportSkipped() =>
+    private void ReportSkipped()
+    {
         _report.Warn(ParseWarnings.AlternateContentSkipped, WarningSeverity.Info, []);
+
+        // The warning alone is not enough. Skipping the element discards content the producer
+        // wrote, and FS-00 §3 requires every deviation from faithful rendering to be a
+        // ReportBuilder entry at the decision point — a report whose `features` array is empty
+        // tells a consumer checking feature statuses nothing at all.
+        //
+        // Skipped rather than Unsupported: §2.3 gives W1029 *info* severity, which FS-09 §2
+        // reserves for "no fidelity impact", and FS-01 §7 pairs no-visual-impact detections
+        // with `skipped` and "never escalate the exit code beyond 1". §2.3 names no status for
+        // W1029 at all, so the choice is recorded as FS-01 OPEN-15 rather than assumed.
+        // objectId carries the part name for the reason FS-01 OPEN-12 sets out.
+        _report.Add(
+            Features.F_PARSE_McCompat,
+            FeatureStatus.Skipped,
+            ReportLocation.ForObject(null, _partName),
+            "AlternateContent element had no understood mc:Choice and no mc:Fallback; the "
+                + "content inside it is not read.");
+    }
 }

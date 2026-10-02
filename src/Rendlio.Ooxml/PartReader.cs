@@ -40,7 +40,8 @@ public static class PartReader
     /// </returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
-    /// A required part is malformed or declares an encoding §1.4 does not honour: W1004,
+    /// The part declares an encoding §1.4 does not honour — whatever
+    /// <paramref name="requirement"/> says — or it is malformed and required: W1004,
     /// <c>invalid-input</c>, exit 3.
     /// </exception>
     /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
@@ -65,22 +66,36 @@ public static class PartReader
         string? declared = XmlPrologue.ReadDeclaredEncoding(bytes);
         if (!XmlPrologue.IsHonoured(declared))
         {
-            // §1.4: "any other declared encoding → W1004". Reported before parsing, because
-            // some of those encodings would make XmlReader.Create throw something less
-            // specific and others would decode into plausible-looking mojibake.
-            return Fail<T>(report, part, requirement, DescribeEncoding(declared));
+            // Fatal regardless of the requirement. §1.4 states this as its own unconditional
+            // sentence — "any other declared encoding → W1004, exit 3" — and only afterwards
+            // introduces the required/optional split, scoped explicitly to "an XmlException in
+            // a required part … in an optional part". An unhonoured encoding is not an
+            // XmlException and has no skip-and-continue branch: the bytes cannot be decoded at
+            // all, so there is nothing to fall back to the way a malformed optional part falls
+            // back to being absent. Checked before parsing, because some of these encodings
+            // would make XmlReader.Create throw something less specific and others would decode
+            // into plausible-looking mojibake.
+            throw InvalidContainerException.Identity(
+                ParseWarnings.MalformedRequiredPart,
+                part.Name,
+                DescribeEncoding(declared));
         }
 
         try
         {
-            using XmlReader guarded = GuardedXml.CreateReader(bytes, governor, part.Name);
-            if (!applyMarkupCompatibility)
+            // One owner. The decorator disposes the reader it wraps, and the guarded reader's
+            // CloseInput disposes the part stream, so a `using` on each would claim the same
+            // object twice — harmless, but it contradicts the documented ownership.
+            XmlReader reader = GuardedXml.CreateReader(bytes, governor, part.Name);
+            if (applyMarkupCompatibility)
             {
-                return parse(guarded);
+                reader = AlternateContent.CreateReader(reader, report, part.Name);
             }
 
-            using XmlReader filtered = AlternateContent.CreateReader(guarded, report);
-            return parse(filtered);
+            using (reader)
+            {
+                return parse(reader);
+            }
         }
         catch (XmlException exception)
         {

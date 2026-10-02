@@ -146,6 +146,20 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
+    public void The_fixture_records_the_skipped_element_as_a_feature_occurrence()
+    {
+        // FS-00 §3: every deviation from faithful rendering is a ReportBuilder entry. The
+        // warning says what happened; this is what makes it visible to a consumer reading
+        // feature statuses rather than warning text.
+        FeatureEntry entry = ReadAlternateContentFixture().Features.ShouldHaveSingleItem();
+
+        entry.Id.ShouldBe(Features.F_PARSE_McCompat);
+        entry.Status.ShouldBe(FeatureStatus.Skipped);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
     public void The_fixture_exits_with_warnings()
     {
         Read read = ReadAlternateContentFixture();
@@ -158,6 +172,7 @@ public sealed class ParseFixtureTests
     private sealed record Read(
         IReadOnlyList<string> Texts,
         IReadOnlyList<ReportWarning> Warnings,
+        IReadOnlyList<FeatureEntry> Features,
         ReportStatus Status,
         int ExitCode);
 
@@ -199,6 +214,11 @@ public sealed class ParseFixtureTests
             });
 
         CompatibilityReport sealed_ = GraphRun.Seal(report);
-        return new Read(texts, sealed_.Warnings, sealed_.Result.Status, sealed_.Result.ExitCode);
+        return new Read(
+            texts,
+            sealed_.Warnings,
+            sealed_.Features,
+            sealed_.Result.Status,
+            sealed_.Result.ExitCode);
     }
 }
