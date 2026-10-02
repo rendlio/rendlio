@@ -246,6 +246,64 @@ public sealed class NonDeterminismAnalyzerTests
     }
 
     [Fact]
+    public async Task A_using_static_directive_does_not_hide_Random()
+    {
+        // `using static System.Random;` reaches Shared without naming the type at the call site,
+        // and the member early-out above means `Shared.Next()` reports nothing on its own — two
+        // members of a banned type and no reference to the type. The directive itself names it,
+        // which is what keeps the file from passing entirely.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using static System.Random;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static int Pick() => Shared.Next(10);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Random'");
+    }
+
+    [Fact]
+    public async Task Random_as_a_generic_argument_is_an_error()
+    {
+        // The row is the type wherever it is named, not only where it is constructed.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+            using System.Collections.Generic;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static List<Random> Pool() => new();
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Random'");
+    }
+
+    [Fact]
+    public async Task A_cast_to_Random_is_an_error()
+    {
+        // Laundering the source through `object` still has to name the type to get a number out.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static int Via(object source) => ((Random)source).Next();
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Random'");
+    }
+
+    [Fact]
     public async Task An_engine_type_of_its_own_called_Random_is_legal()
     {
         // Matched on the fully-qualified name, so Rendlio.Layout.Random is not System.Random.
@@ -344,6 +402,26 @@ public sealed class NonDeterminismAnalyzerTests
             """);
 
         diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_method_group_of_Guid_NewGuid_is_an_error()
+    {
+        // The row is the API, not the invocation. Handing NewGuid out as a delegate defers the
+        // non-determinism rather than removing it, and whoever invokes the delegate names nothing
+        // banned at all — so if this reference were not the error, nothing would be.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static Func<Guid> Factory() => Guid.NewGuid;
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Guid.NewGuid'");
     }
 
     // ---- The FS-12 §8.1 time source, which MUST NOT trip ----
@@ -496,6 +574,57 @@ public sealed class NonDeterminismAnalyzerTests
             .Order(StringComparer.Ordinal)
             .Select(message => message.Split(' ')[0])
             .ShouldBe(["'System.DateTime.Now'", "'System.Guid.NewGuid'", "'System.Random'"]);
+    }
+
+    [Fact]
+    public async Task Stamping_a_field_initializer_is_an_error()
+    {
+        // Field initialisers run outside any method body, so a rule registered only on invocations
+        // would miss them — and a boot timestamp or a per-instance id is precisely where ambient
+        // state gets captured with no call site left to review.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+
+            namespace Rendlio.Ooxml;
+
+            internal sealed class Sut
+            {
+                private static readonly DateTime Boot = DateTime.Now;
+
+                private readonly Guid _id = Guid.NewGuid();
+
+                internal Guid Id => _id;
+
+                internal static DateTime Started => Boot;
+            }
+            """);
+
+        diagnostics.Select(diagnostic => diagnostic.GetMessage(CultureInfo.InvariantCulture).Split(' ')[0])
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["'System.DateTime.Now'", "'System.Guid.NewGuid'"]);
+    }
+
+    [Theory]
+    [InlineData("Rendlio")]
+    [InlineData("Rendlio.Fuzz")]
+    public async Task The_facade_and_the_fuzz_project_are_in_scope(string assemblyName)
+    {
+        // The other half of FS-12 §13's scope rule, and the half a mistake in RendlioScope would
+        // hide rather than surface: "Rendlio" carries no dot-suffix, and tests/Rendlio.Fuzz is not
+        // an exemption the FS grants — only ".Tests" and Rendlio.Harness are. Widening that list to
+        // quiet a build has to fail here.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+
+            namespace Whatever;
+
+            internal static class Sut
+            {
+                internal static Guid Name() => Guid.NewGuid();
+            }
+            """, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Guid.NewGuid'");
     }
 
     [Theory]
