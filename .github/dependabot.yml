@@ -1,10 +1,19 @@
 # dependabot.yml — Rendlio engine repo
 #
 # Dependency licence policy (FS-00, normative): MIT / Apache-2.0 / BSD / OFL ONLY.
-# GPL, LGPL and AGPL in any form are banned, as are iText and HyperFormula. Dependabot
-# cannot check licences — the REVIEWER of every dependency PR verifies the licence of
-# any new or changed package, including transitive additions visible in the lock/deps
-# diff, before merging.
+# GPL, LGPL and AGPL in any form are banned, as are iText and HyperFormula.
+#
+# Dependabot cannot check licences, but this is no longer a manual review step: the
+# licence-policy gate (`tools/licence-gate`, FS-12 §15.6, ADR-005) runs in build.yml on
+# every PR and FAILS on any dependency — direct, transitive, or merely pinned — that has
+# no recorded licence in spec/dependency-policy.json, or whose licence is outside the
+# allowed set. A Dependabot PR that bumps a package into a new licence, or that pulls in a
+# new transitive dependency, goes red until spec/dependency-policy.json records the check.
+#
+# What still needs a HUMAN on a dependency PR: writing that record. The gate demands an
+# `evidence` field saying where the licence was read from, and (for anything new) an ADR
+# note per FS-00 §5 — the gate can prove a licence string is allowed, not that taking the
+# dependency is a good idea.
 
 version: 2
 updates:

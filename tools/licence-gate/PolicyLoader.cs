@@ -1,0 +1,322 @@
+using System.Text.Json;
+
+namespace Rendlio.Tools.LicenceGate;
+
+/// <summary>
+/// Reads and validates <c>spec/dependency-policy.json</c>. Strict on purpose: an unknown field
+/// or a missing attestation is a DEP002 error rather than a silent default, because a policy
+/// file the gate half-understands is worse than no gate at all.
+/// </summary>
+internal static class PolicyLoader
+{
+    private const int SupportedVersion = 1;
+
+    private static readonly string[] RootFields =
+    [
+        "version",
+        "allowedLicences",
+        "bannedLicencePatterns",
+        "bannedPackagePatterns",
+        "ciOnlyTools",
+        "packages",
+    ];
+
+    private static readonly string[] PackageFields = ["id", "licence", "evidence", "restriction", "projects", "why"];
+
+    private static readonly string[] ToolFields = ["id", "patterns", "licence", "evidence", "why"];
+
+    /// <summary>What one load produced: a policy, or the findings that stopped it.</summary>
+    /// <param name="Policy">The parsed policy, or <see langword="null"/> when anything was wrong.</param>
+    /// <param name="Findings">DEP001/DEP002 findings, in discovery order.</param>
+    /// <param name="Unreadable">True when the file could not be read or parsed at all (exit 2).</param>
+    internal sealed record Result(DependencyPolicy? Policy, IReadOnlyList<Finding> Findings, bool Unreadable);
+
+    /// <summary>Loads the policy from the repo root.</summary>
+    internal static Result Load(string repoRoot)
+    {
+        string path = RepoLocator.Absolute(repoRoot, Message.PolicyRelativePath);
+        try
+        {
+            return Parse(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Fatal(Message.Dep001CannotRead(Message.PolicyRelativePath, ex.Message));
+        }
+    }
+
+    /// <summary>Parses policy JSON. Exposed so the tests can drive malformed input without a temp tree.</summary>
+    internal static Result Parse(string json)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            return Fatal(Message.Dep002Json(ex.Message));
+        }
+
+        using (document)
+        {
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Fatal(Message.Dep002Json("the document root is not an object"));
+            }
+
+            var findings = new List<Finding>();
+            RejectUnknownFields(
+                root,
+                RootFields,
+                findings,
+                static field => Message.Dep002UnknownField(field, string.Join(", ", RootFields)));
+
+            if (!root.TryGetProperty("version", out JsonElement version)
+                || version.ValueKind != JsonValueKind.Number
+                || !version.TryGetInt32(out int parsed)
+                || parsed != SupportedVersion)
+            {
+                findings.Add(Policy(Message.Dep002Version(
+                    root.TryGetProperty("version", out JsonElement raw) ? raw.ToString() : "(absent)")));
+                return new Result(null, findings, Unreadable: false);
+            }
+
+            IReadOnlyList<string> allowed = ReadStrings(root, "allowedLicences", findings, required: true);
+            IReadOnlyList<string> bannedLicences = ReadStrings(root, "bannedLicencePatterns", findings, required: true);
+            IReadOnlyList<string> bannedPackages = ReadStrings(root, "bannedPackagePatterns", findings, required: true);
+            IReadOnlyList<CiOnlyTool> tools = ReadTools(root, findings);
+            IReadOnlyList<PolicyPackage> packages = ReadPackages(root, findings);
+
+            return findings.Count > 0
+                ? new Result(null, findings, Unreadable: false)
+                : new Result(
+                    new DependencyPolicy(allowed, bannedLicences, bannedPackages, tools, packages),
+                    findings,
+                    Unreadable: false);
+        }
+    }
+
+    private static List<CiOnlyTool> ReadTools(JsonElement root, List<Finding> findings)
+    {
+        var tools = new List<CiOnlyTool>();
+        if (!root.TryGetProperty("ciOnlyTools", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002MissingField("ciOnlyTools")));
+            return tools;
+        }
+
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string? id = ReadString(element, "id");
+            string label = id ?? "(unnamed)";
+            RejectUnknownFields(element, ToolFields, findings, field => Message.Dep002EntryUnknownField(
+                "ciOnlyTools", label, field, string.Join(", ", ToolFields)));
+
+            string? licence = ReadString(element, "licence");
+            string? evidence = ReadString(element, "evidence");
+            List<string> patterns = ReadStrings(element, "patterns", findings, required: false);
+            ReportMissing("ciOnlyTools", label, findings, ("id", id), ("licence", licence), ("evidence", evidence));
+            if (patterns.Count == 0)
+            {
+                findings.Add(Policy(Message.Dep002EntryMissingField("ciOnlyTools", label, "patterns")));
+            }
+
+            tools.Add(new CiOnlyTool(label, patterns, licence ?? "", evidence ?? "", ReadString(element, "why")));
+        }
+
+        CheckOrderAndDuplicates("ciOnlyTools", [.. tools.Select(static tool => tool.Id)], findings);
+        return tools;
+    }
+
+    private static List<PolicyPackage> ReadPackages(JsonElement root, List<Finding> findings)
+    {
+        var packages = new List<PolicyPackage>();
+        if (!root.TryGetProperty("packages", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002MissingField("packages")));
+            return packages;
+        }
+
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string? id = ReadString(element, "id");
+            string label = id ?? "(unnamed)";
+            RejectUnknownFields(element, PackageFields, findings, field => Message.Dep002EntryUnknownField(
+                "packages", label, field, string.Join(", ", PackageFields)));
+
+            string? licence = ReadString(element, "licence");
+            string? evidence = ReadString(element, "evidence");
+            string? token = ReadString(element, "restriction");
+            ReportMissing(
+                "packages",
+                label,
+                findings,
+                ("id", id),
+                ("licence", licence),
+                ("evidence", evidence),
+                ("restriction", token));
+
+            Restriction restriction = Restriction.None;
+            if (token is not null && !TryParseRestriction(token, out restriction))
+            {
+                findings.Add(Policy(Message.Dep002Restriction(label, token)));
+            }
+
+            List<string> projects = ReadStrings(element, "projects", findings, required: false);
+            var package = new PolicyPackage(
+                label,
+                licence ?? "",
+                evidence ?? "",
+                restriction,
+                projects,
+                ReadString(element, "why"));
+
+            if (restriction == Restriction.ProjectsOnly && projects.Count == 0)
+            {
+                findings.Add(Policy(Message.Dep002ProjectsRequired(label)));
+            }
+            else if (restriction != Restriction.ProjectsOnly && projects.Count > 0)
+            {
+                findings.Add(Policy(Message.Dep002ProjectsUnexpected(label, package.RestrictionToken)));
+            }
+
+            packages.Add(package);
+        }
+
+        CheckOrderAndDuplicates("packages", [.. packages.Select(static package => package.Id)], findings);
+        return packages;
+    }
+
+    /// <summary>
+    /// Ids are listed in ordinal order with no duplicates, so a review diff shows exactly one
+    /// added line per new dependency.
+    /// </summary>
+    private static void CheckOrderAndDuplicates(string section, IReadOnlyList<string> ids, List<Finding> findings)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < ids.Count; i++)
+        {
+            string id = ids[i];
+            if (!seen.Add(id))
+            {
+                if (reported.Add(id))
+                {
+                    findings.Add(Policy(Message.Dep002Duplicate(section, id)));
+                }
+
+                continue;
+            }
+
+            if (i > 0
+                && string.CompareOrdinal(ids[i - 1], id) > 0
+                && !string.Equals(ids[i - 1], id, StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(Policy(Message.Dep002OutOfOrder(section, id, ids[i - 1])));
+            }
+        }
+    }
+
+    private static bool TryParseRestriction(string token, out Restriction restriction)
+    {
+        switch (token)
+        {
+            case "none":
+                restriction = Restriction.None;
+                return true;
+            case "not-in-src":
+                restriction = Restriction.NotInSrc;
+                return true;
+            case "projects-only":
+                restriction = Restriction.ProjectsOnly;
+                return true;
+            default:
+                restriction = Restriction.None;
+                return false;
+        }
+    }
+
+    private static void ReportMissing(
+        string section,
+        string label,
+        List<Finding> findings,
+        params (string Field, string? Value)[] fields)
+    {
+        foreach ((string field, string? value) in fields)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                findings.Add(Policy(Message.Dep002EntryMissingField(section, label, field)));
+            }
+        }
+    }
+
+    private static string? ReadString(JsonElement element, string name) =>
+        element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static List<string> ReadStrings(
+        JsonElement element,
+        string name,
+        List<Finding> findings,
+        bool required)
+    {
+        if (!element.TryGetProperty(name, out JsonElement array))
+        {
+            if (required)
+            {
+                findings.Add(Policy(Message.Dep002MissingField(name)));
+            }
+
+            return [];
+        }
+
+        if (array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002BadList(name)));
+            return [];
+        }
+
+        var values = new List<string>();
+        foreach (JsonElement item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } text)
+            {
+                values.Add(text);
+            }
+            else
+            {
+                findings.Add(Policy(Message.Dep002BadList(name)));
+            }
+        }
+
+        if (required && values.Count == 0)
+        {
+            findings.Add(Policy(Message.Dep002MissingField(name)));
+        }
+
+        return values;
+    }
+
+    private static void RejectUnknownFields(
+        JsonElement element,
+        string[] known,
+        List<Finding> findings,
+        Func<string, string> message)
+    {
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            if (!known.Contains(property.Name, StringComparer.Ordinal))
+            {
+                findings.Add(Policy(message(property.Name)));
+            }
+        }
+    }
+
+    private static Finding Policy(string text) => Finding.At(Message.PolicyRelativePath, text);
+
+    private static Result Fatal(string text) => new(null, [Policy(text)], Unreadable: true);
+}

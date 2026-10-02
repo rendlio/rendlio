@@ -7,6 +7,9 @@
 #   3. Full test suite, results uploaded as artifacts.
 #   4. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
 #   5. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
+#   6. Dependency licence-policy gate: no dependency outside MIT/Apache-2.0/BSD/OFL, and the
+#      two documented FS-00 §5 exceptions hold (FS-12 §15.6).
+#   7. CycloneDX SBOM, uploaded as an artifact on every build (FS-12 §15.3).
 #
 # This workflow needs NO secrets and NO cloud access. Keep it that way: anything that
 # needs Azure belongs in corpus-nightly.yml, anything that needs signing in release.yml.
@@ -49,6 +52,32 @@ jobs:
 
       - name: Restore
         run: dotnet restore rendlio.sln
+
+      # Dependency licence-policy gate (FS-00 §5, FS-12 §15.6; contract in
+      # tools/licence-gate/README.md). Deliberately placed BEFORE the build: a banned
+      # dependency should fail in seconds, not after a full Release build and test run.
+      #
+      #   * check      — every package in every packages.lock.json (direct AND transitive) plus
+      #                  every Directory.Packages.props pin has a licence recorded in
+      #                  spec/dependency-policy.json; the licence is MIT/Apache-2.0/BSD/OFL;
+      #                  no banned id (iText*, HyperFormula*, *GPL*); PdfPig appears only in
+      #                  tests/Rendlio.Harness; veraPDF and CycloneDX appear nowhere as NuGet
+      #                  dependencies. --require-nuspec additionally re-reads each restored
+      #                  package's own nuspec and fails if the licence it declares disagrees
+      #                  with what the policy records — so a relicensing (FluentAssertions v8
+      #                  went Apache-2.0 -> paid commercial) cannot pass on a stale attestation,
+      #                  and a run that cross-checked nothing fails instead of passing vacuously.
+      #   * self-test  — injects a GPL package, an iText package, a HyperFormula pin, a PdfPig
+      #                  outside the harness and a veraPDF dependency into the REAL graph and
+      #                  asserts each is caught. The gate's non-vacuity proof, produced on every
+      #                  build rather than claimed once in a PR.
+      #
+      # The tool has zero package dependencies and no network access; it reads the lock files,
+      # the pins file and the local NuGet cache the Restore step above populated.
+      - name: Dependency licence policy — gate + self-test
+        run: |
+          dotnet run --project tools/licence-gate -c Release -- check --require-nuspec
+          dotnet run --project tools/licence-gate -c Release -- self-test
 
       # TreatWarningsAsErrors is already set repo-wide in Directory.Build.props (FS-00);
       # -warnaserror re-asserts it so a local override can never slip through CI.
@@ -110,6 +139,39 @@ jobs:
           --filter "Category=SpecSnapshot"
           --logger "trx;LogFileName=cli-spec-snapshot.trx"
           --results-directory artifacts/test-results
+
+      # CycloneDX SBOM on every build (FS-12 §15.3). release.yml produces one per release, but
+      # there is no M1 release, so nothing was producing an SBOM at all — this makes one
+      # downloadable from every green build. ADR-006 records the tool and its licence.
+      #
+      # The version is PINNED. An unpinned `dotnet tool install` in a supply-chain step is the
+      # exact hole this workflow exists to close, and CycloneDX has already changed its option
+      # names once (`-j`/`--json` and `--out` are deprecated in 6.x in favour of
+      # `--output-format`/`--output`).
+      #
+      # NOTE: no `--exclude-dev` here, unlike release.yml. Dev-dependency exclusion is
+      # transitive, and while src/ has almost no shipping dependencies yet it drops 19 of the
+      # repo's 21 packages — a two-component SBOM is not a bill of materials. The routine build
+      # SBOM is the whole restored graph, which is also exactly the set the licence gate above
+      # polices, so the two artifacts can be read against each other.
+      - name: Generate CycloneDX SBOM
+        run: |
+          dotnet tool install --global CycloneDX --version 6.2.0
+          dotnet-CycloneDX rendlio.sln \
+            --output artifacts/sbom \
+            --filename rendlio.sbom.json \
+            --output-format Json
+          # An SBOM with no components is not evidence — fail rather than upload a shell.
+          jq -e '.components | length > 0' artifacts/sbom/rendlio.sbom.json > /dev/null
+          jq -r '"SBOM: spec \(.specVersion), \(.components | length) components"' artifacts/sbom/rendlio.sbom.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: artifacts/sbom
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload test results
         if: always()

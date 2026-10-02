@@ -106,6 +106,7 @@ Dependency direction is strictly downward in the pipeline order; `Rendlio.Ir`, `
   - Approved: `SkiaSharp`, `HarfBuzzSharp`, `PdfSharp` 6.2+ (M1 emitter, behind `IPdfEmitter` — ADR-001), `PdfPig` (harness only), veraPDF (CI only, Java acceptable in CI).
   - Banned: anything GPL/AGPL/LGPL, iText, HyperFormula, closed-source SDKs.
   - Every new package requires a licence check recorded in `docs/adr/` and lands in the SBOM.
+  - **Enforced, not just documented.** The machine-readable form of this policy is `spec/dependency-policy.json`, and `tools/licence-gate` fails CI on any violation — including transitive dependencies, `Directory.Packages.props` pins nothing references yet, and the two exceptions above (PdfPig harness-only, veraPDF never a dependency). A package with no recorded licence check fails the gate. See FS-12 §15.6 and ADR-005.
 - Language decision (URS ENG-60): **.NET core now**; Rust components only as pre-built native deps (recalc engines, M4). Flip-to-Rust criteria are pre-registered in the URS and scored at G3 — never argued mid-build. The IR and report schemas are language-neutral so a core swap never invalidates fixtures, harness, or scoreboard.
 
 ## 6. Units, coordinates, colors
