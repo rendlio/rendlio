@@ -1,0 +1,67 @@
+
+namespace Rendlio.Analyzers;
+
+/// <summary>
+/// FS-12 §13's scope rule: the RENDLIO rules are enforced on every <c>Rendlio.*</c> project except
+/// test projects and <c>Rendlio.Harness</c>.
+/// </summary>
+/// <remarks>
+/// <para>The primary gate is the wiring: <c>src/Directory.Build.props</c> attaches the analyzers to
+/// projects under <c>src/</c> and nowhere else, so nothing in <c>tests/</c> or <c>tools/</c> loads
+/// them at all. This type is the second half — if the package is ever referenced from a test
+/// project, the two exemptions §13 spells out by name still hold rather than failing a build the FS
+/// exempts.</para>
+/// <para>Those two are all this type knows about: the <c>.Tests</c> suffix every test project in the
+/// repo carries, and <c>Rendlio.Harness</c>. <c>tests/Rendlio.Fuzz</c> is neither, and it does not
+/// need to be — the <c>src/</c>-only wiring already keeps it out of reach. Referencing this package
+/// from there would need an exemption row in FS-12 §13 first; do not widen the list here to make it
+/// build.</para>
+/// <para>The decision is made from the assembly name because that is what an analyzer can see; the
+/// repo's projects and their assemblies are named identically (no project sets
+/// <c>AssemblyName</c>), so <c>Rendlio.Ooxml.Tests</c> the project and <c>Rendlio.Ooxml.Tests</c>
+/// the assembly are the same string.</para>
+/// </remarks>
+internal static class RendlioScope
+{
+    /// <summary>The M4 public facade assembly, which carries no dot-suffix.</summary>
+    private const string Facade = "Rendlio";
+
+    private const string EnginePrefix = "Rendlio.";
+
+    /// <summary>Every test project in the repo is named <c>&lt;module&gt;.Tests</c>.</summary>
+    private const string TestSuffix = ".Tests";
+
+    /// <summary>FS-13's corpus/oracle harness, exempted by name in FS-12 §13.</summary>
+    private const string Harness = "Rendlio.Harness";
+
+    /// <summary>
+    /// Whether the RENDLIO rules apply to the assembly under compilation.
+    /// </summary>
+    /// <param name="assemblyName">
+    /// <see cref="Microsoft.CodeAnalysis.Compilation.AssemblyName"/>. Null or empty for a
+    /// compilation with no assembly identity, which is nothing this repo builds.
+    /// </param>
+    internal static bool IsEnforced(string? assemblyName)
+    {
+        if (string.IsNullOrEmpty(assemblyName))
+        {
+            return false;
+        }
+
+        bool isRendlio = string.Equals(assemblyName, Facade, StringComparison.Ordinal)
+            || assemblyName!.StartsWith(EnginePrefix, StringComparison.Ordinal);
+
+        return isRendlio
+            && !assemblyName!.EndsWith(TestSuffix, StringComparison.Ordinal)
+            && !string.Equals(assemblyName, Harness, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Whether the assembly under compilation is one of the two FS-12 §13 allows to declare
+    /// <c>DllImport</c>/<c>LibraryImport</c>: <c>Rendlio.Text</c> (Skia/HarfBuzz) and
+    /// <c>Rendlio.Recalc</c> (the FS-11 §5 shim ABI).
+    /// </summary>
+    internal static bool AllowsNativeInterop(string? assemblyName) =>
+        string.Equals(assemblyName, "Rendlio.Text", StringComparison.Ordinal)
+        || string.Equals(assemblyName, "Rendlio.Recalc", StringComparison.Ordinal);
+}

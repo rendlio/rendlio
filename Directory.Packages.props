@@ -85,9 +85,13 @@
     <PackageVersion Include="YamlDotNet" Version="16.3.0" />
   </ItemGroup>
 
-  <ItemGroup Label="src/Rendlio.Analyzers only">
+  <ItemGroup Label="src/Rendlio.Analyzers + its test suite">
     <!-- MIT. Roslyn compiler API for the build-breaking RENDLIO001–005 analyzers
-         (FS-00 analyzer table). The analyzer project targets netstandard2.0. -->
+         (FS-00 analyzer table). The analyzer project targets netstandard2.0 and takes it with
+         ExcludeAssets="runtime" — the compiler host supplies the binaries at analysis time.
+         tests/Rendlio.Analyzers.Tests takes the same pin, without the exclusion, because it
+         builds the throwaway compilations each rule is run against. No analyzer-*testing*
+         package is used: docs/adr/005-no-analyzer-testing-package.md. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
     <!-- MIT. Meta-analyzers that keep our own analyzers correctly written. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" />

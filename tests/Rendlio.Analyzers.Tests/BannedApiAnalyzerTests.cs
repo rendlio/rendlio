@@ -1,0 +1,419 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+
+namespace Rendlio.Analyzers.Tests;
+
+/// <summary>
+/// RENDLIO001 against FS-12 §13's banned-API table, row by row. Every positive case is paired with
+/// the nearest legal call it must not swallow, because a ban that also fires on
+/// <c>Activator.CreateInstance(typeof(T))</c>, on <c>object.GetType()</c>, or on a method the engine
+/// itself calls <c>Process</c> would get suppressed rather than obeyed.
+/// </summary>
+public sealed class BannedApiAnalyzerTests
+{
+    private const string Rule = "RENDLIO001";
+
+    /// <summary>An in-scope engine assembly (FS-12 §13): not a test project, not the harness.</summary>
+    private const string Engine = "Rendlio.Ooxml";
+
+    private const string NativeInterop = """
+        using System.Runtime.InteropServices;
+
+        namespace Rendlio.Interop;
+
+        internal static class Sut
+        {
+            [DllImport("native")]
+            internal static extern int Version();
+        }
+        """;
+
+    /// <summary>
+    /// A <c>LibraryImport</c> declaration with its implementing part written out by hand. In a real
+    /// build the interop source generator supplies that part; these compilations run no generators,
+    /// and the analyzer reads the attribute either way.
+    /// </summary>
+    private const string SourceGeneratedNativeInterop = """
+        using System.Runtime.InteropServices;
+
+        namespace Rendlio.Interop;
+
+        internal static partial class Sut
+        {
+            [LibraryImport("native")]
+            internal static partial int Version();
+
+            internal static partial int Version() => 0;
+        }
+        """;
+
+    private static Task<ImmutableArray<Diagnostic>> RunAsync(string source, string assemblyName = Engine) =>
+        AnalyzerHarness.RunAsync(new BannedApiAnalyzer(), assemblyName, source);
+
+    [Fact]
+    public async Task Clean_engine_code_reports_nothing()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System.Text;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static string Join(string left, string right) =>
+                    new StringBuilder(left).Append(right).ToString();
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    // ---- §13 row 1 — System.Diagnostics.Process, all members ----
+
+    [Fact]
+    public async Task Process_start_is_an_error()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static void Run() => System.Diagnostics.Process.Start("cmd");
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Diagnostics.Process'");
+    }
+
+    [Fact]
+    public async Task A_field_typed_as_Process_is_an_error_without_being_called()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal sealed class Sut
+            {
+                private System.Diagnostics.Process? _held;
+
+                internal bool Idle => _held is null;
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Diagnostics.Process'");
+    }
+
+    [Fact]
+    public async Task An_engine_method_of_its_own_called_Process_is_legal()
+    {
+        // The ban is on a symbol, never on the word. "Process" is ordinary vocabulary in a
+        // rendering pipeline, and a textual rule would make it unusable.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static int Process(int value) => value + 1;
+
+                internal static int Run() => Process(1);
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    // ---- §13 row 2 — no dynamic code ----
+
+    [Theory]
+    [InlineData("Load")]
+    [InlineData("LoadFrom")]
+    [InlineData("LoadFile")]
+    public async Task Assembly_loading_is_an_error(string member)
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync($$"""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => System.Reflection.Assembly.{{member}}("Foo");
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, $"'System.Reflection.Assembly.{member}'");
+    }
+
+    [Fact]
+    public async Task AssemblyLoadContext_LoadFromStream_is_an_error()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run(System.IO.Stream part) =>
+                    System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromStream(part);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Runtime.Loader.AssemblyLoadContext.LoadFromStream'");
+    }
+
+    [Fact]
+    public async Task The_rest_of_AssemblyLoadContext_is_legal()
+    {
+        // Only LoadFromStream is a §13 row — the type itself is not banned.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static string? Run() => System.Runtime.Loader.AssemblyLoadContext.Default.Name;
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reflection_Emit_is_an_error()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => typeof(System.Reflection.Emit.DynamicMethod);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Reflection.Emit.DynamicMethod'");
+    }
+
+    [Fact]
+    public async Task Reflection_outside_Emit_is_legal()
+    {
+        // §13 bans System.Reflection.Emit.*, not System.Reflection.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => typeof(System.Reflection.MethodInfo);
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    // ---- §13 row 3 — no reflection over type names ----
+
+    [Fact]
+    public async Task Activator_CreateInstance_from_a_name_is_an_error()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object? Run() => System.Activator.CreateInstance("Asm", "Type");
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Activator.CreateInstance'");
+    }
+
+    [Fact]
+    public async Task Activator_CreateInstance_from_a_resolved_Type_is_legal()
+    {
+        // §13's row is CreateInstance(string, ...): the hazard is the type *name*, not the API.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object? Run() => System.Activator.CreateInstance(typeof(Sut));
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Type_GetType_from_a_name_is_an_error()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static System.Type? Run(string name) => System.Type.GetType(name);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Type.GetType'");
+    }
+
+    [Fact]
+    public async Task Object_GetType_is_legal()
+    {
+        // object.GetType() is a different symbol from Type.GetType(string), and the engine uses it.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static string Run(object value) => value.GetType().Name;
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    // ---- §13 row 4 — System.Net.* ----
+
+    [Theory]
+    [InlineData("System.Net.Http.HttpClient")]
+    [InlineData("System.Net.Sockets.Socket")]
+    [InlineData("System.Net.WebRequest")]
+    [InlineData("System.Net.Dns")]
+    public async Task Every_System_Net_api_the_row_names_is_an_error(string type)
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync($$"""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => typeof({{type}});
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, $"'{type}'");
+    }
+
+    [Fact]
+    public async Task An_unused_System_Net_import_is_not_a_use()
+    {
+        // Nothing is reached, so nothing is used — and IDE0005 already fails the build on a
+        // redundant using, so this is not a hole the rule has to cover.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System.Net.Http;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static int Run() => 1;
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_alias_does_not_hide_a_banned_type()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Client = System.Net.Http.HttpClient;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => typeof(Client);
+            }
+            """);
+
+        // Two references to one banned type: the alias declaration, and the use that resolves
+        // through it. Both name the type the alias was meant to hide.
+        diagnostics.Length.ShouldBe(2);
+        foreach (Diagnostic diagnostic in diagnostics)
+        {
+            diagnostic.Id.ShouldBe(Rule);
+            diagnostic.GetMessage(CultureInfo.InvariantCulture).ShouldContain("'System.Net.Http.HttpClient'");
+        }
+    }
+
+    [Fact]
+    public async Task A_cref_to_a_banned_api_is_not_a_use()
+    {
+        // Documentation explaining why an API is banned must not itself be the violation.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            /// <summary>
+            /// Replaces <see cref="System.Diagnostics.Process"/>, which FS-12 §13 bans.
+            /// </summary>
+            internal static class Sut
+            {
+                internal static int Run() => 1;
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    // ---- The DllImport / LibraryImport allowlist ----
+
+    [Theory]
+    [InlineData("Rendlio.Text")]
+    [InlineData("Rendlio.Recalc")]
+    public async Task DllImport_is_allowed_in_the_two_native_interop_assemblies(string assemblyName)
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(NativeInterop, assemblyName);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Rendlio.Ooxml")]
+    [InlineData("Rendlio.Layout")]
+    [InlineData("Rendlio.Render.Pdf")]
+    [InlineData("Rendlio")]
+    public async Task DllImport_anywhere_else_is_an_error(string assemblyName)
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(NativeInterop, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, "A [DllImport] declaration");
+    }
+
+    [Fact]
+    public async Task LibraryImport_follows_the_same_allowlist()
+    {
+        ImmutableArray<Diagnostic> allowed = await RunAsync(SourceGeneratedNativeInterop, "Rendlio.Text");
+        allowed.ShouldBeEmpty();
+
+        ImmutableArray<Diagnostic> banned = await RunAsync(SourceGeneratedNativeInterop, Engine);
+        banned.ShouldBeSingleError(Rule, "A [LibraryImport] declaration");
+    }
+
+    // ---- FS-12 §13's scope rule ----
+
+    [Theory]
+    [InlineData("Rendlio.Ooxml.Tests")]
+    [InlineData("Rendlio.Harness")]
+    [InlineData("gen-features")]
+    public async Task Out_of_scope_assemblies_are_exempt(string assemblyName)
+    {
+        // §13: "all Rendlio.* projects except tests and Rendlio.Harness". Four bans at once, and
+        // still silent.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System.Runtime.InteropServices;
+
+            namespace Whatever;
+
+            internal static class Sut
+            {
+                internal static void Spawn() => System.Diagnostics.Process.Start("cmd");
+
+                internal static object Net() => typeof(System.Net.Http.HttpClient);
+
+                internal static object Load() => System.Reflection.Assembly.Load("Foo");
+
+                [DllImport("native")]
+                internal static extern int Version();
+            }
+            """, assemblyName);
+
+        diagnostics.ShouldBeEmpty();
+    }
+}
