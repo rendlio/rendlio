@@ -23,9 +23,21 @@ internal static class AnalyzerHarness
     private static readonly ImmutableArray<MetadataReference> References = FrameworkReferences();
 
     /// <summary>
-    /// Compiles <paramref name="source"/> as <paramref name="assemblyName"/> and returns everything
+    /// Compiles <paramref name="sources"/> as <paramref name="assemblyName"/> and returns everything
     /// <paramref name="analyzer"/> reported.
     /// </summary>
+    /// <param name="analyzer">The rule under test.</param>
+    /// <param name="assemblyName">
+    /// The compilation's assembly name — the whole input to FS-12 §13's scope rule.
+    /// </param>
+    /// <param name="sources">
+    /// One file per element. Most cases pass one; RENDLIO003 passes two, because the contract it
+    /// reads (<c>[FeatureId]</c> and the generated <c>Features</c> constants) lives in
+    /// <c>Rendlio.Report</c> and the code under test lives in whichever module calls it — keeping
+    /// them in separate files lets both be written the way the repo writes them, with file-scoped
+    /// namespaces and usings on top.
+    /// </param>
+    /// <exception cref="ArgumentException"><paramref name="sources"/> is empty.</exception>
     /// <exception cref="InvalidOperationException">
     /// The snippet does not compile, or the analyzer threw. Both are fatal to the test rather than a
     /// verdict: a snippet with a compile error reports no analyzer diagnostics for the wrong reason,
@@ -34,13 +46,19 @@ internal static class AnalyzerHarness
     internal static async Task<ImmutableArray<Diagnostic>> RunAsync(
         DiagnosticAnalyzer analyzer,
         string assemblyName,
-        string source)
+        params string[] sources)
     {
+        // Nothing to analyse is not "the rule found nothing" either.
+        if (sources.Length == 0)
+        {
+            throw new ArgumentException("At least one source is required.", nameof(sources));
+        }
+
         var compilation = CSharpCompilation.Create(
             assemblyName,
-            [CSharpSyntaxTree.ParseText(
+            sources.Select(static source => CSharpSyntaxTree.ParseText(
                 source,
-                new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose))],
+                new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.Diagnose))),
             References,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,

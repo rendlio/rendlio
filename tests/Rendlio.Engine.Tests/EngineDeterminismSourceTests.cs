@@ -1,10 +1,14 @@
 namespace Rendlio.Engine.Tests;
 
 /// <summary>
-/// FS-00 §9 / FS-12 §1.5: no clock, no randomness in engine code. Analyzer RENDLIO002 will
-/// enforce this across every <c>src/Rendlio.*</c> project; until it ships, the §10 protocol
-/// carries its own guard, because the fixed temp suffix of §10.1 is exactly the rule's
-/// load-bearing case — a temp name derived from the clock or a GUID would still pass every
+/// FS-00 §9 / FS-12 §1.5: no clock, no randomness in engine code. Analyzer RENDLIO002 now
+/// enforces §9's three named APIs — <c>DateTime.Now</c>, <c>Random</c>, <c>Guid.NewGuid</c> —
+/// semantically across every <c>src/Rendlio.*</c> project, and this file stays because it is
+/// deliberately wider: the fragments below also cover <c>DateTime.UtcNow</c>,
+/// <c>Environment.TickCount</c> and the random temp-name helpers, none of which are on §9's row
+/// and none of which may be added to the analyzer without amending FS-00 §9 first. Scoped to
+/// <c>src/Rendlio.Engine</c>, where the FS-12 §10 protocol lives: the fixed temp suffix of §10.1
+/// is the load-bearing case — a temp name derived from the clock or a GUID would still pass every
 /// behavioural test in this project while making a leftover unfindable.
 /// </summary>
 public sealed class EngineDeterminismSourceTests

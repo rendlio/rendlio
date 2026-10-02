@@ -2,8 +2,9 @@
 
   <!--
     Rendlio.Analyzers — the build-breaking invariants of FS-00 §9 / FS-12 §13.
-    Live rules: RENDLIO001 (banned engine APIs + the DllImport allowlist) and RENDLIO005
-    (unguarded XML creation). RENDLIO002/003 are separate work items; RENDLIO004 is M4.
+    Live rules: RENDLIO001 (banned engine APIs + the DllImport allowlist), RENDLIO002
+    (no clock/randomness), RENDLIO003 (feature ids only via the generated constants) and
+    RENDLIO005 (unguarded XML creation). RENDLIO004 is M4.
 
     Wired into every project under src/ by src/Directory.Build.props — not by N per-project
     references — so a new engine project is in scope the moment it exists.
