@@ -18,7 +18,7 @@
 
     THIS IS ENFORCED. Adding a PackageVersion below without a matching entry in
     spec/dependency-policy.json fails CI (`tools/licence-gate`, FS-12 §15.6,
-    ADR-005) — pins are policed, not just resolved packages, because a pin is
+    ADR-007) — pins are policed, not just resolved packages, because a pin is
     where the reviewer can still say no. The gate also re-reads each restored
     package's own nuspec and fails if the licence it declares disagrees with the
     policy, so a relicensed package cannot ride in on a stale record.

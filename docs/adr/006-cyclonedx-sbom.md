@@ -61,14 +61,16 @@ version means the next such change surfaces in a Dependabot PR rather than in a 
 ## `--exclude-dev`, and why the two workflows differ
 
 Dev-dependency exclusion is **transitive**: excluding `Microsoft.NET.Test.Sdk` and
-`xunit.runner.visualstudio` removes their whole subtree. Measured on this repo today, the full
-graph is 21 components and `--exclude-dev` reduces it to **2** (`Microsoft.NETCore.Platforms`,
-`YamlDotNet`) — because `src/` has almost no shipping dependencies yet.
+`xunit.runner.visualstudio` removes their whole subtree. Measured on this repo, the full graph is
+**24** components and `--exclude-dev` reduces it to **5** (`Microsoft.NETCore.Platforms`,
+`YamlDotNet`, and SharpFuzz's `SharpFuzz` / `SharpFuzz.Common` / `dnlib`) — because `src/` still has
+almost no shipping dependencies, so nearly everything the repo restores is a dev dependency of a
+test or tool project. It drops **19 of 24**.
 
-- `build.yml` therefore does **not** pass it. A two-component SBOM is not a bill of materials,
-  and the routine SBOM's value is that it covers the same 21 packages the licence gate polices,
-  so the two artifacts can be read against each other. The step fails if the BOM has zero
-  components, so an empty artifact cannot be uploaded as evidence.
+- `build.yml` therefore does **not** pass it. A five-component SBOM is not a bill of materials for
+  a 24-package graph, and the routine SBOM's value is that it covers exactly the same 24 packages
+  the licence gate polices, so the two artifacts can be read against each other. The step fails if
+  the BOM has zero components, so an empty artifact cannot be uploaded as evidence.
 - `release.yml` keeps it: a release SBOM describes what ships. Once `src/` references SkiaSharp,
   HarfBuzzSharp and PDFsharp, that BOM stops being nearly empty.
 
@@ -81,7 +83,7 @@ graph is 21 components and `--exclude-dev` reduces it to **2** (`Microsoft.NETCo
 - **CycloneDX's own licence resolution is weaker than the policy file's.** For
   `Microsoft.NETCore.Platforms` 1.1.0 it emits `"name": "Unknown - See URL"`, because that
   package predates SPDX expressions. That is precisely why `spec/dependency-policy.json` carries
-  a written `evidence` attestation per package rather than relying on a scan — see ADR-005.
+  a written `evidence` attestation per package rather than relying on a scan — see ADR-007.
 - Dependabot's `github-actions` ecosystem does not see a `dotnet tool install --version`, so the
   pin is bumped by hand. It is one line in each of two workflows, and the licence check above is
   re-done at that point.

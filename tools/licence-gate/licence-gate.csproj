@@ -7,7 +7,7 @@
     ZERO PackageReferences, deliberately. A gate that enforces the dependency policy must
     not widen the graph it polices, and it must be able to run before anything else is
     restored. Everything it needs (System.Text.Json, System.Xml, System.IO.Enumeration)
-    ships in the framework — see docs/adr/005-licence-policy-gate.md.
+    ships in the framework — see docs/adr/007-licence-policy-gate.md.
 
     Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if
     they did: no network, no Process.Start, no clock, no randomness in any output.

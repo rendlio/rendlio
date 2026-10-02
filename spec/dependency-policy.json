@@ -24,6 +24,17 @@
   ],
   "ciOnlyTools": [
     {
+      "id": "AFL++",
+      "patterns": [
+        "AFLplusplus*",
+        "afl-fuzz*",
+        "afl++*"
+      ],
+      "licence": "GPL-3.0-or-later",
+      "evidence": "docs/adr/005-sharpfuzz-fuzzing.md: AFL++ is installed by apt on the CI runner, is GPL-licensed, and is 'an external tool the pipeline invokes, in the same category as veraPDF (FS-12 §15.6) — never a package reference'",
+      "why": "The fuzzing engine fuzz-nightly.yml installs with apt-get. GPL, so like veraPDF it must never become a NuGet dependency of anything — recorded here so that is an executed assertion rather than a sentence in an ADR."
+    },
+    {
       "id": "CycloneDX",
       "patterns": [
         "CycloneDX",
@@ -32,6 +43,15 @@
       "licence": "Apache-2.0",
       "evidence": "nuspec 6.2.0: license type=expression value=Apache-2.0; packageType DotnetTool",
       "why": "SBOM generator, installed as a global dotnet tool by build.yml and release.yml (ADR-006). A DotnetTool package is never a PackageReference, so it must not appear in any project graph."
+    },
+    {
+      "id": "SharpFuzz.CommandLine",
+      "patterns": [
+        "SharpFuzz.CommandLine"
+      ],
+      "licence": "MIT",
+      "evidence": "nuspec 2.3.0: license type=expression value=MIT; packageType DotnetTool; repository https://github.com/Metalnem/sharpfuzz.git",
+      "why": "The IL-instrumentation CLI fuzz-nightly.yml installs with `dotnet tool install --global`. A DotnetTool package is never a PackageReference, so it must not appear in any project graph. The pattern is an exact id, NOT SharpFuzz*, because the SharpFuzz runtime library IS a legitimate dependency of tests/Rendlio.Fuzz."
     },
     {
       "id": "veraPDF",
@@ -162,6 +182,20 @@
       "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Nothing project-references the harness, so the graph restriction is exact; add any future referencing project to `projects` if that changes."
     },
     {
+      "id": "SharpFuzz",
+      "licence": "MIT",
+      "evidence": "nuspec 2.3.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git. Read from the restored package on disk and independently from nuget.org, not transcribed from docs/adr/005-sharpfuzz-fuzzing.md.",
+      "restriction": "not-in-src",
+      "why": "FS-12 §14 fuzz harness: direct reference of tests/Rendlio.Fuzz, which bridges the targets to AFL++ (ADR-005). The engine never links a fuzzing runtime."
+    },
+    {
+      "id": "SharpFuzz.Common",
+      "licence": "MIT",
+      "evidence": "nuspec 2.2.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git; declares no dependencies of its own",
+      "restriction": "not-in-src",
+      "why": "Transitive via SharpFuzz — the shared trace-bits surface between the instrumented assembly and the runtime."
+    },
+    {
       "id": "Shouldly",
       "licence": "BSD-3-Clause",
       "evidence": "nuspec 4.3.0: license type=expression value=BSD-3-Clause",
@@ -202,6 +236,13 @@
       "evidence": "nuspec 16.3.0: license type=expression value=MIT; ADR-004",
       "restriction": "not-in-src",
       "why": "spec/features.yaml reader for tools/gen-features (ADR-004)."
+    },
+    {
+      "id": "dnlib",
+      "licence": "MIT",
+      "evidence": "nuspec 4.4.0: license type=expression value=MIT; repository https://github.com/0xd4d/dnlib. Read from the restored package on disk and independently from nuget.org.",
+      "restriction": "not-in-src",
+      "why": "Transitive via SharpFuzz: the IL reader/writer SharpFuzz instruments assemblies with. It arrives because the Fuzzer runtime and the Instrument API ship in one assembly, and is inert at run time (ADR-005)."
     },
     {
       "id": "xunit",
