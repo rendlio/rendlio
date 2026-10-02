@@ -45,6 +45,20 @@ internal sealed class OutputDirectory : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// Creates a directory where a file belongs — a path no rename and no delete can ever
+    /// succeed against, refused identically on every platform. The permanent counterpart of the
+    /// transient lock FS-12 §10's retry exists for.
+    /// </summary>
+    /// <param name="name">Directory name.</param>
+    /// <returns>The full path created.</returns>
+    internal string PlantDirectory(string name)
+    {
+        string path = PathTo(name);
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
     /// <summary>Reads a file inside the directory as UTF-8 text.</summary>
     /// <param name="name">File name.</param>
     /// <returns>The content.</returns>

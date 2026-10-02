@@ -19,4 +19,10 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-12 §10's retry schedule is injected internally, so the backoff can be asserted
+         without a test living through it and without the timing reaching the public surface. -->
+    <InternalsVisibleTo Include="Rendlio.Engine.Tests" />
+  </ItemGroup>
+
 </Project>

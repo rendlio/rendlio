@@ -8,6 +8,11 @@ namespace Rendlio.Engine.Tests;
 /// abort fixtures of FS-12 assert this end to end; these assert the primitive that makes it
 /// true, so a regression is a failing unit test rather than a truncated PDF in the field.
 /// </summary>
+/// <remarks>
+/// Where a test injects a <see cref="TransientLockRetry"/>, it is asserting that the operation
+/// under test goes through §10's retry — the schedule itself is pinned platform-independently in
+/// <see cref="TransientLockRetryTests"/>.
+/// </remarks>
 public sealed class PartialOutputScopeTests
 {
     [Fact]
@@ -107,6 +112,58 @@ public sealed class PartialOutputScopeTests
     }
 
     [Fact]
+    public void A_destination_another_process_holds_open_is_retried_until_the_rename_is_accepted()
+    {
+        // The regression this closes. A destination opened without FileShare.Delete — what a
+        // real-time scanner does to the file a run has just written, and what a viewer or a sync
+        // client does to the previous output — makes MoveFileEx + MOVEFILE_REPLACE_EXISTING
+        // return ERROR_ACCESS_DENIED, so the test above failed intermittently with an opaque
+        // UnauthorizedAccessException and §10.2's "a re-run replaces its own previous output"
+        // was not kept.
+        //
+        // The handle is released from inside the retry's wait, so the release lands between two
+        // attempts with no second thread and no real waiting. Where rename ignores open handles
+        // (POSIX), the first attempt already succeeds and nothing is retried; every assertion
+        // below holds either way.
+        using var directory = new OutputDirectory();
+        string output = directory.PathTo("invoice.pdf");
+        directory.Plant("invoice.pdf", "the previous run");
+
+        FileStream? scanner = new(output, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            List<TimeSpan> waits = [];
+            TransientLockRetry retry = new(
+                TransientLockRetry.DefaultRetries,
+                TransientLockRetry.DefaultFirstDelay,
+                delay =>
+                {
+                    waits.Add(delay);
+                    scanner?.Dispose();
+                    scanner = null;
+                });
+
+            using (var scope = new PartialOutputScope(null, retry))
+            {
+                scope.Write(output, OutputFixtures.Document("this run"));
+                scope.CommitAll();
+                scope.IsCommitted.ShouldBeTrue();
+            }
+
+            // One wait where the rename was refused, none where it was not: the lock was ridden
+            // out, not waited out to the end of the budget.
+            waits.Count.ShouldBeLessThanOrEqualTo(1);
+        }
+        finally
+        {
+            scanner?.Dispose();
+        }
+
+        directory.Read("invoice.pdf").ShouldBe("this run");
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+    }
+
+    [Fact]
     public void A_leftover_temp_file_from_a_crashed_prior_run_is_deleted_before_writing()
     {
         using var directory = new OutputDirectory();
@@ -136,6 +193,35 @@ public sealed class PartialOutputScopeTests
         }
 
         directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_leftover_temp_path_that_cannot_be_deleted_is_retried_before_the_write_fails()
+    {
+        // §10.1's pre-write delete has the same exposure as the commit's rename: the process most
+        // likely to be holding a leftover open is the scanner that watched the crashed run write
+        // it. A directory standing where the temp file belongs is the permanent version of that
+        // refusal and is refused on every platform, which is what makes it a durable pin — the
+        // transient version cannot be provoked on demand, which is why this WI exists.
+        using var directory = new OutputDirectory();
+        directory.PlantDirectory("invoice.pdf.rendlio-partial");
+
+        List<TimeSpan> waits = [];
+        using var scope = new PartialOutputScope(null, Retry(waits));
+
+        Exception? refusal = Record.Exception(
+            () => scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF")));
+
+        // Windows refuses the delete with UnauthorizedAccessException; POSIX maps EISDIR onto the
+        // same type. Asserting the common base keeps the test about the retry rather than about
+        // the platform's choice of exception.
+        refusal.ShouldNotBeNull();
+        refusal.ShouldBeAssignableTo<SystemException>();
+        waits.Count.ShouldBe(TransientLockRetry.DefaultRetries);
+
+        // The document never registered, so there is nothing for the commit to promote and
+        // nothing for disposal to clean up.
+        scope.FinalPaths.ShouldBeEmpty();
     }
 
     [Fact]
@@ -335,6 +421,57 @@ public sealed class PartialOutputScopeTests
     }
 
     [Fact]
+    public void A_promotion_whose_temp_file_is_gone_does_not_spend_the_retry_budget()
+    {
+        // Waiting cannot make a deleted temp file reappear, so the half-promoted-set path of
+        // §10.2 (OPEN-9) must not pay for the retry — including on the rollback delete that takes
+        // page 1 back, which succeeds first time.
+        using var directory = new OutputDirectory();
+        List<TimeSpan> waits = [];
+
+        using (var scope = new PartialOutputScope(null, Retry(waits)))
+        {
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(directory.PathTo("invoice-2.png"), OutputFixtures.Document("page 2"));
+            File.Delete(directory.PathTo("invoice-2.png.rendlio-partial"));
+
+            Should.Throw<FileNotFoundException>(scope.CommitAll);
+        }
+
+        waits.ShouldBeEmpty();
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_final_path_that_can_never_be_replaced_fails_only_after_the_whole_retry_budget()
+    {
+        // A directory in the way of an output is permanent, and managed code cannot tell it from
+        // a lock that is about to be released — so it pays the whole budget and then fails exactly
+        // as it failed before the retry existed. That cost is the deliberate half of FS-12 §10's
+        // trade (OPEN-10 asks whether a pre-flight check should remove it); this is what makes it
+        // visible if it ever changes.
+        using var directory = new OutputDirectory();
+        directory.PlantDirectory("invoice.pdf");
+
+        List<TimeSpan> waits = [];
+        using (var scope = new PartialOutputScope(null, Retry(waits)))
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+
+            Exception? refusal = Record.Exception(scope.CommitAll);
+            refusal.ShouldNotBeNull();
+            refusal.ShouldBeAssignableTo<SystemException>();
+            scope.IsCommitted.ShouldBeFalse();
+        }
+
+        waits.Count.ShouldBe(TransientLockRetry.DefaultRetries);
+
+        // Nothing was promoted, so there was nothing to roll back — and §10.3 still took the temp
+        // file with it.
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_buffered_document_reaches_its_destination_only_on_commit()
     {
         // §10.5: stdout is buffered whole and emitted only on success.
@@ -461,4 +598,13 @@ public sealed class PartialOutputScopeTests
 
         directory.FileNames().ShouldBe(["report.json"]);
     }
+
+    /// <summary>
+    /// FS-12 §10's retry with the waiting taken out, so a test can assert that an operation went
+    /// through it without living through the backoff.
+    /// </summary>
+    /// <param name="waits">Collects every delay the retry asks for, in order.</param>
+    /// <returns>The retry.</returns>
+    private static TransientLockRetry Retry(List<TimeSpan> waits) =>
+        new(TransientLockRetry.DefaultRetries, TransientLockRetry.DefaultFirstDelay, waits.Add);
 }

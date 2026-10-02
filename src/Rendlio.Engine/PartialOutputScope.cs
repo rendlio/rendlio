@@ -22,7 +22,9 @@ namespace Rendlio.Engine;
 /// <para>Determinism: nothing here reads the clock, the environment or a random source. The
 /// temp suffix is a compile-time constant (§10.1) — the reason a leftover from a crashed
 /// prior run can be found and deleted at all, and the reason this survives the
-/// no-clock/no-random rule of FS-00 §9 (RENDLIO002).</para>
+/// no-clock/no-random rule of FS-00 §9 (RENDLIO002). A refused rename or delete is waited out
+/// and retried (<see cref="TransientLockRetry"/>), which changes how long an operation takes
+/// and never what it produces: no elapsed value is read, and none can reach an output byte.</para>
 /// </remarks>
 public sealed class PartialOutputScope : IDisposable
 {
@@ -46,6 +48,7 @@ public sealed class PartialOutputScope : IDisposable
     private const StringComparison PathComparison = StringComparison.OrdinalIgnoreCase;
 
     private readonly ResourceGovernor? _governor;
+    private readonly TransientLockRetry _retry;
     private readonly List<PendingDocument> _documents = [];
     private readonly List<BufferedDocument> _buffered = [];
     private bool _committed;
@@ -66,8 +69,19 @@ public sealed class PartialOutputScope : IDisposable
     /// something samples memory while the buffer is growing.
     /// </param>
     public PartialOutputScope(ResourceGovernor? governor)
+        : this(governor, TransientLockRetry.Default)
     {
+    }
+
+    /// <summary>Creates a scope whose refused renames and deletes are retried on a chosen schedule.</summary>
+    /// <param name="governor">The run's governor, or <see langword="null"/>.</param>
+    /// <param name="retry">The FS-12 §10 retry the scope's file operations run through.</param>
+    internal PartialOutputScope(ResourceGovernor? governor, TransientLockRetry retry)
+    {
+        ArgumentNullException.ThrowIfNull(retry);
+
         _governor = governor;
+        _retry = retry;
     }
 
     /// <summary>Whether <see cref="CommitAll"/> has completed for this scope.</summary>
@@ -108,8 +122,9 @@ public sealed class PartialOutputScope : IDisposable
     /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
     /// <exception cref="IOException">The temp file could not be created, written or closed.</exception>
     /// <exception cref="UnauthorizedAccessException">
-    /// A leftover temp file could not be deleted — it is read-only, or the path is a directory —
-    /// or the temp file could not be opened for writing.
+    /// A leftover temp file could not be deleted — it is held open by another process, it is
+    /// read-only, or the path is a directory — or the temp file could not be opened for writing.
+    /// The delete is retried first (see <see cref="CommitAll"/>'s remarks).
     /// </exception>
     /// <exception cref="ResourceLimitException">A governor checkpoint refused the run (§7, §8).</exception>
     /// <exception cref="OperationCanceledException">A governor checkpoint observed cancellation (§9).</exception>
@@ -126,10 +141,12 @@ public sealed class PartialOutputScope : IDisposable
                 nameof(finalPath));
         }
 
-        // §10.1: a leftover from a crashed prior run is deleted before writing. CreateNew
-        // rather than Create so that a leftover which survived the delete — held open by
-        // another process, say — fails loudly instead of being silently appended to.
-        File.Delete(partial);
+        // §10.1: a leftover from a crashed prior run is deleted before writing. Through the
+        // retry, because the process most likely to be holding that leftover open is the scanner
+        // that watched the crashed run write it. CreateNew rather than Create so that a leftover
+        // which survives even the retried delete fails loudly instead of being silently appended
+        // to.
+        _retry.Run(() => File.Delete(partial));
         FileStream stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
@@ -201,17 +218,24 @@ public sealed class PartialOutputScope : IDisposable
     /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
     /// <exception cref="IOException">A rename or a buffered emit failed; the destination is rolled back as far as it can be (see remarks).</exception>
     /// <exception cref="UnauthorizedAccessException">
-    /// A final path could not be replaced — it is read-only, or it is a directory. Rolled back
-    /// the same way (see remarks).
+    /// A final path could not be replaced even after the retry — another process still holds it
+    /// open, or it is read-only, or it is a directory. Rolled back the same way (see remarks).
     /// </exception>
     /// <remarks>
-    /// No file system offers one atomic rename across several files, so a failure part way
+    /// <para>No file system offers one atomic rename across several files, so a failure part way
     /// through the promotion is possible. A half-promoted set is itself a partial output, so
     /// the already-renamed paths are deleted again on a best-effort basis, the scope stays
     /// uncommitted (disposal deletes the remaining temp files) and the failure is rethrown.
     /// Bytes already handed to a buffered document's destination stream cannot be recalled —
     /// that stream belongs to the caller. FS-12 does not legislate this case; recorded as
-    /// FS-12 OPEN-9.
+    /// FS-12 OPEN-9.</para>
+    /// <para>Each rename — and each rollback delete — is retried while the operating system's
+    /// refusal looks like a lock rather than a verdict, because
+    /// <c>MoveFileEx</c>/<c>MOVEFILE_REPLACE_EXISTING</c> is refused for as long as any process
+    /// holds the <em>destination</em> open without <c>FILE_SHARE_DELETE</c>: a scanner, a sync
+    /// client, a viewer with the previous output open. See <see cref="TransientLockRetry"/> for
+    /// the schedule, what is not retried, and why a permanent refusal pays the budget before
+    /// failing unchanged. FS-12 OPEN-10.</para>
     /// </remarks>
     public void CommitAll()
     {
@@ -222,7 +246,7 @@ public sealed class PartialOutputScope : IDisposable
         {
             foreach (PendingDocument document in _documents)
             {
-                File.Move(document.PartialPath, document.FinalPath, overwrite: true);
+                _retry.Run(() => File.Move(document.PartialPath, document.FinalPath, overwrite: true));
                 promoted.Add(document.FinalPath);
             }
 
@@ -252,10 +276,16 @@ public sealed class PartialOutputScope : IDisposable
     /// never left behind.
     /// </summary>
     /// <remarks>
-    /// Deletion is best-effort. A disposal that threw would replace the exception the run is
-    /// already unwinding — losing the very <see cref="ResourceLimitException"/> the report has
-    /// to name — and a temp file that survives is deleted by the next write to the same path
-    /// anyway (§10.1).
+    /// <para>Deletion is retried (see <see cref="CommitAll"/>'s remarks) and then best-effort. A
+    /// disposal that threw would replace the exception the run is already unwinding — losing the
+    /// very <see cref="ResourceLimitException"/> the report has to name — and a temp file that
+    /// survives is deleted by the next write to the same path anyway (§10.1). The retry is worth
+    /// paying here because §10.3's promise is that a truncated document is never left behind, and
+    /// FS-12's abort fixtures assert exactly that: no leftover, not "usually no leftover".</para>
+    /// <para>The retry budget is per file, so a scope abandoning documents whose temp files are
+    /// all held open pays <see cref="TransientLockRetry.DefaultTotalDelay"/> for each of them.
+    /// Whether that should instead be one budget for the whole run — §8 item 4 allows the
+    /// watchdog ten seconds of grace — is part of FS-12 OPEN-10.</para>
     /// </remarks>
     public void Dispose()
     {
@@ -304,15 +334,17 @@ public sealed class PartialOutputScope : IDisposable
         return (full, full + PartialSuffix);
     }
 
-    private static void TryDelete(string path)
+    private void TryDelete(string path)
     {
         try
         {
-            File.Delete(path);
+            _retry.Run(() => File.Delete(path));
         }
         catch (IOException)
         {
-            // Best-effort, per Dispose's remarks.
+            // Best-effort, per Dispose's remarks — and only after the retry has had its turn,
+            // because a rollback that gives up on the first refusal leaves the half-promoted set
+            // §10.3 exists to prevent.
         }
         catch (UnauthorizedAccessException)
         {
