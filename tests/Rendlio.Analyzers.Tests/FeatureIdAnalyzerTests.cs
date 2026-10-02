@@ -92,6 +92,27 @@ public sealed class FeatureIdAnalyzerTests
     }
 
     [Fact]
+    public async Task A_using_static_of_the_registry_is_legal()
+    {
+        // The rule reads the field symbol, not the syntax that reached it, so importing the
+        // registry's members is the same constant reference spelled shorter.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+            using static Rendlio.Report.Features;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sheet
+            {
+                internal static void Record(ReportBuilder report) =>
+                    report.Add(F_SEC_ZipGuard, FeatureStatus.Rendered);
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_literal_for_a_parameter_without_the_attribute_is_not_this_rules_business()
     {
         // The anchor is the attribute. Warning codes are strings too, and FS-09 §6 keeps them at
@@ -162,6 +183,27 @@ public sealed class FeatureIdAnalyzerTests
             {
                 internal static void Record(ReportBuilder report) =>
                     report.Add(Features.F_SEC_ZipGuard + "-x", FeatureStatus.Rendered);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, Remedy);
+    }
+
+    [Fact]
+    public async Task A_conditional_between_two_generated_constants_is_an_error()
+    {
+        // Same reasoning as the concatenation above, and the same remedy: branch the *call*, not
+        // the id. A conditional expression is not a constant reference, so deleting either registry
+        // entry would leave this compiling — and hoisting it into a local is rejected too.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sheet
+            {
+                internal static void Record(ReportBuilder report, bool flag) =>
+                    report.Add(flag ? Features.F_SEC_ZipGuard : Features.F_STY_Fonts, FeatureStatus.Rendered);
             }
             """);
 
@@ -388,6 +430,108 @@ public sealed class FeatureIdAnalyzerTests
     }
 
     [Fact]
+    public async Task An_indexer_parameter_carrying_the_marker_is_checked()
+    {
+        // The remarks claim one argument action covers every call form. An indexer is the form that
+        // proves it: there is no method name here to key a rule on at all.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            internal sealed class Bag
+            {
+                internal string this[[FeatureId] string featureId] => featureId;
+            }
+
+            internal static class Sheet
+            {
+                internal static string Read(Bag bag) => bag["F-SEC-zip-guard"];
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, Remedy);
+    }
+
+    [Fact]
+    public async Task A_primary_constructor_parameter_carrying_the_marker_is_checked()
+    {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            internal sealed class Degradation([FeatureId] string featureId)
+            {
+                internal string Id { get; } = featureId;
+            }
+
+            internal static class Sheet
+            {
+                internal static Degradation Record() => new("F-SEC-zip-guard");
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, Remedy);
+    }
+
+    [Fact]
+    public async Task An_attribute_argument_bound_to_the_marker_is_checked()
+    {
+        // Attribute arguments are a separate operation tree and an easy one for a rule to miss.
+        // A [Covers("F-…")] on a stage class is the shape someone reaches for when they want the
+        // id next to the code rather than in the call.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            [AttributeUsage(AttributeTargets.Class)]
+            internal sealed class CoversAttribute : Attribute
+            {
+                internal CoversAttribute([FeatureId] string featureId) => FeatureId = featureId;
+
+                internal string FeatureId { get; }
+            }
+
+            [Covers("F-SEC-zip-guard")]
+            internal static class Sheet
+            {
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, Remedy);
+    }
+
+    [Fact]
+    public async Task An_omitted_optional_arguments_default_is_not_checked()
+    {
+        // A boundary of the ArgumentKind.Explicit choice the analyzer's remarks state, pinned here
+        // so that closing it is a visible test edit rather than a surprise. The literal below lives
+        // in the *declaration*, which the rule never reads, so every call that omits the argument
+        // uses it silently — with ReportBuilder.Add's Features.IsRegistered guard as the only
+        // remaining backstop. No [FeatureId] parameter in the repo is optional today; filed as a
+        // follow-up rather than fixed here, because what the rule should check is the default in
+        // the declaration and that is a rule extension, not a test change.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sheet
+            {
+                internal static void Degrade(ReportBuilder report, [FeatureId] string featureId = "F-BOGUS") =>
+                    report.Add(featureId, FeatureStatus.Unsupported);
+
+                internal static void Record(ReportBuilder report) => Degrade(report);
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Every_offending_argument_in_one_file_is_reported()
     {
         // The rule does not stop at the first, and the legal call in the middle stays clean.
@@ -413,6 +557,29 @@ public sealed class FeatureIdAnalyzerTests
             diagnostic.Id.ShouldBe(Rule);
             diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
         }
+    }
+
+    [Theory]
+    [InlineData("Rendlio")]
+    [InlineData("Rendlio.Fuzz")]
+    public async Task The_facade_and_the_fuzz_project_are_in_scope(string assemblyName)
+    {
+        // FS-12 §13 grants two exemptions by name — ".Tests" and Rendlio.Harness — and these are
+        // neither. "Rendlio" carries no dot-suffix, so it is the case a prefix-only scope check
+        // would drop.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using Rendlio.Report;
+
+            namespace Whatever;
+
+            internal static class Sut
+            {
+                internal static void Record(ReportBuilder report) =>
+                    report.Add("F-SEC-zip-guard", FeatureStatus.Rendered);
+            }
+            """, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, Remedy);
     }
 
     [Theory]
