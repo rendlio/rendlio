@@ -15,7 +15,7 @@ public sealed class PackageLifetimeTests
     {
         using ResourceGovernor governor = GuardedRun.Governor();
         var package = GuardedPackage.Open(
-            new MemoryStream(HostileFixtures.BuildBenign(), writable: false),
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
             governor);
 
         package.Dispose();
@@ -27,7 +27,7 @@ public sealed class PackageLifetimeTests
     {
         using ResourceGovernor governor = GuardedRun.Governor();
         var package = GuardedPackage.Open(
-            new MemoryStream(HostileFixtures.BuildBenign(), writable: false),
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
             governor);
         OpcPart part = package.Parts[0];
 
@@ -42,7 +42,7 @@ public sealed class PackageLifetimeTests
     {
         // The Stream overload documents that the caller keeps ownership. A package that closed
         // it anyway would break a host that walks the same upload twice.
-        using var stream = new MemoryStream(HostileFixtures.BuildBenign(), writable: false);
+        using var stream = new MemoryStream(HostileFileFactory.BuildBenign(), writable: false);
         using ResourceGovernor governor = GuardedRun.Governor();
 
         GuardedPackage.Open(stream, governor).Dispose();
@@ -58,7 +58,7 @@ public sealed class PackageLifetimeTests
         // The path overload owns its FileStream. On Windows a still-open handle makes the delete
         // below fail, so this asserts the handle is gone rather than that Dispose was called.
         string path = Path.Combine(Path.GetTempPath(), $"rendlio-lifetime-{Guid.NewGuid():N}.xlsx");
-        File.WriteAllBytes(path, HostileFixtures.BuildBenign());
+        File.WriteAllBytes(path, HostileFileFactory.BuildBenign());
         try
         {
             using (ResourceGovernor governor = GuardedRun.Governor())
@@ -80,7 +80,7 @@ public sealed class PackageLifetimeTests
     [Fact]
     public void A_part_from_another_package_is_refused()
     {
-        byte[] container = HostileFixtures.BuildBenign();
+        byte[] container = HostileFileFactory.BuildBenign();
         using ResourceGovernor governor = GuardedRun.Governor();
         using var first = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
         using var second = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
@@ -98,7 +98,7 @@ public sealed class PackageLifetimeTests
         // against the per-entry cap, so the package must read them from its own record instead.
         using ResourceGovernor governor = GuardedRun.Governor();
         using var package = GuardedPackage.Open(
-            new MemoryStream(HostileFixtures.BuildBenign(), writable: false),
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
             governor);
 
         var forged = new OpcPart("xl/workbook.xml", CompressedSize: 4, UncompressedSize: long.MaxValue);
@@ -116,7 +116,7 @@ public sealed class PackageLifetimeTests
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancelled.Token);
 
         Should.Throw<OperationCanceledException>(() => GuardedPackage.Open(
-            new MemoryStream(HostileFixtures.BuildBenign(), writable: false),
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
             governor));
     }
 
@@ -126,7 +126,7 @@ public sealed class PackageLifetimeTests
         using var cancellation = new CancellationTokenSource();
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
         using var package = GuardedPackage.Open(
-            new MemoryStream(HostileFixtures.BuildBenign(), writable: false),
+            new MemoryStream(HostileFileFactory.BuildBenign(), writable: false),
             governor);
 
         using MemoryStream first = package.OpenPart(package.Parts[0]);

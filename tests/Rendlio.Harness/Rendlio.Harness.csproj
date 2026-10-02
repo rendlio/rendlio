@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    The corpus/oracle/differential harness of FS-13, and the home of
+    Rendlio.Harness.HostileFileFactory — the hostile-input generator FS-12 §Fixtures names.
+    The factory deliberately references no engine project: it writes bytes, so a dependency
+    on the code under test would let a change to a guard quietly change its own fixture.
+  -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -11,10 +17,12 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Shouldly" />
   </ItemGroup>
 
 </Project>

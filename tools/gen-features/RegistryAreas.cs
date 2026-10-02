@@ -13,6 +13,10 @@ namespace Rendlio.Tools.GenFeatures;
 /// pattern says so too. Fixture directories additionally admit two reserved names, each for a
 /// fixture *kind* whose input is not a workbook: `HARNESS` (harness self-tests, FS-13) and
 /// `IR` (hand-authored display lists, FS-08 — resolves FS-08 OPEN-3).
+/// <para>The third kind is not a directory at all: a *generated* fixture (FS-12 §Fixtures) lives
+/// under an ordinary area and declares itself by carrying `gen.json` where a workbook fixture
+/// carries `input.xlsx`. It is keyed on that file rather than on a directory because any area may
+/// need one — see RegistryValidator's REG004 check and FEATURE-REGISTRY-TOOLING.md §6.5.</para>
 /// </remarks>
 internal static partial class RegistryAreas
 {

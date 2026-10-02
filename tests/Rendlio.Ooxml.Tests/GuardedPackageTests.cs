@@ -17,7 +17,7 @@ public sealed class GuardedPackageTests
     public void A_well_formed_package_lists_its_parts_in_central_directory_order()
     {
         using ResourceGovernor governor = GuardedRun.Governor();
-        using GuardedPackage package = Open(HostileFixtures.BuildBenign(), governor);
+        using GuardedPackage package = Open(HostileFileFactory.BuildBenign(), governor);
 
         package.Parts.Select(static p => p.Name).ShouldBe(
         [
@@ -33,7 +33,7 @@ public sealed class GuardedPackageTests
     public void A_part_reads_back_the_bytes_it_was_built_from()
     {
         using ResourceGovernor governor = GuardedRun.Governor();
-        using GuardedPackage package = Open(HostileFixtures.BuildBenign(), governor);
+        using GuardedPackage package = Open(HostileFileFactory.BuildBenign(), governor);
 
         package.TryGetPart("XL/WORKBOOK.XML", out OpcPart? part).ShouldBeTrue();
         using MemoryStream bytes = package.OpenPart(part!);
@@ -263,7 +263,7 @@ public sealed class GuardedPackageTests
     [Fact]
     public void A_file_over_the_size_cap_is_W8001_and_exit_four()
     {
-        byte[] container = HostileFixtures.BuildBenign();
+        byte[] container = HostileFileFactory.BuildBenign();
 
         ResourceLimitException exception = Should.Throw<ResourceLimitException>(() =>
         {
@@ -281,7 +281,7 @@ public sealed class GuardedPackageTests
     public void A_file_on_disk_is_size_checked_before_it_is_opened_for_reading()
     {
         string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".xlsx");
-        File.WriteAllBytes(path, HostileFixtures.BuildBenign());
+        File.WriteAllBytes(path, HostileFileFactory.BuildBenign());
         try
         {
             using ResourceGovernor governor = GuardedRun.Governor(
@@ -299,7 +299,7 @@ public sealed class GuardedPackageTests
     [Fact]
     public void A_truncated_archive_is_refused_rather_than_guessed_at()
     {
-        byte[] truncated = HostileFixtures.BuildBenign()[..40];
+        byte[] truncated = HostileFileFactory.BuildBenign()[..40];
 
         Should.Throw<InvalidContainerException>(() =>
         {
@@ -311,7 +311,7 @@ public sealed class GuardedPackageTests
     [Fact]
     public void A_multi_disk_archive_is_W8008()
     {
-        byte[] container = HostileFixtures.BuildBenign();
+        byte[] container = HostileFileFactory.BuildBenign();
 
         // Forge the EOCD's "number of this disk" field, the last 22 bytes' offset 4.
         container[^18] = 1;
@@ -327,7 +327,7 @@ public sealed class GuardedPackageTests
     public void A_forward_only_stream_is_refused_because_offsets_cannot_be_honoured()
     {
         using ResourceGovernor governor = GuardedRun.Governor();
-        using var forwardOnly = new ForwardOnlyStream(HostileFixtures.BuildBenign());
+        using var forwardOnly = new ForwardOnlyStream(HostileFileFactory.BuildBenign());
 
         Should.Throw<ArgumentException>(() => GuardedPackage.Open(forwardOnly, governor));
     }
@@ -342,7 +342,7 @@ public sealed class GuardedPackageTests
         Should.Throw<InvalidContainerException>(() =>
         {
             using ResourceGovernor governor = GuardedRun.Governor();
-            using GuardedPackage package = Open(HostileFixtures.Build(HostileFixtures.ZipSlip), governor);
+            using GuardedPackage package = Open(HostileFileFactory.Build(HostileFileFactory.ZipSlip), governor);
         });
 
         sandbox.ShouldBeEmpty();

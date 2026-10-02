@@ -7,7 +7,7 @@ Generator and validator that make `spec/features.yaml` load-bearing. **Specifica
 - GEN004 covers a malformed `features` node (§2 I2).
 - REG010 strips markdown code-span backticks before comparing titles; REG009 compares only the leading token of the milestone cell (§6.6).
 - `usage: {option} requires a value` is the fifth usage error (§7).
-- **Fixture kinds** (§6.5): `spec/fixtures/IR/` is a recognised fixture directory whose REG004 input is `expected.ir.json` rather than `input.xlsx`, resolving FS-08 OPEN-3. `IR` is a fixture directory only — never a feature-id area.
+- **Fixture kinds** (§6.5): `spec/fixtures/IR/` is a recognised fixture directory whose REG004 input is `expected.ir.json` rather than `input.xlsx`, resolving FS-08 OPEN-3. `IR` is a fixture directory only — never a feature-id area. **Extended after PR-2** (FS-12 §Fixtures): a directory carrying `gen.json` is a *generated* fixture and that file fills the input slot, so no `input.xlsx` is required; outside `IR/` the two are alternatives, so a directory with neither still raises REG004 and the finding names both.
 - REG005's test-reference match is anchored, so a fixture is not credited for a longer sibling's test (§6.5).
 
 ---
@@ -197,7 +197,7 @@ All in `tools/gen-features.Tests/`; goldens in `testdata/`. The suite MUST pass 
 | AT-11 | `check` CRLF tolerance | Convert the fresh generated file to CRLF on disk → `check` still exits 0 |
 | AT-12 | REG001 + escape hatch | Temp repo with a `src/**.cs` line referencing `F-LAY-no-such` → exit 1, exact REG001 with `{path}:{line}`; same line suffixed `// registry:ignore` → clean <!-- registry:ignore --> |
 | AT-13 | Gate logic | Entry milestone `M4`, no fixtures: `validate --gate G1` passes, `--gate G4` yields REG002; entry milestone `OUT`, no fixtures: REG002 at `--gate G1`; `--gate none` yields no REG002 at all |
-| AT-14 | Fixture checks | Temp `spec/fixtures/` trees triggering each of REG003, REG004 (missing `input.xlsx`, missing `README.md`), REG005, REG006, REG013 with exact messages; `HARNESS/` present and untouched; the `IR/` fixture kind accepted without `input.xlsx` but still REG004'd when its golden is missing; REG005's anchored match |
+| AT-14 | Fixture checks | Temp `spec/fixtures/` trees triggering each of REG003, REG004 (missing `input.xlsx`, missing `README.md`), REG005, REG006, REG013 with exact messages; `HARNESS/` present and untouched; the `IR/` fixture kind accepted without `input.xlsx` but still REG004'd when its golden is missing; the generated kind accepted with `README.md` + `gen.json` and no workbook, still REG004'd when it has neither input or no README, and a `gen.json` never standing in for an `IR/` golden; REG005's anchored match |
 | AT-15 | FS-table checks | Minimal `docs/FS/FS-99-test.md` with heading `## 10. Feature registry entries`, one owned row, one consumed row (`(consumed; owned by FS-98)`), one `H-*` row: exercise REG007, REG008, REG009, REG010, REG011, REG016; `H-*` row ignored |
 | AT-16 | Usage errors | Unknown verb, bad `--gate` token, missing gate file, unlocatable repo root → exit 3 with the exact `usage:` messages |
 

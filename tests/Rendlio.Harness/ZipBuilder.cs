@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
-namespace Rendlio.Ooxml.Tests;
+namespace Rendlio.Harness;
 
 /// <summary>How an entry's bytes are stored.</summary>
 internal enum ZipMethod
@@ -20,6 +20,7 @@ internal enum ZipMethod
 /// <param name="Method">Storage method.</param>
 /// <param name="ExtraFlags">General-purpose bits to set beyond the UTF-8 bit.</param>
 /// <param name="ForgedLocalCompressedSize">A compressed size to write into the local header only.</param>
+/// <param name="ForgedLocalUncompressedSize">An uncompressed size to write into the local header only.</param>
 /// <param name="ForgedLocalCrc">A CRC to write into the local header only.</param>
 /// <param name="ForgedCentralMethod">A method to write into the central directory only.</param>
 /// <param name="RawNameBytes">Name bytes to write instead of encoding <paramref name="Name"/>.</param>
@@ -57,6 +58,7 @@ internal sealed record ZipEntrySpec(
     ZipMethod Method = ZipMethod.Deflate,
     ushort ExtraFlags = 0,
     uint? ForgedLocalCompressedSize = null,
+    uint? ForgedLocalUncompressedSize = null,
     uint? ForgedLocalCrc = null,
     ushort? ForgedCentralMethod = null,
     byte[]? RawNameBytes = null,
@@ -143,7 +145,9 @@ internal static class ZipBuilder
             BinaryPrimitives.WriteUInt32LittleEndian(
                 header[18..],
                 asserted ? spec.ForgedLocalCompressedSize ?? (uint)payload.Length : 0);
-            BinaryPrimitives.WriteUInt32LittleEndian(header[22..], asserted ? (uint)spec.Content.Length : 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                header[22..],
+                asserted ? spec.ForgedLocalUncompressedSize ?? (uint)spec.Content.Length : 0);
             BinaryPrimitives.WriteUInt16LittleEndian(header[26..], (ushort)rawName.Length);
             BinaryPrimitives.WriteUInt16LittleEndian(header[28..], 0);
             output.Write(header[..30]);

@@ -39,8 +39,9 @@ refuse every conversion, so W8112 names `--recalculate=strict-v1` rather than `-
 ## Provenance
 
 The workbook is the benign control package built by
-`tests/Rendlio.Ooxml.Tests/HostileFixtures.cs` (`BuildBenign`, reached through
-`Build("SEC/sandbox-options")`) over `ZipBuilder.cs`, with fixed 1980-01-01 entry timestamps —
+`tests/Rendlio.Harness/HostileFileFactory.cs` (`BuildBenign`, reached through
+`Build("SEC/sandbox-options")`) over `tests/Rendlio.Harness/ZipBuilder.cs`, with fixed
+1980-01-01 entry timestamps —
 byte-for-byte the package the other SEC fixtures use as their control. Deliberately unremarkable:
 the input has to be beyond reproach for a W8112 in this fixture's tests to be the deny-list's
 doing and nothing else, which

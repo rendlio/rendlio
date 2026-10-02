@@ -212,18 +212,21 @@ Escape hatch: a line containing the token `registry:ignore` anywhere (e.g. `// r
 
 Layout per FS-00 §11: `spec/fixtures/<AREA>/<name>/` with `input.xlsx`, `README.md` (intent, provenance), and expectations — `expected.ir.json` (golden IR, canonical serializer per FS-08 §6) and/or targeted assertions in test code. Hostile SEC fixtures keep the `input.xlsx` filename even when the content is deliberately malformed (the filename is the input contract, not a validity claim). `spec/fixtures/HARNESS/` is reserved for harness self-tests (FS-13) and is exempt from all fixture checks here.
 
-**Fixture kinds.** A fixture's input is defined by its directory, not assumed to be a workbook (resolving FS-08 OPEN-3):
+**Fixture kinds.** A fixture's input is defined by where it sits and what it carries, never assumed to be a workbook (resolving FS-08 OPEN-3 and carrying FS-12 §Fixtures):
 
-| directory | kind | required files | checks applied |
+| selector | kind | required files | checks applied |
 |---|---|---|---|
 | the 13 areas | workbook fixture | `input.xlsx`, `README.md` | all of REG003–REG006, REG013 |
+| the 13 areas, directory carries `gen.json` | generated fixture (FS-12 §Fixtures) — its input is too large or too dangerous to commit, so the directory carries the parameters that reproduce it at test run instead | `gen.json`, `README.md` | all of REG003–REG006, REG013 |
 | `IR/` | IR fixture (FS-08) — its input *is* a hand-authored display list, and at M1 no producer exists that could emit a workbook for one | `expected.ir.json`, `README.md` | all of REG003–REG006, REG013 |
 | `HARNESS/` | harness self-test (FS-13) | — | none |
+
+The generated kind is keyed on `gen.json` being present, not on an area. FS-12 is where the shape is normative, but the shape is not SEC-specific — FS-12's own table has M1S image rows, and a 60M-cell LAY fixture would want the same treatment — and an area-wide carve-out would stop catching a *workbook* SEC fixture that lost its `input.xlsx`, which is the argument that kept the `IR/` kind from being a blanket exemption too. So outside `IR/` the two inputs are **alternatives, not an exemption**: a directory with neither is still REG004, and because either would satisfy it, the finding names both. A `gen.json` does not fill an `IR/` fixture's slot — a generated display list is a display list nobody authored, which is the opposite of what FS-08 asks for.
 
 `IR` is a fixture directory only. It is not a feature-id area: no feature is `F-IR-*`, I3 is unchanged, and `schemas/compat-report.v1.schema.json`'s id pattern is untouched. IR fixtures are listed against the feature that owns them like any other (today `F-PDF-ir-emit`), so REG006 still catches an orphan and REG003 still catches a dangling path.
 
 - **REG003** — every path in a `fixtures` list resolves to an existing directory (any milestone, any gate: a listed path must never dangle).
-- **REG004** — every fixture directory (all areas except `HARNESS`) contains `README.md`, plus its kind's input: `input.xlsx` for a workbook fixture, `expected.ir.json` for an IR fixture under `spec/fixtures/IR/`.
+- **REG004** — every fixture directory (all areas except `HARNESS`) contains `README.md`, plus its kind's input: `input.xlsx` for a workbook fixture, `gen.json` for a generated one, `expected.ir.json` for an IR fixture under `spec/fixtures/IR/`. Outside `IR/` the first two are alternatives, so a directory with neither is reported as `is missing input.xlsx or gen.json`.
 - **REG005** — for fixtures listed by a **gate-required** entry (§6.3): the directory contains `expected.ir.json`, OR the string `<AREA>/<name>` appears in at least one line of `tests/**/*.cs` (not `registry:ignore`d). The match is anchored: an occurrence followed by another path character (`[A-Za-z0-9_-]`) does not count, so a fixture whose name is a prefix of a sibling's is not credited for the sibling's test. Fixtures of not-yet-required entries may sit with only `input.xlsx` + `README.md` — fixtures are written before implementation (CONTRIBUTING.md hard rules).
 - **REG006** — no orphans: every `spec/fixtures/<AREA>/<name>/` outside `HARNESS/` is listed by ≥1 registry entry.
 - **REG013** — directories directly under `spec/fixtures/` are one of the 13 areas, `IR`, or `HARNESS`.
@@ -288,6 +291,8 @@ Paths in messages are repo-relative with forward slashes on every OS.
 | REG014 | fs doc missing | `REG014: '{id}': fs '{FS-NN}' has no matching file docs/FS/{FS-NN}-*.md` |
 | REG015 | split area block | `REG015: spec/features.yaml: area {AREA} appears in more than one block (lines {line-a} and {line-b})` |
 | REG016 | malformed table | `REG016: {fs-file}:{line}: registry table needs columns id, title, milestone (found: {headers})` |
+
+REG004's `{filename}` is whatever the fixture's kind owes and does not have: `README.md`, `expected.ir.json` for an `IR/` fixture, or `input.xlsx or gen.json` outside it — the workbook and generated kinds are alternatives, so a directory with neither is told about both (§6.5).
 
 Usage errors (exit 3): `usage: --gate must be one of G1, G2, G4, G5, G6 (or 'none')` · `usage: spec/gate.current not found and --gate not given` · `usage: could not locate repo root (no spec/features.yaml above {cwd}) — pass --repo-root` · `usage: unknown verb '{verb}' (expected generate, check or validate)` · `usage: {option} requires a value` (an option given without its argument).
 
@@ -367,6 +372,8 @@ Rename = remove + add: update the yaml (module tables win on id spelling — yam
 ## 13. Decisions this tooling has absorbed
 
 **FS-08 OPEN-3 — fixture shape for IR fixtures.** FS-08 named the Report+gen-features PR as the decision point. Resolved as the fixture-kind table in §6.5: `spec/fixtures/IR/` is recognised, REG004 asks it for `expected.ir.json` instead of `input.xlsx`, and every other fixture check still applies. Chosen over a blanket `HARNESS`-style exemption because a blanket exemption would stop catching an IR fixture that lost its golden, and over adding `IR` to FS-00 §7's area list because no feature id needs it and the compat-report schema's id pattern would have had to change. FS-00 §11 may still want an explicit "input is area-defined" sentence; that is editorial.
+
+**FS-12 §Fixtures — generated fixtures under REG004.** FS-12 requires a hostile input that is too large or too dangerous to commit to be produced at test run by `Rendlio.Harness.HostileFileFactory`, with `README.md` + `gen.json` in the fixture directory instead of `input.xlsx`. Absorbed as the third fixture kind in §6.5, keyed on `gen.json` being present rather than on the `SEC/` area, and as an alternative rather than an exemption so a directory with neither input still raises REG004. Chosen this way for the reasons §6.5 gives; the alternative considered and rejected was skipping the input check for `SEC/`, which would have been the blanket exemption the `IR/` decision above already argued against. FS-00 §11 still spells the fixture layout with `input.xlsx` unconditionally — as with the IR kind, that is editorial.
 
 ## 14. First-run reconciliation (historical note)
 

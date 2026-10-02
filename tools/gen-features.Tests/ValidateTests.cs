@@ -174,7 +174,7 @@ public sealed class ValidateTests
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx");
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
         run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
     }
 
@@ -271,7 +271,68 @@ public sealed class ValidateTests
         ToolRun run = repo.Run("validate");
 
         run.ExitCode.ShouldBe(1);
-        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx");
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+    }
+
+    [Fact]
+    public void A_generated_fixture_needs_gen_json_and_a_readme_but_no_workbook()
+    {
+        // FS-12 §Fixtures: an input too large or too dangerous to commit is produced at test run
+        // by Rendlio.Harness.HostileFileFactory, and its directory holds gen.json — the
+        // parameters that reproduce it — where a workbook fixture holds input.xlsx.
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/gen.json", "{}\n");
+        repo.Write("tests/Rendlio.Layout.Tests/FitTests.cs", "// covers LAY/fit-basic\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.Stderr.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        repo.Exists("spec/fixtures/LAY/fit-basic/input.xlsx").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_fixture_with_neither_input_is_still_REG004()
+    {
+        // The carve-out is keyed on gen.json being there, not on the area or the directory, so a
+        // directory that declares nothing is incomplete exactly as it was before — and the
+        // finding names both ways to complete it.
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+    }
+
+    [Fact]
+    public void A_generated_fixture_still_owes_its_readme()
+    {
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/gen.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/LAY/fit-basic/ is missing README.md");
+        run.Findings.ShouldNotContain("REG004: spec/fixtures/LAY/fit-basic/ is missing input.xlsx or gen.json");
+    }
+
+    [Fact]
+    public void A_gen_json_does_not_stand_in_for_an_IR_fixtures_golden()
+    {
+        // The IR kind's slot is its golden, and nothing else fills it: a generated IR fixture
+        // would be a display list nobody had authored, which is the opposite of FS-08's rule.
+        using TestRepo repo = Repo(IrEntry);
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/README.md", "# intent\n");
+        repo.Write("spec/fixtures/IR/roundtrip-minimal/gen.json", "{}\n");
+
+        ToolRun run = repo.Run("validate");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
     }
 
     [Fact]
