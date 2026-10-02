@@ -115,25 +115,36 @@ internal static class PolicyEvaluator
                 continue;
             }
 
-            if (FirstMatch(policy.BannedLicencePatterns, entry.Licence) is { } bannedLicence)
-            {
-                findings.Add(Finding.At(
-                    use.LockFile,
-                    Message.Dep005Package(use.LockFile, use.Id, Version(use.Version), entry.Licence, bannedLicence)));
-            }
-            else if (!policy.AllowedLicences.Contains(entry.Licence, StringComparer.Ordinal))
-            {
-                findings.Add(Finding.At(
-                    use.LockFile,
-                    Message.Dep004(
-                        use.LockFile,
-                        use.Id,
-                        Version(use.Version),
-                        entry.Licence,
-                        policy.AllowedLicenceList)));
-            }
-
+            CheckRecordedLicence(policy, entry, use.LockFile, use.Id, use.Version, findings);
             CrossCheckNuspec(use, entry, observed, requireNuspec, findings);
+        }
+    }
+
+    /// <summary>
+    /// The FS-00 §5 licence rules for one recorded entry: banned family first (so the message says
+    /// *why*), then the allow list. Shared by the resolved-graph and the pin paths — when only the
+    /// resolved path ran these, a pin carrying a GPL attestation passed the gate, which is exactly
+    /// what this tool exists to stop.
+    /// </summary>
+    private static void CheckRecordedLicence(
+        DependencyPolicy policy,
+        PolicyPackage entry,
+        string file,
+        string id,
+        string version,
+        List<Finding> findings)
+    {
+        if (FirstMatch(policy.BannedLicencePatterns, entry.Licence) is { } banned)
+        {
+            findings.Add(Finding.At(
+                file,
+                Message.Dep005Package(file, id, Version(version), entry.Licence, banned)));
+        }
+        else if (!policy.AllowedLicences.Contains(entry.Licence, StringComparer.Ordinal))
+        {
+            findings.Add(Finding.At(
+                file,
+                Message.Dep004(file, id, Version(version), entry.Licence, policy.AllowedLicenceList)));
         }
     }
 
@@ -205,11 +216,22 @@ internal static class PolicyEvaluator
         }
     }
 
+    /// <summary>
+    /// The pins in <c>Directory.Packages.props</c>. This is the surface
+    /// <see cref="CheckResolvedPackages"/> cannot see — a pin nothing references yet appears in no
+    /// lock file, and is the last moment a reviewer can say no. A pin that IS also resolved is
+    /// skipped here: the resolved path already covers it with richer evidence (which project's
+    /// graph, plus the nuspec cross-check), so reporting it twice would only add noise.
+    /// </summary>
     private static void CheckPins(DependencyPolicy policy, DependencyGraph graph, List<Finding> findings)
     {
+        var resolved = new HashSet<string>(
+            graph.Uses.Select(static use => use.Id),
+            StringComparer.OrdinalIgnoreCase);
+
         foreach (PinnedPackage pin in graph.Pins.OrderBy(static pin => pin.Id, StringComparer.Ordinal))
         {
-            if (IsCiOnly(policy, pin.Id))
+            if (IsCiOnly(policy, pin.Id) || resolved.Contains(pin.Id))
             {
                 continue;
             }
@@ -221,12 +243,16 @@ internal static class PolicyEvaluator
                     Message.Dep006(Message.PinsRelativePath, pin.Id, banned)));
             }
 
-            if (policy.Find(pin.Id) is null)
+            PolicyPackage? entry = policy.Find(pin.Id);
+            if (entry is null)
             {
                 findings.Add(Finding.At(
                     Message.PinsRelativePath,
                     Message.Dep003Pinned(pin.Id, Version(pin.Version))));
+                continue;
             }
+
+            CheckRecordedLicence(policy, entry, Message.PinsRelativePath, pin.Id, pin.Version, findings);
         }
     }
 

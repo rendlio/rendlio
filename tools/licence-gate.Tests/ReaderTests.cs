@@ -144,7 +144,53 @@ public sealed class ReaderTests
         result.Findings[0].Text.ShouldContain("the gate would be vacuous");
     }
 
+    [Fact]
+    public void A_missing_pins_file_is_reported_rather_than_silently_yielding_no_pins()
+    {
+        // Fail-open on this input would be invisible: the gate would report clean having never
+        // seen the pin surface at all.
+        using var repo = TestRepo.Create();
+        repo.Write("src/Rendlio.Ooxml/packages.lock.json", Empty);
+
+        RepoScanner.Result result = RepoScanner.Scan(repo.Root);
+
+        result.Findings.ShouldContain(finding =>
+            finding.Code == "DEP001" && finding.File == "Directory.Packages.props");
+    }
+
+    [Fact]
+    public void An_unreadable_input_exits_2_rather_than_reporting_a_verdict()
+    {
+        // A verdict computed from lock files the gate only half-read is worse than no verdict, so
+        // an input it could not parse stops the run before either verb evaluates anything.
+        using var repo = TestRepo.Create();
+        repo.Write(Message.PolicyRelativePath, EmptyPolicy);
+        repo.Write(Message.PinsRelativePath, "<Project />");
+        repo.Write("src/Rendlio.Ooxml/packages.lock.json", """{ "version": 2 }""");
+
+        ToolRun check = repo.Run("check");
+        ToolRun selfTest = repo.Run("self-test");
+
+        check.ExitCode.ShouldBe(2);
+        check.Findings[0].ShouldStartWith("DEP001:");
+        check.Stdout.ShouldBe("licence-gate: 1 error(s) — an input could not be read, so no verdict was reached\n");
+        selfTest.ExitCode.ShouldBe(2, "a partial graph must not let the self-test report green either");
+    }
+
     private const string Empty = """{ "version": 2, "dependencies": { "net10.0": {} } }""";
+
+    private const string EmptyPolicy = """
+        {
+          "version": 1,
+          "allowedLicences": ["MIT"],
+          "bannedLicencePatterns": ["GPL-*"],
+          "bannedPackagePatterns": ["iText*"],
+          "ciOnlyTools": [
+            { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "GPL-3.0-or-later", "evidence": "FS-00 §5: CI-only" }
+          ],
+          "packages": []
+        }
+        """;
 
     private static IReadOnlyList<PackageUse> ReadLock(string json)
     {

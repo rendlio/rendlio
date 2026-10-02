@@ -63,15 +63,21 @@ internal static class Program
         if (loaded.Policy is null)
         {
             Report(loaded.Findings, stderr);
-            stdout.WriteLine(Message.Violated(loaded.Findings.Count));
+            stdout.WriteLine(loaded.Unreadable
+                ? Message.Unreadable(loaded.Findings.Count)
+                : Message.Violated(loaded.Findings.Count));
             return loaded.Unreadable ? ExitCode.Unreadable : ExitCode.Findings;
         }
 
+        // Every finding RepoScanner produces is a DEP001 — an input it could not read. Stop here
+        // rather than evaluating a partial graph: a verdict computed from lock files the gate only
+        // half-read is worse than no verdict, and BOTH verbs would otherwise report clean off it.
+        // Same convention as tools/gen-features (GEN001-GEN003 -> exit 2).
         RepoScanner.Result scanned = RepoScanner.Scan(repoRoot);
-        if (scanned.Unreadable)
+        if (scanned.Unreadable || scanned.Findings.Count > 0)
         {
             Report(scanned.Findings, stderr);
-            stdout.WriteLine(Message.Violated(scanned.Findings.Count));
+            stdout.WriteLine(Message.Unreadable(scanned.Findings.Count));
             return ExitCode.Unreadable;
         }
 
@@ -94,8 +100,11 @@ internal static class Program
             ? new Dictionary<string, NuspecLicence>(StringComparer.Ordinal)
             : NuspecLicenceReader.Read(NuspecLicenceReader.PackagesRoot(), distinct);
 
-        List<Finding> findings = [.. scanned.Findings];
-        findings.AddRange(PolicyEvaluator.Evaluate(policy, scanned.Graph, observed, command.RequireNuspec));
+        IReadOnlyList<Finding> findings = PolicyEvaluator.Evaluate(
+            policy,
+            scanned.Graph,
+            observed,
+            command.RequireNuspec);
 
         if (findings.Count == 0)
         {

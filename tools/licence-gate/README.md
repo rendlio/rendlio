@@ -42,9 +42,12 @@ Three inputs, all already in the repo:
 | `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
 
-Pins are policed as well as resolved packages because central package management makes the pin
-the point where a reviewer can still say no, and `CentralPackageTransitivePinningEnabled` means a
-pin joins the graph the moment anything in the repo requests that id.
+Pins are policed as well as resolved packages — for the banned-id check, the missing-entry check
+**and the licence checks** — because central package management makes the pin the point where a
+reviewer can still say no, and `CentralPackageTransitivePinningEnabled` means a pin joins the graph
+the moment anything in the repo requests that id. A pin that is *also* resolved is checked once,
+through the resolved path, which has the richer evidence (which project's graph, plus the nuspec
+cross-check); the pin path exists for the surface no lock file mentions.
 
 The lock-file walk skips `bin`, `obj`, `.git`, `.vs`, `artifacts` and `node_modules`, and a repo
 with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
@@ -107,17 +110,23 @@ usage:
 - Exact summary lines (stdout):
   - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, 0 errors`
   - violated (after the findings): `licence-gate: {e} error(s) — dependency policy violated`
+  - unreadable input (after the findings): `licence-gate: {e} error(s) — an input could not be read, so no verdict was reached`
   - self-test, per scenario: `  ok    {name} -> {codes}` / `  FAIL  {name} -> expected {codes}, got {codes}`
   - self-test, pass: `licence-gate: self-test passed — {n} scenarios, every deliberate violation was caught`
   - self-test, fail: `licence-gate: self-test FAILED — {f} of {n} scenarios did not produce the expected findings`
-- Exit codes: `0` clean · `1` findings · `2` an input was unreadable (DEP001, or unparseable
-  policy) · `3` usage error · `4` unexpected exception (prints the stack trace).
+- Exit codes: `0` clean · `1` findings · `2` an input was unreadable · `3` usage error · `4`
+  unexpected exception (prints the stack trace).
+- **Exit 2 means no verdict was reached, and it beats exit 1.** Any DEP001 — an unparseable policy,
+  a malformed lock file, a missing `Directory.Packages.props`, no lock file anywhere — stops the run
+  before either verb evaluates anything. A clean-or-violated verdict computed from inputs the gate
+  only half-read is worse than no verdict, and both verbs would otherwise report off a partial
+  graph. Same convention as `tools/gen-features` (GEN001–GEN003 → exit 2).
 
 ## 5. Failure codes
 
 | Code | Meaning |
 |---|---|
-| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file), or the repo has no lock file at all. |
+| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file), or an input is missing entirely — no lock file anywhere, or no `Directory.Packages.props`. Exit 2, no verdict. |
 | DEP002 | The policy file is malformed: bad JSON, unsupported `version`, missing/unknown field, bad `restriction`, `projects` without `projects-only` (or vice versa), duplicate id, ids out of ordinal order. |
 | DEP003 | A resolved package — or a `Directory.Packages.props` pin — has no entry in the policy file. Fail-closed: record the licence and the ADR. |
 | DEP004 | The recorded licence is not in `allowedLicences`. |
@@ -158,8 +167,9 @@ Neither ships in the product.
   vs `Project`, multi-targeted projects, a missing `resolved`, malformed lock and props files,
   the build-output skip, and the no-lock-file-anywhere guard.
 - `UsageTests` — usage errors verbatim, the default verb, root discovery by walking up, and two
-  meta-tests on the self-test matrix: that it covers every code the evaluator can emit, and
-  that its detections come from the policy rather than a hardcoded expectation (strip
+  meta-tests on the self-test matrix: that it covers every policy-violation code the gate can
+  emit (**derived by reflection over `Message`**, so a new `Dep014…` with no scenario fails the
+  test), and that its detections come from the policy rather than a hardcoded expectation (strip
   `bannedPackagePatterns` and the iText scenario must stop reporting DEP006).
 - `RealRepositoryTests` — runs the exact CI invocations against this repo, asserts the
   cross-check is non-vacuous, asserts the walk sees every lock file, and asserts the committed
@@ -172,12 +182,23 @@ detect one. `self-test` takes the **real** policy and the **real** graph, inject
 violation per scenario, and asserts the exact DEP codes come out — through the same
 `PolicyEvaluator.Evaluate` that `check` uses. Nothing is mocked.
 
-The matrix covers: a clean graph; an unrecorded package; a GPL licence recorded in the policy; a
-licence outside the allow list; the allow list itself widened to a copyleft family; `iText7`;
-a `HyperFormula` pin; an id with `GPL` in the name; a test-only package reaching `src/`; PdfPig
-in `src/`, in another test project, and (clean) in the harness; veraPDF as a `src/` dependency,
-as a test dependency, and CycloneDX as a tool dependency; a CI-only tool listed under `packages`;
-a relicensed package; a package declaring no licence; an un-restored package; and a stale entry.
+The matrix (22 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
+the policy, both on a resolved package **and on a pin nothing references**; a licence outside the
+allow list, likewise on both surfaces; the allow list itself widened to a copyleft family;
+`iText7`; a `HyperFormula` pin; an id with `GPL` in the name; a test-only package reaching `src/`;
+PdfPig in `src/`, in another test project, and (clean) in the harness; veraPDF as a `src/`
+dependency, as a test dependency, and CycloneDX as a tool dependency; a CI-only tool listed under
+`packages`; a relicensed package; a package declaring no licence; an un-restored package; and a
+stale entry.
+
+The pin-licence scenarios exist because round-1 review proved that case passed: the pin path
+checked the id and the entry's existence but not its licence, and a pin appears in no lock file so
+the resolved path cannot reach it. Both surfaces now run the same `CheckRecordedLicence`.
+
+Every scenario is the real graph **plus** one injected violation, so `self-test` is only meaningful
+on a base that is already clean — a genuine violation in the repo makes most scenarios fail as
+collateral. That is why `build.yml` runs `check` first: under `bash -e` the step aborts there, and
+`self-test` never reports off a dirty base.
 
 Because it runs in `build.yml`, the evidence that a GPL package fails the gate is produced on
 every build and lives in the CI log — not asserted once in a PR description.
