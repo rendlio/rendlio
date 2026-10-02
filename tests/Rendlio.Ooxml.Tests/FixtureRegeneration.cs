@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml.Tests;
 /// fixture underneath the assertions that read it — a self-updating oracle proves nothing.
 /// </summary>
 /// <remarks>
-/// To rebuild the fixtures after changing <see cref="HostileFixtures"/>:
+/// To rebuild the fixtures after changing <see cref="HostileFileFactory"/>:
 /// <code>RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FullyQualifiedName~FixtureRegeneration</code>
 /// then review the diff and commit the bytes.
 /// </remarks>
@@ -21,7 +21,7 @@ public sealed class FixtureRegeneration
         {
             // The default path still asserts the thing that matters: every fixture the
             // generator knows about has a directory to be written into.
-            foreach (string fixture in HostileFixtures.All)
+            foreach (string fixture in HostileFileFactory.All)
             {
                 Directory.Exists(RepoPaths.Fixture(fixture)).ShouldBeTrue(fixture);
             }
@@ -29,10 +29,9 @@ public sealed class FixtureRegeneration
             return;
         }
 
-        foreach (string fixture in HostileFixtures.All)
+        foreach (string fixture in HostileFileFactory.All)
         {
-            Directory.CreateDirectory(RepoPaths.Fixture(fixture));
-            File.WriteAllBytes(RepoPaths.FixtureInput(fixture), HostileFixtures.Build(fixture));
+            HostileFileFactory.Write(RepoPaths.Fixture(fixture), fixture);
         }
     }
 }

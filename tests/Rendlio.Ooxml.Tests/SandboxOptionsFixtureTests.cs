@@ -28,7 +28,7 @@ internal sealed record SandboxRunResult(CompatibilityReport Report, IReadOnlyLis
 [Collection(SerialWorkingDirectory.Name)]
 public sealed class SandboxOptionsFixtureTests
 {
-    private static string Input => RepoPaths.FixtureInput(HostileFixtures.SandboxOptions);
+    private static string Input => RepoPaths.FixtureInput(HostileFileFactory.SandboxOptions);
 
     [Theory]
     [InlineData("--fonts-dir", "/tmp/fonts", "--fonts-dir")]
@@ -130,7 +130,7 @@ public sealed class SandboxOptionsFixtureTests
             File.OpenRead(Input),
             System.IO.Compression.ZipArchiveMode.Read);
         using var regenerated = new System.IO.Compression.ZipArchive(
-            new MemoryStream(HostileFixtures.Build(HostileFixtures.SandboxOptions), writable: false),
+            new MemoryStream(HostileFileFactory.Build(HostileFileFactory.SandboxOptions), writable: false),
             System.IO.Compression.ZipArchiveMode.Read);
 
         committed.Entries.Select(static entry => entry.FullName)

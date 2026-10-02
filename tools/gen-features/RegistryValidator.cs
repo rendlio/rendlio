@@ -14,11 +14,17 @@ internal sealed class RegistryValidator
 
     private const string FixturesRoot = "spec/fixtures";
 
-    // A workbook fixture's input is input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures,
-    // resolving FS-08 OPEN-3), so expected.ir.json takes that slot. README.md is required either way.
-    private static readonly string[] RequiredWorkbookFixtureFiles = ["input.xlsx", "README.md"];
+    // Three fixture kinds, one required-file rule each (§6.5). A workbook fixture's input is
+    // input.xlsx; an IR fixture's input IS its IR (FS-08 §Fixtures, resolving FS-08 OPEN-3), so
+    // expected.ir.json takes that slot; a generated fixture's input is the gen.json that
+    // reproduces it (FS-12 §Fixtures). README.md is required of all three.
+    private const string ReadmeFile = "README.md";
 
-    private static readonly string[] RequiredIrFixtureFiles = ["expected.ir.json", "README.md"];
+    private const string WorkbookInputFile = "input.xlsx";
+
+    private const string IrInputFile = "expected.ir.json";
+
+    private const string GeneratedInputFile = "gen.json";
 
     private readonly string _repoRoot;
     private readonly Registry _registry;
@@ -246,15 +252,7 @@ internal sealed class RegistryValidator
         IReadOnlyList<string> testLines)
     {
         FixtureDirectoryCount++;
-
-        bool isIrFixture = fixture.StartsWith(RegistryAreas.IrDirectory + "/", StringComparison.Ordinal);
-        foreach (string required in isIrFixture ? RequiredIrFixtureFiles : RequiredWorkbookFixtureFiles)
-        {
-            if (!File.Exists(Path.Combine(absolutePath, required)))
-            {
-                _findings.Add(Finding.AtFile("REG004", FixturesRoot + "/" + fixture, Message.Reg004(fixture, required)));
-            }
-        }
+        CheckFixtureKind(fixture, absolutePath);
 
         if (!listed.TryGetValue(fixture, out List<RegistryEntry>? owners))
         {
@@ -264,7 +262,7 @@ internal sealed class RegistryValidator
 
         bool gateRequired = owners.Any(o => Gate.RequiresFixture(o.Milestone, _gate));
         if (!gateRequired
-            || File.Exists(Path.Combine(absolutePath, "expected.ir.json"))
+            || File.Exists(Path.Combine(absolutePath, IrInputFile))
             || testLines.Any(line => ReferencesFixture(line, fixture)))
         {
             return;
@@ -272,6 +270,39 @@ internal sealed class RegistryValidator
 
         _findings.Add(Finding.AtFile("REG005", FixturesRoot + "/" + fixture, Message.Reg005(fixture, _gate)));
     }
+
+    // REG004 (§6.5). Every kind owes a README; what the kind decides is the *input* slot.
+    private void CheckFixtureKind(string fixture, string absolutePath)
+    {
+        if (!File.Exists(Path.Combine(absolutePath, ReadmeFile)))
+        {
+            AddIncompleteFixture(fixture, ReadmeFile);
+        }
+
+        if (fixture.StartsWith(RegistryAreas.IrDirectory + "/", StringComparison.Ordinal))
+        {
+            if (!File.Exists(Path.Combine(absolutePath, IrInputFile)))
+            {
+                AddIncompleteFixture(fixture, IrInputFile);
+            }
+
+            return;
+        }
+
+        // A generated fixture declares itself by carrying gen.json where a workbook fixture
+        // carries input.xlsx (FS-12 §Fixtures: inputs too large or too dangerous to commit are
+        // produced at test run instead). Keying on the file rather than on an area keeps the
+        // carve-out from being blanket, exactly as the IR kind's is not: a directory with
+        // neither input is still incomplete, and the finding names both ways to complete it.
+        if (!File.Exists(Path.Combine(absolutePath, WorkbookInputFile))
+            && !File.Exists(Path.Combine(absolutePath, GeneratedInputFile)))
+        {
+            AddIncompleteFixture(fixture, WorkbookInputFile + " or " + GeneratedInputFile);
+        }
+    }
+
+    private void AddIncompleteFixture(string fixture, string missing) =>
+        _findings.Add(Finding.AtFile("REG004", FixturesRoot + "/" + fixture, Message.Reg004(fixture, missing)));
 
     // Anchored so that a fixture whose name is a prefix of another's ("PARSE/report" vs
     // "PARSE/report-locations-truncate") is not counted as covered by the longer one's test.

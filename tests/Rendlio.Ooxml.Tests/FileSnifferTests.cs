@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
@@ -8,8 +6,6 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class FileSnifferTests
 {
-    private static readonly byte[] CompoundFileHeader = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-
     [Fact]
     public void A_local_file_header_is_a_zip()
     {
@@ -26,7 +22,8 @@ public sealed class FileSnifferTests
     [Fact]
     public void A_compound_file_is_recognised()
     {
-        FileSniffer.Classify(CompoundFileHeader).ShouldBe(ContainerFormat.CompoundFile);
+        FileSniffer.Classify(HostileFileFactory.CompoundFileSignature)
+            .ShouldBe(ContainerFormat.CompoundFile);
     }
 
     [Theory]
@@ -52,7 +49,7 @@ public sealed class FileSnifferTests
     [Fact]
     public void A_zip_container_passes_the_gate_and_leaves_the_stream_rewound()
     {
-        using var stream = new MemoryStream(HostileFixtures.BuildBenign());
+        using var stream = new MemoryStream(HostileFileFactory.BuildBenign());
         stream.Position = 17;
 
         Should.NotThrow(() => FileSniffer.RequireZipContainer(stream));
@@ -62,7 +59,7 @@ public sealed class FileSnifferTests
     [Fact]
     public void Random_bytes_are_W1001_and_exit_three()
     {
-        using var stream = new MemoryStream(Encoding.ASCII.GetBytes("this is not a workbook at all"));
+        using var stream = new MemoryStream(HostileFileFactory.Build(HostileFileFactory.NotAZip));
 
         InvalidContainerException exception =
             Should.Throw<InvalidContainerException>(() => FileSniffer.RequireZipContainer(stream));
@@ -73,7 +70,8 @@ public sealed class FileSnifferTests
     [Fact]
     public void An_encrypted_package_is_W1002_and_names_the_password()
     {
-        using var stream = new MemoryStream(CompoundFile("EncryptedPackage"));
+        using var stream = new MemoryStream(
+            HostileFileFactory.BuildCompoundFile(HostileFileFactory.EncryptedPackageStream));
 
         InvalidContainerException exception =
             Should.Throw<InvalidContainerException>(() => FileSniffer.RequireZipContainer(stream));
@@ -88,7 +86,7 @@ public sealed class FileSnifferTests
     [InlineData("Book")]
     public void A_legacy_binary_workbook_is_W1002_and_says_to_save_as_xlsx(string streamName)
     {
-        using var stream = new MemoryStream(CompoundFile(streamName));
+        using var stream = new MemoryStream(HostileFileFactory.BuildCompoundFile(streamName));
 
         Should.Throw<InvalidContainerException>(() => FileSniffer.RequireZipContainer(stream))
             .Message.ShouldContain("save as .xlsx");
@@ -99,7 +97,7 @@ public sealed class FileSnifferTests
     {
         // FS-01 §1.1 names two refinements and requires W1002 for every CFB input, so the
         // third branch cannot be silence.
-        using var stream = new MemoryStream(CompoundFile("SomeOtherStream"));
+        using var stream = new MemoryStream(HostileFileFactory.BuildCompoundFile("SomeOtherStream"));
 
         InvalidContainerException exception =
             Should.Throw<InvalidContainerException>(() => FileSniffer.RequireZipContainer(stream));
@@ -110,20 +108,11 @@ public sealed class FileSnifferTests
     [Fact]
     public void The_compound_file_scan_leaves_the_stream_where_it_found_it()
     {
-        using var stream = new MemoryStream(CompoundFile("Workbook"));
+        using var stream = new MemoryStream(HostileFileFactory.BuildCompoundFile("Workbook"));
         stream.Position = 4;
 
         FileSniffer.DescribeCompoundFile(stream);
 
         stream.Position.ShouldBe(4);
-    }
-
-    private static byte[] CompoundFile(string streamName)
-    {
-        var bytes = new List<byte>(CompoundFileHeader);
-        bytes.AddRange(new byte[504]);
-        bytes.AddRange(Encoding.Unicode.GetBytes(streamName));
-        bytes.AddRange(new byte[64]);
-        return [.. bytes];
     }
 }

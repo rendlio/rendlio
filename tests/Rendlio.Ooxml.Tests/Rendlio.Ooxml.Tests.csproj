@@ -25,6 +25,18 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <Using Include="Rendlio.Harness" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The hostile-input generator and its raw ZIP writer belong to Rendlio.Harness: FS-12
+         §Fixtures names Rendlio.Harness.HostileFileFactory, and the scale fixtures generated at
+         run time are the harness's job. They are compiled in here rather than referenced because
+         this project multi-targets net8.0 (see above) while test projects are net10.0-only
+         (FS-00 §5), so a ProjectReference cannot resolve for the net8.0 leg. Sharing the source
+         is the point — a second copy of the ZIP writer would be free to drift from the first. -->
+    <Compile Include="..\Rendlio.Harness\HostileFileFactory.cs" />
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
   </ItemGroup>
 
   <ItemGroup>

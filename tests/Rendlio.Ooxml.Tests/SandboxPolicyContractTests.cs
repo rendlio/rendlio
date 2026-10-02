@@ -224,7 +224,7 @@ public sealed class SandboxPolicyContractTests
         // §16's ordering: the refusal precedes the conversion. The container here is the
         // zip-slip fixture, so the run that was skipped is a run that would have failed on the
         // traversal — the absence of W8005 is the short circuit, not a harmless input.
-        byte[] hostile = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFixtures.ZipSlip));
+        byte[] hostile = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFileFactory.ZipSlip));
         GuardFault refusal = SandboxPolicy.On.Validate("--fonts-dir", "/tmp/fonts").ShouldNotBeNull();
 
         CompatibilityReport report = Refuse(refusal, hostile);
