@@ -1,0 +1,10 @@
+{
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "fixture": "SEC/cells-cap",
+  "limit": "RENDLIO_MAX_CELLS",
+  "warning": "W8108",
+  "parameters": {
+    "usedRangeColumns": 16384,
+    "usedRangeRows": 3663
+  }
+}

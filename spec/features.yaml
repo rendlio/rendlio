@@ -245,7 +245,7 @@ features:
   - { id: F-SEC-encrypted,           area: SEC, title: "Encrypted / CFB workbook containers (detected M1, rejected; never decrypted)", milestone: OUT, fs: FS-12 }
   - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
   - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1S, fs: FS-12 }
-  - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml] }
+  - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml, SEC/sharedstrings-explosion, SEC/styles-overflow, SEC/merge-explosion, SEC/cells-cap] }
   - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12 }
   - { id: F-SEC-sandbox,             area: SEC, title: "sandbox mode (RENDLIO_SANDBOX=1)",                           milestone: M1,  fs: FS-12, fixtures: [SEC/sandbox-options] }
   - { id: F-SEC-timeout,             area: SEC, title: "wall-clock timeout with watchdog backstop",                  milestone: M1,  fs: FS-12 }

@@ -1,0 +1,390 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// The four scale/limit fixtures of FS-12 §2 T7–T9: <c>SEC/sharedstrings-explosion</c> (W8101),
+/// <c>SEC/styles-overflow</c> (W8103), <c>SEC/merge-explosion</c> (W8104) and
+/// <c>SEC/cells-cap</c> (W8108). FS-12 §Fixtures marks all four "generated", so each directory
+/// holds <c>README.md</c> + <c>gen.json</c> and no <c>input.xlsx</c>, and the bytes are produced
+/// here at test run.
+/// </summary>
+/// <remarks>
+/// <para><b>What is asserted and what is not.</b> The FS-12 §5 caps these fixtures cross are
+/// enforced by FS-01's part parsers — the ones that count <c>si</c> entries, <c>cellXfs</c>
+/// records, <c>mergeCell</c> entries and used-range cells — and no such parser exists at this
+/// commit. So the trip itself (W8101/W8103/W8104/W8108, exit 4,
+/// <c>result.status = "resource-limit"</c>, no output) is pending FS-01, written out in each
+/// fixture's README, and deliberately not asserted against today's pipeline: what an unguarded
+/// parser happens to do with these files is not a requirement, and pinning it would make the
+/// eventual enforcement look like a regression.</para>
+/// <para>What lands active is everything else the fixtures owe: the generated shape, the
+/// <c>gen.json</c> contract, the quantity each input really carries measured out of the generated
+/// bytes, the proof that no <em>other</em> FS-12 §5 cap fires first, the guarded walk over the
+/// same package at a legible scale, and the abort a parser will raise — which
+/// <see cref="ResourceLimitException"/> already builds end to end from a
+/// <see cref="LimitKind"/>.</para>
+/// <para><b>Why the guarded walk runs at 1,000 rather than at 3,000,000.</b> The walk tests the
+/// package's <i>shape</i> — part names, declarations, element depth, text-node lengths — and none
+/// of that changes with the count. Walking the full shared-strings fixture costs about 4 s on
+/// net10.0 and 15 s on net8.0, both of which this project pays twice; the quantities that do
+/// change with the count are asserted numerically instead, at full scale.</para>
+/// </remarks>
+public sealed class ScaleFixtureTests
+{
+    /// <summary>Entries, records or ranges in the package the guarded walk reads.</summary>
+    private const int LegibleScale = 1_000;
+
+    private const string ReadmeFile = "README.md";
+
+    private const string GenFile = "gen.json";
+
+    private const string GeneratorType = "Rendlio.Harness.HostileFileFactory";
+
+    private const string WorksheetPart = "xl/worksheets/sheet1.xml";
+
+    private const string DimensionOpen = "<dimension ref=\"";
+
+    // Generated once per test run rather than once per test: the shared-strings package is 66 MiB
+    // and costs about a second to build.
+    private static readonly ConcurrentDictionary<string, byte[]> Inputs = new(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, ScaleFixture> Rows =
+        new Dictionary<string, ScaleFixture>(StringComparer.Ordinal)
+        {
+            [HostileFileFactory.SharedStringsExplosion] = new(
+                LimitKind.SharedStrings,
+                "xl/sharedStrings.xml",
+
+                // Every entry opens with <si>, and nothing else in the part does.
+                static part => Count(part, "<si>"),
+                HostileFileFactory.SharedStringEntries,
+                new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    ["sharedStringEntries"] = HostileFileFactory.SharedStringEntries,
+                },
+                static (_, cap) => [cap],
+                static () => HostileFileFactory.BuildSharedStringsExplosion(LegibleScale)),
+
+            [HostileFileFactory.StylesOverflow] = new(
+                LimitKind.Styles,
+                "xl/styles.xml",
+
+                // The trailing space is load-bearing: it is what keeps this off <xf> forms the
+                // cap does not count, and the part carries no cellStyleXfs for the same reason.
+                static part => Count(part, "<xf "),
+                HostileFileFactory.StyleRecords,
+                new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    ["styleRecords"] = HostileFileFactory.StyleRecords,
+                },
+                static (_, cap) => [cap],
+                static () => HostileFileFactory.BuildStylesOverflow(LegibleScale)),
+
+            [HostileFileFactory.MergeExplosion] = new(
+                LimitKind.MergedRanges,
+                WorksheetPart,
+
+                // Again the trailing space: without it this would also match the <mergeCells>
+                // wrapper and report one range too many.
+                static part => Count(part, "<mergeCell "),
+                HostileFileFactory.MergedRanges,
+                new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    ["mergedRanges"] = HostileFileFactory.MergedRanges,
+                },
+                static (_, cap) => [cap],
+                static () => HostileFileFactory.BuildMergeExplosion(LegibleScale)),
+
+            [HostileFileFactory.CellsCap] = new(
+                LimitKind.UsedRangeCells,
+                WorksheetPart,
+                UsedRangeCells,
+                HostileFileFactory.UsedRangeCells,
+                new Dictionary<string, long>(StringComparer.Ordinal)
+                {
+                    ["usedRangeColumns"] = HostileFileFactory.UsedRangeColumns,
+                    ["usedRangeRows"] = HostileFileFactory.UsedRangeRows,
+                },
+                static (measured, cap) => [measured, cap],
+
+                // 1.6 KB at full scale — spoofing a used range costs nothing — so unlike its three
+                // siblings this fixture's walk is of the fixture itself.
+                static () => Input(HostileFileFactory.CellsCap)),
+        };
+
+    public static TheoryData<string> Fixtures => new(HostileFileFactory.ScaleFixtures);
+
+    [Fact]
+    public void Every_scale_fixture_has_a_row_in_this_suite()
+    {
+        // Without this, adding an id to HostileFileFactory.ScaleFixtures and forgetting a row
+        // here would leave the new fixture listed in features.yaml and asserted by nothing.
+        Rows.Keys.Order(StringComparer.Ordinal)
+            .ShouldBe(HostileFileFactory.ScaleFixtures.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void Every_scale_fixture_carries_the_generated_shape(string fixture)
+    {
+        // FS-12 §Fixtures and docs/FEATURE-REGISTRY-TOOLING.md §6.5: a generated fixture's input
+        // slot is filled by gen.json. Satisfying REG004 by committing the 66 MiB workbook instead
+        // is the failure this catches — and it would pass every other test in this file.
+        string[] expected = [ReadmeFile, GenFile];
+        string[] present =
+        [
+            .. new DirectoryInfo(RepoPaths.Fixture(fixture))
+                .EnumerateFileSystemInfos()
+                .Select(static entry => entry.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        File.Exists(RepoPaths.FixtureInput(fixture)).ShouldBeFalse(fixture);
+        present.ShouldBe(expected, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_gen_json_declares_what_the_generator_builds(string fixture)
+    {
+        // gen.json is the fixture directory's whole input, so it has to say what the generator
+        // does — not approximately. Pinned against the FS-12 §5 registry and the generator's own
+        // constants, so a number cannot move on one side alone.
+        ScaleFixture row = Rows[fixture];
+        LimitDefinition definition = ResourceLimitRegistry.For(row.Limit);
+        using var document = JsonDocument.Parse(File.ReadAllBytes(GenPath(fixture)));
+        JsonElement root = document.RootElement;
+
+        root.GetProperty("generator").GetString().ShouldBe(GeneratorType, fixture);
+        root.GetProperty("fixture").GetString().ShouldBe(fixture, fixture);
+        root.GetProperty("limit").GetString().ShouldBe(definition.EnvironmentVariable, fixture);
+        root.GetProperty("warning").GetString().ShouldBe(definition.WarningCode, fixture);
+        Pairs(Parameters(root)).ShouldBe(Pairs(row.Parameters), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_generated_input_really_exceeds_its_cap(string fixture)
+    {
+        // The self-check the whole fixture rests on: the quantity is recovered from the bytes the
+        // generator produced, not restated from the constant that produced them, so a generator
+        // that wrote the wrong number could not pass by agreeing with itself.
+        ScaleFixture row = Rows[fixture];
+        long measured = row.Measure(Part(fixture, row.Part));
+
+        measured.ShouldBe(row.Declared, fixture);
+        measured.ShouldBeGreaterThan(ResourceLimits.Defaults.Value(row.Limit), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_generated_input_crosses_no_other_cap(string fixture)
+    {
+        // A fixture that tripped an earlier guard would be green for the wrong reason for as long
+        // as FS-01's counter is missing, and would go on being green after it lands. Every
+        // container-level FS-12 §5 quantity is therefore measured, not assumed.
+        ResourceLimits limits = ResourceLimits.Defaults;
+        byte[] container = Input(fixture);
+        using var archive = new ZipArchive(new MemoryStream(container, writable: false), ZipArchiveMode.Read);
+
+        ((long)container.Length).ShouldBeLessThan(limits.MaxFileSizeBytes, fixture);
+        archive.Entries.Count.ShouldBeLessThan(limits.MaxZipEntries, fixture);
+
+        long total = 0;
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            entry.Length.ShouldBeLessThan(limits.MaxEntryUncompressed, entry.FullName);
+            total += entry.Length;
+
+            // FS-12 §3.1 step 5: the ratio guard only looks past the 1 MB floor, which is exactly
+            // where the three big parts live — and they are Stored, so the ratio is 1:1.
+            if (entry.Length > ResourceLimits.CompressionRatioFloorBytes)
+            {
+                (entry.Length / entry.CompressedLength)
+                    .ShouldBeLessThanOrEqualTo(limits.MaxCompressionRatio, entry.FullName);
+            }
+        }
+
+        total.ShouldBeLessThan(limits.MaxUncompressedTotal, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_package_walks_clean_at_a_legible_scale(string fixture)
+    {
+        // The control case for the scale group, and the reason the numeric assertions above can
+        // be trusted: the same generator's package, at a size a human can read, trips no guard
+        // that exists — so nothing but the missing FS-01 counter can stop the full-scale fixture,
+        // and the part that counter has to open is reached and read to the end.
+        ScaleFixture row = Rows[fixture];
+        GuardedRunResult result = GuardedRun.Walk(row.Legible());
+
+        result.Fault.ShouldBeNull(fixture);
+        result.ExitCode.ShouldBe(0, fixture);
+        result.Status.ShouldBe(ReportStatus.Success, fixture);
+        result.Warnings.ShouldBeEmpty(fixture);
+        result.PartsRead.ShouldContain(row.Part, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fixtures))]
+    public void The_abort_each_fixture_is_built_for_is_already_wired(string fixture)
+    {
+        // The counter belongs to FS-01; the abort belongs to FS-12, and that half is testable now.
+        // Built from the fixture's own measured quantity, so this is the report entry the eventual
+        // parser will produce for this input: the FS-12 §5 code, error severity, exit 4,
+        // resource-limit, and a message naming the variable that tunes it (§10.4). What FS-01 adds
+        // is the throw.
+        ScaleFixture row = Rows[fixture];
+        LimitDefinition definition = ResourceLimitRegistry.For(row.Limit);
+        long cap = ResourceLimits.Defaults.Value(row.Limit);
+        long[] arguments = row.MessageArgs(row.Declared, cap);
+        GuardFault fault = new ResourceLimitException(
+            row.Limit,
+            Array.ConvertAll(arguments, static value => (object?)value)).Fault;
+
+        fault.Code.ShouldBe(definition.WarningCode, fixture);
+        fault.Severity.ShouldBe(WarningSeverity.Error, fixture);
+        fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit, fixture);
+        fault.ExitCode.ShouldBe(ReportStatus.ResourceLimit.ToExitCode(), fixture);
+
+        string message = fault.Format(SecurityWarnings.Messages);
+        message.ShouldStartWith(definition.WarningCode + ": ", customMessage: fixture);
+        message.ShouldContain(definition.EnvironmentVariable, customMessage: fixture);
+        foreach (long argument in arguments)
+        {
+            message.ShouldContain(argument.ToString(CultureInfo.InvariantCulture), customMessage: fixture);
+        }
+    }
+
+    [Fact]
+    public void The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner()
+    {
+        // Without a cell at the far corner the fixture would spoof `dimension` and nothing more,
+        // and a parser that derived the used range from the cells it read would find one cell and
+        // let 60 million cells of declared work through. FS-12's row asks for a sparse sheet whose
+        // used range *is* 60M cells, so both readings have to reach the same number.
+        string corner = HostileFileFactory.ColumnName(HostileFileFactory.UsedRangeColumns)
+            + HostileFileFactory.UsedRangeRows.ToString(CultureInfo.InvariantCulture);
+        string sheet = Encoding.UTF8.GetString(Part(HostileFileFactory.CellsCap, WorksheetPart));
+
+        sheet.ShouldContain($"{DimensionOpen}A1:{corner}\"/>");
+        sheet.ShouldContain($"<c r=\"{corner}\" ");
+    }
+
+    private static byte[] Input(string fixture) => Inputs.GetOrAdd(fixture, HostileFileFactory.Build);
+
+    private static string GenPath(string fixture) => Path.Combine(RepoPaths.Fixture(fixture), GenFile);
+
+    private static byte[] Part(string fixture, string partName)
+    {
+        using var archive = new ZipArchive(new MemoryStream(Input(fixture), writable: false), ZipArchiveMode.Read);
+        ZipArchiveEntry entry = archive.GetEntry(partName).ShouldNotBeNull(fixture);
+        byte[] content = new byte[entry.Length];
+        using Stream stream = entry.Open();
+
+        stream.ReadExactly(content);
+        return content;
+    }
+
+    private static Dictionary<string, long> Parameters(JsonElement root)
+    {
+        var parameters = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (JsonProperty parameter in root.GetProperty("parameters").EnumerateObject())
+        {
+            parameters.Add(parameter.Name, parameter.Value.GetInt64());
+        }
+
+        return parameters;
+    }
+
+    // Compared as sorted text rather than as dictionaries: it makes the assertion independent of
+    // the order gen.json happens to list its parameters in, and a mismatch reads as one diff.
+    private static string[] Pairs(IReadOnlyDictionary<string, long> parameters) =>
+    [
+        .. parameters
+            .Select(static pair => pair.Key + "=" + pair.Value.ToString(CultureInfo.InvariantCulture))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    private static long Count(byte[] content, string marker)
+    {
+        ReadOnlySpan<byte> needle = Encoding.UTF8.GetBytes(marker);
+        ReadOnlySpan<byte> remaining = content;
+        long count = 0;
+        for (int at = remaining.IndexOf(needle); at >= 0; at = remaining.IndexOf(needle))
+        {
+            count++;
+            remaining = remaining[(at + needle.Length)..];
+        }
+
+        return count;
+    }
+
+    // "A1:XFD3663" → 16,384 × 3,663. Both corners are parsed, so a dimension that started
+    // somewhere other than A1 would be counted for what it spans rather than for its last cell.
+    private static long UsedRangeCells(byte[] sheet)
+    {
+        string text = Encoding.UTF8.GetString(sheet);
+        int open = text.IndexOf(DimensionOpen, StringComparison.Ordinal);
+        open.ShouldBeGreaterThanOrEqualTo(0, DimensionOpen);
+
+        int start = open + DimensionOpen.Length;
+        int end = text.IndexOf('"', start);
+        string[] corners = text[start..end].Split(':');
+        corners.Length.ShouldBe(2, text[start..end]);
+
+        (int FirstColumn, int FirstRow) first = Corner(corners[0]);
+        (int LastColumn, int LastRow) last = Corner(corners[1]);
+
+        return (long)(last.LastColumn - first.FirstColumn + 1) * (last.LastRow - first.FirstRow + 1);
+    }
+
+    private static (int Column, int Row) Corner(string reference)
+    {
+        int letters = 0;
+        while (letters < reference.Length && char.IsAsciiLetterUpper(reference[letters]))
+        {
+            letters++;
+        }
+
+        // Bijective base-26, the inverse of HostileFileFactory.ColumnName.
+        int column = 0;
+        foreach (char letter in reference.AsSpan(0, letters))
+        {
+            column = (column * 26) + (letter - 'A' + 1);
+        }
+
+        return (column, int.Parse(reference.AsSpan(letters), CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// One row of the scale group: which FS-12 §5 cap it crosses, where the hostile quantity
+    /// lives, how to recover that quantity from the generated bytes, what <c>gen.json</c> must
+    /// declare, and how the eventual abort's message is filled in.
+    /// </summary>
+    /// <param name="Limit">The FS-12 §5 registry row the input is built to cross.</param>
+    /// <param name="Part">The OPC part carrying the hostile quantity.</param>
+    /// <param name="Measure">Recovers the quantity from <paramref name="Part"/>'s bytes.</param>
+    /// <param name="Declared">The quantity the generator's own constants say it writes.</param>
+    /// <param name="Parameters">The <c>parameters</c> object <c>gen.json</c> must hold.</param>
+    /// <param name="MessageArgs">
+    /// The warning template's arguments, given the measured quantity and the cap — the FS-12 §5
+    /// templates take one or both, and in different orders.
+    /// </param>
+    /// <param name="Legible">Builds the same package at a size the guarded walk can read.</param>
+    private sealed record ScaleFixture(
+        LimitKind Limit,
+        string Part,
+        Func<byte[], long> Measure,
+        long Declared,
+        IReadOnlyDictionary<string, long> Parameters,
+        Func<long, long, long[]> MessageArgs,
+        Func<byte[]> Legible);
+}

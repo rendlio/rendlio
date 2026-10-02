@@ -1,0 +1,9 @@
+{
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "fixture": "SEC/merge-explosion",
+  "limit": "RENDLIO_MAX_MERGED_RANGES",
+  "warning": "W8104",
+  "parameters": {
+    "mergedRanges": 150000
+  }
+}

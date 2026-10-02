@@ -1,0 +1,9 @@
+{
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "fixture": "SEC/styles-overflow",
+  "limit": "RENDLIO_MAX_STYLES",
+  "warning": "W8103",
+  "parameters": {
+    "styleRecords": 70000
+  }
+}
