@@ -12,33 +12,79 @@ namespace Rendlio.Ooxml.Tests;
 public sealed partial class ParseWarningsTests
 {
     /// <summary>
-    /// The FS-01 "Warning codes" table, written out independently of
-    /// <see cref="ParseWarnings.Messages"/>. Deliberately a second copy: a test that read the
-    /// table it is checking could only prove the table equals itself. FS-01 owns W1001–W1099,
-    /// W2001–W2099 and the W41xx sub-range, and this is every row it fills.
+    /// The FS-01 "Warning codes" table, transcribed from the FS independently of
+    /// <see cref="ParseWarnings.Messages"/> — code *and* template, every row. Deliberately a
+    /// second copy: a test that read the table it is checking could only prove the table equals
+    /// itself. FS-01 owns W1001–W1099, W2001–W2099 and the W41xx sub-range, and this is every row
+    /// it fills.
     /// </summary>
-    private static readonly string[] DeclaredCodes =
+    /// <remarks>
+    /// Templates as well as codes, because pinning only the codes let a real defect through: when
+    /// FS-01 §6.2 was amended to correct W2007's meaning (an out-of-range <c>@xfId</c> is a
+    /// back-pointer and cannot change the resolved format), the code-only check stayed green while
+    /// the registered wording kept the superseded claim. The named holes FS-01 writes
+    /// (<c>{part}</c>, <c>{detail}</c>) are positional here in order of appearance, which is the
+    /// one mechanical rewrite <see cref="ParseWarnings"/> is allowed to make.
+    /// </remarks>
+    private static readonly (string Code, string Template)[] DeclaredRows =
     [
-        "W1001", "W1002", "W1003", "W1004", "W1005", "W1008", "W1009", "W1010", "W1011", "W1012",
-        "W1013", "W1015", "W1016", "W1017", "W1018", "W1019", "W1020", "W1021", "W1022", "W1023",
-        "W1024", "W1025", "W1026", "W1027", "W1029",
-        "W2001", "W2002", "W2003", "W2004", "W2005", "W2006", "W2007", "W2009", "W2010",
-        "W4101", "W4102",
+        ("W1001", "Input is not a ZIP archive (missing PK signature)."),
+        ("W1002", "Input is an OLE compound file: {0}."),
+        ("W1003", "Required part missing or unreadable: {0}."),
+        ("W1004", "Malformed XML in required part {0}: {1}."),
+        ("W1005", "Malformed XML in optional part {0}; part skipped."),
+        ("W1008", "Strict OOXML namespace not supported until M5."),
+        ("W1009", "Unknown part ignored: {0}."),
+        ("W1010", "VBA project present; macros are never executed."),
+        ("W1011", "External links present; not refreshed; cached values rendered."),
+        ("W1012", "{0} present; ignored."),
+        ("W1013", "Comments/notes present; not printed (cellComments=none)."),
+        ("W1015", "{0} data-validation rules skipped."),
+        ("W1016", "Cell reference {0} outside sheet limits; cell skipped."),
+        ("W1017", "Shared-string index {0} out of range; blank used."),
+        ("W1018", "Unknown error literal '{0}' rendered as text."),
+        ("W1019", "Unparseable numeric value '{0}' rendered as text."),
+        ("W1020", "Overlapping merged range {0} dropped."),
+        ("W1021", "Embedded object '{0}' not rendered."),
+        ("W1022", "ISO date '{0}' outside date-system range; rendered as text."),
+        ("W1023", "Defined name '{0}' is not a literal reference union; ignored for print."),
+        ("W1024", "Sheet '{0}' ({1}) not rendered."),
+        ("W1025", "Phonetic guide text present{0}."),
+        ("W1026", "Table formatting on '{0}' not applied."),
+        ("W1027", "Workbook/sheet protection present; no rendering effect."),
+        ("W1029", "AlternateContent element skipped (no understood Choice, no Fallback)."),
+        ("W1030", "Out-of-order rows/cells in sheet '{0}'; order normalised."),
+        ("W2001", "Unknown numFmtId {0}; General used."),
+        ("W2002", "Invalid colour on {0}; default substituted."),
+        ("W2003", "Pattern fill '{0}' approximated as coverage blend."),
+        ("W2004", "Gradient fill approximated as midpoint solid."),
+        ("W2005", "Indexed colour {0} out of palette; default used."),
+        ("W2006", "dxf index {0} out of range; differential format ignored."),
+        ("W2007", "xfId {0} out of range; named-style membership unresolved (no effect on formatting)."),
+        ("W2009", "Legacy run properties (outline/shadow/condense/extend) ignored."),
+        ("W2010", "Unknown enum value '{0}' on {1}; default used."),
+        ("W4101", "Image '{0}' transcoded ({1} → png)."),
+        ("W4102", "Vector metafile '{0}' ({1}) not rendered."),
     ];
 
-    /// <summary>Codes this work item's own code paths raise, with the template they must read.</summary>
-    public static TheoryData<string, string> EmittedTemplates => new()
+    // Derived, not a second hand-written list: two lists that must agree is a maintenance trap,
+    // and the independence that matters is from the production table, not from itself.
+    private static readonly string[] DeclaredCodes = [.. DeclaredRows.Select(static row => row.Code)];
+
+    /// <summary>Every FS-01 row, for the verbatim-template check.</summary>
+    public static TheoryData<string, string> DeclaredTemplates
     {
-        { ParseWarnings.RequiredPartMissing, "Required part missing or unreadable: {0}." },
-        { ParseWarnings.MalformedRequiredPart, "Malformed XML in required part {0}: {1}." },
-        { ParseWarnings.MalformedOptionalPart, "Malformed XML in optional part {0}; part skipped." },
-        { ParseWarnings.StrictNamespace, "Strict OOXML namespace not supported until M5." },
-        { ParseWarnings.UnknownPart, "Unknown part ignored: {0}." },
+        get
         {
-            ParseWarnings.AlternateContentSkipped,
-            "AlternateContent element skipped (no understood Choice, no Fallback)."
-        },
-    };
+            var data = new TheoryData<string, string>();
+            foreach ((string code, string template) in DeclaredRows)
+            {
+                data.Add(code, template);
+            }
+
+            return data;
+        }
+    }
 
     [Fact]
     public void Every_code_the_FS_declares_is_in_the_table()
@@ -98,9 +144,12 @@ public sealed partial class ParseWarningsTests
     }
 
     [Theory]
-    [MemberData(nameof(EmittedTemplates))]
-    public void The_codes_this_module_raises_read_as_the_FS_writes_them(string code, string template)
+    [MemberData(nameof(DeclaredTemplates))]
+    public void Every_template_reads_as_the_FS_writes_it(string code, string template)
     {
+        // All 37, not just the six this module raises. "Templates are spec text, never reworded"
+        // is the whole module's invariant, and the codes this WI does not emit are exactly the
+        // ones whose drift nothing else would notice.
         Template(code).ShouldBe(template);
     }
 

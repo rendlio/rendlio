@@ -95,6 +95,13 @@ public static class ParseWarnings
     /// <summary>An <c>mc:AlternateContent</c> element had no understood Choice and no Fallback (§2.3).</summary>
     public const string AlternateContentSkipped = "W1029";
 
+    /// <summary>
+    /// Rows or cells arrived out of document order and were normalised (§3). Excel refuses such
+    /// files outright, so this is recorded once per affected sheet and never for a merely omitted
+    /// <c>@r</c>.
+    /// </summary>
+    public const string OutOfOrderRowsOrCells = "W1030";
+
     /// <summary>A cell references a <c>numFmtId</c> that resolves to nothing (§6.3).</summary>
     public const string UnknownNumberFormatId = "W2001";
 
@@ -113,7 +120,11 @@ public static class ParseWarnings
     /// <summary>A <c>dxf</c> index does not address the differential-format table (§6.2).</summary>
     public const string DxfIndexOutOfRange = "W2006";
 
-    /// <summary>An <c>xfId</c> does not address <c>cellStyleXfs</c> (§6.2).</summary>
+    /// <summary>
+    /// An <c>xfId</c> does not address <c>cellStyleXfs</c> (§6.2). Reporting only: <c>@xfId</c> is
+    /// a back-pointer to the named style, so an out-of-range value leaves the resolved format
+    /// untouched.
+    /// </summary>
     public const string XfIdOutOfRange = "W2007";
 
     /// <summary>Legacy run properties were ignored (§5).</summary>
@@ -190,13 +201,16 @@ public static class ParseWarnings
         new(TableFormattingNotApplied, "Table formatting on '{0}' not applied."),
         new(ProtectionPresent, "Workbook/sheet protection present; no rendering effect."),
         new(AlternateContentSkipped, "AlternateContent element skipped (no understood Choice, no Fallback)."),
+        new(OutOfOrderRowsOrCells, "Out-of-order rows/cells in sheet '{0}'; order normalised."),
         new(UnknownNumberFormatId, "Unknown numFmtId {0}; General used."),
         new(InvalidColour, "Invalid colour on {0}; default substituted."),
         new(PatternFillApproximated, "Pattern fill '{0}' approximated as coverage blend."),
         new(GradientFillApproximated, "Gradient fill approximated as midpoint solid."),
         new(IndexedColourOutOfPalette, "Indexed colour {0} out of palette; default used."),
         new(DxfIndexOutOfRange, "dxf index {0} out of range; differential format ignored."),
-        new(XfIdOutOfRange, "xfId {0} out of range; master xf 0 used."),
+        new(
+            XfIdOutOfRange,
+            "xfId {0} out of range; named-style membership unresolved (no effect on formatting)."),
         new(
             LegacyRunPropertiesIgnored,
             "Legacy run properties (outline/shadow/condense/extend) ignored."),
