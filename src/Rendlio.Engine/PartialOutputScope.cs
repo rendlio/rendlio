@@ -211,7 +211,7 @@ public sealed class PartialOutputScope : IDisposable
     /// uncommitted (disposal deletes the remaining temp files) and the failure is rethrown.
     /// Bytes already handed to a buffered document's destination stream cannot be recalled —
     /// that stream belongs to the caller. FS-12 does not legislate this case; recorded as
-    /// FS-12 OPEN-8.
+    /// FS-12 OPEN-9.
     /// </remarks>
     public void CommitAll()
     {

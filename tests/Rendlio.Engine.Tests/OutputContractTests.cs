@@ -5,7 +5,7 @@ namespace Rendlio.Engine.Tests;
 /// <summary>
 /// The parts of the §10 primitive's published contract that its behavioural tests do not reach:
 /// the argument checks, the state guards on the third mutator, idempotent disposal, the empty
-/// run, and the one place FS-12 leaves undecided (OPEN-8). These are the promises the XML docs
+/// run, and the one place FS-12 leaves undecided (OPEN-9). These are the promises the XML docs
 /// make to FS-10's convert path, so they are asserted rather than assumed.
 /// </summary>
 public sealed class OutputContractTests
@@ -114,11 +114,11 @@ public sealed class OutputContractTests
     [Fact]
     public void A_failed_promotion_does_not_restore_the_output_it_had_already_overwritten()
     {
-        // FS-12 OPEN-8, pinned so that deciding it is a deliberate change to this assertion
+        // FS-12 OPEN-9, pinned so that deciding it is a deliberate change to this assertion
         // rather than a silent drift. The rollback deletes what it promoted, which leaves the
         // destination without the *previous* run's output: the overwrite already destroyed it
         // and no second temp copy was kept. "Deleted, and the report says why" is the current
-        // contract; restoring the previous output is the alternative OPEN-8 weighs.
+        // contract; restoring the previous output is the alternative OPEN-9 weighs.
         using var directory = new OutputDirectory();
         directory.Plant("invoice-1.png", "the previous run's page 1");
 
