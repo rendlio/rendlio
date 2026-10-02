@@ -62,15 +62,19 @@ version means the next such change surfaces in a Dependabot PR rather than in a 
 
 Dev-dependency exclusion is **transitive**: excluding `Microsoft.NET.Test.Sdk` and
 `xunit.runner.visualstudio` removes their whole subtree. Measured on this repo, the full graph is
-**24** components and `--exclude-dev` reduces it to **5** (`Microsoft.NETCore.Platforms`,
-`YamlDotNet`, and SharpFuzz's `SharpFuzz` / `SharpFuzz.Common` / `dnlib`) — because `src/` still has
-almost no shipping dependencies, so nearly everything the repo restores is a dev dependency of a
-test or tool project. It drops **19 of 24**.
+**35** components and `--exclude-dev` reduces it to **14** — it drops **21 of 35**, all of them the
+xunit/VSTest subtree, because `src/` still has almost no shipping dependencies of its own and
+nearly everything else the repo restores reaches it through a test project.
 
-- `build.yml` therefore does **not** pass it. A five-component SBOM is not a bill of materials for
-  a 24-package graph, and the routine SBOM's value is that it covers exactly the same 24 packages
-  the licence gate polices, so the two artifacts can be read against each other. The step fails if
-  the BOM has zero components, so an empty artifact cannot be uploaded as evidence.
+These numbers move whenever `main` does — they were 21/2 when this ADR was written and 24/5 one
+rebase later. **Re-measure rather than derive them.** The "drops 19" that survived the first rebase
+did so by arithmetic coincidence (21−2 and 24−5 are both 19) while its denominator had already gone
+stale, which is exactly how a wrong number looks right.
+
+- `build.yml` therefore does **not** pass it. A 14-component SBOM is not a bill of materials for a
+  35-package graph, and the routine SBOM's value is that it covers exactly the same 35 packages the
+  licence gate polices, so the two artifacts can be read against each other. The step fails if the
+  BOM has zero components, so an empty artifact cannot be uploaded as evidence.
 - `release.yml` keeps it: a release SBOM describes what ships. Once `src/` references SkiaSharp,
   HarfBuzzSharp and PDFsharp, that BOM stops being nearly empty.
 

@@ -2,11 +2,20 @@
 
 **Status:** accepted (`tools/licence-gate` + `spec/dependency-policy.json`)
 **Numbering:** authored as ADR-005 and renumbered to 007 before merge. `docs/adr/005-*` did not
-exist at the branch point and ADR-005 (SharpFuzz, FS-12 §14) landed on `main` in parallel; two files
-with different names collide without a git conflict, so nothing went red and the repo would simply
-have acquired two ADR-005s. `tests/Rendlio.Cli.Tests/AdrNumberingTests.cs` now fails on a duplicate
-prefix so the next parallel pair cannot repeat it. Internal round-1/2 review and test records
-predate the renumber and still say "ADR-005"; they are dated records, left as written.
+exist at the branch point, and **three** work items ended up claiming it in parallel — this one, RE-54
+(SharpFuzz, FS-12 §14) and RE-49 (no analyzer-testing package, FS-12 §13). Files with different names
+collide without a git conflict, so nothing went red at any point; the repo simply accumulated
+duplicate ADR-005s. `tests/Rendlio.Cli.Tests/AdrNumberingTests.cs` closes that: it fails on a
+duplicate prefix, on a gap, on an H1 that disagrees with its filename, and on a citation that
+resolves to nothing.
+
+**005 survived on the SharpFuzz document**, because every bare `ADR-005` citation in the repo means
+that one; RE-49's analyzer-testing ADR moved to 008 and its two path citations
+(`Directory.Packages.props`, `tests/Rendlio.Analyzers.Tests/*.csproj`) moved with it. That is a file
+this WI does not own, edited here because the guard added by this WI fires on it — see the round-3
+and round-4 sections of an internal design note. Internal per-WI review,
+test and review records predate the renumbers and still say "ADR-005"; they are dated records and
+are deliberately left as written, which is also why the citation tests skip that tree.
 **Context:** FS-00 §5 (dependency licence policy), FS-12 §15.6 (licence-policy gate),
 `.github/dependabot.yml` header (which until now said a human does this by hand)
 
@@ -56,11 +65,12 @@ permissively licensed and would have worked, and both were rejected:
   project"*. Those are graph-shape assertions about which project may reach which package. A
   generic licence reporter emits a list of licences and leaves the reading to a human — which
   is exactly the manual step `dependabot.yml` documented and §15.6 asks us to automate.
-- **Fail-closed needs a recorded attestation, not a scan.** Three of the repo's 24 packages
-  (`Microsoft.NETCore.Platforms`, `NETStandard.Library`, `xunit.abstractions`) declare **no SPDX
-  expression** — only a legacy `licenseUrl`. A scanner reports those as "unknown" and either
-  fails on all three forever or is configured to ignore unknowns, which is the same as having
-  no gate. `spec/dependency-policy.json` instead demands a written `evidence` field per package,
+- **Fail-closed needs a recorded attestation, not a scan.** Seven of the repo's 35 packages
+  (`Microsoft.NETCore.Platforms`, `NETStandard.Library`, `xunit.abstractions`, and the pre-SPDX
+  corefx four — `System.Buffers`, `System.Memory`, `System.Numerics.Vectors`,
+  `System.Threading.Tasks.Extensions`) declare **no SPDX expression** — only a legacy
+  `licenseUrl`. A scanner reports every one of them as "unknown" and either fails on all seven
+  forever or is configured to ignore unknowns, which is the same as having no gate. `spec/dependency-policy.json` instead demands a written `evidence` field per package,
   which *is* the "licence check recorded" FS-00 §5 asks for, and the gate cross-checks it
   against the package's own nuspec wherever the package declares an SPDX expression.
 

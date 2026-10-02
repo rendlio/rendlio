@@ -1,4 +1,4 @@
-# ADR-005 — No analyzer-testing package; the RENDLIO rules are tested against raw compilations
+# ADR-008 — No analyzer-testing package; the RENDLIO rules are tested against raw compilations
 
 **Status:** accepted (RENDLIO001, RENDLIO002, RENDLIO003 + RENDLIO005, `src/Rendlio.Analyzers`)
 **Context:** FS-00 §5 (dependency licence policy), FS-00 §9 + FS-12 §13 (the analyzer rules),
