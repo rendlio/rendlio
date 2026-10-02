@@ -194,6 +194,10 @@ public static class OutputProtocol
     /// <exception cref="ArgumentNullException"><paramref name="report"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="reportPath"/> is not a usable output path.</exception>
     /// <exception cref="IOException">The report could not be written or promoted.</exception>
+    /// <exception cref="UnauthorizedAccessException">
+    /// A leftover temp report could not be deleted, or the report path could not be written or
+    /// replaced — it is read-only, or it is a directory.
+    /// </exception>
     /// <remarks>
     /// Deliberately governor-free: the report is how a breached limit gets explained, so the
     /// limit that ended the run must not be able to refuse the explanation as well.
