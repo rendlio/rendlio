@@ -29,6 +29,16 @@ coverage/
 *.cobertura.xml
 BenchmarkDotNet.Artifacts/
 
+# ---- Fuzzing run outputs (FS-12 §14) ----------------------------------------
+# afl-fuzz writes its queue/crashes/hangs to `findings/`, the nightly job stages a
+# triage bundle in `triage/`, and the harness is published to `fuzz-bin/` — all at the
+# repo root, all reproducible from a run. What IS committed is the seeds
+# (spec/fuzz-seeds/) and the minimised crashes (spec/fuzz-corpus/); never add a rule
+# that would swallow those.
+findings/
+triage/
+fuzz-bin/
+
 # ---- IDE / editor local state ----------------------------------------------
 .vs/
 .idea/

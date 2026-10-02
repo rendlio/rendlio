@@ -68,6 +68,12 @@
          tests/Rendlio.Harness ONLY (FS-00: PdfPig is harness-only). Any reference
          from src/ fails review — the engine writes PDFs, it never reads them. -->
     <PackageVersion Include="UglyToad.PdfPig" Version="0.1.10" />
+    <!-- MIT. AFL++/libFuzzer bridge for tests/Rendlio.Fuzz ONLY (FS-12 §14.1).
+         Licence check recorded in docs/adr/005-sharpfuzz-fuzzing.md. The harness is
+         a console app that is never packed and never referenced from src/ — the
+         SharpFuzz.CommandLine instrumentation tool is installed by the nightly
+         workflow, not taken as a package reference. -->
+    <PackageVersion Include="SharpFuzz" Version="2.3.0" />
   </ItemGroup>
 
   <ItemGroup Label="tools/gen-features only — never referenced from src/">
