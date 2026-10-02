@@ -177,6 +177,38 @@ A `CancellationToken` flows from the entry point (CLI Ctrl-C handler; sidecar HT
 4. The compat report is still produced on failure (stdout or `--report` path, itself written temp-then-rename): `result.status = "resource-limit"`, `result.exitCode = 4`, and a W8xxx warning naming the limit, its configured value and the measured value.
 5. Output to stdout is buffered fully in memory (counted against the memory cap) and emitted only on success.
 
+**Implementation (normative).** The protocol is a primitive in `src/Rendlio.Engine`, not a habit each write site is trusted to keep:
+
+```csharp
+public sealed class PartialOutputScope : IDisposable   // items 1, 2, 3, 5
+{
+    public const string PartialSuffix = ".rendlio-partial";
+    public PartialOutputScope(ResourceGovernor? governor);
+    public static string PartialPathFor(string finalPath);
+    public void Write(string finalPath, Action<Stream> writeDocument);   // temp file, flushed
+    public void WriteBuffered(Stream destination, Action<Stream> writeDocument);  // item 5
+    public void CommitAll();      // the renames — all of them or none
+    public void Dispose();        // item 3's top-level finally
+}
+
+public static class OutputProtocol                     // items 3, 4
+{
+    public static ConversionOutcome Run(
+        ReportBuilder builder, ReportEnvelope envelope,
+        Func<PartialOutputScope, ReportEnvelope> convert,
+        Action<CompatibilityReport> emitReport, ResourceGovernor? governor = null);
+    public static void WriteReportFile(string reportPath, CompatibilityReport report);
+}
+```
+
+There is exactly one write site: FS-10's convert path supplies the conversion body and the report destination, and owns nothing else about the file system. Three consequences follow from the shape rather than from discipline:
+
+- The body cannot promote anything — `Run` owns `CommitAll`, which is what makes multi-page PNG output all-or-nothing (item 2).
+- `Run` never rethrows: a `ResourceLimitException` or `InvalidContainerException` becomes the `GuardFault` its report entry needs, a cancellation becomes W8111, anything else becomes exit 5, and the report is emitted on every one of those paths (item 4). The exception itself travels out on `ConversionOutcome.Failure`, so nothing is swallowed and no defined error is downgraded.
+- The report file is written through the same scope with **no** governor: the limit that ended the run must not be able to refuse the explanation as well.
+
+An `OperationCanceledException` observed once the deadline has passed is reported as W8109, not W8111 — item 3 of §8 cancels the governor's own token at the deadline, so between checkpoints a timeout *arrives* as a cancellation, and §8 item 2 says what it must be called.
+
 ## 11. Image decode guarding (M1S, with raster images)
 
 1. Count images per sheet during drawing parse; images beyond `RENDLIO_MAX_IMAGES_PER_SHEET` → W8105, exit 4.
@@ -354,3 +386,4 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 | OPEN-6 | Binding of the traceability table to final URS requirement IDs | Cross-check against the signed URS index; update table |
 | OPEN-7 | W-code for an entry whose data is not a decodable deflate stream (§3.1; currently W8008, exit 3) | Count how often this arises from ordinary corruption versus deliberate malformation across the corpus and the accumulated fuzz-zip crash set; if it is a category operators need to tell apart from encryption/multi-disk, give it a dedicated row (W8014) with its own message template instead of overloading W8008's |
 | OPEN-8 | Whether an explicitly passed `--use-system-fonts` under `RENDLIO_SANDBOX=1` is a W8112 usage error or a silently ignored no-op. Item 2 hard-disables the capability but, unlike items 1 and 3, names no W-code for the flag that asks for it; the deny-list currently refuses it, fail-closed | Ask the three hosts that drive the sandboxed CLI programmatically (playground worker, and the two design partners embedding it in upload paths) which they can act on: an exit-3 refusal tells the host its command line is wrong, a no-op converts with fonts the caller did not ask for and reports nothing. If the answer is no-op, item 2 needs the word "ignored" and W8112's `When` column needs to exclude it; if it is refusal, item 2 gains the `→ W8112, exit 3` that items 1 and 3 already carry |
+| OPEN-9 | Promotion (§10.2) that fails part way through a multi-document output set: no file system renames several files atomically, so pages 1–2 can land and page 3 fail. Currently the already-promoted paths are deleted again — a half-promoted set is itself a partial output, and FS-10 §4's exit-4 row promises deletion — leaving the destination as the run found it, minus whatever the overwrite already destroyed. Bytes already handed to a caller's destination stream (§10.5) cannot be recalled | Count real promotion failures across the corpus and the CI matrix (cross-volume outputs, read-only destinations, Windows file locks); decide whether the rollback should also restore the overwritten previous output (which needs a second temp copy per document, i.e. 2× destination space) or whether "deleted, and the report says why" is the contract |

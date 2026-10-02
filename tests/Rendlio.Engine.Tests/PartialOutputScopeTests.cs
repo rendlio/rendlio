@@ -1,0 +1,429 @@
+using Rendlio.Ooxml;
+
+namespace Rendlio.Engine.Tests;
+
+/// <summary>
+/// FS-12 §10 items 1–3 and 5: the fixed temp suffix, the pre-write deletion of a leftover, the
+/// all-or-nothing promotion, the top-level cleanup, and the in-memory stdout buffer. The
+/// abort fixtures of FS-12 assert this end to end; these assert the primitive that makes it
+/// true, so a regression is a failing unit test rather than a truncated PDF in the field.
+/// </summary>
+public sealed class PartialOutputScopeTests
+{
+    [Fact]
+    public void The_partial_suffix_is_the_fixed_string_FS_12_publishes()
+    {
+        // §10.1: fixed, so a leftover is findable, and so RENDLIO002's ban on clock- and
+        // random-derived values (FS-00 §9) cannot be breached by the temp name.
+        PartialOutputScope.PartialSuffix.ShouldBe(".rendlio-partial");
+    }
+
+    [Fact]
+    public void A_temp_path_is_the_output_path_plus_the_suffix_and_never_varies()
+    {
+        using var directory = new OutputDirectory();
+        string output = directory.PathTo("invoice.pdf");
+
+        string first = PartialOutputScope.PartialPathFor(output);
+        string second = PartialOutputScope.PartialPathFor(output);
+
+        first.ShouldBe(output + ".rendlio-partial");
+        second.ShouldBe(first);
+        Path.GetDirectoryName(first).ShouldBe(directory.FullPath);
+    }
+
+    [Fact]
+    public void A_relative_output_path_resolves_against_the_working_directory()
+    {
+        // The temp file has to land beside the output on the same volume, or the commit is a
+        // copy rather than a rename (§10.2).
+        string expected = Path.GetFullPath("invoice.pdf") + PartialOutputScope.PartialSuffix;
+
+        PartialOutputScope.PartialPathFor("invoice.pdf").ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_empty_output_path_is_refused(string path)
+    {
+        Should.Throw<ArgumentException>(() => PartialOutputScope.PartialPathFor(path));
+    }
+
+    [Fact]
+    public void An_output_path_may_not_itself_carry_the_partial_suffix()
+    {
+        // Otherwise one document's final path is another document's leftover, and §10.1's
+        // pre-write delete would eat it.
+        using var directory = new OutputDirectory();
+
+        Should.Throw<ArgumentException>(
+            () => PartialOutputScope.PartialPathFor(directory.PathTo("page-1.png.rendlio-partial")));
+    }
+
+    [Fact]
+    public void Writing_creates_only_the_temp_file_until_the_commit()
+    {
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+
+        scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+
+        directory.FileNames().ShouldBe(["invoice.pdf.rendlio-partial"]);
+        scope.IsCommitted.ShouldBeFalse();
+        scope.FinalPaths.ShouldBe([directory.PathTo("invoice.pdf")]);
+    }
+
+    [Fact]
+    public void Committing_renames_the_temp_file_onto_the_final_path()
+    {
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+            scope.CommitAll();
+            scope.IsCommitted.ShouldBeTrue();
+        }
+
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+        directory.Read("invoice.pdf").ShouldBe("%PDF-1.7");
+    }
+
+    [Fact]
+    public void Committing_overwrites_an_existing_output()
+    {
+        // §10.2 names File.Move with overwrite: a re-run replaces its own previous output.
+        using var directory = new OutputDirectory();
+        directory.Plant("invoice.pdf", "the previous run");
+
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("this run"));
+            scope.CommitAll();
+        }
+
+        directory.Read("invoice.pdf").ShouldBe("this run");
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+    }
+
+    [Fact]
+    public void A_leftover_temp_file_from_a_crashed_prior_run_is_deleted_before_writing()
+    {
+        using var directory = new OutputDirectory();
+        directory.Plant("invoice.pdf.rendlio-partial", "half a document from the run that crashed");
+
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+            scope.CommitAll();
+        }
+
+        // Not appended to, not merged with: replaced (§10.1).
+        directory.Read("invoice.pdf").ShouldBe("%PDF");
+    }
+
+    [Fact]
+    public void A_leftover_temp_file_is_gone_even_when_the_write_that_replaced_it_fails()
+    {
+        using var directory = new OutputDirectory();
+        directory.Plant("invoice.pdf.rendlio-partial", "half a document from the run that crashed");
+
+        using (var scope = new PartialOutputScope())
+        {
+            Should.Throw<InvalidOperationException>(() => scope.Write(
+                directory.PathTo("invoice.pdf"),
+                static _ => throw new InvalidOperationException("emitter blew up")));
+        }
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Multi_page_output_promotes_every_page_at_once()
+    {
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope())
+        {
+            foreach (int page in new[] { 1, 2, 3 })
+            {
+                scope.Write(
+                    directory.PathTo($"invoice-{page}.png"),
+                    OutputFixtures.Document($"page {page}"));
+            }
+
+            // §10.2: not one page is visible under its final name before the commit.
+            directory.FileNames().ShouldBe(
+            [
+                "invoice-1.png.rendlio-partial",
+                "invoice-2.png.rendlio-partial",
+                "invoice-3.png.rendlio-partial",
+            ]);
+
+            scope.CommitAll();
+        }
+
+        directory.FileNames().ShouldBe(["invoice-1.png", "invoice-2.png", "invoice-3.png"]);
+    }
+
+    [Fact]
+    public void A_failure_on_the_last_page_leaves_none_of_the_earlier_pages_behind()
+    {
+        // All-or-nothing (§10.2 second sentence): two complete pages are not an output set.
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(directory.PathTo("invoice-2.png"), OutputFixtures.Document("page 2"));
+            Should.Throw<InvalidOperationException>(() => scope.Write(
+                directory.PathTo("invoice-3.png"),
+                static _ => throw new InvalidOperationException("emitter blew up on page 3")));
+        }
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_resource_limit_leaves_no_temp_file_behind()
+    {
+        // §10.3, and the assertion every FS-12 abort fixture makes: "no output file exists
+        // (including no .rendlio-partial leftovers)".
+        using var directory = new OutputDirectory();
+        ResourceLimitException thrown = Should.Throw<ResourceLimitException>(() =>
+        {
+            using var scope = new PartialOutputScope();
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(
+                directory.PathTo("invoice-2.png"),
+                static _ => throw new ResourceLimitException(LimitKind.Memory, 1_048_576L));
+        });
+
+        thrown.Kind.ShouldBe(LimitKind.Memory);
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cancellation_leaves_no_temp_file_behind()
+    {
+        using var directory = new OutputDirectory();
+        Should.Throw<OperationCanceledException>(() =>
+        {
+            using var scope = new PartialOutputScope();
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(directory.PathTo("invoice-2.png"), static _ => throw new OperationCanceledException());
+        });
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Abandoning_a_scope_without_committing_deletes_everything_it_wrote()
+    {
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+        }
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Disposing_a_committed_scope_leaves_the_outputs_alone()
+    {
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+        scope.CommitAll();
+
+        scope.Dispose();
+        scope.Dispose();
+
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+    }
+
+    [Fact]
+    public void The_same_output_path_cannot_be_written_twice_in_one_scope()
+    {
+        // Two writers would share one temp file, so the second would silently replace the first.
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+
+        Should.Throw<ArgumentException>(
+            () => scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("again")));
+    }
+
+    [Fact]
+    public void A_committed_scope_refuses_further_work()
+    {
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+        scope.CommitAll();
+
+        Should.Throw<InvalidOperationException>(
+            () => scope.Write(directory.PathTo("second.pdf"), OutputFixtures.Document("%PDF")));
+        Should.Throw<InvalidOperationException>(scope.CommitAll);
+    }
+
+    [Fact]
+    public void A_disposed_scope_refuses_further_work()
+    {
+        using var directory = new OutputDirectory();
+        using var scope = new PartialOutputScope();
+        scope.Dispose();
+
+        Should.Throw<ObjectDisposedException>(
+            () => scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF")));
+        Should.Throw<ObjectDisposedException>(scope.CommitAll);
+    }
+
+    [Fact]
+    public void A_promotion_that_fails_part_way_takes_the_promoted_paths_back()
+    {
+        // No file system renames several files atomically, so a half-promoted set is possible —
+        // and a half-promoted set is itself a partial output (§10.3, FS-12 OPEN-8). Removing
+        // page 2's temp file from under the scope fails exactly one rename, on every platform.
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice-1.png"), OutputFixtures.Document("page 1"));
+            scope.Write(directory.PathTo("invoice-2.png"), OutputFixtures.Document("page 2"));
+            File.Delete(directory.PathTo("invoice-2.png.rendlio-partial"));
+
+            Should.Throw<FileNotFoundException>(scope.CommitAll);
+            scope.IsCommitted.ShouldBeFalse();
+        }
+
+        // Page 1 was promoted and then taken back; nothing at all survives the failure.
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_buffered_document_reaches_its_destination_only_on_commit()
+    {
+        // §10.5: stdout is buffered whole and emitted only on success.
+        using var destination = new MemoryStream();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.WriteBuffered(destination, OutputFixtures.Document("%PDF-1.7"));
+            destination.Length.ShouldBe(0);
+
+            scope.CommitAll();
+        }
+
+        OutputFixtures.Utf8.GetString(destination.ToArray()).ShouldBe("%PDF-1.7");
+    }
+
+    [Fact]
+    public void An_abandoned_buffered_document_is_never_emitted()
+    {
+        using var destination = new MemoryStream();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.WriteBuffered(destination, OutputFixtures.Document("%PDF-1.7"));
+        }
+
+        destination.Length.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Buffered_documents_are_emitted_in_write_order()
+    {
+        using var destination = new MemoryStream();
+        using (var scope = new PartialOutputScope())
+        {
+            scope.WriteBuffered(destination, OutputFixtures.Document("first "));
+            scope.WriteBuffered(destination, OutputFixtures.Document("second"));
+            scope.CommitAll();
+        }
+
+        OutputFixtures.Utf8.GetString(destination.ToArray()).ShouldBe("first second");
+    }
+
+    [Fact]
+    public void A_buffered_document_is_not_emitted_when_a_file_document_fails_to_promote()
+    {
+        // The renames come first precisely so this holds: a write to someone else's stream
+        // cannot be taken back, a rename can.
+        using var directory = new OutputDirectory();
+        using var destination = new MemoryStream();
+
+        using (var scope = new PartialOutputScope())
+        {
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+            scope.WriteBuffered(destination, OutputFixtures.Document("%PDF"));
+            File.Delete(directory.PathTo("invoice.pdf.rendlio-partial"));
+
+            Should.Throw<FileNotFoundException>(scope.CommitAll);
+        }
+
+        destination.Length.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_unwritable_destination_is_refused_before_the_document_is_produced()
+    {
+        using var scope = new PartialOutputScope();
+        using var destination = new MemoryStream(new byte[8], writable: false);
+        int bodyCalls = 0;
+
+        Should.Throw<ArgumentException>(() => scope.WriteBuffered(destination, _ => bodyCalls++));
+
+        bodyCalls.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_governor_checkpoint_runs_after_each_completed_document()
+    {
+        // §6 item 4's per-page cadence, threaded through the scope: it is what makes §10.5's
+        // "counted against the memory cap" true rather than decorative. A one-byte cap is over
+        // the working set of any process that can run this test.
+        using var directory = new OutputDirectory();
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(ResourceLimits.Defaults with { MaxMemoryBytes = 1L });
+
+        ResourceLimitException thrown = Should.Throw<ResourceLimitException>(() =>
+        {
+            using var scope = new PartialOutputScope(governor);
+            scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+        });
+
+        thrown.Kind.ShouldBe(LimitKind.Memory);
+        thrown.Fault.Code.ShouldBe(SecurityWarnings.MemoryCapExceeded);
+
+        // The document was complete on disk when the checkpoint refused it; §10.3 still applies.
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_governor_checkpoint_runs_after_each_buffered_document()
+    {
+        using var destination = new MemoryStream();
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(ResourceLimits.Defaults with { MaxMemoryBytes = 1L });
+
+        Should.Throw<ResourceLimitException>(() =>
+        {
+            using var scope = new PartialOutputScope(governor);
+            scope.WriteBuffered(destination, OutputFixtures.Document("%PDF"));
+        });
+
+        destination.Length.ShouldBe(0);
+    }
+
+    [Fact]
+    public void No_governor_means_no_checkpoint()
+    {
+        // The scope is usable on its own — the report writer of §10.4 uses it without a
+        // governor, so that a breached limit cannot also refuse the report explaining it.
+        using var directory = new OutputDirectory();
+        using (var scope = new PartialOutputScope(null))
+        {
+            scope.Write(directory.PathTo("report.json"), OutputFixtures.Document("{}"));
+            scope.CommitAll();
+        }
+
+        directory.FileNames().ShouldBe(["report.json"]);
+    }
+}

@@ -1,0 +1,321 @@
+using Rendlio.Ooxml;
+
+namespace Rendlio.Engine;
+
+/// <summary>
+/// The FS-12 §10 no-partial-output protocol as a write primitive. Every output document —
+/// the PDF, the PDF/A, each PNG page — is written to a fixed-suffix temp file beside its
+/// destination, and no byte reaches a final path until every document in the scope has been
+/// written and flushed. One scope per conversion; it is the single write site FS-10's convert
+/// path adopts.
+/// </summary>
+/// <remarks>
+/// <para>Usage is three steps: construct the scope in a <see langword="using"/>, call
+/// <see cref="Write(string, Action{Stream})"/> (or
+/// <see cref="WriteBuffered(Stream, Action{Stream})"/>) once per document, then call
+/// <see cref="CommitAll"/>. Skipping the commit — because a limit fired, the host cancelled,
+/// or the code threw — is the failure path, and disposal then deletes every temp file. That
+/// is §10.3's "top-level <see langword="finally"/>" expressed as a type, so a caller cannot
+/// forget it.</para>
+/// <para>Not thread-safe. Documents are written in sequence by the emitting stage; a scope
+/// shared across threads would race its own commit.</para>
+/// <para>Determinism: nothing here reads the clock, the environment or a random source. The
+/// temp suffix is a compile-time constant (§10.1) — the reason a leftover from a crashed
+/// prior run can be found and deleted at all, and the reason this survives the
+/// no-clock/no-random rule of FS-00 §9 (RENDLIO002).</para>
+/// </remarks>
+public sealed class PartialOutputScope : IDisposable
+{
+    /// <summary>
+    /// The fixed temp-file suffix of FS-12 §10.1, appended to the output's full final path.
+    /// Fixed rather than random on purpose: determinism is a product feature (FS-00 §3 R4),
+    /// and a name nobody can predict is a name nobody can clean up after a crash.
+    /// </summary>
+    public const string PartialSuffix = ".rendlio-partial";
+
+    private readonly ResourceGovernor? _governor;
+    private readonly List<PendingDocument> _documents = [];
+    private readonly List<BufferedDocument> _buffered = [];
+    private bool _committed;
+    private bool _disposed;
+
+    /// <summary>Creates a scope that enforces the protocol and nothing else.</summary>
+    public PartialOutputScope()
+        : this(null)
+    {
+    }
+
+    /// <summary>Creates a scope that also checkpoints the run's governor as documents complete.</summary>
+    /// <param name="governor">
+    /// The run's governor, or <see langword="null"/>. When supplied, one
+    /// <see cref="ResourceGovernor.Checkpoint(PipelineStage)"/> is taken after each completed
+    /// document — the per-page render cadence of FS-12 §6 item 4. This is what gives §10.5 its
+    /// teeth: a stdout document buffered in memory is only *counted* against the memory cap if
+    /// something samples memory while the buffer is growing.
+    /// </param>
+    public PartialOutputScope(ResourceGovernor? governor)
+    {
+        _governor = governor;
+    }
+
+    /// <summary>Whether <see cref="CommitAll"/> has completed for this scope.</summary>
+    public bool IsCommitted => _committed;
+
+    /// <summary>
+    /// The destination paths of the file-backed documents written into this scope, in write
+    /// order, normalised to full paths. Before <see cref="CommitAll"/> none of them exists yet.
+    /// </summary>
+    public IReadOnlyList<string> FinalPaths => [.. _documents.Select(static document => document.FinalPath)];
+
+    /// <summary>
+    /// The temp path FS-12 §10.1 assigns to an output: its full final path plus
+    /// <see cref="PartialSuffix"/>, which keeps the temp file in the destination directory
+    /// (the same volume, so the commit rename is a rename and not a copy).
+    /// </summary>
+    /// <param name="finalPath">The output's destination path, absolute or relative.</param>
+    /// <returns>The temp path.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="finalPath"/> is null, empty, whitespace, not a valid path, or already
+    /// carries <see cref="PartialSuffix"/>.
+    /// </exception>
+    public static string PartialPathFor(string finalPath) => Resolve(finalPath).Partial;
+
+    /// <summary>
+    /// Writes one output document to its temp file (FS-12 §10.1–§10.2). Any leftover temp file
+    /// from a crashed prior run is deleted first; the stream is flushed to disk before this
+    /// returns; the destination path is untouched until <see cref="CommitAll"/>.
+    /// </summary>
+    /// <param name="finalPath">Where the document belongs once the whole set succeeds. Its directory must exist.</param>
+    /// <param name="writeDocument">Writes the complete document to the supplied stream.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="writeDocument"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="finalPath"/> is not a usable output path (see
+    /// <see cref="PartialPathFor(string)"/>), or this scope already writes it.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
+    /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
+    /// <exception cref="IOException">The temp file could not be created or written.</exception>
+    /// <exception cref="ResourceLimitException">A governor checkpoint refused the run (§7, §8).</exception>
+    /// <exception cref="OperationCanceledException">A governor checkpoint observed cancellation (§9).</exception>
+    public void Write(string finalPath, Action<Stream> writeDocument)
+    {
+        ArgumentNullException.ThrowIfNull(writeDocument);
+        (string final, string partial) = Resolve(finalPath);
+        EnsureWritable();
+
+        if (_documents.Exists(document => string.Equals(document.FinalPath, final, StringComparison.Ordinal)))
+        {
+            throw new ArgumentException(
+                $"Output '{final}' is already written in this scope; two writers would share one temp file.",
+                nameof(finalPath));
+        }
+
+        // §10.1: a leftover from a crashed prior run is deleted before writing. CreateNew
+        // rather than Create so that a leftover which survived the delete — held open by
+        // another process, say — fails loudly instead of being silently appended to.
+        File.Delete(partial);
+        using (FileStream stream = new(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            // Registered before the body runs: if the body throws half way through a document,
+            // the temp file exists and §10.3 has to be able to find it.
+            _documents.Add(new PendingDocument(final, partial));
+            writeDocument(stream);
+
+            // §10.2: written *and flushed* is the precondition for a rename, so the commit
+            // cannot promote a document the operating system has not finished storing.
+            stream.Flush(flushToDisk: true);
+        }
+
+        _governor?.Checkpoint(PipelineStage.Render);
+    }
+
+    /// <summary>
+    /// Buffers one output document in memory and emits it to <paramref name="destination"/>
+    /// only from <see cref="CommitAll"/> (FS-12 §10.5 — the <c>-o -</c> stdout case, where
+    /// there is no temp file to rename because there is no file at all).
+    /// </summary>
+    /// <param name="destination">The stream the document is emitted to on success. The caller keeps ownership.</param>
+    /// <param name="writeDocument">Writes the complete document to the supplied buffer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> or <paramref name="writeDocument"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> is not writable.</exception>
+    /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
+    /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
+    /// <exception cref="ResourceLimitException">A governor checkpoint refused the run — the buffer counts against the memory cap (§7).</exception>
+    /// <exception cref="OperationCanceledException">A governor checkpoint observed cancellation (§9).</exception>
+    public void WriteBuffered(Stream destination, Action<Stream> writeDocument)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(writeDocument);
+        EnsureWritable();
+
+        if (!destination.CanWrite)
+        {
+            throw new ArgumentException("The destination stream is not writable.", nameof(destination));
+        }
+
+        // The buffer is ordinary managed memory, so it is inside the working set FS-12 §7.1
+        // samples: the checkpoint below is where a document too large for the cap is refused,
+        // and it happens before a single byte has been handed to the destination.
+        _buffered.Add(BufferedDocument.Capture(destination, writeDocument));
+        _governor?.Checkpoint(PipelineStage.Render);
+    }
+
+    /// <summary>
+    /// Promotes every document at once (FS-12 §10.2): each temp file is atomically renamed
+    /// onto its final path, overwriting whatever was there, and only then are the buffered
+    /// documents emitted. Nothing is promoted until every document in the scope is complete,
+    /// which is what makes multi-page PNG output all-or-nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The scope is already committed.</exception>
+    /// <exception cref="ObjectDisposedException">The scope has been disposed.</exception>
+    /// <exception cref="IOException">A rename or a buffered emit failed; the destination is rolled back as far as it can be (see remarks).</exception>
+    /// <remarks>
+    /// No file system offers one atomic rename across several files, so a failure part way
+    /// through the promotion is possible. A half-promoted set is itself a partial output, so
+    /// the already-renamed paths are deleted again on a best-effort basis, the scope stays
+    /// uncommitted (disposal deletes the remaining temp files) and the failure is rethrown.
+    /// Bytes already handed to a buffered document's destination stream cannot be recalled —
+    /// that stream belongs to the caller. FS-12 does not legislate this case; recorded as
+    /// FS-12 OPEN-8.
+    /// </remarks>
+    public void CommitAll()
+    {
+        EnsureWritable();
+
+        List<string> promoted = new(_documents.Count);
+        try
+        {
+            foreach (PendingDocument document in _documents)
+            {
+                File.Move(document.PartialPath, document.FinalPath, overwrite: true);
+                promoted.Add(document.FinalPath);
+            }
+
+            // Last, because a rename can be undone and a write to someone else's stream cannot.
+            foreach (BufferedDocument buffered in _buffered)
+            {
+                buffered.Emit();
+            }
+        }
+        catch
+        {
+            foreach (string path in promoted)
+            {
+                TryDelete(path);
+            }
+
+            throw;
+        }
+
+        _committed = true;
+    }
+
+    /// <summary>
+    /// FS-12 §10.3: deletes every temp file the scope still owns. On a committed scope there
+    /// is nothing left to delete; on any other — a limit, a cancellation, an internal error —
+    /// this is the top-level <see langword="finally"/> that guarantees a truncated document is
+    /// never left behind.
+    /// </summary>
+    /// <remarks>
+    /// Deletion is best-effort. A disposal that threw would replace the exception the run is
+    /// already unwinding — losing the very <see cref="ResourceLimitException"/> the report has
+    /// to name — and a temp file that survives is deleted by the next write to the same path
+    /// anyway (§10.1).
+    /// </remarks>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_committed)
+        {
+            return;
+        }
+
+        foreach (PendingDocument document in _documents)
+        {
+            TryDelete(document.PartialPath);
+        }
+    }
+
+    private static (string Final, string Partial) Resolve(string finalPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(finalPath);
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(finalPath);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new ArgumentException($"'{finalPath}' is not a usable output path.", nameof(finalPath), exception);
+        }
+
+        // Case-insensitively, because on Windows 'out.RENDLIO-PARTIAL' and the suffix this
+        // scope generates are the same file: an output named for the temp suffix would make
+        // one document's final path another document's leftover, and §10.1's pre-write delete
+        // would then eat it.
+        if (full.EndsWith(PartialSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException(
+                $"An output path may not end in '{PartialSuffix}' — that suffix is reserved for the FS-12 §10 temp files.",
+                nameof(finalPath));
+        }
+
+        return (full, full + PartialSuffix);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+            // Best-effort, per Dispose's remarks.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same.
+        }
+    }
+
+    private void EnsureWritable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_committed)
+        {
+            throw new InvalidOperationException(
+                "This output scope is already committed; start a new scope for a new conversion.");
+        }
+    }
+
+    /// <summary>One document written to a temp file and awaiting promotion.</summary>
+    private sealed record PendingDocument(string FinalPath, string PartialPath);
+
+    /// <summary>One document held in memory for a destination stream (FS-12 §10.5).</summary>
+    private sealed record BufferedDocument(Stream Destination, byte[] Bytes, int Length)
+    {
+        internal static BufferedDocument Capture(Stream destination, Action<Stream> writeDocument)
+        {
+            using MemoryStream buffer = new();
+            writeDocument(buffer);
+
+            // GetBuffer rather than ToArray: ToArray would double the peak for a document that
+            // is already being held whole in memory, and the stream is dead after this method,
+            // so nothing else can observe the slack past Length.
+            return new BufferedDocument(destination, buffer.GetBuffer(), (int)buffer.Length);
+        }
+
+        internal void Emit()
+        {
+            Destination.Write(Bytes, 0, Length);
+            Destination.Flush();
+        }
+    }
+}
