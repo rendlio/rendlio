@@ -34,6 +34,38 @@ public class AdrNumberingTests
     /// </summary>
     private static readonly Regex AdrTitleNumber = new(@"^#\s+ADR-(\d{3})\b", RegexOptions.None);
 
+    /// <summary>
+    /// The path-shaped citation — `docs/adr/007-licence-policy-gate.md`. Used by
+    /// `Directory.Packages.props`, `spec/dependency-policy.json`, the FS modules and the tool
+    /// READMEs, and the shape that dangles rather than going ambiguous when a document is renamed.
+    /// </summary>
+    private static readonly Regex AdrPathCitation =
+        new(@"docs/adr/(\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.md)", RegexOptions.None);
+
+    /// <summary>
+    /// The bare-number citation — `ADR-007`. The digit count is deliberately unbounded rather than
+    /// fixed at three, so a short-form citation is reported as unresolved instead of slipping the
+    /// scan unmatched.
+    /// </summary>
+    private static readonly Regex AdrNumberCitation = new(@"\bADR-(\d+)\b", RegexOptions.None);
+
+    /// <summary>Extensions of the repo's text files — where a citation can be written.</summary>
+    private static readonly string[] ScannedExtensions =
+        [".md", ".cs", ".csproj", ".props", ".targets", ".json", ".yml", ".yaml", ".sln", ".editorconfig"];
+
+    /// <summary>Directory names the walk never enters: build output, VCS state, corpus checkout.</summary>
+    private static readonly string[] PrunedDirectories =
+        ["bin", "obj", ".git", ".vs", "artifacts", "corpus", "TestResults", "node_modules"];
+
+    /// <summary>
+    /// The per-WI report tree, excluded from the citation scan. Those reports quote paths as they
+    /// were when written: an internal design note cites `005-licence-policy-gate.md`
+    /// precisely to describe the collision that renamed it to 007. Holding a historical record to today's filenames would make this suite fight the
+    /// evidence it is documenting; a stale citation there misleads nobody, because the report is
+    /// dated and closed.
+    /// </summary>
+    private const string ReportTree = "docs/internal/";
+
     [Fact]
     public void Every_adr_number_is_claimed_by_exactly_one_document()
     {
@@ -101,6 +133,126 @@ public class AdrNumberingTests
 
             Assert.True(title.Success, $"docs/adr/{name} does not open with an '# ADR-NNN' heading: {first}");
             Assert.Equal(match.Groups[1].Value, title.Groups[1].Value);
+        }
+    }
+
+    [Fact]
+    public void Every_adr_path_citation_resolves_to_a_committed_document()
+    {
+        // Renumbering is two jobs: move the document, then move every reference to it. Git checks
+        // neither. The review round that renamed 005-licence-policy-gate.md to 007 had to chase
+        // its citations across twelve files by hand, and a missed one would have been a normative
+        // FS reference to a path that no longer exists — silent, because nothing reads it but a
+        // human.
+        (string Source, string Value)[] citations = Citations(AdrPathCitation);
+
+        string[] dangling =
+        [
+            .. citations
+                .Where(citation => !File.Exists(Path.Combine(AdrDirectory(), citation.Value)))
+                .Select(citation => $"{citation.Source} -> docs/adr/{citation.Value}")
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            dangling.Length == 0,
+            "These files cite an ADR document that does not exist. A renumber has to update every "
+            + $"citation, not only the filename ({string.Join(" | ", dangling)}).");
+    }
+
+    [Fact]
+    public void Every_adr_number_citation_matches_a_committed_document()
+    {
+        // The bare-number form is the one FS-00 §5, dependabot.yml and Directory.Packages.props
+        // use, and it is the form that goes ambiguous rather than dangling: after the collision
+        // there were two ADR-005s and every citation of the number pointed at both.
+        string[] claimed =
+        [
+            .. AdrFileNames()
+                .Select(name => AdrFileName.Match(name))
+                .Where(match => match.Success)
+                .Select(match => match.Groups[1].Value),
+        ];
+
+        string[] unresolved =
+        [
+            .. Citations(AdrNumberCitation)
+                .Where(citation => !claimed.Contains(citation.Value, StringComparer.Ordinal))
+                .Select(citation => $"{citation.Source} -> ADR-{citation.Value}")
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        Assert.True(
+            unresolved.Length == 0,
+            "These files cite an ADR number that no document in docs/adr/ claims — the citation is "
+            + "either stale, or its digits are not the three-digit form every ADR filename uses "
+            + $"({string.Join(" | ", unresolved)}).");
+    }
+
+    [Fact]
+    public void The_citation_scan_reaches_the_surfaces_that_cite_adrs()
+    {
+        // Both tests above are directory walks, and a walk that finds nothing passes. These are
+        // the surfaces that carry normative citations today, so if the scan stops reaching them —
+        // a pruned directory, a dropped extension — the two assertions have quietly stopped
+        // asserting anything.
+        string[] sources =
+        [
+            .. Citations(AdrPathCitation)
+                .Concat(Citations(AdrNumberCitation))
+                .Select(citation => citation.Source)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        Assert.Contains(sources, source => source == "Directory.Packages.props");
+        Assert.Contains(sources, source => source == "spec/dependency-policy.json");
+        Assert.Contains(sources, source => source.StartsWith("docs/FS/", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.StartsWith("docs/adr/", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.StartsWith(".github/", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Every capture of <paramref name="pattern"/> across the scanned files, tagged with the
+    /// repo-relative path it came from so a failure names the file to fix.
+    /// </summary>
+    private static (string Source, string Value)[] Citations(Regex pattern) =>
+        [.. ScannedFiles().SelectMany(file =>
+            pattern
+                .Matches(File.ReadAllText(Path.Combine(RepoRoot(), file)))
+                .Select(match => (Source: file, Value: match.Groups[1].Value)))];
+
+    /// <summary>
+    /// Repo-relative paths of the text files a citation can live in, pruning build output, VCS
+    /// metadata and the optional corpus checkout.
+    /// </summary>
+    private static IEnumerable<string> ScannedFiles()
+    {
+        string root = RepoRoot();
+        var pending = new Stack<string>([root]);
+
+        while (pending.Count > 0)
+        {
+            string directory = pending.Pop();
+
+            foreach (string child in Directory.EnumerateDirectories(directory))
+            {
+                if (!PrunedDirectories.Contains(Path.GetFileName(child), StringComparer.OrdinalIgnoreCase))
+                {
+                    pending.Push(child);
+                }
+            }
+
+            foreach (string file in Directory.EnumerateFiles(directory))
+            {
+                string relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+                if (ScannedExtensions.Contains(Path.GetExtension(relative), StringComparer.OrdinalIgnoreCase)
+                    && !relative.StartsWith(ReportTree, StringComparison.Ordinal))
+                {
+                    yield return relative;
+                }
+            }
         }
     }
 
