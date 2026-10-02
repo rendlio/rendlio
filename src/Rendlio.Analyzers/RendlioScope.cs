@@ -1,4 +1,3 @@
-
 namespace Rendlio.Analyzers;
 
 /// <summary>
@@ -43,16 +42,19 @@ internal static class RendlioScope
     /// </param>
     internal static bool IsEnforced(string? assemblyName)
     {
-        if (string.IsNullOrEmpty(assemblyName))
+        // Spelled out rather than string.IsNullOrEmpty: netstandard2.0's overload carries no
+        // [NotNullWhen(false)], so the shorter form leaves the compiler unable to see that
+        // assemblyName is non-null below and needs a `!` on every use.
+        if (assemblyName is null || assemblyName.Length == 0)
         {
             return false;
         }
 
         bool isRendlio = string.Equals(assemblyName, Facade, StringComparison.Ordinal)
-            || assemblyName!.StartsWith(EnginePrefix, StringComparison.Ordinal);
+            || assemblyName.StartsWith(EnginePrefix, StringComparison.Ordinal);
 
         return isRendlio
-            && !assemblyName!.EndsWith(TestSuffix, StringComparison.Ordinal)
+            && !assemblyName.EndsWith(TestSuffix, StringComparison.Ordinal)
             && !string.Equals(assemblyName, Harness, StringComparison.Ordinal);
     }
 
