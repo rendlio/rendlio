@@ -31,9 +31,15 @@ public sealed class AnalyzerContractTests
     /// <summary>An in-scope engine assembly (FS-12 §13): not a test project, not the harness.</summary>
     private const string Engine = "Rendlio.Ooxml";
 
-    /// <summary>Two RENDLIO001 rows and one RENDLIO005 entry point, so one run reports several.</summary>
+    /// <summary>
+    /// Three RENDLIO001 findings and one RENDLIO005 entry point, so one run reports several. The
+    /// P/Invoke is a local function deliberately: RENDLIO001 reaches it through a second dispatch
+    /// path (a syntax action, not the symbol action the other rows use), and without it here every
+    /// assertion below would hold for only half the rule.
+    /// </summary>
     private const string Violations = """
         using System.IO;
+        using System.Runtime.InteropServices;
         using System.Xml;
 
         namespace Rendlio.Ooxml;
@@ -45,6 +51,14 @@ public sealed class AnalyzerContractTests
             internal static object Net() => typeof(System.Net.Http.HttpClient);
 
             internal static XmlReader Open(Stream part) => XmlReader.Create(part);
+
+            internal static int Interop()
+            {
+                [DllImport("native")]
+                static extern int Inner();
+
+                return Inner();
+            }
         }
         """;
 
@@ -73,7 +87,7 @@ public sealed class AnalyzerContractTests
             ShouldBeARealCulture(CultureInfo.CurrentCulture);
 
             // Enforced: an engine assembly still gets both rules.
-            (await RunAsync(new BannedApiAnalyzer(), Engine)).Length.ShouldBe(2);
+            (await RunAsync(new BannedApiAnalyzer(), Engine)).Length.ShouldBe(3);
             (await RunAsync(new UnguardedXmlAnalyzer(), Engine))
                 .ShouldBeSingleError("RENDLIO005", "'System.Xml.XmlReader.Create'");
 

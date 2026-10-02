@@ -564,6 +564,26 @@ public sealed class BannedApiAnalyzerTests
         }
     }
 
+    [Fact]
+    public async Task Both_spellings_of_the_same_P_Invoke_report_identically()
+    {
+        // The two dispatch paths share one diagnostic factory precisely so they cannot drift, and
+        // this is what drift would look like: a different message, or a squiggle somewhere else.
+        // The span is the attribute the developer wrote — NativeInteropLocation's fallback to the
+        // method's own location is there for a P/Invoke inherited from a referenced assembly, which
+        // has no syntax in engine code to point at, and must not be what a source declaration hits.
+        Diagnostic onAMember = (await RunAsync(NativeInterop)).ShouldHaveSingleItem();
+        Diagnostic onALocalFunction = (await RunAsync(LocalFunctionNativeInterop)).ShouldHaveSingleItem();
+
+        Span(onAMember, NativeInterop).ShouldBe(Span(onALocalFunction, LocalFunctionNativeInterop));
+        Span(onAMember, NativeInterop).ShouldBe("""DllImport("native")""");
+        onALocalFunction.GetMessage(CultureInfo.InvariantCulture)
+            .ShouldBe(onAMember.GetMessage(CultureInfo.InvariantCulture));
+
+        static string Span(Diagnostic diagnostic, string source) =>
+            source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length);
+    }
+
     // ---- FS-12 §13's scope rule ----
 
     [Theory]
@@ -572,8 +592,9 @@ public sealed class BannedApiAnalyzerTests
     [InlineData("gen-features")]
     public async Task Out_of_scope_assemblies_are_exempt(string assemblyName)
     {
-        // §13: "all Rendlio.* projects except tests and Rendlio.Harness". Four bans at once, and
-        // still silent.
+        // §13: "all Rendlio.* projects except tests and Rendlio.Harness". Five bans at once —
+        // both spellings of a P/Invoke among them, so the syntax action stays inside the scope
+        // guard too — and still silent.
         ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
             using System.Runtime.InteropServices;
 
@@ -589,6 +610,14 @@ public sealed class BannedApiAnalyzerTests
 
                 [DllImport("native")]
                 internal static extern int Version();
+
+                internal static int Local()
+                {
+                    [DllImport("native")]
+                    static extern int Inner();
+
+                    return Inner();
+                }
             }
             """, assemblyName);
 
