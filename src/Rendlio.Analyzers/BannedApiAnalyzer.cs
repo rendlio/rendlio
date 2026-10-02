@@ -63,7 +63,14 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
 
         if (!RendlioScope.AllowsNativeInterop(assembly))
         {
+            // TWO dispatch paths, and both are load-bearing. Roslyn drives symbol actions from a
+            // named type's declared members, so they never see a local function — and a local
+            // `static extern` function carrying [DllImport] is a real P/Invoke, not dead syntax
+            // (drop the attribute and the compiler demands it back with CS0626). With only the
+            // symbol action registered, that spelling compiled clean in every engine project.
+            // Do not collapse these into one.
             context.RegisterSymbolAction(AnalyzeNativeInterop, SymbolKind.Method);
+            context.RegisterSyntaxNodeAction(AnalyzeLocalFunctionNativeInterop, SyntaxKind.LocalFunctionStatement);
         }
     }
 
@@ -107,6 +114,7 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    /// <summary>Member methods, property accessors and <c>LibraryImport</c> partial declarations.</summary>
     private static void AnalyzeNativeInterop(SymbolAnalysisContext context)
     {
         var method = (IMethodSymbol)context.Symbol;
@@ -115,11 +123,40 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
         // attributes onto BOTH symbols — so without this the same [LibraryImport] is reported twice
         // at the same span, once for the declaration the developer wrote and once for the part the
         // interop generator emitted. Report the defining half, which is the one in their source.
+        // Local functions need no equivalent: they cannot be partial.
         if (method.PartialDefinitionPart is not null)
         {
             return;
         }
 
+        if (NativeInteropDiagnostic(method) is { } diagnostic)
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>
+    /// The spelling <see cref="AnalyzeNativeInterop"/> cannot reach. <c>LibraryImport</c> is absent
+    /// by construction — it requires a partial method — so in practice this catches
+    /// <c>[DllImport] static extern</c> local functions.
+    /// </summary>
+    private static void AnalyzeLocalFunctionNativeInterop(SyntaxNodeAnalysisContext context)
+    {
+        var node = (LocalFunctionStatementSyntax)context.Node;
+
+        if (context.SemanticModel.GetDeclaredSymbol(node, context.CancellationToken) is IMethodSymbol method
+            && NativeInteropDiagnostic(method) is { } diagnostic)
+        {
+            context.ReportDiagnostic(diagnostic);
+        }
+    }
+
+    /// <summary>
+    /// The diagnostic for a method that declares a P/Invoke, or null when it declares none. Shared
+    /// so the two dispatch paths cannot drift into reporting different things for the same code.
+    /// </summary>
+    private static Diagnostic? NativeInteropDiagnostic(IMethodSymbol method)
+    {
         foreach (AttributeData attribute in method.GetAttributes())
         {
             string? name = attribute.AttributeClass is { } attributeClass
@@ -132,16 +169,16 @@ public sealed class BannedApiAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            context.ReportDiagnostic(Diagnostic.Create(
+            // One diagnostic per declaration: a method cannot carry both attributes meaningfully,
+            // and repeating the same error on the same method helps nobody.
+            return Diagnostic.Create(
                 RendlioRules.BannedApi,
                 NativeInteropLocation(attribute, method),
                 isDllImport ? "A [DllImport] declaration" : "A [LibraryImport] declaration",
-                BannedApiTable.NativeInteropReason));
-
-            // One diagnostic per declaration: a method cannot carry both attributes meaningfully,
-            // and repeating the same error on the same method helps nobody.
-            return;
+                BannedApiTable.NativeInteropReason);
         }
+
+        return null;
     }
 
     /// <summary>

@@ -48,6 +48,60 @@ public sealed class BannedApiAnalyzerTests
         }
         """;
 
+    /// <summary>
+    /// The same P/Invoke as <see cref="NativeInterop"/>, spelled as a local <c>static extern</c>
+    /// function. Legal C# since 9.0, and a real P/Invoke — the compiler emits the interop stub.
+    /// <c>LibraryImport</c> has no local-function spelling: it requires a partial method.
+    /// </summary>
+    private const string LocalFunctionNativeInterop = """
+        using System.Runtime.InteropServices;
+
+        namespace Rendlio.Interop;
+
+        internal static class Sut
+        {
+            internal static int Version()
+            {
+                [DllImport("native")]
+                static extern int Inner();
+
+                return Inner();
+            }
+        }
+        """;
+
+    /// <summary>Two local-function P/Invokes: one inside another local function, one inside a lambda.</summary>
+    private const string NestedLocalFunctionNativeInterop = """
+        using System;
+        using System.Runtime.InteropServices;
+
+        namespace Rendlio.Interop;
+
+        internal static class Sut
+        {
+            internal static int Nested()
+            {
+                return Outer();
+
+                static int Outer()
+                {
+                    [DllImport("native")]
+                    static extern int Deep();
+
+                    return Deep();
+                }
+            }
+
+            internal static Func<int> InsideALambda() => () =>
+            {
+                [DllImport("native")]
+                static extern int FromLambda();
+
+                return FromLambda();
+            };
+        }
+        """;
+
     private static Task<ImmutableArray<Diagnostic>> RunAsync(string source, string assemblyName = Engine) =>
         AnalyzerHarness.RunAsync(new BannedApiAnalyzer(), assemblyName, source);
 
@@ -467,6 +521,47 @@ public sealed class BannedApiAnalyzerTests
 
         ImmutableArray<Diagnostic> banned = await RunAsync(SourceGeneratedNativeInterop, Engine);
         banned.ShouldBeSingleError(Rule, "A [LibraryImport] declaration");
+    }
+
+    [Theory]
+    [InlineData("Rendlio.Ooxml")]
+    [InlineData("Rendlio.Model")]
+    public async Task DllImport_on_a_local_function_is_an_error(string assemblyName)
+    {
+        // Regression, review round 1: this spelling compiled clean in every engine project.
+        // Roslyn drives symbol actions from a named type's declared members and never raises them
+        // for a local function, so the allowlist saw only half the ways C# spells a P/Invoke — and
+        // this half is a real one: drop the attribute and the compiler demands it back with CS0626.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(LocalFunctionNativeInterop, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, "A [DllImport] declaration");
+    }
+
+    [Theory]
+    [InlineData("Rendlio.Text")]
+    [InlineData("Rendlio.Recalc")]
+    public async Task DllImport_on_a_local_function_is_allowed_in_the_two_interop_assemblies(string assemblyName)
+    {
+        // The other half of the regression: closing the hole must not close it on the two
+        // assemblies §13 allows, whichever way they spell their P/Invoke.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(LocalFunctionNativeInterop, assemblyName);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_local_function_is_reached_however_deeply_it_is_nested()
+    {
+        // One diagnostic per declaration, and the syntax action sees a local function wherever it
+        // sits — inside another local function, or inside a lambda body.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(NestedLocalFunctionNativeInterop);
+
+        diagnostics.Length.ShouldBe(2);
+        foreach (Diagnostic diagnostic in diagnostics)
+        {
+            diagnostic.Id.ShouldBe(Rule);
+            diagnostic.GetMessage(CultureInfo.InvariantCulture).ShouldContain("A [DllImport] declaration");
+        }
     }
 
     // ---- FS-12 §13's scope rule ----
