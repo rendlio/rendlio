@@ -352,6 +352,73 @@ public sealed class BannedApiAnalyzerTests
         diagnostics.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_using_static_does_not_hide_a_banned_member()
+    {
+        // The one bypass the type-anchored design has to answer for. BannedApiAnalyzer skips
+        // members of a banned type on the grounds that "the type is named somewhere in engine code,
+        // and that name is where the error belongs" — `using static` is the construct that moves
+        // that name out of the call site, so the import had better still be the diagnostic.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using static System.Diagnostics.Process;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static void Run() => Start("cmd");
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Diagnostics.Process'");
+    }
+
+    [Fact]
+    public async Task The_System_Net_row_is_the_whole_namespace_tree_not_only_the_four_names_it_lists()
+    {
+        // §13 row 4 reads "System.Net.* (Sockets, Http, WebRequest, Dns)": the parenthesical is a
+        // gloss on the tree, not the extent of it. IPAddress is in neither of the four and is
+        // banned — narrowing the table to the listed names would need FS-12 changed first, and
+        // this is what would go red if someone did it in code instead.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static object Run() => typeof(System.Net.IPAddress);
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Net.IPAddress'");
+    }
+
+    [Fact]
+    public async Task A_namespace_that_merely_starts_with_a_banned_one_is_legal()
+    {
+        // SymbolFacts.IsWithinNamespace requires a '.' after the banned root, so the ban on
+        // System.Net does not reach a "System.Nettle". Nothing in the BCL is shaped like that, so
+        // the snippet declares the namespace itself — the separator check has no other test.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace System.Nettle
+            {
+                internal static class Knitting
+                {
+                    internal static int Stitches => 1;
+                }
+            }
+
+            namespace Rendlio.Ooxml
+            {
+                internal static class Sut
+                {
+                    internal static int Run() => System.Nettle.Knitting.Stitches;
+                }
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
     // ---- The DllImport / LibraryImport allowlist ----
 
     [Theory]
@@ -371,6 +438,22 @@ public sealed class BannedApiAnalyzerTests
     [InlineData("Rendlio")]
     public async Task DllImport_anywhere_else_is_an_error(string assemblyName)
     {
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync(NativeInterop, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, "A [DllImport] declaration");
+    }
+
+    [Theory]
+    [InlineData("Rendlio.Text.Rasterizer")]
+    [InlineData("Rendlio.TextLayout")]
+    [InlineData("Rendlio.Recalc.Shim")]
+    public async Task The_allowlist_is_the_two_assembly_names_exactly_not_a_prefix(string assemblyName)
+    {
+        // The WI calls this allowlist load-bearing and says it may not be weakened. Matching
+        // "Rendlio.Text" as a *prefix* rather than a name would silently admit every future
+        // Rendlio.Text.* project to unrestricted P/Invoke — the cheapest possible weakening, and
+        // one an ordinary refactor could introduce. RendlioScope.AllowsNativeInterop compares for
+        // equality; this is what holds it there.
         ImmutableArray<Diagnostic> diagnostics = await RunAsync(NativeInterop, assemblyName);
 
         diagnostics.ShouldBeSingleError(Rule, "A [DllImport] declaration");
@@ -413,6 +496,46 @@ public sealed class BannedApiAnalyzerTests
                 internal static extern int Version();
             }
             """, assemblyName);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Rendlio.OoxmlTests")]
+    [InlineData("Rendlio.Harness.Extras")]
+    public async Task Both_scope_exemptions_are_exact_and_do_not_leak_to_lookalike_names(string assemblyName)
+    {
+        // §13 exempts test projects and Rendlio.Harness. The exemption is the ".Tests" suffix and
+        // the Harness name itself, so a project that merely resembles one of them is still engine
+        // code. Without this, a scope rule loosened to "contains Tests" or "starts with
+        // Rendlio.Harness" would exempt real engine assemblies and nothing would notice.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Rendlio.Ooxml;
+
+            internal static class Sut
+            {
+                internal static void Spawn() => System.Diagnostics.Process.Start("cmd");
+            }
+            """, assemblyName);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Diagnostics.Process'");
+    }
+
+    [Fact]
+    public async Task A_non_Rendlio_assembly_is_out_of_scope_even_without_a_dot()
+    {
+        // §13's scope is "all Rendlio.* projects": the prefix needs its separator, so "RendlioTool"
+        // is a different product and not this rule's business. Pinned because it is the same
+        // separator logic the namespace matching uses, and because widening it would put every
+        // consumer's assembly in scope.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            namespace Whatever;
+
+            internal static class Sut
+            {
+                internal static void Spawn() => System.Diagnostics.Process.Start("cmd");
+            }
+            """, "RendlioTool");
 
         diagnostics.ShouldBeEmpty();
     }

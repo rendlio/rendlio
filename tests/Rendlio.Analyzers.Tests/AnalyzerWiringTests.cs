@@ -35,6 +35,14 @@ public sealed class AnalyzerWiringTests
     /// <summary>MSBuild properties that can suppress a diagnostic id the analyzer reports.</summary>
     private static readonly string[] SuppressingProperties = ["NoWarn", "WarningsNotAsErrors"];
 
+    /// <summary>
+    /// MSBuild properties that switch off <em>every</em> analyzer at once, this package included.
+    /// They name no diagnostic id, so <see cref="ProjectFileSuppressions"/> cannot see them —
+    /// <c>EnableNETAnalyzers</c> is deliberately absent, because it governs only the built-in CA
+    /// rules and not a project-referenced analyzer.
+    /// </summary>
+    private static readonly string[] AnalyzerKillSwitchProperties = ["RunAnalyzers", "RunAnalyzersDuringBuild"];
+
     [Fact]
     public void Src_Directory_Build_props_loads_the_analyzer_as_an_analyzer()
     {
@@ -92,10 +100,40 @@ public sealed class AnalyzerWiringTests
         // The second silent-disable route, and the cheaper one to take by accident: the wiring can
         // be perfect while a `dotnet_diagnostic.RENDLIO001.severity = none` line or a NoWarn entry
         // turns the rule off everywhere. Both descriptors default to Error, so TreatWarningsAsErrors
-        // is irrelevant to them — these two are the vectors that are not.
-        string[] downgrades = [.. EditorConfigDowngrades().Concat(ProjectFileSuppressions())];
+        // is irrelevant to them — these are the vectors that are not.
+        string[] downgrades =
+        [
+            .. EditorConfigDowngrades()
+                .Concat(ProjectFileSuppressions())
+                .Concat(AnalyzerKillSwitches()),
+        ];
 
         downgrades.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Src_has_no_second_Directory_Build_props_that_could_shadow_the_wiring()
+    {
+        // The third silent-disable route, and the one with no diagnostic id and no property to
+        // grep for: MSBuild imports only the *nearest* Directory.Build.props. Dropping one into
+        // src/<subtree>/ detaches every project beneath it from src/Directory.Build.props — so the
+        // analyzer ItemGroup never applies there, and the projects still build clean. A subtree
+        // that quietly stopped being enforced is indistinguishable from one that has no violations.
+        //
+        // src/Directory.Build.props itself is expected; anything else under src/ must chain to its
+        // parent with GetPathOfFileAbove, the way that file does.
+        string[] unchained =
+        [
+            .. Directory.GetFiles(SourceRoot(), "Directory.Build.props", SearchOption.AllDirectories)
+                .Where(file => !string.Equals(
+                    Path.GetDirectoryName(file),
+                    SourceRoot().TrimEnd(Path.DirectorySeparatorChar),
+                    StringComparison.Ordinal))
+                .Where(file => !File.ReadAllText(file).Contains("GetPathOfFileAbove", StringComparison.Ordinal))
+                .Select(file => Path.GetRelativePath(RepoRoot(), file)),
+        ];
+
+        unchained.ShouldBeEmpty();
     }
 
     [Fact]
@@ -148,10 +186,15 @@ public sealed class AnalyzerWiringTests
     /// </summary>
     private static string? AttributeOrNull(XElement element, string name) => element.Attribute(name)?.Value;
 
-    /// <summary>Every <c>.editorconfig</c> line that sets a RENDLIO rule to anything but error.</summary>
+    /// <summary>
+    /// Every analyzer-config line that sets a RENDLIO rule to anything but error. Reads
+    /// <c>.globalconfig</c> as well as <c>.editorconfig</c>: both can carry
+    /// <c>dotnet_diagnostic.&lt;id&gt;.severity</c>, and the repo has no <c>.globalconfig</c> today
+    /// — which is precisely why adding one would be an unwatched way in.
+    /// </summary>
     private static IEnumerable<string> EditorConfigDowngrades()
     {
-        foreach (string file in RepoFiles(".editorconfig"))
+        foreach (string file in RepoFiles(".editorconfig").Concat(RepoFiles("*.globalconfig")))
         {
             string[] lines = File.ReadAllLines(file);
             for (int index = 0; index < lines.Length; index++)
@@ -171,11 +214,7 @@ public sealed class AnalyzerWiringTests
     /// <summary>Every MSBuild property that suppresses a RENDLIO diagnostic id.</summary>
     private static IEnumerable<string> ProjectFileSuppressions()
     {
-        IEnumerable<string> files = RepoFiles("*.csproj")
-            .Concat(RepoFiles("Directory.Build.props"))
-            .Concat(RepoFiles("Directory.Build.targets"));
-
-        foreach (string file in files)
+        foreach (string file in BuildFiles())
         {
             IEnumerable<XElement> suppressions = XDocument.Load(file)
                 .Descendants()
@@ -188,6 +227,34 @@ public sealed class AnalyzerWiringTests
             }
         }
     }
+
+    /// <summary>
+    /// Every MSBuild property that turns all analyzers off, which takes RENDLIO001 and RENDLIO005
+    /// with it while naming neither.
+    /// </summary>
+    private static IEnumerable<string> AnalyzerKillSwitches()
+    {
+        foreach (string file in BuildFiles())
+        {
+            IEnumerable<XElement> switches = XDocument.Load(file)
+                .Descendants()
+                .Where(element => AnalyzerKillSwitchProperties.Contains(element.Name.LocalName, StringComparer.Ordinal))
+                .Where(element => !string.Equals(element.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+
+            foreach (XElement killSwitch in switches)
+            {
+                yield return $"{Path.GetRelativePath(RepoRoot(), file)}: <{killSwitch.Name.LocalName}>{killSwitch.Value}</>";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every MSBuild file in the repo that can carry a property. Deliberately all <c>*.props</c> and
+    /// <c>*.targets</c>, not just the <c>Directory.Build.*</c> pair: a <c>NoWarn</c> or a
+    /// <c>RunAnalyzers</c> in any imported props file disables the rules just as effectively.
+    /// </summary>
+    private static IEnumerable<string> BuildFiles() =>
+        RepoFiles("*.csproj").Concat(RepoFiles("*.props")).Concat(RepoFiles("*.targets"));
 
     /// <summary>Tracked files matching <paramref name="pattern"/>; build output is not tracked.</summary>
     private static string[] RepoFiles(string pattern) =>
