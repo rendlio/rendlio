@@ -258,7 +258,13 @@ public sealed class ValidateTests
 
         run.ExitCode.ShouldBe(1);
         run.Findings.ShouldContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing expected.ir.json");
-        run.Findings.ShouldNotContain("REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx");
+
+        // The IR branch returns before the workbook/generated one, so the golden is the only
+        // slot it will accept — an IR directory is never told it could ship a gen.json instead.
+        // `Findings` is a string[], so this compares whole findings: it has to name the generic
+        // message exactly as emitted, or it asserts nothing.
+        run.Findings.ShouldNotContain(
+            "REG004: spec/fixtures/IR/roundtrip-minimal/ is missing input.xlsx or gen.json");
     }
 
     [Fact]

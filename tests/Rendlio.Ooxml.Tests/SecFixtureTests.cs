@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Text;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -99,7 +101,7 @@ public sealed class SecFixtureTests
         byte[] regenerated = HostileFileFactory.Build(fixture);
         byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(fixture));
 
-        PartNames(committed).ShouldBe(PartNames(regenerated), fixture);
+        EntryShapes(committed).ShouldBe(EntryShapes(regenerated), fixture);
     }
 
     [Theory]
@@ -223,4 +225,65 @@ public sealed class SecFixtureTests
 
         return [.. archive.Entries.Select(static entry => entry.FullName)];
     }
+
+    /// <summary>
+    /// Every central-directory entry reduced to the fields a forgery can live in. Names alone
+    /// would make the comparison above a tautology for the two fixtures whose hostility is
+    /// invisible in them — <c>header-mismatch</c> forges only the worksheet's local size fields
+    /// and <c>zip-encrypted-entry</c> only one general-purpose bit, so both carry exactly the
+    /// benign package's five part names and would survive a regeneration that lost the forgery.
+    /// The sizes are compared to each other rather than reported, because a deflate length is
+    /// the one value here that legitimately shifts with the runtime (SEC/ratio-bomb's README).
+    /// </summary>
+    private static List<EntryShape> EntryShapes(byte[] container)
+    {
+        // APPNOTE.TXT 4.3.16: the end-of-central-directory record is last, and it is a fixed 22
+        // bytes because none of these fixtures carries an archive comment.
+        ReadOnlySpan<byte> bytes = container;
+        ReadOnlySpan<byte> end = bytes[^22..];
+        BinaryPrimitives.ReadUInt32LittleEndian(end).ShouldBe(0x0605_4B50u);
+
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(end[8..]);
+        int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(end[16..]);
+        var shapes = new List<EntryShape>(count);
+
+        for (int remaining = count; remaining > 0; remaining--)
+        {
+            // APPNOTE.TXT 4.3.12: a 46-byte header, then the name, the extra field, the comment.
+            ReadOnlySpan<byte> central = bytes[offset..];
+            BinaryPrimitives.ReadUInt32LittleEndian(central).ShouldBe(0x0201_4B50u);
+
+            int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(central[28..]);
+            int extraLength = BinaryPrimitives.ReadUInt16LittleEndian(central[30..]);
+            int commentLength = BinaryPrimitives.ReadUInt16LittleEndian(central[32..]);
+            int localOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(central[42..]);
+
+            // APPNOTE.TXT 4.3.7: the local header repeats the CRC at +14 and the two sizes at
+            // +18 and +22 — the same three words the central record holds at +16, +20 and +24,
+            // in the same order, which is why twelve bytes compare against twelve.
+            ReadOnlySpan<byte> local = bytes[localOffset..];
+            BinaryPrimitives.ReadUInt32LittleEndian(local).ShouldBe(0x0403_4B50u);
+
+            shapes.Add(new EntryShape(
+                Encoding.UTF8.GetString(central.Slice(46, nameLength)),
+                BinaryPrimitives.ReadUInt16LittleEndian(central[8..]),
+                BinaryPrimitives.ReadUInt16LittleEndian(central[10..]),
+                local.Slice(14, 12).SequenceEqual(central.Slice(16, 12))));
+
+            offset += 46 + nameLength + extraLength + commentLength;
+        }
+
+        return shapes;
+    }
+
+    /// <summary>
+    /// One archive entry as the provenance check sees it: the raw name, the general-purpose
+    /// flag word, the compression method, and whether the local header repeats the CRC and
+    /// sizes its central-directory record declares.
+    /// </summary>
+    private readonly record struct EntryShape(
+        string Name,
+        ushort GeneralPurposeFlags,
+        ushort Method,
+        bool LocalHeaderRepeatsCentralRecord);
 }
