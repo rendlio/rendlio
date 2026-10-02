@@ -342,6 +342,25 @@ public sealed class ValidateTests
     }
 
     [Fact]
+    public void A_generated_fixture_is_not_also_exempt_from_REG005()
+    {
+        // gen.json fills the *input* slot and nothing else. A generated fixture still owes an
+        // executable expectation at a gate that requires one, and more so than a committed
+        // one does: the test that names the fixture is what calls the harness that produces the
+        // input, so with no such test the fixture has no bytes at all, not merely no assertion.
+        using TestRepo repo = Repo(WithFixture);
+        repo.Write("spec/fixtures/LAY/fit-basic/README.md", "# intent\n");
+        repo.Write("spec/fixtures/LAY/fit-basic/gen.json", "{}\n");
+
+        ToolRun run = repo.Run("validate", "--gate", "G1");
+
+        run.ExitCode.ShouldBe(1);
+        run.Findings.ShouldContain(
+            "REG005: spec/fixtures/LAY/fit-basic/ has no expected.ir.json and is not referenced by any test "
+            + "under tests/ — gate G1 requires an executable expectation");
+    }
+
+    [Fact]
     public void IR_is_a_fixture_directory_but_never_a_feature_id_area()
     {
         // The two sets are deliberately different: no feature is F-IR-*, and the compat-report

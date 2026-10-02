@@ -97,6 +97,25 @@ public sealed class HostileFileFactoryTests
     }
 
     [Fact]
+    public void The_longest_stream_name_a_directory_entry_holds_is_the_boundary()
+    {
+        // MS-CFB §2.6.1 gives the name a 64-byte UTF-16LE field and requires it NUL-terminated,
+        // so 31 characters is the most that fits. One more would still be written — over the
+        // fields that follow the name — and the result would be a compound file that is not the
+        // thing the fixture says it is, which is why the builder refuses rather than truncates.
+        string longest = new('x', HostileFileFactory.MaxCompoundFileStreamName);
+        byte[] file = HostileFileFactory.BuildCompoundFile(longest);
+        int nameEnd = HostileFileFactory.CompoundFileHeaderLength + (2 * longest.Length);
+
+        Encoding.Unicode.GetString(file, HostileFileFactory.CompoundFileHeaderLength, 2 * longest.Length)
+            .ShouldBe(longest);
+        file[nameEnd].ShouldBe((byte)0);
+        file[nameEnd + 1].ShouldBe((byte)0);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.BuildCompoundFile(longest + "x"));
+    }
+
+    [Fact]
     public void Write_mode_creates_the_directory_and_names_the_input_file()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-");
@@ -108,6 +127,28 @@ public sealed class HostileFileFactoryTests
             string input = Path.Combine(directory, HostileFileFactory.InputFileName);
             File.Exists(input).ShouldBeTrue();
             File.ReadAllBytes(input).ShouldBe(HostileFileFactory.Build(HostileFileFactory.DuplicatePart));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+    [Fact]
+    public void Write_mode_replaces_an_input_that_is_already_there()
+    {
+        // FixtureRegeneration's RENDLIO_WRITE_FIXTURES=1 path writes over the committed files,
+        // and the byte-identity of those files is proved by re-running it and finding no diff.
+        // A Write that declined to overwrite would make that regeneration a no-op, which would
+        // leave the proof passing without ever having compared anything.
+        DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-");
+        try
+        {
+            string input = Path.Combine(temp.FullName, HostileFileFactory.InputFileName);
+            File.WriteAllBytes(input, [0xDE, 0xAD]);
+
+            HostileFileFactory.Write(temp.FullName, HostileFileFactory.NotAZip);
+
+            File.ReadAllBytes(input).ShouldBe(HostileFileFactory.Build(HostileFileFactory.NotAZip));
         }
         finally
         {

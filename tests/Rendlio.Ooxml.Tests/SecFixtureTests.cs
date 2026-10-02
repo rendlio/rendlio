@@ -13,6 +13,8 @@ namespace Rendlio.Ooxml.Tests;
 [Collection(SerialWorkingDirectory.Name)]
 public sealed class SecFixtureTests
 {
+    private const long CommittableBytes = 200 * 1024;
+
     public static TheoryData<string, string, int, ReportStatus> Expectations => new()
     {
         // fixture, W-code, exit code, result.status
@@ -92,6 +94,30 @@ public sealed class SecFixtureTests
     }
 
     [Theory]
+    [MemberData(nameof(Expectations))]
+    public void The_fixture_leaves_nothing_beside_its_own_input(
+        string fixture,
+        string code,
+        int exitCode,
+        ReportStatus status)
+    {
+        _ = code;
+        _ = exitCode;
+        _ = status;
+
+        // The sandbox above only sees what a *relative* output path would produce. FS-12 §10's
+        // "no output file exists (including no .rendlio-partial leftovers)" also has to hold
+        // where the input is, which is where a writer deriving its output path from the input
+        // would put one — and a fixture directory is the one place a leftover would be committed.
+        string directory = RepoPaths.Fixture(fixture);
+        string[] before = Contents(directory);
+
+        GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture)).Fault.ShouldNotBeNull();
+
+        Contents(directory).ShouldBe(before, fixture);
+    }
+
+    [Theory]
     [MemberData(nameof(ContainerFixtures))]
     public void The_committed_container_still_matches_its_generator(string fixture)
     {
@@ -121,6 +147,21 @@ public sealed class SecFixtureTests
         {
             File.Exists(RepoPaths.FixtureInput(fixture)).ShouldBeTrue(fixture);
             File.Exists(Path.Combine(RepoPaths.Fixture(fixture), "README.md")).ShouldBeTrue(fixture);
+        }
+    }
+
+    [Fact]
+    public void Every_committed_fixture_is_small_enough_to_belong_in_git()
+    {
+        // FS-12 §Fixtures draws the line at what a fixture directory may hold: an input too large
+        // or too dangerous to commit ships as README.md + gen.json and is produced at test run
+        // instead (docs/FEATURE-REGISTRY-TOOLING.md §6.5, which this WI taught REG004). Committing
+        // a multi-megabyte workbook to satisfy that check instead is the failure this catches —
+        // the ratio bomb is the reminder that a hostile input's *inflated* size says nothing about
+        // the size of the bytes that carry it.
+        foreach (string fixture in HostileFileFactory.All)
+        {
+            new FileInfo(RepoPaths.FixtureInput(fixture)).Length.ShouldBeLessThan(CommittableBytes, fixture);
         }
     }
 
@@ -213,6 +254,30 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
+    public void The_xxe_fixture_really_carries_an_external_entity_declaration()
+    {
+        // The same argument as the ratio bomb, for the two fixtures whose hostility is *inside* a
+        // part rather than in the archive around it: the provenance theory compares entry shape,
+        // and a worksheet that lost its DOCTYPE would keep its name, flags, method and header
+        // agreement — so this fixture could stop being hostile with every test still green.
+        string sheet = PartText(HostileFileFactory.Xxe, "xl/worksheets/sheet1.xml");
+
+        sheet.ShouldContain("<!DOCTYPE");
+        sheet.ShouldContain("<!ENTITY xxe SYSTEM");
+    }
+
+    [Fact]
+    public void The_deep_xml_fixture_really_nests_past_the_depth_cap()
+    {
+        string sheet = PartText(HostileFileFactory.DeepXml, "xl/worksheets/sheet1.xml");
+
+        int nesting = sheet.Split("<n>").Length - 1;
+
+        nesting.ShouldBe(HostileFileFactory.DeepXmlNesting);
+        nesting.ShouldBeGreaterThan(ResourceLimits.Defaults.MaxXmlDepth);
+    }
+
+    [Fact]
     public void A_structurally_sound_package_walks_all_the_way_through()
     {
         // The control case. Without it, a guard that refused everything would pass every test
@@ -224,6 +289,24 @@ public sealed class SecFixtureTests
         result.Status.ShouldBe(ReportStatus.Success);
         result.PartsRead.Count.ShouldBe(5);
     }
+
+    private static string PartText(string fixture, string partName)
+    {
+        using var archive = new ZipArchive(
+            File.OpenRead(RepoPaths.FixtureInput(fixture)),
+            ZipArchiveMode.Read);
+        using var reader = new StreamReader(archive.GetEntry(partName).ShouldNotBeNull().Open(), Encoding.UTF8);
+
+        return reader.ReadToEnd();
+    }
+
+    // Ordinal-sorted so the comparison is about what is there, not about the order the file
+    // system happened to enumerate it in.
+    private static string[] Contents(string directory) =>
+    [
+        .. Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal),
+    ];
 
     private static IReadOnlyList<string> PartNames(byte[] container)
     {
