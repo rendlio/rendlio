@@ -1,0 +1,171 @@
+using System.Globalization;
+
+namespace Rendlio.Tools.LicenceGate;
+
+/// <summary>
+/// The exact failure messages of tools/licence-gate/README.md §5. These strings are the
+/// contract: tests assert them verbatim, so a reworded message is a breaking change to the
+/// contract, not a tidy-up. Every path is repo-relative with forward slashes.
+/// </summary>
+internal static class Message
+{
+    internal const string PolicyRelativePath = "spec/dependency-policy.json";
+    internal const string PinsRelativePath = "Directory.Packages.props";
+
+    private const string AdrHint =
+        "add the package to " + PolicyRelativePath
+        + " with its licence and evidence, and record the licence check in docs/adr/ (FS-00 §5)";
+
+    private static string N(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    // ---- Unreadable input (DEP001) ----
+
+    internal static string Dep001CannotRead(string path, string osError) =>
+        $"DEP001: cannot read {path}: {osError}";
+
+    internal static string Dep001LockVersion(string path, string version) =>
+        $"DEP001: {path}: lock file version {version} is unsupported (this tool implements 1 and 2)";
+
+    internal static string Dep001LockShape(string path, string detail) =>
+        $"DEP001: {path}: not a NuGet lock file: {detail}";
+
+    internal static string Dep001NoLockFiles() =>
+        "DEP001: no packages.lock.json found anywhere in the repo — "
+        + "RestorePackagesWithLockFile is repo-wide (Directory.Build.props), so the gate would be vacuous";
+
+    // ---- Malformed policy (DEP002) ----
+
+    internal static string Dep002Json(string detail) => $"DEP002: {PolicyRelativePath}: invalid JSON: {detail}";
+
+    internal static string Dep002Version(string value) =>
+        $"DEP002: {PolicyRelativePath}: version {value} is unsupported (this tool implements version 1)";
+
+    internal static string Dep002MissingField(string field) =>
+        $"DEP002: {PolicyRelativePath}: missing or empty required field '{field}'";
+
+    internal static string Dep002UnknownField(string field, string allowed) =>
+        $"DEP002: {PolicyRelativePath}: unknown field '{field}' (allowed: {allowed})";
+
+    internal static string Dep002BadList(string field) =>
+        $"DEP002: {PolicyRelativePath}: '{field}' must be an array of non-empty strings";
+
+    internal static string Dep002EntryMissingField(string section, string id, string field) =>
+        $"DEP002: {PolicyRelativePath}: {section} '{id}': missing or empty required field '{field}'";
+
+    internal static string Dep002EntryUnknownField(string section, string id, string field, string allowed) =>
+        $"DEP002: {PolicyRelativePath}: {section} '{id}': unknown field '{field}' (allowed: {allowed})";
+
+    internal static string Dep002Restriction(string id, string value) =>
+        $"DEP002: {PolicyRelativePath}: packages '{id}': restriction '{value}' is not one of "
+        + "none, not-in-src, projects-only";
+
+    internal static string Dep002ProjectsRequired(string id) =>
+        $"DEP002: {PolicyRelativePath}: packages '{id}': restriction projects-only requires a non-empty "
+        + "'projects' list of repo-relative project directories";
+
+    internal static string Dep002ProjectsUnexpected(string id, string restriction) =>
+        $"DEP002: {PolicyRelativePath}: packages '{id}': 'projects' is only meaningful with restriction "
+        + $"projects-only (this entry is {restriction})";
+
+    internal static string Dep002Duplicate(string section, string id) =>
+        $"DEP002: {PolicyRelativePath}: {section} lists '{id}' twice "
+        + "(ids are compared case-insensitively, as NuGet does)";
+
+    internal static string Dep002OutOfOrder(string section, string id, string predecessor) =>
+        $"DEP002: {PolicyRelativePath}: {section} '{id}' is out of order (must precede '{predecessor}') — "
+        + "entries are listed in ordinal order by id so a diff shows one added line";
+
+    // ---- Policy violations (DEP003-DEP009) ----
+
+    internal static string Dep003(string file, string id, string version) =>
+        $"DEP003: {file}: '{id}' {version} has no entry in {PolicyRelativePath} — {AdrHint}";
+
+    internal static string Dep003Pinned(string id, string version) =>
+        $"DEP003: {PinsRelativePath}: '{id}' {version} is pinned but has no entry in {PolicyRelativePath} — "
+        + AdrHint;
+
+    internal static string Dep004(string file, string id, string version, string licence, string allowed) =>
+        $"DEP004: {file}: '{id}' {version}: licence '{licence}' is not in the allowed list ({allowed}) — "
+        + "FS-00 §5 permits MIT / Apache-2.0 / BSD / OFL only";
+
+    internal static string Dep005Package(string file, string id, string version, string licence, string pattern) =>
+        $"DEP005: {file}: '{id}' {version}: licence '{licence}' matches banned family '{pattern}' — "
+        + "FS-00 §5 bans GPL/AGPL/LGPL and closed-source licences outright";
+
+    internal static string Dep005AllowList(string licence, string pattern) =>
+        $"DEP005: {PolicyRelativePath}: allowedLicences contains '{licence}', which matches banned family "
+        + $"'{pattern}' — the allowed list may not be widened to a licence FS-00 §5 bans";
+
+    internal static string Dep006(string file, string id, string pattern) =>
+        $"DEP006: {file}: package id '{id}' matches banned pattern '{pattern}' — "
+        + "FS-00 §5 bans iText and HyperFormula by name and GPL-family packages outright";
+
+    internal static string Dep007(string file, string id, string version, string project) =>
+        $"DEP007: {file}: '{id}' {version} is restricted to not-in-src but appears in the dependency graph of "
+        + $"{project} — nothing that ships to a consumer may depend on it";
+
+    internal static string Dep008(string file, string id, string version, string project, string allowed) =>
+        $"DEP008: {file}: '{id}' {version} is restricted to {allowed} but appears in the dependency graph of "
+        + $"{project}";
+
+    internal static string Dep009(string file, string tool, string id, string project, bool inSrc) =>
+        $"DEP009: {file}: '{id}' makes CI-only tool {tool} a NuGet dependency of {project}"
+        + (inSrc ? " — a src/ project, so it would ship to consumers" : "")
+        + $" — {tool} is invoked by the pipeline only, never referenced";
+
+    internal static string Dep009PolicyEntry(string tool, string id) =>
+        $"DEP009: {PolicyRelativePath}: packages lists '{id}', which matches CI-only tool {tool} — "
+        + "a CI-only tool is invoked by the pipeline, never taken as a dependency, so it has no packages entry";
+
+    // ---- Policy hygiene and cross-checks (DEP010-DEP013) ----
+
+    internal static string Dep010(string id) =>
+        $"DEP010: {PolicyRelativePath}: '{id}' is neither resolved in any packages.lock.json nor pinned in "
+        + $"{PinsRelativePath} — remove the entry so the policy stays a mirror of the real graph";
+
+    internal static string Dep011(string file, string id, string version, string recorded, string observed) =>
+        $"DEP011: {file}: '{id}' {version}: {PolicyRelativePath} records licence '{recorded}' but the restored "
+        + $"package declares '{observed}' — the package was relicensed, or the entry is wrong";
+
+    internal static string Dep012(string file, string id, string version) =>
+        $"DEP012: {file}: '{id}' {version}: the restored package declares no licence at all (no SPDX expression, "
+        + "no licence file, no licence URL) — it cannot satisfy FS-00 §5 and must not be a dependency";
+
+    internal static string Dep013(string file, string id, string version) =>
+        $"DEP013: {file}: '{id}' {version} is not in the local NuGet cache, so its licence could not be "
+        + "cross-checked against the policy (--require-nuspec) — run a full restore first";
+
+    // ---- Summaries (stdout) ----
+
+    internal static string Clean(int packages, int projects, int crossChecked) =>
+        $"licence-gate: dependency policy clean — {N(packages)} packages across {N(projects)} projects, "
+        + $"{N(crossChecked)} nuspec licences cross-checked, 0 errors";
+
+    internal static string Violated(int errors) =>
+        $"licence-gate: {N(errors)} error(s) — dependency policy violated";
+
+    internal static string SelfTestScenario(string name, bool passed, string expected, string actual) =>
+        passed
+            ? $"  ok    {name} -> {expected}"
+            : $"  FAIL  {name} -> expected {expected}, got {actual}";
+
+    internal static string SelfTestPassed(int scenarios) =>
+        $"licence-gate: self-test passed — {N(scenarios)} scenarios, every deliberate violation was caught";
+
+    internal static string SelfTestFailed(int failed, int scenarios) =>
+        $"licence-gate: self-test FAILED — {N(failed)} of {N(scenarios)} scenarios did not produce the "
+        + "expected findings";
+
+    // ---- Usage errors (exit 3) ----
+
+    internal static string UsageUnknownVerb(string verb) =>
+        $"usage: unknown verb '{verb}' (expected check or self-test)";
+
+    internal static string UsageMissingValue(string option) => $"usage: {option} requires a value";
+
+    internal static string UsageNoRepoRoot(string cwd) =>
+        $"usage: could not locate repo root (no {PolicyRelativePath} above {cwd}) — pass --repo-root";
+
+    internal static string UsageNuspecFlagsConflict() =>
+        "usage: --require-nuspec and --no-nuspec-check are mutually exclusive";
+}

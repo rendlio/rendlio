@@ -1,0 +1,105 @@
+# ADR-005 — In-repo, zero-dependency licence-policy gate
+
+**Status:** accepted (`tools/licence-gate` + `spec/dependency-policy.json`)
+**Context:** FS-00 §5 (dependency licence policy), FS-12 §15.6 (licence-policy gate),
+`.github/dependabot.yml` header (which until now said a human does this by hand)
+
+## Decision
+
+The FS-00 §5 licence policy is enforced by **`tools/licence-gate`**, a console tool in this
+repo with **zero `PackageReference`s**, driven by **`spec/dependency-policy.json`**. It runs in
+`build.yml` on every PR and every push to `main`, before the build, in two invocations:
+
+```
+dotnet run --project tools/licence-gate -c Release -- check --require-nuspec
+dotnet run --project tools/licence-gate -c Release -- self-test
+```
+
+The full contract — every DEP code, the policy schema, the exit codes — is
+`tools/licence-gate/README.md`. This ADR records only *why* it is a tool we wrote rather than a
+package we took.
+
+## Licence check
+
+Nothing was added to the dependency graph, so there is nothing to check:
+
+| Package | Version | Licence | Allowed by FS-00 §5 |
+|---|---|---|---|
+| *(none)* | — | — | n/a |
+
+`tools/licence-gate/licence-gate.csproj` has no `PackageReference` at all. Everything it needs
+is in the framework: `System.Text.Json` for the lock files and the policy,
+`System.Xml.XmlReader` for `Directory.Packages.props` and nuspecs,
+`System.IO.Enumeration.FileSystemName` for the id/licence glob patterns. Its test suite
+(`tools/licence-gate.Tests`) uses only packages already recorded in
+`spec/dependency-policy.json` — xunit, Shouldly, `Microsoft.NET.Test.Sdk` — so the gate widens
+nothing, and it passes the very policy it implements.
+
+## Why not a third-party gate tool
+
+The obvious candidates were `nuget-license` and `dotnet-project-licenses`. Both are
+permissively licensed and would have worked, and both were rejected:
+
+- **A licence gate that is itself an unreviewed dependency is a circular argument.** The gate is
+  the thing that decides whether a new dependency may enter. Bootstrapping it on a package
+  whose own transitive graph nobody has reviewed inverts the control it is supposed to provide,
+  and every version bump of the gate becomes a review of the gate rather than of the code.
+- **The two FS-00 §5 exceptions are not expressible in a generic tool.** The requirement is not
+  "every licence is on a list"; it is *"PdfPig appears only inside `tests/Rendlio.Harness`'s
+  dependency graph, and veraPDF never appears as a NuGet dependency of any `src/Rendlio.*`
+  project"*. Those are graph-shape assertions about which project may reach which package. A
+  generic licence reporter emits a list of licences and leaves the reading to a human — which
+  is exactly the manual step `dependabot.yml` documented and §15.6 asks us to automate.
+- **Fail-closed needs a recorded attestation, not a scan.** Three of the repo's 21 packages
+  (`Microsoft.NETCore.Platforms`, `NETStandard.Library`, `xunit.abstractions`) declare **no SPDX
+  expression** — only a legacy `licenseUrl`. A scanner reports those as "unknown" and either
+  fails on all three forever or is configured to ignore unknowns, which is the same as having
+  no gate. `spec/dependency-policy.json` instead demands a written `evidence` field per package,
+  which *is* the "licence check recorded" FS-00 §5 asks for, and the gate cross-checks it
+  against the package's own nuspec wherever the package declares an SPDX expression.
+
+## Design consequences worth knowing
+
+- **Fail-closed on both the graph and the pins.** A resolved package with no policy entry fails
+  (DEP003), and so does a `Directory.Packages.props` pin nothing references yet. Central package
+  management makes the pin the moment a reviewer can still say no, and
+  `CentralPackageTransitivePinningEnabled` means a pin enters the graph as soon as anything in
+  the repo requests that id. The policy is therefore a mirror of pins ∪ graph: a stale entry
+  fails too (DEP010).
+- **Relicensing is caught automatically.** DEP011 compares the recorded licence against the
+  restored package's own SPDX expression. FluentAssertions v8 moving to a paid commercial
+  licence is the motivating case; a manifest nobody re-reads would not have noticed.
+- **The gate polices its own configuration.** Widening `allowedLicences` to a GPL/AGPL/LGPL
+  family fails (DEP005), so the allow-list cannot be quietly relaxed to let a package through.
+- **It reads the SPDX expression, not the licence text.** A package that ships
+  `<license type="file">` is admitted on the reviewer's `evidence` alone; the gate cannot verify
+  the file's contents and does not pretend to.
+- **`--require-nuspec` is what makes the run non-vacuous.** Without it, a machine with an empty
+  NuGet cache cross-checks nothing and still passes. CI passes it.
+- **ADR-001's confinement is not enforceable here.** ADR-001 says no PdfSharp *type* may leak
+  outside `src/Rendlio.Render.Pdf`. That is a type-visibility rule; this gate sees package
+  graphs, so PDFsharp is recorded `restriction: none` and the confinement stays a review rule.
+  The `projects-only` restriction is exact for PdfPig only because nothing project-references
+  `tests/Rendlio.Harness` — if that changes, the referencing project must be added to the
+  entry's `projects` list.
+- **`self-test` is part of the gate, not the test suite.** `tools/licence-gate.Tests` covers the
+  same rules, but a unit test proves the code works; `self-test` proves the *committed policy*
+  rejects a GPL package, an iText package, a PdfPig outside the harness and a veraPDF
+  dependency, using the real policy and the real graph, in the CI log, on every build.
+
+## What the first run found
+
+The gate's first run against `main`'s dependency graph failed, on a defect nothing else had:
+
+`Directory.Packages.props` pinned **`UglyToad.PdfPig` 0.1.10**. The real package id is
+**`PdfPig`** (`UglyToad.PdfPig` is only its root namespace). The id `UglyToad.PdfPig` on
+nuget.org is an unrelated package with **no licence declaration, no repository, no project URL**,
+the default `dotnet pack` description ("Package Description"), and two versions
+(`0.1.9-alpha001-patch1`, `1.7.0-custom-5`) — and no `0.1.10`, so the pinned version does not
+exist. Nothing referenced it, so restore never resolved it and no gate was red; the first
+`PackageReference` or Dependabot bump would have pulled an unlicensed package into the graph.
+Fixed in the same change: the pin now reads `PdfPig` 0.1.15 (Apache-2.0, `UglyToad/PdfPig`), with
+the licence check recorded in `spec/dependency-policy.json`.
+
+Structural defence against the *class* of defect — NuGet `packageSourceMapping` and trusted
+signers — is deliberately out of scope here and filed separately.

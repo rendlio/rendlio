@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "allowedLicences": [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "MIT",
+    "OFL-1.1"
+  ],
+  "bannedLicencePatterns": [
+    "AGPL-*",
+    "BUSL-*",
+    "Commercial",
+    "GPL-*",
+    "LGPL-*",
+    "MS-EULA",
+    "Proprietary",
+    "SSPL-*"
+  ],
+  "bannedPackagePatterns": [
+    "*GPL*",
+    "HyperFormula*",
+    "iText*"
+  ],
+  "ciOnlyTools": [
+    {
+      "id": "CycloneDX",
+      "patterns": [
+        "CycloneDX",
+        "CycloneDX.*"
+      ],
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 6.2.0: license type=expression value=Apache-2.0; packageType DotnetTool",
+      "why": "SBOM generator, installed as a global dotnet tool by build.yml and release.yml (ADR-006). A DotnetTool package is never a PackageReference, so it must not appear in any project graph."
+    },
+    {
+      "id": "veraPDF",
+      "patterns": [
+        "*veraPDF*",
+        "*verapdf*",
+        "org.verapdf*"
+      ],
+      "licence": "GPL-3.0-or-later",
+      "evidence": "FS-00 §5: veraPDF is CI-only, Java acceptable in CI; GPL, so inadmissible as a dependency",
+      "why": "PDF/A-2b conformance validator, run as a container by release.yml. GPL — it must never become a NuGet dependency of anything, least of all a src/Rendlio.* project."
+    }
+  ],
+  "packages": [
+    {
+      "id": "DiffEngine",
+      "licence": "MIT",
+      "evidence": "nuspec 11.3.0: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Shouldly — diff-tool launcher for failed assertions."
+    },
+    {
+      "id": "EmptyFiles",
+      "licence": "MIT",
+      "evidence": "nuspec 4.4.0: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Shouldly -> DiffEngine."
+    },
+    {
+      "id": "HarfBuzzSharp",
+      "licence": "MIT",
+      "evidence": "nuspec 8.3.1.1: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "FS-06 text shaping. Shipping dependency, pinned in Directory.Packages.props for src/Rendlio.Text."
+    },
+    {
+      "id": "HarfBuzzSharp.NativeAssets.Linux",
+      "licence": "MIT",
+      "evidence": "nuspec 8.3.1.1: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Native assets for the linux-x64/linux-arm64 CLI publishes."
+    },
+    {
+      "id": "Microsoft.CodeAnalysis.Analyzers",
+      "licence": "MIT",
+      "evidence": "nuspec 3.11.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Meta-analyzers for src/Rendlio.Analyzers."
+    },
+    {
+      "id": "Microsoft.CodeAnalysis.CSharp",
+      "licence": "MIT",
+      "evidence": "nuspec 4.14.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Roslyn API for the RENDLIO001-005 analyzers (src/Rendlio.Analyzers)."
+    },
+    {
+      "id": "Microsoft.CodeAnalysis.PublicApiAnalyzers",
+      "licence": "MIT",
+      "evidence": "nuspec 3.3.4: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "PublicAPI.*.txt baselines on the M4 public facade (FS-14)."
+    },
+    {
+      "id": "Microsoft.CodeCoverage",
+      "licence": "MIT",
+      "evidence": "nuspec 17.14.1: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.NET.Test.Sdk."
+    },
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "licence": "MIT",
+      "evidence": "nuspec 17.14.1: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "`dotnet test` host for every test project."
+    },
+    {
+      "id": "Microsoft.NETCore.Platforms",
+      "licence": "MIT",
+      "evidence": "nuspec 1.1.0 declares no SPDX expression, only the legacy licenseUrl http://go.microsoft.com/fwlink/?LinkId=329770. Attested MIT from the source repository (dotnet/corefx, later dotnet/runtime, MIT) and from later releases of this same package id, which declare license type=expression value=MIT. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Transitive via NETStandard.Library into src/Rendlio.Analyzers (netstandard2.0)."
+    },
+    {
+      "id": "Microsoft.TestPlatform.ObjectModel",
+      "licence": "MIT",
+      "evidence": "nuspec 17.14.1: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.NET.Test.Sdk."
+    },
+    {
+      "id": "Microsoft.TestPlatform.TestHost",
+      "licence": "MIT",
+      "evidence": "nuspec 17.14.1: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.NET.Test.Sdk."
+    },
+    {
+      "id": "NETStandard.Library",
+      "licence": "MIT",
+      "evidence": "nuspec 2.0.3 declares no SPDX expression, only licenseUrl https://github.com/dotnet/standard/blob/master/LICENSE.TXT, which is the MIT text. Reviewer attestation, 2026-10-02.",
+      "restriction": "none",
+      "why": "Direct reference of src/Rendlio.Analyzers, which targets netstandard2.0 as a Roslyn host requirement."
+    },
+    {
+      "id": "Newtonsoft.Json",
+      "licence": "MIT",
+      "evidence": "nuspec 13.0.3: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.TestPlatform.TestHost. The engine's own JSON is System.Text.Json (FS-08)."
+    },
+    {
+      "id": "PDFsharp",
+      "licence": "MIT",
+      "evidence": "nuspec 6.2.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "M1 PDF emitter behind IPdfEmitter (ADR-001). ADR-001 also confines PDFsharp *types* to src/Rendlio.Render.Pdf; that is a type-visibility rule this gate cannot see, so it stays a review rule."
+    },
+    {
+      "id": "PdfPig",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 0.1.15: license type=expression value=Apache-2.0; authors UglyToad; repository https://github.com/UglyToad/PdfPig",
+      "restriction": "projects-only",
+      "projects": [
+        "tests/Rendlio.Harness"
+      ],
+      "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Nothing project-references the harness, so the graph restriction is exact; add any future referencing project to `projects` if that changes."
+    },
+    {
+      "id": "Shouldly",
+      "licence": "BSD-3-Clause",
+      "evidence": "nuspec 4.3.0: license type=expression value=BSD-3-Clause",
+      "restriction": "not-in-src",
+      "why": "Assertion library. NOT FluentAssertions, which moved to a paid commercial licence in v8 (Directory.Packages.props)."
+    },
+    {
+      "id": "SkiaSharp",
+      "licence": "MIT",
+      "evidence": "nuspec 3.119.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Raster + canvas for src/Rendlio.Text and src/Rendlio.Render.Png. Shipping dependency."
+    },
+    {
+      "id": "SkiaSharp.NativeAssets.Linux.NoDependencies",
+      "licence": "MIT",
+      "evidence": "nuspec 3.119.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Self-contained Linux native assets for the linux-x64/linux-arm64 CLI publishes and the M2 Docker image."
+    },
+    {
+      "id": "System.CodeDom",
+      "licence": "MIT",
+      "evidence": "nuspec 6.0.0: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Shouldly -> DiffEngine -> System.Management."
+    },
+    {
+      "id": "System.Management",
+      "licence": "MIT",
+      "evidence": "nuspec 6.0.1: license type=expression value=MIT",
+      "restriction": "not-in-src",
+      "why": "Transitive via Shouldly -> DiffEngine (Windows process discovery)."
+    },
+    {
+      "id": "YamlDotNet",
+      "licence": "MIT",
+      "evidence": "nuspec 16.3.0: license type=expression value=MIT; ADR-004",
+      "restriction": "not-in-src",
+      "why": "spec/features.yaml reader for tools/gen-features (ADR-004)."
+    },
+    {
+      "id": "xunit",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.9.3: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Test framework."
+    },
+    {
+      "id": "xunit.abstractions",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.0.3 declares no SPDX expression, only licenseUrl https://raw.githubusercontent.com/xunit/xunit/master/license.txt, which is the Apache-2.0 text xunit ships. Reviewer attestation, 2026-10-02.",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit.core."
+    },
+    {
+      "id": "xunit.analyzers",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit."
+    },
+    {
+      "id": "xunit.assert",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.9.3: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit."
+    },
+    {
+      "id": "xunit.core",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.9.3: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit."
+    },
+    {
+      "id": "xunit.extensibility.core",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.9.3: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit.core."
+    },
+    {
+      "id": "xunit.extensibility.execution",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 2.9.3: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "Transitive via xunit.core."
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 3.1.0: license type=expression value=Apache-2.0",
+      "restriction": "not-in-src",
+      "why": "VSTest adapter for xunit."
+    }
+  ]
+}

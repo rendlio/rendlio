@@ -102,10 +102,24 @@ jobs:
             esac
           done
 
+      # ADR-006 records the tool and its licence (Apache-2.0). The version is pinned for the
+      # same reason every package is: an unpinned install in a release path is unreviewed code.
+      # The previous invocation passed `-j`, which CycloneDX 6.x rejects outright
+      # ("Unrecognized command or argument '-j'") — `--json` and `--out` are deprecated in
+      # favour of `--output-format` and `--output`. Nothing caught it because there has been no
+      # release to run this job.
+      #
+      # `--exclude-dev` stays here, unlike build.yml: a release SBOM describes what ships. Note
+      # that dev-dependency exclusion is transitive, so until src/ actually references its
+      # shipping packages this produces a very short BOM.
       - name: Generate CycloneDX SBOM
         run: |
-          dotnet tool install --global CycloneDX
-          dotnet-CycloneDX rendlio.sln -o artifacts/dist -fn "rendlio-$VERSION.sbom.json" -j --exclude-dev
+          dotnet tool install --global CycloneDX --version 6.2.0
+          dotnet-CycloneDX rendlio.sln \
+            --output artifacts/dist \
+            --filename "rendlio-$VERSION.sbom.json" \
+            --output-format Json \
+            --exclude-dev
 
       # PDF/A conformance gate: the harness converts the PDF/A fixture set with the
       # linux-x64 CLI built above (deterministic mode) and writes the PDFs to
