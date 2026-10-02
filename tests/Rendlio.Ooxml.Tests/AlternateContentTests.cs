@@ -108,6 +108,15 @@ public sealed class AlternateContentTests
         entry.Id.ShouldBe(Features.F_PARSE_McCompat);
         entry.Status.ShouldBe(FeatureStatus.Skipped);
         entry.Count.ShouldBe(1);
+
+        // The location spelling FS-01 OPEN-12 governs: a skipped element has no cell and no
+        // sheet to name, so the part goes in objectId. Asserted here for the same reason the
+        // W1008 occurrence asserts it — OPEN-12 is unresolved, and a change to the location
+        // model has to show up as a failing test rather than as a quietly different report.
+        ReportLocation location = entry.Locations.ShouldHaveSingleItem();
+        location.ObjectId.ShouldBe("part.xml");
+        location.Sheet.ShouldBeNull();
+        location.Ref.ShouldBeNull();
     }
 
     [Fact]
