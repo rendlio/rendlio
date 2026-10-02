@@ -106,6 +106,60 @@ public sealed class UnguardedXmlAnalyzerTests
         diagnostics.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task The_exemption_survives_a_lambda_and_a_local_function_inside_the_factory()
+    {
+        // IsInsideGuardedXml walks up from SyntaxNodeAnalysisContext.ContainingSymbol, and a lambda
+        // or a local function is where that symbol stops being the enclosing method. A false
+        // positive here would fire inside the one type FS-12 §4 blesses — and the tempting fix
+        // would be a suppression in the factory, which is exactly what this rule exists to prevent.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System;
+            using System.IO;
+            using System.Xml;
+
+            namespace Rendlio.Ooxml;
+
+            public static class GuardedXml
+            {
+                public static Func<Stream, XmlReader> Factory() => part => XmlReader.Create(part);
+
+                public static XmlReader CreateReader(Stream stream)
+                {
+                    return Local(stream);
+
+                    static XmlReader Local(Stream part) => XmlReader.Create(part);
+                }
+            }
+            """);
+
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_GuardedXml_nested_in_another_type_is_not_the_exemption()
+    {
+        // The namespace axis is pinned above; this is the nesting axis. The exemption is the
+        // fully-qualified name Rendlio.Ooxml.GuardedXml, so declaring a GuardedXml *inside* another
+        // engine type is not a way out either — its full name is Rendlio.Ooxml.Outer.GuardedXml.
+        ImmutableArray<Diagnostic> diagnostics = await RunAsync("""
+            using System.IO;
+            using System.Xml;
+
+            namespace Rendlio.Ooxml;
+
+            internal static class Outer
+            {
+                internal static class GuardedXml
+                {
+                    internal static XmlReader Open(Stream part) => XmlReader.Create(part);
+                }
+            }
+            """);
+
+        diagnostics.ShouldBeSingleError(Rule, "'System.Xml.XmlReader.Create'");
+    }
+
     [Theory]
     [InlineData("System.Xml.Linq.XDocument", "Load", "System.IO.Stream part", "part")]
     [InlineData("System.Xml.Linq.XDocument", "Parse", "string text", "text")]

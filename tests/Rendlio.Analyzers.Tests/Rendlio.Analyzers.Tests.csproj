@@ -5,6 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- AnalyzerContractTests forces de-DE and tr-TR to prove that FS-12 §13's scope rule and
+         DllImport allowlist never read the current culture. Every string they match on
+         ("Rendlio.", "Rendlio.Text", ".Tests") contains an i, and tr-TR maps i to İ. The
+         repo-wide InvariantGlobalization would collapse both cultures to the invariant one and
+         make the assertions vacuous, so this test project opts out — the same reason
+         Rendlio.Ooxml.Tests and Rendlio.Report.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
