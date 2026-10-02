@@ -392,6 +392,17 @@ public sealed class OpcPartGraphTests
         entry.Count.ShouldBe(1);
         entry.Detail.ShouldNotBeNullOrWhiteSpace();
 
+        // The occurrence's location, which FS-01 OPEN-12 is about: FS-09 §2's model is
+        // (sheet, ref, objectId) and requires one of them, but a strict workbook cannot be read
+        // far enough to know a sheet name, so the part name goes in objectId. OPEN-12 says this
+        // spelling "stands and is asserted by" this test until the FS-09 owner settles it —
+        // which is what the next three lines are. If the schema gains a `part` field, or
+        // objectId's documented meaning is widened, this is the assertion that flags it.
+        ReportLocation location = entry.Locations.ShouldHaveSingleItem();
+        location.ObjectId.ShouldBe("xl/workbook.xml");
+        location.Sheet.ShouldBeNull();
+        location.Ref.ShouldBeNull();
+
         // The walk stopped: nothing downstream can act on a dialect it cannot read.
         OpcPartGraph graph = result.Graph.ShouldNotBeNull();
         graph.StrictNamespace.ShouldBeTrue();
