@@ -123,7 +123,7 @@ public sealed class PartReaderTests
 
     [Theory]
     [MemberData(nameof(UnhonouredEncodings))]
-    public void Any_other_declared_encoding_is_W1004_in_a_required_part(string encoding)
+    public void Any_other_declared_encoding_is_W1004(string encoding)
     {
         // §1.4: "Encodings honoured: UTF-8 (with or without BOM) and UTF-16; any other declared
         // encoding → W1004, exit 3."
@@ -136,15 +136,30 @@ public sealed class PartReaderTests
         fault.Fault.Format(ParseWarnings.Messages).ShouldContain(encoding);
     }
 
-    [Fact]
-    public void An_unhonoured_encoding_in_an_optional_part_is_W1005()
+    [Theory]
+    [MemberData(nameof(Requirements))]
+    public void An_unhonoured_encoding_is_fatal_whatever_the_requirement(
+        PartRequirement requirement,
+        bool fatal)
     {
+        // The encoding sentence in §1.4 is unconditional and stands *before* the split, which is
+        // scoped to "an XmlException in a required part … in an optional part". So an optional
+        // part is refused here too: unlike malformed markup, undecodable bytes have no
+        // skip-and-continue branch to take.
+        _ = fatal;
+
         Outcome outcome = Read(
             $"""<?xml version="1.0" encoding="windows-1252"?><root xmlns="{Main}"/>""",
-            PartRequirement.Optional);
+            requirement);
 
-        outcome.Fault.ShouldBeNull();
-        outcome.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.MalformedOptionalPart);
+        InvalidContainerException fault = outcome.Fault.ShouldBeOfType<InvalidContainerException>();
+        fault.Fault.Code.ShouldBe(ParseWarnings.MalformedRequiredPart);
+        fault.Fault.Terminal.ShouldBe(TerminalCondition.InvalidInput);
+        fault.Fault.ExitCode.ShouldBe(3);
+
+        // Never the optional code: W1005 promises "part skipped, conversion continues", which
+        // is not what happened.
+        outcome.Warnings.ShouldBeEmpty();
     }
 
     [Fact]

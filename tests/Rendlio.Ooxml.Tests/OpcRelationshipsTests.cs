@@ -138,21 +138,12 @@ public sealed class OpcRelationshipsTests
     }
 
     [Fact]
-    public void A_rels_part_name_is_recognised_whatever_its_case()
-    {
-        OpcRelationships.IsRelationshipPart("xl/_rels/workbook.xml.rels").ShouldBeTrue();
-        OpcRelationships.IsRelationshipPart("xl/_rels/workbook.xml.RELS").ShouldBeTrue();
-        OpcRelationships.IsRelationshipPart("xl/workbook.xml").ShouldBeFalse();
-    }
-
-    [Fact]
     public void Null_arguments_are_rejected()
     {
         Should.Throw<ArgumentNullException>(() => OpcRelationships.RelationshipPartFor(null!));
         Should.Throw<ArgumentNullException>(() => OpcRelationships.TryResolveTarget(null!, "x", out _));
         Should.Throw<ArgumentNullException>(() => OpcRelationships.TryResolveTarget("x", null!, out _));
         Should.Throw<ArgumentNullException>(() => OpcRelationships.Read(null!));
-        Should.Throw<ArgumentNullException>(() => OpcRelationships.IsRelationshipPart(null!));
     }
 
     private const string RelationshipsNamespace =

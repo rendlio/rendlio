@@ -19,7 +19,8 @@ public sealed class AlternateContentTests
         IReadOnlyList<string> Elements,
         IReadOnlyList<string> Texts,
         IReadOnlyCollection<string> Ignorable,
-        IReadOnlyList<ReportWarning> Warnings)
+        IReadOnlyList<ReportWarning> Warnings,
+        IReadOnlyList<FeatureEntry> Features)
     {
         internal string Text => string.Concat(Texts);
 
@@ -100,6 +101,39 @@ public sealed class AlternateContentTests
         ReportWarning warning = filtered.Warnings.ShouldHaveSingleItem();
         warning.Severity.ShouldBe(WarningSeverity.Info);
         warning.Message.ShouldBe("AlternateContent element skipped (no understood Choice, no Fallback).");
+
+        // The warning is paired with an occurrence, so the drop shows up in the report's
+        // features array and not only in its warning list (FS-00 §3).
+        FeatureEntry entry = filtered.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_PARSE_McCompat);
+        entry.Status.ShouldBe(FeatureStatus.Skipped);
+        entry.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_fallback_before_a_satisfiable_choice_still_wins()
+    {
+        // Pins a known limitation rather than a desired behaviour. ECMA-376 Part 3 fixes the
+        // content model as Choice+ then an optional Fallback, so this markup is schema-invalid;
+        // honouring §2.3's position-independent wording for it would mean buffering the Fallback
+        // subtree, which the filter cannot do and stay streaming (FS-01 §3). Asserted so the
+        // limitation is visible and any future change to it is deliberate.
+        Filtered filtered = Run(Wrap(
+            """<mc:Fallback><b>fallback</b></mc:Fallback><mc:Choice Requires="x14ac"><a>choice</a></mc:Choice>"""));
+
+        filtered.Text.ShouldBe("fallback");
+        filtered.Skips.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Two_skipped_elements_aggregate_into_one_feature_entry()
+    {
+        // FS-09 §6 aggregates on (featureId, status): two drops are one entry with count 2, not
+        // two entries.
+        Filtered filtered = Run(
+            $"""<?xml version="1.0" encoding="UTF-8"?><root xmlns="{Main}" xmlns:mc="{Mc}" xmlns:un="{Unknown}"><mc:AlternateContent><mc:Choice Requires="un"><a/></mc:Choice></mc:AlternateContent><mc:AlternateContent><mc:Choice Requires="un"><b/></mc:Choice></mc:AlternateContent></root>""");
+
+        filtered.Features.ShouldHaveSingleItem().Count.ShouldBe(2);
     }
 
     [Fact]
@@ -224,8 +258,9 @@ public sealed class AlternateContentTests
         using ResourceGovernor governor = GuardedRun.Governor();
         using XmlReader inner = GuardedXml.CreateReader(stream, governor, "part.xml");
 
-        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(null!, report));
-        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, null!));
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(null!, report, "p.xml"));
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, null!, "p.xml"));
+        Should.Throw<ArgumentNullException>(() => AlternateContent.CreateReader(inner, report, null!));
     }
 
     /// <summary>An <c>mc:AlternateContent</c> holding <paramref name="branches"/>, inside a root.</summary>
@@ -241,7 +276,7 @@ public sealed class AlternateContentTests
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
         using ResourceGovernor governor = GuardedRun.Governor();
         using XmlReader guarded = GuardedXml.CreateReader(stream, governor, "part.xml");
-        using AlternateContentReader filtered = AlternateContent.Create(guarded, report);
+        using AlternateContentReader filtered = AlternateContent.Create(guarded, report, "part.xml");
 
         while (filtered.Read())
         {
@@ -259,10 +294,12 @@ public sealed class AlternateContentTests
             }
         }
 
+        CompatibilityReport sealed_ = GraphRun.Seal(report);
         return new Filtered(
             elements,
             texts,
             [.. filtered.IgnorableNamespaces],
-            GraphRun.Seal(report).Warnings);
+            sealed_.Warnings,
+            sealed_.Features);
     }
 }

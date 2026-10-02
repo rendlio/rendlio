@@ -107,6 +107,34 @@ public sealed class OpcPartGraphTests
     }
 
     [Fact]
+    public void An_ordinary_Excel_package_warns_W1009_for_its_housekeeping_parts()
+    {
+        // Excel writes docProps/app.xml through the extended-properties relationship, and
+        // FS-01 §2 lists neither that type nor printerSettings or metadata/thumbnail. The FS's
+        // rule is literal — "unrecognised relationship type" → W1009 (warn) — so an otherwise
+        // perfect conversion of an ordinary workbook exits 1 with a warning naming a part FS-01
+        // never wanted to read. Asserted here rather than left to be discovered on real input,
+        // and recorded as FS-01 OPEN-14 because the consequence may not be what §2.1 intended.
+        byte[] container = TestPackage.Of(
+            ("[Content_Types].xml", TestPackage.ContentTypes(
+                ("/xl/workbook.xml", TestPackage.WorkbookType),
+                ("/docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml"))),
+            ("_rels/.rels", TestPackage.Rels(
+                Rel.Office("rId1", "officeDocument", "xl/workbook.xml"),
+                Rel.Office("rId2", "extended-properties", "docProps/app.xml"))),
+            ("xl/workbook.xml", TestPackage.Workbook()),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels()),
+            ("docProps/app.xml", "<Properties/>"));
+
+        GraphRunResult result = GraphRun.Build(container);
+
+        result.Fault.ShouldBeNull();
+        result.Warning(ParseWarnings.UnknownPart).Message.ShouldBe("Unknown part ignored: docProps/app.xml.");
+        result.ExitCode.ShouldBe(1);
+        result.Status.ShouldBe(ReportStatus.Warnings);
+    }
+
+    [Fact]
     public void Detect_only_parts_are_recorded_and_never_followed()
     {
         // §2.2: "never executed, never followed". The vbaProject part here has a relationships

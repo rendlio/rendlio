@@ -186,13 +186,4 @@ public static class OpcRelationships
         return relationships;
     }
 
-    /// <summary>True when a part name is a relationships part rather than content.</summary>
-    /// <param name="partName">The part name.</param>
-    /// <returns>Whether the name lies under a <c>_rels/</c> directory.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="partName"/> is null.</exception>
-    public static bool IsRelationshipPart(string partName)
-    {
-        ArgumentNullException.ThrowIfNull(partName);
-        return partName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase);
-    }
 }

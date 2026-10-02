@@ -60,7 +60,11 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `The_fixture_reads_the_fallback_and_the_understood_choice` — the surviving text is exactly
   `from-fallback`, `from-understood-choice`, `plain`; neither rejected branch appears.
 - `The_fixture_raises_W1029_once` — one info warning, for child 2 alone.
-- `The_fixture_exits_with_warnings` — exit 1, `warnings`.
+- `The_fixture_records_the_skipped_element_as_a_feature_occurrence` — one
+  `F-PARSE-mc-compat` entry, status `skipped`, count 1. FS-00 §3 requires every deviation from
+  faithful rendering to be a `ReportBuilder` entry, so the drop has to be visible in `features`
+  and not only in the warning list. The status itself is FS-01 OPEN-15.
+- `The_fixture_exits_with_warnings` — exit 1, `warnings` (`skipped` does not escalate).
 - `The_committed_fixture_still_matches_its_generator`.
 
 `tests/Rendlio.Ooxml.Tests/AlternateContentTests.cs` covers the rule itself at unit level:
@@ -68,6 +72,14 @@ each of the five understood namespaces qualifying a Choice, a multi-prefix `@Req
 only one prefix fails, nested `mc:AlternateContent`, an empty `<mc:AlternateContent/>`, a
 `@Requires` naming an undeclared prefix, and — the property that makes the filter transparent —
 that spliced content arrives at the depth it would have had if written inline.
+
+One known limitation is pinned there rather than left implicit:
+`A_fallback_before_a_satisfiable_choice_still_wins`. §2.3 words the rule
+position-independently, but the filter is forward-only, so a schema-invalid producer writing
+`<mc:Fallback>` *before* a satisfiable `<mc:Choice>` loses the Choice. ECMA-376 Part 3 fixes
+the content model as `Choice+` then an optional `Fallback`, which makes that markup
+unreachable for a conforming file; closing it would mean buffering the Fallback subtree and
+giving up streaming (FS-01 §3).
 
 ## Expectation once the pipeline lands
 
