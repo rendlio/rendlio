@@ -139,7 +139,10 @@ public sealed class SecFixtureTests
     {
         // The committed bytes are what the tests above read, so the generator is provenance
         // rather than the source of truth. Comparing structure — not bytes — keeps this
-        // honest without pinning the fixtures to one deflate implementation's output.
+        // honest without pinning the fixtures to one deflate implementation's output. Each
+        // entry's CRC-32 and uncompressed length are part of that structure: they are the two
+        // fields that make this fail when a *part's content* drifts from the generator rather
+        // than only when the archive around it does.
         byte[] regenerated = HostileFileFactory.Build(fixture);
         byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(fixture));
 
@@ -665,8 +668,14 @@ public sealed class SecFixtureTests
     /// invisible in them — <c>header-mismatch</c> forges only the worksheet's local size fields
     /// and <c>zip-encrypted-entry</c> only one general-purpose bit, so both carry exactly the
     /// benign package's five part names and would survive a regeneration that lost the forgery.
-    /// The sizes are compared to each other rather than reported, because a deflate length is
-    /// the one value here that legitimately shifts with the runtime (SEC/ratio-bomb's README).
+    /// The <em>compressed</em> length is compared to itself across the two headers rather than
+    /// reported, because a deflate length is the one value here that legitimately shifts with the
+    /// runtime (SEC/ratio-bomb's README). The CRC-32 and the uncompressed length are reported:
+    /// both are properties of the part's own bytes, so neither can shift with the runtime, and
+    /// together they are what makes this comparison notice a part whose *content* drifted from
+    /// the generator. Nothing else would — the names, flags, method and header agreement of a
+    /// package all survive a base part being rewritten, and the committed bytes are what every
+    /// assertion above reads.
     /// </summary>
     private static List<EntryShape> EntryShapes(byte[] container) =>
     [
@@ -674,6 +683,8 @@ public sealed class SecFixtureTests
             record.Name,
             record.GeneralPurposeFlags,
             record.Method,
+            record.Crc32,
+            record.UncompressedSize,
 
             // APPNOTE.TXT 4.3.7: the local header repeats the CRC at +14 and the two sizes at
             // +18 and +22 — the same three words the central record holds at +16, +20 and +24,
@@ -724,7 +735,12 @@ public sealed class SecFixtureTests
                 Encoding.UTF8.GetString(central.Slice(46, nameLength)),
                 BinaryPrimitives.ReadUInt16LittleEndian(central[8..]),
                 BinaryPrimitives.ReadUInt16LittleEndian(central[10..]),
+
+                // APPNOTE.TXT 4.3.12: the CRC at +16 and the uncompressed size at +24. Neither
+                // depends on the deflate implementation, so both can be compared by value.
+                BinaryPrimitives.ReadUInt32LittleEndian(central[16..]),
                 BinaryPrimitives.ReadUInt32LittleEndian(central[20..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(central[24..]),
                 offset,
                 localOffset,
                 dataOffset));
@@ -739,7 +755,9 @@ public sealed class SecFixtureTests
     /// <param name="Name">The entry name as written.</param>
     /// <param name="GeneralPurposeFlags">The general-purpose flag word.</param>
     /// <param name="Method">The compression method.</param>
+    /// <param name="Crc32">CRC-32 of the entry's uncompressed bytes.</param>
     /// <param name="CompressedSize">Stored bytes the record declares.</param>
+    /// <param name="UncompressedSize">Bytes the record declares the entry inflates to.</param>
     /// <param name="CentralHeaderOffset">Offset of this record.</param>
     /// <param name="LocalHeaderOffset">Offset of the entry's local header.</param>
     /// <param name="DataOffset">Offset of the entry's stored bytes.</param>
@@ -747,20 +765,24 @@ public sealed class SecFixtureTests
         string Name,
         ushort GeneralPurposeFlags,
         ushort Method,
+        uint Crc32,
         long CompressedSize,
+        uint UncompressedSize,
         int CentralHeaderOffset,
         int LocalHeaderOffset,
         int DataOffset);
 
     /// <summary>
     /// One archive entry as the provenance check sees it: the raw name, the general-purpose
-    /// flag word, the compression method, and whether the local header repeats the CRC and
-    /// sizes its central-directory record declares.
+    /// flag word, the compression method, the part's CRC-32 and uncompressed length, and whether
+    /// the local header repeats the CRC and sizes its central-directory record declares.
     /// </summary>
     private readonly record struct EntryShape(
         string Name,
         ushort GeneralPurposeFlags,
         ushort Method,
+        uint Crc32,
+        uint UncompressedSize,
         bool LocalHeaderRepeatsCentralRecord);
 
     /// <summary>
