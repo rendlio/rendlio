@@ -24,4 +24,26 @@
     <!-- Packing is opt-in per project (Rendlio.Tool at M2, Rendlio facade at M4) -->
     <IsPackable Condition="'$(IsPackable)' == ''">false</IsPackable>
   </PropertyGroup>
+
+  <!-- ============ RENDLIO001 / RENDLIO005 (FS-12 §13, FS-00 §9) ============= -->
+  <!-- The engine-invariant analyzers are attached HERE rather than in fifteen project
+       files, because the rule they enforce is "anywhere under src/Rendlio.*" — a new
+       engine project has to be in scope the moment it exists, not the moment someone
+       remembers to add a line to its csproj. That is also why the condition names the
+       one project that must NOT be included (an analyzer cannot analyse itself) instead
+       of listing the ones that must: an allowlist here would silently omit the next
+       project added.
+       FS-12 §13's other exemptions — test projects and Rendlio.Harness — need no
+       condition: they live under tests/, which this file does not reach. The analyzers
+       carry the same exemption internally (Rendlio.Analyzers/RendlioScope.cs) so a
+       reference added from anywhere else still respects §13.
+       ReferenceOutputAssembly="false" keeps Rendlio.Analyzers.dll out of every engine
+       assembly's reference set — it is a build-time compiler extension, never a
+       dependency of the shipped code. Pinned by
+       tests/Rendlio.Analyzers.Tests/AnalyzerWiringTests.cs. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Rendlio.Analyzers'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Rendlio.Analyzers\Rendlio.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>

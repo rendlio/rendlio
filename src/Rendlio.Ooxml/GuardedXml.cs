@@ -9,10 +9,12 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// FS-12 §13 makes that a mechanical guarantee via analyzer RENDLIO005, which turns every
-/// other <c>XmlReader.Create</c> or <c>XDocument</c> load into a build error.
-/// <c>Rendlio.Analyzers</c> is still an empty scaffold, so at this commit the rule is a
-/// convention this type exists to make easy to follow, not yet an enforced one. Until
-/// RENDLIO005 ships, "single entry point" is reviewed, not compiled.
+/// other <c>XmlReader.Create</c>, <c>XDocument</c>/<c>XElement</c> load or parse, and
+/// <c>XmlDocument</c> load into a build error. The rule ships in
+/// <c>src/Rendlio.Analyzers</c> and is attached to every project under <c>src/</c> by
+/// <c>src/Directory.Build.props</c>, at severity error: this type is the exemption, so
+/// "single entry point" is compiled, not reviewed. The one legal call is
+/// <see cref="CreateReader(Stream, ResourceGovernor, string)"/> below.
 /// </remarks>
 public static class GuardedXml
 {
