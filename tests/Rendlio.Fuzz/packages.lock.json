@@ -22,9 +22,13 @@
         "resolved": "2.2.0",
         "contentHash": "biITWpwnMR7HUp43lAGU97DWq/4LfyXqqhuOK0Z4IuRP97KjQMOe/GKq3wE1KY21gNrc7OPO9HbAtQUvMKTImA=="
       },
+      "rendlio.model": {
+        "type": "Project"
+      },
       "rendlio.ooxml": {
         "type": "Project",
         "dependencies": {
+          "Rendlio.Model": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )"
         }
       },
