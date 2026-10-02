@@ -53,14 +53,17 @@ Produced into the test output directory on first use — `HostileInputs` in
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
 - `The_fixture_is_refused_with_its_code_and_exit_code` — W8102, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the cap and the part.
+- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
+  the FS-12 message table.
 - `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_string_too_long_fixture_really_carries_a_string_over_the_cap` — the produced part is read
   back and the run counted: exactly 40,000 characters, over the cap. A generated fixture has no
   committed bytes for a reviewer to check, so its README's numbers are asserted rather than
   trusted.
 - `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be` and the two `gen.json`
-  pins — this directory keeps no `input.xlsx`, and `gen.json` still says what the generator does.
+  pins — this directory keeps no `input.xlsx`, and every key in `gen.json` is checked against
+  the generator or the produced file, including that this fixture is *under* the 200 KB line and
+  generated anyway.
 
 `tests/Rendlio.Ooxml.Tests/GuardedXmlTests.cs` pins the rule at the reader level from every
 side the FS names: a text node, a CDATA section, an attribute value, and the boundary itself.

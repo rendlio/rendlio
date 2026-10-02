@@ -109,10 +109,11 @@ internal static class HostileFileFactory
     internal const long TotalBombEntryBytes = 128L * 1024L * 1024L;
 
     /// <summary>
-    /// How many of those the total-bomb carries. Sixteen of them are
-    /// <see cref="UncompressedTotalCapBytes"/> exactly — the cap is not breached until the
-    /// seventeenth entry's first block, which is what makes the run-wide counter the only
-    /// thing that can stop this file.
+    /// How many of those the total-bomb carries. Sixteen are <see cref="UncompressedTotalCapBytes"/>
+    /// exactly, and the package's five ordinary parts are counted against the same run-wide total
+    /// ahead of them — so the cap is breached inside the *sixteenth* entry, which is what makes
+    /// that counter the only thing able to stop this file. The seventeenth is margin: it keeps the
+    /// fixture a whole entry clear of the cap rather than the 1,726 bytes those parts contribute.
     /// </summary>
     internal const int TotalBombEntries = (int)(UncompressedTotalCapBytes / TotalBombEntryBytes) + 1;
 

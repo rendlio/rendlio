@@ -9,9 +9,9 @@
 
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
-docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio 2 GiB needs 21 MiB of
-deflate to carry it (22,120,661 bytes), a hundred times the 200 KB a fixture directory
-commits.
+docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio 2 GiB takes 21 MiB of
+deflate to carry, and the file holding it is 22,120,661 bytes — a hundred times the 200 KB a
+fixture directory commits.
 
 ## Intent
 
@@ -44,7 +44,7 @@ all, and would then pass every test in the suite as a benign workbook.
 deflate stream (`tests/Rendlio.Harness/DeflateBomb.cs`). A bomb that spends its bits carelessly
 is refused by the ratio guard before any byte counter is consulted.
 
-**Why binary parts.** The walk aborts inside the seventeenth entry, so the first sixteen are
+**Why binary parts.** The walk aborts inside the sixteenth entry, so the fifteen before it are
 decompressed in full and handed on to whatever reads them. A part named `.xml` would reach the
 guarded reader as 128 MiB of filler and be refused as malformed XML — the right file rejected
 for the wrong reason. So the bomb parts are `xl/media/bombNN.bin`, and the package's
@@ -73,7 +73,8 @@ framework. Nothing about it is materialised beyond one 128 MiB part at a time.
 `tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs`:
 
 - `The_fixture_is_refused_with_its_code_and_exit_code` — W8003, exit 4, `resource-limit`.
-- `The_report_names_the_cause_at_error_severity` — the warning names the cap.
+- `The_report_names_the_cause_at_error_severity` — one warning, severity `error`, wording from
+  the FS-12 message table.
 - `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_total_bomb_fixture_really_passes_the_run_wide_cap_and_nothing_else` — both numbers in
   the table above, plus one entry inflated to a counting sink and measured, plus the entry
@@ -83,8 +84,10 @@ framework. Nothing about it is materialised beyond one 128 MiB part at a time.
   read in full, the sixteenth aborted inside, the seventeenth never opened. W8003's message
   names no part, so this is the only evidence of where the counter fired, and it is what keeps
   the paragraph above from being a claim nobody checks.
-- `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be` and the two `gen.json`
-  pins — this directory keeps no `input.xlsx`, and `gen.json` still says what the generator does.
+- `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be`, the two `gen.json` pins
+  and `The_bomb_fixtures_are_the_generated_kind_because_they_are_too_large_to_commit` — this
+  directory keeps no `input.xlsx`, every key in `gen.json` is checked against the generator or
+  the produced file, and the file really is past what a fixture directory commits.
 
 `GuardedPackageTests.Parts_totalling_past_the_total_cap_are_W8003_and_exit_four` covers the same
 counter at a lowered cap with six tiny parts. This fixture is the same claim at the real

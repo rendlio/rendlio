@@ -1,9 +1,10 @@
 {
   "fixture": "SEC/total-bomb",
   "generator": "Rendlio.Harness.HostileFileFactory",
-  "reason": "22,120,661 bytes of deflate — past the 200 KB a fixture directory commits",
+  "reason": "the file is 22,120,661 bytes — past the 200 KB a fixture directory commits",
+  "fileBytes": 22120661,
   "parameters": {
-    "hostileParts": "xl/media/bomb01.bin … bomb17.bin",
+    "hostileParts": "xl/media/bomb01.bin … xl/media/bomb17.bin",
     "entries": 17,
     "uncompressedBytesPerEntry": 134217728,
     "uncompressedBytesInHostileParts": 2281701376,
