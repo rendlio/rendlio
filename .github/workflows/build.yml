@@ -151,7 +151,7 @@ jobs:
       #
       # NOTE: no `--exclude-dev` here, unlike release.yml. Dev-dependency exclusion is
       # transitive, and while src/ has almost no shipping dependencies yet it drops 19 of the
-      # repo's 21 packages — a two-component SBOM is not a bill of materials. The routine build
+      # repo's 24 packages — a five-component SBOM is not a bill of materials. The routine build
       # SBOM is the whole restored graph, which is also exactly the set the licence gate above
       # polices, so the two artifacts can be read against each other.
       - name: Generate CycloneDX SBOM

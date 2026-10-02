@@ -1,6 +1,12 @@
-# ADR-005 — In-repo, zero-dependency licence-policy gate
+# ADR-007 — In-repo, zero-dependency licence-policy gate
 
 **Status:** accepted (`tools/licence-gate` + `spec/dependency-policy.json`)
+**Numbering:** authored as ADR-005 and renumbered to 007 before merge. `docs/adr/005-*` did not
+exist at the branch point and ADR-005 (SharpFuzz, FS-12 §14) landed on `main` in parallel; two files
+with different names collide without a git conflict, so nothing went red and the repo would simply
+have acquired two ADR-005s. `tests/Rendlio.Cli.Tests/AdrNumberingTests.cs` now fails on a duplicate
+prefix so the next parallel pair cannot repeat it. Internal round-1/2 review and test records
+predate the renumber and still say "ADR-005"; they are dated records, left as written.
 **Context:** FS-00 §5 (dependency licence policy), FS-12 §15.6 (licence-policy gate),
 `.github/dependabot.yml` header (which until now said a human does this by hand)
 
@@ -50,7 +56,7 @@ permissively licensed and would have worked, and both were rejected:
   project"*. Those are graph-shape assertions about which project may reach which package. A
   generic licence reporter emits a list of licences and leaves the reading to a human — which
   is exactly the manual step `dependabot.yml` documented and §15.6 asks us to automate.
-- **Fail-closed needs a recorded attestation, not a scan.** Three of the repo's 21 packages
+- **Fail-closed needs a recorded attestation, not a scan.** Three of the repo's 24 packages
   (`Microsoft.NETCore.Platforms`, `NETStandard.Library`, `xunit.abstractions`) declare **no SPDX
   expression** — only a legacy `licenseUrl`. A scanner reports those as "unknown" and either
   fails on all three forever or is configured to ignore unknowns, which is the same as having

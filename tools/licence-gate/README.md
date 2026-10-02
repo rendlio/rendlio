@@ -5,7 +5,7 @@ requires. **Policy of record: [`spec/dependency-policy.json`](../../spec/depende
 (the machine-readable form of FS-00 §5, including the licence attestation for every dependency).
 This README is the build contract for the tool plus the acceptance tests it must pass. Where it
 states bytes, they are normative. Why it exists in this shape rather than as a third-party
-package: [`docs/adr/005-licence-policy-gate.md`](../../docs/adr/005-licence-policy-gate.md).
+package: [`docs/adr/007-licence-policy-gate.md`](../../docs/adr/007-licence-policy-gate.md).
 
 **Status: implemented.** `check` and `self-test` run in CI on every build
 (`.github/workflows/build.yml`), before the build, so a banned dependency fails in seconds.
@@ -18,7 +18,7 @@ package: [`docs/adr/005-licence-policy-gate.md`](../../docs/adr/005-licence-poli
   warnings-as-errors (inherits the repo `Directory.Build.props`). Root namespace
   `Rendlio.Tools.LicenceGate`, assembly `licence-gate`.
 - **Zero `PackageReference`s, and that is a requirement, not an accident.** A gate that decides
-  which dependencies may enter must not widen the graph it polices (ADR-005). Everything it
+  which dependencies may enter must not widen the graph it polices (ADR-007). Everything it
   needs is in the framework: `System.Text.Json`, `System.Xml.XmlReader`,
   `System.IO.Enumeration.FileSystemName`.
 - Tests: `tools/licence-gate.Tests/` (xUnit + Shouldly, `net10.0`), using only packages already
@@ -37,7 +37,7 @@ Three inputs, all already in the repo:
 
 | Input | What it contributes |
 |---|---|
-| every `packages.lock.json` (33+ files) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
+| every `packages.lock.json` (one per project, 36 today) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
 | `Directory.Packages.props` | every `PackageVersion` pin, including pins nothing references yet |
 | `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
@@ -150,9 +150,16 @@ FS-12 §15.6 asks for these to be *verified*, not described:
 - **veraPDF is CI-only.** It is not a `packages` entry at all — it is a `ciOnlyTools` entry, and
   the gate asserts the id appears as a NuGet dependency of **nothing** (DEP009), which subsumes
   "never a dependency of any `src/Rendlio.*` project" and calls that case out by name in the
-  message. CycloneDX (ADR-006) is recorded the same way.
+  message.
 
 Neither ships in the product.
+
+Three more tools the pipeline invokes are recorded the same way, so the category is enforced rather
+than remembered: **CycloneDX** (ADR-006, a `DotnetTool` package), **AFL++** (GPL, `apt`-installed by
+`fuzz-nightly.yml` — ADR-005 puts it explicitly "in the same category as veraPDF (FS-12 §15.6)"),
+and **SharpFuzz.CommandLine** (a `DotnetTool`). Note the last one's pattern is the *exact* id, not
+`SharpFuzz*`: the `SharpFuzz` runtime library is a legitimate dependency of `tests/Rendlio.Fuzz`, and
+a prefix pattern would ban it.
 
 ## 7. Acceptance tests
 

@@ -90,9 +90,15 @@ public sealed class SupplyChainWiringTests
     public void The_supply_chain_workflows_install_no_unpinned_dotnet_tool(string path)
     {
         // An unpinned `dotnet tool install` in a supply-chain step runs whatever was published
-        // last — the exact hole the licence gate exists to close, one layer up. Scoped to the two
-        // workflows this gate runs in; fuzz-nightly.yml has the same pattern and is tracked
-        // separately (it is disabled by default and its harness does not exist yet).
+        // last — the exact hole the licence gate exists to close, one layer up. release.yml is the
+        // proof it is not theoretical: its unpinned install silently rotted onto a CycloneDX major
+        // that rejects the flags it passed.
+        //
+        // Scoped to the two workflows this gate runs in. fuzz-nightly.yml has the same pattern
+        // (`dotnet tool install --global SharpFuzz.CommandLine`, no --version) and IS now a live
+        // harness — RE-54 landed it — so the original "its harness does not exist yet" is no
+        // longer the reason. It is scheduled and `if:`-gated rather than on the PR path, so it is
+        // tracked as a separate tier-2 item (WI 01c0f1c7) instead of widening this WI.
         string[] unpinned =
         [
             .. Read(path)
@@ -202,7 +208,7 @@ public sealed class SupplyChainWiringTests
     [Fact]
     public void The_gate_takes_no_package_dependencies_of_its_own()
     {
-        // ADR-005's central claim: a tool that polices the dependency graph must not widen it.
+        // ADR-007's central claim: a tool that polices the dependency graph must not widen it.
         var project = XDocument.Load(Absolute("tools/licence-gate/licence-gate.csproj"));
 
         project.Descendants()

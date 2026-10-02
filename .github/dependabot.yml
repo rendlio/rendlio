@@ -4,7 +4,7 @@
 # GPL, LGPL and AGPL in any form are banned, as are iText and HyperFormula.
 #
 # Dependabot cannot check licences, but this is no longer a manual review step: the
-# licence-policy gate (`tools/licence-gate`, FS-12 §15.6, ADR-005) runs in build.yml on
+# licence-policy gate (`tools/licence-gate`, FS-12 §15.6, ADR-007) runs in build.yml on
 # every PR and FAILS on any dependency — direct, transitive, or merely pinned — that has
 # no recorded licence in spec/dependency-policy.json, or whose licence is outside the
 # allowed set. A Dependabot PR that bumps a package into a new licence, or that pulls in a
