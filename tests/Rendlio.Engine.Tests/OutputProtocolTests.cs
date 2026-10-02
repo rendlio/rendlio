@@ -345,6 +345,58 @@ public sealed class OutputProtocolTests
     }
 
     [Fact]
+    public void A_failure_emitting_the_report_propagates_rather_than_becoming_the_runs_verdict()
+    {
+        // Run's remarks name this as one of the only two things that leave by exception instead
+        // of on the outcome: by the time emitReport is called the documents are promoted, so
+        // there is no second report to fall back on and no verdict left to return. Pinned
+        // because the alternative — folding the emit failure into ConversionOutcome.Failure —
+        // would hand FS-10 a run it could read as complete whose report nobody ever received.
+        using var directory = new OutputDirectory();
+        IOException unwritable = new("the report destination went away");
+
+        IOException thrown = Should.Throw<IOException>(() => OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                return OutputFixtures.Envelope(pageCount: 1);
+            },
+            _ => throw unwritable));
+
+        thrown.ShouldBeSameAs(unwritable);
+
+        // §10.2 had already happened and §10.3 still held: the output is whole, and the scope
+        // was disposed before emitReport ran, so no temp file survives the exception either.
+        directory.FileNames().ShouldBe(["invoice.pdf"]);
+        directory.Read("invoice.pdf").ShouldBe("%PDF-1.7");
+    }
+
+    [Fact]
+    public void A_failure_emitting_the_report_of_a_failed_run_still_leaves_nothing_behind()
+    {
+        // The same propagation on the failure path, and the part of it §10.3 cares about: the
+        // temp files are deleted by the scope's disposal *before* emitReport is reached, so an
+        // emit that throws cannot strand a truncated document. The ResourceLimitException does
+        // not come back — it cannot, because the report that would have carried its verdict is
+        // the thing that failed — so a host sees the emit failure over an empty destination.
+        using var directory = new OutputDirectory();
+
+        Should.Throw<UnauthorizedAccessException>(() => OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF"));
+                throw new ResourceLimitException(LimitKind.Memory, 1_048_576L);
+            },
+            static _ => throw new UnauthorizedAccessException("the report directory is read-only")));
+
+        directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Every_required_argument_is_checked()
     {
         ReportBuilder builder = OutputFixtures.Builder();
@@ -403,6 +455,32 @@ public sealed class OutputProtocolTests
             report));
 
         directory.FileNames().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_report_that_cannot_replace_its_destination_leaves_no_partial_report_behind()
+    {
+        // The other half of WriteReportFile's failure surface: the temp write succeeds and the
+        // *promotion* fails. A directory standing where the report belongs provokes that on
+        // every platform, and it is the case the method's UnauthorizedAccessException row
+        // documents. The exception's exact type is only loosely checked, because which of the
+        // two documented types a refused rename raises is the platform's choice; what is
+        // asserted firmly is §10.3 — the temp report is gone and nothing was written into the
+        // destination.
+        using var directory = new OutputDirectory();
+        Directory.CreateDirectory(directory.PathTo("report.json"));
+        CompatibilityReport report = OutputFixtures.Builder().Build(OutputFixtures.Envelope());
+
+        Exception thrown = Should.Throw<Exception>(
+            () => OutputProtocol.WriteReportFile(directory.PathTo("report.json"), report));
+
+        (thrown is IOException or UnauthorizedAccessException).ShouldBeTrue(
+            $"WriteReportFile documents IOException and UnauthorizedAccessException; got {thrown.GetType().Name}.");
+
+        // FileNames() lists files only, so an empty result is the claim that no
+        // '.rendlio-partial' leftover survived the failure — the directory itself is still there.
+        directory.FileNames().ShouldBeEmpty();
+        Directory.EnumerateFileSystemEntries(directory.PathTo("report.json")).ShouldBeEmpty();
     }
 
     [Fact]
