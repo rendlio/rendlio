@@ -310,7 +310,7 @@ internal sealed class FakeTimeProvider : TimeProvider
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        var timer = new FakeTimer(callback, state, _timestamp, dueTime);
+        var timer = new FakeTimer(callback, state, this, dueTime);
         lock (_timers)
         {
             _timers.Add(timer);
@@ -335,14 +335,19 @@ internal sealed class FakeTimeProvider : TimeProvider
         }
     }
 
-    private sealed class FakeTimer(TimerCallback callback, object? state, long now, TimeSpan dueTime) : ITimer
+    private sealed class FakeTimer(TimerCallback callback, object? state, FakeTimeProvider time, TimeSpan dueTime)
+        : ITimer
     {
-        private long _dueAt = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : now + dueTime.Ticks;
+        private long _dueAt = DueAt(time.GetTimestamp(), dueTime);
         private bool _fired;
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
-            _dueAt = dueTime == Timeout.InfiniteTimeSpan ? long.MaxValue : _dueAt + dueTime.Ticks;
+            // Why: a reschedule is measured from now, not from the due time it replaces. Adding to
+            // the old _dueAt would push an unfired timer one dueTime past its previous deadline,
+            // and from the long.MaxValue "never" sentinel it would overflow negative — leaving the
+            // timer permanently due instead of due in dueTime.
+            _dueAt = DueAt(time.GetTimestamp(), dueTime);
             return true;
         }
 
@@ -364,5 +369,16 @@ internal sealed class FakeTimeProvider : TimeProvider
             _fired = true;
             callback(state);
         }
+
+        /// <summary>
+        /// The timestamp at which a timer scheduled <paramref name="dueTime"/> from
+        /// <paramref name="now"/> becomes due, where <see cref="long.MaxValue"/> means never.
+        /// Total by construction: a due time far enough out to overflow the tick count saturates
+        /// to never rather than wrapping negative and reading as already due.
+        /// </summary>
+        private static long DueAt(long now, TimeSpan dueTime) =>
+            dueTime == Timeout.InfiniteTimeSpan || dueTime.Ticks > long.MaxValue - now
+                ? long.MaxValue
+                : now + dueTime.Ticks;
     }
 }
