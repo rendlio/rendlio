@@ -14,6 +14,28 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class SecAbortFixtureTests
 {
+    /// <summary>
+    /// A literal rather than a <see cref="HostileFileFactory"/> constant, because this fixture is
+    /// deliberately <em>not</em> on <see cref="HostileFileFactory.GeneratedFixtures"/> — and that
+    /// absence is a decision, not an omission.
+    /// </summary>
+    /// <remarks>
+    /// <para>Membership of that list means two things on this tree, and <c>SEC/timeout-1m-rows</c>
+    /// has neither. First, <c>HostileInputs.Locate</c> produces a listed fixture's input at test
+    /// run from the factory; there is no generator for a dense million-row sheet, because
+    /// <see cref="HostileFileFactory.Build(string)"/> returns a whole file as a <c>byte[]</c> and
+    /// that shape lands with the child that consumes it (the fixture's README says so). Second,
+    /// <c>GeneratedFixtures</c> feeds <c>HostileFileFactory.All</c>, and
+    /// <c>SecFixtureTests.Every_fixture_the_generator_knows_is_held_to_the_abort_contract</c>
+    /// requires every entry there to carry an <c>Expectations</c> row — a W-code the guarded
+    /// <em>walk</em> raises. This fixture's abort is the FS-12 §8 deadline, which happens mid
+    /// conversion and which the walk never reaches, so it has no such row to give.</para>
+    /// <para>The consequence is that <c>SecFixtureTests</c>'s
+    /// <c>Every_generated_fixture_holds_gen_json_where_a_workbook_would_be</c> does not cover this
+    /// directory, and the assertions below are what hold its shape instead. They are not redundant
+    /// with that theory; deleting them as duplicates would leave the one generated-kind fixture in
+    /// the tree that nothing checks.</para>
+    /// </remarks>
     private const string Timeout = "SEC/timeout-1m-rows";
 
     [Fact]
