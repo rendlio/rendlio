@@ -288,6 +288,14 @@ public static class OutputProtocol
     {
         // Temp files first: the process is about to stop, and a truncated document left on disk is
         // the one outcome §10 forbids outright. A report nobody reads is a smaller loss.
+        //
+        // Not instant, and deliberately so: disposal retries a refused delete on
+        // TransientLockRetry's schedule — at most TransientLockRetry.DefaultTotalDelay per file —
+        // because §10.3 promises no leftover rather than usually no leftover. The grace period is
+        // already spent by the time this runs, so that wait lands on top of it and delays the
+        // report and the exit behind it. PartialOutputScope.Dispose carries the same note from the
+        // other side and files the question of a run-wide budget under FS-12 OPEN-10; §8 item 4
+        // bounds the wait *before* the backstop, not the cleanup inside it.
         Isolate(scope.Dispose);
 
         // The same W8109 the cooperative path reports, from the same single spelling: a run killed
