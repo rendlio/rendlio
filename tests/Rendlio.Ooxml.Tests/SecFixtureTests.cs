@@ -16,7 +16,13 @@ namespace Rendlio.Ooxml.Tests;
 [Collection(SerialWorkingDirectory.Name)]
 public sealed class SecFixtureTests
 {
-    private const long CommittableBytes = 200 * 1024;
+    /// <summary>
+    /// The largest input a fixture directory may commit. FS-12 §Fixtures sends anything past this
+    /// to the generated kind instead (README.md + gen.json), so the number is the boundary between
+    /// the two kinds and not a preference — <see cref="SecAbortFixtureTests"/> holds the other
+    /// side of it.
+    /// </summary>
+    internal const long CommittableBytes = 200 * 1024;
 
     private const string ReadmeFile = "README.md";
 
@@ -204,13 +210,15 @@ public sealed class SecFixtureTests
         // file now also means the narrower FS-12 §Fixtures kind, so this one is named for what it
         // covers. Without it, adding a fixture to the generator and forgetting to add its row
         // above would leave it in the tree, listed in features.yaml, and asserted by nothing.
-        // SEC/sandbox-options is the single exception, and it is named here rather than filtered
-        // loosely so a new fixture still cannot slip through: FS-12 §16 refuses the OPTION before
-        // the file is opened, so that fixture's container is the benign control and walks clean.
-        // SandboxOptionsFixtureTests owns its W8112 assertions.
+        // The exceptions are enumerated by name in HostileFileFactory.BenignControlFixtures
+        // rather than filtered by a predicate, so a new fixture still cannot slip through: those
+        // two are sound containers whose subject is elsewhere — the sandbox deny-list refuses
+        // the OPTION before the file is opened (FS-12 §16) and cancellation comes from the host
+        // (§9) — so their walk is expected to be clean. SandboxOptionsFixtureTests owns the
+        // W8112 assertions; Rendlio.Engine.Tests owns the W8111 ones.
         Expectations.Select(static row => (string)row[0])
             .ShouldBe(
-                HostileFileFactory.All.Where(static fixture => fixture != HostileFileFactory.SandboxOptions),
+                HostileFileFactory.All.Except(HostileFileFactory.BenignControlFixtures),
                 ignoreOrder: true);
     }
 

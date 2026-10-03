@@ -17,6 +17,16 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <Using Include="Rendlio.Harness" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The hand-driven clock the FS-12 §8 tests need: the governor's deadline (item 2) and the
+         engine's process-level backstop (item 4) have to be advanced together, and a backstop
+         tested against the wall clock is a ten-second flaky test. Compiled in rather than
+         referenced for the reason Rendlio.Ooxml.Tests gives for HostileFileFactory — one copy of
+         the source, so the two halves of the deadline cannot drift apart. -->
+    <Compile Include="..\Rendlio.Harness\FakeTimeProvider.cs" />
   </ItemGroup>
 
   <ItemGroup>

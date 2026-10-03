@@ -1,0 +1,18 @@
+{
+  "fixture": "SEC/timeout-1m-rows",
+  "generator": "Rendlio.Harness.HostileFileFactory",
+  "shape": "dense-rows",
+  "parameters": {
+    "rows": 1000000,
+    "columns": 10,
+    "cellType": "inlineStr"
+  },
+  "options": {
+    "timeoutSeconds": 2
+  },
+  "expect": {
+    "warning": "W8109",
+    "status": "resource-limit",
+    "exitCode": 4
+  }
+}

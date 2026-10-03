@@ -103,6 +103,21 @@ internal static class OutputFixtures
     internal static ResourceGovernor Governor(ResourceLimits? limits = null, CancellationToken token = default) =>
         new(limits ?? ResourceLimits.Defaults, token);
 
+    /// <summary>
+    /// A governor on a clock the test drives by hand, for the FS-12 §8 deadline and the backstop
+    /// that trails it: both are timers, and a ten-second grace period waited out for real is a
+    /// ten-second test.
+    /// </summary>
+    /// <param name="time">The clock. The governor's deadline and its backstop both arm on it.</param>
+    /// <param name="limits">The registry for the run; the §5 defaults when omitted.</param>
+    /// <param name="token">The host's cancellation token.</param>
+    /// <returns>The governor. The caller disposes it.</returns>
+    internal static ResourceGovernor Governor(
+        TimeProvider time,
+        ResourceLimits? limits = null,
+        CancellationToken token = default) =>
+        new(limits ?? ResourceLimits.Defaults, time, token);
+
     /// <summary>Writes text as UTF-8, standing in for an emitter writing a document.</summary>
     /// <param name="text">The document's content.</param>
     /// <returns>A body for <see cref="PartialOutputScope.Write(string, Action{Stream})"/>.</returns>

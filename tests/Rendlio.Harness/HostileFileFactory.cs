@@ -71,6 +71,13 @@ internal static class HostileFileFactory
     /// <summary>A sound package: the control container for the sandbox option deny-list (W8112).</summary>
     internal const string SandboxOptions = "SEC/sandbox-options";
 
+    /// <summary>
+    /// A sound package with rows to lay out: the control container for host cancellation
+    /// (FS-12 §9, W8111). The abort comes from the harness cancelling mid-layout, so the input
+    /// carries no hostility at all — only enough grid for "mid-layout" to be a place.
+    /// </summary>
+    internal const string Cancel = "SEC/cancel";
+
     /// <summary>Bytes that are not a container at all (FS-01 W1001).</summary>
     internal const string NotAZip = "SEC/not-a-zip";
 
@@ -188,6 +195,24 @@ internal static class HostileFileFactory
 
     /// <summary>Bytes in the not-a-zip fixture.</summary>
     internal const int NotAZipBytes = 1024;
+
+    /// <summary>Rows in the cancel fixture's sheet.</summary>
+    /// <remarks>
+    /// Chosen against the FS-12 §6 item 2 cadence rather than for size: 200 rows is well under
+    /// the 1,000 that would make layout take a checkpoint of its own, so the fixture's abort has
+    /// to come from the token the harness cancels and cannot be a row-cadence checkpoint noticing
+    /// something instead. It stays a few kilobytes committed.
+    /// </remarks>
+    internal const int CancelRows = 200;
+
+    /// <summary>Columns in the cancel fixture's sheet.</summary>
+    internal const int CancelColumns = 5;
+
+    /// <summary>
+    /// Widest sheet <see cref="BuildDenseRows(int, int)"/> emits: it writes single-letter column
+    /// references, so column 27 would be named <c>[</c> and the part would stop being a workbook.
+    /// </summary>
+    internal const int MaxDenseColumns = 26;
 
     /// <summary>The compound-file stream name that makes W1002 a password-protection message.</summary>
     internal const string EncryptedPackageStream = "EncryptedPackage";
@@ -317,7 +342,7 @@ internal static class HostileFileFactory
     internal static IReadOnlyList<string> ZipFixtures =>
     [
         ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry,
-        SandboxOptions, BillionLaughs,
+        SandboxOptions, BillionLaughs, Cancel,
     ];
 
     /// <summary>
@@ -356,6 +381,15 @@ internal static class HostileFileFactory
     internal static IReadOnlyList<string> ScaleFixtures =>
         [SharedStringsExplosion, StylesOverflow, MergeExplosion, CellsCap];
 
+    /// <summary>
+    /// Fixtures whose container is deliberately beyond reproach, because what they exercise
+    /// happens somewhere other than the container walk: the sandbox option deny-list is refused
+    /// before the file is opened (FS-12 §16), and cancellation comes from the host rather than
+    /// from anything in the bytes (§9). Their walk is expected to be clean, so they are the
+    /// fixtures the walk-level abort contract does not apply to.
+    /// </summary>
+    internal static IReadOnlyList<string> BenignControlFixtures => [SandboxOptions, Cancel];
+
     /// <summary>The compound-file signature (MS-CFB §2.2).</summary>
     internal static ReadOnlySpan<byte> CompoundFileSignature => [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -385,6 +419,11 @@ internal static class HostileFileFactory
         // OPTION before the file is opened, so the workbook has to be beyond reproach for the
         // W8112 assertion to be about the deny-list and nothing else.
         SandboxOptions => BuildBenign(),
+
+        // The other sound container, and for the same reason: FS-12 §9's abort is a token the
+        // host cancels, so anything wrong with the workbook would be a second explanation for a
+        // run that stopped.
+        Cancel => BuildDenseRows(CancelRows, CancelColumns),
         NotAZip => BuildNotAZip(),
         EncryptedCfb => BuildCompoundFile(EncryptedPackageStream),
 
@@ -435,6 +474,55 @@ internal static class HostileFileFactory
     /// <param name="sheetXml">The worksheet part's content.</param>
     /// <returns>The container bytes.</returns>
     internal static byte[] BuildWithSheet(string sheetXml) => ZipBuilder.Build(BasePackage(sheetXml));
+
+    /// <summary>
+    /// A structurally sound package whose single sheet is a full rectangle of inline-string cells
+    /// — nothing hostile, just work to do.
+    /// </summary>
+    /// <param name="rows">Rows to emit, each fully populated.</param>
+    /// <param name="columns">Cells per row, from column A rightwards.</param>
+    /// <returns>The container bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="rows"/> or <paramref name="columns"/> is negative, or
+    /// <paramref name="columns"/> is past column Z — the single-letter reference this writer emits.
+    /// </exception>
+    /// <remarks>
+    /// <para>Deterministic: cell text is the row and column index, so the same arguments produce
+    /// the same bytes and a fixture regenerated on another machine is the same fixture.</para>
+    /// <para>Bounded by <see cref="Build(string)"/>'s <see cref="byte"/> array, which is what keeps
+    /// this honest about its range. FS-12's <c>SEC/timeout-1m-rows</c> row is a dense sheet of a
+    /// million rows: its <em>uncompressed</em> worksheet part is hundreds of megabytes, so it needs
+    /// the streaming content source this type's remarks reserve for the children that consume it,
+    /// not this method with a bigger argument. What this method is for is the shape — the same
+    /// rectangle, at a size a fixture can commit.</para>
+    /// </remarks>
+    internal static byte[] BuildDenseRows(int rows, int columns)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(rows);
+        ArgumentOutOfRangeException.ThrowIfNegative(columns);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(columns, MaxDenseColumns);
+
+        var builder = new StringBuilder();
+        builder.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        builder.Append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
+        builder.Append("<sheetData>");
+        for (int row = 1; row <= rows; row++)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"""<row r="{row}">""");
+            for (int column = 0; column < columns; column++)
+            {
+                char reference = (char)('A' + column);
+                builder.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<c r="{reference}{row}" t="inlineStr"><is><t>{reference}{row}</t></is></c>""");
+            }
+
+            builder.Append("</row>");
+        }
+
+        builder.Append("</sheetData></worksheet>");
+        return BuildWithSheet(builder.ToString());
+    }
 
     /// <summary>
     /// A compound-file header followed by one directory entry naming a stream — the whole of what

@@ -14,7 +14,13 @@ namespace Rendlio.Ooxml;
 /// <para>FS-12 §8 item 4 — the watchdog's 10-second grace period, temp-file deletion and
 /// process termination — is deliberately absent: it is a process-level backstop that belongs
 /// with the engine's top-level handler and its output protocol (§10), not with a library
-/// object a host may create several of.</para>
+/// object a host may create several of. It lives in <c>Rendlio.Engine</c>, arms on
+/// <see cref="Clock"/> so it measures the same deadline this class does, and is composed by
+/// the single handler that already owns the temp files and the report.</para>
+/// <para>The §6 cadence a stage keeps is expressed by <see cref="RunStage{T}(PipelineStage,
+/// Func{T})"/> (item 1) and <see cref="CheckpointCounter"/> (items 2 and 3); item 4's per-page
+/// and per-decode checkpoints are single <see cref="Checkpoint(PipelineStage)"/> calls at the
+/// site that knows a page or a decode finished.</para>
 /// </remarks>
 public sealed class ResourceGovernor : IDisposable
 {
@@ -23,6 +29,16 @@ public sealed class ResourceGovernor : IDisposable
 
     /// <summary>FS-12 §6: rows between checkpoints inside worksheet parsing and layout.</summary>
     public const int RowCheckpointInterval = 1_000;
+
+    /// <summary>
+    /// FS-12 §6 item 3: entries between checkpoints inside sharedStrings and styles parsing.
+    /// </summary>
+    /// <remarks>
+    /// The same number as <see cref="XmlNodeCheckpointInterval"/> and a separate constant on
+    /// purpose: §6 item 3 names two cadences — table entries and XML nodes — that happen to share
+    /// a value today. Aliasing one to the other would make moving either one silently move both.
+    /// </remarks>
+    public const int EntryCheckpointInterval = 10_000;
 
     /// <summary>FS-12 §7 item 2: fraction of the cap above which a compacting collection is forced.</summary>
     public const double MemoryCollectThreshold = 0.9;
@@ -105,6 +121,17 @@ public sealed class ResourceGovernor : IDisposable
     /// <summary>Time consumed by the run so far.</summary>
     public TimeSpan Elapsed => _time.GetElapsedTime(_startTimestamp);
 
+    /// <summary>
+    /// The monotonic clock this run's deadline is measured on (FS-12 §8 item 1).
+    /// </summary>
+    /// <remarks>
+    /// Exposed for the process-level backstop of §8 item 4, which this class deliberately does
+    /// not own (see the type's remarks): a backstop armed on a second clock could disagree with
+    /// the deadline it exists to backstop, and the disagreement would only ever show up on a run
+    /// that was already stuck.
+    /// </remarks>
+    public TimeProvider Clock => _time;
+
     /// <summary>Native bytes currently registered through <see cref="AddTrackedNativeBytes(long)"/>.</summary>
     public long TrackedNativeBytes => Interlocked.Read(ref _trackedNativeBytes);
 
@@ -132,6 +159,56 @@ public sealed class ResourceGovernor : IDisposable
         }
 
         CheckMemory(stage);
+    }
+
+    /// <summary>
+    /// Runs one pipeline stage between the two checkpoints FS-12 §6 item 1 requires — one on
+    /// entry, one on exit.
+    /// </summary>
+    /// <param name="stage">The stage being run.</param>
+    /// <param name="body">The stage's work.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is null.</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (§9, W8111).</exception>
+    /// <exception cref="ResourceLimitException">The deadline (§8, W8109) or the memory cap (§7, W8110) was passed.</exception>
+    /// <exception cref="ObjectDisposedException">The governor has been disposed.</exception>
+    /// <remarks>
+    /// A stage that returns early still gets its exit checkpoint, which is the whole reason this
+    /// exists rather than two bare <see cref="Checkpoint(PipelineStage)"/> calls around a call
+    /// site. A stage that <em>throws</em> deliberately does not: the run is already ending, and a
+    /// checkpoint on the way out could only replace the exception the report has to name with a
+    /// second one about the same limit.
+    /// </remarks>
+    public void RunStage(PipelineStage stage, Action body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        RunStage<object?>(stage, () =>
+        {
+            body();
+            return null;
+        });
+    }
+
+    /// <summary>
+    /// Runs one pipeline stage between the two checkpoints FS-12 §6 item 1 requires, and returns
+    /// what the stage produced.
+    /// </summary>
+    /// <typeparam name="T">The stage's output type.</typeparam>
+    /// <param name="stage">The stage being run.</param>
+    /// <param name="body">The stage's work.</param>
+    /// <returns>Whatever <paramref name="body"/> returned.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is null.</exception>
+    /// <exception cref="OperationCanceledException">The host cancelled the run (§9, W8111).</exception>
+    /// <exception cref="ResourceLimitException">The deadline (§8, W8109) or the memory cap (§7, W8110) was passed.</exception>
+    /// <exception cref="ObjectDisposedException">The governor has been disposed.</exception>
+    /// <remarks>See <see cref="RunStage(PipelineStage, Action)"/> for why a throwing stage takes no exit checkpoint.</remarks>
+    public T RunStage<T>(PipelineStage stage, Func<T> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        Checkpoint(stage);
+        T result = body();
+        Checkpoint(stage);
+        return result;
     }
 
     /// <summary>
