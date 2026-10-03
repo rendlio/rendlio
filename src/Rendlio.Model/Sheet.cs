@@ -130,7 +130,14 @@ public sealed record SheetDetections(
 }
 
 /// <summary>One sheet of the workbook model (FS-01 §4.1).</summary>
-/// <param name="Index">Position in workbook order, 0-based. This is what <c>@localSheetId</c> addresses (§4.6).</param>
+/// <param name="Index">
+/// Position in workbook order, 0-based — the element's place in <c>workbook.xml</c>'s
+/// <c>sheets</c> list, which is what <c>@localSheetId</c> addresses (§4.6). Ascending, and
+/// consecutive for every workbook a producer writes; a gap appears only where a schema-invalid
+/// <c>sheet</c> element was dropped and its position deliberately left standing so that the
+/// sheets after it stay addressable (FS-01 OPEN-20). Match on this value rather than on a
+/// position in <see cref="WorkbookModel.Sheets"/>.
+/// </param>
 /// <param name="Name">The sheet name as written in <c>workbook.xml</c>, unescaped.</param>
 /// <param name="Kind">Worksheet, chartsheet, dialog sheet or macro sheet.</param>
 /// <param name="Visibility">Visible, hidden or very hidden.</param>

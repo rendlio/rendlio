@@ -118,6 +118,7 @@ public static class WorkbookReader
         bool manualCalculation = false;
         bool fullCalcOnLoad = false;
         int declaredSheets = 0;
+        int sheetsSeen = 0;
         var sheets = new List<SheetEntry>();
         var names = new List<DefinedNameEntry>();
 
@@ -153,12 +154,30 @@ public static class WorkbookReader
                     break;
 
                 case SheetElement:
-                    // A sheet with no @name names nothing: it cannot be printed, selected or
-                    // referenced by a defined name, so it is not a sheet and is not counted.
-                    // The same reasoning OpcRelationships.Read applies to a relationship missing
-                    // one of its three required attributes.
+                    // The position in the `sheets` element, taken before the @name check and kept
+                    // whatever happens next. §4.6's @localSheetId addresses this number, so an
+                    // entry that is dropped has to leave a gap: renumbering from the surviving
+                    // entries would move every later sheet up one and silently re-bind the
+                    // sheet-scoped print names after it (FS-01 OPEN-20).
+                    int position = sheetsSeen++;
+
                     if (reader.GetAttribute("name") is not { Length: > 0 } name)
                     {
+                        // @name is required by the schema, so this element declares no sheet —
+                        // there is nothing to call it and nothing can reference it. It is dropped,
+                        // but not silently: its `r:id` may address a perfectly renderable
+                        // worksheet part, and a sheet that would have printed and does not is
+                        // `unsupported` by §7's status policy. FS-01 states no rule and offers no
+                        // warning code for schema-invalid markup here, so the occurrence is the
+                        // whole report entry and the reading is recorded as OPEN-20.
+                        report.Add(
+                            Features.F_PARSE_Workbook,
+                            FeatureStatus.Unsupported,
+                            ReportLocation.ForObject(null, SheetPath(position)),
+                            "A sheets/sheet element carries no @name, which the schema requires; "
+                                + "the sheet is not in the model and nothing it addresses is "
+                                + "rendered. Later sheets keep their position, so a sheet-scoped "
+                                + "defined name still binds to the sheet it named.");
                         break;
                     }
 
@@ -170,13 +189,19 @@ public static class WorkbookReader
                     {
                         sheets.Add(new SheetEntry(
                             name,
-                            ReadVisibility(reader.GetAttribute("state"), report),
-                            reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)));
+                            ReadVisibility(reader.GetAttribute("state"), name, report),
+                            reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships),
+                            position));
                     }
 
                     break;
 
                 case DefinedNameElement:
+                    // The same schema-invalid shape as a nameless sheet, and much lower stakes:
+                    // nothing addresses a name that has none — §4.6's built-ins are matched by
+                    // spelling — so dropping it changes no rendering and owes no occurrence. No
+                    // index shifts either, because nothing indexes defined names. Recorded in
+                    // OPEN-20 alongside the sheet case rather than reported per file.
                     if (reader.GetAttribute("name") is not { Length: > 0 } definedName)
                     {
                         break;
@@ -185,7 +210,8 @@ public static class WorkbookReader
                     int? localSheetId = XmlAttributes.ReadIndex(
                         reader.GetAttribute("localSheetId"),
                         "definedName/@localSheetId",
-                        report);
+                        report,
+                        ReportLocation.ForObject(null, definedName));
 
                     // XmlText.Read leaves the reader on the element's end tag, so the outer
                     // Read() below continues with the next sibling.
@@ -206,22 +232,35 @@ public static class WorkbookReader
             names);
     }
 
-    private static SheetVisibility ReadVisibility(string? state, ReportBuilder report) => state switch
-    {
-        null or "visible" => SheetVisibility.Visible,
-        "hidden" => SheetVisibility.Hidden,
-        "veryHidden" => SheetVisibility.VeryHidden,
+    private static SheetVisibility ReadVisibility(string? state, string sheet, ReportBuilder report) =>
+        state switch
+        {
+            null or "visible" => SheetVisibility.Visible,
+            "hidden" => SheetVisibility.Hidden,
+            "veryHidden" => SheetVisibility.VeryHidden,
 
-        // Outside ST_SheetState. Reported rather than assumed, because reading a hidden sheet as
-        // visible would print a sheet the workbook does not show (FS-01 OPEN-19).
-        _ => Unknown(state, report),
-    };
+            // Outside ST_SheetState. Reported rather than assumed, because reading a hidden sheet
+            // as visible would print a sheet the workbook does not show (FS-01 OPEN-19).
+            _ => Unknown(state, sheet, report),
+        };
 
-    private static SheetVisibility Unknown(string state, ReportBuilder report)
+    private static SheetVisibility Unknown(string state, string sheet, ReportBuilder report)
     {
-        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [state, "sheet/@state"]);
+        // Located by sheet: W2010's message carries the schema path and not the sheet, so without
+        // this a workbook with three bad @state values would emit three identical warnings and
+        // name none of the sheets that were defaulted to visible.
+        report.Warn(
+            ParseWarnings.UnknownEnumValue,
+            WarningSeverity.Warn,
+            [state, "sheet/@state"],
+            ReportLocation.ForSheet(sheet));
         return SheetVisibility.Visible;
     }
+
+    // The `sheets` element is 1-based here, the way an XPath predicate reads, so the report names
+    // "the first sheet element" rather than an off-by-one the operator has to decode.
+    private static string SheetPath(int position) =>
+        string.Format(CultureInfo.InvariantCulture, "sheets/sheet[{0}]", position + 1);
 
     /// <summary>
     /// Turns the <c>sheet</c> entries into model sheets, in workbook order. Everything a worksheet
@@ -234,9 +273,8 @@ public static class WorkbookReader
         IReadOnlyList<SheetEntry> entries)
     {
         var sheets = new List<Sheet>(entries.Count);
-        for (int index = 0; index < entries.Count; index++)
+        foreach (SheetEntry entry in entries)
         {
-            SheetEntry entry = entries[index];
             GraphPart? target = entry.RelationshipId is null
                 ? null
                 : graph.Related(workbookPart, entry.RelationshipId);
@@ -252,7 +290,7 @@ public static class WorkbookReader
             }
 
             sheets.Add(new Sheet(
-                index,
+                entry.Index,
                 entry.Name,
                 SheetPartContentTypes.KindOf(graph.ContentTypes.For(target.Part.Name)),
                 entry.Visibility,
@@ -318,8 +356,25 @@ public static class WorkbookReader
         return names;
     }
 
-    private static string? SheetNameOf(IReadOnlyList<Sheet> sheets, int? localSheetId) =>
-        localSheetId is int index && index >= 0 && index < sheets.Count ? sheets[index].Name : null;
+    // Searched by Sheet.Index rather than by list position: the two agree for every workbook a
+    // producer writes, and OPEN-20's dropped-entry path is exactly the case where they do not.
+    private static string? SheetNameOf(IReadOnlyList<Sheet> sheets, int? localSheetId)
+    {
+        if (localSheetId is not int index)
+        {
+            return null;
+        }
+
+        foreach (Sheet sheet in sheets)
+        {
+            if (sheet.Index == index)
+            {
+                return sheet.Name;
+            }
+        }
+
+        return null;
+    }
 
     private static string DescribeMissingSheet(SheetEntry entry, GraphPart? target) => target is null
         ? string.Format(
@@ -339,7 +394,19 @@ public static class WorkbookReader
             entry.Name);
 
     /// <summary>One <c>sheets/sheet</c> element, before its <c>r:id</c> has been resolved.</summary>
-    private sealed record SheetEntry(string Name, SheetVisibility Visibility, string? RelationshipId);
+    /// <param name="Name">The <c>@name</c>.</param>
+    /// <param name="Visibility">The <c>@state</c>, defaulted and reported per §4.1.</param>
+    /// <param name="RelationshipId">The <c>r:id</c>, or null when the element declares none.</param>
+    /// <param name="Index">
+    /// The element's 0-based position in the <c>sheets</c> element — what becomes
+    /// <see cref="Sheet.Index"/> and what <c>@localSheetId</c> addresses. Not the position in this
+    /// list: a dropped entry leaves a gap (OPEN-20).
+    /// </param>
+    private sealed record SheetEntry(
+        string Name,
+        SheetVisibility Visibility,
+        string? RelationshipId,
+        int Index);
 
     /// <summary>One <c>definedNames/definedName</c> element, before its text has been parsed.</summary>
     private sealed record DefinedNameEntry(string Name, int? LocalSheetId, string Text);
