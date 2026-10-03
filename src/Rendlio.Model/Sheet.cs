@@ -1,0 +1,161 @@
+namespace Rendlio.Model;
+
+/// <summary>
+/// What kind of sheet a <c>workbook.xml</c> <c>sheet</c> entry names (FS-01 §4.1). Only
+/// <see cref="Worksheet"/> carries a cell grid; the other three are detected so §4.9's
+/// rendering rules can be applied to them.
+/// </summary>
+public enum SheetKind
+{
+    /// <summary>An ordinary worksheet: rows, cells, the whole grid (§3).</summary>
+    Worksheet,
+
+    /// <summary>A chartsheet — one chart filling one page at M1S (§4.9, FS-03 §4.3).</summary>
+    Chartsheet,
+
+    /// <summary>A legacy dialog sheet. Never rendered (§4.9).</summary>
+    DialogSheet,
+
+    /// <summary>An Excel 4.0 macro sheet. Never rendered (§4.9).</summary>
+    MacroSheet,
+}
+
+/// <summary>
+/// A sheet's <c>@state</c> (FS-01 §4.1). Hidden and very-hidden sheets differ only in whether a
+/// user can unhide them in Excel; to Rendlio they are the same fact — the sheet is not part of
+/// the default print selection.
+/// </summary>
+public enum SheetVisibility
+{
+    /// <summary>Visible. The default: an absent <c>@state</c> means this.</summary>
+    Visible,
+
+    /// <summary>Hidden, and unhideable through the Excel UI.</summary>
+    Hidden,
+
+    /// <summary>Hidden, and only unhideable through the object model.</summary>
+    VeryHidden,
+}
+
+/// <summary>
+/// A sheet's <c>sheetFormatPr</c> defaults (FS-01 §4.1). Every member is nullable because the
+/// element itself is optional: absent means "this sheet states no default", and the fallback
+/// values belong to the layout module (FS-03 §2), which owns grid metrics. Carrying FS-03's
+/// numbers here would put the same constant in two modules.
+/// </summary>
+/// <param name="DefaultRowHeightPt">
+/// <c>@defaultRowHeight</c> in points (row heights are stored directly in points, FS-00 §6).
+/// </param>
+/// <param name="CustomHeight">
+/// <c>@customHeight</c>: the sheet's default row height was set by the user rather than derived
+/// from the default font.
+/// </param>
+/// <param name="BaseColumnWidth">
+/// <c>@baseColWidth</c> in characters of the Normal font's maximum digit width (FS-00 §6).
+/// </param>
+/// <param name="DefaultColumnWidthChars"><c>@defaultColWidth</c> in the same character units.</param>
+public sealed record SheetFormat(
+    double? DefaultRowHeightPt,
+    bool CustomHeight,
+    int? BaseColumnWidth,
+    double? DefaultColumnWidthChars)
+{
+    /// <summary>
+    /// A sheet that states no formatting defaults — the value for a sheet with no
+    /// <c>sheetFormatPr</c>, and the starting point for one that has.
+    /// </summary>
+    public static SheetFormat Unspecified { get; } = new(
+        DefaultRowHeightPt: null,
+        CustomHeight: false,
+        BaseColumnWidth: null,
+        DefaultColumnWidthChars: null);
+}
+
+/// <summary>
+/// One <c>cols/col</c> element: the column properties for a contiguous 1-based span (FS-01 §4.1).
+/// </summary>
+/// <param name="Min">First column in the span, 1-based.</param>
+/// <param name="Max">Last column in the span, 1-based and inclusive.</param>
+/// <param name="WidthChars">
+/// <c>@width</c> in characters of the Normal font's maximum digit width, or
+/// <see langword="null"/> when the element states none (FS-03 §2 owns the conversion to points).
+/// </param>
+/// <param name="Hidden"><c>@hidden</c>: the span is not displayed and prints nothing.</param>
+/// <param name="CustomWidth"><c>@customWidth</c>: the width was set by the user, not derived.</param>
+/// <param name="StyleXf">
+/// <c>@style</c> — an index into the cell-format table applied to cells in the span that carry
+/// no <c>@s</c> of their own, or <see langword="null"/> when the element states none.
+/// </param>
+/// <param name="OutlineLevel"><c>@outlineLevel</c>: grouping depth, 0 when ungrouped.</param>
+public sealed record ColumnSpan(
+    int Min,
+    int Max,
+    double? WidthChars,
+    bool Hidden,
+    bool CustomWidth,
+    int? StyleXf,
+    int OutlineLevel);
+
+/// <summary>
+/// What one sheet contains that Rendlio detects but does not render (FS-01 §4.1, §4.9). As with
+/// <see cref="WorkbookDetections"/> these are facts about the input; the warnings they justify
+/// (W1013, W1015, W1026, W1021, W1025) are raised where they are discovered.
+/// </summary>
+/// <param name="Comments">A comments or threaded-comments part is attached to the sheet (W1013).</param>
+/// <param name="DataValidations">
+/// How many <c>dataValidation</c> rules the sheet declares (W1015 quotes the count). Dropdown
+/// arrows and input messages never print, so fidelity is unaffected.
+/// </param>
+/// <param name="Tables">The sheet declares <c>tableParts</c> (W1026, pending FS-01 OPEN-8).</param>
+/// <param name="EmbeddedObjects">The sheet anchors an embedded object, OLE object or ActiveX control (W1021).</param>
+/// <param name="Phonetic">
+/// Phonetic (furigana) markup is present on the sheet (W1025). Whether it is <em>displayed</em>
+/// — which escalates W1025 to warn and the status to unsupported — is §4.9's rule and is decided
+/// where the flag is read, not here.
+/// </param>
+public sealed record SheetDetections(
+    bool Comments,
+    int DataValidations,
+    bool Tables,
+    bool EmbeddedObjects,
+    bool Phonetic)
+{
+    /// <summary>Nothing detected — the value for a sheet with none of these.</summary>
+    public static SheetDetections None { get; } = new(
+        Comments: false,
+        DataValidations: 0,
+        Tables: false,
+        EmbeddedObjects: false,
+        Phonetic: false);
+}
+
+/// <summary>One sheet of the workbook model (FS-01 §4.1).</summary>
+/// <param name="Index">Position in workbook order, 0-based. This is what <c>@localSheetId</c> addresses (§4.6).</param>
+/// <param name="Name">The sheet name as written in <c>workbook.xml</c>, unescaped.</param>
+/// <param name="Kind">Worksheet, chartsheet, dialog sheet or macro sheet.</param>
+/// <param name="Visibility">Visible, hidden or very hidden.</param>
+/// <param name="RightToLeft"><c>sheetView/@rightToLeft</c>: the grid runs right to left (§3).</param>
+/// <param name="Format">The sheet's <c>sheetFormatPr</c> defaults.</param>
+/// <param name="Columns">The <c>cols</c> spans, in document order.</param>
+/// <param name="Rows">The rows that exist, sparse and ascending by <see cref="Row.Index1"/>.</param>
+/// <param name="Merges">The merged ranges that survived §4.7's overlap rule.</param>
+/// <param name="Hyperlinks">The sheet's hyperlinks (§4.8).</param>
+/// <param name="Detections">What the sheet contains that is detected and not rendered.</param>
+/// <remarks>
+/// Two members §4.1 lists are deliberately absent until their owning fronts land them:
+/// <c>IReadOnlyList&lt;CfBlock&gt; ConditionalFormatting</c> (the conditional-formatting module)
+/// and <c>PrintSettings? Print</c> (the layout/print module). They are omitted rather than
+/// stubbed, for the reason <see cref="WorkbookModel"/> gives.
+/// </remarks>
+public sealed record Sheet(
+    int Index,
+    string Name,
+    SheetKind Kind,
+    SheetVisibility Visibility,
+    bool RightToLeft,
+    SheetFormat Format,
+    IReadOnlyList<ColumnSpan> Columns,
+    IReadOnlyList<Row> Rows,
+    IReadOnlyList<CellRange> Merges,
+    IReadOnlyList<Hyperlink> Hyperlinks,
+    SheetDetections Detections);

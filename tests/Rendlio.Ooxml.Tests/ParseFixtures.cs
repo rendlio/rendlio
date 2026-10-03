@@ -22,6 +22,16 @@ internal static class ParseFixtures
     /// <summary>FS-01 §1.1 rule 2 — a compound file carrying a <c>Workbook</c> stream.</summary>
     internal const string LegacyXlsCfb = "PARSE/legacy-xls-cfb";
 
+    /// <summary>
+    /// FS-01 §4.1/§4.5 rule 4 — the sheet list in workbook order across all four
+    /// <c>SheetKind</c>s and all three <c>@state</c>s, plus <c>date1904</c> and both
+    /// <c>calcPr</c> flags.
+    /// </summary>
+    internal const string WorkbookSheets = "PARSE/workbook-sheets";
+
+    /// <summary>FS-01 §4.6 — the defined-name grammar and the two print built-ins.</summary>
+    internal const string DefinedNamesPrint = "PARSE/defined-names-print";
+
     /// <summary>The namespace used to make an <c>mc:Choice</c> unsatisfiable.</summary>
     /// <remarks>
     /// A <c>.invalid</c> host name (RFC 2606 §2) — guaranteed never to resolve, so the fixture
@@ -64,9 +74,76 @@ internal static class ParseFixtures
     private const string WorksheetContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
+    private const string ChartsheetContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
+
+    private const string DialogSheetContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml";
+
+    private const string MacroSheetContentType = "application/vnd.ms-excel.macrosheet+xml";
+
+    /// <summary>
+    /// The Excel 4.0 macro-sheet relationship type. Written in full because it is a Microsoft
+    /// extension rather than one of the <c>officeDocument/2006/relationships/</c> suffixes.
+    /// </summary>
+    private const string XlMacrosheetRelationship =
+        "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet";
+
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [McAlternateContent, StrictNamespace, EncryptedCfb, LegacyXlsCfb];
+        [McAlternateContent, StrictNamespace, EncryptedCfb, LegacyXlsCfb, WorkbookSheets, DefinedNamesPrint];
+
+    /// <summary>The sheets of <see cref="WorkbookSheets"/>, in the order the workbook declares them.</summary>
+    /// <remarks>
+    /// <c>Alpha</c> deliberately carries no <c>@state</c> at all, so the fixture exercises the
+    /// schema default alongside all three spelled values.
+    /// </remarks>
+    internal static IReadOnlyList<SheetSpec> WorkbookSheetsSheets =>
+    [
+        new("Alpha", null, "worksheet", WorksheetContentType, "worksheets/sheet1.xml"),
+        new("Beta", "hidden", "worksheet", WorksheetContentType, "worksheets/sheet2.xml"),
+        new("Gamma", "veryHidden", "worksheet", WorksheetContentType, "worksheets/sheet3.xml"),
+        new("Chart", "visible", "chartsheet", ChartsheetContentType, "chartsheets/sheet1.xml"),
+        new("Dialog", "visible", "dialogsheet", DialogSheetContentType, "dialogsheets/sheet1.xml"),
+        new("Macro4", "visible", XlMacrosheetRelationship, MacroSheetContentType, "macrosheets/sheet1.xml"),
+    ];
+
+    /// <summary>The sheets of <see cref="DefinedNamesPrint"/>, in workbook order.</summary>
+    /// <remarks>
+    /// Two of the three names cannot be written unquoted in a reference: <c>Data Sheet</c> holds a
+    /// space, and <c>It's Here</c> holds the apostrophe that §4.6's <c>''</c> escape exists for.
+    /// </remarks>
+    internal static IReadOnlyList<SheetSpec> DefinedNamesPrintSheets =>
+    [
+        new("Sheet1", null, "worksheet", WorksheetContentType, "worksheets/sheet1.xml"),
+        new("Data Sheet", null, "worksheet", WorksheetContentType, "worksheets/sheet2.xml"),
+        new("It's Here", null, "worksheet", WorksheetContentType, "worksheets/sheet3.xml"),
+    ];
+
+    /// <summary>
+    /// The defined names of <see cref="DefinedNamesPrint"/>, in document order. Six entries, each
+    /// carrying one thing §4.6 states.
+    /// </summary>
+    internal static IReadOnlyList<NameSpec> DefinedNamesPrintNames =>
+    [
+        // A union of two rectangles: "union = multiple print areas, each paginated separately".
+        new("_xlnm.Print_Area", 0, "Sheet1!$A$1:$F$40,Sheet1!$H$1:$M$40"),
+
+        // "At most one row range and one column range, in either order" — rows first here.
+        new("_xlnm.Print_Titles", 0, "Sheet1!$1:$2,Sheet1!$A:$B"),
+
+        // A quoted sheet name, and the $-optional form on the second corner.
+        new("_xlnm.Print_Area", 1, "'Data Sheet'!$B$2:D10"),
+
+        // The other order, and the '' escape for an apostrophe inside a quoted name.
+        new("_xlnm.Print_Titles", 2, "'It''s Here'!$A:$A,'It''s Here'!$3:$3"),
+
+        // Not a literal reference union: W1023, ignored for print, still reported.
+        new("Dynamic", null, "OFFSET(Sheet1!$A$1,0,0,10,3)"),
+
+        // "_xlnm._FilterDatabase is recorded and ignored."
+        new("_xlnm._FilterDatabase", 1, "'Data Sheet'!$B$2:$D$10"),
+    ];
 
     /// <summary>The bytes of one fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of the constants on this type.</param>
@@ -77,8 +154,185 @@ internal static class ParseFixtures
         StrictNamespace => BuildPackage(StrictSpreadsheetMl, BenignSheet(TransitionalMain)),
         EncryptedCfb => BuildCompoundFile("EncryptedPackage"),
         LegacyXlsCfb => BuildCompoundFile("Workbook"),
+        WorkbookSheets => BuildWorkbook(
+            WorkbookSheetsSheets,
+            [],
+            """<workbookPr date1904="1"/>""",
+            """<calcPr calcId="191029" calcMode="manual" fullCalcOnLoad="1"/>"""),
+        DefinedNamesPrint => BuildWorkbook(DefinedNamesPrintSheets, DefinedNamesPrintNames, string.Empty, string.Empty),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
+
+    /// <summary>One <c>sheets/sheet</c> entry of a generated fixture, and the part behind it.</summary>
+    /// <param name="Name">The <c>@name</c>.</param>
+    /// <param name="State">The <c>@state</c> as the schema spells it, or null to omit the attribute.</param>
+    /// <param name="Relationship">
+    /// The relationship type — a suffix of the <c>officeDocument/2006/relationships/</c> prefix, or
+    /// a full URI for the Microsoft macro-sheet extension.
+    /// </param>
+    /// <param name="ContentType">The <c>[Content_Types].xml</c> override for the part.</param>
+    /// <param name="Target">The part's location, relative to <c>xl/</c>.</param>
+    internal sealed record SheetSpec(
+        string Name,
+        string? State,
+        string Relationship,
+        string ContentType,
+        string Target);
+
+    /// <summary>One <c>definedNames/definedName</c> entry of a generated fixture.</summary>
+    /// <param name="Name">The <c>@name</c>.</param>
+    /// <param name="LocalSheetId">The <c>@localSheetId</c>, or null to leave the name workbook-scoped.</param>
+    /// <param name="Text">The element's text content — the reference union under test.</param>
+    internal sealed record NameSpec(string Name, int? LocalSheetId, string Text);
+
+    /// <summary>
+    /// A package whose <c>workbook.xml</c> is the thing under test: an arbitrary sheet list, an
+    /// arbitrary defined-name list, and the two optional property elements FS-01 reads.
+    /// </summary>
+    /// <remarks>
+    /// The sheet parts themselves are stubs. Both fixtures built this way are about
+    /// <c>workbook.xml</c>: the kind of a sheet comes from the part's declared content type and the
+    /// parts are never followed at M1, so putting content in them would only invite an assertion
+    /// that is really about a reader that does not exist yet.
+    /// </remarks>
+    private static byte[] BuildWorkbook(
+        IReadOnlyList<SheetSpec> sheets,
+        IReadOnlyList<NameSpec> names,
+        string workbookProperties,
+        string calculationProperties)
+    {
+        var entries = new List<ZipEntrySpec>
+        {
+            ZipEntrySpec.Text("[Content_Types].xml", WorkbookContentTypes(sheets)),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text(
+                "xl/workbook.xml",
+                SheetListWorkbook(sheets, names, workbookProperties, calculationProperties)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", SheetListWorkbookRels(sheets)),
+        };
+
+        foreach (SheetSpec sheet in sheets)
+        {
+            entries.Add(ZipEntrySpec.Text("xl/" + sheet.Target, SheetStub(sheet)));
+        }
+
+        return ZipBuilder.Build(entries);
+    }
+
+    private static string WorkbookContentTypes(IReadOnlyList<SheetSpec> sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Types xmlns="{ContentTypesNamespace}">""");
+        xml.Append(
+            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/>""");
+        foreach (SheetSpec sheet in sheets)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Override PartName="/xl/{sheet.Target}" ContentType="{sheet.ContentType}"/>""");
+        }
+
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    private static string SheetListWorkbook(
+        IReadOnlyList<SheetSpec> sheets,
+        IReadOnlyList<NameSpec> names,
+        string workbookProperties,
+        string calculationProperties)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<workbook xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">""");
+        xml.Append(workbookProperties);
+        xml.Append("<sheets>");
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            SheetSpec sheet = sheets[index];
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{sheet.Name}" sheetId="{index + 1}" """);
+            if (sheet.State is not null)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""state="{sheet.State}" """);
+            }
+
+            xml.Append(CultureInfo.InvariantCulture, $"""r:id="{RelationshipId(index)}"/>""");
+        }
+
+        xml.Append("</sheets>");
+
+        // Schema order: definedNames sits between sheets and calcPr, which is also the order a
+        // producer writes them in — the reader must not depend on it, and it is written correctly
+        // here so that the fixture is a workbook rather than a probe of the reader's tolerance.
+        if (names.Count > 0)
+        {
+            xml.Append("<definedNames>");
+            foreach (NameSpec name in names)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<definedName name="{name.Name}" """);
+                if (name.LocalSheetId is int localSheetId)
+                {
+                    xml.Append(CultureInfo.InvariantCulture, $"""localSheetId="{localSheetId}" """);
+                }
+
+                // The attribute chunks above each carry their trailing space, so the last one
+                // leaves one before the '>'. Trim it, so the committed bytes read like a producer
+                // wrote them and a reviewer diffing them is not distracted.
+                xml.Length -= 1;
+                xml.Append(CultureInfo.InvariantCulture, $">{name.Text}</definedName>");
+            }
+
+            xml.Append("</definedNames>");
+        }
+
+        xml.Append(calculationProperties);
+        xml.Append("</workbook>");
+        return xml.ToString();
+    }
+
+    private static string SheetListWorkbookRels(IReadOnlyList<SheetSpec> sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{PackageRelationshipsNamespace}">""");
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            SheetSpec sheet = sheets[index];
+            string type = sheet.Relationship.Contains("://", StringComparison.Ordinal)
+                ? sheet.Relationship
+                : OfficeDocumentRelationships + "/" + sheet.Relationship;
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="{RelationshipId(index)}" Type="{type}" Target="{sheet.Target}"/>""");
+        }
+
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    private static string RelationshipId(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"rId{index + 1}");
+
+    private static string SheetStub(SheetSpec sheet)
+    {
+        string root = sheet.ContentType switch
+        {
+            ChartsheetContentType => "chartsheet",
+            DialogSheetContentType => "dialogsheet",
+            _ => "worksheet",
+        };
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><{root} xmlns="{TransitionalMain}"><sheetViews/></{root}>""");
+    }
 
     private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.Build(
     [
