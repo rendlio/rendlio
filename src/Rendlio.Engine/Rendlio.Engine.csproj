@@ -14,15 +14,18 @@
     <ProjectReference Include="..\Rendlio.Recalc\Rendlio.Recalc.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Two reasons, one grant. FS-12 §8 item 4's backstop ends the process, and the internal
+         overload of OutputProtocol.Run that lets a test substitute the termination is the only
+         way to exercise it; §10's retry schedule is injected internally so the backoff can be
+         asserted without a test living through it and without the timing reaching the public
+         surface. Same reason Rendlio.Ooxml opens itself to its own tests. -->
+    <InternalsVisibleTo Include="Rendlio.Engine.Tests" />
+  </ItemGroup>
+
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-
-  <ItemGroup>
-    <!-- FS-12 §10's retry schedule is injected internally, so the backoff can be asserted
-         without a test living through it and without the timing reaching the public surface. -->
-    <InternalsVisibleTo Include="Rendlio.Engine.Tests" />
-  </ItemGroup>
 
 </Project>

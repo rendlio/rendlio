@@ -67,7 +67,9 @@ public static class OutputProtocol
     /// </param>
     /// <param name="governor">
     /// The run's governor, or <see langword="null"/>. Threaded into the scope for the per-page
-    /// checkpoint of FS-12 §6 item 4, and consulted to tell a timeout from a host cancellation.
+    /// checkpoint of FS-12 §6 item 4, consulted to tell a timeout from a host cancellation, and —
+    /// when supplied — the deadline the §8 item 4 watchdog backstop is armed against for the
+    /// duration of the body.
     /// </param>
     /// <returns>The outcome, carrying the report, the promoted outputs and any failure.</returns>
     /// <exception cref="ArgumentNullException">Any argument other than <paramref name="governor"/> is null.</exception>
@@ -91,18 +93,36 @@ public static class OutputProtocol
     /// <see cref="SecurityWarnings.Messages"/> into <paramref name="builder"/> is what avoids
     /// that; nothing here can check it, because <see cref="ReportBuilder"/> does not publish its
     /// table.</para>
+    /// <para>A body that never comes back at all — a native call stuck past the deadline — is
+    /// neither of those cases and cannot be handled from here, because "here" is the thread that
+    /// is stuck. That is FS-12 §8 item 4, and it is why a governor arms
+    /// <see cref="ConversionWatchdog"/> around the body: the same temp-file deletion, the same
+    /// <c>resource-limit</c> report, and then the process ends with exit 4 instead of hanging.</para>
     /// </remarks>
     public static ConversionOutcome Run(
         ReportBuilder builder,
         ReportEnvelope envelope,
         Func<PartialOutputScope, ReportEnvelope> convert,
         Action<CompatibilityReport> emitReport,
-        ResourceGovernor? governor = null)
+        ResourceGovernor? governor = null) =>
+        Run(builder, envelope, convert, emitReport, governor, EndProcess);
+
+    // The §8 item 4 backstop ends the process, which no test can let it do for real. The
+    // termination is therefore a parameter of exactly one internal overload rather than of the
+    // public surface: a host has no business replacing it, and a test has to.
+    internal static ConversionOutcome Run(
+        ReportBuilder builder,
+        ReportEnvelope envelope,
+        Func<PartialOutputScope, ReportEnvelope> convert,
+        Action<CompatibilityReport> emitReport,
+        ResourceGovernor? governor,
+        Action<int> terminate)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(convert);
         ArgumentNullException.ThrowIfNull(emitReport);
+        ArgumentNullException.ThrowIfNull(terminate);
 
         ReportEnvelope sealedEnvelope = envelope;
         IReadOnlyList<string> outputs = [];
@@ -113,6 +133,12 @@ public static class OutputProtocol
         // survives it unless the commit inside already renamed it away.
         using (PartialOutputScope scope = new(governor))
         {
+            // Armed inside the scope and disarmed before it, so the window it covers is exactly
+            // the window in which a temp file can exist. Nothing is armed without a governor:
+            // no governor means no deadline, and a backstop with nothing to back stops nothing.
+            using ConversionWatchdog? watchdog =
+                ArmBackstop(scope, builder, envelope, emitReport, governor, terminate);
+
             try
             {
                 sealedEnvelope = convert(scope);
@@ -211,6 +237,89 @@ public static class OutputProtocol
         scope.Write(reportPath, stream => CompatibilityReportSerializer.Write(stream, report));
         scope.CommitAll();
     }
+
+    private static ConversionWatchdog? ArmBackstop(
+        PartialOutputScope scope,
+        ReportBuilder builder,
+        ReportEnvelope envelope,
+        Action<CompatibilityReport> emitReport,
+        ResourceGovernor? governor,
+        Action<int> terminate)
+    {
+        if (governor is not ResourceGovernor deadline)
+        {
+            return null;
+        }
+
+        return ConversionWatchdog.Arm(
+            deadline,
+            () => Backstop(scope, builder, envelope, emitReport, deadline, terminate));
+    }
+
+    /// <summary>
+    /// FS-12 §8 item 4, in the order it lists it: delete the temp outputs, write the compat
+    /// report if its destination is still writable, end the process with exit 4.
+    /// </summary>
+    /// <remarks>
+    /// <para>Runs on the watchdog's thread while the pipeline thread is stuck, so every step is
+    /// best-effort and none of them may throw. <see cref="PartialOutputScope"/> says outright that
+    /// it is not thread-safe, and the stuck thread was in the middle of using it;
+    /// <see cref="ReportBuilder"/> is safe (it locks), but the report's <em>destination</em> can be
+    /// a stream that is already closed, which is the "if the report stream is still writable" §8
+    /// item 4 allows for.</para>
+    /// <para>What must not be best-effort is the exit: a backstop that let a second failure stop
+    /// it from terminating would leave exactly the hung process it exists to end, so the two steps
+    /// before it are each isolated from it and from each other.</para>
+    /// </remarks>
+    private static void Backstop(
+        PartialOutputScope scope,
+        ReportBuilder builder,
+        ReportEnvelope envelope,
+        Action<CompatibilityReport> emitReport,
+        ResourceGovernor governor,
+        Action<int> terminate)
+    {
+        // Temp files first: the process is about to stop, and a truncated document left on disk is
+        // the one outcome §10 forbids outright. A report nobody reads is a smaller loss.
+        Isolate(scope.Dispose);
+        Isolate(() => EmitBackstopReport(builder, envelope, emitReport, governor));
+        terminate(ReportStatus.ResourceLimit.ToExitCode());
+    }
+
+    private static void EmitBackstopReport(
+        ReportBuilder builder,
+        ReportEnvelope envelope,
+        Action<CompatibilityReport> emitReport,
+        ResourceGovernor governor)
+    {
+        // The same W8109 the cooperative path reports, from the same single spelling: a run killed
+        // by the backstop and a run that noticed its own deadline are the same failure, so §10.4's
+        // entry has to read the same either way. A failed run wrote no document, so no pages.
+        ResourceLimitException.Timeout(governor.Limits.Timeout).Fault.Report(builder);
+        emitReport(builder.Build(envelope with
+        {
+            Terminal = TerminalCondition.ResourceLimit,
+            PageCount = 0,
+        }));
+    }
+
+    // Deliberately blanket. Every caller is a step of the backstop above, where the alternative to
+    // absorbing a failure is an unhandled exception on a timer thread and a process that never
+    // exits — and the run's verdict is already decided by the deadline, so there is nothing left
+    // for a handler further up to do with the exception even if one could see it.
+    private static void Isolate(Action step)
+    {
+        try
+        {
+            step();
+        }
+        catch (Exception)
+        {
+            // See above: the exit is what matters, and it happens either way.
+        }
+    }
+
+    private static void EndProcess(int exitCode) => Environment.Exit(exitCode);
 
     private static GuardFault CancellationFault(ResourceGovernor? governor)
     {

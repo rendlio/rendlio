@@ -82,6 +82,12 @@ internal static class RepoPaths
     /// <summary>The repo root, identified by <c>rendlio.sln</c>.</summary>
     internal static string Root { get; } = Locate();
 
+    /// <summary>Absolute path of a fixture directory named <c>AREA/name</c>.</summary>
+    /// <param name="areaAndName">The fixture id, e.g. <c>SEC/cancel</c>.</param>
+    /// <returns>The directory path. It is not created.</returns>
+    internal static string Fixture(string areaAndName) =>
+        Path.Combine(Root, "spec", "fixtures", areaAndName.Replace('/', Path.DirectorySeparatorChar));
+
     private static string Locate()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
