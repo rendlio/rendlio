@@ -52,9 +52,15 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `The_cancel_fixture_carries_grid_for_a_layout_to_be_cancelled_in_the_middle_of` — the sheet
   really holds the rectangle described above, so "mid-layout" is not vacuous.
 
-`tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs` pins the other half — that the container walks
-**clean**, i.e. this fixture is deliberately outside the walk-level abort contract
-(`HostileFileFactory.BenignControlFixtures`).
+`tests/Rendlio.Ooxml.Tests/SecFixtureTests.cs` pins the other half:
+
+- `A_benign_control_fixture_walks_clean` — a theory over
+  `HostileFileFactory.BenignControlFixtures`, of which this fixture is one: the walk finds no
+  fault, raises no warning, exits 0 and reads `xl/worksheets/sheet1.xml`. That is the property
+  this fixture exists for. Being on `BenignControlFixtures` is what takes it *out* of the
+  walk-level abort contract (`Every_generated_fixture_is_held_to_the_abort_contract`), and the
+  excuse is only sound while the container really is beyond reproach — so the same list that
+  grants the excuse is the list the pin is asserted over.
 
 The FS-12 §9 abort contract itself is asserted against the protocol rather than against this
 file, in `tests/Rendlio.Engine.Tests/OutputProtocolTests.cs`

@@ -57,6 +57,8 @@ public sealed class SecFixtureTests
 
     public static TheoryData<string> GeneratedFixtures => new(HostileFileFactory.GeneratedFixtures);
 
+    public static TheoryData<string> BenignControls => new(HostileFileFactory.BenignControlFixtures);
+
     [Theory]
     [MemberData(nameof(Expectations))]
     public void The_fixture_is_refused_with_its_code_and_exit_code(
@@ -220,6 +222,29 @@ public sealed class SecFixtureTests
             .ShouldBe(
                 HostileFileFactory.All.Except(HostileFileFactory.BenignControlFixtures),
                 ignoreOrder: true);
+    }
+
+    [Theory]
+    [MemberData(nameof(BenignControls))]
+    public void A_benign_control_fixture_walks_clean(string fixture)
+    {
+        // The other side of the exclusion Every_generated_fixture_is_held_to_the_abort_contract
+        // grants these two. They are excused from the abort contract because what they exercise
+        // happens outside the walk — an option refused before the file is opened (FS-12 §16) and a
+        // token the host cancelled (§9) — and that excuse is only sound while their containers are
+        // beyond reproach. If a workbook here could trip a guard, every assertion those fixtures
+        // carry could be passing for the wrong reason, and a stopped run would have two possible
+        // explanations where the whole point of the fixture is that it has one.
+        //
+        // A theory over the list rather than a test per fixture, so an entry cannot be added to
+        // BenignControlFixtures — which takes it out of the abort contract — without acquiring this
+        // pin at the same moment.
+        GuardedRunResult walk = GuardedRun.WalkFile(RepoPaths.FixtureInput(fixture));
+
+        walk.Fault.ShouldBeNull(fixture);
+        walk.Warnings.ShouldBeEmpty(fixture);
+        walk.ExitCode.ShouldBe(0, fixture);
+        walk.PartsRead.ShouldContain("xl/worksheets/sheet1.xml", fixture);
     }
 
     [Fact]
