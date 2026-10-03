@@ -95,10 +95,12 @@ the one failure mode that would be invisible in the output.
 | `SEC006` | A target that is not one of `spec/fuzz-seeds/<Target>/` — a crash nobody can replay is not filed |
 | `SEC007` | A `state` other than `open` or `fixed` |
 | `SEC008` | `fixed` with no `fixedUtc` or no `repro` |
-| `SEC009` | A `repro` path that is not committed |
+| `SEC009` | A `repro` that is not committed, or is not a repo-relative path inside the tree (a rooted path or one bearing `..`) |
 | `SEC010` / `SEC011` | No `summary`; no `discoveredUtc` |
 | `SEC012` | A timestamp that is not an ISO-8601 instant |
 | `SEC013` | `filedUtc` / `assessedUtc` / `fixedUtc` before `discoveredUtc` |
+| `SEC014` | `open` carrying a `fixedUtc` — a `state` somebody forgot to move |
+| `SEC015` | An `assessedUtc` with no `filedUtc` — the §14.5 clocks are ordered |
 
 The known-target list is read from the seed directories rather than from a list here, so this tool
 needs no dependency on the harness: every live target has a seed directory (asserted by

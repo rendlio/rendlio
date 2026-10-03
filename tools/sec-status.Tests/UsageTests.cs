@@ -51,6 +51,21 @@ public class UsageTests
         run.Stderr.ShouldContain("--now requires a value");
     }
 
+    [Theory]
+    [InlineData("--out")]
+    [InlineData("--repo-root")]
+    [InlineData("--now")]
+    public void An_empty_option_value_is_a_usage_error_not_an_internal_one(string option)
+    {
+        // `--out ""` used to reach Path.GetFullPath and come back as an ArgumentException under
+        // exit 4 with a stack trace, contradicting the exit table in the tool README. Exit 4 in CI
+        // reads as "the tool broke"; this is "the invocation is wrong", which is 3.
+        ToolRun run = TestRepo.RunRaw(["--now", "2026-08-21T00:00:00Z", option, string.Empty]);
+
+        run.ExitCode.ShouldBe(3, run.Stderr);
+        run.Stderr.ShouldContain(option + " was given an empty value");
+    }
+
     [Fact]
     public void An_unlocatable_repo_root_is_a_usage_error()
     {

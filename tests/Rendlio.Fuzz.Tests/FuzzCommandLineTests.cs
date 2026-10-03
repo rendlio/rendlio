@@ -26,6 +26,43 @@ public class FuzzCommandLineTests
     }
 
     [Fact]
+    public void List_prints_the_target_name_as_the_first_whitespace_separated_field_of_a_line()
+    {
+        // `--list` stopped being only "the targets, for humans" the moment fuzz-nightly.yml's
+        // live probe started parsing it: the probe is `--list > file` then
+        // `awk '{print $1}' file | grep -qx <Target>`, so FIELD POSITION is a CI contract.
+        //
+        // Nothing else pins it. Swapping {0} and {1} in Program.WriteTargets' format string — a
+        // plausible cosmetic edit to a method whose own summary calls it human-facing — leaves
+        // every other assertion in this file passing, because they only ask whether the name
+        // appears somewhere in the buffer. Every matrix entry would then resolve live=false, all
+        // eight targets would skip as "pending", and the nightly would report success having
+        // fuzzed nothing.
+        (int exit, string stdout, string stderr) = Invoke("--list");
+
+        exit.ShouldBe(0);
+        stderr.ShouldBeEmpty();
+
+        // Split on any whitespace, as awk does — not on the single spaces the current format
+        // happens to pad with.
+        string[] firstFields =
+        [
+            .. stdout
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0]),
+        ];
+
+        foreach (FuzzTarget target in FuzzTargets.All)
+        {
+            firstFields.ShouldContain(
+                target.Name,
+                $"'{target.Name}' is not the first field of any --list line. The nightly live probe "
+                    + "reads field 1 of each line; a target that is not there resolves live=false "
+                    + "and is skipped as though it had no entry point.");
+        }
+    }
+
+    [Fact]
     public void Help_explains_both_invocations()
     {
         (int exit, string stdout, string stderr) = Invoke("--help");
