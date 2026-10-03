@@ -30,14 +30,23 @@ public class FuzzHarnessContractTests
         // FS-12 §14.1 is the authoritative list; the harness names are ours. Pinning the mapping
         // is what stops a target from being invented outside the spec, and what stops a spec row
         // from quietly losing the only implementation that referenced it.
-        string[] rows = FsFuzzTargetRows();
+        Fs12TargetTable.Rows.ShouldNotBeEmpty();
 
-        rows.ShouldNotBeEmpty();
         foreach (FuzzTarget target in FuzzTargets.All)
         {
-            rows.ShouldContain(
-                target.SpecName,
+            Fs12TargetTable.Fs12TargetRow? row = Fs12TargetTable.Rows.FirstOrDefault(
+                candidate => string.Equals(candidate.SpecName, target.SpecName, StringComparison.Ordinal));
+
+            row.ShouldNotBeNull(
                 $"Target '{target.Name}' claims FS-12 §14.1 row '{target.SpecName}', which that table does not list.");
+
+            // Both halves of the row, not just its existence: the Harness-target cell is what the
+            // nightly matrix and spec/fuzz-seeds/<name>/ are checked against, so a row pointing at
+            // the wrong name would leave every other assertion here agreeing with itself.
+            row.HarnessName.ShouldBe(
+                target.Name,
+                $"FS-12 §14.1 row '{target.SpecName}' names harness target '{row.HarnessName}', "
+                    + $"but the registry exposes it as '{target.Name}'.");
         }
     }
 
@@ -102,18 +111,6 @@ public class FuzzHarnessContractTests
         // has something to walk.
         Directory.Exists(RepoTree.Absolute(RepoTree.CorpusDirectory)).ShouldBeTrue();
         File.Exists(RepoTree.Absolute(RepoTree.CorpusDirectory + "/README.md")).ShouldBeTrue();
-    }
-
-    /// <summary>The <c>fuzz-*</c> names in FS-12 §14.1's target table.</summary>
-    private static string[] FsFuzzTargetRows()
-    {
-        string markdown = File.ReadAllText(RepoTree.Absolute(RepoTree.SecurityFs));
-
-        // The table's first column is `| fuzz-<name> | ... |`; the (M1S) suffix on the chart row
-        // is prose, not part of the name.
-        return [.. Regex
-            .Matches(markdown, @"^\|\s*(fuzz-[a-z-]+)\s*(?:\(M1S\)\s*)?\|", RegexOptions.Multiline)
-            .Select(match => match.Groups[1].Value)];
     }
 
     /// <summary>The <c>target:</c> matrix values in the nightly workflow.</summary>

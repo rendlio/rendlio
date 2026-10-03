@@ -1,0 +1,79 @@
+# security-status.yml — the weekly machine-readable security status (FS-12 §14.6)
+#
+# The Friday scoreboard COPIES the artifact this job produces. It never hand-computes any of
+# it: "how many SEC features have a fixture" and "how many fuzz crashes are open, and how old
+# is the oldest" are properties of the repository at a commit, and a number typed into a slide
+# is a number nobody can check.
+#
+# Runs Friday morning UTC so the artifact is waiting before the scoreboard is written, and on
+# workflow_dispatch for a mid-week answer. Unlike fuzz-nightly.yml this job is NOT gated on
+# NIGHTLY_ENABLED: it is a two-minute build-and-read of committed files, it touches no corpus,
+# and it does not fuzz anything. Its inputs are spec/features.yaml, spec/fixtures/**,
+# spec/fuzz-corpus/** and spec/fuzz-crashes.json — all in the checkout.
+#
+# The job is green whenever the document could be produced. An OPEN CRASH IS NOT A FAILURE
+# HERE: a filed, tracked crash is a status, and `releaseBlocked: true` is how it is reported
+# (FS-12 §14.5 makes it a release blocker, which the release checklist enforces). Red means
+# the status itself cannot be trusted — a ledger that will not parse or that says something
+# impossible. Turning "there is an open crash" into a red weekly job would train everyone to
+# ignore the one signal this file exists to carry.
+
+name: security-status
+
+on:
+  schedule:
+    - cron: '0 6 * * 5'   # Fridays, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-status
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore tools/sec-status/sec-status.csproj
+
+      # --now is required: the tool reads no clock, so the caller owns the instant and the same
+      # commit at the same instant always produces the same bytes. The run's own start time is
+      # what the ages in the document are measured against.
+      - name: Emit security-status.json
+        run: |
+          dotnet run --project tools/sec-status -c Release --no-restore -- \
+            --now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --out artifacts/security-status.json
+
+      # Same bytes in the run summary as in the artifact, so the Friday reader can copy from
+      # either without them ever being able to disagree.
+      - name: Job summary
+        run: |
+          {
+            echo '## Security status'
+            echo
+            echo 'Copy this into the scoreboard — do not recompute it.'
+            echo
+            echo '```json'
+            cat artifacts/security-status.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload security-status.json
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-status
+          path: artifacts/security-status.json
+          if-no-files-found: error
+          retention-days: 90

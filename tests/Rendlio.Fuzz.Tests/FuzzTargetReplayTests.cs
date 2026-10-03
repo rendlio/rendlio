@@ -76,6 +76,8 @@ public class FuzzTargetReplayTests
     [InlineData("SheetXml", "minimal-sheet1.xml")]
     [InlineData("StylesXml", "minimal-styles.xml")]
     [InlineData("SharedStrings", "minimal-sharedStrings.xml")]
+    [InlineData("CalcChainXml", "minimal-calcChain.xml")]
+    [InlineData("DrawingXml", "minimal-drawing1.xml")]
     public void The_clean_seeds_are_read_to_completion(string targetName, string seed)
     {
         // The other half of the same argument: if every seed were refused, AFL would start from a

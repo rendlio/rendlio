@@ -12,9 +12,9 @@ spec/fuzz-corpus/<Target>/<short-descriptive-name>
 ```
 
 `<Target>` is the harness target name (`OoxmlPackage`, `WorkbookXml`, `SheetXml`, `StylesXml`,
-`SharedStrings`, …) — the same name `spec/fuzz-seeds/` uses and the same one the nightly matrix
-passes on the command line. Without it a committed crash is un-replayable: nothing in the bytes
-says which target produced it.
+`SharedStrings`, `CalcChainXml`, `DrawingXml`) — the same name `spec/fuzz-seeds/` uses and the same
+one the nightly matrix passes on the command line. Without it a committed crash is un-replayable:
+nothing in the bytes says which target produced it.
 
 Give the file a name that says what it broke (`eocd-offset-overflow`, `zip64-extra-truncated`),
 not the `id:000000,sig:06,…` AFL assigned it. No extension is required.
@@ -25,6 +25,15 @@ not the `id:000000,sig:06,…` AFL assigned it. No extension is required.
    is a liability.
 2. **A line in the target's section below**: the date, the W-code or exception it produced before
    the fix, and the WI/PR that fixed it.
+3. **The ledger row closed out** in `spec/fuzz-crashes.json` — `state` moves to `fixed` with the
+   `fixedUtc` date and the same repro path. Until then the crash counts as open in the weekly
+   `security-status.json` artifact and, per FS-12 §14.5, blocks the release.
+
+Note the ordering that follows from this: a crash is filed in the ledger **first** (within 24
+hours, per the SLA) and its bytes land here **only once the fix does**. Committing the bytes of a
+crash that still reproduces turns the replay net below red on every PR, which is the correct
+behaviour of the net and the wrong way to file a crash. `docs/internal/fuzzing-ops.md` is the
+procedure.
 
 ## The regression net
 

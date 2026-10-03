@@ -18,10 +18,12 @@ namespace Rendlio.Fuzz;
 internal static class FuzzTargets
 {
     /// <summary>
-    /// Every target this harness exposes. The remaining FS-12 §14.1 rows —
-    /// <c>fuzz-xml-calcchain</c>, <c>fuzz-xml-drawing</c>, <c>fuzz-numfmt</c> and the M1S
-    /// <c>fuzz-xml-chart</c> — are not here yet; they land with the follow-up child that also
-    /// arms the nightly schedule.
+    /// Every target this harness exposes — all seven FS-12 §14.1 M1 rows whose input is bytes.
+    /// The eighth M1 row, <c>fuzz-numfmt</c>, is not here: its input is format code strings, so it
+    /// has no guard to stand in for the parser it needs, and <c>Rendlio.NumberFormats</c> is still
+    /// an empty project (FS-02). It stays in the FS table and in the nightly matrix as
+    /// <c>NumberFormatParser</c>, marked pending in both, and the nightly job skips it loudly
+    /// rather than failing. The M1S <c>fuzz-xml-chart</c> row is out of the programme entirely.
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -36,6 +38,8 @@ internal static class FuzzTargets
         XmlPart("SheetXml", "fuzz-xml-sheet", "xl/worksheets/sheet1.xml"),
         XmlPart("StylesXml", "fuzz-xml-styles", "xl/styles.xml"),
         XmlPart("SharedStrings", "fuzz-xml-sst", "xl/sharedStrings.xml"),
+        XmlPart("CalcChainXml", "fuzz-xml-calcchain", "xl/calcChain.xml"),
+        XmlPart("DrawingXml", "fuzz-xml-drawing", "xl/drawings/drawing1.xml"),
     ];
 
     /// <summary>Looks a target up by its exact command-line name.</summary>
@@ -50,7 +54,7 @@ internal static class FuzzTargets
         return target is not null;
     }
 
-    /// <summary>Builds one of the four part-bytes targets.</summary>
+    /// <summary>Builds one of the six part-bytes targets.</summary>
     /// <param name="name">The harness/AFL name.</param>
     /// <param name="specName">The FS-12 §14.1 row.</param>
     /// <param name="partName">The OPC part name the guard quotes in its warnings.</param>

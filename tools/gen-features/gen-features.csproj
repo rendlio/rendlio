@@ -23,6 +23,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="gen-features.Tests" />
+    <!-- tools/sec-status reads the SEC half of its status out of spec/features.yaml. It uses this
+         loader rather than a second yaml parser, so the two tools can never disagree about what
+         the registry says. -->
+    <InternalsVisibleTo Include="sec-status" />
   </ItemGroup>
 
 </Project>

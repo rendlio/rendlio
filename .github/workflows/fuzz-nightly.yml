@@ -7,9 +7,10 @@
 # itself touches no corpus and may stay on ubuntu-latest, but it shares the
 # NIGHTLY_ENABLED switch and the minutes budget.)
 #
-# The tests/Rendlio.Fuzz harness now exists. The hashFiles guard on every step below dates
-# from the bootstrap, when it did not; it is inert today and stays only so a branch that
-# predates the harness still resolves this workflow cleanly.
+# The tests/Rendlio.Fuzz harness now exists. The hashFiles guard on the setup and publish
+# steps dates from the bootstrap, when it did not; it is inert today and stays only so a
+# branch that predates the harness still resolves this workflow cleanly. Every step after
+# the publish is gated on the `live` step instead, which subsumes it.
 #
 # One matrix job per target; each fuzzes for BUDGET_MINUTES (default 120) so the whole
 # run lands inside the 2-4 hour budget (targets run in parallel; the hard job ceiling is
@@ -21,7 +22,17 @@
 #     the SharpFuzz loop for that target; `dotnet Rendlio.Fuzz.dll <Target> <file>` runs
 #     the single input once, outside AFL, for reproduction.
 #   * spec/fuzz-seeds/<Target>/ holds at least one committed seed input per target.
-#   * The matrix below mirrors the target list in FS-12 — keep them in sync.
+#   * `dotnet Rendlio.Fuzz.dll --list` prints one line per live target, name first.
+#
+# THE MATRIX INVARIANT. The matrix below is exactly the Harness-target column of FS-12
+# §14.1's rows whose State is not `M1S` — the eight M1 targets, no more and no fewer. It is
+# NOT "whatever the harness currently exposes": a row the FS marks `pending` belongs here so
+# its absence is visible every night, and the M1S chart row does not belong here at all.
+# tests/Rendlio.Fuzz.Tests asserts the matrix against that table on every PR.
+#
+# A pending target has no entry point, so its job resolves `live=false` and skips with a
+# warning instead of installing AFL++ and then exiting 2 on `unknown target`. The skip is
+# loud on purpose: an unfuzzed M1 target is a coverage hole, not a pass.
 
 name: fuzz-nightly
 
@@ -51,14 +62,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Authoritative list: FS-12 §14.1 + the entry points in tests/Rendlio.Fuzz. The names
-        # here are substituted verbatim into the command line and into the seed-corpus path, so
-        # every one of them has to exist in BOTH — tests/Rendlio.Fuzz.Tests asserts that for the
-        # targets the harness exposes, on every PR.
-        # Live today: OoxmlPackage, WorkbookXml, SheetXml, SharedStrings, StylesXml.
-        # NumberFormatParser and DrawingXml still need their entry point and their seeds; their
-        # jobs fail until then, which is why this workflow stays disarmed (NIGHTLY_ENABLED).
-        target: [OoxmlPackage, WorkbookXml, SheetXml, SharedStrings, StylesXml, NumberFormatParser, DrawingXml]
+        # FS-12 §14.1's M1 rows, in table order — see THE MATRIX INVARIANT in the header. Each
+        # name is substituted verbatim into both the command line and the seed-corpus path, so it
+        # has to be spelled exactly as the harness registry and spec/fuzz-seeds/<name>/ spell it.
+        # Seven are live; NumberFormatParser is FS-12's one `pending` row (it needs FS-02's
+        # format-string parser) and is skipped by the `live` step below until that lands.
+        target: [OoxmlPackage, WorkbookXml, SheetXml, StylesXml, SharedStrings, CalcChainXml, DrawingXml, NumberFormatParser]
     env:
       BUDGET_MINUTES: ${{ github.event.inputs.minutes_per_target || '120' }}
     steps:
@@ -71,8 +80,32 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Install AFL++
+      - name: Publish fuzz harness
         if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        run: dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
+
+      # Does this matrix entry have an entry point? Asked of the harness itself rather than of a
+      # list kept here, so the answer cannot drift: `--list` prints one line per live target, name
+      # first, and it runs no engine code (see Program.cs's remarks), so it is safe on an
+      # uninstrumented publish. Every remaining step is gated on the answer, which also means a
+      # skipped target costs no apt-get and no two-hour slot.
+      - name: Is ${{ matrix.target }} live?
+        id: live
+        run: |
+          if [ ! -f fuzz-bin/Rendlio.Fuzz.dll ]; then
+            echo 'live=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::No fuzz harness in this checkout — skipping ${{ matrix.target }}.'
+            exit 0
+          fi
+          if dotnet fuzz-bin/Rendlio.Fuzz.dll --list | awk '{print $1}' | grep -qx '${{ matrix.target }}'; then
+            echo 'live=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'live=false' >> "$GITHUB_OUTPUT"
+            echo '::warning::${{ matrix.target }} is an FS-12 §14.1 M1 target with no entry point yet (State: pending). SKIPPED, not fuzzed — this is a coverage hole, not a clean run.'
+          fi
+
+      - name: Install AFL++
+        if: ${{ steps.live.outputs.live == 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y afl++
@@ -80,12 +113,8 @@ jobs:
           sudo sh -c 'echo core > /proc/sys/kernel/core_pattern'
 
       - name: Install SharpFuzz CLI
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ steps.live.outputs.live == 'true' }}
         run: dotnet tool install --global SharpFuzz.CommandLine
-
-      - name: Publish fuzz harness
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
-        run: dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
 
       # sharpfuzz rewrites the IL of the engine assemblies the targets exercise so AFL
       # sees coverage feedback. Instrument ONLY Rendlio.* assemblies under test — never
@@ -95,7 +124,7 @@ jobs:
       # each entry is checked. The skips are logged rather than silent: an assembly that
       # quietly stopped being instrumented is a coverage hole that looks like a clean run.
       - name: Instrument assemblies under test
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ steps.live.outputs.live == 'true' }}
         run: |
           under_test=(
             fuzz-bin/Rendlio.Ooxml.dll
@@ -119,7 +148,7 @@ jobs:
       # the triage artifact of a crash it has nothing to do with, after a two-hour fuzz run.
       # Replaying the seeds is also a non-vacuity check on the seed corpus itself.
       - name: Reproduction smoke test — ${{ matrix.target }} seeds, instrumented
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ steps.live.outputs.live == 'true' }}
         run: |
           shopt -s nullglob
           seeds=(spec/fuzz-seeds/${{ matrix.target }}/*)
@@ -133,7 +162,7 @@ jobs:
           done
 
       - name: Fuzz ${{ matrix.target }}
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ steps.live.outputs.live == 'true' }}
         env:
           AFL_SKIP_BIN_CHECK: '1'   # the fuzz binary is `dotnet`, not an AFL-instrumented native binary
           AFL_SKIP_CPUFREQ: '1'     # hosted runners cannot change the CPU governor
@@ -148,7 +177,7 @@ jobs:
             dotnet fuzz-bin/Rendlio.Fuzz.dll ${{ matrix.target }}
 
       - name: Triage crashes
-        if: ${{ hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ steps.live.outputs.live == 'true' }}
         run: |
           mkdir -p triage
           mapfile -t crashes < <(find findings -path '*crashes*' -name 'id*' -type f | sort)
@@ -171,7 +200,7 @@ jobs:
           exit 1
 
       - name: Upload findings
-        if: ${{ always() && hashFiles('tests/Rendlio.Fuzz/**/*.csproj') != '' }}
+        if: ${{ always() && steps.live.outputs.live == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-${{ matrix.target }}

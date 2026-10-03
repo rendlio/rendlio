@@ -42,6 +42,8 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `SheetXml` | `doctype-sheet1.xml` | `xl/worksheets/sheet1.xml` from `spec/fixtures/SEC/xxe/` | §4.1 DTD prohibition and its W8009-vs-W1004 classification |
 | `StylesXml` | `minimal-styles.xml` | Hand-authored (see below) | A clean read to EOF |
 | `SharedStrings` | `minimal-sharedStrings.xml` | Hand-authored (see below) | A clean read to EOF, including `<r>`/`rPr` rich runs and `xml:space` |
+| `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
+| `DrawingXml` | `minimal-drawing1.xml` | Hand-authored (see below) | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across two namespaces |
 
 Reproduce any extracted seed with:
 
@@ -51,17 +53,25 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The two hand-authored seeds
+### The four hand-authored seeds
 
-No committed fixture contains an `xl/styles.xml`, and the only `xl/sharedStrings.xml` in the tree
-is the ratio bomb. Both seeds are therefore written by hand: minimal, well-formed SpreadsheetML
-skeletons using ECMA-376 element names (`styleSheet`/`numFmts`/`fonts`/`cellXfs`,
-`sst`/`si`/`r`/`rPr`/`t`), with the shapes a parser will eventually look for so AFL's mutations
-land somewhere meaningful.
+FS-12 §14.2 seeds from `spec/fixtures/**`, and for four targets the tree cannot supply the part:
+no committed fixture contains an `xl/styles.xml` a target wants, an `xl/calcChain.xml`, or any
+`xl/drawings/` part at all, and the only `xl/sharedStrings.xml` in the tree is the ratio bomb this
+README declines to seed. Those four seeds are therefore written by hand: minimal, well-formed
+skeletons using ECMA-376 element names — `styleSheet`/`numFmts`/`fonts`/`cellXfs`,
+`sst`/`si`/`r`/`rPr`/`t`, `calcChain`/`c`, and `xdr:wsDr` with the three anchor kinds — with the
+shapes a parser will eventually look for, so AFL's mutations land somewhere meaningful.
+
+`minimal-drawing1.xml` is also the only seed carrying two namespaces (`xdr:` and `a:`), which is
+what makes it worth having before its parser exists: prefix handling, `xmlns` resolution and
+qualified attribute names are guard-side work in `GuardedXml`, not parser-side.
 
 They assert nothing and they are **not spec fixtures** — no Excel behaviour is claimed for them,
-and none is inferred from them. When a `spec/fixtures/**` workbook carrying a real styles or
-shared-strings part lands, replace them with its extracted parts and delete this paragraph.
+and none is inferred from them. When a `spec/fixtures/**` workbook carrying a real styles,
+shared-strings, calc-chain or drawing part lands, replace the corresponding seed with its
+extracted part, move its row into the derived table in
+`tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins.
 
 ## Adding a seed
 
