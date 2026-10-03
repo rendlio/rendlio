@@ -339,6 +339,55 @@ public sealed class ConversionWatchdogTests
     }
 
     [Fact]
+    public void A_conversion_that_fails_disarms_the_backstop_on_its_way_out()
+    {
+        // The other way out of the block the backstop is armed in, and the dangerous one. Items
+        // 2 and 3 are the *expected* end of an over-deadline run: a checkpoint notices, the
+        // pipeline unwinds, and the report names W8109 at exit 4 — item 4 exists only for the run
+        // that cannot do that. A backstop still armed after a failure has already been reported
+        // would call Environment.Exit on a process that had moved on: exit 4 over the exit 5 an
+        // internal error owes FS-00 §10, and for a library host (FS-12 §9's M4 caller) a killed
+        // process where a handled exception was returned. The success path above cannot catch it
+        // — a disarm on the happy path only is still green there.
+        AFailedRunLeavesNothingArmed(static () => ResourceLimitException.Timeout(Deadline), 4);
+        AFailedRunLeavesNothingArmed(static () => new InvalidOperationException("a bug"), 5);
+    }
+
+    [Fact]
+    public void A_backstop_whose_callback_is_already_in_flight_when_it_is_disarmed_does_not_run()
+    {
+        // The race the type's remarks and FS-12 §8's implementation note both put at the centre of
+        // the design: the pipeline can finish unwinding in the same instant the grace expires, and
+        // the interlocked exchange in Fire is what settles it. FakeTimeProvider cannot reach this
+        // — its FakeTimer.Dispose marks the timer fired, so a disposed timer's callback is never
+        // invoked and every assertion that advances a hand-driven clock past a disarm passes
+        // whether the exchange is there or not. A real ITimer gives no such guarantee: Dispose
+        // does not wait for a callback that has already begun, which is exactly the instant the
+        // exchange exists for. This clock is that timer — one that hands the callback back and
+        // does nothing when disposed.
+        var time = new IndifferentTimerProvider();
+        using ResourceGovernor governor = OutputFixtures.Governor(
+            time,
+            ResourceLimits.Defaults with { Timeout = Deadline });
+        int fired = 0;
+
+        // The control: this clock really does reach Fire, so the assertion below is about the
+        // exchange and not about a callback that was never invoked.
+        using (ConversionWatchdog.Arm(governor, () => fired++))
+        {
+            time.ExpireLast();
+            fired.ShouldBe(1);
+        }
+
+        var disarmed = ConversionWatchdog.Arm(governor, () => fired++);
+        disarmed.Dispose();
+
+        time.ExpireLast();
+
+        fired.ShouldBe(1, "a callback already in flight when the pipeline unwound must not run");
+    }
+
+    [Fact]
     public void A_run_with_no_governor_has_no_deadline_to_backstop()
     {
         using var directory = new OutputDirectory();
@@ -358,6 +407,51 @@ public sealed class ConversionWatchdogTests
 
         outcome.ExitCode.ShouldBe(0);
         exits.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A clock whose timers ignore <see cref="IDisposable.Dispose"/>, standing in for the one
+    /// property a real <see cref="ITimer"/> has and <c>FakeTimeProvider</c> does not: disposing a
+    /// timer does not recall a callback that has already started. Time itself never moves here —
+    /// the test invokes the callback directly, because "the callback is already running" is the
+    /// state under test and no amount of advancing a clock produces it.
+    /// </summary>
+    private sealed class IndifferentTimerProvider : TimeProvider
+    {
+        private readonly List<(TimerCallback Callback, object? State)> _timers = [];
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => 0;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _timers.Add((callback, state));
+            return new IndifferentTimer();
+        }
+
+        /// <summary>
+        /// Runs the most recently created timer's callback. The most recent one is the watchdog's:
+        /// the governor creates its own §8 item 3 timer when it is constructed, which is before
+        /// <see cref="ConversionWatchdog.Arm(ResourceGovernor, Action)"/> creates this one.
+        /// </summary>
+        internal void ExpireLast()
+        {
+            (TimerCallback callback, object? state) = _timers[^1];
+            callback(state);
+        }
+
+        private sealed class IndifferentTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+                // A real timer's Dispose does not wait for a callback in flight either.
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     /// <summary>
@@ -395,6 +489,46 @@ public sealed class ConversionWatchdogTests
 
         internal void Terminate(int exitCode) =>
             _order.Add(FormattableString.Invariant($"exit {exitCode}"));
+    }
+
+    /// <summary>
+    /// Runs a conversion that fails the way <paramref name="failure"/> says, then lets the clock
+    /// run far past the deadline and its grace period to see whether anything is still armed.
+    /// </summary>
+    /// <param name="failure">The exception the conversion body throws.</param>
+    /// <param name="exitCode">The exit code that failure owes, which a stray backstop would replace.</param>
+    private static void AFailedRunLeavesNothingArmed(Func<Exception> failure, int exitCode)
+    {
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        List<int> exits = [];
+        List<CompatibilityReport> reports = [];
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                // A temp file exists when the failure lands, so the scope the backstop would
+                // reach into is the one it is armed for and not an empty one.
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                throw failure();
+            },
+            reports.Add,
+            governor,
+            exits.Add);
+
+        outcome.ExitCode.ShouldBe(exitCode);
+        exits.ShouldBeEmpty("the failure was reported cooperatively, so nothing terminated");
+        directory.FileNames().ShouldBeEmpty();
+        reports.Count.ShouldBe(1);
+
+        // Well past the deadline plus the grace period, on a clock the conversion no longer owns.
+        time.Advance(Deadline + ConversionWatchdog.Grace + TimeSpan.FromHours(1));
+
+        exits.ShouldBeEmpty("a run that already reported its failure must not also be terminated");
+        reports.Count.ShouldBe(1, "and must not have a second report written over the first");
     }
 
     private static ResourceGovernor Governor(FakeTimeProvider time) =>

@@ -177,6 +177,83 @@ public sealed class HostCancellationTests
         warning.Message.ShouldBe("Conversion cancelled by host request");
     }
 
+    [Fact]
+    public void The_cancel_fixture_is_the_input_a_cancellation_is_actually_observed_on()
+    {
+        // What binds spec/fixtures/SEC/cancel to the contract above. The test before this one
+        // proves the protocol with a synthetic body, which would pass just as well if the fixture
+        // were an empty file — and the fixture's own tests (SecAbortFixtureTests) only describe
+        // its shape. Neither of them reads the committed bytes *while* a run over them is stopped,
+        // which is the whole of what the fixture is for.
+        //
+        // FS-12's Fixtures row says "triggered mid-layout in harness". No layout stage exists yet
+        // (the fixture's README says so, and says the end-to-end half is deliberately absent), so
+        // the run cancelled here is the guarded container walk — the deepest place §9's token
+        // currently reaches. A container that stopped being walkable, or a walk that stopped
+        // observing the host token, fails here rather than passing quietly until FS-10 lands.
+        // A literal rather than HostileFileFactory.Cancel: that generator is internal to
+        // Rendlio.Harness and this project compiles in only FakeTimeProvider.cs from it, so
+        // naming the constant would mean dragging the ZIP writer across a project boundary for
+        // one string. SecAbortFixtureTests names the sibling fixture the same way, for the same
+        // reason.
+        string fixture = RepoPaths.Fixture("SEC/cancel");
+        string input = Path.Combine(fixture, "input.xlsx");
+        string[] fixtureBefore = Directory.GetFileSystemEntries(fixture).Order(StringComparer.Ordinal).ToArray();
+
+        using var directory = new OutputDirectory();
+        using var cancellation = new HostCancellation();
+        using ResourceGovernor governor = OutputFixtures.Governor(token: cancellation.Token);
+        int partsRead = 0;
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("cancel.pdf"), OutputFixtures.Document("%PDF-1.7"));
+
+                using var package = GuardedPackage.Open(input, governor);
+                foreach (OpcPart part in package.Parts)
+                {
+                    using MemoryStream bytes = package.OpenPart(part);
+                    partsRead++;
+
+                    // The interrupt, in the middle of the walk rather than before it: the run has
+                    // already read real bytes off this fixture when the host asks it to stop.
+                    cancellation.Cancel();
+                }
+
+                throw new InvalidOperationException("the walk should have observed the cancellation");
+            },
+            static _ => { },
+            governor);
+
+        // Mid-walk, not at the end of it: the package has more parts than the run got through.
+        partsRead.ShouldBeGreaterThan(0);
+        partsRead.ShouldBeLessThan(PartsIn(input));
+
+        outcome.Status.ShouldBe(ReportStatus.ResourceLimit);
+        outcome.ExitCode.ShouldBe(4);
+        outcome.Failure.ShouldBeOfType<OperationCanceledException>();
+        outcome.Outputs.ShouldBeEmpty();
+        directory.FileNames().ShouldBeEmpty();
+
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.Cancelled);
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+
+        // FS-12 §10.3 holds where the input is too, and a fixture directory is the one place a
+        // leftover would be committed: the cancelled run left the fixture exactly as it found it.
+        Directory.GetFileSystemEntries(fixture).Order(StringComparer.Ordinal).ShouldBe(fixtureBefore);
+    }
+
+    private static int PartsIn(string input)
+    {
+        using ResourceGovernor governor = OutputFixtures.Governor();
+        using var package = GuardedPackage.Open(input, governor);
+        return package.Parts.Count;
+    }
+
     /// <summary>
     /// A signal source standing in for the console's interrupt: it keeps the action that requests
     /// cancellation, so a test can raise the signal, and counts how many times its removal handle
