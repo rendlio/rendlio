@@ -297,17 +297,20 @@ internal static class CrashLedger
             return false;
         }
 
-        if (!DateTimeOffset.TryParse(
-                value,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind,
-                out DateTimeOffset instant))
+        // Every FS-12 §14.5 clock is hand-typed into a field whose name ends in `Utc`, under a
+        // 24-hour deadline. A spelling with no designator would be resolved against whichever
+        // machine ran the tool — loudly west of UTC (a `filedUtc` landing before its own
+        // `discoveredUtc`, so SEC013 fires on a correct ledger) and silently east of it (every
+        // clock aged by the host's offset). See Iso8601Instant.
+        Iso8601Instant.Failure failure = Iso8601Instant.TryParse(value, out DateTimeOffset instant);
+        if (failure is not Iso8601Instant.Failure.None)
         {
-            findings.Add($"SEC012: crash '{id}' has {field} '{value}', which is not an ISO-8601 instant");
+            findings.Add(
+                $"SEC012: crash '{id}' has {field} '{value}', which {Iso8601Instant.Explain(failure)}");
             return false;
         }
 
-        parsed = instant.ToUniversalTime();
+        parsed = instant;
         return true;
     }
 

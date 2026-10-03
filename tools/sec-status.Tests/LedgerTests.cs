@@ -130,9 +130,20 @@ public class LedgerTests
 
         try
         {
+            // repoRoot/spec/fuzz-corpus -> spec -> repoRoot -> its parent, where the file is.
+            // Three, not two: with `../../` this resolved to repoRoot/outside-<guid>, which does
+            // not exist — the case still passed, but by the older "which is not committed" branch,
+            // so its own stated rationale was false. Asserted below rather than counted in a
+            // comment, because that is the mistake this is a correction of.
             string repro = rooted
                 ? outside.Replace('\\', '/')
-                : "spec/fuzz-corpus/../../" + Path.GetFileName(outside);
+                : "spec/fuzz-corpus/../../../" + Path.GetFileName(outside);
+
+            Path.GetFullPath(Path.Combine(repo.Root, repro.Replace('/', Path.DirectorySeparatorChar)))
+                .ShouldBe(
+                    Path.GetFullPath(outside),
+                    "the repro has to resolve, the naive way, onto the file this test created — "
+                        + "otherwise the guard is never the thing that rejects it.");
 
             repo.WriteLedger(
                 $$"""
