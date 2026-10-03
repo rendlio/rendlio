@@ -141,8 +141,7 @@ public sealed class ConversionWatchdogTests
         using var directory = new OutputDirectory();
         var time = new FakeTimeProvider();
         using ResourceGovernor governor = Governor(time);
-        List<CompatibilityReport> reports = [];
-        List<int> exits = [];
+        var log = new BackstopLog();
 
         OutputProtocol.Run(
             OutputFixtures.Builder(),
@@ -157,16 +156,18 @@ public sealed class ConversionWatchdogTests
                 // The native call finally returns, into a token the deadline cancelled long ago.
                 throw new OperationCanceledException();
             },
-            reports.Add,
+            log.Emit,
             governor,
-            exits.Add);
+            log.Terminate);
 
-        exits.ShouldBe([4]);
+        // Report, then exit, then the pipeline's own report as it finally unwinds — the third
+        // entry exists only because a test has to survive a termination that in production never
+        // returns. The order is the assertion, not decoration: see BackstopLog for why the two
+        // reports cannot be told apart by reading them.
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
         directory.FileNames().ShouldBeEmpty();
 
-        // The backstop's own report — reports[1] is the pipeline unwinding afterwards, which only
-        // happens because a test has to survive its own termination. Both say the same thing.
-        CompatibilityReport backstop = reports[0];
+        CompatibilityReport backstop = log.Reports[0];
         backstop.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
         backstop.Result.ExitCode.ShouldBe(4);
         backstop.PageCount.ShouldBe(0);
@@ -186,7 +187,7 @@ public sealed class ConversionWatchdogTests
         using var directory = new OutputDirectory();
         var time = new FakeTimeProvider();
         using ResourceGovernor governor = Governor(time);
-        List<CompatibilityReport> reports = [];
+        var log = new BackstopLog();
 
         OutputProtocol.Run(
             OutputFixtures.Builder(),
@@ -197,11 +198,86 @@ public sealed class ConversionWatchdogTests
                 governor.Token.IsCancellationRequested.ShouldBeTrue();
                 throw new OperationCanceledException();
             },
-            reports.Add,
+            log.Emit,
             governor,
-            static _ => { });
+            log.Terminate);
 
-        reports[0].Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+        log.Reports[0].Warnings.ShouldHaveSingleItem().Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+    }
+
+    [Fact]
+    public void A_builder_that_cannot_spell_W8109_still_gets_its_backstop_report()
+    {
+        // §8 item 4 excuses exactly one thing about the report: "if the report stream is still
+        // writable". A host that composed its ReportBuilder without the FS-12 table is not that,
+        // and §10.4 is unconditional — the resource-limit verdict and the exit code come from the
+        // terminal condition, not from the warning, so a table that cannot spell W8109 has to cost
+        // the entry and nothing else. The cooperative path's counterpart is
+        // OutputProtocolTests.A_builder_that_cannot_spell_the_code_still_gets_its_report.
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        var log = new BackstopLog();
+
+        // Thrown by the *cooperative* path afterwards, which re-raises the table defect once its
+        // own report is written. The backstop cannot: there is nobody above a timer thread.
+        Should.Throw<ArgumentException>(() => OutputProtocol.Run(
+            new ReportBuilder(WarningMessageTable.Empty),
+            OutputFixtures.Envelope(),
+            _ =>
+            {
+                StuckPastTheGracePeriod(time);
+                throw new OperationCanceledException();
+            },
+            log.Emit,
+            governor,
+            log.Terminate));
+
+        // A report *before* the exit is the whole of it. Isolating the W8109 entry together with
+        // the report leaves this order as ["exit 4", "report"]: the process gone with nothing
+        // written, and the one surviving report belonging to the pipeline rather than to the
+        // backstop — which is a report §8 item 4 cannot rely on, because a genuinely stuck thread
+        // never produces it.
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+
+        CompatibilityReport backstop = log.Reports[0];
+        backstop.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        backstop.Result.ExitCode.ShouldBe(4);
+        backstop.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_template_that_disagrees_with_the_timeouts_argument_still_gets_its_backstop_report()
+    {
+        // The other half of the same hole: the code is known but the table's template disagrees
+        // about its arity, so Warn throws FormatException instead of ArgumentException. Same rule
+        // — report anyway, lose only the entry.
+        //
+        // The template asks for a second argument W8109's fault does not carry (it carries the
+        // seconds and nothing else). Fewer placeholders than arguments would not do: string.Format
+        // ignores the surplus, which is a template disagreement that never surfaces.
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        var arityless = WarningMessageTable.Create(
+            [new WarningMessageDefinition(SecurityWarnings.TimeoutExceeded, "over the {0}s deadline at {1}")]);
+        var log = new BackstopLog();
+
+        Should.Throw<FormatException>(() => OutputProtocol.Run(
+            new ReportBuilder(arityless),
+            OutputFixtures.Envelope(),
+            _ =>
+            {
+                StuckPastTheGracePeriod(time);
+                throw new OperationCanceledException();
+            },
+            log.Emit,
+            governor,
+            log.Terminate));
+
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+        log.Reports[0].Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        log.Reports[0].Result.ExitCode.ShouldBe(4);
+        log.Reports[0].Warnings.ShouldBeEmpty();
     }
 
     [Fact]
@@ -212,7 +288,7 @@ public sealed class ConversionWatchdogTests
         // refuse the termination.
         var time = new FakeTimeProvider();
         using ResourceGovernor governor = Governor(time);
-        List<int> exits = [];
+        var log = new BackstopLog();
 
         Should.Throw<IOException>(() => OutputProtocol.Run(
             OutputFixtures.Builder(),
@@ -224,9 +300,11 @@ public sealed class ConversionWatchdogTests
             },
             static _ => throw new IOException("the report stream is gone"),
             governor,
-            exits.Add));
+            log.Terminate));
 
-        exits.ShouldBe([4]);
+        // No report reached anyone, and the process still ended: the one thing §8 item 4 excuses,
+        // next to the one thing it does not.
+        log.Order.ShouldBe(["exit 4"]);
     }
 
     [Fact]
@@ -280,6 +358,43 @@ public sealed class ConversionWatchdogTests
 
         outcome.ExitCode.ShouldBe(0);
         exits.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// One ordered record of everything a composed backstop let the outside world see: each report
+    /// emitted, and the process termination, in the sequence they happened.
+    /// </summary>
+    /// <remarks>
+    /// <para>The order is load-bearing rather than cosmetic. A test that only inspected the reports
+    /// could not tell the backstop's from the pipeline's, because they are the same report: both
+    /// come from the same builder and the same envelope with the same terminal condition, so both
+    /// read <c>resource-limit</c> / exit 4 / W8109. Asserting on <c>reports[0]</c> alone therefore
+    /// passes just as happily when the backstop emitted nothing at all and the only report is the
+    /// one the pipeline produced on its way out — which is precisely the failure being guarded
+    /// against, and is worthless in production where a genuinely stuck thread never gets that
+    /// far.</para>
+    /// <para>Interleaving the termination fixes that: FS-12 §8 item 4 lists its steps in order, and
+    /// a report that arrives after the exit is a report nobody receives.</para>
+    /// </remarks>
+    private sealed class BackstopLog
+    {
+        private readonly List<CompatibilityReport> _reports = [];
+        private readonly List<string> _order = [];
+
+        /// <summary>Reports emitted during the run, in emission order.</summary>
+        internal List<CompatibilityReport> Reports => _reports;
+
+        /// <summary>What became visible, in order: <c>"report"</c> and <c>"exit &lt;code&gt;"</c>.</summary>
+        internal List<string> Order => _order;
+
+        internal void Emit(CompatibilityReport report)
+        {
+            _reports.Add(report);
+            _order.Add("report");
+        }
+
+        internal void Terminate(int exitCode) =>
+            _order.Add(FormattableString.Invariant($"exit {exitCode}"));
     }
 
     private static ResourceGovernor Governor(FakeTimeProvider time) =>

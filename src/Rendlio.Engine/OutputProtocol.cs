@@ -267,9 +267,16 @@ public static class OutputProtocol
     /// <see cref="ReportBuilder"/> is safe (it locks), but the report's <em>destination</em> can be
     /// a stream that is already closed, which is the "if the report stream is still writable" §8
     /// item 4 allows for.</para>
-    /// <para>What must not be best-effort is the exit: a backstop that let a second failure stop
-    /// it from terminating would leave exactly the hung process it exists to end, so the two steps
-    /// before it are each isolated from it and from each other.</para>
+    /// <para>The W8109 entry and the report are isolated <em>separately</em>, which is the same
+    /// asymmetry §10.4's implementation note draws for the cooperative path: a host whose message
+    /// table cannot spell the code loses the warning entry and nothing else, because the
+    /// <c>resource-limit</c> verdict and the exit code come from the terminal condition rather than
+    /// from the warning. Isolating the pair together would let a table defect — which is not the
+    /// one excuse §8 item 4 grants — leave the destination with nothing to read at all, and
+    /// §10.4 is unconditional.</para>
+    /// <para>What must not be best-effort is the exit: a backstop that let a failure stop it from
+    /// terminating would leave exactly the hung process it exists to end, so every step before it
+    /// is isolated from it and from the others.</para>
     /// </remarks>
     private static void Backstop(
         PartialOutputScope scope,
@@ -282,25 +289,25 @@ public static class OutputProtocol
         // Temp files first: the process is about to stop, and a truncated document left on disk is
         // the one outcome §10 forbids outright. A report nobody reads is a smaller loss.
         Isolate(scope.Dispose);
-        Isolate(() => EmitBackstopReport(builder, envelope, emitReport, governor));
-        terminate(ReportStatus.ResourceLimit.ToExitCode());
-    }
 
-    private static void EmitBackstopReport(
-        ReportBuilder builder,
-        ReportEnvelope envelope,
-        Action<CompatibilityReport> emitReport,
-        ResourceGovernor governor)
-    {
         // The same W8109 the cooperative path reports, from the same single spelling: a run killed
         // by the backstop and a run that noticed its own deadline are the same failure, so §10.4's
-        // entry has to read the same either way. A failed run wrote no document, so no pages.
-        ResourceLimitException.Timeout(governor.Limits.Timeout).Fault.Report(builder);
-        emitReport(builder.Build(envelope with
+        // entry has to read the same either way. Warn formats before it mutates, so a table that
+        // cannot spell the code leaves the builder untouched and the report below is a clean one,
+        // minus this entry. Where Run re-raises that defect once the report is written, the
+        // backstop absorbs it: there is nobody above a timer thread to hear it, and the process is
+        // about to end.
+        Isolate(() => ResourceLimitException.Timeout(governor.Limits.Timeout).Fault.Report(builder));
+
+        // Isolated on its own so the entry above cannot cost the report. A failed run wrote no
+        // document, so it reports no pages (§10.3).
+        Isolate(() => emitReport(builder.Build(envelope with
         {
             Terminal = TerminalCondition.ResourceLimit,
             PageCount = 0,
-        }));
+        })));
+
+        terminate(ReportStatus.ResourceLimit.ToExitCode());
     }
 
     // Deliberately blanket. Every caller is a step of the backstop above, where the alternative to

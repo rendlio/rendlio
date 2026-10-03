@@ -107,19 +107,12 @@ public sealed class SandboxOptionsFixtureTests
         result.ExitCode.ShouldBe(0);
     }
 
-    [Fact]
-    public void The_fixture_workbook_is_beyond_reproach()
-    {
-        // This fixture is the one SEC input whose container is not the hostile part. If the
-        // workbook itself could trip a guard, every W8112 assertion above could be passing for
-        // the wrong reason.
-        GuardedRunResult walk = GuardedRun.WalkFile(Input);
-
-        walk.Fault.ShouldBeNull();
-        walk.Warnings.ShouldBeEmpty();
-        walk.ExitCode.ShouldBe(0);
-        walk.PartsRead.ShouldContain("xl/worksheets/sheet1.xml");
-    }
+    // "The fixture workbook is beyond reproach" — the guarantee that keeps every W8112 assertion
+    // above from passing for the wrong reason — now lives in SecFixtureTests as
+    // A_benign_control_fixture_walks_clean, a theory over HostileFileFactory.BenignControlFixtures.
+    // SEC/cancel joined this fixture on that list, both are excused from the walk-level abort
+    // contract for the same reason, and both owe the same pin; asserting it once, from the list
+    // that grants the excuse, is what stops a future entry from getting the excuse without the pin.
 
     [Fact]
     public void The_committed_fixture_still_matches_its_generator()

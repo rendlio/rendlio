@@ -97,6 +97,11 @@ public sealed class CheckpointCadenceTests
             probe.Time.Advance(TimeSpan.FromSeconds(3));
             throw new InvalidOperationException("stage bug");
         }));
+
+        // Stated directly rather than only through the exception that escaped: the entry
+        // checkpoint happened, the exit one did not, and that stays true of a refactor that
+        // changed which of two exceptions wins.
+        probe.Checkpoints.ShouldBe(1);
     }
 
     [Fact]
