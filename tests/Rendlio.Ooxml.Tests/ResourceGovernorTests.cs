@@ -192,6 +192,19 @@ public sealed class ResourceGovernorTests
     }
 
     [Fact]
+    public void The_clock_a_run_is_measured_on_is_the_one_it_was_given()
+    {
+        // FS-12 §8 item 4's backstop arms on this rather than on a clock of its own, so that a
+        // stuck run's grace period is measured against the same deadline the checkpoints enforce.
+        // A property returning TimeProvider.System regardless would leave every hand-driven
+        // backstop test in Rendlio.Engine.Tests waiting on the wall clock instead.
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(ResourceLimits.Defaults, time);
+
+        governor.Clock.ShouldBeSameAs(time);
+    }
+
+    [Fact]
     public void The_public_constructor_uses_the_system_clock()
     {
         using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);

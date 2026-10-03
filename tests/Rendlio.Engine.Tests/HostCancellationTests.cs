@@ -90,6 +90,23 @@ public sealed class HostCancellationTests
     }
 
     [Fact]
+    public void Disposing_twice_uninstalls_the_signal_source_once()
+    {
+        // ForInterrupt takes an arbitrary installer and owns the IDisposable it hands back, so the
+        // uninstaller belongs to the host rather than to this type and nothing here can assume it
+        // tolerates a second call. An_interrupt_that_arrives_after_the_run_is_over asks only that
+        // the second Dispose not throw; this asks what it did, which is the part a guard removed
+        // as redundant would silently change.
+        var source = new FakeSignalSource();
+        var cancellation = HostCancellation.ForInterrupt(source.Install);
+
+        cancellation.Dispose();
+        cancellation.Dispose();
+
+        source.Uninstalls.ShouldBe(1);
+    }
+
+    [Fact]
     public void An_installer_is_required_when_one_is_asked_for()
     {
         Should.Throw<ArgumentNullException>(() => HostCancellation.ForInterrupt(null!));
@@ -162,19 +179,21 @@ public sealed class HostCancellationTests
 
     /// <summary>
     /// A signal source standing in for the console's interrupt: it keeps the action that requests
-    /// cancellation, so a test can raise the signal, and records that its removal handle was
-    /// disposed.
+    /// cancellation, so a test can raise the signal, and counts how many times its removal handle
+    /// was disposed.
     /// </summary>
     private sealed class FakeSignalSource
     {
         internal Action? Request { get; private set; }
 
-        internal bool Uninstalled { get; private set; }
+        internal bool Uninstalled => Uninstalls > 0;
+
+        internal int Uninstalls { get; private set; }
 
         internal IDisposable Install(Action request)
         {
             Request = request;
-            return new Removal(() => Uninstalled = true);
+            return new Removal(() => Uninstalls++);
         }
 
         private sealed class Removal(Action onDispose) : IDisposable

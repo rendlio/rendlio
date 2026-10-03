@@ -235,6 +235,31 @@ public sealed class CheckpointCadenceTests
         Should.Throw<ArgumentOutOfRangeException>(() => CheckpointCounter.Every(governor, PipelineStage.Parse, -1));
     }
 
+    [Fact]
+    public void A_disposed_governor_refuses_both_cadence_primitives()
+    {
+        // Both members document ObjectDisposedException, and both get it from the same checkpoint
+        // rather than from a guard of their own — which is the reason to pin it: a RunStage that
+        // caught the disposal, or a counter that swallowed it, would run a stage body past the end
+        // of the run it belongs to and no other assertion in this file would notice.
+        var probe = new CheckpointProbe();
+        ResourceGovernor governor = probe.Governor();
+        var counter = CheckpointCounter.Every(governor, PipelineStage.Layout, 1);
+        governor.Dispose();
+        int entered = 0;
+        Action action = () => entered++;
+        Func<int> function = () => ++entered;
+
+        Should.Throw<ObjectDisposedException>(() => governor.RunStage(PipelineStage.Model, action));
+        Should.Throw<ObjectDisposedException>(() => governor.RunStage(PipelineStage.Model, function));
+        Should.Throw<ObjectDisposedException>(counter.Advance);
+
+        // The entry checkpoint is the first thing RunStage does, so a disposed governor never
+        // reaches the body — of either overload.
+        entered.ShouldBe(0);
+        probe.Checkpoints.ShouldBe(0);
+    }
+
     /// <summary>
     /// A governor whose checkpoints can be counted. The memory probe is the only observable a
     /// checkpoint has — it samples exactly once per call while the sample stays under the collect

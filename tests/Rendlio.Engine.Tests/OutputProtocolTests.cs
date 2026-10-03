@@ -410,6 +410,12 @@ public sealed class OutputProtocolTests
             () => OutputProtocol.Run(builder, envelope, null!, static _ => { }));
         Should.Throw<ArgumentNullException>(
             () => OutputProtocol.Run(builder, envelope, _ => envelope, null!));
+
+        // The internal overload's own argument: FS-12 §8 item 4's termination. A backstop armed
+        // with no way to end the process is a backstop that cannot do the one thing it exists for,
+        // and only a test ever supplies this — so nothing else would catch a null reaching it.
+        Should.Throw<ArgumentNullException>(
+            () => OutputProtocol.Run(builder, envelope, _ => envelope, static _ => { }, null, null!));
     }
 
     [Fact]
