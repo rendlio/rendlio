@@ -228,7 +228,7 @@ public sealed class SecFixtureTests
     [MemberData(nameof(BenignControls))]
     public void A_benign_control_fixture_walks_clean(string fixture)
     {
-        // The other side of the exclusion Every_generated_fixture_is_held_to_the_abort_contract
+        // The other side of the exclusion Every_fixture_the_generator_knows_is_held_to_the_abort_contract
         // grants these two. They are excused from the abort contract because what they exercise
         // happens outside the walk — an option refused before the file is opened (FS-12 §16) and a
         // token the host cancelled (§9) — and that excuse is only sound while their containers are
