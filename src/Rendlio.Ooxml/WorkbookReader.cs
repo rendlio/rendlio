@@ -1,0 +1,355 @@
+using System.Globalization;
+using System.Xml;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml;
+
+/// <summary>
+/// Reads <c>xl/workbook.xml</c> into the workbook model: the sheet list in workbook order, the
+/// date system, the calculation flags, and the defined names (FS-01 §4.1, §4.5 rule 4, §4.6).
+/// </summary>
+/// <remarks>
+/// <para>This is the part §3 calls "fully parsed (bounded, small)". It is read through
+/// <see cref="PartReader"/>, so it inherits §1.4's hardening and the §2.3 Markup Compatibility
+/// filter, and it reaches its worksheets only through the part graph — never by part name.</para>
+/// <para>What it deliberately does not do: emit the detect-only warnings of §2.2 (W1010–W1013,
+/// W1021, W1026, W1027), which belong to the readers that discover those parts, and decide
+/// whether a chartsheet or macro sheet is <em>selected</em> for rendering, which is §4.9's W1024
+/// and belongs to the stage that chooses what to print. Both facts are on the model for them.</para>
+/// </remarks>
+public static class WorkbookReader
+{
+    private const string WorkbookPropertiesElement = "workbookPr";
+    private const string CalculationPropertiesElement = "calcPr";
+    private const string SheetElement = "sheet";
+    private const string DefinedNameElement = "definedName";
+
+    /// <summary>
+    /// Reads the workbook part.
+    /// </summary>
+    /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
+    /// <param name="graph">The part graph, from <see cref="OpcPartGraph.Build"/>.</param>
+    /// <param name="governor">The run's governor; its <see cref="ResourceLimits.MaxSheets"/> is enforced here.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <returns>The workbook model, with the members later fronts own left at their empty values.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="graph"/> has no workbook part.</exception>
+    /// <exception cref="InvalidContainerException">
+    /// The part is malformed (W1004) or a <c>sheet</c> entry addresses a part the package does not
+    /// hold (W1003): <c>invalid-input</c>, exit 3.
+    /// </exception>
+    /// <exception cref="ResourceLimitException">
+    /// The workbook declares more sheets than <see cref="ResourceLimits.MaxSheets"/> allows
+    /// (FS-12 §5, W8107): <c>resource-limit</c>, exit 4.
+    /// </exception>
+    public static WorkbookModel Read(
+        GuardedPackage package,
+        OpcPartGraph graph,
+        ResourceGovernor governor,
+        ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(governor);
+        ArgumentNullException.ThrowIfNull(report);
+
+        if (graph.Workbook?.Part is not OpcPart part)
+        {
+            throw new ArgumentException(
+                "The part graph has no workbook part; OpcPartGraph.Build does not return one without it.",
+                nameof(graph));
+        }
+
+        int maxSheets = governor.Limits.MaxSheets;
+        WorkbookContent content = PartReader.Read(
+                package,
+                governor,
+                report,
+                part,
+                PartRequirement.Required,
+                reader => ParseWorkbook(reader, maxSheets, report))
+
+            // Unreachable: PartReader returns null only for an *optional* part it skipped (§1.4),
+            // and the workbook part is required — a malformed one is W1004 and ends the run first.
+            ?? throw new InvalidOperationException("The workbook part yielded no content.");
+
+        if (content.DeclaredSheetCount > maxSheets)
+        {
+            throw new ResourceLimitException(LimitKind.Sheets, content.DeclaredSheetCount, maxSheets);
+        }
+
+        IReadOnlyList<Sheet> sheets = ResolveSheets(graph, part.Name, content.Sheets);
+        IReadOnlyList<DefinedName> names = ResolveDefinedNames(report, sheets, content.DefinedNames);
+
+        // §4.1's "workbook.xml: sheet list, date system, calcPr, properties" read faithfully.
+        // Recorded even though nothing deviated: FS-09 §3 keeps `rendered` entries out of a
+        // convert-mode report and shows them in diagnose, which is where "what did you find in
+        // this file" is answered. objectId carries the part name for the reason OPEN-12 sets out.
+        report.Add(
+            Features.F_PARSE_Workbook,
+            FeatureStatus.Rendered,
+            ReportLocation.ForObject(null, part.Name));
+
+        return new WorkbookModel(
+            content.Date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
+            sheets,
+            names,
+            graph.Properties.IsEmpty ? null : graph.Properties,
+            new WorkbookDetections(
+                VbaProject: graph.OfRole(PartRole.VbaProject).Any(),
+                ExternalLinks: graph.OfRole(PartRole.ExternalLink).Any(),
+                Connections: graph.OfRole(PartRole.Connections).Any(),
+                PivotCaches: graph.OfRole(PartRole.PivotCacheDefinition).Any(),
+                CustomXml: graph.OfRole(PartRole.CustomXml).Any(),
+                StrictNamespace: graph.StrictNamespace,
+                ManualCalculation: content.ManualCalculation,
+                FullCalcOnLoad: content.FullCalcOnLoad));
+    }
+
+    /// <summary>
+    /// One forward pass over the part. Elements are matched on local name and namespace at any
+    /// depth, the way the other readers in this project do: the schema puts each of these in
+    /// exactly one place, and matching the name rather than tracking a path keeps the loop flat.
+    /// </summary>
+    private static WorkbookContent ParseWorkbook(XmlReader reader, int maxSheets, ReportBuilder report)
+    {
+        bool date1904 = false;
+        bool manualCalculation = false;
+        bool fullCalcOnLoad = false;
+        int declaredSheets = 0;
+        var sheets = new List<SheetEntry>();
+        var names = new List<DefinedNameEntry>();
+
+        while (reader.Read())
+        {
+            if (reader.NodeType != XmlNodeType.Element
+                || !string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            switch (reader.LocalName)
+            {
+                case WorkbookPropertiesElement:
+                    date1904 = XmlAttributes.ReadBoolean(
+                        reader.GetAttribute("date1904"),
+                        "workbookPr/@date1904",
+                        report);
+                    break;
+
+                case CalculationPropertiesElement:
+                    // §4.5 rule 4: both flags change nothing at M1 — cached values still render —
+                    // and both are report-visible. Only calcMode="manual" is named there, so that
+                    // is the only value distinguished; "auto"/"autoNoTable" are the absence of it.
+                    manualCalculation = string.Equals(
+                        reader.GetAttribute("calcMode"),
+                        "manual",
+                        StringComparison.Ordinal);
+                    fullCalcOnLoad = XmlAttributes.ReadBoolean(
+                        reader.GetAttribute("fullCalcOnLoad"),
+                        "calcPr/@fullCalcOnLoad",
+                        report);
+                    break;
+
+                case SheetElement:
+                    // A sheet with no @name names nothing: it cannot be printed, selected or
+                    // referenced by a defined name, so it is not a sheet and is not counted.
+                    // The same reasoning OpcRelationships.Read applies to a relationship missing
+                    // one of its three required attributes.
+                    if (reader.GetAttribute("name") is not { Length: > 0 } name)
+                    {
+                        break;
+                    }
+
+                    declaredSheets++;
+
+                    // Counted past the cap but not retained: the W8107 message quotes how many
+                    // sheets the workbook declares, and a hostile file may declare millions.
+                    if (sheets.Count < maxSheets)
+                    {
+                        sheets.Add(new SheetEntry(
+                            name,
+                            ReadVisibility(reader.GetAttribute("state"), report),
+                            reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)));
+                    }
+
+                    break;
+
+                case DefinedNameElement:
+                    if (reader.GetAttribute("name") is not { Length: > 0 } definedName)
+                    {
+                        break;
+                    }
+
+                    int? localSheetId = XmlAttributes.ReadIndex(
+                        reader.GetAttribute("localSheetId"),
+                        "definedName/@localSheetId",
+                        report);
+
+                    // XmlText.Read leaves the reader on the element's end tag, so the outer
+                    // Read() below continues with the next sibling.
+                    names.Add(new DefinedNameEntry(definedName, localSheetId, XmlText.Read(reader)));
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return new WorkbookContent(
+            date1904,
+            manualCalculation,
+            fullCalcOnLoad,
+            declaredSheets,
+            sheets,
+            names);
+    }
+
+    private static SheetVisibility ReadVisibility(string? state, ReportBuilder report) => state switch
+    {
+        null or "visible" => SheetVisibility.Visible,
+        "hidden" => SheetVisibility.Hidden,
+        "veryHidden" => SheetVisibility.VeryHidden,
+
+        // Outside ST_SheetState. Reported rather than assumed, because reading a hidden sheet as
+        // visible would print a sheet the workbook does not show (FS-01 OPEN-19).
+        _ => Unknown(state, report),
+    };
+
+    private static SheetVisibility Unknown(string state, ReportBuilder report)
+    {
+        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [state, "sheet/@state"]);
+        return SheetVisibility.Visible;
+    }
+
+    /// <summary>
+    /// Turns the <c>sheet</c> entries into model sheets, in workbook order. Everything a worksheet
+    /// part carries — rows, columns, merges, hyperlinks, its own detections — is left empty here:
+    /// this reader has read <c>workbook.xml</c> and nothing else.
+    /// </summary>
+    private static List<Sheet> ResolveSheets(
+        OpcPartGraph graph,
+        string workbookPart,
+        IReadOnlyList<SheetEntry> entries)
+    {
+        var sheets = new List<Sheet>(entries.Count);
+        for (int index = 0; index < entries.Count; index++)
+        {
+            SheetEntry entry = entries[index];
+            GraphPart? target = entry.RelationshipId is null
+                ? null
+                : graph.Related(workbookPart, entry.RelationshipId);
+
+            // Part is null for a relationship the package cannot satisfy and for an external
+            // target alike — a sheet is neither. This is one of the three cases FS-01 §1.1's
+            // W1003 row names: "missing sheet target".
+            if (target?.Part is null)
+            {
+                throw InvalidContainerException.Identity(
+                    ParseWarnings.RequiredPartMissing,
+                    DescribeMissingSheet(entry, target));
+            }
+
+            sheets.Add(new Sheet(
+                index,
+                entry.Name,
+                SheetPartContentTypes.KindOf(graph.ContentTypes.For(target.Part.Name)),
+                entry.Visibility,
+                RightToLeft: false,
+                SheetFormat.Unspecified,
+                Columns: [],
+                Rows: [],
+                Merges: [],
+                Hyperlinks: [],
+                SheetDetections.None));
+        }
+
+        return sheets;
+    }
+
+    /// <summary>
+    /// Parses every defined name against §4.6's grammar. A name that fails is kept — with its
+    /// text — and reported: §4.6 makes it W1023, "ignored for print", and still reported.
+    /// </summary>
+    private static List<DefinedName> ResolveDefinedNames(
+        ReportBuilder report,
+        IReadOnlyList<Sheet> sheets,
+        IReadOnlyList<DefinedNameEntry> entries)
+    {
+        var names = new List<DefinedName>(entries.Count);
+        foreach (DefinedNameEntry entry in entries)
+        {
+            bool matched = DefinedNameGrammar.TryParse(entry.Text, out IReadOnlyList<NameArea>? areas);
+            names.Add(new DefinedName(entry.Name, entry.LocalSheetId, entry.Text, areas ?? []));
+
+            var location = ReportLocation.ForObject(SheetNameOf(sheets, entry.LocalSheetId), entry.Name);
+
+            if (matched)
+            {
+                report.Add(Features.F_PARSE_DefinedNames, FeatureStatus.Rendered, location);
+                continue;
+            }
+
+            report.Warn(
+                ParseWarnings.DefinedNameNotReferenceUnion,
+                WarningSeverity.Warn,
+                [entry.Name],
+                location);
+
+            // §7's status policy decides which of the two this is, and it turns on whether the
+            // name would have changed printed output: a print name Rendlio cannot read means the
+            // sheet paginates from something other than what the file asked for, which is
+            // "unsupported" and exit 2. Any other name — a constant, a formula, a dynamic range —
+            // was never going to print, so not using it is "skipped" and stays at exit 1.
+            bool print = string.Equals(entry.Name, DefinedName.PrintArea, StringComparison.Ordinal)
+                || string.Equals(entry.Name, DefinedName.PrintTitles, StringComparison.Ordinal);
+            report.Add(
+                Features.F_PARSE_DefinedNames,
+                print ? FeatureStatus.Unsupported : FeatureStatus.Skipped,
+                location,
+                print
+                    ? "A print defined name is not a literal reference union (FS-01 §4.6); the "
+                        + "print area or titles it declares are not applied."
+                    : "A defined name is not a literal reference union (FS-01 §4.6); it is "
+                        + "recorded and never used for print.");
+        }
+
+        return names;
+    }
+
+    private static string? SheetNameOf(IReadOnlyList<Sheet> sheets, int? localSheetId) =>
+        localSheetId is int index && index >= 0 && index < sheets.Count ? sheets[index].Name : null;
+
+    private static string DescribeMissingSheet(SheetEntry entry, GraphPart? target) => target is null
+        ? string.Format(
+            CultureInfo.InvariantCulture,
+            "sheet '{0}' ({1})",
+            entry.Name,
+            entry.RelationshipId is null
+                ? "the sheet declares no r:id"
+                : string.Format(
+                    CultureInfo.InvariantCulture,
+                    "r:id '{0}' is not a relationship of the workbook part",
+                    entry.RelationshipId))
+        : string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} (target of sheet '{1}' not in the package)",
+            target.Target,
+            entry.Name);
+
+    /// <summary>One <c>sheets/sheet</c> element, before its <c>r:id</c> has been resolved.</summary>
+    private sealed record SheetEntry(string Name, SheetVisibility Visibility, string? RelationshipId);
+
+    /// <summary>One <c>definedNames/definedName</c> element, before its text has been parsed.</summary>
+    private sealed record DefinedNameEntry(string Name, int? LocalSheetId, string Text);
+
+    /// <summary>What one pass over the part found.</summary>
+    private sealed record WorkbookContent(
+        bool Date1904,
+        bool ManualCalculation,
+        bool FullCalcOnLoad,
+        int DeclaredSheetCount,
+        IReadOnlyList<SheetEntry> Sheets,
+        IReadOnlyList<DefinedNameEntry> DefinedNames);
+}

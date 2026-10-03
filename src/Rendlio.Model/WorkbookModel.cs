@@ -1,0 +1,99 @@
+namespace Rendlio.Model;
+
+/// <summary>
+/// Which epoch a workbook's date serials count from (FS-01 §4.4). The system is 1904 iff
+/// <c>xl/workbook.xml</c> carries <c>workbookPr/@date1904</c>; the two epochs are 1462 days
+/// apart, so reading this wrong shifts every date in the file by just over four years.
+/// </summary>
+public enum DateSystem
+{
+    /// <summary>
+    /// The 1900 system, including the fictitious 1900 leap day at serial 60 and "day zero" at
+    /// serial 0 (FS-01 §4.4). The default: absent <c>@date1904</c> means this.
+    /// </summary>
+    Date1900,
+
+    /// <summary>The 1904 system: serial 0 is 1904-01-01 and there is no leap-day anomaly.</summary>
+    Date1904,
+}
+
+/// <summary>
+/// What the workbook contains that Rendlio detects but does not act on (FS-01 §4.1, §4.5
+/// rule 4). Every member is a fact about the input, never a decision about the output — the
+/// warnings and report entries these facts justify are raised by the readers that discover
+/// them, not by this record.
+/// </summary>
+/// <param name="VbaProject">A <c>vbaProject.bin</c> part is present (§2.2, W1010). Macros are never executed.</param>
+/// <param name="ExternalLinks">One or more <c>externalLink</c> parts are present (§2.2, W1011). Cached values still render.</param>
+/// <param name="Connections">A <c>connections</c> part is present (§2.2, W1012).</param>
+/// <param name="PivotCaches">One or more <c>pivotCacheDefinition</c> parts are present (§2.2, W1012).</param>
+/// <param name="CustomXml">One or more <c>customXml</c> parts are present (§2.2, W1012).</param>
+/// <param name="StrictNamespace">
+/// The workbook root is in the strict ECMA-376 namespace (§2.3, W1008). Always
+/// <see langword="false"/> in a model that was built at all: §2.3 ends the run before the
+/// workbook part is read. It is carried because §4.1 names it and because a later milestone
+/// that does parse strict workbooks needs the flag to exist rather than to be added.
+/// </param>
+/// <param name="ManualCalculation">
+/// <c>calcPr/@calcMode</c> is <c>manual</c> (§4.5 rule 4). Changes nothing at M1 — cached
+/// values still render — and is report-visible.
+/// </param>
+/// <param name="FullCalcOnLoad">
+/// <c>calcPr/@fullCalcOnLoad</c> is set (§4.5 rule 4). The staleness warning this feeds
+/// (W6002) belongs to FS-11, which owns the W6xxx range; FS-01 only records the flag.
+/// </param>
+/// <remarks>
+/// §4.1's comment lists exactly these detections ("vba, externalLinks, connections, pivots,
+/// customXml, strictNs") and §4.5 rule 4 adds the two calculation flags. Nothing else is
+/// carried — notably not workbook protection, which §4.9 detects and reports (W1027) without
+/// putting on the model, because it has no rendering effect for anything downstream to consult.
+/// </remarks>
+public sealed record WorkbookDetections(
+    bool VbaProject,
+    bool ExternalLinks,
+    bool Connections,
+    bool PivotCaches,
+    bool CustomXml,
+    bool StrictNamespace,
+    bool ManualCalculation,
+    bool FullCalcOnLoad)
+{
+    /// <summary>Nothing detected — the value for a workbook with none of these parts or flags.</summary>
+    public static WorkbookDetections None { get; } = new(
+        VbaProject: false,
+        ExternalLinks: false,
+        Connections: false,
+        PivotCaches: false,
+        CustomXml: false,
+        StrictNamespace: false,
+        ManualCalculation: false,
+        FullCalcOnLoad: false);
+}
+
+/// <summary>
+/// The immutable workbook model of FS-01 §4.1 — stage 2 of the pipeline (FS-00 §3). Everything
+/// downstream of parsing reads this and nothing else reads the input file.
+/// </summary>
+/// <param name="DateSystem">The calendar meaning of every date serial in the workbook (§4.4).</param>
+/// <param name="Sheets">The sheets in workbook order; <see cref="Sheet.Index"/> is the position.</param>
+/// <param name="DefinedNames">
+/// Every <c>definedName</c>, in document order, including the ones whose reference text failed
+/// §4.6's grammar — those are recorded and reported rather than dropped.
+/// </param>
+/// <param name="DocProps">
+/// <c>dc:title</c> and <c>dc:creator</c>, or <see langword="null"/> when the package declares
+/// no core-properties part.
+/// </param>
+/// <param name="Detections">What the workbook contains that is detected and not acted on.</param>
+/// <remarks>
+/// Two members §4.1 lists are deliberately absent until the styles front lands them:
+/// <c>StyleTable Styles</c> and <c>ResolvedTheme Theme</c> (§6). They are omitted rather than
+/// stubbed, because a placeholder type would be a public shape every consumer compiles against
+/// and then has to be broken to correct.
+/// </remarks>
+public sealed record WorkbookModel(
+    DateSystem DateSystem,
+    IReadOnlyList<Sheet> Sheets,
+    IReadOnlyList<DefinedName> DefinedNames,
+    DocProperties? DocProps,
+    WorkbookDetections Detections);

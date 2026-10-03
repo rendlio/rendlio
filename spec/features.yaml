@@ -19,7 +19,7 @@ features:
   - { id: F-PARSE-container,            area: PARSE, title: "guarded ZIP/OPC container reading with limits",               milestone: M1,  fs: FS-01, fixtures: [SEC/not-a-zip] }
   - { id: F-PARSE-data-validation,      area: PARSE, title: "data-validation UI (never prints)",                           milestone: OUT, fs: FS-01 }
   - { id: F-PARSE-date-systems,         area: PARSE, title: "1900/1904 serial mapping incl. serial-60 and day-zero rules", milestone: M1,  fs: FS-01 }
-  - { id: F-PARSE-defined-names,        area: PARSE, title: "Print_Area / Print_Titles / defined-name model",              milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-defined-names,        area: PARSE, title: "Print_Area / Print_Titles / defined-name model",              milestone: M1,  fs: FS-01, fixtures: [PARSE/defined-names-print] }
   - { id: F-PARSE-diagnose,             area: PARSE, title: "structure-only diagnose mode",                                milestone: M1,  fs: FS-09 }
   - { id: F-PARSE-embedded-objects,     area: PARSE, title: "embedded OLE objects (cached image render)",                  milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-encrypted-detect,     area: PARSE, title: "OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input", milestone: M1,  fs: FS-01, fixtures: [PARSE/encrypted-cfb, PARSE/legacy-xls-cfb, SEC/encrypted-cfb] }
@@ -38,7 +38,7 @@ features:
   - { id: F-PARSE-shared-strings,       area: PARSE, title: "shared strings incl. rich runs and _xHHHH_ escapes",          milestone: M1,  fs: FS-01 }
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01, fixtures: [PARSE/strict-namespace] }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
-  - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
   - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/sheetdata-unordered] }
   - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
 

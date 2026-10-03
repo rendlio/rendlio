@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -481,50 +480,15 @@ public sealed class OpcPartGraph
 
             if (string.Equals(reader.LocalName, "title", StringComparison.Ordinal))
             {
-                title ??= ReadTextContent(reader);
+                title ??= XmlText.Read(reader);
             }
             else if (string.Equals(reader.LocalName, "creator", StringComparison.Ordinal))
             {
-                creator ??= ReadTextContent(reader);
+                creator ??= XmlText.Read(reader);
             }
         }
 
         return new DocProperties(NullIfEmpty(title), NullIfEmpty(creator));
-    }
-
-    /// <summary>
-    /// The text of the current element, leaving the reader on its end tag so the caller's own
-    /// <see cref="XmlReader.Read"/> continues normally.
-    /// </summary>
-    /// <remarks>
-    /// Hand-rolled rather than <see cref="XmlReader.ReadElementContentAsString()"/>, which
-    /// throws <see cref="InvalidOperationException"/> when the element has child elements. That
-    /// is markup a hostile file can supply, and an exception type FS-01 §1.4 does not map would
-    /// leave the run as an internal error (exit 5) instead of a reported one.
-    /// </remarks>
-    private static string ReadTextContent(XmlReader reader)
-    {
-        if (reader.IsEmptyElement)
-        {
-            return string.Empty;
-        }
-
-        int depth = reader.Depth;
-        var text = new StringBuilder();
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
-            {
-                break;
-            }
-
-            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace)
-            {
-                text.Append(reader.Value);
-            }
-        }
-
-        return text.ToString();
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;

@@ -115,6 +115,32 @@ internal static class TestPackage
         return xml.ToString();
     }
 
+    /// <summary>
+    /// The ordinary package with <c>workbook.xml</c>'s <em>content</em> supplied by the caller —
+    /// for the tests whose subject is that part rather than the graph around it.
+    /// </summary>
+    /// <param name="workbookBody">
+    /// The children of the <c>workbook</c> element: <c>workbookPr</c>, <c>sheets</c>,
+    /// <c>definedNames</c>, <c>calcPr</c>. The root element and its namespaces are supplied.
+    /// </param>
+    /// <param name="workbookRels">The workbook's relationships. A worksheet is not implied.</param>
+    /// <param name="extra">Further parts to include.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] WithWorkbookBody(
+        string workbookBody,
+        IEnumerable<Rel> workbookRels,
+        params (string Name, string Content)[] extra) =>
+        Of(
+        [
+            ("[Content_Types].xml", ContentTypes(("/xl/workbook.xml", WorkbookType))),
+            ("_rels/.rels", Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            (
+                "xl/workbook.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsPrefix}">{workbookBody}</workbook>"""),
+            ("xl/_rels/workbook.xml.rels", Rels([.. workbookRels])),
+            .. extra,
+        ]);
+
     /// <summary>A minimal workbook part in a given main namespace.</summary>
     /// <param name="mainNamespace">The root element's namespace; transitional by default.</param>
     /// <returns>The part's content.</returns>
