@@ -107,18 +107,81 @@ public sealed class WorkbookReaderTests
         // workbook does not show, so the fallback cannot be silent (FS-01 OPEN-19).
         result.Workbook.ShouldNotBeNull().Sheets.ShouldHaveSingleItem()
             .Visibility.ShouldBe(SheetVisibility.Visible);
-        result.Warning(ParseWarnings.UnknownEnumValue).Message
-            .ShouldBe("Unknown enum value 'invisible' on sheet/@state; default used.");
+
+        ReportWarning warning = result.Warning(ParseWarnings.UnknownEnumValue);
+        warning.Message.ShouldBe("Unknown enum value 'invisible' on sheet/@state; default used.");
+
+        // W2010's message carries the schema path and not the sheet, so the location has to.
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe("S");
     }
 
     [Fact]
-    public void A_sheet_with_no_name_is_not_a_sheet()
+    public void Two_sheets_with_a_bad_state_are_told_apart_by_their_locations()
+    {
+        WorkbookRunResult result = Read(
+            """<sheets><sheet name="First" sheetId="1" state="nope" r:id="rId1"/><sheet name="Second" sheetId="2" state="nope" r:id="rId2"/></sheets>""",
+            2);
+
+        // Both messages read identically — W2010's template names sheet/@state and nothing else —
+        // so without a location the operator could not tell which sheets were defaulted to
+        // visible, and §7's warning ordering (by sheet index first) would have nothing to sort on.
+        result.Warnings
+            .Where(warning =>
+                string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
+            .Select(warning => warning.Location?.Sheet)
+            .ShouldBe(["First", "Second"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_nameless_sheet_element_is_dropped_and_reported()
     {
         WorkbookRunResult result = Read(
             """<sheets><sheet sheetId="1" r:id="rId1"/><sheet name="S" sheetId="2" r:id="rId1"/></sheets>""",
             1);
 
         result.Workbook.ShouldNotBeNull().Sheets.ShouldHaveSingleItem().Name.ShouldBe("S");
+
+        // @name is required by the schema, so the element declares no sheet — but its r:id may
+        // address a renderable worksheet part, and a sheet that would have printed and does not is
+        // `unsupported` by §7's status policy. FS-01 offers no warning code for schema-invalid
+        // markup, so the occurrence is the whole report entry (FS-01 OPEN-20).
+        FeatureEntry entry = result.Feature(Features.F_PARSE_Workbook, FeatureStatus.Unsupported);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace();
+        entry.Locations.ShouldHaveSingleItem().ObjectId.ShouldBe("sheets/sheet[1]");
+        result.ExitCode.ShouldBe(2);
+        result.Status.ShouldBe(ReportStatus.UnsupportedContent);
+    }
+
+    [Fact]
+    public void A_dropped_sheet_leaves_its_position_standing()
+    {
+        WorkbookRunResult result = Read(
+            """<sheets><sheet sheetId="1" r:id="rId1"/><sheet name="S" sheetId="2" r:id="rId1"/></sheets>""",
+            1);
+
+        // Index is the position in workbook.xml's sheets element — what @localSheetId addresses —
+        // so the surviving sheet keeps Index 1. Renumbering it to 0 is the silent defect this
+        // pins: it would move every later sheet up one (FS-01 OPEN-20).
+        result.Workbook.ShouldNotBeNull().Sheets.ShouldHaveSingleItem().Index.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_print_name_after_a_dropped_sheet_still_binds_to_the_sheet_it_names()
+    {
+        WorkbookRunResult result = Read(
+            """<sheets><sheet sheetId="1" r:id="rId1"/><sheet name="Kept" sheetId="2" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Area" localSheetId="1">Kept!$B$2:$C$3</definedName></definedNames>""",
+            1);
+
+        WorkbookModel workbook = result.Workbook.ShouldNotBeNull();
+        Sheet kept = workbook.Sheets.ShouldHaveSingleItem();
+
+        // The whole point of preserving the position: the name was written against sheet 1 and
+        // still resolves to sheet 1. Had the drop renumbered "Kept" to 0, PrintNames would find
+        // nothing for it and the sheet would silently paginate from its used range instead.
+        PrintNames.For(workbook.DefinedNames, kept.Index).Area.ShouldHaveSingleItem()
+            .Range.ShouldBe(new CellRange(new CellRef(2, 2), new CellRef(3, 3)));
+        PrintNames.For(workbook.DefinedNames, 0).Area.ShouldBeEmpty();
     }
 
     [Theory]
@@ -382,13 +445,21 @@ public sealed class WorkbookReaderTests
     }
 
     [Fact]
-    public void A_defined_name_with_no_name_is_not_recorded()
+    public void A_nameless_defined_name_is_dropped_without_an_occurrence()
     {
         WorkbookRunResult result = Read(
             """<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName localSheetId="0">S!$A$1</definedName></definedNames>""",
             1);
 
+        // The same schema-invalid shape as a nameless sheet and much lower stakes: §4.6's built-ins
+        // are matched by spelling, so nothing addresses a name that has none, nothing indexes
+        // defined names, and no rendering changes. Dropped, and recorded in OPEN-20 rather than
+        // per file — which is why the run stays clean.
         result.Workbook.ShouldNotBeNull().DefinedNames.ShouldBeEmpty();
+        result.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_PARSE_DefinedNames, StringComparison.Ordinal));
+        result.Warnings.ShouldBeEmpty();
+        result.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -399,8 +470,16 @@ public sealed class WorkbookReaderTests
             1);
 
         result.Workbook.ShouldNotBeNull().DefinedNames.ShouldHaveSingleItem().LocalSheetId.ShouldBeNull();
-        result.Warning(ParseWarnings.UnknownEnumValue).Message
-            .ShouldBe("Unknown enum value '-1' on definedName/@localSheetId; default used.");
+
+        ReportWarning warning = result.Warning(ParseWarnings.UnknownEnumValue);
+        warning.Message.ShouldBe("Unknown enum value '-1' on definedName/@localSheetId; default used.");
+
+        // Same reason as sheet/@state: the message names the attribute, the location names what
+        // carried it. Sheet is null because the unreadable value is exactly what would have
+        // scoped the name to one.
+        ReportLocation location = warning.Location.ShouldNotBeNull();
+        location.ObjectId.ShouldBe("N");
+        location.Sheet.ShouldBeNull();
     }
 
     [Fact]

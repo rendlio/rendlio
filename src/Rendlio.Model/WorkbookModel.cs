@@ -81,8 +81,10 @@ public sealed record WorkbookDetections(
 /// §4.6's grammar — those are recorded and reported rather than dropped.
 /// </param>
 /// <param name="DocProps">
-/// <c>dc:title</c> and <c>dc:creator</c>, or <see langword="null"/> when the package declares
-/// no core-properties part.
+/// <c>dc:title</c> and <c>dc:creator</c>, or <see langword="null"/> when there is neither —
+/// whether because the package declares no core-properties part or because the part declares no
+/// title and no creator. The two are one fact to the PDF emitter, which has nothing to write
+/// either way.
 /// </param>
 /// <param name="Detections">What the workbook contains that is detected and not acted on.</param>
 /// <remarks>

@@ -16,6 +16,11 @@ namespace Rendlio.Ooxml;
 /// assumed. Silence was the alternative and is not available: <c>date1904="True"</c> is not a
 /// boolean, and reading it as <see langword="false"/> without a word would shift every date in
 /// the workbook by 1 462 days — exactly the silent approximation FS-00 §10 forbids.</para>
+/// <para>W2010's message names the <em>schema path</em> (<c>sheet/@state</c>) and not the thing
+/// that carried the bad value, so a caller reading a per-sheet or per-name attribute must supply
+/// a <see cref="ReportLocation"/>: three defaulted sheets would otherwise produce three
+/// byte-identical warnings, and FS-09's location model exists precisely so a report entry says
+/// something actionable. Only a genuinely workbook-level attribute passes none.</para>
 /// <para><c>xsd:boolean</c>'s lexical space is <c>true</c>, <c>false</c>, <c>1</c>, <c>0</c>, and
 /// it is <b>case-sensitive</b> (XML Schema Part 2 §3.2.2). So <c>True</c> is not a truth value
 /// here; it is reported and defaults. That is a normative fact about the format rather than a
@@ -27,21 +32,37 @@ internal static class XmlAttributes
     /// <param name="value">The raw attribute value, or <see langword="null"/> when absent.</param>
     /// <param name="attribute">The attribute's name for the W2010 message, as <c>element/@name</c>.</param>
     /// <param name="report">The run accumulator.</param>
+    /// <param name="location">
+    /// What carried the attribute, for the W2010 entry. <see langword="null"/> only for an
+    /// attribute that is genuinely workbook-level.
+    /// </param>
     /// <returns>The value, or <see langword="false"/> when the attribute is absent or malformed.</returns>
-    internal static bool ReadBoolean(string? value, string attribute, ReportBuilder report) => value switch
-    {
-        null => false,
-        "1" or "true" => true,
-        "0" or "false" => false,
-        _ => OutOfSet(value, attribute, report, fallback: false),
-    };
+    internal static bool ReadBoolean(
+        string? value,
+        string attribute,
+        ReportBuilder report,
+        ReportLocation? location = null) => value switch
+        {
+            null => false,
+            "1" or "true" => true,
+            "0" or "false" => false,
+            _ => OutOfSet(value, attribute, report, location, fallback: false),
+        };
 
     /// <summary>Reads a non-negative index attribute (<c>xsd:unsignedInt</c> in the schema).</summary>
     /// <param name="value">The raw attribute value, or <see langword="null"/> when absent.</param>
     /// <param name="attribute">The attribute's name for the W2010 message, as <c>element/@name</c>.</param>
     /// <param name="report">The run accumulator.</param>
+    /// <param name="location">
+    /// What carried the attribute, for the W2010 entry. <see langword="null"/> only for an
+    /// attribute that is genuinely workbook-level.
+    /// </param>
     /// <returns>The index, or <see langword="null"/> when the attribute is absent or malformed.</returns>
-    internal static int? ReadIndex(string? value, string attribute, ReportBuilder report)
+    internal static int? ReadIndex(
+        string? value,
+        string attribute,
+        ReportBuilder report,
+        ReportLocation? location = null)
     {
         if (value is null)
         {
@@ -54,12 +75,17 @@ internal static class XmlAttributes
         // rest.
         return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
             ? index
-            : OutOfSet<int?>(value, attribute, report, fallback: null);
+            : OutOfSet<int?>(value, attribute, report, location, fallback: null);
     }
 
-    private static T OutOfSet<T>(string value, string attribute, ReportBuilder report, T fallback)
+    private static T OutOfSet<T>(
+        string value,
+        string attribute,
+        ReportBuilder report,
+        ReportLocation? location,
+        T fallback)
     {
-        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, attribute]);
+        report.Warn(ParseWarnings.UnknownEnumValue, WarningSeverity.Warn, [value, attribute], location);
         return fallback;
     }
 }

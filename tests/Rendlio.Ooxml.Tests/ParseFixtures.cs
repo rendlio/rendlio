@@ -257,7 +257,7 @@ internal static class ParseFixtures
             SheetSpec sheet = sheets[index];
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<sheet name="{sheet.Name}" sheetId="{index + 1}" """);
+                $"""<sheet name="{Xml(sheet.Name)}" sheetId="{index + 1}" """);
             if (sheet.State is not null)
             {
                 xml.Append(CultureInfo.InvariantCulture, $"""state="{sheet.State}" """);
@@ -276,7 +276,7 @@ internal static class ParseFixtures
             xml.Append("<definedNames>");
             foreach (NameSpec name in names)
             {
-                xml.Append(CultureInfo.InvariantCulture, $"""<definedName name="{name.Name}" """);
+                xml.Append(CultureInfo.InvariantCulture, $"""<definedName name="{Xml(name.Name)}" """);
                 if (name.LocalSheetId is int localSheetId)
                 {
                     xml.Append(CultureInfo.InvariantCulture, $"""localSheetId="{localSheetId}" """);
@@ -286,7 +286,7 @@ internal static class ParseFixtures
                 // leaves one before the '>'. Trim it, so the committed bytes read like a producer
                 // wrote them and a reviewer diffing them is not distracted.
                 xml.Length -= 1;
-                xml.Append(CultureInfo.InvariantCulture, $">{name.Text}</definedName>");
+                xml.Append(CultureInfo.InvariantCulture, $">{Xml(name.Text)}</definedName>");
             }
 
             xml.Append("</definedNames>");
@@ -319,6 +319,18 @@ internal static class ParseFixtures
 
     private static string RelationshipId(int index) =>
         string.Create(CultureInfo.InvariantCulture, $"rId{index + 1}");
+
+    /// <summary>
+    /// Escapes a spec string for an attribute value or element content. Nothing in today's specs
+    /// needs it — the committed bytes are unchanged by this — but a future spec containing
+    /// <c>&amp;</c>, <c>&lt;</c> or <c>"</c> would otherwise generate malformed XML, and the
+    /// failure would surface as a parse error blamed on the fixture rather than on the generator.
+    /// </summary>
+    private static string Xml(string value) => value
+        .Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal)
+        .Replace("\"", "&quot;", StringComparison.Ordinal);
 
     private static string SheetStub(SheetSpec sheet)
     {
