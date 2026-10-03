@@ -29,17 +29,28 @@ and what puts the managed stack trace in the triage log.
 | `SheetXml` | `fuzz-xml-sheet` | …over `xl/worksheets/sheet1.xml` bytes |
 | `StylesXml` | `fuzz-xml-styles` | …over `xl/styles.xml` bytes |
 | `SharedStrings` | `fuzz-xml-sst` | …over `xl/sharedStrings.xml` bytes |
+| `CalcChainXml` | `fuzz-xml-calcchain` | …over `xl/calcChain.xml` bytes |
+| `DrawingXml` | `fuzz-xml-drawing` | …over `xl/drawings/drawing1.xml` bytes |
 
-`fuzz-xml-calcchain`, `fuzz-xml-drawing`, `fuzz-numfmt` and the M1S `fuzz-xml-chart` are not
-implemented yet.
+`fuzz-numfmt` (`NumberFormatParser`) is FS-12 §14.1's one **pending** M1 row and is deliberately
+absent here. Unlike the six above, its input is format code strings rather than part bytes, so no
+guard stands in front of it that could be fuzzed in the parser's place — and
+`src/Rendlio.NumberFormats` holds no code yet (FS-02). It stays in the nightly matrix, where the
+job skips it with a warning every night rather than failing; see the matrix invariant in
+`.github/workflows/fuzz-nightly.yml`. The M1S `fuzz-xml-chart` row is outside the programme.
 
-**What the four XML targets actually cover today.** FS-01's part parsers do not exist, so the four
+**What the six XML targets actually cover today.** FS-01's part parsers do not exist, so the six
 differ only in the part name they pass and in their seed corpora. What they drive is the guarded
 reader — the DTD prohibition and its W8009/W1004 classification, the depth cap (W8010), the
 string-length cap (W8102), the governor checkpoints — which is the security boundary FS-12 §4 puts
 in front of every one of those parsers, and is worth fuzzing on its own. The part name is not
 cosmetic either: it is what each of those warnings names in its message. When a real parser lands,
 its target becomes "guarded reader → that parser" and the seeds keep their value.
+
+Read `DrawingXml` with that caveat sharpened. Its FS-12 row names the DrawingML **anchor parser**
+as the module under test, and there is no anchor parser (FS-01 / FS-05). The target fuzzes the §4
+guard over the bytes such a parser will be handed, on a seed shaped like the part it will be
+handed — not the anchor parser. Do not report it as anchor-parser coverage.
 
 ## The contract each target holds
 
@@ -49,7 +60,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 | Target | Declared |
 |---|---|
 | `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
-| the four XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
+| the six XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
 
 Anything else escapes and is a finding. Note what is deliberately **not** on those lists:
 `OperationCanceledException`. The harness passes `CancellationToken.None`, and the §8 deadline
@@ -156,6 +167,12 @@ FS-12 §14.5: filed within 24 hours with its repro input, security impact assess
 before the next release. Minimise with `afl-tmin`, commit the minimised bytes under
 `spec/fuzz-corpus/<Target>/`, and read that directory's README — the replay test there turns the
 crash into a permanent regression.
+
+An **open** crash — one that still reproduces — cannot be recorded by committing its bytes, because
+that same replay test runs on every PR and would go red. Record it in `spec/fuzz-crashes.json`
+instead; that ledger is what the weekly `security-status.json` artifact counts and ages against the
+two SLA clocks. The full procedure, including who files and what a filing contains, is
+`docs/internal/fuzzing-ops.md`.
 
 ## Tests
 

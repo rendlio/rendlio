@@ -20,6 +20,7 @@ Generator and validator that make `spec/features.yaml` load-bearing. **Specifica
 - Tests: `tools/gen-features.Tests/` (xUnit, `net10.0`), test data under `tools/gen-features.Tests/testdata/`.
 - Both projects are members of `rendlio.sln`, so `dotnet build` / `dotnet test` cover them.
 - The tool is not analyzer-covered (it is not `src/Rendlio.*`) but MUST behave as if it were: no network, no `Process.Start`, fully offline.
+- **One other tool consumes these internals.** `tools/sec-status` (FS-12 §14.6) reads the SEC half of its status through `RegistryLoader`/`Registry` rather than parsing `spec/features.yaml` a second time, via `InternalsVisibleTo` in the csproj. Changing those two types' shape is therefore not purely internal — `tools/sec-status.Tests` is part of their regression net.
 
 ## 2. CLI contract
 

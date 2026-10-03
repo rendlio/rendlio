@@ -3,60 +3,133 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Fuzz.Tests;
 
 /// <summary>
-/// The matrix-to-registry direction <see cref="FuzzHarnessContractTests"/> does not cover.
+/// The matrix invariant, stated the way FS-12 §14.1 states it: <strong>the
+/// <c>fuzz-nightly.yml</c> matrix is exactly the Harness-target column of the rows whose State is
+/// not <c>M1S</c></strong> — no more and no fewer.
 /// </summary>
 /// <remarks>
-/// <para>That suite asserts every harness target appears in the nightly matrix, which catches a
-/// target that would never be fuzzed. This one asserts the converse: every matrix entry either
-/// resolves to a live target or is one the workflow itself declares as not-yet-implemented. The
-/// two failures are different. A matrix entry with no target is a job that dies on
-/// <c>unknown target</c> after installing AFL++ and publishing the harness — and while the
-/// workflow deliberately carries two such entries today (<c>NumberFormatParser</c> and
-/// <c>DrawingXml</c> land with the follow-up child), it must carry no OTHERS, because an
-/// unannounced one is indistinguishable from a typo.</para>
-/// <para>It also closes the loop when a target lands: the follow-up child cannot add
-/// <c>NumberFormatParser</c> to the registry and leave the "still needs its entry point" note
-/// standing, because the note would then contradict the matrix and this fails.</para>
+/// <para>"Whatever the harness happens to expose" is the wrong rule and this suite exists to stop
+/// it being adopted by accident. A target the FS marks <c>pending</c> has no entry point, so a
+/// matrix derived from the registry would silently drop it — and the coverage hole would then be
+/// invisible in the one place anyone looks at fuzzing results. It belongs in the matrix, where the
+/// job skips it with a warning every night. The M1S chart row is the converse case: outside the
+/// programme, and it must not appear.</para>
+/// <para><see cref="FuzzHarnessContractTests"/> covers the registry→matrix and registry→seeds
+/// directions. This suite anchors both to the FS instead, which is what makes the FS table
+/// authoritative rather than a third copy of the same list.</para>
 /// </remarks>
 public class FuzzNightlyMatrixTests
 {
     [Fact]
-    public void Every_matrix_entry_is_either_a_live_target_or_declared_pending()
+    public void The_FS12_target_table_parses_into_rows_with_known_states()
     {
-        string yaml = File.ReadAllText(RepoTree.Absolute(RepoTree.NightlyWorkflow));
-        string[] live = [.. FuzzTargets.All.Select(target => target.Name)];
+        // Guard against a silent regression in the reader itself: a table edit that broke the row
+        // shape would empty every set below and turn the whole suite vacuous.
+        string[] states = [Fs12TargetTable.Live, Fs12TargetTable.Pending, Fs12TargetTable.Stretch];
 
-        foreach (string entry in MatrixTargets(yaml))
+        Fs12TargetTable.Rows.Count.ShouldBeGreaterThan(1, $"No target rows parsed out of {RepoTree.SecurityFs} §14.1.");
+        foreach (Fs12TargetTable.Fs12TargetRow row in Fs12TargetTable.Rows)
         {
-            if (live.Contains(entry, StringComparer.Ordinal))
-            {
-                continue;
-            }
+            states.ShouldContain(
+                row.State,
+                $"FS-12 §14.1 row '{row.SpecName}' has State '{row.State}'. The column takes "
+                    + $"'{Fs12TargetTable.Live}', '{Fs12TargetTable.Pending}' or '{Fs12TargetTable.Stretch}'.");
+        }
 
-            PendingTargets(yaml).ShouldContain(
-                entry,
-                $"'{entry}' is in the {RepoTree.NightlyWorkflow} matrix but no target exposes it, "
-                    + "and the workflow does not list it as still needing an entry point. Either "
-                    + "add the target, name it in the pending note, or remove the matrix entry — "
-                    + "as written its job installs AFL++, publishes the harness, and then exits 2.");
+        Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch).ShouldNotBeEmpty(
+            "No row is marked M1S any more. If the chart target entered M1, say so here — the "
+                + "matrix invariant below would then legitimately grow by one.");
+    }
+
+    [Fact]
+    public void The_nightly_matrix_is_exactly_the_FS12_M1_target_list()
+    {
+        // The invariant itself, in both directions at once.
+        string[] expected = [.. Fs12TargetTable.M1Rows.Select(row => row.HarnessName)];
+        string[] matrix = MatrixTargets();
+
+        matrix.Distinct(StringComparer.Ordinal).Count().ShouldBe(
+            matrix.Length,
+            $"The {RepoTree.NightlyWorkflow} matrix lists a target twice.");
+
+        matrix.Order(StringComparer.Ordinal).ShouldBe(
+            expected.Order(StringComparer.Ordinal),
+            $"The {RepoTree.NightlyWorkflow} matrix and FS-12 §14.1's non-M1S rows have diverged. "
+                + $"FS: [{string.Join(", ", expected)}]. Matrix: [{string.Join(", ", matrix)}]. "
+                + "Change the FS table first — it is the authoritative list — then this matrix.");
+    }
+
+    [Fact]
+    public void The_stretch_row_stays_out_of_the_matrix()
+    {
+        // Stated separately from the equality above because it is the half a reader is most
+        // likely to "fix" by adding the missing-looking entry. Raster images and charts are
+        // M1S (FS-12 §11, and the parent's scope boundaries); fuzzing one now would burn a
+        // 120-minute slot on a target with no parser and no seeds.
+        string[] matrix = MatrixTargets();
+
+        foreach (string stretch in Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Stretch))
+        {
+            matrix.ShouldNotContain(
+                stretch,
+                $"'{stretch}' is an M1S row and must not be in the nightly matrix.");
         }
     }
 
     [Fact]
-    public void No_target_the_harness_exposes_is_still_described_as_pending()
+    public void The_harness_registry_is_exactly_the_rows_the_FS_calls_live()
     {
-        // The other half of the same sentence. A live target left in the pending note tells the
-        // next reader the nightly job is expected to fail when it is not.
-        string yaml = File.ReadAllText(RepoTree.Absolute(RepoTree.NightlyWorkflow));
-        string[] pending = PendingTargets(yaml);
+        // Both directions. A live row with no entry point is a job that exits 2; an entry point
+        // the FS still calls pending tells the next reader the nightly is expected to skip a
+        // target it is in fact fuzzing.
+        string[] live = Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Live);
+        string[] exposed = [.. FuzzTargets.All.Select(target => target.Name)];
 
-        foreach (FuzzTarget target in FuzzTargets.All)
+        exposed.Order(StringComparer.Ordinal).ShouldBe(
+            live.Order(StringComparer.Ordinal),
+            $"FS-12 §14.1 calls [{string.Join(", ", live)}] live; the harness exposes "
+                + $"[{string.Join(", ", exposed)}]. Move the row's State when a target lands or is "
+                + "withdrawn — that column is what the nightly job's skip decision is documented "
+                + "against.");
+    }
+
+    [Fact]
+    public void Every_pending_row_is_in_the_matrix_and_has_no_entry_point()
+    {
+        // The pending rows are the whole reason the matrix is not derived from the registry.
+        string[] matrix = MatrixTargets();
+
+        foreach (string pending in Fs12TargetTable.HarnessNamesInState(Fs12TargetTable.Pending))
         {
-            pending.ShouldNotContain(
-                target.Name,
-                $"'{target.Name}' is a live target but {RepoTree.NightlyWorkflow} still calls it "
-                    + "pending. Update the comment above the matrix.");
+            matrix.ShouldContain(
+                pending,
+                $"'{pending}' is a pending M1 target and must stay in the matrix, where the "
+                    + "nightly job warns about it every night. Dropping it hides the coverage hole.");
+
+            FuzzTargets.TryGet(pending, out _).ShouldBeFalse(
+                $"'{pending}' has an entry point but FS-12 §14.1 still calls it pending.");
         }
+    }
+
+    [Fact]
+    public void A_matrix_entry_with_no_entry_point_is_skipped_rather_than_failing_the_job()
+    {
+        // What makes it safe to carry a pending target in the matrix. Without this the job would
+        // install AFL++, publish the harness, and exit 2 on `unknown target` — a red nightly that
+        // says nothing about the engine.
+        string yaml = Workflow();
+
+        yaml.ShouldContain("id: live");
+        yaml.ShouldContain("Rendlio.Fuzz.dll --list");
+        yaml.ShouldContain("live=false");
+
+        // Every step that costs runner time, and the fuzz run itself, hang off that answer.
+        Regex
+            .Count(yaml, @"^\s*if: \$\{\{ steps\.live\.outputs\.live == 'true' \}\}", RegexOptions.Multiline)
+            .ShouldBeGreaterThanOrEqualTo(
+                5,
+                "The AFL++ install, the SharpFuzz CLI install, the instrumentation, the smoke test "
+                    + "and the fuzz run all have to be gated on the live check.");
     }
 
     [Fact]
@@ -65,7 +138,7 @@ public class FuzzNightlyMatrixTests
         // The three-way name agreement only holds because the workflow substitutes ONE value into
         // both places. If the seed path were ever hardcoded, or the target argument spelled from a
         // different expression, the name assertions in this suite would be measuring nothing.
-        string yaml = File.ReadAllText(RepoTree.Absolute(RepoTree.NightlyWorkflow));
+        string yaml = Workflow();
 
         yaml.ShouldContain("spec/fuzz-seeds/${{ matrix.target }}");
         yaml.ShouldContain("Rendlio.Fuzz.dll ${{ matrix.target }}");
@@ -74,48 +147,35 @@ public class FuzzNightlyMatrixTests
     [Fact]
     public void The_nightly_schedule_is_still_armed_only_by_the_repo_variable()
     {
-        // This work item explicitly does NOT enable the nightly run — that is the follow-up child.
-        // Adding WorkbookXml to the matrix was safe precisely because the job is disarmed, so the
-        // guard that made it safe is worth pinning alongside it.
-        string yaml = File.ReadAllText(RepoTree.Absolute(RepoTree.NightlyWorkflow));
-
-        yaml.ShouldContain("vars.NIGHTLY_ENABLED == 'true'");
+        // FS-12 §14.4: arming the nightly is an ops decision (self-hosted runner, minutes budget),
+        // not a code change. Adding targets to the matrix is safe precisely because the job is
+        // disarmed, so the guard that makes it safe is worth pinning alongside it.
+        Workflow().ShouldContain("vars.NIGHTLY_ENABLED == 'true'");
     }
 
-    /// <summary>The <c>target:</c> matrix values.</summary>
-    /// <param name="yaml">The workflow text.</param>
-    /// <returns>The entries, in declaration order.</returns>
-    private static string[] MatrixTargets(string yaml)
+    [Fact]
+    public void The_nightly_budget_still_fits_inside_the_FS12_ceiling()
     {
-        Match match = Regex.Match(yaml, @"^\s*target:\s*\[(?<values>[^\]]*)\]", RegexOptions.Multiline);
+        // FS-12 §14.4 commits to a 4-hour total. The targets run in parallel, so the binding
+        // number is the per-job timeout, and 235 minutes is what leaves room under it.
+        string yaml = Workflow();
+
+        yaml.ShouldContain("timeout-minutes: 235");
+        yaml.ShouldContain("BUDGET_MINUTES");
+    }
+
+    /// <summary>The workflow text.</summary>
+    /// <returns>The file contents.</returns>
+    private static string Workflow() => File.ReadAllText(RepoTree.Absolute(RepoTree.NightlyWorkflow));
+
+    /// <summary>The <c>target:</c> matrix values.</summary>
+    /// <returns>The entries, in declaration order.</returns>
+    private static string[] MatrixTargets()
+    {
+        Match match = Regex.Match(Workflow(), @"^\s*target:\s*\[(?<values>[^\]]*)\]", RegexOptions.Multiline);
 
         match.Success.ShouldBeTrue($"No `target: [...]` matrix line in {RepoTree.NightlyWorkflow}.");
         return [.. match.Groups["values"].Value
-            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
-    }
-
-    /// <summary>
-    /// The targets the workflow's own comment declares as not yet implemented. Read from the
-    /// comment rather than from a list here, so the workflow stays the single place the pending set
-    /// is written down.
-    /// </summary>
-    /// <param name="yaml">The workflow text.</param>
-    /// <returns>The names it lists as needing an entry point.</returns>
-    private static string[] PendingTargets(string yaml)
-    {
-        // "# NumberFormatParser and DrawingXml still need their entry point and their seeds; …"
-        Match match = Regex.Match(
-            yaml,
-            @"^\s*#\s*(?<names>[A-Za-z0-9, ]+?)\s+still needs? their entry point",
-            RegexOptions.Multiline);
-
-        match.Success.ShouldBeTrue(
-            $"{RepoTree.NightlyWorkflow} no longer says which matrix entries are still waiting for "
-                + "an entry point. That sentence is the only record of why some of its jobs are "
-                + "expected to fail; keep it, or empty the matrix of unimplemented targets.");
-
-        return [.. match.Groups["names"].Value
-            .Replace(" and ", ",", StringComparison.Ordinal)
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
     }
 }

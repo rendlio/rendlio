@@ -55,6 +55,8 @@ public class FuzzSeedProvenanceTests
     [
         "StylesXml/minimal-styles.xml",
         "SharedStrings/minimal-sharedStrings.xml",
+        "CalcChainXml/minimal-calcChain.xml",
+        "DrawingXml/minimal-drawing1.xml",
     ];
 
     /// <summary><see cref="Derived"/> as xUnit sees it.</summary>
@@ -162,10 +164,13 @@ public class FuzzSeedProvenanceTests
     [Fact]
     public void The_hand_authored_seeds_are_still_the_only_ones_without_a_fixture()
     {
-        // The README promises these two are replaced as soon as a fixture carrying a real
-        // styles.xml or sharedStrings.xml lands. Nothing forces that to happen, but this keeps the
-        // debt countable and fails if a third hand-authored seed is added quietly.
-        HandAuthored.Length.ShouldBe(2);
+        // The README promises each of these is replaced as soon as a fixture carrying the real
+        // part lands. Nothing forces that to happen, but this keeps the debt countable and fails
+        // if a fifth hand-authored seed is added quietly. Four is the number FS-12 §14.2's
+        // "seeded from spec/fixtures/**" rule currently cannot deliver: no committed fixture holds
+        // an xl/styles.xml a target wants, an xl/calcChain.xml, or any drawing part, and the only
+        // xl/sharedStrings.xml in the tree is the ratio bomb the seeds README declines to seed.
+        HandAuthored.Length.ShouldBe(4);
         foreach (string seed in HandAuthored)
         {
             File.Exists(SeedPath(seed)).ShouldBeTrue();
