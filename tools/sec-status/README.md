@@ -16,7 +16,7 @@ sec-status --now <ISO-8601 instant> [--out <file>] [--repo-root <dir>]
 
 | Option | |
 |---|---|
-| `--now` | **Required.** The instant the ages are measured against, and the document's `generatedUtc`. |
+| `--now` | **Required.** The instant the ages are measured against, and the document's `generatedUtc`. Must carry a `Z` or a `±hh:mm` offset — see below. |
 | `--out` | Where to write. Without it the document goes to stdout; with it, stdout gets a one-line summary for the CI log. |
 | `--repo-root` | Otherwise the nearest ancestor of the working directory holding `spec/features.yaml`. |
 
@@ -29,6 +29,18 @@ discipline `src/Rendlio.*` is held to by RENDLIO002 and `tools/gen-features` kee
 consequences are worth the one extra argument: the same commit at the same instant always produces
 byte-identical output, a past artifact can be re-derived, and the tests assert the document rather
 than a moving target.
+
+**An *instant*, not a wall-clock reading.** `2026-08-21T00:00:00Z` and `2026-08-21T02:00:00+02:00`
+are accepted and mean the same moment; `2026-08-21T00:00:00`, `2026-10-03T00:00` and `2026-10-03`
+are **refused** with exit 3. A spelling with no designator is a valid ISO-8601 *local* date-time and
+is not a point in time — .NET would resolve it against `TimeZoneInfo.Local`, which would make the
+host a third input to a tool that documents two, and hand the same commit two different artifacts.
+The same rule applies to every ledger timestamp (`SEC012`).
+
+Refusing rather than assuming UTC is deliberate. Assuming would also remove the host dependency, but
+it would silently bless the mistake this is most likely to meet: a filer typing their own local time
+into a field called `discoveredUtc`, under a 24-hour deadline, whose value then mis-ages an FS-12
+§14.5 clock by their offset. A refusal can only ask which moment they meant.
 
 | Exit | |
 |---|---|
@@ -97,7 +109,7 @@ the one failure mode that would be invisible in the output.
 | `SEC008` | `fixed` with no `fixedUtc` or no `repro` |
 | `SEC009` | A `repro` that is not committed, or is not a repo-relative path inside the tree (a rooted path or one bearing `..`) |
 | `SEC010` / `SEC011` | No `summary`; no `discoveredUtc` |
-| `SEC012` | A timestamp that is not an ISO-8601 instant |
+| `SEC012` | A timestamp that is not an ISO-8601 instant — unparseable, or carrying no `Z`/`±hh:mm` designator |
 | `SEC013` | `filedUtc` / `assessedUtc` / `fixedUtc` before `discoveredUtc` |
 | `SEC014` | `open` carrying a `fixedUtc` — a `state` somebody forgot to move |
 | `SEC015` | An `assessedUtc` with no `filedUtc` — the §14.5 clocks are ordered |

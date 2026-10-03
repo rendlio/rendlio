@@ -390,13 +390,13 @@ internal static class Program
             return false;
         }
 
-        if (!DateTimeOffset.TryParse(
-                nowArgument,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind,
-                out now))
+        // An instant, not a wall-clock reading: an offset-less spelling would be resolved against
+        // TimeZoneInfo.Local, making the host a third input to a tool that documents two and
+        // giving the same commit two different artifacts. See Iso8601Instant.
+        Iso8601Instant.Failure failure = Iso8601Instant.TryParse(nowArgument, out now);
+        if (failure is not Iso8601Instant.Failure.None)
         {
-            usageError = "usage: --now '" + nowArgument + "' is not an ISO-8601 instant";
+            usageError = "usage: --now '" + nowArgument + "' " + Iso8601Instant.Explain(failure);
             return false;
         }
 
