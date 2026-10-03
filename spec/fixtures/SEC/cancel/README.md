@@ -58,12 +58,21 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
   `HostileFileFactory.BenignControlFixtures`, of which this fixture is one: the walk finds no
   fault, raises no warning, exits 0 and reads `xl/worksheets/sheet1.xml`. That is the property
   this fixture exists for. Being on `BenignControlFixtures` is what takes it *out* of the
-  walk-level abort contract (`Every_generated_fixture_is_held_to_the_abort_contract`), and the
+  walk-level abort contract (`Every_fixture_the_generator_knows_is_held_to_the_abort_contract`), and the
   excuse is only sound while the container really is beyond reproach — so the same list that
   grants the excuse is the list the pin is asserted over.
 
-The FS-12 §9 abort contract itself is asserted against the protocol rather than against this
-file, in `tests/Rendlio.Engine.Tests/OutputProtocolTests.cs`
+`tests/Rendlio.Engine.Tests/HostCancellationTests.cs` binds the two halves together:
+
+- `The_cancel_fixture_is_the_input_a_cancellation_is_actually_observed_on` — these committed bytes
+  are walked with a real governor and the host token is tripped part way through, so the abort
+  contract below is asserted over this file and not only over a synthetic body: W8111 at `info`,
+  `resource-limit`, exit 4, no output, no `.rendlio-partial`, and the fixture directory left
+  exactly as the run found it. What it cannot yet reach is the *layout* stage FS-12's Fixtures row
+  names — see the next section.
+
+The contract is additionally asserted against the protocol alone, with no fixture involved, in
+`tests/Rendlio.Engine.Tests/OutputProtocolTests.cs`
 (`Cancellation_reports_W8111_as_information_and_still_exits_four`) and
 `tests/Rendlio.Ooxml.Tests/ResourceGovernorTests.cs`
 (`Host_cancellation_is_reported_as_cancellation_not_as_a_timeout`).
@@ -73,5 +82,6 @@ file, in `tests/Rendlio.Engine.Tests/OutputProtocolTests.cs`
 The fixture becomes end-to-end: FS-10's convert path is run over it with the harness cancelling
 its token during the layout stage, and the assertions above are joined by the abort contract —
 W8111, exit 4, `result.status = "resource-limit"`, and nothing in the output directory including
-no `.rendlio-partial`. Until a convert path exists there is no file for a cancelled run to fail
-to write, so that half is deliberately absent rather than faked.
+no `.rendlio-partial`. The stand-in above cancels during the *container walk* instead, which is
+the deepest place §9's token currently reaches; what is still missing is only the stage the
+Fixtures row names, not the contract.
