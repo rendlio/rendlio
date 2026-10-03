@@ -12,6 +12,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- DeterminismTests forces de-DE and tr-TR to prove that neither parsing a ledger timestamp
+         nor rendering the artifact ever reads the current culture. The repo-wide
+         InvariantGlobalization would turn both into the invariant culture and make those
+         assertions vacuous, so this test project opts out — the same reason
+         Rendlio.Ooxml.Tests and gen-features.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
