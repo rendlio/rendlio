@@ -16,6 +16,13 @@ the first time anyone notices.
 nothing else may live in one — that is why this README sits at the root rather than one per
 target.
 
+**There is one FS-12 §14.1 M1 target with no directory here: `NumberFormatParser`.** That is not an
+oversight and it must not be "fixed" by creating an empty or placeholder one —
+`tests/Rendlio.Fuzz.Tests` rejects a seed directory with no target behind it, and the nightly job
+treats an empty one as a hard error. The target has no entry point yet (it needs FS-02's
+format-string parser); its directory lands with it. See `tests/Rendlio.Fuzz/README.md` and
+`docs/internal/fuzzing-ops.md` §1.
+
 ## Choosing seeds
 
 FS-12 §14.2 seeds from `spec/fixtures/**`, extracted parts included. Two properties matter more

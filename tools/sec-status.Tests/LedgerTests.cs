@@ -86,6 +86,14 @@ public class LedgerTests
     [InlineData(
         "SEC013",
         """[{ "id": "a", "target": "OoxmlPackage", "state": "open", "discoveredUtc": "2026-08-20T00:00:00Z", "filedUtc": "2025-08-20T00:00:00Z", "summary": "x" }]""")]
+    // state 'open' carrying a fix date, and an assessment recorded before any filing: two rows
+    // that say something impossible about the FS-12 §14.5 clocks and would otherwise be counted.
+    [InlineData(
+        "SEC014",
+        """[{ "id": "a", "target": "OoxmlPackage", "state": "open", "discoveredUtc": "2026-08-20T00:00:00Z", "fixedUtc": "2026-08-20T10:00:00Z", "summary": "x" }]""")]
+    [InlineData(
+        "SEC015",
+        """[{ "id": "a", "target": "OoxmlPackage", "state": "open", "discoveredUtc": "2026-08-20T00:00:00Z", "assessedUtc": "2026-08-20T10:00:00Z", "summary": "x" }]""")]
     public void An_impossible_row_is_a_finding_and_no_document_is_written(string code, string crashes)
     {
         using var repo = TestRepo.Create();
@@ -99,6 +107,51 @@ public class LedgerTests
         File.Exists(outPath).ShouldBeFalse(
             "A rejected ledger must leave no artifact behind — a stale one on disk would be copied "
                 + "into the scoreboard as if it were this week's.");
+    }
+
+    [Theory]
+    [InlineData(true)]   // rooted: Path.Combine silently DISCARDS repoRoot
+    [InlineData(false)]  // relative with `..`: Path.Combine follows it out of the tree
+    public void A_repro_that_escapes_the_repository_is_rejected_even_when_the_file_exists(bool rooted)
+    {
+        // SEC009's whole purpose is "the minimised bytes are committed HERE". A check that only
+        // asks File.Exists on the combined path does not say that: Path.Combine throws repoRoot
+        // away for a rooted second argument, and `..` walks out for a relative one.
+        //
+        // The escaping file is CREATED so that it really exists, because otherwise this test would
+        // pass on Windows for the wrong reason — File.Exists("/etc/hosts") is false there, so the
+        // naive check rejects the row anyway and the guard is never exercised. On a Linux runner
+        // that same row would be accepted. Hence a real file, and an assertion on the reason.
+        using var repo = TestRepo.Create();
+        string outside = Path.Combine(
+            Path.GetDirectoryName(repo.Root)!,
+            "outside-" + Path.GetFileName(repo.Root));
+        File.WriteAllText(outside, "PK");
+
+        try
+        {
+            string repro = rooted
+                ? outside.Replace('\\', '/')
+                : "spec/fuzz-corpus/../../" + Path.GetFileName(outside);
+
+            repo.WriteLedger(
+                $$"""
+                [{ "id": "a", "target": "OoxmlPackage", "state": "open",
+                   "discoveredUtc": "2026-08-20T00:00:00Z", "repro": "{{repro}}", "summary": "x" }]
+                """);
+
+            ToolRun run = repo.Run("--now", Now);
+
+            run.ExitCode.ShouldBe(1, run.Stderr);
+            run.Stderr.ShouldContain(
+                "is not a repo-relative path inside the tree",
+                customMessage: $"'{repro}' resolves to a file that exists outside the repository; "
+                    + $"SEC009 has to reject it for THAT reason. stderr was: {run.Stderr}");
+        }
+        finally
+        {
+            File.Delete(outside);
+        }
     }
 
     [Fact]

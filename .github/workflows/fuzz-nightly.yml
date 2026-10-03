@@ -89,15 +89,40 @@ jobs:
       # first, and it runs no engine code (see Program.cs's remarks), so it is safe on an
       # uninstrumented publish. Every remaining step is gated on the answer, which also means a
       # skipped target costs no apt-get and no two-hour slot.
+      #
+      # THE PROBE AND THE MATCH ARE SEPARATE STATEMENTS ON PURPOSE. Written as one pipeline
+      # (`if dotnet … --list | awk … | grep -qx <target>`) the `if` takes GREP's status: a dotnet
+      # that cannot load the assembly feeds awk nothing, grep matches nothing, and the else branch
+      # fires — so a BROKEN HARNESS is reported as `State: pending`, every target is skipped, and
+      # the nightly reports success having fuzzed nothing. `set -e` does not help (an `if`
+      # condition is exempt) and `pipefail` would only turn the failure into the same else branch.
+      # A harness that cannot list its targets is "this answer cannot be trusted", not "pending",
+      # and the two must not collapse onto the same green outcome.
       - name: Is ${{ matrix.target }} live?
         id: live
+        env:
+          TARGET_LIST: ${{ runner.temp }}/fuzz-targets.txt
         run: |
           if [ ! -f fuzz-bin/Rendlio.Fuzz.dll ]; then
+            # Distinguish the two ways the harness can be absent. A branch that predates
+            # tests/Rendlio.Fuzz has no csproj and legitimately skips; a checkout that HAS the
+            # csproj and no published dll means the publish silently produced nothing.
+            if ls tests/Rendlio.Fuzz/*.csproj >/dev/null 2>&1; then
+              echo '::error::tests/Rendlio.Fuzz is in this checkout but fuzz-bin/Rendlio.Fuzz.dll is not — the publish produced no harness.'
+              exit 1
+            fi
             echo 'live=false' >> "$GITHUB_OUTPUT"
             echo '::warning::No fuzz harness in this checkout — skipping ${{ matrix.target }}.'
             exit 0
           fi
-          if dotnet fuzz-bin/Rendlio.Fuzz.dll --list | awk '{print $1}' | grep -qx '${{ matrix.target }}'; then
+
+          if ! dotnet fuzz-bin/Rendlio.Fuzz.dll --list > "$TARGET_LIST" 2>&1; then
+            echo '::error::`--list` failed on the published harness — the live/pending answer for ${{ matrix.target }} cannot be trusted.'
+            cat "$TARGET_LIST" || true
+            exit 1
+          fi
+
+          if awk '{print $1}' "$TARGET_LIST" | grep -qx '${{ matrix.target }}'; then
             echo 'live=true' >> "$GITHUB_OUTPUT"
           else
             echo 'live=false' >> "$GITHUB_OUTPUT"

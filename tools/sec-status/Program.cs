@@ -358,6 +358,16 @@ internal static class Program
             }
 
             string value = args[++index];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                // An empty value is a usage error, not an internal one. Without this `--out ""`
+                // reaches Path.GetFullPath and comes back as an ArgumentException and a stack
+                // trace under exit 4, contradicting the exit table in README.md — and exit 4 in
+                // CI reads as "the tool broke", not "the invocation is wrong".
+                usageError = "usage: " + option + " was given an empty value";
+                return false;
+            }
+
             switch (option)
             {
                 case "--now":

@@ -133,6 +133,50 @@ public class FuzzNightlyMatrixTests
     }
 
     [Fact]
+    public void A_harness_that_cannot_list_its_targets_fails_the_job_instead_of_reporting_pending()
+    {
+        // The other half of the step above, and the sharper failure. Written as one pipeline —
+        // `if dotnet … --list | awk … | grep -qx <target>` — the `if` takes GREP's exit status, so a
+        // dotnet that cannot load the assembly feeds awk nothing, grep matches nothing, and the
+        // else branch fires: a BROKEN HARNESS is reported as `State: pending`, all eight targets
+        // skip, and the nightly reports success having fuzzed nothing. `set -e` does not help (an
+        // `if` condition is exempt) and `pipefail` would only route the failure to the same else.
+        //
+        // "Cannot be trusted" and "not implemented yet" must not share the green outcome, so the
+        // probe is a statement of its own and its failure is red.
+        string yaml = Workflow();
+
+        Regex
+            .IsMatch(yaml, @"Rendlio\.Fuzz\.dll --list\s*\|")
+            .ShouldBeFalse(
+                "`--list` is piped straight into the match, so the probe's own failure is "
+                    + "indistinguishable from 'this target is pending' and both resolve to a green "
+                    + "skip. Capture the output first, then match it.");
+
+        Regex
+            .IsMatch(yaml, @"if ! dotnet fuzz-bin/Rendlio\.Fuzz\.dll --list")
+            .ShouldBeTrue("The `--list` probe must be run and checked on its own before matching.");
+
+        Regex
+            .IsMatch(yaml, "::error::.*--list.*cannot be trusted")
+            .ShouldBeTrue("A harness that cannot list its targets has to say so as an error.");
+    }
+
+    [Fact]
+    public void A_publish_that_produced_no_harness_is_an_error_not_a_skip()
+    {
+        // The same distinction one level up. A branch predating tests/Rendlio.Fuzz has no csproj
+        // and legitimately skips; a checkout that HAS the csproj and no published dll means the
+        // publish silently produced nothing, which is not something to warn about and continue.
+        string yaml = Workflow();
+
+        yaml.ShouldContain("ls tests/Rendlio.Fuzz/*.csproj");
+        Regex
+            .IsMatch(yaml, @"::error::tests/Rendlio\.Fuzz is in this checkout")
+            .ShouldBeTrue("A missing publish output must fail the job, not skip the target.");
+    }
+
+    [Fact]
     public void The_matrix_value_reaches_both_the_seed_path_and_the_command_line()
     {
         // The three-way name agreement only holds because the workflow substitutes ONE value into

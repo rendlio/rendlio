@@ -214,11 +214,48 @@ internal static class CrashLedger
             return null;
         }
 
-        if (entry.Repro is not null
-            && !File.Exists(Path.Combine(repoRoot, entry.Repro.Replace('/', Path.DirectorySeparatorChar))))
+        if (!isFixed && fixedAt is not null)
         {
-            findings.Add($"SEC009: crash '{id}' names repro '{entry.Repro}', which is not committed");
+            // The mirror of SEC008, and the one that would be averaged into the artifact rather
+            // than rejected: a row carrying a fix date while still counting as a release blocker
+            // is a `state` somebody forgot to move, not a crash that is both.
+            findings.Add(
+                $"SEC014: crash '{id}' is state 'open' but carries a fixedUtc. Move the state to "
+                    + $"'{CrashRecord.FixedState}' with its repro, or drop the date.");
             return null;
+        }
+
+        if (assessed is not null && filed is null)
+        {
+            // FS-12 §14.5's clocks are ordered: a crash is filed with its repro, then its security
+            // impact is assessed. An assessment with no filing means one of the two timestamps is
+            // wrong, and the artifact would report the filing clock as still running on a crash
+            // that has already been through triage.
+            findings.Add($"SEC015: crash '{id}' has an assessedUtc but no filedUtc");
+            return null;
+        }
+
+        if (entry.Repro is not null)
+        {
+            // Repo-relative and inside the tree, checked before it is joined. Path.Combine
+            // silently DISCARDS repoRoot when the second argument is rooted ('/etc/hosts',
+            // 'C:\…'), and a '..' segment walks out of the checkout — either way a repro pointing
+            // outside the repository would satisfy a check whose entire purpose is "the minimised
+            // bytes are committed HERE".
+            string[] segments = entry.Repro.Split('/', '\\');
+            if (Path.IsPathRooted(entry.Repro) || segments.Contains("..", StringComparer.Ordinal))
+            {
+                findings.Add(
+                    $"SEC009: crash '{id}' names repro '{entry.Repro}', which is not a repo-relative "
+                        + "path inside the tree");
+                return null;
+            }
+
+            if (!File.Exists(Path.Combine(repoRoot, entry.Repro.Replace('/', Path.DirectorySeparatorChar))))
+            {
+                findings.Add($"SEC009: crash '{id}' names repro '{entry.Repro}', which is not committed");
+                return null;
+            }
         }
 
         if (string.IsNullOrWhiteSpace(entry.Summary))
