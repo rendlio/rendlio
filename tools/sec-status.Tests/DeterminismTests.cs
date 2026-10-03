@@ -116,6 +116,111 @@ public class DeterminismTests
     }
 
     [Theory]
+    [InlineData("2026-08-21T14:00:00+02:00")]
+    [InlineData("2026-08-21T07:00:00-05:00")]
+    [InlineData("2026-08-21T12:00:00+00:00")]
+    public void An_offset_bearing_now_is_the_instant_it_names_not_a_spelling_of_Z(string now)
+    {
+        // The other half of the contract the refusals above enforce: `Z` is not the only way to
+        // name an instant. Each of these is 2026-08-21T12:00:00Z written from somewhere else, so
+        // each has to produce that run's document byte for byte.
+        //
+        // StatusDocumentTests.An_offset_instant_is_normalised_to_UTC already pins one positive
+        // offset against an expected `generatedUtc`, which is the sharper assertion; these three
+        // cover what it does not. A negative offset carries the date digits to the previous day,
+        // so a sign handled backwards still lands on a plausible-looking timestamp. `+00:00` is
+        // the same instant as `Z` reached through a different branch of the designator check —
+        // the branch a value copied out of a log tends to take. And comparing whole documents
+        // rather than two fields means an offset dropped anywhere downstream counts, not only
+        // where it is echoed back.
+        using var repo = TestRepo.Create();
+        repo.WriteLedger(OpenCrash);
+
+        ToolRun zulu = repo.Run("--now", Now);
+        ToolRun offset = repo.Run("--now", now);
+
+        zulu.ExitCode.ShouldBe(0, zulu.Stderr);
+        offset.ExitCode.ShouldBe(0, offset.Stderr);
+        offset.Stdout.ShouldBe(
+            zulu.Stdout,
+            $"'{now}' is '{Now}' named from another offset, so it is the same instant and owes the "
+                + "same document.");
+    }
+
+    [Fact]
+    public void A_ledger_spelled_in_offsets_is_the_same_document_as_the_same_moments_in_Z()
+    {
+        // Same three moments as OpenCrash, each written from a different place: +02:00, -05:00
+        // (across the date line, so the day digits differ too) and +00:00. A reader has to resolve
+        // all three to compare them, and the document is built from that comparison —
+        // `oldestOpenAgeHours` counts from `discoveredUtc`, and the two overdue lists measure the
+        // §14.5 deadlines from `filedUtc` / `assessedUtc`. An offset dropped anywhere in there
+        // moves an age by that offset and can carry a crash across a 24 or 48 hour boundary.
+        //
+        // The regression this guards is one step away in the source: Iso8601Instant parses twice
+        // and keeps a `DateTime probe` whose only job is to report a missing designator. That
+        // probe holds the host's local time for offset-bearing text, so reusing it as the value —
+        // the obvious way to "simplify" two parses into one — reintroduces exactly the host
+        // dependency this file exists to prevent, and reintroduces it on the accepted path where
+        // no refusal test can see it.
+        using var repo = TestRepo.Create();
+        repo.WriteLedger(OpenCrash);
+        ToolRun zulu = repo.Run("--now", Now);
+
+        repo.WriteLedger("""
+            [{ "id": "zip-eocd-overflow", "target": "OoxmlPackage", "state": "open",
+               "discoveredUtc": "2026-08-20T02:00:00+02:00",
+               "filedUtc": "2026-08-19T23:00:00-05:00", "assessedUtc": "2026-08-20T20:00:00+00:00",
+               "summary": "central directory offset past EOF" }]
+            """);
+        ToolRun offsets = repo.Run("--now", Now);
+
+        zulu.ExitCode.ShouldBe(0, zulu.Stderr);
+        offsets.ExitCode.ShouldBe(0, offsets.Stderr);
+        offsets.Stdout.ShouldBe(
+            zulu.Stdout,
+            "the two ledgers name the same three moments, so they are the same ledger.");
+    }
+
+    [Fact]
+    public void A_timestamp_is_ordered_by_its_instant_not_by_its_wall_clock_reading()
+    {
+        // SEC013 asks whether a clock stopped before it started, and that question is only
+        // meaningful once both sides are instants. Read as text — or as two values whose offsets
+        // were discarded — '11:00' and '13:00' both look later than '10:00' and the row reads
+        // clean either way. Read properly, exactly one of them is.
+        using var repo = TestRepo.Create();
+
+        repo.WriteLedger("""
+            [{ "id": "zip-eocd-overflow", "target": "OoxmlPackage", "state": "open",
+               "discoveredUtc": "2026-08-21T10:00:00Z",
+               "filedUtc": "2026-08-21T11:00:00+02:00",
+               "summary": "central directory offset past EOF" }]
+            """);
+        ToolRun before = repo.Run("--now", "2026-08-22T00:00:00Z");
+
+        before.Codes.ShouldContain(
+            "SEC013",
+            "filedUtc 11:00+02:00 is 09:00Z, an hour BEFORE the 10:00Z discovery. Only a reader "
+                + "that keeps the offset can tell. Stderr was: " + before.Stderr);
+        before.ExitCode.ShouldBe(1, before.Stderr);
+
+        repo.WriteLedger("""
+            [{ "id": "zip-eocd-overflow", "target": "OoxmlPackage", "state": "open",
+               "discoveredUtc": "2026-08-21T10:00:00Z",
+               "filedUtc": "2026-08-21T13:00:00+02:00",
+               "summary": "central directory offset past EOF" }]
+            """);
+        ToolRun after = repo.Run("--now", "2026-08-22T00:00:00Z");
+
+        after.Codes.ShouldNotContain(
+            "SEC013",
+            "filedUtc 13:00+02:00 is 11:00Z, an hour after discovery — a correct row, and it must "
+                + "not be refused for carrying an offset. Stderr was: " + after.Stderr);
+        after.ExitCode.ShouldBe(0, after.Stderr);
+    }
+
+    [Theory]
     [InlineData("de-DE")]
     [InlineData("tr-TR")]
     public void The_document_is_byte_identical_under_any_current_culture(string culture)
