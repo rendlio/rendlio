@@ -1,0 +1,175 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+namespace Rendlio.Model.Tests;
+
+/// <summary>
+/// FS-01 §4.1's record set as a published contract rather than as an implementation detail. Every
+/// assertion here is about a promise the FS or the type's own doc comment makes and that a later
+/// front could break without any other test noticing: the vocabulary of a closed hierarchy, the
+/// spelling and order of an enum, the shared blank, the addressable range, and the two properties
+/// §4.1 states about the shapes themselves — immutable, and collections exposed as
+/// <see cref="IReadOnlyList{T}"/>.
+/// </summary>
+public sealed class ModelRecordTests
+{
+    /// <summary>
+    /// The five kinds FS-01 §4.1 admits, spelled as the FS spells them. Nested types are named
+    /// <c>CellValue+Number</c> by the runtime, so the outer name is stripped for the comparison.
+    /// </summary>
+    private static readonly string[] CellValueKinds =
+        ["Number", "Text", "Boolean", "Error", "Blank"];
+
+    [Fact]
+    public void Blank_is_one_shared_instance()
+    {
+        // §4.1 spells it "shared singleton", and CellValue.Blank's own remarks give the reason: a
+        // styled-but-empty row is blank in every cell, so a sparse million-cell sheet reaches
+        // millions of blanks. A property returning a fresh record each call would satisfy every
+        // equality assertion in the suite and none of the intent.
+        CellValue.Blank.Instance.ShouldBeSameAs(CellValue.Blank.Instance);
+    }
+
+    [Fact]
+    public void The_cell_value_hierarchy_is_closed_to_the_five_kinds_of_section_4_1()
+    {
+        // "The hierarchy is closed — the constructor is inaccessible outside this type — so the
+        // five nested records are the whole vocabulary and no later module can widen it without
+        // editing §4.3 first." Both halves of that claim, because either one alone leaks: a sixth
+        // kind inside this assembly needs no accessible constructor, and an accessible one lets
+        // a consumer's own assembly add a seventh.
+        typeof(CellValue).Assembly.GetTypes()
+            .Where(static type => type.IsSubclassOf(typeof(CellValue)))
+            .Select(static type => type.Name)
+            .ShouldBe(CellValueKinds, ignoreOrder: true);
+
+        typeof(CellValue).GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_error_literals_are_section_4_3s_fifteen_in_order()
+    {
+        // Fourteen from §4.3's `@t="e"` mapping, plus Unknown for "anything else → Unknown,
+        // rendered as the literal text, W1018". Order is pinned, not just membership: the values
+        // are what a later serializer or IR writer would carry, and a reordering is the kind of
+        // change that stays silent until a golden file moves.
+        Enum.GetNames<CellError>().ShouldBe([
+            "Null",
+            "Div0",
+            "Value",
+            "Ref",
+            "Name",
+            "Num",
+            "NA",
+            "GettingData",
+            "Spill",
+            "Calc",
+            "Field",
+            "Connect",
+            "Blocked",
+            "Python",
+            "Unknown",
+        ]);
+    }
+
+    [Theory]
+    [InlineData("DateSystem", "Date1900,Date1904")]
+    [InlineData("SheetKind", "Worksheet,Chartsheet,DialogSheet,MacroSheet")]
+    [InlineData("SheetVisibility", "Visible,Hidden,VeryHidden")]
+    [InlineData("FormulaKind", "Normal,Shared,Array,DataTable")]
+    [InlineData("NameAreaKind", "Rectangle,RowRange,ColumnRange")]
+    public void The_model_enums_are_spelled_and_ordered_as_the_FS_declares_them(
+        string enumName,
+        string members)
+    {
+        // §4.1 declares the first four verbatim and §4.6's NameAreaKind is stated in the same
+        // place. The first member of each is load-bearing as the default: an absent
+        // `@date1904`/`@state` is the zero value, so a reordering silently changes what a missing
+        // attribute means.
+        Type declared = typeof(WorkbookModel).Assembly.GetType($"Rendlio.Model.{enumName}")
+            .ShouldNotBeNull();
+
+        Enum.GetNames(declared).ShouldBe(members.Split(','));
+    }
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(CellRef.MaxRow, CellRef.MaxColumn, true)]
+    [InlineData(0, 1, false)]
+    [InlineData(1, 0, false)]
+    [InlineData(CellRef.MaxRow + 1, CellRef.MaxColumn, false)]
+    [InlineData(CellRef.MaxRow, CellRef.MaxColumn + 1, false)]
+    [InlineData(-1, -1, false)]
+    public void The_addressable_range_is_section_4_2s(int row, int column, bool addressable)
+    {
+        new CellRef(row, column).IsAddressable.ShouldBe(addressable);
+    }
+
+    [Fact]
+    public void The_range_bounds_are_the_ones_section_4_2_states()
+    {
+        CellRef.MaxRow.ShouldBe(1_048_576);
+        CellRef.MaxColumn.ShouldBe(16_384);
+    }
+
+    [Fact]
+    public void The_nothing_stated_values_state_nothing()
+    {
+        // Four public statics a consumer compares against to mean "this input said nothing".
+        // Asserted field by field because a plausible-looking default — a 15 pt row height, a
+        // zero-length name list that is not the same object — is exactly the silent approximation
+        // FS-00 §10 forbids, and none of them has a reader that would notice.
+        SheetFormat.Unspecified.ShouldBe(new SheetFormat(null, CustomHeight: false, null, null));
+        SheetDetections.None.ShouldBe(new SheetDetections(false, 0, false, false, false));
+        WorkbookDetections.None.ShouldBe(
+            new WorkbookDetections(false, false, false, false, false, false, false, false));
+
+        PrintNames.None.Area.ShouldBeEmpty();
+        PrintNames.None.TitleRows.ShouldBeNull();
+        PrintNames.None.TitleColumns.ShouldBeNull();
+        PrintNames.None.AreaUnresolved.ShouldBeFalse();
+        PrintNames.None.TitlesUnresolved.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void No_public_property_of_the_model_can_be_written_after_construction()
+    {
+        // "Records are immutable" (§4.1). A record's positional members are `{ get; init; }`, so
+        // the check is not "has no setter" but "has no setter that survives construction": an
+        // ordinary `set` added to any of these would let a layout pass mutate the model the report
+        // was built from, and nothing else in the suite would fail.
+        Mutable().ShouldBeEmpty();
+
+        static IEnumerable<string> Mutable() =>
+            from type in typeof(WorkbookModel).Assembly.GetTypes()
+            where type.IsPublic
+            from property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            where property.SetMethod is { IsPublic: true } setter && !IsInitOnly(setter)
+            select $"{type.Name}.{property.Name}";
+    }
+
+    [Fact]
+    public void Every_collection_the_model_publishes_is_an_IReadOnlyList()
+    {
+        // §4.1 writes every collection member as IReadOnlyList<T>, and the reason is the same one
+        // as above: handing a consumer an array or a List<T> hands it a mutable model. Generic
+        // arity is not enough on its own, so the element-bearing types are matched by definition.
+        Type[] mutableShapes = [typeof(List<>), typeof(IList<>), typeof(ICollection<>)];
+
+        var offenders =
+            (from type in typeof(WorkbookModel).Assembly.GetTypes()
+             where type.IsPublic
+             from property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+             let propertyType = property.PropertyType
+             where propertyType.IsArray
+                 || (propertyType.IsGenericType
+                     && mutableShapes.Contains(propertyType.GetGenericTypeDefinition()))
+             select $"{type.Name}.{property.Name}: {propertyType.Name}").ToList();
+
+        offenders.ShouldBeEmpty();
+    }
+
+    private static bool IsInitOnly(MethodInfo setter) =>
+        setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
+}

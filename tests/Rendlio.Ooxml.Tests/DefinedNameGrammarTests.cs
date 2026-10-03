@@ -47,6 +47,15 @@ public sealed class DefinedNameGrammarTests
         // the union cannot be found by splitting the text first.
         { "'A,B'!$A$1", "A,B", NameAreaKind.Rectangle, 1, 1, 1, 1 },
         { "'!'!$A$1", "!", NameAreaKind.Rectangle, 1, 1, 1, 1 },
+
+        // The hardest case in `"'" (char | "''")* "'"`: an escaped apostrophe immediately before
+        // the closing quote, so three quotes run together and only the lookahead tells the pair
+        // from the terminator. One character off and the name would be `Ab''` or the ref would be
+        // rejected outright.
+        { "'Ab'''!$A$1", "Ab'", NameAreaKind.Rectangle, 1, 1, 1, 1 },
+
+        // The same production taken to its floor: a sheet whose whole name is one apostrophe.
+        { "''''!$A$1", "'", NameAreaKind.Rectangle, 1, 1, 1, 1 },
     };
 
     public static TheoryData<string> Rejected => new()
@@ -83,6 +92,11 @@ public sealed class DefinedNameGrammarTests
         "Sheet1!$A$1048577",
         "Sheet1!$A$0",
         "Sheet1!$0:$3",
+
+        // A row number far wider than an int. §4.2's range refuses it either way; what is pinned
+        // is that it is refused rather than wrapped — the digits are accumulated by hand precisely
+        // so a hostile file cannot overflow its way back inside the range.
+        "Sheet1!$A$99999999999999999999",
 
         // Column letters are uppercase, as §4.2 writes them (FS-01 OPEN-18).
         "Sheet1!$a$1",
@@ -209,6 +223,34 @@ public sealed class DefinedNameGrammarTests
         // FS-01 §7: parsing is a pure function of the input bytes. NameArea is a record, so this
         // compares by value.
         first.ShouldNotBeNull().ShouldBe(second.ShouldNotBeNull());
+    }
+
+    [Theory]
+
+    // The second ref is not a reference at all.
+    [InlineData("Sheet1!$A$1,OFFSET(Sheet1!$A$1,0,0,2,2)")]
+
+    // The second ref is a reference outside §4.2's range.
+    [InlineData("Sheet1!$A$1,Sheet1!$XFE$1")]
+
+    // The second ref names an area of two different shapes.
+    [InlineData("Sheet1!$A$1,Sheet1!$A:$3")]
+
+    // The failure is in the middle, so a parser that stopped at the first problem and kept what
+    // it had would still be holding one good rectangle.
+    [InlineData("Sheet1!$A$1,Sheet1!nonsense,Sheet1!$C$3")]
+    public void One_bad_ref_rejects_the_whole_union_rather_than_half_of_it(string text)
+    {
+        // `refUnion := ref (',' ref)*` matches the whole text or none of it, and the consequence
+        // is a fidelity one: a partially accepted union would hand FS-03 §4.1 a print area that
+        // covers some of what the file asked for and paginate it as though it were all of it —
+        // silently, because the name would look resolved. §4.6's answer to a text that does not
+        // match is W1023 for the whole name, so `Areas` has to come back empty.
+        DefinedNameGrammar.TryParse(text, out IReadOnlyList<NameArea>? areas).ShouldBeFalse(text);
+        areas.ShouldBeNull(text);
+
+        new DefinedName(DefinedName.PrintArea, 0, text, areas ?? [])
+            .IsReferenceUnion.ShouldBeFalse(text);
     }
 
     [Fact]
