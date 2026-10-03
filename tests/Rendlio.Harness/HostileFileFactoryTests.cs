@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 
 namespace Rendlio.Harness;
@@ -218,6 +219,51 @@ public sealed class HostileFileFactoryTests
     }
 
     [Fact]
+    public void The_widest_dense_sheet_a_single_letter_column_reference_holds_is_the_boundary()
+    {
+        // BuildDenseRows names its columns with one letter, so column 27 would be referenced as
+        // "[" — a part that still parses as XML and is no longer a worksheet. The failure would
+        // surface wherever that fixture is eventually opened rather than here, which is why the
+        // writer refuses instead of emitting it. Same rule as the compound-file name above.
+        string widest = WorksheetOf(HostileFileFactory.BuildDenseRows(1, HostileFileFactory.MaxDenseColumns));
+
+        widest.ShouldContain("""<c r="Z1" t="inlineStr"><is><t>Z1</t></is></c>""");
+        widest.ShouldNotContain("[");
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => HostileFileFactory.BuildDenseRows(1, HostileFileFactory.MaxDenseColumns + 1));
+    }
+
+    [Fact]
+    public void A_dense_sheet_is_the_rectangle_it_was_asked_for()
+    {
+        // The generator's whole contract: rows × columns cells, each carrying its own reference as
+        // text so that the bytes are a function of the arguments and nothing else. SEC/cancel's
+        // committed input is this rectangle, and SecAbortFixtureTests divides the part's length by
+        // the cell count to argue about the million-row fixture's size — an off-by-one row here
+        // would make that argument quietly wrong rather than fail it.
+        string sheet = WorksheetOf(
+            HostileFileFactory.BuildDenseRows(HostileFileFactory.CancelRows, HostileFileFactory.CancelColumns));
+
+        Occurrences(sheet, "<row r=").ShouldBe(HostileFileFactory.CancelRows);
+        Occurrences(sheet, "t=\"inlineStr\"")
+            .ShouldBe(HostileFileFactory.CancelRows * HostileFileFactory.CancelColumns);
+        sheet.ShouldContain("""<c r="A1" t="inlineStr"><is><t>A1</t></is></c>""");
+        sheet.ShouldContain("""<c r="E200" t="inlineStr"><is><t>E200</t></is></c>""");
+    }
+
+    [Fact]
+    public void A_dense_sheet_checks_its_dimensions()
+    {
+        // Zero is the documented floor, not an error: an empty sheetData is still a workbook, and
+        // it is what the degenerate end of a size sweep asks for.
+        Should.NotThrow(() => HostileFileFactory.BuildDenseRows(0, 0));
+
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.BuildDenseRows(-1, 1));
+        Should.Throw<ArgumentOutOfRangeException>(() => HostileFileFactory.BuildDenseRows(1, -1));
+    }
+
+    [Fact]
     public void Write_mode_creates_the_directory_and_names_the_input_file()
     {
         DirectoryInfo temp = Directory.CreateTempSubdirectory("rendlio-harness-");
@@ -256,5 +302,34 @@ public sealed class HostileFileFactoryTests
         {
             temp.Delete(recursive: true);
         }
+    }
+
+    /// <summary>The worksheet part of a package this generator built.</summary>
+    /// <param name="container">The container bytes.</param>
+    /// <returns>The part's XML.</returns>
+    private static string WorksheetOf(byte[] container)
+    {
+        using var file = new MemoryStream(container);
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read);
+        using Stream entry = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        using var reader = new StreamReader(entry);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>Non-overlapping occurrences of <paramref name="value"/> in <paramref name="text"/>.</summary>
+    /// <param name="text">The text to search.</param>
+    /// <param name="value">What to count.</param>
+    /// <returns>How many times it occurs.</returns>
+    private static int Occurrences(string text, string value)
+    {
+        int count = 0;
+        int at = text.IndexOf(value, StringComparison.Ordinal);
+        while (at >= 0)
+        {
+            count++;
+            at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal);
+        }
+
+        return count;
     }
 }

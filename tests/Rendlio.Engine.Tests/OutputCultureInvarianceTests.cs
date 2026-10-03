@@ -101,6 +101,93 @@ public sealed class OutputCultureInvarianceTests
         outcome.ExitCode.ShouldBe(4);
     }
 
+    [Fact]
+    public void The_backstops_timeout_report_is_invariant_under_the_timer_threads_own_culture()
+    {
+        // The other W8109, and the one the test above cannot reach: FS-12 §8 item 4's backstop
+        // formats it on the timer's thread, not the pipeline's. CultureInfo.CurrentCulture is
+        // per-thread and does not follow a Thread the runtime starts, so the culture the
+        // conversion ran under is not the culture the backstop reports under — on a German host
+        // both get de-DE for real, and each thread gets it independently. A report that reads
+        // "0,063-second timeout" is not the machine-readable report FS-09 §6 promises, and it
+        // would read that way only on the path a stuck conversion takes.
+        var timeout = TimeSpan.FromMilliseconds(62.5);
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor =
+            OutputFixtures.Governor(time, ResourceLimits.Defaults with { Timeout = timeout });
+        List<CompatibilityReport> reports = [];
+        List<int> exits = [];
+
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ =>
+            {
+                StuckPastTheGracePeriodInAHostileCulture(time, timeout);
+
+                // The native call finally returns, into a token the deadline cancelled long ago.
+                throw new OperationCanceledException();
+            },
+            reports.Add,
+            governor,
+            exits.Add);
+
+        exits.ShouldBe([4]);
+
+        // reports[0] is the backstop's — the one formatted on the hostile-culture thread, and the
+        // only one that exists in production, where the termination above does not return.
+        reports[0].Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        reports[0].Warnings.ShouldHaveSingleItem().Message
+            .ShouldBe("Conversion exceeded the 0.063-second timeout");
+
+        // reports[1] is the pipeline's own, which only a test ever sees: it comes from the same
+        // builder the backstop already wrote to, so it repeats that entry alongside its own. What
+        // it is good for is the comparison — the same W8109 formatted on the pipeline's thread,
+        // under the pipeline's culture. Every spelling agreeing is the claim: the two threads
+        // cannot disagree about the deadline because neither reads the ambient culture.
+        reports[1].Warnings.Select(static warning => warning.Message).Distinct(StringComparer.Ordinal)
+            .ShouldBe([reports[0].Warnings[0].Message]);
+    }
+
+    /// <summary>
+    /// Stands in for the stuck native call of FS-12 §8 item 4, with the hostile culture set on the
+    /// thread the backstop will run on rather than on the pipeline's.
+    /// </summary>
+    /// <param name="time">The run's clock.</param>
+    /// <param name="timeout">The run's deadline.</param>
+    /// <remarks>
+    /// A separate thread is what makes the culture a separate ambient value: the hand-driven clock
+    /// runs a due timer on whoever advances it, so advancing from here would format the report on
+    /// the pipeline's thread and under the pipeline's culture — the case the test above already
+    /// covers.
+    /// </remarks>
+    private static void StuckPastTheGracePeriodInAHostileCulture(FakeTimeProvider time, TimeSpan timeout)
+    {
+        Exception? onTheTimerThread = null;
+        var backstop = new Thread(() =>
+        {
+            try
+            {
+                InCommaDecimalCulture(() =>
+                {
+                    time.Advance(timeout + ConversionWatchdog.Grace);
+                    return 0;
+                });
+            }
+            catch (Exception exception)
+            {
+                onTheTimerThread = exception;
+            }
+        });
+
+        backstop.Start();
+        backstop.Join();
+
+        // A backstop that threw would take a thread-pool thread down with it in production, where
+        // there is nobody to catch it.
+        onTheTimerThread.ShouldBeNull();
+    }
+
     /// <summary>Everything one run of the protocol let a culture-sensitive path reach.</summary>
     private sealed record Snapshot(
         IReadOnlyList<string> Names,
