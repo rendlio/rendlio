@@ -71,7 +71,7 @@ measurement is `docs/internal/discovery/OPEN-2-ratio-floor.md` and its assertion
 `tests/Rendlio.Ooxml.Tests/CompressionRatioFloorTests.cs`, which pins this fixture from both
 sides — it still trips at the shipped floor, and it stops tripping at 4 MiB.
 
-FS-12 **OPEN-10** is open and this fixture is one of its inputs: whether W8004 should keep an
+FS-12 **OPEN-11** is open and this fixture is one of its inputs: whether W8004 should keep an
 exit-4 refusal at all, given a cap that can only sit in [786, 1026] and is therefore evadable
 at ~4% amplification cost.
 

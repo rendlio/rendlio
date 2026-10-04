@@ -100,11 +100,12 @@ public sealed class Fs12RatioContractTests
     public void Every_open_decision_carries_a_unique_id_and_one_of_the_three_documented_states()
     {
         // This branch and RE-53 both added an `OPEN-8` row to this table and no gate noticed; it
-        // took a rebase conflict to surface. A later rebase repeated it exactly one number along,
-        // against RE-52's `OPEN-9`, so this branch's row is now OPEN-10. An ID is a published
-        // cross-reference — SandboxPolicy.cs, PartialOutputScope.cs and two fixture READMEs cite
-        // these numbers — so a collision silently redirects a citation to somebody else's
-        // decision. Uniqueness is the invariant that was actually violated, twice.
+        // took a rebase conflict to surface. Two later rebases repeated it one number along each
+        // time — against RE-52's `OPEN-9` and then RE-88's `OPEN-10` — so this branch's row is now
+        // OPEN-11. An ID is a published cross-reference — SandboxPolicy.cs, PartialOutputScope.cs,
+        // TransientLockRetry.cs and two fixture READMEs cite these numbers — so a collision
+        // silently redirects a citation to somebody else's decision. Uniqueness is the invariant
+        // that was actually violated, three times.
         List<string[]> rows = OpenDecisionRows(Section(Doc(Fs12), "## Open decisions"));
 
         rows.Count.ShouldBeGreaterThan(1);
@@ -128,7 +129,7 @@ public sealed class Fs12RatioContractTests
         // The two rows this work item is accountable for: OPEN-2 closed, and the residual shape
         // question it spun out still carried rather than dropped.
         Cell(rows, "OPEN-2", 2).Trim('*').ShouldBe("resolved");
-        Cell(rows, "OPEN-10", 2).Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
+        Cell(rows, "OPEN-11", 2).Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
     }
 
     /// <summary>Runs the real guard over the committed ratio bomb at one cap.</summary>
