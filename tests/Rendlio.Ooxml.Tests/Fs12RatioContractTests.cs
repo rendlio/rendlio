@@ -133,7 +133,7 @@ public sealed class Fs12RatioContractTests
     /// <summary>Runs the real guard over the committed ratio bomb at one cap.</summary>
     private static bool GuardTripsOnTheBomb(int cap)
     {
-        byte[] container = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFixtures.RatioBomb));
+        byte[] container = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFileFactory.RatioBomb));
 
         using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits with { MaxCompressionRatio = cap });
         using var stream = new MemoryStream(container, writable: false);
