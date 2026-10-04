@@ -42,6 +42,16 @@ public sealed class CompressionRatioFloorTests
         MaxUncompressedTotal = long.MaxValue,
     };
 
+    /// <summary>
+    /// The bomb fixture's worst running ratio past the shipped floor, read from committed bytes
+    /// so it depends only on the decompressor. The upper edge of the FS-12 §3.1 window is
+    /// derived from it.
+    /// </summary>
+    private static long BombRatio => CompressionRatioProbe
+        .MeasureFile(RepoPaths.FixtureInput(HostileFileFactory.RatioBomb), HostileFileFactory.RatioBomb)
+        .Parts.Single(static part => part.Name == "xl/sharedStrings.xml")
+        .WorstAt(ShippedFloor);
+
     [Fact]
     public void No_committed_fixture_part_would_trip_the_ratio_guard()
     {
@@ -197,6 +207,65 @@ public sealed class CompressionRatioFloorTests
         File.WriteAllText(destination, ledger.ToString());
     }
 
+    [Fact]
+    public void The_false_positive_free_window_is_the_one_the_FS_documents()
+    {
+        // FS-12 §3.1 item 3 states the window normatively as [786, 1026], derived from two
+        // integer inequalities rather than from the real-valued ratios. Nothing else in this
+        // class pins either edge: a runtime whose deflate moved the worst legitimate part to
+        // 900:1 would leave every other test here green while the FS text quietly became false.
+        // On a failure, re-measure and correct FS-12 §3.1 — do not widen the assertion.
+        WorstLegitimatePart().Ratio.ShouldBe(786L, "FS-12 §3.1 item 3: the window's lower edge");
+        BombRatio.ShouldBe(1027L, "FS-12 §3.1 item 3: cap <= 1026 follows from the bomb's 1027");
+
+        ShippedCap.ShouldBeGreaterThanOrEqualTo(786);
+        ShippedCap.ShouldBeLessThanOrEqualTo(1026);
+    }
+
+    [Theory]
+    [InlineData(1027, false)]
+    [InlineData(1026, true)]
+    public void A_cap_equal_to_the_bombs_own_ratio_lets_the_bomb_through(int cap, bool trips)
+    {
+        // The window's upper edge is an off-by-one claim about a strict `>` applied to an
+        // integer ratio, and it is what decides whether SEC-ratio-bomb fires at all. Asserted
+        // against the real guard rather than the probe, and over committed bytes, so the
+        // outcome depends on the decompressor alone and not on the day's encoder.
+        byte[] container = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFileFactory.RatioBomb));
+
+        GuardTrips(container, "xl/sharedStrings.xml", cap).ShouldBe(trips);
+    }
+
+    [Fact]
+    public void A_cap_at_the_worst_legitimate_ratio_spares_it_and_one_below_refuses_it()
+    {
+        // The window's lower edge, at the real guard. The part is found by measurement rather
+        // than by name, so the assertion follows the worst case if a worse one is ever added to
+        // LegitimateWorkbooks.
+        (byte[] Container, string Part, long Ratio) worst = WorstLegitimatePart();
+
+        GuardTrips(worst.Container, worst.Part, (int)worst.Ratio)
+            .ShouldBeFalse($"{worst.Part} at cap {worst.Ratio}");
+        GuardTrips(worst.Container, worst.Part, (int)worst.Ratio - 1)
+            .ShouldBeTrue($"{worst.Part} at cap {worst.Ratio - 1}");
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void The_floor_is_strict_so_a_part_of_exactly_the_floor_is_never_sampled(int extra, bool trips)
+    {
+        // FS-12 §3.1 step 5 says `bytesOut > 1 MiB`, not `>=`. A part of exactly 1,048,576 B is
+        // therefore never sampled however compressible it is, and one byte more is. Driven with
+        // a cap of 1 so the floor is the only thing that can decide the outcome — at the
+        // shipped cap neither case would fire and the boundary would go untested.
+        byte[] content = new byte[ShippedFloor + extra];
+        Array.Fill(content, (byte)'A');
+        byte[] container = ZipBuilder.Build(new ZipEntrySpec("xl/sharedStrings.xml", content));
+
+        GuardTrips(container, "xl/sharedStrings.xml", 1).ShouldBe(trips);
+    }
+
     /// <summary>A container paired with the label it appears under in the ledger.</summary>
     /// <param name="Label">The label.</param>
     /// <param name="Container">The container bytes.</param>
@@ -295,6 +364,33 @@ public sealed class CompressionRatioFloorTests
         {
             return true;
         }
+    }
+
+    /// <summary>
+    /// The legitimate case whose part shows the worst running ratio past the shipped floor —
+    /// the one the window's lower edge is derived from.
+    /// </summary>
+    private static (byte[] Container, string Part, long Ratio) WorstLegitimatePart() =>
+        LegitimateInputs.Value
+            .SelectMany(static input => CompressionRatioProbe.Measure(input.Container, input.Label)
+                .Parts
+                .Select(part => (Container: input.Container, Part: part.Name, Ratio: part.WorstAt(ShippedFloor))))
+            .MaxBy(static row => row.Ratio);
+
+    /// <summary>Runs the real guard over one part at one cap and reports whether W8004 fired.</summary>
+    /// <param name="container">The container bytes.</param>
+    /// <param name="partName">The part to open.</param>
+    /// <param name="cap">The <c>RENDLIO_MAX_COMPRESSION_RATIO</c> value to run under.</param>
+    /// <returns><see langword="true"/> when W8004 fired.</returns>
+    private static bool GuardTrips(byte[] container, string partName, int cap)
+    {
+        // Only the ratio counter can fire under these limits, so a verdict here is the ratio
+        // arithmetic's and nothing else's.
+        using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits with { MaxCompressionRatio = cap });
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+
+        return GuardVerdict(package, partName);
     }
 
     private static string Describe(IEnumerable<PartRatio> parts) => string.Join(
