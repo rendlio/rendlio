@@ -18,7 +18,7 @@ file into tens of gigabytes.
 the longest match one length/distance pair can encode), so a constant run is the maximal bomb
 the format admits and this fixture is 99.6% of the way to it. That is also why the cap sits at
 1000:1 rather than lower — FS-12 OPEN-2 measured legal SpreadsheetML reaching 786:1, so
-anything below 787:1 refuses real workbooks.
+anything below 786:1 refuses real workbooks.
 
 The guard is a live counter, not a check on the declared sizes: FS-12 §3.1 step 5 measures
 bytes actually produced against bytes actually consumed, because both size fields in a ZIP
@@ -72,7 +72,7 @@ measurement is `docs/internal/discovery/OPEN-2-ratio-floor.md` and its assertion
 sides — it still trips at the shipped floor, and it stops tripping at 4 MiB.
 
 FS-12 **OPEN-10** is open and this fixture is one of its inputs: whether W8004 should keep an
-exit-4 refusal at all, given a cap that can only sit in [787, 1027] and is therefore evadable
+exit-4 refusal at all, given a cap that can only sit in [786, 1026] and is therefore evadable
 at ~4% amplification cost.
 
 ## Expectation once the pipeline lands
