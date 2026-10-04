@@ -308,8 +308,10 @@ public sealed class SecFixtureTests
     [Fact]
     public void The_ratio_bomb_fixture_really_is_over_the_cap()
     {
-        // If the committed bytes ever stopped inflating past 200:1 the fixture would pass for
-        // the wrong reason, so the ratio itself is asserted rather than assumed.
+        // If the committed bytes ever stopped inflating past the cap the fixture would pass for
+        // the wrong reason, so the ratio itself is asserted rather than assumed. The margin is
+        // thin by construction — the cap sits just under deflate's 1032:1 ceiling (FS-12 OPEN-2) —
+        // so this assertion is the tripwire for a runtime whose deflate got measurably worse.
         using var archive = new ZipArchive(
             File.OpenRead(RepoPaths.FixtureInput(HostileFileFactory.RatioBomb)),
             ZipArchiveMode.Read);
