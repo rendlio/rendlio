@@ -10,7 +10,7 @@ namespace Rendlio.Harness;
 /// <remarks>
 /// <para><b>Why not <c>DeflateStream</c>.</b> Compressing a buffer would make the achieved
 /// ratio a property of whichever zlib the runtime ships. A compressor that got better would
-/// push these fixtures over 200:1 and silently convert them into W8004 tests — green, and
+/// push these fixtures over 1000:1 and silently convert them into W8004 tests — green, and
 /// no longer testing what they were written for. The encoding here is fixed by this file,
 /// so the ratio is arithmetic rather than an observation. It also costs no memory: a 512 MiB
 /// bomb is built by writing 5 MiB of bits, never by materialising 512 MiB to compress.</para>
@@ -18,7 +18,7 @@ namespace Rendlio.Harness;
 /// <see cref="MatchDistance"/> literals followed by longest-possible back-references:
 /// length 258 (literal/length code 285, 8 bits, no extra bits) at distance 258 (distance
 /// code 16, 5 bits, plus 7 extra bits). That is <see cref="BitsPerMatch"/> bits for
-/// <see cref="MatchLength"/> bytes — a ratio of 103:1, comfortably inside FS-12 §5's 200:1
+/// <see cref="MatchLength"/> bytes — a ratio of 103:1, comfortably inside FS-12 §5's 1000:1
 /// default with no room for arithmetic to drift into it. Length equals distance, so every
 /// copy is a clean non-overlapping block move and inflating a bomb costs about what
 /// <c>memcpy</c> costs.</para>

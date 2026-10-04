@@ -21,8 +21,8 @@ A well-formed OPC package whose `xl/sharedStrings.xml` inflates to 536,871,170 b
 Two things about it are deliberate, and each disables a guard that would otherwise take the
 credit for stopping this file:
 
-**The ratio is 103:1, half the 200:1 cap.** A bomb only trips W8004 if it is careless about
-how many bits it spends. This one is not: the payload is a hand-written deflate stream
+**The ratio is 103:1, a tenth of the 1000:1 cap.** A bomb only trips W8004 if it is careless
+about how many bits it spends. This one is not: the payload is a hand-written deflate stream
 (`tests/Rendlio.Harness/DeflateBomb.cs`) that spells out each 258-byte block as a longest
 match at distance 258 — 20 bits per 258 bytes, by construction rather than by observation.
 So the compression-ratio guard has nothing to say, and the per-entry byte counter is the only
@@ -69,7 +69,7 @@ Produced into the test output directory on first use — `HostileInputs` in
 - `The_fixture_produces_no_output_of_any_kind`, `The_fixture_leaves_nothing_beside_its_own_input`.
 - `The_entry_bomb_fixture_really_inflates_past_the_per_entry_cap` — the entry is inflated to a
   counting sink and measured: exactly 536,871,170 bytes out, over the cap, at a ratio under
-  200:1. A generated fixture has no committed bytes for a reviewer to check, so its README's
+  1000:1. A generated fixture has no committed bytes for a reviewer to check, so its README's
   numbers are asserted rather than trusted.
 - `The_entry_bomb_fixture_declares_a_size_the_pre_check_would_let_through` — the declaration is
   under the cap, so the live counter is what fires.

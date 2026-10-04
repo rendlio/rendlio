@@ -40,9 +40,9 @@ never opened. It is there so the fixture has a whole 128 MiB of margin: a fixtur
 the cap by 1,726 bytes would be one edit to `[Content_Types].xml` away from not crossing it at
 all, and would then pass every test in the suite as a benign workbook.
 
-**The ratio is 103:1, half the 200:1 cap** — same reason as SEC/entry-bomb, same hand-written
-deflate stream (`tests/Rendlio.Harness/DeflateBomb.cs`). A bomb that spends its bits carelessly
-is refused by the ratio guard before any byte counter is consulted.
+**The ratio is 103:1, a tenth of the 1000:1 cap** — same reason as SEC/entry-bomb, same
+hand-written deflate stream (`tests/Rendlio.Harness/DeflateBomb.cs`). A bomb that spends its
+bits carelessly is refused by the ratio guard before any byte counter is consulted.
 
 **Why binary parts.** The walk aborts inside the sixteenth entry, so the fifteen before it are
 decompressed in full and handed on to whatever reads them. A part named `.xml` would reach the

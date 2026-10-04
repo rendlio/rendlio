@@ -6,7 +6,7 @@ namespace Rendlio.Harness;
 /// Self-tests for the hand-written deflate encoder. Everything the bomb fixtures claim rests
 /// on two properties this file proves against the framework's own inflater: the stream decodes,
 /// and it decodes to exactly the size asked for at exactly the advertised ratio. The FS-12 §5
-/// side of it — that the ratio is under the 200:1 cap and the size over a byte cap — is
+/// side of it — that the ratio is under the 1000:1 cap and the size over a byte cap — is
 /// asserted in <c>Rendlio.Ooxml.Tests.SecFixtureTests</c>, where the limits registry is.
 /// </summary>
 public sealed class DeflateBombTests
