@@ -100,12 +100,12 @@ public sealed class Fs12RatioContractTests
     public void Every_open_decision_carries_a_unique_id_and_one_of_the_three_documented_states()
     {
         // This branch and RE-53 both added an `OPEN-8` row to this table and no gate noticed; it
-        // took a rebase conflict to surface. Two later rebases repeated it one number along each
-        // time — against RE-52's `OPEN-9` and then RE-88's `OPEN-10` — so this branch's row is now
-        // OPEN-11. An ID is a published cross-reference — SandboxPolicy.cs, PartialOutputScope.cs,
-        // TransientLockRetry.cs and two fixture READMEs cite these numbers — so a collision
-        // silently redirects a citation to somebody else's decision. Uniqueness is the invariant
-        // that was actually violated, three times.
+        // took a rebase conflict to surface. Three later rebases repeated it one number along
+        // each time — against RE-52's `OPEN-9`, RE-88's `OPEN-10` and RE-60's `OPEN-11` — so this
+        // branch's row is now OPEN-12. An ID is a published cross-reference — SandboxPolicy.cs,
+        // PartialOutputScope.cs, TransientLockRetry.cs and two fixture READMEs cite these numbers
+        // — so a collision silently redirects a citation to somebody else's decision. Uniqueness
+        // is the invariant that was actually violated, four times.
         List<string[]> rows = OpenDecisionRows(Section(Doc(Fs12), "## Open decisions"));
 
         rows.Count.ShouldBeGreaterThan(1);
@@ -132,7 +132,7 @@ public sealed class Fs12RatioContractTests
         // The two rows this work item is accountable for: OPEN-2 closed, and the residual shape
         // question it spun out still carried rather than dropped.
         State(Cell(rows, "OPEN-2", 2)).ShouldBe("resolved");
-        State(Cell(rows, "OPEN-11", 2)).ShouldBeOneOf(["open", "measured", "resolved"]);
+        State(Cell(rows, "OPEN-12", 2)).ShouldBeOneOf(["open", "measured", "resolved"]);
     }
 
     /// <summary>Runs the real guard over the committed ratio bomb at one cap.</summary>
