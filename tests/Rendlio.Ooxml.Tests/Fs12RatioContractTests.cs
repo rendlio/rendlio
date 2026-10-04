@@ -184,6 +184,40 @@ public sealed class Fs12RatioContractTests
         NumberStyles.None,
         CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The discovery record's population-1 table is a dated measurement, not a live view, so a
+    /// fixture landing after it is measured is expected and harmless — the run-time gate in
+    /// <see cref="CompressionRatioFloorTests"/> covers whatever the tree holds. Staleness in the
+    /// other direction is not harmless: a container the record still names but that has been
+    /// renamed or deleted makes the evidence cite something that cannot be re-measured. The
+    /// snapshot has drifted once per rebase of this branch, four times over, always by additions;
+    /// this pins the half that additions cannot cause.
+    /// </summary>
+    private const string Discovery = "docs/internal/discovery/OPEN-2-ratio-floor.md";
+
+    [Fact]
+    public void The_discovery_record_names_only_fixtures_that_still_exist()
+    {
+        // Only the measurement table, identified by its width rather than by position: the section
+        // also carries prose tables, and one of those is what this assertion caught on its first
+        // run. The width is derived from the ladder, so adding a floor moves both together.
+        int measurementCells = CompressionRatioProbe.FloorLadder.Count + 7;
+
+        var named = Section(Doc(Discovery), "## Population 1")
+            .Split('\n')
+            .Where(line => line.StartsWith("| `", StringComparison.Ordinal)
+                && line.Split('|').Length == measurementCells)
+            .Select(static line => Cell(line, 1).Trim('`'))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        // Guards the guard: a rewrite that emptied the table would otherwise satisfy the assertion.
+        named.Count.ShouldBeGreaterThan(10);
+
+        named.Where(static label => !Directory.Exists(RepoPaths.Fixture(label)))
+            .ShouldBeEmpty("the discovery record names fixtures that no longer exist; re-measure it");
+    }
+
     /// <summary>The cells of every `| OPEN-n |` row of the open-decisions table.</summary>
     private static List<string[]> OpenDecisionRows(string section) =>
         section.Split('\n')
