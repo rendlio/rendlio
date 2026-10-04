@@ -22,7 +22,7 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 internal static class LegitimateWorkbooks
 {
-    /// <summary>Uncompressed size each case is grown to: four times the shipped 1 MB floor.</summary>
+    /// <summary>Uncompressed size each case is grown to: four times the shipped 1 MiB floor.</summary>
     internal const int TargetBytes = 4 * 1024 * 1024;
 
     private const string SheetOpen =
@@ -69,7 +69,7 @@ internal static class LegitimateWorkbooks
         Build(
             "worksheet-head-compressible-tail-dense",
             "xl/worksheets/sheet1.xml",
-            "periodic first 2 MB then dense data: the prefix ratio the guard sees far exceeds the part's own",
+            "periodic first 2 MiB then dense data: the prefix ratio the guard sees far exceeds the part's own",
             HeadCompressibleTailDenseSheet()),
         Build(
             "worksheet-merged-ranges",
@@ -179,7 +179,7 @@ internal static class LegitimateWorkbooks
         var builder = new StringBuilder(TargetBytes + (TargetBytes / 2));
         builder.Append(SheetOpen);
 
-        // Half the target as one periodic block, then the rest as ordinary data. At the 1 MB
+        // Half the target as one periodic block, then the rest as ordinary data. At the 1 MiB
         // floor the guard's first sample lands inside the head, where the running ratio is the
         // head's, not the part's — which is the whole reason the floor is a tuning knob.
         int row = 1;

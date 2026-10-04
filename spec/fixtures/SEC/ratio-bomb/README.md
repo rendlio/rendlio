@@ -1,6 +1,6 @@
 # SEC/ratio-bomb
 
-**Exercises:** FS-12 §3.1 step 5 — the per-entry compression-ratio guard and its 1 MB floor.
+**Exercises:** FS-12 §3.1 step 5 — the per-entry compression-ratio guard and its 1 MiB floor.
 Threat **T2** (decompression bomb).
 
 **Registered under:** `F-SEC-zip-guard` (FS-12 — "guarded ZIP/OPC container walk").
