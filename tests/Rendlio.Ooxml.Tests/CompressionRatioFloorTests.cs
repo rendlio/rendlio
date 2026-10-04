@@ -110,18 +110,7 @@ public sealed class CompressionRatioFloorTests
         // The probe re-implements six lines of GuardedPackage's inflate loop. This is what stops
         // that copy from drifting: for every input the measurement covers, the probe's verdict
         // and the guard's behaviour have to agree.
-        var skipped = new List<string>();
-        int compared = 0;
-        foreach (LabelledContainer input in FixtureInputs.Value.Concat(LegitimateInputs.Value))
-        {
-            int parts = CompareToGuard(input);
-            if (parts == 0)
-            {
-                skipped.Add(input.Label);
-            }
-
-            compared += parts;
-        }
+        (int compared, IReadOnlyList<string> skipped) = CompareEverythingToGuard();
 
         // No silent truncation. A per-part refusal now fails inside CompareToGuard, so the only
         // inputs that can drop out are containers the guard refuses at Open — and those are
@@ -197,14 +186,15 @@ public sealed class CompressionRatioFloorTests
             ledger.Append("- `").Append(one.Label).Append("` — ").Append(one.Why).Append('\n');
         }
 
-
         // The equivalence count is generated, not hand-counted. It moved twice while this branch
         // was out — once per rebase that brought new fixtures in — and a number transcribed into
-        // the discovery document by hand was wrong at its own commit both times.
+        // the discovery document by hand was wrong at its own commit both times. It comes from the
+        // same walk The_probe_predicts_the_guard_exactly asserts on, so a ledger cannot be written
+        // from a walk that has stopped agreeing with the guard.
         ledger.Append("\n## Probe/guard equivalence\n\n")
             .Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"Parts compared against the real guard: {Comparable()}. Containers the guard "))
+                $"Parts compared against the real guard: {CompareEverythingToGuard().Compared}. Containers the guard "))
             .Append("refuses at `Open` contribute none — they are hostile by construction, and the\n")
             .Append("probe records the refusal instead.\n");
 
@@ -230,6 +220,26 @@ public sealed class CompressionRatioFloorTests
 
         ShippedCap.ShouldBeGreaterThanOrEqualTo(786);
         ShippedCap.ShouldBeLessThanOrEqualTo(1026);
+    }
+
+    [Fact]
+    public void The_windows_lower_edge_holds_over_every_input_the_claim_covers()
+    {
+        // The 786 above is derived from LegitimateWorkbooks alone, but FS-12 §3.1 item 3's claim is
+        // about legitimate input as such, and the committed fixtures are the other half of the
+        // population — globbed at run time, so they grow without this file being edited. A fixture
+        // arriving with a part between 787:1 and the shipped 1000:1 past the floor would make the
+        // documented lower edge false while every other assertion here stayed green: it trips no
+        // guard, so No_committed_fixture_part_would_trip_the_ratio_guard passes, and it is not a
+        // constructed case, so the derivation above never sees it.
+        //
+        // Today only the bomb's part reaches the floor at all, which is exactly why nothing else
+        // notices. On a failure, re-measure and correct FS-12 §3.1 — do not widen the assertion.
+        (string Label, string Part, long Ratio) worst = WorstNonBombRatio();
+
+        worst.Ratio.ShouldBe(
+            786L,
+            $"worst non-bomb ratio past the floor is now {worst.Label} :: {worst.Part}");
     }
 
     [Theory]
@@ -345,19 +355,36 @@ public sealed class CompressionRatioFloorTests
     }
 
     /// <summary>
-    /// How many parts <see cref="The_probe_predicts_the_guard_exactly"/> compares — the same
-    /// walk, without the assertions, so the ledger can state the number rather than have it
-    /// transcribed.
+    /// Asserts probe against guard over every input the measurement covers, in one walk shared by
+    /// the equivalence test and the ledger.
     /// </summary>
-    private static int Comparable() =>
-        FixtureInputs.Value.Concat(LegitimateInputs.Value).Sum(static input =>
+    /// <returns>
+    /// How many parts were compared, and the labels of the containers the guard refused before any
+    /// part could be.
+    /// </returns>
+    /// <remarks>
+    /// One walk rather than two on purpose. The count exists because a hand-transcribed one was
+    /// wrong at its own commit twice, and a second walk written to produce it could drift from the
+    /// asserted one exactly the same way — silently, since the ledger is generated off the opt-in
+    /// <c>RENDLIO_RATIO_LEDGER</c> path that CI never takes.
+    /// </remarks>
+    private static (int Compared, IReadOnlyList<string> Skipped) CompareEverythingToGuard()
+    {
+        var skipped = new List<string>();
+        int compared = 0;
+        foreach (LabelledContainer input in FixtureInputs.Value.Concat(LegitimateInputs.Value))
         {
-            using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits);
-            using GuardedPackage? package = TryOpen(input.Container, governor);
-            return package is null
-                ? 0
-                : CompressionRatioProbe.Measure(input.Container, input.Label).Parts.Count;
-        });
+            int parts = CompareToGuard(input);
+            if (parts == 0)
+            {
+                skipped.Add(input.Label);
+            }
+
+            compared += parts;
+        }
+
+        return (compared, skipped);
+    }
 
     /// <summary>Opens a container under the guard, or reports that the guard refused it.</summary>
     private static GuardedPackage? TryOpen(byte[] container, ResourceGovernor governor)
@@ -390,6 +417,20 @@ public sealed class CompressionRatioFloorTests
             return true;
         }
     }
+
+    /// <summary>
+    /// The worst running ratio past the shipped floor over everything the zero-false-positive
+    /// claim covers — every committed fixture part except the bomb's, and every constructed case.
+    /// </summary>
+    /// <returns>The label and part that produced it, so a drift names its own cause.</returns>
+    private static (string Label, string Part, long Ratio) WorstNonBombRatio() =>
+        FixtureInputs.Value
+            .Where(static input => input.Label != HostileFileFactory.RatioBomb)
+            .Concat(LegitimateInputs.Value)
+            .SelectMany(static input => CompressionRatioProbe.Measure(input.Container, input.Label)
+                .Parts
+                .Select(part => (Label: input.Label, Part: part.Name, Ratio: part.WorstAt(ShippedFloor))))
+            .MaxBy(static row => row.Ratio);
 
     /// <summary>
     /// The legitimate case whose part shows the worst running ratio past the shipped floor —
