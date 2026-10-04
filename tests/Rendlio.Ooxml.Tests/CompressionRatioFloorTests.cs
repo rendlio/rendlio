@@ -126,6 +126,38 @@ public sealed class CompressionRatioFloorTests
     }
 
     [Fact]
+    public void The_walk_loads_every_workbook_container_the_fixture_tree_commits()
+    {
+        // The other half of "no silent truncation", and the half nothing covered: the test above
+        // can only account for containers the walk actually loaded, and LoadFixtures globs
+        // `input.xlsx` alone. A macro-enabled fixture would therefore never reach the guard, never
+        // appear in the ledger, and never be missed by anything — while
+        // Fs12RatioContractTests.The_discovery_record_names_only_fixtures_that_still_exist says in
+        // its own remarks that this rig "covers whatever the tree holds". `.xlsm` is not a
+        // hypothetical: CorpusMeasurements already accepts it, and `vbaProject.bin` is coverage
+        // gap 2 of the discovery record, so the fixture written to close that gap is exactly the
+        // one that would land invisible. There is none today, which is why this asserts the two
+        // sets are equal rather than pinning a count.
+        string root = Path.Combine(RepoPaths.Root, "spec", "fixtures");
+        var committed = Directory.EnumerateFiles(root, "input.*", SearchOption.AllDirectories)
+            .Where(static path => path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".xlsm", StringComparison.OrdinalIgnoreCase))
+            .Select(path => Path.GetRelativePath(root, Path.GetDirectoryName(path)!)
+                .Replace(Path.DirectorySeparatorChar, '/'))
+            .OrderBy(static label => label, StringComparer.Ordinal)
+            .ToList();
+
+        // Guards the guard: a glob that matched nothing would otherwise satisfy the comparison.
+        committed.Count.ShouldBeGreaterThan(10);
+
+        IEnumerable<string> loaded = FixtureInputs.Value.Select(static input => input.Label);
+        committed.Except(loaded, StringComparer.Ordinal)
+            .ShouldBeEmpty(
+                "the ratio walk does not load every workbook committed under spec/fixtures; a "
+                + "container it cannot see is measured by nothing and missed by nothing");
+    }
+
+    [Fact]
     public void Raising_the_floor_never_makes_the_guard_more_eager()
     {
         // The property the ladder in the discovery document rests on: the sample points past a
