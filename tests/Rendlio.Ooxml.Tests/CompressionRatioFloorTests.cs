@@ -100,11 +100,25 @@ public sealed class CompressionRatioFloorTests
         // The probe re-implements six lines of GuardedPackage's inflate loop. This is what stops
         // that copy from drifting: for every input the measurement covers, the probe's verdict
         // and the guard's behaviour have to agree.
-        int compared = FixtureInputs.Value.Concat(LegitimateInputs.Value).Sum(CompareToGuard);
+        var skipped = new List<string>();
+        int compared = 0;
+        foreach (LabelledContainer input in FixtureInputs.Value.Concat(LegitimateInputs.Value))
+        {
+            int parts = CompareToGuard(input);
+            if (parts == 0)
+            {
+                skipped.Add(input.Label);
+            }
 
-        // No silent truncation: a refactor that stopped reaching the inputs would otherwise
-        // leave this test passing on nothing.
-        compared.ShouldBeGreaterThan(30);
+            compared += parts;
+        }
+
+        // No silent truncation. A per-part refusal now fails inside CompareToGuard, so the only
+        // inputs that can drop out are containers the guard refuses at Open — and those are
+        // hostile by construction, which is the invariant asserted rather than the count alone.
+        skipped.Where(static label => !label.StartsWith("SEC/", StringComparison.Ordinal))
+            .ShouldBeEmpty("only a hostile SEC fixture may be refused before its parts are compared");
+        compared.ShouldBeGreaterThan(50, $"skipped at Open: {string.Join(", ", skipped)}");
     }
 
     [Fact]
@@ -165,6 +179,15 @@ public sealed class CompressionRatioFloorTests
         ledger.Append("## Committed fixtures\n\n").Append(Render(Measure(FixtureInputs.Value)));
         ledger.Append("\n## Legitimate worst cases\n\n").Append(Render(Measure(LegitimateInputs.Value)));
 
+        // Each constructed case carries the reason it is the worst legitimate case of its kind.
+        // The ledger is what the FS quotes, so the justification travels with the numbers rather
+        // than living only in the generator.
+        foreach (LegitimateWorkbooks.Case one in LegitimateWorkbooks.All())
+        {
+            ledger.Append("- `").Append(one.Label).Append("` — ").Append(one.Why).Append('\n');
+        }
+
+
         List<ContainerRatios> corpus = CorpusMeasurements();
         ledger.Append("\n## Real-world sample\n\n")
             .Append(corpus.Count == 0
@@ -220,24 +243,38 @@ public sealed class CompressionRatioFloorTests
     private static int CompareToGuard(LabelledContainer input)
     {
         using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits);
+
+        // The catch is scoped to Open and no further. A container the guard refuses outright has
+        // no verdict to compare against — SEC/zip-slip's traversal names are refused there, before
+        // any part is read — but a refusal of one *part* is a disagreement with the probe, which
+        // measured that part fine, so it has to reach the assertions instead of being swallowed
+        // along with the rest of the container's count.
+        using GuardedPackage? package = TryOpen(input.Container, governor);
+        if (package is null)
+        {
+            return 0;
+        }
+
+        ContainerRatios measured = CompressionRatioProbe.Measure(input.Container, input.Label);
+        foreach (PartRatio part in measured.Parts)
+        {
+            GuardVerdict(package, part.Name)
+                .ShouldBe(part.TripsAt(ShippedFloor, ShippedCap), $"{input.Label} :: {part.Name}");
+        }
+
+        return measured.Parts.Count;
+    }
+
+    /// <summary>Opens a container under the guard, or reports that the guard refused it.</summary>
+    private static GuardedPackage? TryOpen(byte[] container, ResourceGovernor governor)
+    {
         try
         {
-            using var package = GuardedPackage.Open(new MemoryStream(input.Container, writable: false), governor);
-            ContainerRatios measured = CompressionRatioProbe.Measure(input.Container, input.Label);
-            foreach (PartRatio part in measured.Parts)
-            {
-                GuardVerdict(package, part.Name)
-                    .ShouldBe(part.TripsAt(ShippedFloor, ShippedCap), $"{input.Label} :: {part.Name}");
-            }
-
-            return measured.Parts.Count;
+            return GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
         }
         catch (ContainerGuardException)
         {
-            // The probe measures every entry it can reach, including ones a *name* rule refuses:
-            // SEC/zip-slip's traversal entries mean the guard never opens that container at all,
-            // so it has no verdict to compare against.
-            return 0;
+            return null;
         }
     }
 

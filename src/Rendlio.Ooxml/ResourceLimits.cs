@@ -53,10 +53,8 @@ public sealed record ResourceLimits(
     /// it.
     /// </summary>
     /// <remarks>
-    /// 1 MiB, settled by the FS-12 OPEN-2 measurement: across 704 real workbooks (14,640 parts)
-    /// only six parts reach this floor at all, and the worst ratio any of them shows is 22:1.
-    /// The floor is what keeps the other 14,634 — <c>printerSettings*.bin</c>, <c>.rels</c>,
-    /// small XML — out of the guard entirely.
+    /// 1 MiB, settled by measurement rather than choice; FS-12 §3.1 "Calibration of the ratio
+    /// guard" carries the evidence and the reasoning.
     /// </remarks>
     public const long CompressionRatioFloorBytes = 1024L * 1024L;
 
