@@ -323,6 +323,22 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
+    public void The_ratio_bomb_report_names_the_cap_that_refused_it()
+    {
+        // The number W8004's message carries is the one OPEN-2 moved, and it is what a user
+        // reads before deciding what to put in RENDLIO_MAX_COMPRESSION_RATIO. Nothing else pins
+        // it: every other assertion on this fixture checks the code, the exit code or the
+        // severity, so a wrong argument handed to ResourceLimitException would render a cap that
+        // was never enforced and stay green.
+        ReportWarning warning = GuardedRun.WalkFile(RepoPaths.FixtureInput(HostileFileFactory.RatioBomb))
+            .Warnings.ShouldHaveSingleItem();
+
+        warning.Message.ShouldContain("xl/sharedStrings.xml");
+        warning.Message.ShouldContain(
+            ResourceLimits.Defaults.MaxCompressionRatio.ToString(CultureInfo.InvariantCulture) + ":1");
+    }
+
+    [Fact]
     public void The_xxe_fixture_really_carries_an_external_entity_declaration()
     {
         // The same argument as the ratio bomb, for the two fixtures whose hostility is *inside* a
