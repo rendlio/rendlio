@@ -27,10 +27,10 @@ a file that needs exactly one, and it could be refused for the overlap rather th
 the element tally — gives 150,000. `mergeCells` follows `sheetData`, which is the order ECMA-376's
 `CT_Worksheet` requires.
 
-The worksheet entry is **`Stored`, not deflated**: 150,000 near-identical elements compress far past
-the 200:1 ratio cap, so a deflated sheet would be refused as a ratio bomb (**W8004**, FS-12 §3.1
-step 5) before any parser counted a `mergeCell`. `Stored` pins the ratio at exactly 1:1, where no
-runtime's deflate implementation can move it.
+The worksheet entry is **`Stored`, not deflated**: 150,000 near-identical elements compress toward
+DEFLATE's 1032:1 ceiling, so a deflated sheet would risk refusal as a ratio bomb (**W8004**, FS-12
+§3.1 step 5) before any parser counted a `mergeCell`. `Stored` pins the ratio at exactly 1:1, where
+no runtime's deflate implementation can move it.
 
 Every other FS-12 §5 quantity stays well inside its cap, and the tests assert that rather than
 assume it: the file size, the per-entry and total uncompressed caps, the entry count and every

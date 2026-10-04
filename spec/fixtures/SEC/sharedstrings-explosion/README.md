@@ -30,16 +30,16 @@ Three deliberate choices make the entry count the *only* thing wrong with the fi
   elements: 3,000,000. `count` is the number of cell references into the table, which this
   one-cell sheet cannot back — so it is left out rather than filled with a number that would make
   the file hostile in a second way. A fixture refusable for two reasons proves neither.
-- **The entry is `Stored`, not deflated.** Three million near-identical elements compress far past
-  the 200:1 ratio cap, so a deflated table would be refused as a ratio bomb (**W8004**, FS-12
-  §3.1 step 5) before any parser counted an `si`. `Stored` pins the ratio at exactly 1:1, where no
-  runtime's deflate implementation can move it. `SEC/ratio-bomb` is the fixture for W8004; this
-  one has to get past it.
+- **The entry is `Stored`, not deflated.** Three million near-identical elements compress toward
+  DEFLATE's 1032:1 ceiling, so a deflated table would risk refusal as a ratio bomb (**W8004**,
+  FS-12 §3.1 step 5) before any parser counted an `si`. `Stored` pins the ratio at exactly 1:1,
+  where no runtime's deflate implementation can move it. `SEC/ratio-bomb` is the fixture for
+  W8004; this one has to get past it.
 
 Every other FS-12 §5 quantity stays well inside its cap, and the tests assert that rather than
 assume it. The container-level ones are measured on the full-scale bytes: ~66 MiB against the
 500 MB file cap, one 69 MB entry against the 512 MiB per-entry cap and the 2 GB total, six entries
-against the 10,000-entry cap, and every entry past the 1 MB floor against the 200:1 ratio. The two
+against the 10,000-entry cap, and every entry past the 1 MB floor against the 1000:1 ratio. The two
 the guarded reader enforces — element depth (three levels: `sst` › `si` › `t`) and text-node length
 (seven characters) — are properties of the package's shape rather than of its size, so the
 legible-scale walk is what puts them through the real guard.
