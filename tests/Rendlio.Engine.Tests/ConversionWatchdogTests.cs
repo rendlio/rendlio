@@ -409,6 +409,162 @@ public sealed class ConversionWatchdogTests
         exits.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void The_backstop_deletes_the_temp_outputs_before_it_writes_the_report()
+    {
+        // FS-12 §8 item 4 lists its steps in order — "deletes temp outputs (§10), writes the
+        // compat report ..., and terminates the process with exit code 4" — and the order is the
+        // requirement, not the sentence's convenience. The report is the step that can block: a
+        // destination on a slow share, a stream with a filter behind it. Writing it first leaves a
+        // truncated document on disk for the whole of that write, and if the operator kills the
+        // process during it — which is what a hung conversion invites — the partial output
+        // survives, the one outcome §10 forbids outright.
+        //
+        // A_stuck_conversion_loses_its_temp_files_gets_its_report_and_ends_with_exit_four checks
+        // the directory once the whole run is over, so it holds just as happily when the deletion
+        // came last. This observes the directory from *inside* the report callback, which is the
+        // only moment the two steps can be told apart.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        List<IReadOnlyList<string>> filesWhenReported = [];
+        List<int> exits = [];
+
+        OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(pageCount: 3),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                directory.FileNames().ShouldBe(["invoice.pdf.rendlio-partial"]);
+
+                StuckPastTheGracePeriod(time);
+                throw new OperationCanceledException();
+            },
+            _ => filesWhenReported.Add(directory.FileNames()),
+            governor,
+            exits.Add);
+
+        // The first report is the backstop's; the second is the pipeline's as it finally unwinds,
+        // past a termination that in production does not return. The backstop's is the one that
+        // has to have found the directory already clean.
+        filesWhenReported[0].ShouldBeEmpty("the temp outputs are deleted before the report is written");
+        exits.ShouldBe([4]);
+    }
+
+    [Fact]
+    public void A_temp_output_that_cannot_be_deleted_costs_the_backstop_neither_its_report_nor_its_exit()
+    {
+        // The other half of the pair An_unwritable_report_destination_does_not_keep_the_process_
+        // alive covers. §8 item 4's implementation note says the report and the temp-file deletion
+        // "are each isolated from the exit ... so a second failure must not be able to leave the
+        // hung process alive" — and until now only the report half of that had a test. A deletion
+        // that threw on the timer thread would have nobody above it to catch it: the process would
+        // neither report nor exit, which is exactly the hang §8 item 4 exists to end.
+        //
+        // The refusal is a directory standing where the temp file was, because that is the one
+        // refusal that is permanent and identical on every platform (see
+        // OutputDirectory.PlantDirectory). Holding the file open is neither: POSIX unlink deletes
+        // an open file, so a Windows sharing violation would simply not arise on the Linux leg.
+        //
+        // This test pays TransientLockRetry.DefaultTotalDelay of real Thread.Sleep — the schedule
+        // §10 wraps every delete in, which a permanent refusal exhausts before failing. That is
+        // the wait Backstop's comment calls out as landing on top of the grace period. No timing
+        // claim is made about it here; the claim is only that the steps behind it still happen.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        var log = new BackstopLog();
+
+        string partial = PartialOutputScope.PartialPathFor(directory.PathTo("invoice.pdf"));
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(pageCount: 3),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+
+                // The scope still owns this path and is about to be asked to delete it. It is now
+                // a path no delete can succeed against.
+                File.Delete(partial);
+                Directory.CreateDirectory(partial);
+
+                StuckPastTheGracePeriod(time);
+                throw new OperationCanceledException();
+            },
+            log.Emit,
+            governor,
+            log.Terminate);
+
+        // Both steps behind the refused deletion still happened, and in order.
+        log.Order.ShouldBe(["report", "exit 4", "report"]);
+
+        CompatibilityReport backstop = log.Reports[0];
+        backstop.Result.Status.ShouldBe(ReportStatus.ResourceLimit);
+        backstop.Result.ExitCode.ShouldBe(4);
+        backstop.PageCount.ShouldBe(0);
+
+        ReportWarning warning = backstop.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.TimeoutExceeded);
+        warning.Message.ShouldBe("Conversion exceeded the 2-second timeout");
+
+        outcome.ExitCode.ShouldBe(4);
+
+        // What the refusal does cost, recorded rather than glossed: the path stays occupied. §10.3
+        // promises no leftover, and against a permanent refusal the protocol cannot keep that
+        // promise — §10.1's pre-write delete is what recovers on the next run. Whether the report
+        // should name the condition is FS-12 OPEN-10 (b).
+        Directory.Exists(partial).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_cancelled_run_keeps_its_W8111_and_is_not_re_reported_as_the_backstops_timeout()
+    {
+        // The disarm failure no exit code can catch. A cancelled run and the backstop both end at
+        // exit 4, so a backstop left armed after a host cancellation is invisible to every
+        // assertion about the code — while the *warning* flips from informational W8111 to error
+        // W8109, telling an operator that the run they stopped themselves ran out of time instead.
+        // FS-12 §8 item 2 and §9 are the two halves that must not be confused, and on this path
+        // they differ in nothing else.
+        using var directory = new OutputDirectory();
+        var time = new FakeTimeProvider();
+        using ResourceGovernor governor = Governor(time);
+        List<CompatibilityReport> reports = [];
+        List<int> exits = [];
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            scope =>
+            {
+                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+
+                // Cancelled well inside the deadline, so CancellationFault names the host and not
+                // the clock: this really is a §9 cancellation and not a §8 timeout arriving as one.
+                throw new OperationCanceledException();
+            },
+            reports.Add,
+            governor,
+            exits.Add);
+
+        outcome.ExitCode.ShouldBe(4);
+        exits.ShouldBeEmpty("the cancellation was reported cooperatively, so nothing terminated");
+        directory.FileNames().ShouldBeEmpty();
+
+        ReportWarning cancelled = reports.ShouldHaveSingleItem().Warnings.ShouldHaveSingleItem();
+        cancelled.Code.ShouldBe(SecurityWarnings.Cancelled);
+        cancelled.Severity.ShouldBe(WarningSeverity.Info);
+
+        // Past the deadline and its grace period, on a clock the finished run no longer owns.
+        time.Advance(Deadline + ConversionWatchdog.Grace + TimeSpan.FromHours(1));
+
+        exits.ShouldBeEmpty("a cancelled run must not also be terminated by the backstop");
+        ReportWarning still = reports.ShouldHaveSingleItem().Warnings.ShouldHaveSingleItem();
+        still.Code.ShouldBe(SecurityWarnings.Cancelled, "and must not be re-reported as a timeout");
+        still.Severity.ShouldBe(WarningSeverity.Info);
+    }
+
     /// <summary>
     /// A clock whose timers ignore <see cref="IDisposable.Dispose"/>, standing in for the one
     /// property a real <see cref="ITimer"/> has and <c>FakeTimeProvider</c> does not: disposing a
