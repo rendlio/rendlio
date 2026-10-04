@@ -39,6 +39,13 @@ findings/
 triage/
 fuzz-bin/
 
+# ---- Local scratch ----------------------------------------------------------
+# Transient per-task working notes kept outside version control. A `git add -A`
+# can otherwise sweep in whichever scratch files happen to be sitting there.
+# Records that ARE repo content live under docs/.
+.scratch/
+.scratch/
+
 # ---- IDE / editor local state ----------------------------------------------
 .vs/
 .idea/
