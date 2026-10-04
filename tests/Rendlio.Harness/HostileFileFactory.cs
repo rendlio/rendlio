@@ -828,11 +828,11 @@ internal static class HostileFileFactory
             SharedStringTable(entries),
 
             // Stored, not deflated — the reason every large scale part is, and the one thing here
-            // that is not obvious. Megabytes of near-identical elements compress far past the
-            // 200:1 cap, so a deflated part would be refused as a ratio bomb (W8004, FS-12 §3.1
-            // step 5) before any parser counted anything: the fixture would be green for the wrong
-            // guard, and would stay green after the counter it was written for landed. Stored puts
-            // the ratio at exactly 1:1, where no runtime's deflate implementation can move it.
+            // that is not obvious. Megabytes of near-identical elements compress toward DEFLATE's
+            // 1032:1 ceiling, so a deflated part would risk refusal as a ratio bomb (W8004, FS-12
+            // §3.1 step 5) before any parser counted anything: the fixture would be green for the
+            // wrong guard, and would stay green after the counter it was written for landed.
+            // Stored puts the ratio at exactly 1:1, where no runtime's deflate can move it.
             // SEC/ratio-bomb is the fixture for W8004; these three have to get past it.
             ZipMethod.Stored)));
 

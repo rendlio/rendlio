@@ -29,10 +29,10 @@ The part is plausible in every other respect, so the record count is the only th
   its size.
 - **There is no `cellStyleXfs`.** It is optional, and it would put an `xf` element in the part
   that the cap does not count — which would make the fixture's own self-check ambiguous.
-- **The entry is `Stored`, not deflated.** 70,000 identical 53-byte records compress far past the
-  200:1 ratio cap, so a deflated table would be refused as a ratio bomb (**W8004**, FS-12 §3.1
-  step 5) before any parser counted an `xf`. `Stored` pins the ratio at exactly 1:1, where no
-  runtime's deflate implementation can move it.
+- **The entry is `Stored`, not deflated.** 70,000 identical 53-byte records compress toward
+  DEFLATE's 1032:1 ceiling, so a deflated table would risk refusal as a ratio bomb (**W8004**,
+  FS-12 §3.1 step 5) before any parser counted an `xf`. `Stored` pins the ratio at exactly 1:1,
+  where no runtime's deflate implementation can move it.
 
 Every other FS-12 §5 quantity stays well inside its cap, and the tests assert that rather than
 assume it: the file size, the per-entry and total uncompressed caps, the entry count and every
