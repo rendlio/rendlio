@@ -113,7 +113,10 @@ public sealed class Fs12RatioContractTests
 
         // The preamble added by this branch defines the vocabulary and the 5-column shape. A row
         // left in the old three-column form, or carrying a state the preamble does not define,
-        // is a row a reader cannot act on.
+        // is a row a reader cannot act on. RE-61 converted the same table to 5 columns
+        // independently, on a two-word vocabulary (`open` / `resolved <date>`); the merged preamble
+        // keeps this branch's three states and adopts RE-61's optional date, which is why the check
+        // reads the leading word — see `State`.
         foreach (string[] row in rows)
         {
             row.Length.ShouldBe(
@@ -121,15 +124,15 @@ public sealed class Fs12RatioContractTests
                 $"{row[1]} is not in the `# | State | Owner | Decision | Discovery task` shape §"
                 + "\"Reading this table\" documents");
 
-            row[2].Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
+            State(row[2]).ShouldBeOneOf(["open", "measured", "resolved"]);
             row[3].ShouldNotBeNullOrWhiteSpace($"{row[1]} names no owner");
             row[4].ShouldNotBeNullOrWhiteSpace($"{row[1]} states no decision");
         }
 
         // The two rows this work item is accountable for: OPEN-2 closed, and the residual shape
         // question it spun out still carried rather than dropped.
-        Cell(rows, "OPEN-2", 2).Trim('*').ShouldBe("resolved");
-        Cell(rows, "OPEN-11", 2).Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
+        State(Cell(rows, "OPEN-2", 2)).ShouldBe("resolved");
+        State(Cell(rows, "OPEN-11", 2)).ShouldBeOneOf(["open", "measured", "resolved"]);
     }
 
     /// <summary>Runs the real guard over the committed ratio bomb at one cap.</summary>
@@ -225,6 +228,14 @@ public sealed class Fs12RatioContractTests
             .Where(static line => line.StartsWith("| OPEN-", StringComparison.Ordinal))
             .Select(static line => line.Split('|').Select(static cell => cell.Trim()).ToArray())
             .ToList();
+
+    /// <summary>
+    /// The state word of an open-decisions `State` cell, without the `**bold**` some rows carry and
+    /// without the optional resolution date. RE-61 closed OPEN-4 as `resolved 2026-10-03`, and its
+    /// own gate (<c>Fs12Open4Tests</c>) requires that date, so the vocabulary is checked on the
+    /// leading word rather than the whole cell. An undefined state word still fails.
+    /// </summary>
+    private static string State(string cell) => cell.Split(' ')[0].Trim('*');
 
     private static string Cell(List<string[]> rows, string id, int index) =>
         rows.Single(row => row[1] == id)[index];
