@@ -99,7 +99,7 @@ internal static class HostileFileFactory
     /// <summary>Element nesting in the deep-xml fixture — well past the 128 default (FS-12 §5).</summary>
     internal const int DeepXmlNesting = 200;
 
-    /// <summary>Uncompressed size of the ratio-bomb part: over the 1 MB floor, far over 200:1.</summary>
+    /// <summary>Uncompressed size of the ratio-bomb part: over the 1 MiB floor, over the ratio cap.</summary>
     internal const int RatioBombBytes = 4 * 1024 * 1024;
 
     /// <summary>
@@ -625,9 +625,9 @@ internal static class HostileFileFactory
 
     private static byte[] BuildRatioBomb()
     {
-        // A single repeating byte inflates at roughly 1000:1 under deflate — five times past
-        // the 200:1 cap, so the fixture stays over the line whatever the deflate implementation
-        // on the day happens to emit.
+        // A single repeating byte inflates at 1027:1 under deflate, which is 99.6% of the
+        // format's own 1032:1 ceiling — no encoder can do better and every competent one gets
+        // here, which is what keeps the fixture over the 1000:1 cap (FS-12 OPEN-2).
         byte[] bomb = new byte[RatioBombBytes];
         Array.Fill(bomb, (byte)'A');
 

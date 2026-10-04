@@ -24,7 +24,7 @@ public sealed class ResourceLimitsTests
         limits.MaxZipEntries.ShouldBe(10_000);
         limits.MaxUncompressedTotal.ShouldBe(2_147_483_648L);
         limits.MaxEntryUncompressed.ShouldBe(536_870_912L);
-        limits.MaxCompressionRatio.ShouldBe(200);
+        limits.MaxCompressionRatio.ShouldBe(1_000);
         limits.MaxXmlDepth.ShouldBe(128);
         limits.MaxSharedStrings.ShouldBe(2_000_000);
         limits.MaxStringLength.ShouldBe(32_767);

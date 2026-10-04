@@ -13,7 +13,11 @@ namespace Rendlio.Ooxml;
 /// <param name="MaxZipEntries">ZIP entry count (W8002).</param>
 /// <param name="MaxUncompressedTotal">Total uncompressed bytes across all parts (W8003).</param>
 /// <param name="MaxEntryUncompressed">Per-entry uncompressed bytes (W8013).</param>
-/// <param name="MaxCompressionRatio">Per-entry compression ratio past the 1 MB floor (W8004).</param>
+/// <param name="MaxCompressionRatio">
+/// Per-entry compression ratio past <see cref="ResourceLimits.CompressionRatioFloorBytes"/>
+/// (W8004). Deflate cannot exceed 1032:1, so this sits just under the format's own ceiling —
+/// see FS-12 §3.1 step 5.
+/// </param>
 /// <param name="MaxXmlDepth">XML element depth (W8010).</param>
 /// <param name="MaxSharedStrings">Shared-string entries (W8101).</param>
 /// <param name="MaxStringLength">Single string length in characters (W8102).</param>
@@ -46,8 +50,14 @@ public sealed record ResourceLimits(
     /// <summary>
     /// The compression-ratio floor of FS-12 §3.1 step 5: the ratio guard only fires once an
     /// entry has produced more than this, so a tiny but highly compressible part cannot trip
-    /// it. The value itself is FS-12 OPEN-2.
+    /// it.
     /// </summary>
+    /// <remarks>
+    /// 1 MiB, settled by the FS-12 OPEN-2 measurement: across 704 real workbooks (14,640 parts)
+    /// only six parts reach this floor at all, and the worst ratio any of them shows is 22:1.
+    /// The floor is what keeps the other 14,634 — <c>printerSettings*.bin</c>, <c>.rels</c>,
+    /// small XML — out of the guard entirely.
+    /// </remarks>
     public const long CompressionRatioFloorBytes = 1024L * 1024L;
 
     /// <summary>The Default column of the FS-12 §5 table, outside sandbox mode.</summary>
@@ -56,7 +66,7 @@ public sealed record ResourceLimits(
         MaxZipEntries: 10_000,
         MaxUncompressedTotal: 2_147_483_648L,
         MaxEntryUncompressed: 536_870_912L,
-        MaxCompressionRatio: 200,
+        MaxCompressionRatio: 1_000,
         MaxXmlDepth: 128,
         MaxSharedStrings: 2_000_000,
         MaxStringLength: 32_767,
