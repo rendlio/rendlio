@@ -113,10 +113,15 @@ public sealed class CompressionRatioFloorTests
         (int compared, IReadOnlyList<string> skipped) = CompareEverythingToGuard();
 
         // No silent truncation. A per-part refusal now fails inside CompareToGuard, so the only
-        // inputs that can drop out are containers the guard refuses at Open — and those are
-        // hostile by construction, which is the invariant asserted rather than the count alone.
+        // inputs that can drop out are containers the guard refuses at Open, and there are two
+        // kinds: SEC fixtures, hostile by construction, and inputs that are not ZIP containers at
+        // all — PARSE's OLE/CFB pair is refused by FS-01 §1.1 sniffing before a part exists, so
+        // neither the probe nor the guard has a verdict there for the other to contradict. A ZIP
+        // refused at Open is still a gap in the walk, and that is what stays asserted here.
         skipped.Where(static label => !label.StartsWith("SEC/", StringComparison.Ordinal))
-            .ShouldBeEmpty("only a hostile SEC fixture may be refused before its parts are compared");
+            .Where(static label => SniffedFormat(label) == ContainerFormat.Zip)
+            .ShouldBeEmpty(
+                "only a hostile SEC fixture or a non-ZIP input may be refused before its parts are compared");
         compared.ShouldBeGreaterThan(50, $"skipped at Open: {string.Join(", ", skipped)}");
     }
 
@@ -195,8 +200,8 @@ public sealed class CompressionRatioFloorTests
             .Append(string.Create(
                 CultureInfo.InvariantCulture,
                 $"Parts compared against the real guard: {CompareEverythingToGuard().Compared}. Containers the guard "))
-            .Append("refuses at `Open` contribute none — they are hostile by construction, and the\n")
-            .Append("probe records the refusal instead.\n");
+            .Append("refuses at `Open` contribute none — they are hostile by construction or not ZIP\n")
+            .Append("containers at all, and the probe records the refusal instead.\n");
 
         List<ContainerRatios> corpus = CorpusMeasurements();
         ledger.Append("\n## Real-world sample\n\n")
@@ -384,6 +389,22 @@ public sealed class CompressionRatioFloorTests
         }
 
         return (compared, skipped);
+    }
+
+    /// <summary>
+    /// What FS-01 §1.1 sniffing makes of a labelled input. A non-ZIP has no parts for the probe to
+    /// measure, so its absence from the comparison is a property of the input rather than a gap in
+    /// the walk. Asked of the engine's own classifier so this cannot drift away from it.
+    /// </summary>
+    private static ContainerFormat SniffedFormat(string label)
+    {
+        byte[] container = FixtureInputs.Value
+            .Concat(LegitimateInputs.Value)
+            .Single(candidate => candidate.Label == label)
+            .Container;
+
+        return FileSniffer.Classify(
+            container.AsSpan(0, Math.Min(FileSniffer.SniffLength, container.Length)));
     }
 
     /// <summary>Opens a container under the guard, or reports that the guard refused it.</summary>
