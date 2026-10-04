@@ -640,7 +640,7 @@ internal static class HostileFileFactory
 
     private static byte[] BuildEntryBomb()
     {
-        // One part, past the per-entry cap, at 103:1 — half of the 200:1 the ratio guard
+        // One part, past the per-entry cap, at 103:1 — a tenth of the 1000:1 the ratio guard
         // refuses. A bomb only trips W8004 if it is careless about how many bits it spends;
         // this one is not, so the per-entry byte counter is the only thing left to stop it.
         List<ZipEntrySpec> entries = BasePackage(BenignSheet);
