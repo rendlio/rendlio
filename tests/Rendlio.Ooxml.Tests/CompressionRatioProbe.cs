@@ -101,7 +101,7 @@ internal static class CompressionRatioProbe
     ];
 
     /// <summary>
-    /// Candidate values for the floor, from four doublings below the shipped 1 MB to four
+    /// Candidate values for the floor, from four doublings below the shipped 1 MiB to four
     /// above. The worst ratio past a floor is non-increasing in the floor — a larger floor
     /// admits a subset of the smaller floor's sample points — so this ladder brackets the
     /// trade-off OPEN-2 has to settle.

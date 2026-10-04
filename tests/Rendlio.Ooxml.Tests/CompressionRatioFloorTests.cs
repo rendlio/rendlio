@@ -198,6 +198,16 @@ public sealed class CompressionRatioFloorTests
         }
 
 
+        // The equivalence count is generated, not hand-counted. It moved twice while this branch
+        // was out — once per rebase that brought new fixtures in — and a number transcribed into
+        // the discovery document by hand was wrong at its own commit both times.
+        ledger.Append("\n## Probe/guard equivalence\n\n")
+            .Append(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Parts compared against the real guard: {Comparable()}. Containers the guard "))
+            .Append("refuses at `Open` contribute none — they are hostile by construction, and the\n")
+            .Append("probe records the refusal instead.\n");
+
         List<ContainerRatios> corpus = CorpusMeasurements();
         ledger.Append("\n## Real-world sample\n\n")
             .Append(corpus.Count == 0
@@ -333,6 +343,21 @@ public sealed class CompressionRatioFloorTests
 
         return measured.Parts.Count;
     }
+
+    /// <summary>
+    /// How many parts <see cref="The_probe_predicts_the_guard_exactly"/> compares — the same
+    /// walk, without the assertions, so the ledger can state the number rather than have it
+    /// transcribed.
+    /// </summary>
+    private static int Comparable() =>
+        FixtureInputs.Value.Concat(LegitimateInputs.Value).Sum(static input =>
+        {
+            using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits);
+            using GuardedPackage? package = TryOpen(input.Container, governor);
+            return package is null
+                ? 0
+                : CompressionRatioProbe.Measure(input.Container, input.Label).Parts.Count;
+        });
 
     /// <summary>Opens a container under the guard, or reports that the guard refused it.</summary>
     private static GuardedPackage? TryOpen(byte[] container, ResourceGovernor governor)
