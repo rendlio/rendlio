@@ -1,0 +1,219 @@
+using System.Globalization;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// The FS-12 side of the OPEN-2 calibration. <see cref="CompressionRatioFloorTests"/> pins the
+/// measurement and the guard's arithmetic against the shipped limits; nothing pinned the module
+/// text that publishes them. FS-12 §5 calls itself "the single source of truth for every
+/// quantitative limit in Rendlio" and §3.1 states the false-positive-free window normatively —
+/// both are claims this branch rewrote, and both were verifiable only by reading prose.
+/// </summary>
+/// <remarks>
+/// Same shape as <see cref="SandboxPolicyContractTests"/>: assert the FS module and the code
+/// still say the same thing, so an edit to either one alone fails a gate instead of leaving a
+/// normative document quietly describing a build that no longer exists.
+/// </remarks>
+public sealed class Fs12RatioContractTests
+{
+    private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
+
+    private static int ShippedCap => ResourceLimits.Defaults.MaxCompressionRatio;
+
+    /// <summary>
+    /// Limits under which only the ratio counter can fire, so a verdict is the ratio
+    /// arithmetic's and nothing else's.
+    /// </summary>
+    private static ResourceLimits RatioOnlyLimits => ResourceLimits.Defaults with
+    {
+        MaxEntryUncompressed = long.MaxValue,
+        MaxUncompressedTotal = long.MaxValue,
+    };
+
+    [Fact]
+    public void The_canonical_registry_publishes_the_cap_and_the_floor_the_code_ships()
+    {
+        // ResourceLimitsTests.Defaults_are_the_FS12_table pins the code against literals copied
+        // out of §5 by hand — it never reads the table, so the two drift apart the moment either
+        // side is edited alone. This is the direction nothing covered, and this branch is exactly
+        // the edit that would have exposed it: one row of §5 and one field of Defaults changed
+        // together, with nothing but review standing between them.
+        string doc = Doc(Fs12);
+        string documented = Cell(Row(Section(doc, "## 5. Resource limits"), "RENDLIO_MAX_COMPRESSION_RATIO"), 4);
+
+        DocumentedRatio(documented).ShouldBe(
+            ShippedCap,
+            $"FS-12 §5 publishes '{documented}' as the compression-ratio default while "
+            + $"ResourceLimits.Defaults.MaxCompressionRatio ships {ShippedCap}");
+
+        // §3.1 step 5 is where the floor is stated in bytes, and it is the number a reader
+        // checks the guard's `>` against.
+        string floor = ResourceLimits.CompressionRatioFloorBytes.ToString("N0", CultureInfo.InvariantCulture);
+        Section(doc, "## 3. Guarded container walk")
+            .Contains($"({floor} B)", StringComparison.Ordinal)
+            .ShouldBeTrue($"FS-12 §3.1 step 5 no longer states the floor as {floor} B");
+
+        // The threat model states the pair too (T2's Mitigation cell). A cap re-tune that
+        // updates the registry and forgets T2 leaves the module contradicting itself.
+        string mitigation = Cell(Row(Section(doc, "## 2. Threat model"), "| T2 |"), 5);
+        mitigation
+            .Contains(string.Create(CultureInfo.InvariantCulture, $"{ShippedCap}:1"), StringComparison.Ordinal)
+            .ShouldBeTrue($"FS-12 §2 T2 states '{mitigation}' and §5 ships {ShippedCap}:1");
+    }
+
+    [Fact]
+    public void The_documented_window_is_the_one_the_guard_actually_admits()
+    {
+        // FS-12 §3.1 item 3 states the false-positive-free window as [786, 1026] and derives it
+        // from two strict-`>` inequalities on an integer ratio. That sentence was wrong at both
+        // ends once already (review round 1 caught `[787, 1027]`), and the arithmetic it rests on
+        // lives in GuardedPackage, not in the document. Reading the bounds out of the prose and
+        // driving the real guard at them makes the claim falsifiable by CI rather than by review.
+        string doc = Doc(Fs12);
+        string calibration = Section(doc, "## 3. Guarded container walk");
+        (int Lower, int Upper) window = DocumentedWindow(calibration);
+
+        ShippedCap.ShouldBeGreaterThanOrEqualTo(window.Lower, "the shipped cap is below FS-12 §3.1's window");
+        ShippedCap.ShouldBeLessThanOrEqualTo(window.Upper, "the shipped cap is above FS-12 §3.1's window");
+
+        // The upper edge, at the real guard, over committed bytes — so the outcome depends on the
+        // decompressor alone. At the top of the window the bomb must still be refused; one past
+        // it, SEC-ratio-bomb stops firing, which is what makes 1027 *outside* the window.
+        GuardTripsOnTheBomb(window.Upper).ShouldBeTrue(
+            $"FS-12 §3.1 puts {window.Upper} inside the window, but SEC-ratio-bomb escapes there");
+        GuardTripsOnTheBomb(window.Upper + 1).ShouldBeFalse(
+            $"FS-12 §3.1 puts {window.Upper + 1} outside the window, but the bomb is still refused there");
+
+        // The lower edge is the worst legitimate ratio the same item reports in bold. Its
+        // measurement is pinned by CompressionRatioFloorTests; this keeps the two numbers in one
+        // paragraph from disagreeing with each other.
+        calibration
+            .Contains(
+                string.Create(CultureInfo.InvariantCulture, $"**{window.Lower}:1**"),
+                StringComparison.Ordinal)
+            .ShouldBeTrue(
+                $"FS-12 §3.1 opens its window at {window.Lower} without reporting {window.Lower}:1 "
+                + "as the worst legitimate ratio it was derived from");
+    }
+
+    [Fact]
+    public void Every_open_decision_carries_a_unique_id_and_one_of_the_three_documented_states()
+    {
+        // This branch and RE-53 both added an `OPEN-8` row to this table and no gate noticed; it
+        // took a rebase conflict to surface, and the resolution renumbered this branch's row to
+        // OPEN-9 by hand. An ID is a published cross-reference — SandboxPolicy.cs and two fixture
+        // READMEs cite these numbers — so a collision silently redirects a citation to somebody
+        // else's decision. Uniqueness is the invariant that was actually violated.
+        List<string[]> rows = OpenDecisionRows(Section(Doc(Fs12), "## Open decisions"));
+
+        rows.Count.ShouldBeGreaterThan(1);
+        rows.Select(static row => row[1]).ShouldBeUnique();
+
+        // The preamble added by this branch defines the vocabulary and the 5-column shape. A row
+        // left in the old three-column form, or carrying a state the preamble does not define,
+        // is a row a reader cannot act on.
+        foreach (string[] row in rows)
+        {
+            row.Length.ShouldBe(
+                7,
+                $"{row[1]} is not in the `# | State | Owner | Decision | Discovery task` shape §"
+                + "\"Reading this table\" documents");
+
+            row[2].Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
+            row[3].ShouldNotBeNullOrWhiteSpace($"{row[1]} names no owner");
+            row[4].ShouldNotBeNullOrWhiteSpace($"{row[1]} states no decision");
+        }
+
+        // The two rows this work item is accountable for: OPEN-2 closed, and the residual shape
+        // question it spun out still carried rather than dropped.
+        Cell(rows, "OPEN-2", 2).Trim('*').ShouldBe("resolved");
+        Cell(rows, "OPEN-9", 2).Trim('*').ShouldBeOneOf(["open", "measured", "resolved"]);
+    }
+
+    /// <summary>Runs the real guard over the committed ratio bomb at one cap.</summary>
+    private static bool GuardTripsOnTheBomb(int cap)
+    {
+        byte[] container = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFixtures.RatioBomb));
+
+        using ResourceGovernor governor = GuardedRun.Governor(RatioOnlyLimits with { MaxCompressionRatio = cap });
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+
+        OpcPart part = package.Parts.Single(static candidate => candidate.Name == "xl/sharedStrings.xml");
+
+        try
+        {
+            using (package.OpenPart(part))
+            {
+            }
+
+            return false;
+        }
+        catch (ResourceLimitException exception) when (exception.Kind == LimitKind.CompressionRatio)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>The `[lower, upper]` interval FS-12 §3.1 item 3 states as the window.</summary>
+    private static (int Lower, int Upper) DocumentedWindow(string calibration)
+    {
+        const string anchor = "The false-positive-free window is";
+
+        int start = calibration.IndexOf(anchor, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-12 §3.1 no longer states '{anchor} …'");
+
+        int open = calibration.IndexOf('[', start);
+        int close = calibration.IndexOf(']', open);
+        open.ShouldBeGreaterThanOrEqualTo(0, anchor);
+        close.ShouldBeGreaterThan(open, anchor);
+
+        string[] bounds = calibration[(open + 1)..close].Split(',');
+        bounds.Length.ShouldBe(2, calibration[open..(close + 1)]);
+
+        return (Parse(bounds[0]), Parse(bounds[1]));
+
+        static int Parse(string bound) =>
+            int.Parse(bound.Trim(), NumberStyles.None, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The leading `N` of a `N:1` ratio as an FS table cell spells it.</summary>
+    private static int DocumentedRatio(string cell) => int.Parse(
+        cell[..cell.IndexOf(':', StringComparison.Ordinal)],
+        NumberStyles.None,
+        CultureInfo.InvariantCulture);
+
+    /// <summary>The cells of every `| OPEN-n |` row of the open-decisions table.</summary>
+    private static List<string[]> OpenDecisionRows(string section) =>
+        section.Split('\n')
+            .Where(static line => line.StartsWith("| OPEN-", StringComparison.Ordinal))
+            .Select(static line => line.Split('|').Select(static cell => cell.Trim()).ToArray())
+            .ToList();
+
+    private static string Cell(List<string[]> rows, string id, int index) =>
+        rows.Single(row => row[1] == id)[index];
+
+    private static string Cell(string row, int index)
+    {
+        string[] cells = row.Split('|');
+        cells.Length.ShouldBeGreaterThan(index, row);
+
+        return cells[index].Trim();
+    }
+
+    /// <summary>The single table row of <paramref name="section"/> containing <paramref name="needle"/>.</summary>
+    private static string Row(string section, string needle) =>
+        section.Split('\n').Single(line => line.StartsWith('|') && line.Contains(needle, StringComparison.Ordinal));
+
+    private static string Doc(string relative) =>
+        File.ReadAllText(Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar)));
+
+    private static string Section(string markdown, string heading)
+    {
+        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, heading);
+
+        int end = markdown.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+        return end < 0 ? markdown[start..] : markdown[start..end];
+    }
+}
