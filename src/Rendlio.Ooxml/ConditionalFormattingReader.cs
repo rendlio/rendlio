@@ -812,9 +812,10 @@ internal sealed class ConditionalFormattingReader
     /// FS-04 §1's <c>@sqref</c>: a whitespace-separated list of A1 ranges, in document order.
     /// </summary>
     /// <remarks>
-    /// Only §1's "A1 ranges" are admitted — <c>A1</c> and <c>A1:B10</c>, with <c>$</c> markers
-    /// accepted and discarded (FS-01 §4.2). A bare row or column token is not one of them and is
-    /// not inferred to be: the range that would follow from it is not a range the FS states.
+    /// §1's "A1 ranges", with <c>$</c> markers accepted and discarded (FS-01 §4.2): a cell
+    /// (<c>A1</c>), a rectangle (<c>A1:B10</c>), and the two whole-band forms <c>A:C</c> and
+    /// <c>1:3</c>, expanded per FS-01 §4.6 — see <see cref="TryReadRange"/>. A token that is none
+    /// of those names no cell at all, and is reported rather than repaired.
     /// </remarks>
     private List<CellRange> ReadSqref(string? value, ReportLocation location)
     {
@@ -846,8 +847,12 @@ internal sealed class ConditionalFormattingReader
                 continue;
             }
 
-            // W1016 is FS-01's only code for a reference it could not place, which is the reading
-            // OPEN-23 (b) already records for a whole off-grid row.
+            // W1016 is FS-01's only code for a reference it could not place, and every token that
+            // reaches here names no cell — `1A`, `AAAA1`, `A1:B2:C3` — which is exactly the scope
+            // OPEN-23 (a) puts on reusing it, and the same reading OPEN-23 (b) applies to a whole
+            // off-grid row. A token that *does* name cells is expanded above, not reported here:
+            // saying `A:C` is "outside sheet limits" would be a false sentence in the compat
+            // report, which this project treats as a product defect (see ColorReader).
             _report.Warn(
                 ParseWarnings.CellOutsideSheetLimits,
                 WarningSeverity.Warn,
@@ -863,7 +868,29 @@ internal sealed class ConditionalFormattingReader
         return ranges;
     }
 
-    /// <summary>One <c>ST_Ref</c> token: <c>A1</c> or <c>A1:B10</c>, corners ordered.</summary>
+    /// <summary>
+    /// One <c>ST_Ref</c> token: a cell (<c>A1</c>), a rectangle (<c>A1:B10</c>), a whole-column
+    /// band (<c>A:C</c>) or a whole-row band (<c>1:3</c>) — corners ordered either way.
+    /// </summary>
+    /// <remarks>
+    /// <para>The two band forms are expanded to the extent <b>FS-01 §4.6 states</b>: "a row range
+    /// spans columns 1..16 384 and a column range rows 1..1 048 576, which is also the clamp FS-03
+    /// §4.1 asks a consumer to apply". So the value is not inferred — it is this module's own
+    /// documented convention, already implemented once for defined names in
+    /// <see cref="DefinedNameGrammar"/>, and this reads the same three token kinds off the same
+    /// <see cref="A1Reference"/>.</para>
+    /// <para>Refusing them instead would drop every rule in the block (§7's status policy makes
+    /// that <c>unsupported</c>, exit 2) on markup <c>ST_Sqref</c> admits and FS-04 expects to
+    /// receive: its <b>W2509</b> exists for a "whole-column CF range" and its §8 caps a
+    /// statistics domain at four million cells, which is what a whole column costs. Excel's own
+    /// output spells a whole column <c>A1:A1048576</c> and parses through the rectangle arm, so
+    /// this arm serves a hand-authored or third-party producer — and costs two ints either way,
+    /// since a CF range never reaches the used-range budget (that is computed from actual
+    /// cells, FS-01 §3).</para>
+    /// <para>A bare band token with no <c>':'</c> — <c>A</c>, <c>1</c> — is <em>not</em> expanded,
+    /// for the same reason <see cref="DefinedNameGrammar"/> does not: §4.6's grammar spells both
+    /// band forms with a separator, so a lone letter or digit run matches no production.</para>
+    /// </remarks>
     private static bool TryReadRange(ReadOnlySpan<char> token, out CellRange range)
     {
         range = default;
@@ -881,19 +908,40 @@ internal sealed class ConditionalFormattingReader
         }
 
         // A second ':' lands in the right-hand token, which A1Reference then refuses.
-        if (A1Reference.TryParse(token[..separator], out int fromColumn, out int fromRow) != A1TokenKind.Cell
-            || A1Reference.TryParse(token[(separator + 1)..], out int toColumn, out int toRow) != A1TokenKind.Cell)
+        A1TokenKind fromKind = A1Reference.TryParse(token[..separator], out int fromColumn, out int fromRow);
+        A1TokenKind toKind = A1Reference.TryParse(token[(separator + 1)..], out int toColumn, out int toRow);
+
+        // Both ends have to be the same shape: `A1:C` and `A:C3` are neither a rectangle nor a
+        // band, and picking one reading for them would invent a corner the token does not carry.
+        if (fromKind != toKind)
         {
             return false;
         }
 
-        // "B5:A1" names the same rectangle as "A1:B5", so the corners are ordered here rather
-        // than at every consumer — the same rule FS-01 §4.6's areas already follow.
-        range = new CellRange(
-            new CellRef(Math.Min(fromRow, toRow), Math.Min(fromColumn, toColumn)),
-            new CellRef(Math.Max(fromRow, toRow), Math.Max(fromColumn, toColumn)));
-        return true;
+        // The corners are ordered here rather than at every consumer, because "B5:A1" names the
+        // same rectangle as "A1:B5" — the same rule FS-01 §4.6's areas already follow.
+        switch (fromKind)
+        {
+            case A1TokenKind.Cell:
+                range = Ordered(fromRow, fromColumn, toRow, toColumn);
+                return true;
+
+            case A1TokenKind.Column:
+                range = Ordered(1, fromColumn, CellRef.MaxRow, toColumn);
+                return true;
+
+            case A1TokenKind.Row:
+                range = Ordered(fromRow, 1, toRow, CellRef.MaxColumn);
+                return true;
+
+            default:
+                return false;
+        }
     }
+
+    private static CellRange Ordered(int rowA, int columnA, int rowB, int columnB) => new(
+        new CellRef(Math.Min(rowA, rowB), Math.Min(columnA, columnB)),
+        new CellRef(Math.Max(rowA, rowB), Math.Max(columnA, columnB)));
 
     private Rgba ReadColor(XmlReader reader, string element, ReportLocation location)
     {
