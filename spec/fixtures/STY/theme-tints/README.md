@@ -8,7 +8,7 @@ mapping with its dk/lt swap, and the `@tint` HSL algorithm.
 ## Intent
 
 One workbook, `input.xlsx`, whose `xl/theme/theme1.xml` declares all twelve `a:clrScheme` slots as
-`a:srgbClr` and whose `xl/styles.xml` names each of the 32 `(@theme, @tint)` pairs below **twice** —
+`a:srgbClr` and whose `xl/styles.xml` names each of the 31 `(@theme, @tint)` pairs below **twice** —
 once as a `font/color` and once as a `patternFill/fgColor` — with one `cellXfs` entry and one cell
 per pair. Two things follow from that shape:
 
@@ -90,7 +90,7 @@ container guards, the real part graph and the real `ThemeReader`:
 3. Both tripwires are still in the committed bytes, and no slot resolved to either decoy.
 4. Every `(@theme, @tint)` pair resolves to the exact sRGB bytes tabulated above, with no deviation
    and with alpha `FF`.
-5. `styles.xml` still declares exactly those 32 pairs, once as `<color …/>` and once as
+5. `styles.xml` still declares exactly those 31 pairs, once as `<color …/>` and once as
    `<fgColor …/>` — so a regeneration that changed the pairs fails here rather than leaving this
    README describing a different file.
 6. Two runs over the same bytes agree, slot for slot and warning for warning (FS-00 §3 R4).

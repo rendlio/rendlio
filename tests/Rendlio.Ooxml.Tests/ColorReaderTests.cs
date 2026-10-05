@@ -239,6 +239,27 @@ public sealed class ColorReaderTests
     }
 
     [Fact]
+    public void Every_deviation_is_classified_as_substituting_or_not()
+    {
+        // ColorReader.Substituted is what decides the feature status, and it is spelled as a list
+        // of six rather than as "everything but MalformedAuto" — so a deviation added to the enum
+        // later would land in neither bucket and silently take `rendered` whatever it did to the
+        // colour. This makes that a red test instead of a quiet mis-report.
+        ColorDeviations declared = ColorDeviations.None;
+        foreach (ColorDeviations deviation in Enum.GetValues<ColorDeviations>())
+        {
+            declared |= deviation;
+        }
+
+        (ColorReader.Substituted | ColorDeviations.MalformedAuto).ShouldBe(declared);
+
+        // The one exception, and the one that looks like it but is not: a malformed @auto leaves
+        // the resolved colour alone, while a malformed @tint renders the slot untinted.
+        ColorReader.Substituted.HasFlag(ColorDeviations.MalformedAuto).ShouldBeFalse();
+        ColorReader.Substituted.HasFlag(ColorDeviations.MalformedTint).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Occurrences_of_one_feature_aggregate_with_one_detail()
     {
         // ReportBuilder keeps the FIRST non-null detail per (id, status), so two wordings would
