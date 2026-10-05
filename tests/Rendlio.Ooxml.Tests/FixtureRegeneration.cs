@@ -37,6 +37,24 @@ public sealed class FixtureRegeneration
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), ParseFixtures.Build(fixture)));
 
     /// <summary>
+    /// The same opt-in for the FS-01 §6.7 colour fixtures. These hold more than one workbook per
+    /// directory, so the writer walks the generator's file list rather than assuming
+    /// <c>input.xlsx</c>.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_STY_fixtures_only_when_asked() =>
+        Rewrite(
+            StyleFixtures.All,
+            StyleFixtures.All,
+            static fixture =>
+            {
+                foreach ((string fileName, byte[] bytes) in StyleFixtures.Files(fixture))
+                {
+                    File.WriteAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName), bytes);
+                }
+            });
+
+    /// <summary>
     /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
     /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
     /// </summary>

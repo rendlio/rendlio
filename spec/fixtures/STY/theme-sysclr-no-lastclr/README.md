@@ -86,10 +86,19 @@ that the observations were re-run against exactly these bytes, are in §2 of the
 
 ## Expectation at this milestone
 
-`Rendlio.Model` does not exist yet, so assertions 1–6 are the contract rather than running
-tests; they land in `tests/Rendlio.Model.Tests` when theme-colour resolution does.
+Theme-colour resolution has landed, so assertions **1, 2, 4, 5 and 6 run** — in
+`tests/Rendlio.Ooxml.Tests/SysClrFixtureTests.cs`, over these committed bytes through the real
+container guards, the real part graph and the real `ThemeReader`. They live there rather than in
+`tests/Rendlio.Model.Tests` (where this README first placed them) because reaching a theme part
+needs the OPC walk, which `Rendlio.Model` sits below and cannot reference. Each expectation is read
+out of the committed theme part — the slot's `@val` from the file, its colour from §6.7.2's pinned
+table — so a regenerated fixture is still checked against what it actually says.
 
-What *is* executable today is package integrity, in
+**Assertion 3 still waits.** Whether a slot resolves identically as a fill `fgColor` and as a font
+`color` needs a reader of `xl/styles.xml`, which is the styles-core child's; the rows this fixture
+carries for it are untouched.
+
+Package integrity continues alongside, in
 `tests/Rendlio.Ooxml.Tests/Fs01ProbeFixturePackageTests.cs`: that the bare `a:sysClr` slots, the
 disagreeing `@lastClr`, all twelve scheme slots and the four `a:srgbClr` tripwires survive in
 `input.xlsx`, and that `input-out-of-enum.xlsx` still carries both the out-of-enum `@val` and
