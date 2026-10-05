@@ -362,7 +362,9 @@ internal static class ParseFixtures
         new(RichTextUpperHex, "<si><t>_x0041_lpha</t></si>", ["Alpha"]),
 
         // Two escapes running, both spelled with lower-case hex digits: 004A = 'J', 00E9 = 'e'
-        // with an acute accent. Written as \u escapes so this source file stays ASCII.
+        // with an acute accent. The expectation is written as the character itself, the way the
+        // rest of the repo writes non-ASCII in a string literal — the file is UTF-8 without a BOM
+        // and the format gate keeps it that way.
         new(RichTextLowerHex, "<si><t>_x004a__x00e9_</t></si>", ["Jé"]),
 
         // §5: "_x005F_ decodes to _ first-match, left-to-right in a single pass". The residue

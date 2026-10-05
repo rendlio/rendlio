@@ -236,6 +236,42 @@ public sealed class RichTextReaderTests
     public void An_empty_font_name_is_no_name_at_all()
     {
         Read(Run("""<rFont val=""/>""")).Text.Runs[0].Props.ShouldBeNull();
+
+        // And neither is an rFont with no @val at all. The two arrive at the same place by
+        // different routes — `val=""` fails the length test, an absent attribute fails the null
+        // test — so a reader that guarded only one of them would turn the other into a font
+        // request for the empty string, which Rendlio.Text would then try to resolve.
+        Read(Run("<rFont/>")).Text.Runs[0].Props.ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_attributeless_colour_element_is_the_one_present_but_silent_child_that_does_not_inherit()
+    {
+        // The asymmetry worth pinning. Every other rPr child that states nothing leaves its member
+        // null and the run inherits from the cell font (OPEN-24 (b)); `<color/>` does not, because
+        // §6.7's ladder has a rule 5 — "none of the above → context default" — and a run colour's
+        // context is text, so it resolves to opaque black. A run under a red cell font therefore
+        // prints BLACK, which is faithful to §6.7 and is exactly the kind of thing a later reader
+        // would "tidy up" into an inherit if nothing pinned it.
+        RichTextReading reading = Read(Run("<color/>"));
+
+        RunProperties properties = reading.Properties();
+        properties.Color.ShouldBe(Rgba.Black);
+
+        // Faithful, so silent: the ladder resolved and nothing was substituted for a value the
+        // file gave.
+        reading.Report.Warnings.ShouldBeEmpty();
+
+        // Exactly one occurrence, and it is the rich-text one. That single item carries both
+        // halves of the fact: no colour feature is recorded, because §6.7's rules 1, 2 and 5 are
+        // neither the theme nor the palette and counting them under either would inflate a number
+        // the compat report publishes; and the string IS a rich-text occurrence, because the
+        // colour resolved to something, so the run overrides the cell font and §5 has a run
+        // property to report. The silent children that inherit produce no occurrence at all —
+        // `A_string_whose_runs_override_nothing_is_not_a_rich_text_occurrence` is the contrast.
+        FeatureEntry entry = reading.Report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_PARSE_RichText);
+        entry.Status.ShouldBe(FeatureStatus.Rendered);
     }
 
     [Theory]
@@ -448,6 +484,14 @@ public sealed class RichTextReaderTests
         // Interior whitespace is part of a text node rather than a whitespace node, so it is
         // unaffected either way.
         Read("<si><t>a   b</t></si>").Runs("a   b");
+
+        // And so is LEADING and TRAILING whitespace, which is the half of the rule that is easy to
+        // over-read: XmlReader classifies a text node as Whitespace only when it is whitespace
+        // *entirely*, so one non-space character anywhere in the node protects the spaces around
+        // it even with no xml:space in scope. Without this pin, a reader that trimmed instead of
+        // honouring the node type would pass every other case on this test.
+        Read("<si><t>  a  </t></si>").Runs("  a  ");
+        Read("<si><t>\ta\n</t></si>").Runs("\ta\n");
     }
 
     [Fact]
