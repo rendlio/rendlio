@@ -472,6 +472,48 @@ public sealed class SecFixtureTests
     }
 
     [Fact]
+    public void The_total_bomb_crosses_the_cap_inside_the_sixteenth_entry_not_at_its_boundary()
+    {
+        // Why the walk above reads fifteen parts, as arithmetic rather than as something the next
+        // reader re-derives from a confusing failure. TotalBombFirstLyingEntry entries of
+        // TotalBombEntryBytes are the run-wide cap EXACTLY, so on the hostile parts alone the
+        // counter's `>` comparison would never fire: the sixteenth entry would run to its end,
+        // its 64 KiB declaration would not equal its 128 MiB of produced bytes, and FS-12 §3.1
+        // step 5's length clause would refuse the file as W8014 — the right refusal for the wrong
+        // reason, with the run-wide counter never the thing that stopped it. What tips it over is
+        // that the package's own ordinary parts are counted against the same total first. That
+        // dependency is load-bearing, the whole margin is those parts' width, and no other
+        // assertion here can see it: lose it and the abort contract fails as W8014 with nothing on
+        // the screen to explain why.
+        long cap = ResourceLimits.Defaults.MaxUncompressedTotal;
+        long entry = HostileFileFactory.TotalBombEntryBytes;
+
+        // Measured rather than read from the headers — in this fixture a size field is a claim,
+        // which is the whole lesson of it.
+        long ordinary = OrdinaryPartBytes(HostileFileFactory.TotalBomb);
+
+        // Everything ordinary plus the entries ahead of the crossing still fits, so those are read
+        // whole. Equivalent to `ordinary <= entry`: it bites if an ordinary part ever grows large,
+        // because the crossing would move down and the abort contract above would then be
+        // expecting the wrong part count.
+        (ordinary + ((HostileFileFactory.TotalBombFirstLyingEntry - 1) * entry))
+            .ShouldBeLessThanOrEqualTo(
+                cap,
+                $"{ordinary} ordinary bytes move the crossing below entry "
+                    + $"{HostileFileFactory.TotalBombFirstLyingEntry}");
+
+        // Adding the crossing entry passes the cap, so the counter throws inside that entry's read
+        // loop, ahead of its own end-of-stream check. It bites if the ordinary parts ever stop
+        // being counted against the run-wide total first — the case that silently turns this
+        // fixture's W8003 into a W8014.
+        (ordinary + (HostileFileFactory.TotalBombFirstLyingEntry * entry))
+            .ShouldBeGreaterThan(
+                cap,
+                $"{ordinary} ordinary bytes cannot carry the total past the cap inside entry "
+                    + $"{HostileFileFactory.TotalBombFirstLyingEntry}");
+    }
+
+    [Fact]
     public void The_billion_laughs_fixture_really_would_expand_a_billion_times()
     {
         // The DTD is never expanded — that is the whole of threat T5's mitigation — so nothing
@@ -707,6 +749,31 @@ public sealed class SecFixtureTests
         CentralRecord record = CentralRecords(container)
             .Single(name => string.Equals(name.Name, partName, StringComparison.Ordinal));
 
+        return new EntryMeasurement(record.CompressedSize, Inflate(container, record));
+    }
+
+    /// <summary>
+    /// Produced bytes of every part of a fixture that is not one of its hostile <c>.bin</c> parts:
+    /// the package's own ordinary content, which the run-wide counter charges against the same
+    /// total ahead of the bombs. Inflated rather than read from the headers for the reason
+    /// <see cref="Measure"/> gives at length — in these fixtures a size field is a claim, and
+    /// this number is only worth having as a measurement.
+    /// </summary>
+    /// <param name="fixture">The fixture to measure.</param>
+    /// <returns>Total produced bytes of its non-<c>.bin</c> parts.</returns>
+    private static long OrdinaryPartBytes(string fixture)
+    {
+        byte[] container = File.ReadAllBytes(HostileInputs.Locate(fixture));
+
+        return CentralRecords(container)
+            .Where(static record => !record.Name.EndsWith(".bin", StringComparison.Ordinal))
+            .Sum(record => Inflate(container, record));
+    }
+
+    // The stored bytes to a counting sink. One entry, located through its central record so that
+    // nothing here consults a declared size.
+    private static long Inflate(byte[] container, CentralRecord record)
+    {
         using var stored = new MemoryStream(container, record.DataOffset, (int)record.CompressedSize, writable: false);
         using var inflater = new DeflateStream(stored, CompressionMode.Decompress);
 
@@ -718,7 +785,7 @@ public sealed class SecFixtureTests
             uncompressed += read;
         }
 
-        return new EntryMeasurement(record.CompressedSize, uncompressed);
+        return uncompressed;
     }
 
     // Ordinal-sorted so the comparison is about what is there, not about the order the file

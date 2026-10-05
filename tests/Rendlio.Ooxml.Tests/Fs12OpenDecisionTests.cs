@@ -215,7 +215,7 @@ public sealed class Fs12OpenDecisionTests
         // SecurityWarnings.Messages alike, and W8014 covers exactly the undecodable case its
         // fixture pins. Or compare the produced byte count against the size the central directory
         // declares — a number Inflate already holds, at no cost, and strictly cheaper than the
-        // CRC-32 pass OPEN-11 is still deciding — and raise W8014 when they differ, at which
+        // CRC-32 pass OPEN-14 is still deciding — and raise W8014 when they differ, at which
         // point the word is true and the silent short read stops being silent.
         string template = SecurityWarnings.Messages.Format(
             SecurityWarnings.UndecodableEntryData,
