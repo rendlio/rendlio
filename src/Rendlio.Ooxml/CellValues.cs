@@ -68,7 +68,7 @@ internal sealed class NumericCellValueReader : ICellValueReader
     internal const string OutOfScopeDetail =
         "This build's cell-value reader implements FS-01 §4.3's numeric row only (@t absent or "
         + "'n'); a shared string, inline string, boolean, error literal, ISO date or a value that "
-        + "does not parse as a number is read as blank and its content is not rendered.";
+        + "does not round-trip as a finite number is read as blank and its content is not rendered.";
 
     private const string ValueElement = "v";
     private const string FormulaElement = "f";
@@ -174,7 +174,17 @@ internal sealed class NumericCellValueReader : ICellValueReader
         // decimal point, an exponent, and the surrounding whitespace the type's `collapse` facet
         // already allows. No thousands separators, and InvariantCulture because FS-01 §7 forbids
         // reading the ambient one.
+        //
+        // IsFinite is not belt-and-braces. §4.3 asks for a *round-trip* parse, and TryParse is
+        // wider than that in two ways the flags do not control: it matches the invariant culture's
+        // NaN / Infinity / -Infinity symbols whatever NumberStyles says, and since .NET Core 3.0 it
+        // returns true with ±∞ for a literal that overflows the type (1e309). Neither is a round
+        // trip of anything, so both are §4.3's failure branch — the one the values child will spell
+        // Text(raw) + W1019 — and not a value. Accepting one would also be the last chance to catch
+        // it: Rendlio.Ir's CanonicalJsonBuilder.FormatPt throws on a non-finite double, so a ~1 KB
+        // file would exit 5 instead of being reported.
         return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+            && double.IsFinite(number)
             ? new CellValue.Number(number)
             : OutOfScope(location);
     }
