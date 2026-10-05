@@ -138,11 +138,11 @@ public sealed class WorksheetReaderContractTests
     [Fact]
     public void A_cell_reference_whose_row_disagrees_with_its_row_element_keeps_the_row_element()
     {
-        // FS-01 OPEN-22 (c), pinned rather than endorsed. §3 nests cells inside a `row`, so the
+        // FS-01 OPEN-23 (c), pinned rather than endorsed. §3 nests cells inside a `row`, so the
         // row index is the parent's and only the column comes from `c/@r`; a `c r="B7"` inside
         // `<row r="3">` therefore lands at B3. The alternative — trusting the cell's own row —
         // moves data into a row the file never opened, and Row.Index1 would stop meaning what
-        // §4.1 says it means. Settling OPEN-22 (c) has to change this test on purpose.
+        // §4.1 says it means. Settling OPEN-23 (c) has to change this test on purpose.
         WorksheetRunResult run = Run("""<sheetData><row r="3"><c r="B7"><v>1</v></c></row></sheetData>""");
 
         Row row = run.Only.Sheet.Rows.ShouldHaveSingleItem();

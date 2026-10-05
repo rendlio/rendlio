@@ -80,7 +80,7 @@ is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
 
 **Where the r:ids land.** §3 requires the `drawing` and `legacyDrawing` `r:id`s to be recorded
 and §4.1's `Sheet` record has no member for either — an FS-internal conflict, filed as FS-01
-**OPEN-21** rather than resolved by inventing a public member. Until it is settled they are
+**OPEN-22** rather than resolved by inventing a public member. Until it is settled they are
 carried on the reader's internal per-sheet result, which is what these assertions read.
 
 ## Provenance

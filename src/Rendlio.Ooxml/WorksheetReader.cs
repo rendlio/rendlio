@@ -93,7 +93,7 @@ public static class WorksheetReader
     /// <summary>
     /// The same read, returning the two facts FS-01 §3 asks to be recorded and §4.1 has nowhere to
     /// put: the <c>drawing</c> / <c>legacyDrawing</c> relationships, and
-    /// <c>pageSetUpPr/@fitToPage</c> for the print module (see FS-01 <b>OPEN-21</b>).
+    /// <c>pageSetUpPr/@fitToPage</c> for the print module (see FS-01 <b>OPEN-22</b>).
     /// </summary>
     /// <param name="package">The container.</param>
     /// <param name="graph">The part graph.</param>
@@ -188,7 +188,7 @@ public static class WorksheetReader
 
         // Set when two `row` elements declared the same index. Normalising is needed — a merged
         // row's cells can be unordered even when neither element was — but W1030 is not: §3 makes
-        // it "a row/@r lower than a preceding row's", and equal is not lower (FS-01 OPEN-22 (d)).
+        // it "a row/@r lower than a preceding row's", and equal is not lower (FS-01 OPEN-23 (d)).
         private bool _merged;
 
         // Set when a declaration the file made was not applied because a later one for the same
@@ -415,7 +415,7 @@ public static class WorksheetReader
                     // A producer's own element, mc:Ignorable content (§2.3), or one of §3's
                     // grandchild names written where §3 does not put it. Consumed whole rather than
                     // walked into, so its children can never be read as the sheet's
-                    // (FS-01 OPEN-22 (f)).
+                    // (FS-01 OPEN-23 (f)).
                     XmlSubtree.Skip(reader);
                     break;
             }
@@ -468,7 +468,7 @@ public static class WorksheetReader
                 default:
                     // `tabColor` and `outlinePr` (§3: "tabColor ignored"), a pane or a selection
                     // inside a `sheetView` this pass already consumed, and any of §3's own names
-                    // nested one level down. All consumed whole (FS-01 OPEN-22 (f)).
+                    // nested one level down. All consumed whole (FS-01 OPEN-23 (f)).
                     XmlSubtree.Skip(reader);
                     break;
             }
@@ -539,7 +539,7 @@ public static class WorksheetReader
             // @min and @max are required by the schema and bound the span; a col without both, or
             // one naming columns outside §4.2's range, spans nothing this grid holds. Dropped and
             // reported rather than clamped — clamping would silently widen or narrow a width the
-            // file states (FS-01 OPEN-22 (e)).
+            // file states (FS-01 OPEN-23 (e)).
             if (min is not int first
                 || max is not int last
                 || first < 1
@@ -623,7 +623,7 @@ public static class WorksheetReader
             {
                 // §4.2's range, applied to the row: no cell in this row can be addressed, so the
                 // row and everything in it is skipped. W1016 is the module's only code for a cell
-                // that could not be placed (FS-01 OPEN-22 (b)).
+                // that could not be placed (FS-01 OPEN-23 (b)).
                 report.Warn(
                     ParseWarnings.CellOutsideSheetLimits,
                     WarningSeverity.Warn,
@@ -670,7 +670,7 @@ public static class WorksheetReader
                 // recorded Excel accepting the file and merging the two elements' cells
                 // (docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6), which is what is
                 // implemented — the first element's own properties stand, because nothing says the
-                // second re-declares the row's height or style (FS-01 OPEN-22 (d)).
+                // second re-declares the row's height or style (FS-01 OPEN-23 (d)).
                 draft = _rows[^1];
                 draft.Merged = true;
                 _merged = true;
@@ -798,7 +798,7 @@ public static class WorksheetReader
                 // `row` element, which is what Row.Index1 is and what §3's nesting addresses. A @r
                 // whose row disagrees with its parent is markup §3 does not describe, and letting
                 // the cell keep its parent is the reading that cannot move data into a row the
-                // file never opened (FS-01 OPEN-22 (c)).
+                // file never opened (FS-01 OPEN-23 (c)).
                 column = parsed;
             }
             else
@@ -806,7 +806,7 @@ public static class WorksheetReader
                 // §4.2: "a reference outside these limits → the cell is skipped with W1016". A
                 // reference that is not a well-formed A1 cell token at all lands here too — it
                 // names no cell either, and W1016 is the module's only code for a skipped one
-                // (FS-01 OPEN-22 (a)).
+                // (FS-01 OPEN-23 (a)).
                 var location = ReportLocation.ForCell(sheetName, declared);
                 report.Warn(ParseWarnings.CellOutsideSheetLimits, WarningSeverity.Warn, [declared], location);
                 report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
@@ -849,7 +849,7 @@ public static class WorksheetReader
             {
                 // Two c elements addressing the same column. §3 states no rule and the model
                 // contract makes a row's cells ascending, so the later element stands — the same
-                // "last write wins" the duplicate-row merge above rests on (FS-01 OPEN-22 (d)).
+                // "last write wins" the duplicate-row merge above rests on (FS-01 OPEN-23 (d)).
                 // The earlier cell's whole value goes with it, which is why it is reported — unless
                 // it carried nothing to lose.
                 Cell dropped = draft.Cells[^1];
@@ -964,7 +964,7 @@ public static class WorksheetReader
 
         /// <summary>
         /// Records that a declaration the file made is not applied because a later one for the same
-        /// row or cell superseded it (FS-01 OPEN-22 (d)).
+        /// row or cell superseded it (FS-01 OPEN-23 (d)).
         /// </summary>
         /// <remarks>
         /// CONTRIBUTING.md's hard rule and FS-00 §3: every deviation from faithful rendering is a
@@ -1043,7 +1043,7 @@ public static class WorksheetReader
         /// </summary>
         /// <remarks>
         /// Same aggregation rule as <see cref="NotAddressableDetail"/>, and the same reason for a
-        /// single wording. Two shapes reach it, and FS-01 §3 and OPEN-22 (d) respectively are why
+        /// single wording. Two shapes reach it, and FS-01 §3 and OPEN-23 (d) respectively are why
         /// neither can be silent: rows or cells emitted out of document order (normalised by a
         /// stable sort, alongside W1030), and the same row or cell declared twice, where only one
         /// declaration can apply.
@@ -1054,7 +1054,7 @@ public static class WorksheetReader
             + "sort on their declared indices, so every value renders where its @r names but not "
             + "in the order the file wrote them; and where the same row or cell is declared twice "
             + "only one declaration is applied — the first row element's own height and style, "
-            + "and the last of two cells in a column (FS-01 OPEN-22 (d)). Every superseded "
+            + "and the last of two cells in a column (FS-01 OPEN-23 (d)). Every superseded "
             + "declaration is one of the locations below.";
     }
 
@@ -1151,7 +1151,7 @@ public static class WorksheetReader
 /// <c>PrintSettings</c> member §4.1 has not landed yet. Inventing public members for them would
 /// fix a model shape before FS-03 §14 (drawing anchors) and FS-05 (charts, M1S) — the consumers —
 /// have stated what they need. So the facts are carried here and the FS conflict is filed as
-/// FS-01 <b>OPEN-21</b> rather than resolved by invention.
+/// FS-01 <b>OPEN-22</b> rather than resolved by invention.
 /// </remarks>
 internal sealed record WorksheetContent(
     Sheet Sheet,
