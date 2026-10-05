@@ -453,7 +453,7 @@ public sealed class RichTextReaderTests
     [Fact]
     public void An_xml_space_scope_an_ancestor_opened_reaches_the_text_and_a_nested_default_ends_it()
     {
-        // OPEN-22 (f): "xml:space is honoured" is a property of the READER's scope tracking rather
+        // OPEN-24 (f): "xml:space is honoured" is a property of the READER's scope tracking rather
         // than a check at the t element. That has a consequence §5 does not spell out and a
         // producer writing the attribute once per element can reach — the scope need not be
         // declared on the t itself, and an inner xml:space="default" closes one that was.
