@@ -122,6 +122,66 @@ public sealed class ColorTransformsTests
         Should.Throw<ArgumentOutOfRangeException>(() => ColorTransforms.ApplyTint(Rgba.Black, tint));
     }
 
+    [Fact]
+    public void The_three_invariants_of_section_6_7_2_hold_over_a_broad_colour_sweep()
+    {
+        // The tabulated cases above pin the arithmetic at fourteen points. What they cannot pin is
+        // that §6.7.2's algebra holds *everywhere*: the sextant switch of step 3 has six arms and
+        // the hue formula of step 1 has three, and a colour that lands on the wrong arm still
+        // produces a plausible byte triple. So the three claims the section makes for every colour
+        // and every t in its domain are swept here — the result is opaque (§6.7), t = -1 is black
+        // and t = +1 is white (L' = 0 and L' = 1 respectively, which step 3 sends to a zero chroma).
+        //
+        // Stride 5 over each channel and 0.1 over the tint: 52^3 colours x 21 tints visits every
+        // sextant, both achromatic ends and the channel-tie boundaries at a cost the suite carries
+        // in well under a second. Failures accumulate rather than assert in the loop, because a
+        // Shouldly message built per iteration would cost three million strings.
+        var failures = new List<string>();
+
+        for (int red = 0; red < 256; red += 5)
+        {
+            for (int green = 0; green < 256; green += 5)
+            {
+                for (int blue = 0; blue < 256; blue += 5)
+                {
+                    var source = Rgba.FromRgb((byte)red, (byte)green, (byte)blue);
+
+                    for (int step = -10; step <= 10; step++)
+                    {
+                        Rgba tinted = ColorTransforms.ApplyTint(source, step / 10.0);
+                        if (!tinted.IsOpaque)
+                        {
+                            Record(failures, source, step / 10.0, tinted, "not opaque");
+                        }
+                    }
+
+                    Rgba darkest = ColorTransforms.ApplyTint(source, -1.0);
+                    if (darkest != Rgba.Black)
+                    {
+                        Record(failures, source, -1.0, darkest, "not black");
+                    }
+
+                    Rgba lightest = ColorTransforms.ApplyTint(source, 1.0);
+                    if (lightest != Rgba.White)
+                    {
+                        Record(failures, source, 1.0, lightest, "not white");
+                    }
+                }
+            }
+        }
+
+        failures.ShouldBeEmpty();
+    }
+
+    private static void Record(List<string> failures, Rgba source, double tint, Rgba result, string what)
+    {
+        // Capped: one broken sextant would otherwise report half a million lines.
+        if (failures.Count < 10)
+        {
+            failures.Add(FormattableString.Invariant($"{source} @ {tint} -> {result} ({what})"));
+        }
+    }
+
     private static string Tint(string source, double tint)
     {
         Rgba.TryParseRgb(source, out Rgba color).ShouldBeTrue(source);

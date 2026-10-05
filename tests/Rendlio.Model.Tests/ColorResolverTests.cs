@@ -367,6 +367,57 @@ public sealed class ColorResolverTests
         Should.Throw<ArgumentNullException>(static () =>
             ColorResolver.Resolve(ColorAttributes.None, ColorContext.TextOrBorder, null, null!));
 
+    [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("1E400")]
+    [InlineData("-1E400")]
+    public void A_tint_text_that_reads_as_a_non_finite_double_never_reaches_the_algorithm(string tint)
+    {
+        // These five all PARSE: double.TryParse accepts the IEEE symbols and overflows an
+        // out-of-range exponent to an infinity rather than failing, so the lexical guard alone
+        // would let them through. ColorTransforms.ApplyTint throws ArgumentOutOfRangeException on
+        // any of them (§6.7.2 gives the algorithm over [-1, 1] only), and an escaped exception out
+        // of the model layer is FS-01 §7's exit 5 — a workbook that fails to convert because one
+        // @tint said "NaN". What stops it is the range test in ReadTint, which NaN fails on both
+        // comparisons and the infinities fail on one, so the value is reported and read as 0.
+        ResolvedColor resolved = Resolve(Themed(4, tint), ColorContext.TextOrBorder);
+
+        resolved.Color.ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        resolved.Rule.ShouldBe(ColorRule.Theme);
+        resolved.Deviations.ShouldBe(ColorDeviations.MalformedTint);
+    }
+
+    [Fact]
+    public void A_tint_that_underflows_to_zero_is_inside_the_domain_and_is_not_a_deviation()
+    {
+        // The other side of the same guard: "1e-400" underflows to 0, which IS in [-1, 1], so it
+        // is §6.7.2's "t = 0 -> unchanged" and there is nothing to report. Pinned so a future
+        // tightening of ReadTint cannot start warning about a value the section admits.
+        Resolve(Themed(4, "1e-400"), ColorContext.TextOrBorder)
+            .ShouldBe(new ResolvedColor(Rgba.FromRgb(0x44_72C4u), ColorRule.Theme, ColorDeviations.None));
+    }
+
+    [Theory]
+    [InlineData("99", ColorDeviations.UnreadableThemeIndex)]
+    [InlineData("11", ColorDeviations.ThemeSlotUnavailable)]
+    public void A_malformed_tint_is_not_reported_when_the_theme_reference_already_failed(
+        string theme,
+        ColorDeviations expected)
+    {
+        // Rule 3 leaves the ladder as soon as the slot cannot be produced, so @tint is never read
+        // and never reported — the tint of a colour that resolved to the context default modifies
+        // nothing. That makes MalformedTint and the two terminal theme deviations mutually
+        // exclusive, which is the invariant ColorReader relies on when it says at most one W2002
+        // can fire per element. Pinned because it is a property of statement ORDER: hoisting the
+        // @tint read above the slot lookup would quietly add a second warning to these elements.
+        //
+        // @theme="11" is folHlink, which the theme above deliberately leaves undeclared.
+        Resolve(new ColorAttributes(null, null, theme, "not a double", null), ColorContext.TextOrBorder)
+            .ShouldBe(new ResolvedColor(Rgba.Black, ColorRule.Theme, expected));
+    }
+
     private static ColorAttributes Themed(int themeIndex, string? tint = null) => new(
         null,
         null,

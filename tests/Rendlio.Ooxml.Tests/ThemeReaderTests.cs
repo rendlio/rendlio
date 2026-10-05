@@ -239,6 +239,36 @@ public sealed class ThemeReaderTests
     }
 
     [Fact]
+    public void A_second_colour_scheme_under_theme_elements_is_not_read()
+    {
+        // CT_BaseStyles declares one a:clrScheme, so a part carrying two is schema-invalid — and
+        // Rendlio does not validate, so something has to decide. The reader takes the first and
+        // ignores the rest. Untested, the guard flag that implements that would be indistinguishable
+        // from no guard at all on every well-formed file, and the day a producer emitted two the
+        // behaviour would be whatever the loop happened to do — here, silently last-wins.
+        ThemeRunResult run = ThemeRun.Build(Package(
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="{OoxmlNamespaces.DrawingMl}" name="P"><a:themeElements><a:clrScheme name="First"><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme><a:clrScheme name="Second"><a:accent1><a:srgbClr val="FF00FF"/></a:accent1><a:dk1><a:srgbClr val="FF00FF"/></a:dk1></a:clrScheme><a:fontScheme name="P"/></a:themeElements></a:theme>"""));
+
+        run.Theme.ShouldNotBeNull();
+        run.Theme.Color(ThemeColorSlot.Accent1).ShouldBe(Rgba.FromRgb(0x44_72C4u));
+        run.Theme.Color(ThemeColorSlot.Dark1).ShouldBeNull();
+        run.Theme.Slots.ShouldNotContain(Rgba.FromRgb(0xFF_00FFu));
+    }
+
+    [Fact]
+    public void A_second_font_scheme_under_theme_elements_is_not_read()
+    {
+        // The same guard on the §6.4 half. First wins, so the typefaces a later child declares
+        // cannot displace the ones the part opened with.
+        ThemeRunResult run = ThemeRun.Build(Package(
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="{OoxmlNamespaces.DrawingMl}" name="P"><a:themeElements><a:clrScheme name="P"/><a:fontScheme name="First"><a:majorFont><a:latin typeface="Cambria"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme><a:fontScheme name="Second"><a:majorFont><a:latin typeface="Decoy"/></a:majorFont><a:minorFont><a:latin typeface="Decoy"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"""));
+
+        run.Theme.ShouldNotBeNull();
+        run.Theme.MajorLatinTypeface.ShouldBe("Cambria");
+        run.Theme.MinorLatinTypeface.ShouldBe("Calibri");
+    }
+
+    [Fact]
     public void A_malformed_theme_part_is_W1005_and_the_conversion_continues()
     {
         // §1.4's optional path: the part is skipped, the run continues, and no default scheme is
