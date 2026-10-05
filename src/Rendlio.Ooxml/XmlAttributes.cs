@@ -88,12 +88,23 @@ internal static class XmlAttributes
     /// </param>
     /// <returns>The value, or <see langword="null"/> when the attribute is absent or malformed.</returns>
     /// <remarks>
-    /// <see cref="NumberStyles.Float"/> is <c>xsd:double</c>'s lexical space as Rendlio accepts
-    /// it — sign, decimal point, exponent, and the surrounding whitespace the type's <c>collapse</c>
-    /// facet already strips — read in the invariant culture, because a <c>@ht</c> of <c>15.75</c>
-    /// must not become 1 575 points on a host whose culture spells the decimal separator with a
-    /// comma. <c>INF</c> and <c>NaN</c> are in the schema's lexical space and not in this one: they
-    /// name no measurable height or width, so they are reported and defaulted with the rest.
+    /// <para><see cref="NumberStyles.Float"/> is <c>xsd:double</c>'s lexical space as Rendlio
+    /// accepts it — sign, decimal point, exponent, and the surrounding whitespace the type's
+    /// <c>collapse</c> facet already strips — read in the invariant culture, because a <c>@ht</c>
+    /// of <c>15.75</c> must not become 1 575 points on a host whose culture spells the decimal
+    /// separator with a comma.</para>
+    /// <para><b>Non-finite values are refused, and the flags alone do not refuse them.</b>
+    /// <see cref="double.TryParse(string?, NumberStyles, IFormatProvider?, out double)"/> matches
+    /// <see cref="NumberFormatInfo.NaNSymbol"/> (<c>NaN</c>) and
+    /// <see cref="NumberFormatInfo.PositiveInfinitySymbol"/> / <see cref="NumberFormatInfo.NegativeInfinitySymbol"/>
+    /// (<c>Infinity</c>, <c>-Infinity</c>) whatever <see cref="NumberStyles"/> says, and since
+    /// .NET Core 3.0 a literal that overflows the type — <c>1e309</c> — returns
+    /// <see langword="true"/> with <c>±∞</c> rather than failing. The schema's own spellings
+    /// <c>INF</c> and <c>-INF</c> happen not to parse, but that is an accident of the symbol table
+    /// and not a rule. So finiteness is checked explicitly: none of these names a measurable
+    /// height or width, and letting one through would reach <c>Rendlio.Ir</c>, where
+    /// <c>CanonicalJsonBuilder.FormatPt</c> throws — turning a value this method can report into
+    /// an unhandled exception (exit 5) on input FS-12 requires be refused gracefully.</para>
     /// </remarks>
     internal static double? ReadDouble(
         string? value,
@@ -107,6 +118,7 @@ internal static class XmlAttributes
         }
 
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+            && double.IsFinite(number)
             ? number
             : OutOfSet<double?>(value, attribute, report, location, fallback: null);
     }

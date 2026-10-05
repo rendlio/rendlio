@@ -12,10 +12,10 @@ namespace Rendlio.Ooxml;
 /// </summary>
 /// <remarks>
 /// <para>One pass, no DOM. Rows and cells are materialised as immutable records as they are read
-/// (§3), the governor is checkpointed every
-/// <see cref="ResourceGovernor.RowCheckpointInterval"/> rows (FS-12 §6 item 2), and the running
-/// used range is tested against <see cref="UsedRangeBudget"/> as it grows, so a 1.6 KB file
-/// declaring sixty million cells is refused before those cells exist.</para>
+/// (§3); the row loop advances a <see cref="CheckpointCounter"/>, which is the primitive FS-12 §6's
+/// Implementation paragraph makes normative for item 2's "every 1,000 rows inside worksheet
+/// parsing"; and the running used range is tested against <see cref="UsedRangeBudget"/> as it
+/// grows, so a 1.6 KB file declaring sixty million cells is refused before those cells exist.</para>
 /// <para>What this reader deliberately does not decide:</para>
 /// <list type="bullet">
 /// <item><description>what a cell <em>holds</em> — FS-01 §4.3–§4.5, behind
@@ -97,6 +97,10 @@ public static class WorksheetReader
     /// The §4.3–§4.5 seam, or <see langword="null"/> for the implementation this milestone ships
     /// (<see cref="NumericCellValueReader"/>).
     /// </param>
+    /// <param name="elements">
+    /// The seam for the elements §3 assigns to sibling modules, or <see langword="null"/> for the
+    /// no-op installed until those modules land (<see cref="DeferredWorksheetElements"/>).
+    /// </param>
     /// <returns>Everything one pass over the part found.</returns>
     internal static WorksheetContent ReadContent(
         GuardedPackage package,
@@ -106,7 +110,8 @@ public static class WorksheetReader
         UsedRangeBudget budget,
         Sheet sheet,
         OpcPart part,
-        ICellValueReader? valueReader)
+        ICellValueReader? valueReader,
+        IWorksheetElementHandler? elements = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -122,7 +127,7 @@ public static class WorksheetReader
             report,
             budget,
             valueReader ?? new NumericCellValueReader(report),
-            DeferredWorksheetElements.Instance);
+            elements ?? DeferredWorksheetElements.Instance);
 
         _ = PartReader.Read(
                 package,
@@ -172,9 +177,18 @@ public static class WorksheetReader
         // it "a row/@r lower than a preceding row's", and equal is not lower (FS-01 OPEN-22 (d)).
         private bool _merged;
 
+        // Set when a declaration the file made was not applied because a later one for the same
+        // row or cell superseded it. Separate from _merged: a merge is the mechanism, a superseded
+        // declaration is the loss, and only the loss is a report entry.
+        private bool _superseded;
+
         private int _lastRowIndex;
         private int _maxRowIndex;
-        private int _rowsRead;
+        // FS-12 §6 item 2's cadence, through the primitive §6's Implementation paragraph makes
+        // normative rather than through arithmetic of its own: "the cadence is a primitive, not a
+        // habit each stage is trusted to keep". Created lazily-in-field because the pass is
+        // constructed with the governor.
+        private readonly CheckpointCounter _rows1000 = CheckpointCounter.PerRow(governor, PipelineStage.Parse);
 
         // The used range, "computed from actual cells" (§3) — the extent accepted cells span, not
         // how many there are. 0 means no cell has been accepted yet.
@@ -233,19 +247,25 @@ public static class WorksheetReader
             long used = UsedRange();
             budget.Commit(used);
 
-            // §7's status policy decides between the two: a normalised sheet renders every value
-            // the markup names, but not in the order the markup wrote them, so the pass deviated
-            // from the input and FS-00 §3 wants that recorded where it was decided. A sheet read
-            // as written is `rendered`, which FS-09 §3 shows only in diagnose mode.
-            report.Add(
-                Features.F_PARSE_Worksheet,
-                _orderDisturbed ? FeatureStatus.Approximated : FeatureStatus.Rendered,
-                ReportLocation.ForSheet(sheetName),
-                _orderDisturbed
-                    ? "Rows or cells were emitted out of document order (FS-01 §3); the grid is "
-                        + "recovered by a stable sort on the declared indices, so every value "
-                        + "renders where its @r names but not in the order the file wrote them."
-                    : null);
+            // §7's status policy decides between the two. A sheet whose order was disturbed
+            // renders every value the markup names but not in the order the markup wrote them, so
+            // the pass deviated from the input and FS-00 §3 wants that recorded where it was
+            // decided; the sheet-level occurrence goes in here, and the per-declaration ones went
+            // in at their own drop sites (see Supersede). A sheet read as written is `rendered`,
+            // which FS-09 §3 shows only in diagnose mode — and a sheet that had a declaration
+            // superseded is not that, so it gets no `rendered` entry even when its order was fine.
+            if (_orderDisturbed)
+            {
+                report.Add(
+                    Features.F_PARSE_Worksheet,
+                    FeatureStatus.Approximated,
+                    ReportLocation.ForSheet(sheetName),
+                    NotAsWrittenDetail);
+            }
+            else if (!_superseded)
+            {
+                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Rendered, ReportLocation.ForSheet(sheetName));
+            }
 
             return new WorksheetContent(
                 sheet with
@@ -306,6 +326,12 @@ public static class WorksheetReader
                             ReportLocation.ForSheet(sheetName));
                     }
 
+                    // Consumed whole once its one attribute is read. §3 says "rest ignored", and
+                    // ignoring an element is not the same as walking into it: `sheetView` has an
+                    // `extLst` child of its own, and a pass that stepped inside would hand a
+                    // *view* extension to WorksheetElement.ExtensionList, which §3 defines as the
+                    // sheet's ("x14 conditional formatting … handed to CF module").
+                    XmlSubtree.Skip(reader);
                     break;
 
                 case SheetFormatPropertiesElement:
@@ -337,11 +363,26 @@ public static class WorksheetReader
                     break;
 
                 default:
-                    if (Deferred(reader.LocalName) is WorksheetElement owned)
+                    // The `worksheet` root itself: its children are the cases above.
+                    if (reader.Depth == 0)
                     {
-                        elements.Handle(owned, reader, sheetName);
+                        break;
                     }
 
+                    // §3's document-order list is a list of the worksheet's *own* children, so an
+                    // element is only claimed for a sibling module at that depth. The §2.3 filter
+                    // keeps this honest: AlternateContent.Depth subtracts the branch wrappers it
+                    // hides, so markup inside an mc:Choice at the top level still reports depth 1.
+                    if (reader.Depth == 1 && Deferred(reader.LocalName) is WorksheetElement owned)
+                    {
+                        elements.Handle(owned, reader, sheetName);
+                        break;
+                    }
+
+                    // Everything else — a producer's own element, mc:Ignorable content (§2.3), or
+                    // one of §3's names nested somewhere §3 does not put it — is consumed whole
+                    // rather than walked into, so its children can never be read as the sheet's.
+                    XmlSubtree.Skip(reader);
                     break;
             }
         }
@@ -415,12 +456,7 @@ public static class WorksheetReader
                 || last > CellRef.MaxColumn
                 || first > last)
             {
-                report.Add(
-                    Features.F_PARSE_Worksheet,
-                    FeatureStatus.Skipped,
-                    location,
-                    "A cols/col element does not name a column span inside the grid (FS-01 §4.2's "
-                        + "1..16 384); the widths and flags it declares are not applied.");
+                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
                 return;
             }
 
@@ -479,11 +515,9 @@ public static class WorksheetReader
         {
             // FS-12 §6 item 2: "every 1,000 rows inside worksheet parsing". Counted on row
             // elements read, so the cadence is a property of the work done rather than of the
-            // indices the file chose.
-            if (++_rowsRead % ResourceGovernor.RowCheckpointInterval == 0)
-            {
-                governor.Checkpoint(PipelineStage.Parse);
-            }
+            // indices the file chose — and counted before the out-of-grid return below, so a file
+            // made entirely of unaddressable rows still checkpoints.
+            _rows1000.Advance();
 
             var location = ReportLocation.ForSheet(sheetName);
             string? declared = reader.GetAttribute("r");
@@ -505,8 +539,21 @@ public static class WorksheetReader
                     WarningSeverity.Warn,
                     [declared ?? index.ToString(CultureInfo.InvariantCulture)],
                     location);
-                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, SkippedCellDetail);
+                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
                 XmlSubtree.Skip(reader);
+
+                // The implicit-index cursor still advances to the index the file declared, even
+                // though the row itself is gone. §3's rule is "previous row + 1", and the previous
+                // row is this one whatever became of it: leaving the cursor behind would put the
+                // *next* implicit row somewhere the file never named — after `row r="1048577"`, at
+                // row 1 — which is relocating data rather than skipping it. Advanced this way the
+                // next implicit row is out of range too and earns its own W1016.
+                //
+                // _maxRowIndex deliberately does NOT advance. It is the out-of-order cursor, and a
+                // row that is not in the model cannot make the model unordered — bumping it would
+                // make a following, perfectly ordered `row r="5"` look like §3's out-of-order case
+                // and claim a normalisation that never happened.
+                _lastRowIndex = index;
                 return;
             }
 
@@ -528,6 +575,12 @@ public static class WorksheetReader
                 draft = _rows[^1];
                 draft.Merged = true;
                 _merged = true;
+
+                // The second element's own @ht / @s / @customHeight / @customFormat /
+                // @outlineLevel are never read, so they are declarations the file made that this
+                // sheet does not apply. Recorded here rather than left to the merge being
+                // "obviously" lossless.
+                Supersede(RowLocation(index));
             }
             else
             {
@@ -633,7 +686,7 @@ public static class WorksheetReader
                 // (FS-01 OPEN-22 (a)).
                 var location = ReportLocation.ForCell(sheetName, declared);
                 report.Warn(ParseWarnings.CellOutsideSheetLimits, WarningSeverity.Warn, [declared], location);
-                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, SkippedCellDetail);
+                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
                 XmlSubtree.Skip(reader);
 
                 // The row continues: this reference is the file's own, so the next one may be
@@ -653,7 +706,7 @@ public static class WorksheetReader
                     WarningSeverity.Warn,
                     [Reference(draft.Index1, column)],
                     location);
-                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, ExhaustedRowDetail);
+                report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Skipped, location, NotAddressableDetail);
                 XmlSubtree.Skip(reader);
                 return false;
             }
@@ -674,7 +727,9 @@ public static class WorksheetReader
                 // Two c elements addressing the same column. §3 states no rule and the model
                 // contract makes a row's cells ascending, so the later element stands — the same
                 // "last write wins" the duplicate-row merge above rests on (FS-01 OPEN-22 (d)).
+                // The earlier cell's whole value goes with it, which is why it is reported.
                 draft.Cells[^1] = cell;
+                Supersede(cellLocation);
             }
             else
             {
@@ -752,6 +807,10 @@ public static class WorksheetReader
                     RowDraft target = _rows[^1];
                     target.Cells.AddRange(row.Cells);
                     target.Merged = true;
+
+                    // The same loss as the adjacent merge in ReadRow, reached by the sorted path:
+                    // this element's own row properties are not applied.
+                    Supersede(RowLocation(row.Index1));
                     continue;
                 }
 
@@ -764,10 +823,48 @@ public static class WorksheetReader
                 // two flags are both triggers.
                 if (row.CellsDisturbed || row.Merged)
                 {
-                    row.NormaliseCells();
+                    // Each dropped cell is a value the file states and this sheet does not render,
+                    // so NormaliseCells hands them back rather than deciding on its own that a
+                    // duplicate is not worth mentioning.
+                    foreach (CellRef dropped in row.NormaliseCells())
+                    {
+                        Supersede(ReportLocation.ForCell(sheetName, Reference(dropped)));
+                    }
                 }
             }
         }
+
+        /// <summary>
+        /// Records that a declaration the file made is not applied because a later one for the same
+        /// row or cell superseded it (FS-01 OPEN-22 (d)).
+        /// </summary>
+        /// <remarks>
+        /// CONTRIBUTING.md's hard rule and FS-00 §3: every deviation from faithful rendering is a
+        /// <see cref="ReportBuilder"/> entry at the moment of decision. Dropping a duplicate row
+        /// element's height, or the earlier of two cells in a column, discards something the file
+        /// states — so it cannot be the silent half of a sheet that otherwise reports
+        /// <c>rendered</c>. Called at the drop site rather than counted up in
+        /// <see cref="Complete"/>, so the location names what was lost;
+        /// <see cref="ReportBuilder"/> keeps a count plus the first
+        /// <see cref="ReportBuilder.MaxLocations"/> of them, so a hostile file with a million
+        /// duplicates costs a counter and not a million entries.
+        /// </remarks>
+        private void Supersede(ReportLocation location)
+        {
+            _superseded = true;
+            report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Approximated, location, NotAsWrittenDetail);
+        }
+
+        /// <summary>
+        /// A row-level report location. FS-09 §2's model is <c>(sheet, ref, objectId)</c> and a row
+        /// is none of the three, so <c>objectId</c> carries it — the same field, and the same open
+        /// question (FS-01 OPEN-12), as the schema path <see cref="WorkbookReader"/> puts there for
+        /// a <c>sheets/sheet</c> entry. Naming a cell in the row instead would be a location the
+        /// file never wrote.
+        /// </summary>
+        private ReportLocation RowLocation(int index1) => ReportLocation.ForObject(
+            sheetName,
+            string.Format(CultureInfo.InvariantCulture, "row {0}", index1));
 
         private static string Reference(CellRef cell) => Reference(cell.Row1, cell.Col1);
 
@@ -788,16 +885,45 @@ public static class WorksheetReader
             return string.Concat(letters[at..], row.ToString(CultureInfo.InvariantCulture));
         }
 
-        private const string SkippedCellDetail =
-            "A cell reference lies outside the addressable grid (FS-01 §4.2: rows 1..1 048 576, "
-            + "columns 1..16 384) or is not a well-formed A1 reference; the cell is skipped. No "
-            + "workbook can address it, so nothing that would have printed is lost.";
+        /// <summary>
+        /// The one wording for every <c>skipped</c> occurrence this reader records:
+        /// markup that names nothing the grid can hold.
+        /// </summary>
+        /// <remarks>
+        /// One string because <see cref="ReportBuilder.Add"/> aggregates by (feature, status) and
+        /// keeps the first non-null detail — "a stage must not vary the wording per occurrence,
+        /// vary the location instead". So the three sites that reach this status (an unaddressable
+        /// cell reference, a row whose implicit column counter ran off the grid, and a
+        /// <c>cols/col</c> span outside the grid) share the wording and are told apart by their
+        /// locations. What they have in common is the sentence that matters: nothing renderable
+        /// was lost, which is why §7's status policy keeps them at exit 1.
+        /// </remarks>
+        private const string NotAddressableDetail =
+            "Markup naming a row, column or cell outside the addressable grid (FS-01 §4.2: rows "
+            + "1..1 048 576, columns 1..16 384), or a cell reference that is not a well-formed A1 "
+            + "reference, was skipped — including the remainder of a row whose implicit "
+            + "\"previous cell + 1\" counter ran past column 16 384. No workbook can address any "
+            + "of it, so nothing that would have printed is lost. Locations name each occurrence.";
 
-        private const string ExhaustedRowDetail =
-            "A row's implicit column counter (FS-01 §3: \"previous cell + 1\") ran past column "
-            + "16 384, so neither that cell nor any cell after it in the row is addressable "
-            + "(FS-01 §4.2); the rest of the row is skipped. No workbook can address those "
-            + "columns, so nothing that would have printed is lost.";
+        /// <summary>
+        /// The one wording for every <c>approximated</c> occurrence: content the file states that
+        /// this sheet renders, but not exactly as written.
+        /// </summary>
+        /// <remarks>
+        /// Same aggregation rule as <see cref="NotAddressableDetail"/>, and the same reason for a
+        /// single wording. Two shapes reach it, and FS-01 §3 and OPEN-22 (d) respectively are why
+        /// neither can be silent: rows or cells emitted out of document order (normalised by a
+        /// stable sort, alongside W1030), and the same row or cell declared twice, where only one
+        /// declaration can apply.
+        /// </remarks>
+        private const string NotAsWrittenDetail =
+            "The sheet's markup is not in the form the model requires and was normalised (FS-01 "
+            + "§3, §4.2). Rows or cells emitted out of document order are recovered by a stable "
+            + "sort on their declared indices, so every value renders where its @r names but not "
+            + "in the order the file wrote them; and where the same row or cell is declared twice "
+            + "only one declaration is applied — the first row element's own height and style, "
+            + "and the last of two cells in a column (FS-01 OPEN-22 (d)). Every superseded "
+            + "declaration is one of the locations below.";
     }
 
     /// <summary>
@@ -827,20 +953,27 @@ public static class WorksheetReader
             new(Index1, heightPt, hidden, customHeight, styleXf, customFormat, outlineLevel, Cells);
 
         /// <summary>Stable-sorts the row's cells by column and keeps the last of any duplicates.</summary>
-        internal void NormaliseCells()
+        internal List<CellRef> NormaliseCells()
         {
             List<Cell> sorted = [.. Cells.OrderBy(static cell => cell.Ref.Col1)];
+            List<CellRef>? superseded = null;
+
             Cells.Clear();
             foreach (Cell cell in sorted)
             {
                 if (Cells.Count > 0 && Cells[^1].Ref.Col1 == cell.Ref.Col1)
                 {
+                    // The stable sort kept the file's order within the group, so the one being
+                    // replaced is the earlier declaration and the one arriving is the later.
+                    (superseded ??= []).Add(cell.Ref);
                     Cells[^1] = cell;
                     continue;
                 }
 
                 Cells.Add(cell);
             }
+
+            return superseded ?? [];
         }
     }
 }

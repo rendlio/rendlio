@@ -203,6 +203,13 @@ public sealed class WorksheetReaderTests
         row.HeightPt.ShouldBe(30);
         row.Cells.Select(static cell => cell.Ref.Col1).ShouldBe([1, 2]);
         run.Has(ParseWarnings.OutOfOrderRowsOrCells).ShouldBeFalse();
+
+        // The second element's own @ht="99" is a declaration the file made and this sheet does not
+        // apply, so FS-00 §3 wants it recorded where it was decided — and the sheet must not then
+        // claim `rendered`, which FS-09 §3 keeps out of a convert-mode report altogether.
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+            .Locations.ShouldContain(location => location.ObjectId == "row 1");
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
     [Fact]
@@ -215,6 +222,65 @@ public sealed class WorksheetReaderTests
 
         Cell cell = run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
         cell.Value.ShouldBe(new CellValue.Number(2));
+
+        // A whole cell value was discarded. That is exactly the "silent approximation" CONTRIBUTING.md
+        // forbids, so it is one occurrence located at the cell that lost it.
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+            .Locations.ShouldContain(location => location.Ref == "A1");
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_duplicate_dropped_on_the_sorted_path_is_reported_too()
+    {
+        // The same two losses reached through Normalise() rather than through the streamed pass:
+        // rows out of order, so the merge and the cell dedupe both happen after the stable sort.
+        // Without this the sorted path could drop content silently while the adjacent path
+        // reported it, and nothing would notice.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="2"><c r="A2"><v>1</v></c></row><row r="1" ht="30"><c r="A1"><v>2</v></c></row><row r="1" ht="99"><c r="A1"><v>3</v></c></row></sheetData>""");
+
+        Row row = run.Only.Sheet.Rows.Single(static candidate => candidate.Index1 == 1);
+        row.HeightPt.ShouldBe(30);
+        row.Cells.ShouldHaveSingleItem().Value.ShouldBe(new CellValue.Number(3));
+
+        FeatureEntry entry = run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated);
+        entry.Locations.ShouldContain(location => location.ObjectId == "row 1");
+        entry.Locations.ShouldContain(location => location.Ref == "A1");
+    }
+
+    [Fact]
+    public void A_sheet_read_exactly_as_written_reports_rendered_and_nothing_else()
+    {
+        // The control for the three above: `rendered` is what a faithful read claims, and it has to
+        // stay reachable or the assertions that it is absent prove nothing.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData>""");
+
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeTrue();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Skipped).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void One_wording_serves_each_status_this_reader_records()
+    {
+        // ReportBuilder aggregates by (feature, status) and keeps the *first* non-null detail — "a
+        // stage must not vary the wording per occurrence, vary the location instead". So a sheet
+        // that reaches both statuses several ways must still produce exactly two details, and each
+        // must be the shared one rather than whichever site happened to fire first.
+        WorksheetRunResult run = Run(
+            """<cols><col min="1" max="16385" width="9"/></cols><sheetData><row r="2"><c r="XFE2"><v>1</v></c><c r="A2"><v>2</v></c><c r="A2"><v>3</v></c></row><row r="1"><c r="A1"><v>4</v></c></row></sheetData>""");
+
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Skipped).Detail.ShouldNotBeNullOrWhiteSpace();
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).Detail.ShouldNotBeNullOrWhiteSpace();
+
+        // Two entries for this feature, not five — one per status, each carrying its own count.
+        run.Features
+            .Where(static entry => string.Equals(entry.Id, Features.F_PARSE_Worksheet, StringComparison.Ordinal))
+            .Count()
+            .ShouldBe(2);
     }
 
     [Fact]
@@ -390,6 +456,19 @@ public sealed class WorksheetReaderTests
     [InlineData("""t="e"><v>#REF!</v>""")]
     [InlineData("""t="d"><v>2026-01-01</v>""")]
     [InlineData("""><v>not-a-number</v>""")]
+
+    // Non-finite. `double.TryParse` matches NumberFormatInfo.InvariantInfo's NaNSymbol and
+    // PositiveInfinitySymbol regardless of the NumberStyles flags, and since .NET Core 3.0 an
+    // overflowing literal returns true with ±∞ instead of failing — so all four of these reach
+    // the parse as successes. §4.3 asks for a *round-trip* parse, and 1e309 → +∞ is not a
+    // round-trip of anything: it is the failure branch, and taking it as success would be a
+    // silent approximation. Rendlio.Ir also treats non-finite as a hard error
+    // (CanonicalJsonBuilder.FormatPt throws), so letting one through converts a reportable
+    // warning into an exit-5 crash on a ~1 KB file.
+    [InlineData("""><v>NaN</v>""")]
+    [InlineData("""><v>Infinity</v>""")]
+    [InlineData("""><v>-Infinity</v>""")]
+    [InlineData("""><v>1e309</v>""")]
     public void A_value_this_milestone_cannot_read_is_reported_rather_than_guessed(string cell)
     {
         // FS-00 §3: no silent approximation. The cell is blank and the report says why, so the run
@@ -422,6 +501,28 @@ public sealed class WorksheetReaderTests
 
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
             .Value.ShouldBe(new CellValue.Number(expected));
+    }
+
+    [Theory]
+
+    // The attribute half of the same defect. A non-finite row height or column width names no
+    // measurable geometry, and FS-03 consumes both — so it is reported and defaulted with every
+    // other value outside an attribute's declared set (W2010, FS-01 OPEN-19).
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("1e309")]
+    public void A_non_finite_row_height_or_column_width_is_W2010_and_defaults(string raw)
+    {
+        WorksheetRunResult run = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<cols><col min="1" max="1" width="{raw}"/></cols><sheetFormatPr defaultRowHeight="{raw}"/><sheetData><row r="1" ht="{raw}"><c r="A1"><v>1</v></c></row></sheetData>"""));
+
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(3);
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().HeightPt.ShouldBeNull();
+        run.Only.Sheet.Columns.ShouldHaveSingleItem().WidthChars.ShouldBeNull();
+        run.Only.Sheet.Format.DefaultRowHeightPt.ShouldBeNull();
     }
 
     [Fact]
@@ -463,6 +564,99 @@ public sealed class WorksheetReaderTests
         Cell cell = run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
         cell.Value.ShouldBe(CellValue.Blank.Instance);
         cell.Formula.ShouldBe(new CellFormula(FormulaKind.Normal, HasCachedValue: false, Text: null));
+    }
+
+    [Theory]
+    [InlineData(999, 0)]
+    [InlineData(1000, 1)]
+    [InlineData(2000, 2)]
+    public void The_row_loop_takes_one_checkpoint_every_thousand_rows(int rows, int expected)
+    {
+        // FS-12 §6 item 2 — "every 1,000 rows inside worksheet parsing" — the one acceptance line
+        // of this WI that nothing else pins. A cadence one order of magnitude off is a deadline
+        // that arrives one order of magnitude late, and no other assertion would notice.
+        //
+        // Measured as a *difference*, not an absolute: the pass also takes one checkpoint at the
+        // end of the part (so a workbook of ten thousand tiny sheets still observes cancellation),
+        // and the graph walk takes its own. Only the slope is the cadence.
+        var probe = new CheckpointProbe();
+        using ResourceGovernor governor = probe.Governor();
+
+        // Run 1 measures one run's fixed cost: the graph walk's parts plus the pass's
+        // end-of-part checkpoint. Run 2 is the same package shape plus the rows, so subtracting
+        // twice the fixed cost leaves the cadence and nothing else.
+        _ = WorksheetRun.Build(Package("<sheetData/>"), governor: governor);
+        int fixedCost = probe.Checkpoints;
+
+        _ = WorksheetRun.Build(Package(Rows(rows)), governor: governor);
+
+        (probe.Checkpoints - (2 * fixedCost)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_sheetView_extension_list_is_not_handed_to_the_sheets_extLst_owner()
+    {
+        // `sheetViews`/`sheetView` are walked into so @rightToLeft can be read from the child, so
+        // without consuming `sheetView` whole a view's own extLst reaches the dispatch seam and is
+        // claimed as WorksheetElement.ExtensionList — which FS-01 §3 defines as the *sheet's*
+        // ("x14 conditional formatting … handed to CF module"). Harmless while the handler no-ops;
+        // a silent mis-delivery to the CF child once it lands.
+        var handler = new RecordingElementHandler();
+        WorksheetRunResult run = Run(
+            """<sheetViews><sheetView rightToLeft="1"><extLst><ext uri="{V}"><x/></ext></extLst></sheetView></sheetViews><sheetData/><extLst><ext uri="{S}"><y/></ext></extLst>""",
+            elements: handler);
+
+        // Exactly one extLst is claimed: the sheet's own.
+        handler.Handled.ShouldBe([WorksheetElement.ExtensionList]);
+        run.Only.Sheet.RightToLeft.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_deferred_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
+    {
+        // The general form of the case above: §3's list names the worksheet's *own* children, so an
+        // element is only claimed for a sibling module at that depth. Anything else is consumed
+        // whole rather than walked into, so its children can never be read as the sheet's.
+        var handler = new RecordingElementHandler();
+        WorksheetRunResult run = Run(
+            """<sheetPr><outlinePr summaryBelow="1"/><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells></sheetPr><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""",
+            elements: handler);
+
+        handler.Handled.ShouldBeEmpty();
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void A_row_skipped_for_being_off_the_grid_still_moves_the_implicit_cursor()
+    {
+        // §3's implicit rule is "previous row + 1", and the previous row is the one just read
+        // whatever became of it. Leaving the cursor behind would put the next implicit row at
+        // row 1 — a place the file never named — which is relocating data rather than skipping it.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1048577"><c><v>1</v></c></row><row><c><v>2</v></c></row></sheetData>""");
+
+        // Both rows are refused, and the second names the index the cursor produced — 1 048 578 —
+        // rather than silently landing at row 1.
+        run.Only.Sheet.Rows.ShouldBeEmpty();
+        run.Warnings
+            .Where(static warning => warning.Code == ParseWarnings.CellOutsideSheetLimits)
+            .Select(static warning => warning.Message)
+            .ShouldSatisfyAllConditions(
+                messages => messages.Count().ShouldBe(2),
+                messages => messages.Last().ShouldContain("1048578"));
+    }
+
+    [Fact]
+    public void A_row_skipped_for_being_off_the_grid_does_not_make_the_sheet_unordered()
+    {
+        // The other half: _maxRowIndex must not advance with the cursor, or a following perfectly
+        // ordered row would look like §3's out-of-order case and claim a normalisation that never
+        // happened.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1048577"/><row r="5"><c r="A5"><v>1</v></c></row></sheetData>""");
+
+        run.Only.Sheet.Rows.Select(static row => row.Index1).ShouldBe([5]);
+        run.Has(ParseWarnings.OutOfOrderRowsOrCells).ShouldBeFalse();
     }
 
     [Fact]
@@ -507,8 +701,30 @@ public sealed class WorksheetReaderTests
     private static WorksheetRunResult Run(
         string worksheetBody,
         ResourceLimits? limits = null,
-        ICellValueReader? valueReader = null) =>
-        WorksheetRun.Build(Package(worksheetBody), limits, valueReader);
+        ICellValueReader? valueReader = null,
+        IWorksheetElementHandler? elements = null) =>
+        WorksheetRun.Build(Package(worksheetBody), limits, valueReader, elements: elements);
+
+    /// <summary>
+    /// A <c>sheetData</c> of <paramref name="count"/> empty rows — one XML node each.
+    /// </summary>
+    /// <remarks>
+    /// Empty on purpose. The row cadence is measured by counting checkpoints, and
+    /// <see cref="GuardedXmlReader"/> takes its own every
+    /// <see cref="ResourceGovernor.XmlNodeCheckpointInterval"/> nodes; a row carrying a cell and a
+    /// value is roughly eight nodes, so a two-thousand-row sheet would cross that interval and add
+    /// a checkpoint the arithmetic would blame on the row cadence.
+    /// </remarks>
+    private static string Rows(int count)
+    {
+        var body = new StringBuilder("<sheetData>");
+        for (int row = 1; row <= count; row++)
+        {
+            body.Append(CultureInfo.InvariantCulture, $"""<row r="{row}"/>""");
+        }
+
+        return body.Append("</sheetData>").ToString();
+    }
 
     private static IEnumerable<int> Columns(WorksheetRunResult run, int row) =>
         run.Only.Sheet.Rows.Single(candidate => candidate.Index1 == row)
@@ -529,5 +745,59 @@ public sealed class WorksheetReaderTests
             XmlSubtree.Skip(reader);
             return new CellContent(CellValue.Blank.Instance, null);
         }
+    }
+
+    /// <summary>
+    /// An element-dispatch handler that records which elements the pass claimed for a sibling
+    /// module, so "this element was routed to that owner" can be asserted directly rather than
+    /// inferred from the absence of an effect that no owner produces yet.
+    /// </summary>
+    private sealed class RecordingElementHandler : IWorksheetElementHandler
+    {
+        internal List<WorksheetElement> Handled { get; } = [];
+
+        public void Handle(WorksheetElement element, System.Xml.XmlReader reader, string sheet)
+        {
+            Handled.Add(element);
+
+            // Same contract the real no-op keeps: the element is consumed whole, so the streamed
+            // pass never reads its children.
+            XmlSubtree.Skip(reader);
+        }
+    }
+
+    /// <summary>
+    /// A governor whose checkpoints can be counted. The memory probe is a checkpoint's only
+    /// observable — it samples exactly once per call while the sample stays under FS-12 §7's
+    /// collect threshold — so the cap is set to something no sample can reach and the probe becomes
+    /// a tally.
+    /// </summary>
+    /// <remarks>
+    /// The same rig <see cref="CheckpointCadenceTests"/> uses, kept separate rather than shared:
+    /// promoting its private probe would mean editing the file that owns FS-12 §6's own coverage,
+    /// and this WI's change belongs on this side of the seam.
+    /// </remarks>
+    private sealed class CheckpointProbe
+    {
+        /// <summary>
+        /// A cap no sample can approach, so the memory check is reached — a checkpoint only samples
+        /// when a cap is set — and returns after one sample. Not <see cref="long.MaxValue"/>: 90%
+        /// of it does not survive the round trip back through <see cref="long"/>, which would force
+        /// a collection and a second sample.
+        /// </summary>
+        private const long NonTrippingMemoryCap = 8L * 1024 * 1024 * 1024;
+
+        internal int Checkpoints { get; private set; }
+
+        internal ResourceGovernor Governor() => new(
+            ResourceLimits.Defaults with { MaxMemoryBytes = NonTrippingMemoryCap },
+            new FakeTimeProvider(),
+            () =>
+            {
+                Checkpoints++;
+                return 0L;
+            },
+            static () => { },
+            CancellationToken.None);
     }
 }

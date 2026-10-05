@@ -79,14 +79,23 @@ internal static class WorksheetRun
     /// <param name="valueReader">
     /// The §4.3–§4.5 seam, or <see langword="null"/> for the one this milestone ships.
     /// </param>
+    /// <param name="governor">
+    /// A governor to run against, for the tests whose subject is the FS-12 §6 cadence. The caller
+    /// owns and disposes it; omit it and the run makes — and disposes — its own.
+    /// </param>
+    /// <param name="elements">
+    /// The element-dispatch seam, or <see langword="null"/> for the no-op this milestone installs.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static WorksheetRunResult Build(
         byte[] container,
         ResourceLimits? limits = null,
-        ICellValueReader? valueReader = null)
+        ICellValueReader? valueReader = null,
+        ResourceGovernor? governor = null,
+        IWorksheetElementHandler? elements = null)
     {
         using var stream = new MemoryStream(container, writable: false);
-        return Run(governor => GuardedPackage.Open(stream, governor), container, limits, valueReader);
+        return Run(g => GuardedPackage.Open(stream, g), container, limits, valueReader, governor, elements);
     }
 
     /// <summary>Reads a workbook and all its worksheets from a file, the way the CLI will.</summary>
@@ -101,74 +110,92 @@ internal static class WorksheetRun
         ResourceLimits? limits = null,
         ICellValueReader? valueReader = null) =>
         Run(
-            governor => GuardedPackage.Open(path, governor),
+            g => GuardedPackage.Open(path, g),
             File.ReadAllBytes(path),
             limits,
-            valueReader);
+            valueReader,
+            supplied: null,
+            elements: null);
 
     private static WorksheetRunResult Run(
         Func<ResourceGovernor, GuardedPackage> open,
         byte[] container,
         ResourceLimits? limits,
-        ICellValueReader? valueReader)
+        ICellValueReader? valueReader,
+        ResourceGovernor? supplied,
+        IWorksheetElementHandler? elements)
     {
-        var builder = new ReportBuilder(GuardedRun.Messages);
-        var budget = UsedRangeBudget.For(limits ?? ResourceLimits.Defaults);
-        var contents = new List<WorksheetContent>();
-        WorkbookModel? workbook = null;
-        ContainerGuardException? fault = null;
-
-        using ResourceGovernor governor = GuardedRun.Governor(limits);
-        try
+        // A supplied governor belongs to the caller — which is usually still asserting against it
+        // after the run — so only the one created here is disposed, and it is disposed by a
+        // `using` rather than by a `finally` the analyzer cannot see through (CA2000).
+        if (supplied is not null)
         {
-            using GuardedPackage package = open(governor);
-            var graph = OpcPartGraph.Build(package, governor, builder);
-            workbook = WorkbookReader.Read(package, graph, governor, builder);
+            return Execute(supplied);
+        }
 
-            // §3: "worksheets are parsed in workbook sheet order". Model assembly and warning
-            // emission follow that order whether or not the parse itself is parallel, and the
-            // used-range accounting has to as well (UsedRangeBudget).
-            List<OpcPart> parts = [.. graph.OfRole(PartRole.Worksheet)
+        using ResourceGovernor created = GuardedRun.Governor(limits);
+        return Execute(created);
+
+        WorksheetRunResult Execute(ResourceGovernor governor)
+        {
+            var builder = new ReportBuilder(GuardedRun.Messages);
+            var budget = UsedRangeBudget.For(limits ?? ResourceLimits.Defaults);
+            var contents = new List<WorksheetContent>();
+            WorkbookModel? workbook = null;
+            ContainerGuardException? fault = null;
+
+            try
+            {
+                using GuardedPackage package = open(governor);
+                var graph = OpcPartGraph.Build(package, governor, builder);
+                workbook = WorkbookReader.Read(package, graph, governor, builder);
+
+                // §3: "worksheets are parsed in workbook sheet order". Model assembly and warning
+                // emission follow that order whether or not the parse itself is parallel, and the
+                // used-range accounting has to as well (UsedRangeBudget).
+                List<OpcPart> parts = [.. graph.OfRole(PartRole.Worksheet)
                 .Where(static part => part.Part is not null)
                 .Select(static part => part.Part!)];
 
-            int at = 0;
-            foreach (Sheet sheet in workbook.Sheets)
-            {
-                if (sheet.Kind != SheetKind.Worksheet || at >= parts.Count)
+                int at = 0;
+                foreach (Sheet sheet in workbook.Sheets)
                 {
-                    continue;
+                    if (sheet.Kind != SheetKind.Worksheet || at >= parts.Count)
+                    {
+                        continue;
+                    }
+
+                    contents.Add(WorksheetReader.ReadContent(
+                        package,
+                        graph,
+                        governor,
+                        builder,
+                        budget,
+                        sheet,
+                        parts[at++],
+                        valueReader,
+                        elements));
                 }
 
-                contents.Add(WorksheetReader.ReadContent(
-                    package,
-                    graph,
-                    governor,
-                    builder,
-                    budget,
-                    sheet,
-                    parts[at++],
-                    valueReader));
+                workbook = workbook with
+                {
+                    Sheets = [.. workbook.Sheets.Select(sheet =>
+                    contents.FirstOrDefault(content => content.Sheet.Index == sheet.Index)?.Sheet ?? sheet)],
+                };
+            }
+            catch (ContainerGuardException exception)
+            {
+                fault = exception;
+                fault.Fault.Report(builder);
             }
 
-            workbook = workbook with
+            TerminalCondition terminal = fault?.Fault.Terminal ?? TerminalCondition.None;
+            ReportEnvelope envelope = GuardedRun.Envelope(container, terminal) with
             {
-                Sheets = [.. workbook.Sheets.Select(sheet =>
-                    contents.FirstOrDefault(content => content.Sheet.Index == sheet.Index)?.Sheet ?? sheet)],
+                Mode = ReportMode.Diagnose,
             };
-        }
-        catch (ContainerGuardException exception)
-        {
-            fault = exception;
-            fault.Fault.Report(builder);
-        }
 
-        TerminalCondition terminal = fault?.Fault.Terminal ?? TerminalCondition.None;
-        ReportEnvelope envelope = GuardedRun.Envelope(container, terminal) with
-        {
-            Mode = ReportMode.Diagnose,
-        };
-
-        return new WorksheetRunResult(builder.Build(envelope), workbook, contents, budget, fault);
+            return new WorksheetRunResult(builder.Build(envelope), workbook, contents, budget, fault);
+        }
     }
 }
