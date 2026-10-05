@@ -167,14 +167,14 @@ public static class DetectOnlyParts
                 // rather than minting a second for the same thing, and the status separates the
                 // two readings: `skipped` here (nothing is printed, and Excel's own default does
                 // not print them either), `unsupported` in FS-03 when pageSetup/@cellComments
-                // asks for printing this milestone cannot do. FS-01 OPEN-24.
+                // asks for printing this milestone cannot do. FS-01 OPEN-25.
                 report.Add(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped, where, CommentsDetail);
                 break;
 
             case PartRole.Table:
                 // {name} is the part, not the table's own displayName: §2.2 forbids following a
                 // detect-only part, so the only name available without opening it is the one the
-                // package gives it. FS-01 OPEN-25.
+                // package gives it. FS-01 OPEN-26.
                 report.Warn(
                     ParseWarnings.TableFormattingNotApplied,
                     WarningSeverity.Warn,
@@ -184,7 +184,7 @@ public static class DetectOnlyParts
                 break;
 
             case PartRole.EmbeddedObject:
-                // Same reading as W1026's {name}, and the same reason (OPEN-25). An OLE object may
+                // Same reading as W1026's {name}, and the same reason (OPEN-26). An OLE object may
                 // be linked rather than embedded, in which case the target is the external URI the
                 // relationship names — recorded verbatim and never dereferenced.
                 report.Warn(

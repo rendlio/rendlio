@@ -93,7 +93,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// list of detections that take <c>skipped</c> is a status <em>policy</em> rather than a list
     /// of things that owe an occurrence — <c>calcChain</c> is in that same list and §2.2 makes it
     /// silent outright. Protection changes nothing about what prints, so the info warning is the
-    /// whole of "we saw it". FS-01 OPEN-24.
+    /// whole of "we saw it". FS-01 OPEN-25.
     /// </remarks>
     internal void ReadSheetProtection(XmlReader reader)
     {
@@ -162,7 +162,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
                     // state: its template quotes a reference and there is none to quote. FS-01
                     // offers no code for schema-invalid markup, so the occurrence above is the
                     // whole report entry — the same reading OPEN-20 takes for a `sheet` element
-                    // with no @name. FS-01 OPEN-26 (a).
+                    // with no @name. FS-01 OPEN-27 (a).
                     return;
                 }
 
@@ -174,7 +174,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
                     // dropped rather than clamped, because a clamped one would cover cells the
                     // file never linked. Quoted and located exactly as WorksheetReader.ReadCell
                     // raises the same code — FS-09 §2's `ref` is free-form and already carries
-                    // non-cell values. FS-01 OPEN-26 (a).
+                    // non-cell values. FS-01 OPEN-27 (a).
                     report.Warn(
                         ParseWarnings.CellOutsideSheetLimits,
                         WarningSeverity.Warn,
@@ -261,7 +261,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// model can carry, and inventing a URI for it would put a link in the model the file never
     /// wrote. The hyperlink still stands, still covers its range, and is still reported — it just
     /// carries no destination, which is what an internal link with no <c>@location</c> also looks
-    /// like. FS-01 <b>OPEN-26 (c)</b> records that reading and its discovery task.
+    /// like. FS-01 <b>OPEN-27 (c)</b> records that reading and its discovery task.
     /// </remarks>
     private static string? ExternalTarget(
         Dictionary<string, GraphPart> relationships,

@@ -202,7 +202,7 @@ public sealed class DetectOnlyFixtureTests
     public void The_protection_warning_is_info_and_located_on_the_sheet()
     {
         // FS-01 registers no protection feature id and protection changes nothing about what
-        // prints, so the info warning is the whole of "we saw it" (FS-01 OPEN-24). That it
+        // prints, so the info warning is the whole of "we saw it" (FS-01 OPEN-25). That it
         // records *no* occurrence is asserted where it can be isolated —
         // <see cref="DetectOnlyContentTests"/>.
         ReportWarning warning = Read().Warning(ParseWarnings.ProtectionPresent);
@@ -237,7 +237,7 @@ public sealed class DetectOnlyFixtureTests
     {
         // §4.8 states no rule for a @ref that is not an ST_Ref. W1016 is the module's only code
         // for a reference it cannot place, and dropping beats clamping: a clamped row range
-        // would link every cell of rows 1–3 across all 16 384 columns (FS-01 OPEN-26 (a)).
+        // would link every cell of rows 1–3 across all 16 384 columns (FS-01 OPEN-27 (a)).
         ReportWarning warning = Read().Warning(ParseWarnings.CellOutsideSheetLimits);
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);

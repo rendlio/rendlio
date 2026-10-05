@@ -21,11 +21,11 @@ namespace Rendlio.Ooxml;
 /// when the sheet was selected and therefore something the run was asked for and did not
 /// produce, <c>skipped</c> when it was not. FS-01 states only the selected case for a chartsheet;
 /// the unselected one is read the same way as a dialog sheet's, and recorded as FS-01
-/// <b>OPEN-26</b>.</para>
+/// <b>OPEN-27</b>.</para>
 /// <para><b>Feature ids.</b> §4.9 names <c>F-LAY-chartsheet</c> for chartsheets and names none
 /// for dialog or macro sheets, so those take <c>F-PARSE-workbook</c> — the feature that produced
 /// the sheet list, and already the id <see cref="WorkbookReader"/> uses for a <c>sheet</c> entry
-/// that yields nothing renderable. FS-01 <b>OPEN-25</b>.</para>
+/// that yields nothing renderable. FS-01 <b>OPEN-26</b>.</para>
 /// </remarks>
 public static class UnrenderedSheets
 {
@@ -114,7 +114,7 @@ public static class UnrenderedSheets
     /// <remarks>
     /// FS-01 spells no vocabulary for the hole, so these are §4.1's and §4.9's own words for the
     /// three kinds, lower-cased to sit inside the sentence. A worksheet has no word because W1024
-    /// never names one — it is the kind that <em>is</em> rendered. FS-01 OPEN-25.
+    /// never names one — it is the kind that <em>is</em> rendered. FS-01 OPEN-26.
     /// </remarks>
     public static string KindOf(SheetKind kind) => kind switch
     {

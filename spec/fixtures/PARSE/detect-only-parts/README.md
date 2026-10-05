@@ -9,7 +9,7 @@ detect-only content rules) — every construct in those three sections whose com
 `F-PARSE-hyperlinks`, `F-PARSE-phonetic` (all FS-01). The run also records
 `F-LAY-comments-print` `skipped` — FS-03 owns that id, and FS-01 §4.9 names it as *the* comments
 feature, so the detection rides on it rather than on a second id minted for the same construct
-(FS-01 **OPEN-24**). That entry is asserted here but the id is not re-listed against this
+(FS-01 **OPEN-25**). That entry is asserted here but the id is not re-listed against this
 fixture, because comment *printing* is FS-03's front to cover.
 
 ## Intent
@@ -60,7 +60,7 @@ The sheet `Detect` carries, in schema order:
 - `sheetProtection` — **W1027 info**, and no feature occurrence. FS-01 registers no protection
   feature id, and §7's list of `skipped` detections is a status policy rather than a list of
   things owed an occurrence (`calcChain` is in that same list and §2.2 makes it silent outright).
-  FS-01 **OPEN-24**.
+  FS-01 **OPEN-25**.
 - `autoFilter` with a `filterColumn`/`filters`/`filter` subtree — §4.9's "ignored silently".
   The subtree is there so the silence is testable: a pass that walked into the element instead of
   consuming it would have children to misread.
@@ -72,7 +72,7 @@ The sheet `Detect` carries, in schema order:
   `ST_Ref`. The third is **dropped from the model with W1016** — quoted and located exactly as
   `WorksheetReader.ReadCell` raises that code — and still counts as an `F-PARSE-hyperlinks`
   occurrence: it is in the file and this milestone renders nothing for it either way
-  (FS-01 **OPEN-26 (a)**). The neighbouring shapes OPEN-26 covers — a `hyperlink` with no `@ref`
+  (FS-01 **OPEN-27 (a)**). The neighbouring shapes OPEN-27 covers — a `hyperlink` with no `@ref`
   at all, and one whose `@r:id` is dangling or non-external — are not in this fixture: each is
   schema-invalid or broken markup that belongs in a targeted test rather than in a workbook whose
   job is to look like a real one. `DetectOnlyContentTests` holds them.
@@ -96,9 +96,9 @@ The external hyperlink points at `https://example.invalid/handbook`. A `.invalid
 even by accident; FS-01 §7 forbids the engine from dereferencing it in any case.
 
 **No Excel ground truth is claimed.** Every value asserted below is stated by FS-01 or by the
-package's own markup. The three readings FS-01 does not state are recorded as **OPEN-24**
+package's own markup. The three readings FS-01 does not state are recorded as **OPEN-25**
 (which feature id carries the comments row's status, and whether protection owes an occurrence),
-**OPEN-25** (the `{name}` and `{kind}` vocabularies) and **OPEN-26** (a `hyperlink/@ref` that
+**OPEN-26** (the `{name}` and `{kind}` vocabularies) and **OPEN-27** (a `hyperlink/@ref` that
 names no rectangle).
 
 ## Assertions
