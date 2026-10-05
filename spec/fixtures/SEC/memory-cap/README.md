@@ -88,13 +88,18 @@ a real working set and the FS-12 §10 protocol underneath it:
   configured cap.
 - `A_document_already_flushed_is_still_deleted_when_the_cap_trips` — §10.3 where it bites: the
   document was complete on disk when the per-page checkpoint refused it.
+- `The_cap_the_report_names_is_whichever_one_the_flag_set` — §10.4's warning carries the
+  *configured* value, at two caps that are not this fixture's, so the number cannot be the
+  conversion factor or the 0.9 × threshold reading correctly by coincidence at 1 MB.
 - `A_native_buffer_the_cap_cannot_absorb_ends_the_run_the_same_way` — §7 item 4's pre-check.
 - `A_cap_the_run_stays_under_lets_the_conversion_finish` and `An_unset_cap_is_not_a_cap_of_zero` —
   so none of the above is passing because a cap refuses everything.
 - `The_cap_the_fixture_declares_is_the_cap_this_file_trips` — binds those runs to this `gen.json`.
 
 `tests/Rendlio.Ooxml.Tests/MaxMemoryFlagTests.cs` owns the resolution half (`--max-memory` >
-`RENDLIO_MAX_MEMORY` > no cap, the unit conversion, and the usage errors), and
+`RENDLIO_MAX_MEMORY` > no cap, the unit conversion, the usage errors including the
+representable-cap ceiling reached through the flag's own text route, and the §16 consequence that
+a flag *raises* a cap a sandboxed host set), and
 `tests/Rendlio.Ooxml.Tests/ResourceGovernorTests.cs` the sampling, the 0.9 × threshold and the
 rate-limited forced collection.
 

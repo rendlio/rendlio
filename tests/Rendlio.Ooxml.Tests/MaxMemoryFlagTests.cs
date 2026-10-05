@@ -175,6 +175,79 @@ public sealed class MaxMemoryFlagTests
     }
 
     [Fact]
+    public void A_flag_at_the_representable_ceiling_resolves_to_a_positive_cap()
+    {
+        // The ceiling reached through the door an operator uses. The test above makes the claim
+        // about WithMaxMemoryMegabytes — FS-14's route, a number — and the text route arrives at
+        // the same guard only after parsing, so its own boundary is a separate fact. What is
+        // being pinned is that the megabyte-to-byte product is *guarded* rather than merely
+        // computed: one megabyte further is 2^63 bytes exactly, and unchecked arithmetic would
+        // wrap it to long.MinValue. A negative cap is not a loose cap — ResourceGovernor.
+        // CheckMemory finds every sample above it, so every run in the product would be refused
+        // with W8110 and the report would blame the workbook.
+        long? resolved = ResourceLimits.Defaults
+            .WithMaxMemoryFlag(ResourceLimits.MaxMemoryMegabytes.ToString(CultureInfo.InvariantCulture))
+            .MaxMemoryBytes;
+
+        resolved.ShouldBe(ResourceLimits.MaxMemoryMegabytes * ResourceLimits.BytesPerMegabyte);
+        resolved!.Value.ShouldBeGreaterThan(0L);
+    }
+
+    [Fact]
+    public void A_flag_past_the_ceiling_is_refused_for_being_too_large_and_not_for_being_unreadable()
+    {
+        // Both usage errors are exit 3, so only the message tells them apart — and it is the
+        // message an operator acts on. "8796093022208 is not a positive whole number" is a
+        // correction they cannot make, because it is one; the ceiling is the number they need.
+        LimitOverrideException thrown = Should.Throw<LimitOverrideException>(() =>
+            ResourceLimits.Defaults.WithMaxMemoryFlag(
+                (ResourceLimits.MaxMemoryMegabytes + 1).ToString(CultureInfo.InvariantCulture)));
+
+        thrown.Message.ShouldContain(ResourceLimits.MaxMemoryFlag);
+        thrown.Message.ShouldContain(
+            ResourceLimits.MaxMemoryMegabytes.ToString(CultureInfo.InvariantCulture));
+        thrown.Message.ShouldContain("largest value this limit accepts");
+    }
+
+    [Theory]
+    [InlineData("9223372036854775808")]
+    [InlineData("99999999999999999999999999999999")]
+    public void A_flag_too_large_for_the_parser_is_still_only_a_usage_error(string value)
+    {
+        // The one input class the grammar theory above cannot express: every character is an
+        // ASCII digit and the value is strictly positive, so nothing about its *shape* is wrong
+        // — the parse is what fails. FS-12 §5 gives that one verdict, exit 3, which is only true
+        // while the refusal stays a LimitOverrideException: an OverflowException or a
+        // FormatException escaping the resolution layer is an unhandled crash on a mistyped flag.
+        Should.Throw<LimitOverrideException>(() => ResourceLimits.Defaults.WithMaxMemoryFlag(value));
+    }
+
+    [Fact]
+    public void The_flag_raises_a_cap_a_sandboxed_host_set_and_leaves_the_sandbox_timeout_alone()
+    {
+        // FS-12 §16 item 5 has the playground *set* this cap through the environment rather than
+        // deny the option, and §5's precedence sentence is not qualified for sandbox mode — so a
+        // sandboxed host's cap is a default and not a ceiling. The_flag_is_spelled_the_way_the_
+        // registry_and_the_deny_list_would_ask_for_it asserts the deny-list permits the option;
+        // this asserts the resolution then carries it, which is the half a host actually feels.
+        var sandboxed = ResourceLimits.FromEnvironment(Env(
+            (ResourceLimitRegistry.SandboxVariable, "1"),
+            ("RENDLIO_MAX_MEMORY", "67108864")));
+
+        sandboxed.MaxMemoryBytes.ShouldBe(64L * OneMegabyte);
+
+        ResourceLimits raised = sandboxed.WithMaxMemoryFlag("512");
+
+        raised.MaxMemoryBytes.ShouldBe(512L * OneMegabyte);
+
+        // And the flag layer is applied over the *sandbox's* registry rather than over the
+        // ordinary defaults: a resolution that rebuilt the record would hand a sandboxed run
+        // §5's 300-second timeout back, which is the one default §16 tightens.
+        raised.Timeout.ShouldBe(ResourceLimits.SandboxDefaults.Timeout);
+        raised.Timeout.ShouldNotBe(ResourceLimits.Defaults.Timeout);
+    }
+
+    [Fact]
     public void A_parsed_value_that_is_not_positive_is_the_same_usage_error_as_the_text()
     {
         // FS-14's MaxMemoryMb arrives as a number rather than as argv, and 0 there must not mean
