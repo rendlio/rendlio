@@ -156,7 +156,7 @@ public sealed class WorksheetStreamFixtureTests
     public void The_drawing_and_legacy_drawing_relationships_are_recorded()
     {
         // §3's last two rows: "drawing/legacyDrawing (r:id recorded)". Recorded on this reader's
-        // own per-sheet result, because §4.1's Sheet has no member for them — FS-01 OPEN-21.
+        // own per-sheet result, because §4.1's Sheet has no member for them — FS-01 OPEN-22.
         WorksheetContent content = Run().Only;
 
         content.DrawingRelationshipId.ShouldBe(ParseFixtures.WorksheetStreamDrawingId);

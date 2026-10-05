@@ -9,7 +9,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <param name="Contents">
 /// One entry per worksheet read, in workbook sheet order — the internal per-sheet result, so the
 /// assertions can reach the <c>drawing</c>/<c>legacyDrawing</c> relationships and
-/// <c>pageSetUpPr/@fitToPage</c> that FS-01 §3 records and §4.1 has no member for (OPEN-21).
+/// <c>pageSetUpPr/@fitToPage</c> that FS-01 §3 records and §4.1 has no member for (OPEN-22).
 /// </param>
 /// <param name="Budget">The used-range budget the run spent.</param>
 /// <param name="Fault">The guard exception, or <see langword="null"/> when the read completed.</param>

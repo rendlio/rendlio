@@ -101,7 +101,7 @@ public sealed class WorksheetReaderTests
     {
         // §4.2 states the rule for a reference "outside these limits"; a token that is not a
         // well-formed A1 cell reference names no cell either, and W1016 is the module's only code
-        // for a skipped one (FS-01 OPEN-22 (a)).
+        // for a skipped one (FS-01 OPEN-23 (a)).
         WorksheetRunResult run = Run(
             string.Create(
                 CultureInfo.InvariantCulture,
@@ -119,7 +119,7 @@ public sealed class WorksheetReaderTests
     public void A_row_outside_the_grid_is_skipped_with_W1016()
     {
         // §4.2's row range applied to the row element: no cell in it can be addressed, so the row
-        // goes and its cells with it (FS-01 OPEN-22 (b)).
+        // goes and its cells with it (FS-01 OPEN-23 (b)).
         WorksheetRunResult run = Run(
             """<sheetData><row r="1048577"><c><v>1</v></c></row><row r="1"><c r="A1"><v>2</v></c></row></sheetData>""");
 
@@ -195,7 +195,7 @@ public sealed class WorksheetReaderTests
     {
         // §3's out-of-order rule is "a row/@r lower than a preceding row's", and equal is not
         // lower. The probe recorded Excel accepting such a file and merging the two elements'
-        // cells (FS-01 OPEN-22 (d)); the first element's own properties stand.
+        // cells (FS-01 OPEN-23 (d)); the first element's own properties stand.
         WorksheetRunResult run = Run(
             """<sheetData><row r="1" ht="30"><c r="A1"><v>1</v></c></row><row r="1" ht="99"><c r="B1"><v>2</v></c></row></sheetData>""");
 
@@ -216,7 +216,7 @@ public sealed class WorksheetReaderTests
     public void Two_cells_in_one_column_keep_the_later_one()
     {
         // §3 states no rule and §4.1 makes a row's cells ascending, so one of the two has to go
-        // and the later element is the one that stands (FS-01 OPEN-22 (d)).
+        // and the later element is the one that stands (FS-01 OPEN-23 (d)).
         WorksheetRunResult run = Run(
             """<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row></sheetData>""");
 
@@ -403,7 +403,7 @@ public sealed class WorksheetReaderTests
     public void A_col_span_outside_the_grid_is_dropped_and_reported()
     {
         // Clamping would silently widen or narrow a width the file states, so the span goes and
-        // the occurrence records it (FS-01 OPEN-22 (e)).
+        // the occurrence records it (FS-01 OPEN-23 (e)).
         WorksheetRunResult run = Run(
             """<cols><col min="1" max="16385" width="9"/><col min="2" max="3" width="8"/></cols><sheetData/>""");
 
