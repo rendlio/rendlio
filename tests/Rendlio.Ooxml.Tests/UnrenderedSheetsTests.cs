@@ -24,7 +24,7 @@ public sealed class UnrenderedSheetsTests
 
         // §4.9 spells the dialog/macro rule out: "unsupported only if explicitly selected,
         // otherwise skipped". FS-01 names no feature id for either, so both take the id that
-        // produced the sheet list (FS-01 OPEN-25).
+        // produced the sheet list (FS-01 OPEN-26).
         { SheetKind.DialogSheet, true, Features.F_PARSE_Workbook, FeatureStatus.Unsupported, 2 },
         { SheetKind.DialogSheet, false, Features.F_PARSE_Workbook, FeatureStatus.Skipped, 1 },
         { SheetKind.MacroSheet, true, Features.F_PARSE_Workbook, FeatureStatus.Unsupported, 2 },
@@ -152,7 +152,7 @@ public sealed class UnrenderedSheetsTests
     public void A_sheet_kind_word_is_stated_for_each_unrendered_kind()
     {
         // The vocabulary FS-01 never spells for W1024's {kind} hole, pinned so that changing one
-        // of the three words is a deliberate act (FS-01 OPEN-25).
+        // of the three words is a deliberate act (FS-01 OPEN-26).
         UnrenderedSheets.KindOf(SheetKind.Chartsheet).ShouldBe("chartsheet");
         UnrenderedSheets.KindOf(SheetKind.DialogSheet).ShouldBe("dialog sheet");
         UnrenderedSheets.KindOf(SheetKind.MacroSheet).ShouldBe("macro sheet");

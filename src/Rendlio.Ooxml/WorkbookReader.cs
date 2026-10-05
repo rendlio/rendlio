@@ -147,7 +147,7 @@ public static class WorkbookReader
                     // §4.9's "Workbook/sheet protection: W1027 (info), no rendering effect." The
                     // sheet half is WorksheetReader's; this is the workbook half. No location —
                     // the fact is workbook-wide — and no feature occurrence, for the reason
-                    // DetectOnlyContent.ReadSheetProtection sets out (FS-01 OPEN-24). Nothing is
+                    // DetectOnlyContent.ReadSheetProtection sets out (FS-01 OPEN-25). Nothing is
                     // put on WorkbookDetections either: §4.1 lists its members and protection is
                     // not among them, because nothing downstream would consult it.
                     report.Warn(ParseWarnings.ProtectionPresent, WarningSeverity.Info, []);

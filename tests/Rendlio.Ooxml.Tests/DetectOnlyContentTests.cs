@@ -73,7 +73,7 @@ public sealed class DetectOnlyContentTests
         // §4.9: "W1027 (info), no rendering effect". FS-01 registers no protection feature id,
         // and §7's list of detections that take `skipped` is a status policy rather than a list
         // of things owed an occurrence — calcChain is in that same list and §2.2 makes it silent
-        // outright. So the warning is the whole record (FS-01 OPEN-24).
+        // outright. So the warning is the whole record (FS-01 OPEN-25).
         WorksheetRunResult run = Read("""<sheetProtection sheet="1" objects="1"/>""");
 
         run.Warning(ParseWarnings.ProtectionPresent).Severity.ShouldBe(WarningSeverity.Info);
@@ -236,7 +236,7 @@ public sealed class DetectOnlyContentTests
     {
         // §4.8 resolves @r:id through the sheet's rels "TargetMode=External". A relationship
         // pointing inside the package is not a target this model can carry, and inventing one
-        // would put a link in the model the file never wrote (FS-01 OPEN-26 (c)).
+        // would put a link in the model the file never wrote (FS-01 OPEN-27 (c)).
         WorksheetRunResult run = Read(
             """<hyperlinks><hyperlink ref="A1" r:id="rId7"/></hyperlinks>""",
             [Rel.Office("rId7", "hyperlink", "../drawings/drawing1.xml")]);
@@ -247,7 +247,7 @@ public sealed class DetectOnlyContentTests
     [Fact]
     public void A_hyperlink_r_id_the_sheet_never_declared_yields_no_uri()
     {
-        // A dangling relationship reference. FS-01 OPEN-26 (c): the hyperlink still stands and
+        // A dangling relationship reference. FS-01 OPEN-27 (c): the hyperlink still stands and
         // still covers its range, and the occurrence above is what says the milestone rendered
         // nothing for it — there is no FS-01 code for a broken r:id to raise.
         WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>""");
@@ -261,7 +261,7 @@ public sealed class DetectOnlyContentTests
         // Neither @r:id nor @location — schema-valid (both are optional) and useless. The
         // reading is the same as the two above: the range stands, both destination members are
         // null, and the model cannot be told from an internal link whose @location is absent.
-        // FS-01 OPEN-26 (c).
+        // FS-01 OPEN-27 (c).
         WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="C3" tooltip="Nowhere"/></hyperlinks>""");
 
         Hyperlink hyperlink = run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem();
@@ -294,7 +294,7 @@ public sealed class DetectOnlyContentTests
     {
         // §4.8 states no rule for these. W1016 is the module's only code for a reference it
         // cannot place; dropping beats clamping, which would link cells the file never named
-        // (FS-01 OPEN-26 (a)). The occurrence still stands: the hyperlink is in the file.
+        // (FS-01 OPEN-27 (a)). The occurrence still stands: the hyperlink is in the file.
         WorksheetRunResult run = Read(
             $"""<hyperlinks><hyperlink ref="{reference}" location="Sheet1!A1"/></hyperlinks>""");
 
@@ -320,7 +320,7 @@ public sealed class DetectOnlyContentTests
         // reference and there is none. Emitting it anyway produced
         // "Cell reference  outside sheet limits" — an empty hole in a sentence FS-09 §6 takes
         // from the table verbatim. So the occurrence is the whole report entry, the same reading
-        // OPEN-20 takes for a `sheet` element with no @name. FS-01 OPEN-26 (a).
+        // OPEN-20 takes for a `sheet` element with no @name. FS-01 OPEN-27 (a).
         WorksheetRunResult run = Read($"<hyperlinks>{element}</hyperlinks>");
 
         run.Has(ParseWarnings.CellOutsideSheetLimits).ShouldBeFalse();

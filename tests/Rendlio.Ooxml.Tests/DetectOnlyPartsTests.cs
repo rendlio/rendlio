@@ -69,7 +69,7 @@ public sealed class DetectOnlyPartsTests
             WarningSeverity.Info,
 
             // §2.2 gives the row a status but FS-01 registers no comments feature; §4.9 names
-            // FS-03's, and this is the reading FS-01 OPEN-24 records.
+            // FS-03's, and this is the reading FS-01 OPEN-25 records.
             Features.F_LAY_CommentsPrint,
             FeatureStatus.Skipped
         },
@@ -232,7 +232,7 @@ public sealed class DetectOnlyPartsTests
     public void The_embedded_object_warning_names_the_part()
     {
         // §2.2 forbids following a detect-only part, so the object's own name — which lives
-        // inside it — is not available and W1021's {name} is the part (FS-01 OPEN-25).
+        // inside it — is not available and W1021's {name} is the part (FS-01 OPEN-26).
         WorksheetRunResult run = Read(Office("oleObject"), "xl/embeddings/oleObject1.bin");
 
         run.Warning(ParseWarnings.EmbeddedObjectNotRendered)
