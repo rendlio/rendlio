@@ -44,10 +44,10 @@ public sealed class Fs12OpenDecisionTests
 
     /// <summary>
     /// A row of the Open-decisions register:
-    /// <c>| OPEN-n | decision | discovery task | owner | state |</c>.
+    /// <c>| OPEN-n | state | owner | decision | discovery task |</c>.
     /// </summary>
     private static readonly Regex OpenRow = new(
-        @"^\|\s*(?<id>OPEN-(?<number>[0-9]+))\s*\|(?<decision>[^|]*)\|(?<task>[^|]*)\|(?<owner>[^|]*)\|(?<state>[^|]*)\|",
+        @"^\|\s*(?<id>OPEN-(?<number>[0-9]+))\s*\|(?<state>[^|]*)\|(?<owner>[^|]*)\|(?<decision>[^|]*)\|(?<task>[^|]*)\|",
         RegexOptions.Multiline,
         TimeSpan.FromSeconds(5));
 
@@ -63,8 +63,12 @@ public sealed class Fs12OpenDecisionTests
         RegexOptions.None,
         TimeSpan.FromSeconds(5));
 
-    /// <summary>The three states the register's own legend declares.</summary>
-    private static readonly string[] DeclaredStates = ["resolved", "fallback shipping", "open"];
+    /// <summary>
+    /// The three states the register's own legend declares. The legend is main's: `open`
+    /// (nobody has started), `measured` (evidence exists, decision pending), `resolved`
+    /// (encoded in this module) — and a resolved state may carry the date it was closed.
+    /// </summary>
+    private static readonly string[] DeclaredStates = ["resolved", "measured", "open"];
 
     /// <summary>The two rows this WI settled.</summary>
     private static readonly string[] ResolvedHere = ["OPEN-1", "OPEN-7"];
@@ -311,7 +315,7 @@ public sealed class Fs12OpenDecisionTests
 
         foreach (string state in DeclaredStates)
         {
-            document.ShouldContain("**" + state + "**", Case.Sensitive, "legend omits " + state);
+            document.ShouldContain("`" + state + "`", Case.Sensitive, "legend omits " + state);
         }
 
         rows.Count.ShouldBeGreaterThanOrEqualTo(9);
@@ -324,11 +328,24 @@ public sealed class Fs12OpenDecisionTests
 
             string owner = row.Groups["owner"].Value.Trim();
             owner.ShouldNotBeNullOrWhiteSpace(id);
-            owner.ShouldNotBe("—", id);
 
+            // "—" is legitimate here, and that is main's ruling rather than this WI's: the
+            // legend defines it as "has not been assigned one yet". Four rows carry it, so
+            // the G1 property "every OPEN-n has an owner" is NOT yet true repo-wide — that
+            // gap belongs to whoever owns those rows, not to this test. What this WI is
+            // answerable for is pinned strictly below, on the two rows it resolved.
+            if (ResolvedHere.Contains(id, StringComparer.Ordinal))
+            {
+                owner.ShouldNotBe("—", id);
+            }
+
+            // Emphasis is not part of the state word, and the register is not consistent about
+            // it — OPEN-2 reads "**resolved**" where OPEN-4 reads "resolved 2026-10-03". The
+            // legend legislates the word, so match the word and let either spelling through.
             string state = row.Groups["state"].Value.Trim();
+            string stateWord = state.Trim('*').Trim();
             DeclaredStates
-                .Any(candidate => state.StartsWith(candidate, StringComparison.Ordinal))
+                .Any(candidate => stateWord.StartsWith(candidate, StringComparison.Ordinal))
                 .ShouldBeTrue($"{id} state '{state}' is not one of the legend's three");
         }
     }
@@ -344,45 +361,60 @@ public sealed class Fs12OpenDecisionTests
         foreach (string id in ResolvedHere)
         {
             rows.ShouldContainKey(id);
-            rows[id].Groups["state"].Value.Trim().ShouldBe("resolved", id);
-            rows[id].Groups["decision"].Value
-                .ShouldContain("Resolved 2026-10-04", Case.Sensitive, id);
+
+            // The legend lets a resolved state carry its closing date, and both of these do.
+            string state = rows[id].Groups["state"].Value.Trim();
+            state.ShouldStartWith("resolved", Case.Sensitive, id);
+            state.ShouldContain("2026-10-04", Case.Sensitive, id);
+
+            // A resolved row keeps its discovery task, so the closure narrative lives there.
+            rows[id].Groups["task"].Value.ShouldContain("Closed:", Case.Sensitive, id);
         }
 
-        // OPEN-10 and OPEN-11 were opened by the same measurement; they are the reason the two
+        // OPEN-13 and OPEN-14 were opened by the same measurement; they are the reason the two
         // resolutions are honest about what they did not settle. They were authored as OPEN-8 and
-        // OPEN-9 and have been renumbered twice on rebase — RE-53 published its own OPEN-8 first,
-        // then RE-52 its own OPEN-9 — because an append-only register settles a collision in
-        // favour of the number already merged.
+        // OPEN-9 and have been renumbered three times on rebase — RE-53 published its own OPEN-8
+        // first, then RE-52 its own OPEN-9, then RE-88's rename-retry row and RE-60's
+        // cancellation-backstop row took 10 and 11 — because an append-only register settles a
+        // collision in favour of the number already merged.
         //
         // Asserted by CONTENT, not by presence. Containment is not renumber-safe here and this
         // pair proved it: after the union of two WIs' rows both keys still existed, so a
         // ShouldContainKey pair stayed green while pinning RE-53's sandbox row instead of the
         // compaction row it was written for. Naming what each row must be ABOUT survives the next
         // collision; naming only its number does not.
-        rows.ShouldContainKey("OPEN-10");
-        rows["OPEN-10"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
+        rows.ShouldContainKey("OPEN-13");
+        rows["OPEN-13"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
 
-        rows.ShouldContainKey("OPEN-11");
-        rows["OPEN-11"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
+        rows.ShouldContainKey("OPEN-14");
+        rows["OPEN-14"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
     }
 
     [Fact]
     public void Every_value_the_register_quotes_from_the_code_still_matches_the_code()
     {
-        // The register's cells go stale silently when a neighbouring front merges: twice on this
-        // branch already — a renumber, then a fuzz harness landing mid-rebase. A cell that quotes
-        // a number from the code is the case a test can actually hold, so it holds it here. OPEN-2
-        // is the live one: its own discovery task is to revisit this floor, so the day the value
-        // changes is the day this row must be rewritten rather than quietly contradicted.
+        // The register's cells go stale silently when a neighbouring front merges: three times on
+        // this branch already — a renumber, a fuzz harness landing mid-rebase, and then RE-55
+        // closing OPEN-2 out from under this very assertion. A cell that quotes a number from the
+        // code is the case a test can actually hold, so it holds it here. OPEN-2 is still the live
+        // one: RE-55 resolved it by confirming the floor and re-tuning the cap, so its cell now
+        // quotes BOTH constants and the day either changes is the day the row must be rewritten
+        // rather than quietly contradicted.
         Match open2 = OpenRows()["OPEN-2"];
+        string closure = open2.Groups["task"].Value;
         long floorMib = ResourceLimits.CompressionRatioFloorBytes / (1024 * 1024);
 
-        open2.Groups["state"].Value.ShouldContain(
-            $"= {floorMib.ToString(CultureInfo.InvariantCulture)} MB",
+        // Both are bound to their context, because the cell also quotes the values they
+        // REPLACED — "cap re-tuned 200:1 -> 1000:1". A bare ShouldContain("200:1") would stay
+        // green if the constant regressed to the old cap, which is the one thing this must catch.
+        closure.ShouldContain(
+            $"at {floorMib.ToString(CultureInfo.InvariantCulture)} MiB",
             Case.Sensitive,
-            "OPEN-2's state quotes the compression-ratio floor; it no longer matches the constant.");
-        open2.Groups["state"].Value.ShouldContain(nameof(ResourceLimits.CompressionRatioFloorBytes));
+            "OPEN-2's closure quotes the compression-ratio floor; it no longer matches the constant.");
+        closure.ShouldContain(
+            $"→ {ResourceLimits.Defaults.MaxCompressionRatio.ToString(CultureInfo.InvariantCulture)}:1",
+            Case.Sensitive,
+            "OPEN-2's closure quotes the re-tuned ratio cap; it no longer matches the constant.");
     }
 
     [Fact]
