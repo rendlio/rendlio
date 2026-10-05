@@ -218,9 +218,27 @@ public static class WorksheetReader
         {
             while (reader.Read())
             {
-                if (reader.NodeType != XmlNodeType.Element
-                    || !string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal))
+                if (reader.NodeType != XmlNodeType.Element)
                 {
+                    continue;
+                }
+
+                if (!Ours(reader))
+                {
+                    // §2.3: content in a namespace this module does not read is ignored — and
+                    // ignoring an element is not walking into it, which is the same rule
+                    // DispatchWorksheetChild's default arm already applies to a SpreadsheetML name
+                    // it does not own. Consuming it is what keeps _openChild exact: a foreign
+                    // element that was merely stepped over left the cursor naming the *previous*
+                    // sibling, so a grandchild one level inside it passed Inside(...) against the
+                    // wrong parent and a `col` or a `sheetView` the file placed elsewhere landed in
+                    // the model. One `mc:Ignorable` wrapper was enough, and §2.3 makes that
+                    // ordinary in-contract input rather than a hostile shape.
+                    //
+                    // This cannot swallow an MC branch: the §2.3 filter hides
+                    // mc:AlternateContent / mc:Choice / mc:Fallback and splices the selected
+                    // branch's *content*, which is SpreadsheetML and so still dispatched.
+                    XmlSubtree.Skip(reader);
                     continue;
                 }
 
@@ -338,9 +356,12 @@ public static class WorksheetReader
 
                 case 1:
                     // Recorded before dispatching, so a grandchild below can be matched against the
-                    // element it is actually inside. Set for every depth-1 element, including the
-                    // ones consumed whole: after one of those no depth-2 element can appear before
-                    // the next depth-1 element resets this, so the value is always the real parent.
+                    // element it is actually inside. Exact because Run leaves exactly two fates for
+                    // an element — dispatched here, or consumed whole — so the only elements that
+                    // can still be *inside* something are the three this pass walks into, all of
+                    // them at depth 1. That was not true while a foreign-namespace element was
+                    // merely stepped over: the cursor then named the previous sibling and a
+                    // grandchild one level inside the foreign element matched the wrong parent.
                     _openChild = reader.LocalName;
                     DispatchWorksheetChild(reader);
                     break;
@@ -474,6 +495,14 @@ public static class WorksheetReader
             }
         }
 
+        /// <summary>
+        /// Whether the element being read is one this module reads at all — SpreadsheetML, as
+        /// opposed to a producer's own extension namespace or anything <c>mc:Ignorable</c> names
+        /// (§2.3).
+        /// </summary>
+        private static bool Ours(XmlReader reader) =>
+            string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal);
+
         /// <summary>Whether the element being read sits inside the named depth-1 element.</summary>
         private bool Inside(string parent) => string.Equals(_openChild, parent, StringComparison.Ordinal);
 
@@ -583,14 +612,16 @@ public static class WorksheetReader
                     return;
                 }
 
-                if (reader.NodeType != XmlNodeType.Element
-                    || reader.Depth != depth + 1
-                    || !string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal))
+                if (reader.NodeType != XmlNodeType.Element || reader.Depth != depth + 1)
                 {
                     continue;
                 }
 
-                if (string.Equals(reader.LocalName, RowElement, StringComparison.Ordinal))
+                // Same rule as Run's: a name this module does not read is consumed, not stepped
+                // over. No `row` could have been injected through a foreign element here — the
+                // depth guard above already refuses one — but a loop that walks into markup §2.3
+                // tells it to ignore is the shape the OPEN-23 (f) vector came out of.
+                if (Ours(reader) && string.Equals(reader.LocalName, RowElement, StringComparison.Ordinal))
                 {
                     ReadRow(reader);
                 }
@@ -765,14 +796,14 @@ public static class WorksheetReader
                     return;
                 }
 
-                if (reader.NodeType != XmlNodeType.Element
-                    || reader.Depth != depth + 1
-                    || !string.Equals(reader.NamespaceURI, OoxmlNamespaces.SpreadsheetMl, StringComparison.Ordinal))
+                if (reader.NodeType != XmlNodeType.Element || reader.Depth != depth + 1)
                 {
                     continue;
                 }
 
-                if (exhausted || !string.Equals(reader.LocalName, CellElement, StringComparison.Ordinal))
+                if (exhausted
+                    || !Ours(reader)
+                    || !string.Equals(reader.LocalName, CellElement, StringComparison.Ordinal))
                 {
                     XmlSubtree.Skip(reader);
                     continue;
