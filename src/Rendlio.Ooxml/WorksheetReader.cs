@@ -21,11 +21,14 @@ namespace Rendlio.Ooxml;
 /// <item><description>what a cell <em>holds</em> — FS-01 §4.3–§4.5, behind
 /// <see cref="ICellValueReader"/>;</description></item>
 /// <item><description>what the elements FS-01 §3 assigns to sibling modules mean — merges,
-/// conditional formatting, validations, hyperlinks, print settings, tables, extensions — all
-/// routed through <see cref="IWorksheetElementHandler"/>.</description></item>
+/// validations, hyperlinks, print settings, tables — all routed through
+/// <see cref="IWorksheetElementHandler"/>.</description></item>
 /// </list>
 /// <para>Both seams are internal: every implementation of either is FS-01's, so all of them live
 /// in this assembly and the public surface stays the model contract §4.1 states.</para>
+/// <para>§3's two conditional-formatting rows are no longer on that seam: their owner has landed,
+/// so <see cref="ConditionalFormattingReader"/> reads <c>conditionalFormatting</c> and the sheet's
+/// <c>extLst</c> from inside this pass and the records land on the sheet it returns.</para>
 /// </remarks>
 public static class WorksheetReader
 {
@@ -40,6 +43,8 @@ public static class WorksheetReader
     private const string SheetDataElement = "sheetData";
     private const string RowElement = "row";
     private const string CellElement = "c";
+    private const string ConditionalFormattingElement = "conditionalFormatting";
+    private const string ExtensionListElement = "extLst";
     private const string DrawingElement = "drawing";
     private const string LegacyDrawingElement = "legacyDrawing";
 
@@ -69,6 +74,17 @@ public static class WorksheetReader
     /// relationship that binds a sheet to its part lives in <c>workbook.xml</c> and the model
     /// (§4.1) has no member for it.
     /// </param>
+    /// <param name="theme">
+    /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when
+    /// the package holds none. Needed because the sheet's conditional formatting carries
+    /// <c>color</c> elements, and FS-04 §1 requires them resolved to sRGB before its module runs
+    /// — which is FS-01 §6.7's ladder, whose <c>@theme</c> rung this is.
+    /// </param>
+    /// <param name="palette">
+    /// The workbook's legacy palette (FS-01 §6.7.1), or <see langword="null"/> for
+    /// <see cref="IndexedPalette.Default"/> — which is also what an <c>indexedColors</c>-free
+    /// <c>styles.xml</c> yields.
+    /// </param>
     /// <returns>The same sheet with its format, columns, rows and RTL flag filled in.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
@@ -87,8 +103,21 @@ public static class WorksheetReader
         ReportBuilder report,
         UsedRangeBudget budget,
         Sheet sheet,
-        OpcPart part) =>
-        ReadContent(package, graph, governor, report, budget, sheet, part, valueReader: null).Sheet;
+        OpcPart part,
+        ResolvedTheme? theme = null,
+        IndexedPalette? palette = null) =>
+        ReadContent(
+            package,
+            graph,
+            governor,
+            report,
+            budget,
+            sheet,
+            part,
+            valueReader: null,
+            elements: null,
+            theme,
+            palette).Sheet;
 
     /// <summary>
     /// The same read, returning the two facts FS-01 §3 asks to be recorded and §4.1 has nowhere to
@@ -110,6 +139,8 @@ public static class WorksheetReader
     /// The seam for the elements §3 assigns to sibling modules, or <see langword="null"/> for the
     /// no-op installed until those modules land (<see cref="DeferredWorksheetElements"/>).
     /// </param>
+    /// <param name="theme">The workbook's theme, or <see langword="null"/>; see <see cref="Read"/>.</param>
+    /// <param name="palette">The workbook's legacy palette, or <see langword="null"/>; see <see cref="Read"/>.</param>
     /// <returns>Everything one pass over the part found.</returns>
     internal static WorksheetContent ReadContent(
         GuardedPackage package,
@@ -120,7 +151,9 @@ public static class WorksheetReader
         Sheet sheet,
         OpcPart part,
         ICellValueReader? valueReader,
-        IWorksheetElementHandler? elements = null)
+        IWorksheetElementHandler? elements = null,
+        ResolvedTheme? theme = null,
+        IndexedPalette? palette = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -136,7 +169,9 @@ public static class WorksheetReader
             report,
             budget,
             valueReader ?? new NumericCellValueReader(report),
-            elements ?? DeferredWorksheetElements.Instance);
+            elements ?? DeferredWorksheetElements.Instance,
+            theme,
+            palette ?? IndexedPalette.Default);
 
         _ = PartReader.Read(
                 package,
@@ -166,10 +201,18 @@ public static class WorksheetReader
         ReportBuilder report,
         UsedRangeBudget budget,
         ICellValueReader valueReader,
-        IWorksheetElementHandler elements)
+        IWorksheetElementHandler elements,
+        ResolvedTheme? theme,
+        IndexedPalette palette)
     {
         private readonly List<RowDraft> _rows = [];
         private readonly List<ColumnSpan> _columns = [];
+
+        // FS-01 §3 assigns `conditionalFormatting` and the sheet's `extLst` to the CF module, and
+        // FS-04 §1–§2 is the mapping — owned here rather than routed through
+        // IWorksheetElementHandler because the records land on the Sheet this pass returns.
+        private readonly ConditionalFormattingReader _conditionalFormatting =
+            new(report, theme, palette, sheetName);
 
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
@@ -306,6 +349,8 @@ public static class WorksheetReader
                     Format = _format,
                     Columns = _columns,
                     Rows = rows,
+                    ConditionalFormatting = _conditionalFormatting.Blocks,
+                    ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
                 },
                 _fitToPage,
                 _drawingRelationshipId,
@@ -413,6 +458,17 @@ public static class WorksheetReader
                     ReadSheetData(reader);
                     break;
 
+                // §3: "conditionalFormatting* (parsed into CfRule records, semantics owned by the
+                // CF module)" and "extLst (x14 conditional formatting detected and handed to CF
+                // module)". Both consumed whole by the reader that owns them.
+                case ConditionalFormattingElement:
+                    _conditionalFormatting.ReadBlock(reader);
+                    break;
+
+                case ExtensionListElement:
+                    _conditionalFormatting.ReadExtensionList(reader);
+                    break;
+
                 // §3's last two rows, "drawing/legacyDrawing (r:id recorded)". No warning here:
                 // the vmlDrawing *part* detection and its W1013 belong to the detect-only reader,
                 // and one code emitted from two places is a duplicate the report cannot dedupe.
@@ -476,8 +532,8 @@ public static class WorksheetReader
                     // Consumed whole once its one attribute is read. §3 says "rest ignored", and
                     // ignoring an element is not the same as walking into it: `sheetView` has an
                     // `extLst` child of its own, and a pass that stepped inside would hand a
-                    // *view* extension to WorksheetElement.ExtensionList, which §3 defines as the
-                    // sheet's ("x14 conditional formatting … handed to CF module").
+                    // *view* extension to ConditionalFormattingReader, which §3 scopes to the
+                    // sheet's own extLst ("x14 conditional formatting … handed to CF module").
                     XmlSubtree.Skip(reader);
                     break;
 
@@ -519,7 +575,6 @@ public static class WorksheetReader
             "sheetProtection" => WorksheetElement.SheetProtection,
             "autoFilter" => WorksheetElement.AutoFilter,
             "mergeCells" => WorksheetElement.MergeCells,
-            "conditionalFormatting" => WorksheetElement.ConditionalFormatting,
             "dataValidations" => WorksheetElement.DataValidations,
             "hyperlinks" => WorksheetElement.Hyperlinks,
             "printOptions" => WorksheetElement.PrintOptions,
@@ -529,7 +584,6 @@ public static class WorksheetReader
             "rowBreaks" => WorksheetElement.RowBreaks,
             "colBreaks" => WorksheetElement.ColBreaks,
             "tableParts" => WorksheetElement.TableParts,
-            "extLst" => WorksheetElement.ExtensionList,
             _ => null,
         };
 

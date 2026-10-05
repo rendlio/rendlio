@@ -300,6 +300,8 @@ public static class WorkbookReader
                 Rows: [],
                 Merges: [],
                 Hyperlinks: [],
+                ConditionalFormatting: [],
+                ConditionalFormattingExtensions: [],
                 SheetDetections.None));
         }
 

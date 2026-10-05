@@ -1,0 +1,509 @@
+using System.Globalization;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <see cref="ConditionalFormattingReader"/> against the markup
+/// <c>spec/fixtures/PARSE/cf-blocks-parse</c> deliberately does not hold: the shapes that cannot
+/// be represented, the attribute values outside their declared sets, and the placements FS-04 §1
+/// does not put its elements in.
+/// </summary>
+/// <remarks>
+/// The fixture is a faithful document, so that "a faithful parse reports nothing" is assertable.
+/// Everything that has to be dropped or reported lives here, one shape per test, written inline —
+/// which is also the only way to write markup Excel would refuse to save.
+/// </remarks>
+public sealed class ConditionalFormattingReaderTests
+{
+    [Fact]
+    public void A_cfRule_with_no_type_is_dropped_and_reported()
+    {
+        // FS-04 §1 makes @type required and states no fallback, so there is no rule to build. The
+        // drop follows FS-01 OPEN-20's reading of schema-invalid markup — dropped, and the
+        // occurrence is the whole entry, because FS-01 offers no warning code for it and W25xx is
+        // FS-04's range.
+        WorksheetRunResult run = Run("""<conditionalFormatting sqref="A1:A2"><cfRule priority="1"/></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldBeEmpty();
+        run.Warnings.ShouldBeEmpty();
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(ConditionalFormattingReader.RuleDroppedDetail);
+    }
+
+    [Fact]
+    public void A_type_outside_ST_CfType_is_reported_and_the_rule_dropped()
+    {
+        // Two separate facts, and both are owed: W2010 names the value that was not in the set
+        // (FS-01 OPEN-19), and the occurrence records that formatting the file states is not
+        // applied. §7's status policy makes it `unsupported` rather than `skipped`, because a CF
+        // rule that does not run is output the file asked for and did not get.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="dataBarFuture" priority="1"/></conditionalFormatting>""");
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("dataBarFuture");
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldBeEmpty();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeTrue();
+    }
+
+    [Theory]
+
+    // Absent: §1 makes it required.
+    [InlineData("""<cfRule type="cellIs" operator="equal"><formula>1</formula></cfRule>""")]
+
+    // Zero: §1 makes it a *positive* int, and 0 would sort ahead of every real rule.
+    [InlineData("""<cfRule type="cellIs" priority="0" operator="equal"><formula>1</formula></cfRule>""")]
+
+    // Negative: refused as an unsigned index first (W2010), then dropped for having none.
+    [InlineData("""<cfRule type="cellIs" priority="-1" operator="equal"><formula>1</formula></cfRule>""")]
+    public void A_rule_with_no_positive_priority_is_dropped(string rule)
+    {
+        // §3 step 2 sorts ascending by priority and breaks ties by document order; a rule with no
+        // usable priority has no place in that order, and inventing one would silently decide
+        // which of two rules paints a cell.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2">{rule}</conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldBeEmpty();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeTrue();
+    }
+
+    [Theory]
+
+    // §1: "2 cfvo + 1 color". One cfvo cannot fill DataBarSpec's Min and Max.
+    [InlineData("""<dataBar><cfvo type="min"/><color rgb="FF000000"/></dataBar>""")]
+
+    // No colour: DataBarSpec.Fill is not nullable, and a bar with no colour paints nothing.
+    [InlineData("""<dataBar><cfvo type="min"/><cfvo type="max"/></dataBar>""")]
+
+    // Two colours: taking the first would silently ignore the second.
+    [InlineData(
+        """<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></dataBar>""")]
+
+    // Three cfvos: the same, one level up.
+    [InlineData(
+        """<dataBar><cfvo type="min"/><cfvo type="num" val="5"/><cfvo type="max"/><color rgb="FF000000"/></dataBar>""")]
+    public void A_dataBar_that_cannot_fill_DataBarSpec_drops_its_rule(string bar)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1">{bar}</cfRule></conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldBeEmpty();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_colorScale_outside_FS_04_1s_two_or_three_stops_is_kept_for_the_CF_module()
+    {
+        // The other side of the line: ColorScaleSpec holds lists, so a four-stop scale round-trips
+        // and §5.8 — which reads m off the count — keeps the decision. Dropping it here would be
+        // this reader deciding an evaluation question, and there is nothing it could report it as
+        // that FS-04 would not report better.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="min"/><cfvo type="num" val="1"/><cfvo type="num" val="2"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FF111111"/><color rgb="FF222222"/><color rgb="FF333333"/></colorScale></cfRule></conditionalFormatting>""");
+
+        ColorScaleSpec scale = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .ColorScale.ShouldNotBeNull();
+
+        scale.Cfvos.Count.ShouldBe(4);
+        scale.Colors.Count.ShouldBe(4);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_iconSet_cfvo_count_is_left_to_FS_04_5_10()
+    {
+        // §5.10: "n icons require n cfvos" — a claim about the *set name*, which this reader keeps
+        // as the file's own string and does not resolve. So a cfvo-less iconSet is kept, and
+        // W2508 stays FS-04's to raise if the name turns out to want three.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="iconSet" priority="1"><iconSet iconSet="3Arrows"/></cfRule></conditionalFormatting>""");
+
+        IconSetSpec icons = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .IconSet.ShouldNotBeNull();
+
+        icons.SetName.ShouldBe("3Arrows");
+        icons.Cfvos.ShouldBeEmpty();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_iconSet_with_no_set_name_takes_FS_04_1s_default()
+    {
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="iconSet" priority="1"><iconSet/></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().IconSet.ShouldNotBeNull()
+            .SetName.ShouldBe(ConditionalFormattingReader.DefaultIconSet);
+    }
+
+    [Fact]
+    public void An_sqref_token_that_names_nothing_is_dropped_and_the_rest_of_the_list_survives()
+    {
+        // §4.2's range admits nothing outside it, so the token names no cell in any workbook and
+        // W1016 — FS-01's only code for a reference it could not place — is the whole story. The
+        // status is `skipped` rather than `unsupported` for the same reason the streamed pass uses
+        // it for an off-grid cell: nothing that would have printed was lost.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2 ZZZZ1 B1"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        run.Warning(ParseWarnings.CellOutsideSheetLimits).Message.ShouldContain("ZZZZ1");
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Skipped)
+            .Detail.ShouldBe(ConditionalFormattingReader.RangeNotAddressableDetail);
+        Blocks(run).ShouldHaveSingleItem().Ranges.ShouldBe([
+            new CellRange(new CellRef(1, 1), new CellRef(2, 1)),
+            new CellRange(new CellRef(1, 2), new CellRef(1, 2)),
+        ]);
+    }
+
+    [Theory]
+
+    // Not an A1 range at all.
+    [InlineData("nonsense")]
+
+    // A bare column range. §1 says "A1 ranges", and inferring rows 1..1 048 576 from `A:C` would
+    // be a range the FS does not state — reported instead.
+    [InlineData("A:C")]
+
+    // A bare row range, the same way.
+    [InlineData("1:3")]
+
+    // Three corners.
+    [InlineData("A1:B2:C3")]
+    public void A_token_outside_FS_04_1s_A1_range_grammar_is_refused(string sqref)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="{sqref}"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>"""));
+
+        run.Has(ParseWarnings.CellOutsideSheetLimits).ShouldBeTrue();
+        Blocks(run).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_block_whose_sqref_addresses_nothing_is_dropped()
+    {
+        // §3 step 1 attaches "each rule's range union". With no union the block's rules can never
+        // match a cell, and the markup meant to format something — so the block goes and the loss
+        // is recorded rather than left as a rule that silently never fires.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldBeEmpty();
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported)
+            .Detail.ShouldBe(ConditionalFormattingReader.RuleDroppedDetail);
+    }
+
+    [Fact]
+    public void An_empty_block_is_dropped_without_being_called_unsupported()
+    {
+        // The other half of the rule above. §7's status policy makes lost formatting
+        // `unsupported`, which is exit 2 — and an element with no rules in it loses nothing, so
+        // reporting the drop unconditionally would fail a clean file on markup a producer or an
+        // mc:Fallback can leave behind.
+        WorksheetRunResult run = Run("<conditionalFormatting/><sheetData/>");
+
+        Blocks(run).ShouldBeEmpty();
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_block_with_ranges_but_no_rules_is_kept_as_written()
+    {
+        // Faithful to the markup: the element exists, and §3 step 1 collecting no rules from it is
+        // not the same fact as the block never having been there. Nothing is reported either way.
+        WorksheetRunResult run = Run("""<conditionalFormatting sqref="A1:A2"/><sheetData/>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_reversed_sqref_range_comes_back_with_its_corners_ordered()
+    {
+        // "B5:A1" names the same rectangle as "A1:B5", which is the rule FS-01 §4.6's areas
+        // already follow — done once here so no consumer has to cope with a From below its To.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="B5:A1"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Ranges.ShouldBe([
+            new CellRange(new CellRef(1, 1), new CellRef(5, 2)),
+        ]);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_malformed_flag_takes_the_attributes_own_default_and_not_false()
+    {
+        // W2010's wording is "default used", and @aboveAverage's default is 1 (§1). Reading a
+        // malformed value as false would flip the rule from "above the mean" to "below it" — the
+        // opposite of what the file asked for — while the warning claimed the default was used.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="aboveAverage" priority="1" aboveAverage="yes"/></conditionalFormatting>""");
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("cfRule/@aboveAverage");
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().AboveAverage.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void An_operator_outside_its_set_is_reported_and_left_null()
+    {
+        // The rule still stands: §5.1 decides what an operator-less cellIs matches, and dropping
+        // the rule here would take that decision away as well as the stopIfTrue §3 step 4 reads
+        // off it.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="approximately"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("approximately");
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operator.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cfvo_type_outside_its_set_falls_back_to_num_so_a_missing_val_still_reports()
+    {
+        // §4 gives no default for @type. `num` is the fallback because its whole meaning is in
+        // @val: a cfvo with no usable number then reaches FS-04's W2505, where `min` or `max`
+        // would have silently become a threshold the file never wrote.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="quartile"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>""");
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("cfvo/@type");
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().ColorScale.ShouldNotBeNull()
+            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true));
+    }
+
+    [Theory]
+
+    // §5.1's `number` production has no leading '+'.
+    [InlineData("+1")]
+
+    // An exponent marker with no digits.
+    [InlineData("1e")]
+
+    // The invariant culture's own spellings, which double.TryParse accepts whatever the
+    // NumberStyles say — and which name no number a cell can hold.
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+
+    // Overflows the type: TryParse returns true with +∞ since .NET Core 3.0.
+    [InlineData("1e999")]
+
+    // Thousands separators are not in the production either.
+    [InlineData("1,000")]
+    public void A_token_outside_FS_04_5_1s_number_production_is_an_expression(string formula)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>{formula}</formula></cfRule></conditionalFormatting>"""));
+
+        CfOperand operand = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .Operands.ShouldHaveSingleItem();
+
+        operand.Kind.ShouldBe(CfOperandKind.Expression);
+        operand.Str.ShouldBe(formula);
+        operand.Number.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_string_operand_with_an_unescaped_quote_is_not_a_string_literal()
+    {
+        // §5.1: `'"' (any char, '""' escapes a quote) '"'`. A lone quote inside ends the literal
+        // early, so the token as a whole is not one string — refused rather than repaired by
+        // guessing where the author meant it to end.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>"a"b"</formula></cfRule></conditionalFormatting>""");
+
+        CfOperand operand = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .Operands.ShouldHaveSingleItem();
+
+        operand.Kind.ShouldBe(CfOperandKind.Expression);
+        operand.Str.ShouldBe("\"a\"b\"");
+    }
+
+    [Fact]
+    public void An_empty_string_operand_is_a_text_literal_and_not_an_expression()
+    {
+        // The degenerate case of the same production. §5.2 makes an empty needle meaningful, so an
+        // empty operand has to arrive as Text("") rather than as an unparseable token.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>""</formula></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operands.ShouldHaveSingleItem()
+            .ShouldBe(new CfOperand(CfOperandKind.Text, null, string.Empty, null, null));
+    }
+
+    [Fact]
+    public void Formula_children_are_kept_for_every_rule_type_not_only_cellIs()
+    {
+        // §2's comment scopes who *reads* Operands to cellIs and §5 ignores them for the other
+        // types — but discarding them at parse would also discard an `expression` rule's formula,
+        // which §5 pointedly does not call ignorable and which M4's recalc is the consumer of.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="expression" priority="1"><formula>NOT(ISERROR(A1))</formula></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().Operands.ShouldHaveSingleItem()
+            .ShouldBe(new CfOperand(CfOperandKind.Expression, null, "NOT(ISERROR(A1))", null, null));
+    }
+
+    [Fact]
+    public void A_pivot_conditional_format_is_recorded_and_not_acted_on()
+    {
+        // FS-04 §Scope detects @pivot=1 and reports it with its own W2513, so the flag is carried
+        // and nothing is emitted here — the rule is still parsed, because the CF module needs it
+        // to report what it skipped.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2" pivot="1"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        CfBlock block = Blocks(run).ShouldHaveSingleItem();
+        block.Pivot.ShouldBeTrue();
+        block.Rules.ShouldHaveSingleItem();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_conditionalFormatting_nested_where_FS_01_3_does_not_put_it_is_not_read()
+    {
+        // §3's list names the worksheet element's *own* children. A block one level down is markup
+        // the streamed pass consumes, so a producer's extension holding CF-shaped children cannot
+        // add rules to the sheet.
+        WorksheetRunResult run = Run(
+            """<sheetPr><conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1"/></conditionalFormatting></sheetPr><sheetData/>""");
+
+        Blocks(run).ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_cfvo_nested_below_a_dataBars_own_children_is_not_read_as_the_bars()
+    {
+        // The depth guard inside the reader, which mirrors the streamed pass's own. `dataBar` has
+        // an `extLst` of its own, and a walk that stepped into it would find the cfvo inside and
+        // count three — turning a droppable bar into a plausible one built from a threshold the
+        // file hung somewhere else.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/><extLst><ext uri="{X}"><cfvo type="num" val="9"/></ext></extLst></dataBar></cfRule></conditionalFormatting>""");
+
+        DataBarSpec bar = Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem()
+            .DataBar.ShouldNotBeNull();
+
+        bar.Min.Type.ShouldBe(CfvoType.Min);
+        bar.Max.Type.ShouldBe(CfvoType.Max);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Unsupported).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_x14_ext_uri_matches_whatever_case_the_producer_wrote_the_GUID_in()
+    {
+        // The uri is a GUID in registry format, whose hex digits are case-insensitive (RFC 4122
+        // §3). FS-04 §1 quotes one spelling of it — with `407d` in lower case — and matching
+        // ordinal-exact would drop the whole extension for a producer that wrote `407D`.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri.ToUpperInvariant(),
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        Extensions(run).ShouldHaveSingleItem().Id.ShouldBe("{Z}");
+    }
+
+    [Fact]
+    public void An_x14_dataBar_stating_nothing_takes_FS_04_1s_x14_defaults()
+    {
+        // §1's x14 default column, with the two length attributes deliberately left nullable — an
+        // absent @minLength must not arrive as the 0 that §1's override rule would then write over
+        // the classic 10.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+        CfDataBarExtension bar = entry.DataBar.ShouldNotBeNull();
+
+        bar.MinLength.ShouldBeNull();
+        bar.MaxLength.ShouldBeNull();
+        bar.Border.ShouldBeFalse();
+        bar.Gradient.ShouldBeTrue();
+        bar.Direction.ShouldBe(DataBarDirection.Context);
+        bar.AxisPosition.ShouldBe(DataBarAxisPosition.Automatic);
+        bar.NegativeBarColorSameAsPositive.ShouldBeFalse();
+        bar.NegativeBarBorderColorSameAsPositive.ShouldBeTrue();
+        entry.CarriesUnreadContent.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_x14_cfvo_carrying_a_formula_flags_the_content_FS_04_1_does_not_read()
+    {
+        // §1 reads "cfvo types autoMin/autoMax" and no formula text; Cfvo has nowhere to hold one.
+        // So the fact is flagged for FS-04's W2501 rather than turned into a threshold.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar><x14:cfvo type="formula"><xm:f>SUM(A1:A2)</xm:f></x14:cfvo><x14:cfvo type="autoMax"/></x14:dataBar></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+
+        entry.CarriesUnreadContent.ShouldBeTrue();
+        entry.DataBar.ShouldNotBeNull().Cfvos[0].ShouldBe(new Cfvo(CfvoType.Formula, Val: null, Gte: true));
+    }
+
+    [Fact]
+    public void An_x14_rule_with_no_id_still_carries_its_sqref()
+    {
+        // Half a twin key is still worth handing on: §1 matches on the GUID *and* xm:sqref, and a
+        // carrier entry that dropped itself for want of one would take the ranges with it.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+
+        entry.Id.ShouldBeNull();
+        entry.Ranges.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(2, 1))]);
+    }
+
+    [Fact]
+    public void Every_x14_rule_of_one_block_shares_that_blocks_sqref()
+    {
+        // xm:sqref is a sibling of the rules and scopes all of them, the way a classic block's
+        // @sqref scopes its cfRules. It also arrives *after* them in document order, which is why
+        // the entries are combined once the element closes.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{A}"><x14:dataBar/></x14:cfRule><x14:cfRule type="dataBar" id="{B}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2 B1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        Extensions(run).Select(static entry => entry.Id).ShouldBe(["{A}", "{B}"]);
+        Extensions(run).ShouldAllBe(entry => entry.Ranges.Count == 2);
+    }
+
+    [Fact]
+    public void An_x14_ext_uri_the_CF_module_does_not_own_is_left_alone()
+    {
+        // The same markup under a different uri. FS-04 §1 names one extension; an ordinary
+        // workbook carries several, and reading them by shape rather than by uri would claim
+        // sparklines, slicers and data-validation extensions as conditional formatting.
+        WorksheetRunResult run = Run(Ext(
+            "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}",
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        Extensions(run).ShouldBeEmpty();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    private static WorksheetRunResult Run(string worksheetBody) =>
+        WorksheetRun.Build(TestPackage.WithWorksheetBody(worksheetBody));
+
+    private static IReadOnlyList<CfBlock> Blocks(WorksheetRunResult run) => run.Only.Sheet.ConditionalFormatting;
+
+    private static IReadOnlyList<CfRuleExtension> Extensions(WorksheetRunResult run) =>
+        run.Only.Sheet.ConditionalFormattingExtensions;
+
+    /// <summary>
+    /// A sheet-level <c>extLst</c> holding one <c>ext</c>. The two extension namespaces are
+    /// declared on the <c>ext</c> itself, because the worksheet root
+    /// <see cref="TestPackage.WithWorksheetBody"/> writes declares neither.
+    /// </summary>
+    private static string Ext(string uri, string content) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<sheetData/><extLst><ext uri="{uri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}">{content}</ext></extLst>""");
+}

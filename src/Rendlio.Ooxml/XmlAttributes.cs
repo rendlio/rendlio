@@ -36,17 +36,27 @@ internal static class XmlAttributes
     /// What carried the attribute, for the W2010 entry. <see langword="null"/> only for an
     /// attribute that is genuinely workbook-level.
     /// </param>
-    /// <returns>The value, or <see langword="false"/> when the attribute is absent or malformed.</returns>
+    /// <param name="fallback">
+    /// The attribute's own schema default, for the handful whose default is <c>1</c> rather than
+    /// <c>0</c> — FS-04 §1's <c>cfRule/@aboveAverage</c>, <c>dataBar/@showValue</c>,
+    /// <c>iconSet/@showValue</c>, <c>cfvo/@gte</c> and <c>x14:dataBar/@gradient</c>. It is the
+    /// answer to <em>both</em> the absent and the malformed case, because W2010's own wording is
+    /// "default used" and the default is this value, not <see langword="false"/>.
+    /// </param>
+    /// <returns>
+    /// The value, or <paramref name="fallback"/> when the attribute is absent or malformed.
+    /// </returns>
     internal static bool ReadBoolean(
         string? value,
         string attribute,
         ReportBuilder report,
-        ReportLocation? location = null) => value switch
+        ReportLocation? location = null,
+        bool fallback = false) => value switch
         {
-            null => false,
+            null => fallback,
             "1" or "true" => true,
             "0" or "false" => false,
-            _ => OutOfSet(value, attribute, report, location, fallback: false),
+            _ => OutOfSet(value, attribute, report, location, fallback),
         };
 
     /// <summary>Reads a non-negative index attribute (<c>xsd:unsignedInt</c> in the schema).</summary>
