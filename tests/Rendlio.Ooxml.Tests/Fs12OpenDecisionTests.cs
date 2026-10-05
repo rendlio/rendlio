@@ -211,7 +211,7 @@ public sealed class Fs12OpenDecisionTests
         // SecurityWarnings.Messages alike, and W8014 covers exactly the undecodable case its
         // fixture pins. Or compare the produced byte count against the size the central directory
         // declares — a number Inflate already holds, at no cost, and strictly cheaper than the
-        // CRC-32 pass OPEN-10 is still deciding — and raise W8014 when they differ, at which
+        // CRC-32 pass OPEN-11 is still deciding — and raise W8014 when they differ, at which
         // point the word is true and the silent short read stops being silent.
         string template = SecurityWarnings.Messages.Format(
             SecurityWarnings.UndecodableEntryData,
@@ -349,21 +349,22 @@ public sealed class Fs12OpenDecisionTests
                 .ShouldContain("Resolved 2026-10-04", Case.Sensitive, id);
         }
 
-        // OPEN-9 and OPEN-10 were opened by the same measurement; they are the reason the two
+        // OPEN-10 and OPEN-11 were opened by the same measurement; they are the reason the two
         // resolutions are honest about what they did not settle. They were authored as OPEN-8 and
-        // OPEN-9 and renumbered on rebase: RE-53 published its own OPEN-8 first, and an append-only
-        // register settles a collision in favour of the number already merged.
+        // OPEN-9 and have been renumbered twice on rebase — RE-53 published its own OPEN-8 first,
+        // then RE-52 its own OPEN-9 — because an append-only register settles a collision in
+        // favour of the number already merged.
         //
         // Asserted by CONTENT, not by presence. Containment is not renumber-safe here and this
         // pair proved it: after the union of two WIs' rows both keys still existed, so a
         // ShouldContainKey pair stayed green while pinning RE-53's sandbox row instead of the
         // compaction row it was written for. Naming what each row must be ABOUT survives the next
         // collision; naming only its number does not.
-        rows.ShouldContainKey("OPEN-9");
-        rows["OPEN-9"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
-
         rows.ShouldContainKey("OPEN-10");
-        rows["OPEN-10"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
+        rows["OPEN-10"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
+
+        rows.ShouldContainKey("OPEN-11");
+        rows["OPEN-11"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
     }
 
     [Fact]
