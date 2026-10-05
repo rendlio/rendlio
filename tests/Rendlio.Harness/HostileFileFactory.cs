@@ -68,6 +68,9 @@ internal static class HostileFileFactory
     /// <summary>An entry declaring itself encrypted (W8008).</summary>
     internal const string ZipEncryptedEntry = "SEC/zip-encrypted-entry";
 
+    /// <summary>An entry whose stored data is not a decodable deflate stream (W8014).</summary>
+    internal const string UndecodableDeflate = "SEC/undecodable-deflate";
+
     /// <summary>A sound package: the control container for the sandbox option deny-list (W8112).</summary>
     internal const string SandboxOptions = "SEC/sandbox-options";
 
@@ -192,6 +195,14 @@ internal static class HostileFileFactory
 
     /// <summary>Uncompressed size the header-mismatch fixture's local header claims.</summary>
     internal const uint ForgedLocalUncompressedSize = 1;
+
+    /// <summary>
+    /// The payload the undecodable-deflate fixture stores under a Deflate declaration. Every
+    /// byte is 0xFF, so the very first block header the decompressor reads has BTYPE = 3 —
+    /// reserved by RFC 1951 §3.2.3 and therefore invalid in every conforming inflater, not just
+    /// in the one .NET happens to ship.
+    /// </summary>
+    internal static ReadOnlySpan<byte> UndecodableDeflatePayload => [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
 
     /// <summary>Bytes in the not-a-zip fixture.</summary>
     internal const int NotAZipBytes = 1024;
@@ -342,7 +353,7 @@ internal static class HostileFileFactory
     internal static IReadOnlyList<string> ZipFixtures =>
     [
         ZipSlip, RatioBomb, Xxe, DeepXml, DuplicatePart, HeaderMismatch, ZipEncryptedEntry,
-        SandboxOptions, BillionLaughs, Cancel,
+        SandboxOptions, BillionLaughs, Cancel, UndecodableDeflate,
     ];
 
     /// <summary>
@@ -414,6 +425,7 @@ internal static class HostileFileFactory
         DuplicatePart => BuildDuplicatePart(),
         HeaderMismatch => BuildHeaderMismatch(),
         ZipEncryptedEntry => BuildZipEncryptedEntry(),
+        UndecodableDeflate => BuildUndecodableDeflate(),
 
         // The one SEC fixture whose container is not the hostile part: FS-12 §16 refuses the
         // OPTION before the file is opened, so the workbook has to be beyond reproach for the
@@ -786,6 +798,23 @@ internal static class HostileFileFactory
         // also fail to inflate and could mask the check's removal.
         entries[^1] = entries[^1] with { ExtraFlags = EncryptedFlag };
 
+        return ZipBuilder.Build(entries);
+    }
+
+    /// <summary>
+    /// A package that is correct in every structural respect and whose worksheet part still
+    /// cannot be inflated: the entry declares Deflate, both headers agree on its sizes and CRC,
+    /// and the stored bytes are not a deflate stream (FS-12 §3.1 step 5, W8014).
+    /// </summary>
+    /// <remarks>
+    /// The agreement between the two headers is the point. Forge either of them and the walk
+    /// stops one step earlier at W8007, the inflater is never reached, and the fixture would
+    /// pass while testing nothing.
+    /// </remarks>
+    private static byte[] BuildUndecodableDeflate()
+    {
+        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
+        entries[^1] = entries[^1] with { RawPayload = UndecodableDeflatePayload.ToArray() };
         return ZipBuilder.Build(entries);
     }
 

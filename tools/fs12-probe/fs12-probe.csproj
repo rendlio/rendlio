@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/fs12-probe — dev-time measurement harness for FS-12's open decisions.
+    Contract: README.md. It produces numbers; it never ships.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it — and here that is
+    load-bearing rather than incidental: the whole point of the `memory` verb is to sample
+    process-level counters and compare candidate rules, and the `zip-corruption` verb writes
+    archives with System.IO.Compression.ZipArchive, which FS-12 §3.1 forbids the engine's read
+    path from using. Both would be defects inside src/. Determinism still holds: no clock, no
+    randomness, no network — every variant this tool emits is a pure function of its inputs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.Fs12Probe</RootNamespace>
+    <AssemblyName>fs12-probe</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The linux-x64 leg of the OPEN-1 measurement runs this same IL inside a
+         memory-capped container (README §3), so the RID must be restorable. -->
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The `zip-corruption` verb measures how the SHIPPED walk buckets a corrupted
+         container, so it drives the real GuardedPackage rather than a copy of it. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+  </ItemGroup>
+
+</Project>

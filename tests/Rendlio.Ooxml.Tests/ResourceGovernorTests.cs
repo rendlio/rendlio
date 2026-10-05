@@ -302,4 +302,34 @@ public sealed class ResourceGovernorTests
             CultureInfo.CurrentCulture = previous;
         }
     }
+
+    [Fact]
+    public void The_public_constructor_measures_the_working_set_not_the_managed_heap()
+    {
+        // FS-12 §7 item 1, settled by OPEN-1: the default sampler has to see memory the GC does
+        // not account for, because most of what a render costs is native. Every test above
+        // injects the sampler, so without this one nothing pins which counter ships.
+        //
+        // A cap placed strictly between the managed heap and the working set separates the two
+        // candidate rules: a heap-based sampler stays under it and never fires, a working-set
+        // sampler is over it and must.
+        long managed = GC.GetTotalMemory(forceFullCollection: true);
+        long workingSet = Environment.WorkingSet;
+
+        // Self-check: without real headroom between the counters the cap below could not sit
+        // between them, and the assertion would hold for either rule.
+        workingSet.ShouldBeGreaterThan(
+            managed + (16 * 1024 * 1024),
+            $"working set {workingSet} leaves no room above managed heap {managed}");
+
+        long cap = managed + ((workingSet - managed) / 2);
+        using var governor = new ResourceGovernor(
+            ResourceLimits.Defaults with { MaxMemoryBytes = cap },
+            CancellationToken.None);
+
+        ResourceLimitException exception =
+            Should.Throw<ResourceLimitException>(() => governor.Checkpoint(PipelineStage.Render));
+        exception.Kind.ShouldBe(LimitKind.Memory);
+        exception.Fault.Code.ShouldBe(SecurityWarnings.MemoryCapExceeded);
+    }
 }

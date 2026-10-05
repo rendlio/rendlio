@@ -308,14 +308,14 @@ public sealed class GuardedPackage : IDisposable
         catch (InvalidDataException)
         {
             // The entry passed every structural check and still will not inflate: its declared
-            // method is Deflate and its bytes are not a deflate stream. FS-12 defines no W-code
-            // for that, so this is the documented fallback of FS-12 OPEN-7 — refuse it as
-            // structural hostility (W8008, exit 3) rather than let DeflateStream's
-            // InvalidDataException escape a guard that declares neither it nor an exit code.
+            // method is Deflate and its bytes are not a deflate stream. FS-12 §3.1 gives that
+            // outcome its own code — W8014, exit 3 — rather than folding it into W8008, because
+            // it is not the same message to an operator: W8008 says "we decline to read this
+            // container", W8014 says "this container is damaged, fetch an intact copy". The
+            // corruption sweep behind that split is in
+            // an internal design note.
             output.Dispose();
-            throw InvalidContainerException.Security(
-                SecurityWarnings.UnsupportedZipFeature,
-                "undecodable Deflate data in entry '" + name + "'");
+            throw InvalidContainerException.Security(SecurityWarnings.UndecodableEntryData, name);
         }
         catch
         {
