@@ -144,6 +144,25 @@ internal static class HostileFileFactory
     /// </summary>
     internal const int TotalBombEntries = (int)(UncompressedTotalCapBytes / TotalBombEntryBytes) + 1;
 
+    /// <summary>
+    /// The first hostile part that declares less than it produces. Everything before it declares
+    /// truthfully, which is what lets the run-wide counter — rather than FS-12 §3.1 step 5's
+    /// end-of-stream length comparison — be the thing that stops this file. See
+    /// <see cref="DeclaredBombBytes"/> for why the last two still lie.
+    /// </summary>
+    internal const int TotalBombFirstLyingEntry =
+        (int)(UncompressedTotalCapBytes / TotalBombEntryBytes);
+
+    /// <summary>
+    /// Uncompressed bytes the total-bomb's headers declare in total: the truthful parts at their
+    /// real size plus the two that lie. Strictly below <see cref="UncompressedTotalCapBytes"/>,
+    /// which is the fixture's whole point — no check that reads declarations rather than produced
+    /// bytes can refuse this file, so only the live counter can.
+    /// </summary>
+    internal const long TotalBombDeclaredBytes =
+        ((TotalBombFirstLyingEntry - 1) * TotalBombEntryBytes)
+        + ((TotalBombEntries - TotalBombFirstLyingEntry + 1) * (long)DeclaredBombBytes);
+
     /// <summary>Characters in the string-too-long fixture's one cell string (FS-12 §Fixtures).</summary>
     internal const int StringTooLongChars = 40_000;
 
@@ -673,7 +692,22 @@ internal static class HostileFileFactory
         // fit inside the total exactly. One payload serves every entry — they are identical
         // by construction, and building it once keeps the fixture at seventeen references to
         // the same few megabytes of deflate rather than seventeen copies of it.
+        //
+        // Only the last two entries declare less than they produce, and the split is what keeps
+        // this fixture about W8003. FS-12 §3.1 step 5 also requires the produced count to equal
+        // the declared size when a stream ends, so an entry that lied and completed would be
+        // refused as W8014 — which is what every entry lying used to mean here: the very first
+        // one ended, failed that comparison, and the run-wide counter never got to run at all.
+        // Declaring truthfully below the crossing makes each of those entries end cleanly. The
+        // crossing entry keeps its lie because the counter trips *inside* its read loop, well
+        // before its own end-of-stream check, and the entry after it is never opened.
+        //
+        // The lie cannot simply be dropped: seventeen truthful declarations would sum past the
+        // run-wide cap, and then a check that reads declarations rather than produced bytes could
+        // refuse this file without inflating a byte — exactly what the fixture exists to rule
+        // out. TotalBombDeclaredBytes keeps that sum below the cap, and a test pins it.
         byte[] payload = DeflateBomb.Create(TotalBombEntryBytes);
+        byte[] truthful = TruthfulContent();
         byte[] declared = DeclaredContent();
 
         // BasePackage opens with the content types, and this is the one fixture that needs a
@@ -684,7 +718,8 @@ internal static class HostileFileFactory
 
         for (int index = 1; index <= TotalBombEntries; index++)
         {
-            entries.Add(new ZipEntrySpec(TotalBombPartName(index), declared, RawPayload: payload));
+            byte[] content = index < TotalBombFirstLyingEntry ? truthful : declared;
+            entries.Add(new ZipEntrySpec(TotalBombPartName(index), content, RawPayload: payload));
         }
 
         return ZipBuilder.Build(entries);
@@ -715,6 +750,18 @@ internal static class HostileFileFactory
         byte[] declared = new byte[DeclaredBombBytes];
         Array.Fill(declared, DeflateBomb.Filler);
         return declared;
+    }
+
+    // What a total-bomb entry below the crossing says about itself: the truth. The whole payload
+    // inflates to this many Filler bytes, so these headers describe exactly what the entry holds
+    // — size and CRC both — and the entry ends without tripping FS-12 §3.1 step 5's length
+    // comparison. One array, shared by every truthful entry: they are identical by construction,
+    // and the bytes never reach the archive anyway (only their length and CRC do).
+    private static byte[] TruthfulContent()
+    {
+        byte[] truthful = new byte[TotalBombEntryBytes];
+        Array.Fill(truthful, DeflateBomb.Filler);
+        return truthful;
     }
 
     private static byte[] BuildXxe()
