@@ -133,7 +133,10 @@ public sealed class MemoryCapFixtureTests
         JsonNode parameters = ReadGenJson()["parameters"]!;
         long cells = (long)parameters["rows"]!.GetValue<int>() * parameters["columns"]!.GetValue<int>();
 
-        long bytesPerCell = WorksheetOf(DenseSibling).Length
+        // The entry's uncompressed length, not the character count of its text: the part is ASCII
+        // today so the two agree, but an identifier that says "bytes" should be measuring them
+        // (review round 1). This is also the number the fixture README quotes — 52.8 B/cell.
+        long bytesPerCell = WorksheetBytesOf(DenseSibling)
             / (HostileFileFactory.CancelRows * HostileFileFactory.CancelColumns);
 
         (bytesPerCell * cells).ShouldBeGreaterThan(SecFixtureTests.CommittableBytes);
@@ -145,12 +148,13 @@ public sealed class MemoryCapFixtureTests
         return JsonNode.Parse(stream)!.AsObject();
     }
 
-    private static string WorksheetOf(string fixture)
+    /// <summary>The uncompressed size of a committed fixture's worksheet part, in bytes.</summary>
+    /// <param name="fixture">The fixture id.</param>
+    /// <returns>The byte count the central directory records for the part.</returns>
+    private static long WorksheetBytesOf(string fixture)
     {
         using FileStream file = File.OpenRead(RepoPaths.FixtureInput(fixture));
         using var archive = new ZipArchive(file, ZipArchiveMode.Read);
-        using Stream entry = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
-        using var reader = new StreamReader(entry);
-        return reader.ReadToEnd();
+        return archive.GetEntry("xl/worksheets/sheet1.xml")!.Length;
     }
 }

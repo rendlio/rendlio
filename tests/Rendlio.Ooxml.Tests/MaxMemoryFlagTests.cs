@@ -221,7 +221,14 @@ public sealed class MaxMemoryFlagTests
         ResourceLimitRegistry.For(LimitKind.Memory).WarningCode.ShouldBe(SecurityWarnings.MemoryCapExceeded);
 
         // Not on the sandbox deny-list, and deliberately: FS-12 §16 item 5 has the playground
-        // *set* this cap rather than refuse it (§5's Default column says so too).
+        // *set* this cap rather than refuse it (§5's Default column says so too). SandboxPolicy's
+        // own remarks make adding an option a decision about the §16 table, and this is the diff
+        // that gives --max-memory a resolution route, so the decision is stated rather than left
+        // to the absence of a row. Its consequence, which §5's precedence sentence requires and
+        // §16 does not qualify: a sandboxed host that set RENDLIO_MAX_MEMORY can have the flag
+        // *raise* that cap, because the flag outranks the variable for this row as for every
+        // other. If §16 ever wants the sandbox's cap to be a ceiling rather than a default, that
+        // is a value-scoped deny-list row and an FS-12 §16 amendment, not a change here.
         SandboxPolicy.On.Validate(ResourceLimits.MaxMemoryFlag, "64").ShouldBeNull();
     }
 }
