@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -245,6 +247,93 @@ public sealed class DetectOnlyFixtureTests
         // a report reads the same wherever it came from.
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);
         warning.Location.Ref.ShouldBe("1:3");
+    }
+
+    [Fact]
+    public void Reading_the_fixture_twice_yields_identical_reports_and_detections()
+    {
+        // FS-01 §7: "parsing is a pure function of input bytes + options". The claim bites harder
+        // here than anywhere else in the module, because most of what this fixture produces is
+        // *derived* — warning cardinality off two hash sets in DetectOnlyParts, feature counts
+        // aggregated across nine parts, and a location order §7 fixes. A set iteration that
+        // reordered under a different hash seed would show up as a diff in the canonical JSON and
+        // nowhere else.
+        WorksheetRunResult first = Read();
+        WorksheetRunResult second = Read();
+
+        CompatibilityReportSerializer.ToJson(second.Report)
+            .ShouldBe(CompatibilityReportSerializer.ToJson(first.Report));
+        Describe(second).ShouldBe(Describe(first));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void Reading_the_fixture_under_any_current_culture_changes_nothing(string culture)
+    {
+        // §7: "no locale reads (invariant culture everywhere)", over the whole detect-only path
+        // rather than over one reader. Stated as a fence and not as a discriminator: nothing in
+        // the committed bytes distinguishes these three cultures from the invariant one today —
+        // the counts are small integers and the part names are single-cased — so this goes red
+        // only when someone later reaches for the ambient culture on this path.
+        // <see cref="DetectOnlyContentTests.The_detect_only_content_path_never_reads_the_ambient_culture"/>
+        // drives the markup that does distinguish them.
+        string invariant = Describe(Read()) + CompatibilityReportSerializer.ToJson(Read().Report);
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            (Describe(Read()) + CompatibilityReportSerializer.ToJson(Read().Report)).ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Everything about the fixture the report does not already carry, flattened to text — the
+    /// hyperlink list and the two detection records, whose generated <c>Equals</c> compares an
+    /// <c>IReadOnlyList</c> member by reference.
+    /// </summary>
+    /// <remarks>
+    /// Every number goes through <see cref="CultureInfo.InvariantCulture"/> by hand rather than
+    /// through a record's <c>ToString()</c>, which formats through the <em>ambient</em> culture.
+    /// Leaving that in would make the culture assertion above test this method instead of the
+    /// reader.
+    /// </remarks>
+    private static string Describe(WorksheetRunResult run)
+    {
+        var text = new StringBuilder();
+        Sheet sheet = run.Only.Sheet;
+
+        text.Append(CultureInfo.InvariantCulture, $"sheet {sheet.Index} '{sheet.Name}' kind={sheet.Kind}\n");
+
+        foreach (Hyperlink link in sheet.Hyperlinks)
+        {
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"link {link.Range.From.Row1},{link.Range.From.Col1}..{link.Range.To.Row1},{link.Range.To.Col1} ");
+            text.Append(CultureInfo.InvariantCulture, $"uri={link.ExternalUri} loc={link.Location} tip={link.Tooltip}\n");
+        }
+
+        SheetDetections detections = sheet.Detections;
+        text.Append(CultureInfo.InvariantCulture, $"detections comments={detections.Comments} ");
+        text.Append(CultureInfo.InvariantCulture, $"validations={detections.DataValidations} ");
+        text.Append(CultureInfo.InvariantCulture, $"tables={detections.Tables} ");
+        text.Append(CultureInfo.InvariantCulture, $"embedded={detections.EmbeddedObjects} ");
+        text.Append(CultureInfo.InvariantCulture, $"phonetic={detections.Phonetic}\n");
+
+        WorkbookDetections workbook = run.Workbook.ShouldNotBeNull().Detections;
+        text.Append(CultureInfo.InvariantCulture, $"workbook vba={workbook.VbaProject} ");
+        text.Append(CultureInfo.InvariantCulture, $"external={workbook.ExternalLinks} ");
+        text.Append(CultureInfo.InvariantCulture, $"connections={workbook.Connections} ");
+        text.Append(CultureInfo.InvariantCulture, $"pivots={workbook.PivotCaches} ");
+        text.Append(CultureInfo.InvariantCulture, $"customXml={workbook.CustomXml} ");
+        text.Append(CultureInfo.InvariantCulture, $"strict={workbook.StrictNamespace}\n");
+
+        return text.ToString();
     }
 
     private static WorksheetRunResult Read() =>

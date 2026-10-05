@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -360,8 +362,243 @@ public sealed class DetectOnlyContentTests
             .ShouldBe(new CellRange(new CellRef(2, 2), new CellRef(2, 2)));
     }
 
+    [Fact]
+    public void A_hyperlink_ref_with_reversed_corners_and_dollar_markers_is_ordered()
+    {
+        // Two claims §4.8's ST_Ref production makes that no other reader reaches: §4.2's "$
+        // markers are accepted and discarded", and that "$D$4:$B$2" names the rectangle "B2:D4"
+        // names. Ordering the corners once, here, is what keeps every consumer from having to
+        // cope with a From below its To — and §4.7's mergeCell/@ref, the only other two-corner
+        // production, has no front yet to pin it from.
+        WorksheetRunResult run = Read(
+            """<hyperlinks><hyperlink ref="$D$4:$B$2" location="Sheet1!A1"/></hyperlinks>""");
+
+        run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem()
+            .Range
+            .ShouldBe(new CellRange(new CellRef(2, 2), new CellRef(4, 4)));
+
+        run.Has(ParseWarnings.CellOutsideSheetLimits).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_validation_count_is_the_rules_read_not_the_count_attribute()
+    {
+        // §4.9 says "counted", and @count is the producer's own claim about its markup rather
+        // than a fact about it. W1015's whole content is that number, and FS-09 §6 takes the
+        // sentence verbatim — so a reader quoting the attribute would state a count the file
+        // does not contain and nothing downstream could correct it.
+        WorksheetRunResult run = Read(
+            """<dataValidations count="99"><dataValidation type="list" sqref="A1"/><dataValidation type="whole" sqref="B1"/></dataValidations>""");
+
+        run.Warning(ParseWarnings.DataValidationSkipped).Message.ShouldBe("2 data-validation rules skipped.");
+        run.Feature(Features.F_PARSE_DataValidation, FeatureStatus.Skipped).Count.ShouldBe(2);
+        run.Only.Sheet.Detections.DataValidations.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_phonetic_flag_in_a_row_the_grid_cannot_hold_does_not_escalate()
+    {
+        // The row half of the rule the cell case above states. OPEN-23 (b) skips a row outside
+        // §4.2's range whole, so no cell in it is ever read — and §4.9's escalation is "a flag
+        // set on a rendered cell". Exactly one W1016, for the row: a second would mean the skip
+        // walked into the row rather than consuming it, and the c/@ph inside would then have
+        // pushed the run to exit 2 off a cell that was never going to print.
+        WorksheetRunResult run = Read(
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1048577"><c r="A1048577" ph="1"><v>2</v></c></row></sheetData>""");
+
+        run.Has(ParseWarnings.PhoneticGuidePresent).ShouldBeFalse();
+        run.Only.Sheet.Detections.Phonetic.ShouldBeFalse();
+        run.Count(ParseWarnings.CellOutsideSheetLimits).ShouldBe(1);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Workbook_and_sheet_protection_are_two_facts_and_two_warnings()
+    {
+        // §4.9's bullet reads "Workbook/sheet protection", and the two halves are found by two
+        // readers. W1027's template has no hole, so the location is the only thing telling the
+        // two entries apart — which is why neither is deduped away. §7 puts the workbook-level
+        // one first, where a null location sorts.
+        WorksheetRunResult run = WorksheetRun.Build(Package(
+            """<workbookProtection lockStructure="1"/>""",
+            new SheetSpec("Sheet1", """<sheetProtection sheet="1" objects="1"/>""", [])));
+
+        IReadOnlyList<ReportWarning> protection =
+        [
+            .. run.Warnings.Where(static warning =>
+                string.Equals(warning.Code, ParseWarnings.ProtectionPresent, StringComparison.Ordinal)),
+        ];
+
+        protection.Count.ShouldBe(2);
+        protection.ShouldAllBe(warning => warning.Severity == WarningSeverity.Info);
+        protection.Select(static warning => warning.Location?.Sheet).ShouldBe([null, "Sheet1"]);
+    }
+
+    [Fact]
+    public void Each_sheet_reports_its_own_detections_and_no_other_sheet_s()
+    {
+        // Every other case here has one sheet, which cannot tell a per-sheet rule from a per-run
+        // one. Three of §4.8/§4.9's answers are per-sheet — W1015's count, the hyperlink list and
+        // §4.1's Comments flag — and the part-to-sheet binding is the relationship's Source, so a
+        // comments part hanging off the first sheet must leave the second alone.
+        WorksheetRunResult run = WorksheetRun.Build(Package(
+            string.Empty,
+            new SheetSpec(
+                "First",
+                """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations count="2"><dataValidation type="list" sqref="A1"/><dataValidation type="whole" sqref="B1"/></dataValidations><hyperlinks><hyperlink ref="A1" location="First!A2"/></hyperlinks>""",
+                [Rel.Office("rId1", "comments", "../comments1.xml")]),
+            new SheetSpec(
+                "Second",
+                """<sheetData><row r="1"><c r="A1"><v>2</v></c></row></sheetData><dataValidations count="1"><dataValidation type="list" sqref="C3"/></dataValidations>""",
+                [])));
+
+        run.Contents.Count.ShouldBe(2);
+        Sheet first = run.Contents[0].Sheet;
+        Sheet second = run.Contents[1].Sheet;
+
+        // W1015 once per sheet, each quoting its own rule count and located on its own sheet.
+        run.Warnings
+            .Where(static warning =>
+                string.Equals(warning.Code, ParseWarnings.DataValidationSkipped, StringComparison.Ordinal))
+            .Select(static warning => (warning.Location?.Sheet, warning.Message))
+            .ShouldBe(
+                [
+                    ("First", "2 data-validation rules skipped."),
+                    ("Second", "1 data-validation rules skipped."),
+                ]);
+
+        first.Detections.DataValidations.ShouldBe(2);
+        second.Detections.DataValidations.ShouldBe(1);
+
+        // The comments part hangs off the first sheet's rels and off nothing else.
+        first.Detections.Comments.ShouldBeTrue();
+        second.Detections.Comments.ShouldBeFalse();
+        run.Count(ParseWarnings.CommentsPresent).ShouldBe(1);
+
+        first.Hyperlinks.ShouldHaveSingleItem().Location.ShouldBe("First!A2");
+        second.Hyperlinks.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_detect_only_content_path_never_reads_the_ambient_culture(string culture)
+    {
+        // §7: "no locale reads (invariant culture everywhere)". Unlike the fixture-level fence,
+        // this body is built to distinguish the three cultures from the invariant one, so the
+        // assertion has something to fail on:
+        //   • col/@width="14.5" — de-DE reads '.' as a group separator, so an ambient-culture
+        //     parse turns 14.5 points into 145;
+        //   • a hyperlink @ref on column I and its lowercase twin — under tr-TR a
+        //     culture-sensitive case fold maps 'i' to 'İ', which is not one of §4.2's A–Z
+        //     letters, so the two refs would stop agreeing about which one names a cell;
+        //   • a dataValidation @sqref and a W1015 count, which is the one number this reader
+        //     puts into a message.
+        const string body =
+            """<cols><col min="1" max="9" width="14.5" phonetic="1"/></cols><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><dataValidations count="2"><dataValidation type="list" sqref="I1:I9"/><dataValidation type="whole" sqref="B1"/></dataValidations><hyperlinks><hyperlink ref="I9" location="Sheet1!I1"/><hyperlink ref="i9" location="Sheet1!A1"/></hyperlinks>""";
+
+        string invariant = Describe(Read(body));
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Describe(Read(body)).ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     private const string Target = "https://example.invalid/docs";
 
     private static WorksheetRunResult Read(string worksheetBody, IEnumerable<Rel>? sheetRels = null) =>
         WorksheetRun.Build(TestPackage.WithWorksheetBody(worksheetBody, sheetRels));
+
+    /// <summary>
+    /// One parse flattened to text — the report plus the model members the report does not carry.
+    /// </summary>
+    /// <remarks>
+    /// Every number is written through <see cref="CultureInfo.InvariantCulture"/> by hand rather
+    /// than through a record's <c>ToString()</c>, which formats its <c>double</c> members through
+    /// the <em>ambient</em> culture; leaving that in would make the culture assertion test this
+    /// method instead of the reader.
+    /// </remarks>
+    private static string Describe(WorksheetRunResult run)
+    {
+        var text = new StringBuilder();
+        Sheet sheet = run.Only.Sheet;
+
+        foreach (ColumnSpan span in sheet.Columns)
+        {
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"col {span.Min}..{span.Max} w={span.WidthChars?.ToString("R", CultureInfo.InvariantCulture)}\n");
+        }
+
+        foreach (Hyperlink link in sheet.Hyperlinks)
+        {
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"link {link.Range.From.Row1},{link.Range.From.Col1}..{link.Range.To.Row1},{link.Range.To.Col1} ");
+            text.Append(CultureInfo.InvariantCulture, $"uri={link.ExternalUri} loc={link.Location}\n");
+        }
+
+        text.Append(
+            CultureInfo.InvariantCulture,
+            $"detections v={sheet.Detections.DataValidations} ph={sheet.Detections.Phonetic}\n");
+        text.Append(CompatibilityReportSerializer.ToJson(run.Report));
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// A package declaring one worksheet per <paramref name="sheets"/> entry, each with its own
+    /// body and its own <c>.rels</c> — the shape <see cref="TestPackage.WithWorksheetBody"/>
+    /// cannot build, and the only one in which a per-sheet rule can be shown to be per-sheet.
+    /// </summary>
+    /// <param name="workbookPrefix">Children of <c>workbook</c> written before <c>sheets</c>.</param>
+    /// <param name="sheets">The sheets, in workbook order.</param>
+    /// <returns>The container bytes.</returns>
+    private static byte[] Package(string workbookPrefix, params SheetSpec[] sheets)
+    {
+        List<(string Name, string Content)> parts = [];
+        List<(string PartName, string Type)> overrides = [("/xl/workbook.xml", TestPackage.WorkbookType)];
+        List<Rel> workbookRels = [];
+        var elements = new StringBuilder();
+
+        for (int index = 0; index < sheets.Length; index++)
+        {
+            SheetSpec spec = sheets[index];
+            string number = (index + 1).ToString(CultureInfo.InvariantCulture);
+            string part = "xl/worksheets/sheet" + number + ".xml";
+
+            overrides.Add(("/" + part, TestPackage.WorksheetType));
+            workbookRels.Add(Rel.Office("rId" + number, "worksheet", "worksheets/sheet" + number + ".xml"));
+            elements.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{spec.Name}" sheetId="{number}" r:id="rId{number}"/>""");
+            parts.Add((part, Element("worksheet", spec.Body)));
+
+            if (spec.Rels.Count > 0)
+            {
+                parts.Add(("xl/worksheets/_rels/sheet" + number + ".xml.rels", TestPackage.Rels([.. spec.Rels])));
+            }
+        }
+
+        return TestPackage.Of(
+        [
+            ("[Content_Types].xml", TestPackage.ContentTypes([.. overrides])),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", Element("workbook", workbookPrefix + "<sheets>" + elements + "</sheets>")),
+            ("xl/_rels/workbook.xml.rels", TestPackage.Rels([.. workbookRels])),
+            .. parts,
+        ]);
+    }
+
+    private static string Element(string root, string body) =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><{root} xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">{body}</{root}>""";
+
+    /// <summary>One sheet of a <see cref="Package"/>: its name, its body, and its own rels.</summary>
+    private sealed record SheetSpec(string Name, string Body, IReadOnlyList<Rel> Rels);
 }
