@@ -88,6 +88,43 @@ public sealed class MemoryCapTests
         json.ShouldContain($"\"code\": \"{SecurityWarnings.MemoryCapExceeded}\"");
     }
 
+    [Theory]
+    [InlineData("2")]
+    [InlineData("3")]
+    public void The_cap_the_report_names_is_whichever_one_the_flag_set(string megabytes)
+    {
+        // §10.4 says W8110 carries the *configured* value, and the test above cannot tell that
+        // from a constant: at the fixture's cap of one megabyte the configured value and
+        // BytesPerMegabyte are the same number, so a governor reporting the conversion factor —
+        // or the 0.9 × threshold it compared against, or the megabytes it was given unconverted —
+        // would read correctly there. A second cap is what separates them: the number in the
+        // message has to move when the flag moves. Both values stay far under the working set of
+        // any process that can host a test runner, so both trip for the same reason 1 MB does.
+        using var directory = new OutputDirectory();
+        using ResourceGovernor governor = Capped(megabytes);
+
+        ConversionOutcome outcome = OutputProtocol.Run(
+            OutputFixtures.Builder(),
+            OutputFixtures.Envelope(),
+            _ => governor.RunStage(
+                PipelineStage.Layout,
+                static () => OutputFixtures.Envelope(pageCount: 1)),
+            report => OutputProtocol.WriteReportFile(directory.PathTo("report.json"), report),
+            governor);
+
+        long configured =
+            long.Parse(megabytes, CultureInfo.InvariantCulture) * ResourceLimits.BytesPerMegabyte;
+
+        outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Memory);
+        outcome.ExitCode.ShouldBe(4);
+
+        ReportWarning warning = outcome.Report.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(SecurityWarnings.MemoryCapExceeded);
+        warning.Message.ShouldBe($"Memory use exceeded the {configured}-byte cap");
+        directory.Read("report.json")
+            .ShouldContain(configured.ToString(CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void A_document_already_flushed_is_still_deleted_when_the_cap_trips()
     {
