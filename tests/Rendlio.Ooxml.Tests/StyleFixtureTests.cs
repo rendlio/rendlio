@@ -22,6 +22,10 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 public sealed class StyleFixtureTests
 {
+    /// <summary>The counts a README may spell in words rather than digits, indexed by their value.</summary>
+    private static readonly string[] NumberWords =
+        ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
     /// <summary>Every <c>(@theme, @tint)</c> pair the fixture declares, with its expected colour.</summary>
     public static TheoryData<int, string?, string> TintCases
     {
@@ -298,6 +302,75 @@ public sealed class StyleFixtureTests
             }
         }
     }
+
+    [Fact]
+    public void The_tint_fixtures_README_counts_the_pairs_its_styles_part_actually_declares()
+    {
+        // The README's own assertion 5 says styles.xml "still declares exactly those N pairs", but
+        // the test that enforces it counts against StyleFixtures.ThemeTintCases — a transcription
+        // compared to itself. Nothing was reading the README's number, so the prose could disagree
+        // with the bytes and with the generator and stay green. This closes that: every count the
+        // README states about the pairs is compared to the committed styles part.
+        //
+        // A fixture README is the provenance document CONTRIBUTING.md requires beside every input.xlsx.
+        // A number in it that the fixture contradicts is a defect in the fixture, the same way a
+        // wrong row in spec/fuzz-seeds/README.md is (FuzzSeedProvenanceTests sets the precedent).
+        string styles = Part(StyleFixtures.ThemeTints, StyleFixtures.PrimaryInput, "xl/styles.xml");
+        int colors = Regex.Count(styles, "<color ");
+        int fills = Regex.Count(styles, "<fgColor ");
+
+        colors.ShouldBe(fills, "each pair is declared once as text and once as a fill");
+        colors.ShouldBe(StyleFixtures.ThemeTintCases.Count, "the generator and the committed bytes");
+
+        IReadOnlyList<int> claimed = ClaimedCounts(
+            Readme(StyleFixtures.ThemeTints),
+            @"\b(\d+)\b(?=\s+(?:`[^`\n]*`\s+)*pairs?\b)");
+
+        claimed.ShouldNotBeEmpty($"{StyleFixtures.ThemeTints}/README.md states no pair count to check");
+        foreach (int one in claimed)
+        {
+            one.ShouldBe(colors, $"{StyleFixtures.ThemeTints}/README.md's stated pair count");
+        }
+    }
+
+    [Fact]
+    public void Each_fixtures_README_counts_the_parts_its_workbooks_actually_hold()
+    {
+        // The same drift, one level up: both READMEs describe the package shape in prose ("N parts:
+        // the five of a minimal workbook plus ..."), and a part added to or dropped from the
+        // generator would leave that sentence describing a workbook that no longer exists.
+        foreach (string fixture in StyleFixtures.All)
+        {
+            IReadOnlyList<int> claimed = ClaimedCounts(
+                Readme(fixture),
+                @"\b(One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten|\d+)\s+parts\b");
+
+            claimed.ShouldNotBeEmpty($"{fixture}/README.md states no part count to check");
+            foreach ((string fileName, byte[] _) in StyleFixtures.Files(fixture))
+            {
+                int parts = Parts(File.ReadAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName))).Count;
+                foreach (int one in claimed)
+                {
+                    one.ShouldBe(parts, $"{fixture}/README.md's stated part count vs {fileName}");
+                }
+            }
+        }
+    }
+
+    private static string Readme(string fixture) =>
+        File.ReadAllText(Path.Combine(RepoPaths.Fixture(fixture), "README.md"));
+
+    /// <summary>
+    /// Every count a README states, read as a number whether it is spelled in digits or in words.
+    /// </summary>
+    private static IReadOnlyList<int> ClaimedCounts(string readme, string pattern) =>
+    [
+        .. Regex.Matches(readme, pattern, RegexOptions.IgnoreCase)
+            .Select(static match => match.Groups[1].Value)
+            .Select(static text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value)
+                ? value
+                : Array.IndexOf(NumberWords, text.ToLowerInvariant())),
+    ];
 
     private static ThemeRunResult Run() =>
         ThemeRun.BuildFile(Path.Combine(

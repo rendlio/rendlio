@@ -186,6 +186,58 @@ public sealed class ColorReaderTests
                 : ColorReader.IndexedColorSubstituted);
     }
 
+    [Theory]
+    [InlineData(null, "2", Features.F_STY_ColorsIndexed)]
+    [InlineData("4", null, Features.F_STY_ColorsTheme)]
+    public void A_malformed_auto_beside_a_colour_that_resolved_exactly_does_not_demote_the_feature(
+        string? theme,
+        string? indexed,
+        string featureId)
+    {
+        // <color auto="True" indexed="2"/> resolves to exactly the FF0000 the file asks for: @auto
+        // is outside xsd:boolean's case-sensitive lexical space, so OPEN-19's reading takes the
+        // schema default (false) and the ladder carries on to rule 4, which is faithful. The @auto
+        // problem is real and is reported — W2010, naming the attribute — but it is not a colour
+        // deviation.
+        //
+        // §7's status policy has three arms and this occurrence belongs to none of the demoting
+        // ones: nothing is unsupported and nothing is "rendered inexactly". Recording the feature
+        // as `approximated` also attaches ColorReader's shared detail, which then STATES something
+        // that did not happen — that the index was outside §6.7.1's 0-65 or was no index, and that
+        // the context default applied. A compatibility report is the product's deliverable
+        // (FS-09), so a sentence in it that contradicts the resolved colour is a defect and not a
+        // rounding of one. Contrast MalformedTint, which correctly demotes: there the colour
+        // really does render untinted.
+        CompatibilityReport report = Read(new ColorAttributes("True", null, theme, null, indexed), out Rgba color);
+
+        color.ShouldBe(theme is null ? Rgba.FromRgb(0xFF_0000u) : Rgba.FromRgb(0x44_72C4u));
+        report.Warnings.ShouldHaveSingleItem().Code.ShouldBe(ParseWarnings.UnknownEnumValue);
+
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(featureId);
+        entry.Status.ShouldBe(FeatureStatus.Rendered);
+        entry.Detail.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_malformed_auto_beside_a_colour_that_did_not_resolve_still_demotes_it()
+    {
+        // The other side of the line above, so the fix for it cannot go too far: when a terminal
+        // deviation fires as well, the feature is still `approximated` and still carries the
+        // detail. Here @indexed="66" is outside §6.7.1's 0-65, so the context default applied and
+        // the shared sentence is true.
+        CompatibilityReport report = Read(new ColorAttributes("True", null, null, null, "66"), out Rgba color);
+
+        color.ShouldBe(Rgba.Black);
+        report.Warnings.Select(static warning => warning.Code)
+            .ShouldBe([ParseWarnings.UnknownEnumValue, ParseWarnings.IndexedColourOutOfPalette], ignoreOrder: true);
+
+        FeatureEntry entry = report.Features.ShouldHaveSingleItem();
+        entry.Id.ShouldBe(Features.F_STY_ColorsIndexed);
+        entry.Status.ShouldBe(FeatureStatus.Approximated);
+        entry.Detail.ShouldBe(ColorReader.IndexedColorSubstituted);
+    }
+
     [Fact]
     public void Occurrences_of_one_feature_aggregate_with_one_detail()
     {

@@ -135,6 +135,101 @@ public sealed class DrawingMlColorTransformsTests
         DrawingMlColorTransforms.PercentageScale.ShouldBe(100_000);
     }
 
+    [Fact]
+    public void A_neutral_lumMod_and_lumOff_are_the_identity_over_a_broad_colour_sweep()
+    {
+        // Chart markup writes the neutral pair explicitly — <a:lumMod val="100000"/> beside a
+        // <a:lumOff val="0"/> is how a theme colour says "unmodified" — so this path runs on
+        // colours that are not meant to move at all. It is also the only place §6.7.2's HSL round
+        // trip is exercised whole: ApplyTint short-circuits t = 0 and never converts, so if
+        // RGB->HSL->RGB were lossy for some colours, nothing else in the suite would notice and
+        // every neutral chart fill would shift by a byte.
+        //
+        // The identity is exact, not approximate: step 4's round(255*x) absorbs the last-bit error
+        // of the conversion for all 16 777 216 colours. Stride 3 (86^3) plus the full grey axis
+        // keeps the regression net dense while staying inside a fifth of a second.
+        var failures = new List<string>();
+
+        for (int red = 0; red < 256; red += 3)
+        {
+            for (int green = 0; green < 256; green += 3)
+            {
+                for (int blue = 0; blue < 256; blue += 3)
+                {
+                    RoundTrip(failures, Rgba.FromRgb((byte)red, (byte)green, (byte)blue));
+                }
+            }
+        }
+
+        // Every grey: the C = 0 branch of step 1 returns hue 0 and saturation 0, and a sign slip
+        // in step 3's chroma would show here and nowhere else.
+        for (int grey = 0; grey < 256; grey++)
+        {
+            RoundTrip(failures, Rgba.FromRgb((byte)grey, (byte)grey, (byte)grey));
+        }
+
+        failures.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_hundred_percent_tint_or_shade_is_the_identity_for_every_channel_value()
+    {
+        // The linearise/re-encode pair of §6.7.2 with the transform set to 1: c -> (c/255)^2.2 ->
+        // ^(1/2.2) -> round(255*x). Mathematically the identity, but it is two Math.Pow calls, and
+        // the tabulated cases above only try it on three colours. Swept over all 256 channel
+        // values on each axis so a gamma constant that stopped agreeing with its own inverse
+        // cannot pass as a rounding artefact.
+        var failures = new List<string>();
+
+        for (int channel = 0; channel < 256; channel++)
+        {
+            foreach (Rgba source in new[]
+            {
+                Rgba.FromRgb((byte)channel, 0, 0),
+                Rgba.FromRgb(0, (byte)channel, 0),
+                Rgba.FromRgb(0, 0, (byte)channel),
+                Rgba.FromRgb((byte)channel, (byte)channel, (byte)channel),
+            })
+            {
+                Rgba tinted = DrawingMlColorTransforms.Tint(source, DrawingMlColorTransforms.PercentageScale);
+                if (tinted != source)
+                {
+                    Add(failures, FormattableString.Invariant($"tint {source} -> {tinted}"));
+                }
+
+                Rgba shaded = DrawingMlColorTransforms.Shade(source, DrawingMlColorTransforms.PercentageScale);
+                if (shaded != source)
+                {
+                    Add(failures, FormattableString.Invariant($"shade {source} -> {shaded}"));
+                }
+            }
+        }
+
+        failures.ShouldBeEmpty();
+    }
+
+    private static void RoundTrip(List<string> failures, Rgba source)
+    {
+        Rgba result = DrawingMlColorTransforms.LuminanceModulation(
+            source,
+            DrawingMlColorTransforms.PercentageScale,
+            0);
+
+        if (result != source)
+        {
+            Add(failures, FormattableString.Invariant($"{source} -> {result}"));
+        }
+    }
+
+    // Capped: one broken branch would otherwise report half a million lines.
+    private static void Add(List<string> failures, string failure)
+    {
+        if (failures.Count < 10)
+        {
+            failures.Add(failure);
+        }
+    }
+
     private static Rgba Parse(string source)
     {
         Rgba.TryParseRgb(source, out Rgba color).ShouldBeTrue(source);
