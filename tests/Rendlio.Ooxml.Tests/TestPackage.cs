@@ -141,6 +141,44 @@ internal static class TestPackage
             .. extra,
         ]);
 
+    /// <summary>
+    /// The ordinary package with the <em>worksheet</em>'s content supplied by the caller — for the
+    /// tests whose subject is FS-01 §3's streamed pass rather than the graph or the workbook.
+    /// </summary>
+    /// <param name="worksheetBody">
+    /// The children of the <c>worksheet</c> element: <c>sheetPr</c>, <c>sheetFormatPr</c>,
+    /// <c>cols</c>, <c>sheetData</c>, and whatever else the case is about. The root element and its
+    /// namespaces — including <c>r</c>, for a <c>drawing</c> — are supplied.
+    /// </param>
+    /// <param name="sheetRels">
+    /// The worksheet's own relationships, or empty for a sheet with no <c>.rels</c> part at all.
+    /// </param>
+    /// <param name="extra">Further parts to include.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] WithWorksheetBody(
+        string worksheetBody,
+        IEnumerable<Rel>? sheetRels = null,
+        params (string Name, string Content)[] extra)
+    {
+        List<Rel> relationships = [.. sheetRels ?? []];
+        return Of(
+        [
+            (
+                "[Content_Types].xml",
+                ContentTypes(("/xl/workbook.xml", WorkbookType), ("/xl/worksheets/sheet1.xml", WorksheetType))),
+            ("_rels/.rels", Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            ("xl/workbook.xml", Workbook()),
+            ("xl/_rels/workbook.xml.rels", Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
+            (
+                "xl/worksheets/sheet1.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}" xmlns:r="{RelationshipsPrefix}">{worksheetBody}</worksheet>"""),
+            .. relationships.Count == 0
+                ? Array.Empty<(string, string)>()
+                : [("xl/worksheets/_rels/sheet1.xml.rels", Rels([.. relationships]))],
+            .. extra,
+        ]);
+    }
+
     /// <summary>A minimal workbook part in a given main namespace.</summary>
     /// <param name="mainNamespace">The root element's namespace; transitional by default.</param>
     /// <returns>The part's content.</returns>
