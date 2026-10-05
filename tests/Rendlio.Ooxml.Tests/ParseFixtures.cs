@@ -64,6 +64,73 @@ internal static class ParseFixtures
     /// </summary>
     internal const string WorksheetStreamOutOfLimitsRef = "XFE9";
 
+    /// <summary>
+    /// FS-04 §1–§2 through the FS-01 §3 seam — the classic <c>conditionalFormatting</c> blocks and
+    /// the sheet's x14 twin carrier.
+    /// </summary>
+    internal const string ConditionalFormattingBlocks = "PARSE/cf-blocks-parse";
+
+    /// <summary>The sheet name <see cref="ConditionalFormattingBlocks"/> declares.</summary>
+    internal const string CfSheet = "CF";
+
+    /// <summary>The worksheet part of <see cref="ConditionalFormattingBlocks"/>.</summary>
+    internal const string CfPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>The theme part of <see cref="ConditionalFormattingBlocks"/>.</summary>
+    internal const string CfThemePart = "xl/theme/theme1.xml";
+
+    /// <summary>
+    /// The <c>x14:cfRule/@id</c> of the data-bar twin — FS-04 §1's twin key, which must survive
+    /// the parse intact and unmerged.
+    /// </summary>
+    internal const string CfDataBarTwinId = "{FEDCBA98-7654-4321-ABCD-0123456789AB}";
+
+    /// <summary>The <c>x14:cfRule/@id</c> of the icon-set twin, whose content §1 does not read.</summary>
+    internal const string CfIconSetTwinId = "{01234567-89AB-4CDE-8F01-23456789ABCD}";
+
+    /// <summary>
+    /// The <c>ext/@uri</c> a producer hangs the classic side's twin GUID under. Present in the
+    /// fixture and modelled by nothing: §1's read list does not name it and FS-04 §2's
+    /// <c>CfRule</c> has no member for it (FS-04 Open 10 (c)).
+    /// </summary>
+    internal const string CfClassicTwinExtUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
+
+    /// <summary>
+    /// The theme slot <see cref="ConditionalFormattingBlocks"/> reaches with <c>@theme="4"</c> —
+    /// <c>accent1</c> through FS-01 §6.7.2's swap table.
+    /// </summary>
+    internal const string CfThemeAccent1 = "4472C4";
+
+    /// <summary>The <c>dk1</c> slot, which <c>@theme="1"</c> reaches.</summary>
+    internal const string CfThemeDark1 = "000000";
+
+    /// <summary>
+    /// Every <c>ST_CfType</c> value, in the order <see cref="ConditionalFormattingBlocks"/>'s
+    /// third block writes them — one minimal <c>cfRule</c> each, so all eighteen have to round-trip
+    /// the enum in one read (FS-04 §1, §5).
+    /// </summary>
+    internal static IReadOnlyList<string> CfRuleTypeNames =>
+    [
+        "cellIs",
+        "containsText",
+        "notContainsText",
+        "beginsWith",
+        "endsWith",
+        "containsBlanks",
+        "notContainsBlanks",
+        "containsErrors",
+        "notContainsErrors",
+        "duplicateValues",
+        "uniqueValues",
+        "top10",
+        "aboveAverage",
+        "timePeriod",
+        "colorScale",
+        "dataBar",
+        "iconSet",
+        "expression",
+    ];
+
     /// <summary>The namespace used to make an <c>mc:Choice</c> unsatisfiable.</summary>
     /// <remarks>
     /// A <c>.invalid</c> host name (RFC 2606 §2) — guaranteed never to resolve, so the fixture
@@ -90,6 +157,12 @@ internal static class ParseFixtures
     internal const string StrictSpreadsheetMl = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
     private const string TransitionalMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private const string X14Namespace = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+
+    private const string XmNamespace = "http://schemas.microsoft.com/office/excel/2006/main";
+
+    private const string DrawingMlNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
     private const string PackageRelationshipsNamespace =
         "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -131,6 +204,7 @@ internal static class ParseFixtures
         WorkbookSheets,
         DefinedNamesPrint,
         WorksheetStream,
+        ConditionalFormattingBlocks,
     ];
 
     /// <summary>The sheets of <see cref="WorkbookSheets"/>, in the order the workbook declares them.</summary>
@@ -201,6 +275,7 @@ internal static class ParseFixtures
             """<calcPr calcId="191029" calcMode="manual" fullCalcOnLoad="1"/>"""),
         DefinedNamesPrint => BuildWorkbook(DefinedNamesPrintSheets, DefinedNamesPrintNames, string.Empty, string.Empty),
         WorksheetStream => BuildWorksheetStream(),
+        ConditionalFormattingBlocks => BuildConditionalFormatting(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
 
@@ -509,6 +584,217 @@ internal static class ParseFixtures
             CultureInfo.InvariantCulture,
             $"""<legacyDrawing r:id="{WorksheetStreamLegacyDrawingId}"/>""");
         xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// The FS-04 §1–§2 fixture: one worksheet whose four <c>conditionalFormatting</c> blocks and
+    /// one <c>extLst</c> carry every shape §1 names, plus the theme part §1's last bullet needs
+    /// ("all <c>color</c> elements … resolved to sRGB RGBA … per FS-01 before this module runs").
+    /// </summary>
+    /// <remarks>
+    /// <para>Deliberately a <b>faithful</b> document: every rule here is representable, so the
+    /// read must produce no warning and no deviation entry at all. "Faithful model building is
+    /// not a deviation" is a claim about the reader, and a fixture that also carried malformed
+    /// markup could not make it — the drop and W2010 paths are unit-tested instead.</para>
+    /// <para>The four blocks each carry one job. Block 1 (<c>A1:B10 D2:D20</c>, two ranges) holds
+    /// the six <c>cellIs</c> rules that span §5.1's operand grammar, a three-stop
+    /// <c>colorScale</c> reaching all three rungs of §6.7's colour ladder, and an
+    /// <c>iconSet</c> with every attribute stated — and its priorities are deliberately
+    /// <b>not</b> ascending, because §3 step 2's sort is the CF module's and this reader must
+    /// record document order. Block 2 (<c>C1:C10</c>) is the classic <c>dataBar</c> with
+    /// <c>@minLength</c>, <c>@maxLength</c> and <c>@showValue</c> all omitted, so the parse has to
+    /// produce §1's 10/90/1 — and the x14 twin below states <c>minLength="0"</c> and omits
+    /// <c>@maxLength</c>, which is the exact shape that would overwrite them if the merge
+    /// happened here. Block 3 (<c>F1:F18</c>) is one minimal rule per <c>ST_CfType</c>, so all
+    /// eighteen round-trip the enum in one read. Block 4 (<c>H1:H5</c>) states the attributes the
+    /// other blocks leave defaulted, and adds the two <c>formula</c> cfvos §4 splits by whether
+    /// <c>@val</c> is a bare numeric literal.</para>
+    /// <para>The <c>extLst</c> holds two x14 entries, so the carrier's unread-content flag is
+    /// pinned both ways: a <c>x14:dataBar</c> whose every listed attribute and colour §1 reads,
+    /// and an <c>x14:iconSet</c> with a <c>x14:cfIcon</c>, which §1 does not read at all and
+    /// which FS-04's W2507 is for.</para>
+    /// </remarks>
+    private static byte[] BuildConditionalFormatting()
+    {
+        const string themeContentType = "application/vnd.openxmlformats-officedocument.theme+xml";
+
+        string contentTypes = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/{CfPart}" ContentType="{WorksheetContentType}"/><Override PartName="/{CfThemePart}" ContentType="{themeContentType}"/></Types>""");
+
+        string workbook = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{CfSheet}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+
+        string workbookRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/theme" Target="theme/theme1.xml"/></Relationships>""");
+
+        return ZipBuilder.Build(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", workbook),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", workbookRels),
+            ZipEntrySpec.Text(CfPart, ConditionalFormattingSheetXml()),
+            ZipEntrySpec.Text(CfThemePart, ConditionalFormattingThemeXml()),
+        ]);
+    }
+
+    private static string ConditionalFormattingSheetXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}" xmlns:x14="{X14Namespace}" xmlns:xm="{XmNamespace}">""");
+
+        // A grid to hang the rules on. The values are irrelevant to this fixture — FS-04 §3
+        // onward evaluates them and none of that is parsed here — but a sheet with no cells at
+        // all would be a stranger document than the one the CF markup belongs to.
+        xml.Append("<sheetData>");
+        for (int row = 1; row <= 3; row++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<row r="{row}"><c r="A{row}"><v>{row}</v></c><c r="B{row}"><v>{row * 10}</v></c></row>""");
+        }
+
+        xml.Append("</sheetData>");
+
+        // --- Block 1: two ranges, six cellIs rules, a colorScale and an iconSet. Priorities run
+        // 3, 1, 5, 2, 6, 7, 4, 9 — document order is what the model keeps.
+        xml.Append("""<conditionalFormatting sqref="A1:B10 D2:D20">""");
+        xml.Append(
+            """<cfRule type="cellIs" dxfId="0" priority="3" operator="between" stopIfTrue="1"><formula>-2.5</formula><formula>1E3</formula></cfRule>""");
+        // A quoted string literal in which `""` escapes one quote — §5.1's `string` production.
+        // The C# raw string needs four-quote delimiters, because the markup itself ends on three.
+        xml.Append(
+            """"<cfRule type="cellIs" dxfId="1" priority="1" operator="equal"><formula>"quoted ""text"""</formula></cfRule>"""");
+        xml.Append(
+            """<cfRule type="cellIs" priority="5" operator="notBetween"><formula>TRUE</formula><formula>false</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" priority="2" operator="greaterThan"><formula>$B$7</formula></cfRule>""");
+        xml.Append(
+            """<cfRule type="cellIs" priority="6" operator="lessThan"><formula>SUM(A1:A2)</formula></cfRule>""");
+
+        // A single cell reference that carries §5.1's optional sheet part. CfOperand.Ref is a
+        // sheet-less CellRef, so this is the operand FS-04 Open 10 (b) is about: kept verbatim as
+        // an Expression rather than retargeted by dropping the sheet name.
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="cellIs" priority="7" operator="greaterThanOrEqual"><formula>'{CfSheet}'!$A$1</formula></cfRule>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="colorScale" priority="4"><colorScale><cfvo type="min"/><cfvo type="percentile" val="50"/><cfvo type="max"/><color rgb="FFF8696B"/><color theme="4"/><color indexed="3"/></colorScale></cfRule>""");
+        xml.Append(
+            """<cfRule type="iconSet" priority="9"><iconSet iconSet="3Arrows" showValue="0" reverse="1" percent="1"><cfvo type="percent" val="0"/><cfvo type="percent" val="33" gte="0"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        // --- Block 2: the classic dataBar. Every attribute §1 gives a classic default is omitted,
+        // and the @rgb alpha nibble pair is 00 — which §6.7 ignores, so the fill still resolves
+        // opaque. The trailing extLst is where a producer keeps the classic side's twin GUID.
+        xml.Append("""<conditionalFormatting sqref="C1:C10">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<cfRule type="dataBar" priority="10"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="00638EC6"/></dataBar><extLst><ext uri="{CfClassicTwinExtUri}"><x14:id>{CfDataBarTwinId}</x14:id></ext></extLst></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        // --- Block 3: one minimal rule per ST_CfType, priorities 101 upward in the same order.
+        xml.Append("""<conditionalFormatting sqref="F1:F18">""");
+        for (int index = 0; index < CfRuleTypeNames.Count; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<cfRule type="{CfRuleTypeNames[index]}" priority="{101 + index}"/>""");
+        }
+
+        xml.Append("</conditionalFormatting>");
+
+        // --- Block 4: the attributes the blocks above leave defaulted, stated.
+        xml.Append("""<conditionalFormatting sqref="H1:H5">""");
+        xml.Append(
+            """<cfRule type="aboveAverage" priority="201" aboveAverage="0" equalAverage="1" stdDev="2"/>""");
+        xml.Append("""<cfRule type="top10" priority="202" rank="10" percent="1" bottom="1"/>""");
+        xml.Append("""<cfRule type="containsText" priority="203" text="abc"/>""");
+        xml.Append("""<cfRule type="timePeriod" priority="204" timePeriod="lastWeek"/>""");
+
+        // §4 splits the `formula` cfvo by whether @val is a bare numeric literal: the first
+        // resolves to 42, the second cannot and is FS-04's W2501 rather than a guess here.
+        xml.Append(
+            """<cfRule type="colorScale" priority="205"><colorScale><cfvo type="formula" val="42"/><cfvo type="formula" val="A1+1"/><color rgb="FFFFFFFF"/><color rgb="FF000000"/></colorScale></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+
+        // --- The sheet's extLst: FS-04 §1's x14 carrier, plus one ext this module does not read.
+        xml.Append("<extLst>");
+        xml.Append(
+            """<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups/></ext>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<ext uri="{ConditionalFormattingReader.X14ConditionalFormattingUri}">""");
+        xml.Append("<x14:conditionalFormattings>");
+        xml.Append("<x14:conditionalFormatting>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<x14:cfRule type="dataBar" id="{CfDataBarTwinId}">""");
+        xml.Append(
+            """<x14:dataBar minLength="0" border="1" gradient="0" direction="rightToLeft" negativeBarColorSameAsPositive="1" negativeBarBorderColorSameAsPositive="0" axisPosition="middle">""");
+        xml.Append("""<x14:cfvo type="autoMin"/><x14:cfvo type="autoMax"/>""");
+        xml.Append("""<x14:borderColor rgb="FF638EC6"/><x14:negativeFillColor rgb="FFFF0000"/><x14:axisColor theme="1"/>""");
+        xml.Append("</x14:dataBar>");
+        xml.Append("</x14:cfRule>");
+        xml.Append("<xm:sqref>C1:C10</xm:sqref>");
+        xml.Append("</x14:conditionalFormatting>");
+        xml.Append("<x14:conditionalFormatting>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<x14:cfRule type="iconSet" id="{CfIconSetTwinId}"><x14:iconSet iconSet="3Triangles"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfIcon iconSet="3Symbols" iconId="0"/></x14:iconSet></x14:cfRule>""");
+        xml.Append("<xm:sqref>E1:E5</xm:sqref>");
+        xml.Append("</x14:conditionalFormatting>");
+        xml.Append("</x14:conditionalFormattings>");
+        xml.Append("</ext>");
+        xml.Append("</extLst>");
+
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// The theme part: the twelve <c>a:clrScheme</c> slots, so <c>@theme="4"</c> and
+    /// <c>@theme="1"</c> resolve through FS-01 §6.7.2's swap table rather than through its
+    /// no-theme substitution.
+    /// </summary>
+    private static string ConditionalFormattingThemeXml()
+    {
+        (string Slot, string Rgb)[] slots =
+        [
+            ("dk1", CfThemeDark1),
+            ("lt1", "FFFFFF"),
+            ("dk2", "44546A"),
+            ("lt2", "E7E6E6"),
+            ("accent1", CfThemeAccent1),
+            ("accent2", "ED7D31"),
+            ("accent3", "A5A5A5"),
+            ("accent4", "FFC000"),
+            ("accent5", "5B9BD5"),
+            ("accent6", "70AD47"),
+            ("hlink", "0563C1"),
+            ("folHlink", "954F72"),
+        ];
+
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<a:theme xmlns:a="{DrawingMlNamespace}" name="RendlioCfFixture">""");
+        xml.Append("""<a:themeElements><a:clrScheme name="RendlioCfFixture">""");
+        foreach ((string slot, string rgb) in slots)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<a:{slot}><a:srgbClr val="{rgb}"/></a:{slot}>""");
+        }
+
+        xml.Append("</a:clrScheme>");
+        xml.Append(
+            """<a:fontScheme name="RendlioCfFixture"><a:majorFont><a:latin typeface="Cambria"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>""");
+        xml.Append("<a:fmtScheme name=\"RendlioCfFixture\"/>");
+        xml.Append("</a:themeElements></a:theme>");
         return xml.ToString();
     }
 

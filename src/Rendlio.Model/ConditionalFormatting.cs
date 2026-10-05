@@ -1,0 +1,502 @@
+namespace Rendlio.Model;
+
+/// <summary>
+/// The eighteen <c>ST_CfType</c> values a <c>cfRule/@type</c> can carry (FS-04 §1, §5). Every one
+/// of them is parsed into the model; which of them this milestone can <em>evaluate</em> is FS-04
+/// §5's disposition, not this enum's.
+/// </summary>
+public enum CfRuleType
+{
+    /// <summary><c>cellIs</c> — compare the cell against one or two operands (§5.1).</summary>
+    CellIs,
+
+    /// <summary><c>containsText</c> (§5.2).</summary>
+    ContainsText,
+
+    /// <summary><c>notContainsText</c> (§5.2).</summary>
+    NotContainsText,
+
+    /// <summary><c>beginsWith</c> (§5.2).</summary>
+    BeginsWith,
+
+    /// <summary><c>endsWith</c> (§5.2).</summary>
+    EndsWith,
+
+    /// <summary><c>containsBlanks</c> (§5.3).</summary>
+    ContainsBlanks,
+
+    /// <summary><c>notContainsBlanks</c> (§5.3).</summary>
+    NotContainsBlanks,
+
+    /// <summary><c>containsErrors</c> (§5.3).</summary>
+    ContainsErrors,
+
+    /// <summary><c>notContainsErrors</c> (§5.3).</summary>
+    NotContainsErrors,
+
+    /// <summary><c>duplicateValues</c> (§5.4).</summary>
+    DuplicateValues,
+
+    /// <summary><c>uniqueValues</c> (§5.4).</summary>
+    UniqueValues,
+
+    /// <summary><c>top10</c> — rank, percent and bottom variants (§5.5).</summary>
+    Top10,
+
+    /// <summary><c>aboveAverage</c> — all six variants plus <c>@stdDev</c> (§5.6).</summary>
+    AboveAverage,
+
+    /// <summary><c>timePeriod</c> (§5.7).</summary>
+    TimePeriod,
+
+    /// <summary><c>colorScale</c> (§5.8).</summary>
+    ColorScale,
+
+    /// <summary><c>dataBar</c> (§5.9).</summary>
+    DataBar,
+
+    /// <summary><c>iconSet</c> (§5.10).</summary>
+    IconSet,
+
+    /// <summary><c>expression</c> — requires recalculation, M4 (§5, W2502).</summary>
+    Expression,
+}
+
+/// <summary>
+/// The eight <c>cellIs</c> operators of FS-04 §5.1. The first six take one operand;
+/// <see cref="Between"/> and <see cref="NotBetween"/> take two.
+/// </summary>
+public enum CfOperator
+{
+    /// <summary><c>lessThan</c>.</summary>
+    LessThan,
+
+    /// <summary><c>lessThanOrEqual</c>.</summary>
+    LessThanOrEqual,
+
+    /// <summary><c>equal</c>.</summary>
+    Equal,
+
+    /// <summary><c>notEqual</c>.</summary>
+    NotEqual,
+
+    /// <summary><c>greaterThanOrEqual</c>.</summary>
+    GreaterThanOrEqual,
+
+    /// <summary><c>greaterThan</c>.</summary>
+    GreaterThan,
+
+    /// <summary><c>between</c> — two operands (§5.1: no operand swap, Open 2).</summary>
+    Between,
+
+    /// <summary><c>notBetween</c> — two operands.</summary>
+    NotBetween,
+}
+
+/// <summary>The ten <c>timePeriod</c> windows of FS-04 §5.7's table.</summary>
+public enum TimePeriod
+{
+    /// <summary><c>today</c>.</summary>
+    Today,
+
+    /// <summary><c>yesterday</c>.</summary>
+    Yesterday,
+
+    /// <summary><c>tomorrow</c>.</summary>
+    Tomorrow,
+
+    /// <summary><c>last7Days</c>.</summary>
+    Last7Days,
+
+    /// <summary><c>thisWeek</c>.</summary>
+    ThisWeek,
+
+    /// <summary><c>lastWeek</c>.</summary>
+    LastWeek,
+
+    /// <summary><c>nextWeek</c>.</summary>
+    NextWeek,
+
+    /// <summary><c>thisMonth</c>.</summary>
+    ThisMonth,
+
+    /// <summary><c>lastMonth</c>.</summary>
+    LastMonth,
+
+    /// <summary><c>nextMonth</c>.</summary>
+    NextMonth,
+}
+
+/// <summary>
+/// A <c>cfvo</c>'s <c>@type</c> (FS-04 §1, §4). The first six are the classic
+/// <c>ST_CfvoType</c> values; <see cref="AutoMin"/> and <see cref="AutoMax"/> are the two the
+/// x14 extension adds for data bars.
+/// </summary>
+public enum CfvoType
+{
+    /// <summary><c>min</c> — the minimum of the rule's numeric values (§4).</summary>
+    Min,
+
+    /// <summary><c>max</c> — the maximum (§4).</summary>
+    Max,
+
+    /// <summary><c>num</c> — the literal <c>@val</c> (§4).</summary>
+    Num,
+
+    /// <summary><c>percent</c> — a percentage of the min…max span (§4).</summary>
+    Percent,
+
+    /// <summary><c>percentile</c> — PERCENTILE.INC of the values (§4).</summary>
+    Percentile,
+
+    /// <summary>
+    /// <c>formula</c> — resolved only when <c>@val</c> is a bare numeric literal; otherwise the
+    /// whole rule is unsupported (§4, FS-04's W2501).
+    /// </summary>
+    Formula,
+
+    /// <summary><c>autoMin</c> (x14) — <c>min(0, min(V))</c> (§4).</summary>
+    AutoMin,
+
+    /// <summary><c>autoMax</c> (x14) — <c>max(0, max(V))</c> (§4).</summary>
+    AutoMax,
+}
+
+/// <summary>
+/// How a <see cref="CfOperand"/>'s payload is to be read — the four literal shapes FS-04 §5.1's
+/// operand grammar admits, plus the one it refuses.
+/// </summary>
+public enum CfOperandKind
+{
+    /// <summary>§5.1's <c>number</c> production. The value is in <see cref="CfOperand.Number"/>.</summary>
+    Number,
+
+    /// <summary>
+    /// §5.1's <c>string</c> production — a quoted literal, with <c>""</c> already unescaped. The
+    /// value is in <see cref="CfOperand.Str"/>.
+    /// </summary>
+    Text,
+
+    /// <summary>§5.1's <c>boolean</c> production. The value is in <see cref="CfOperand.Bool"/>.</summary>
+    Boolean,
+
+    /// <summary>
+    /// §5.1's <c>cellref</c> production, unqualified — the address is in
+    /// <see cref="CfOperand.Ref"/>. A reference carrying §5.1's optional <c>sheet '!'</c> part is
+    /// <em>not</em> this kind: <see cref="CellRef"/> has no sheet, so such an operand is
+    /// <see cref="Expression"/> instead (FS-04 Open 10 (b)).
+    /// </summary>
+    Reference,
+
+    /// <summary>
+    /// Not one of §5.1's four productions — a function call, arithmetic, or a reference this
+    /// record cannot hold. <see cref="CfOperand.Str"/> carries the <c>formula</c> element's text
+    /// verbatim, which is what FS-04's W2501 quotes; nothing is coerced into a value.
+    /// </summary>
+    Expression,
+}
+
+/// <summary>Which way a data bar grows inside its cell (FS-04 §1, §5.9).</summary>
+public enum DataBarDirection
+{
+    /// <summary><c>context</c> — the sheet's reading direction; LTR at M1, RTL at M5 (§5.9).</summary>
+    Context,
+
+    /// <summary><c>leftToRight</c>.</summary>
+    LeftToRight,
+
+    /// <summary><c>rightToLeft</c> — every x inside the cell is mirrored (§5.9).</summary>
+    RightToLeft,
+}
+
+/// <summary>Where a data bar's zero axis sits (FS-04 §1, §5.9).</summary>
+public enum DataBarAxisPosition
+{
+    /// <summary><c>automatic</c> — the axis position follows the value range (§5.9).</summary>
+    Automatic,
+
+    /// <summary><c>middle</c> — the axis is at half the cell's usable width (§5.9).</summary>
+    Middle,
+
+    /// <summary><c>none</c> — no axis line; negative values use the negative fill (§5.9).</summary>
+    None,
+}
+
+/// <summary>
+/// One <c>cfvo</c> — a conditional-format value object (FS-04 §1, §2).
+/// </summary>
+/// <param name="Type">The <c>@type</c>.</param>
+/// <param name="Val">
+/// The <c>@val</c> as an invariant double, or <see langword="null"/>. FS-04 §2: null for
+/// <see cref="CfvoType.Min"/>, <see cref="CfvoType.Max"/>, <see cref="CfvoType.AutoMin"/> and
+/// <see cref="CfvoType.AutoMax"/>, which take no value. For the other four types null means the
+/// element stated no usable number — which §4 splits by type: a
+/// <see cref="CfvoType.Formula"/> whose <c>@val</c> is not a bare numeric literal is FS-04's
+/// W2501, and a missing or non-numeric <c>@val</c> on the rest is its W2505.
+/// </param>
+/// <param name="Gte">
+/// <c>@gte</c>, default <see langword="true"/> — "meaningful only for iconSet thresholds" (§1).
+/// </param>
+public sealed record Cfvo(CfvoType Type, double? Val, bool Gte);
+
+/// <summary>
+/// One <c>cellIs</c> operand: a <c>cfRule/formula</c> child classified against FS-04 §5.1's
+/// operand grammar (§2).
+/// </summary>
+/// <param name="Kind">Which payload below carries the value.</param>
+/// <param name="Number">The number, when <paramref name="Kind"/> is <see cref="CfOperandKind.Number"/>.</param>
+/// <param name="Str">
+/// The string literal when <paramref name="Kind"/> is <see cref="CfOperandKind.Text"/>, or the
+/// element's verbatim text when it is <see cref="CfOperandKind.Expression"/>.
+/// </param>
+/// <param name="Bool">The boolean, when <paramref name="Kind"/> is <see cref="CfOperandKind.Boolean"/>.</param>
+/// <param name="Ref">
+/// The address, when <paramref name="Kind"/> is <see cref="CfOperandKind.Reference"/>. §5.1
+/// shifts it per evaluated cell; the parse stores it as written, <c>$</c> markers discarded
+/// (FS-01 §4.2).
+/// </param>
+public sealed record CfOperand(CfOperandKind Kind, double? Number, string? Str, bool? Bool, CellRef? Ref);
+
+/// <summary>
+/// A <c>colorScale</c> child (FS-04 §1, §2): two or three <c>cfvo</c> and an equal count of
+/// resolved colours, both in XML order (§5.8 reads them positionally).
+/// </summary>
+/// <param name="Cfvos">The thresholds, in document order.</param>
+/// <param name="Colors">The colours, in document order — one per threshold.</param>
+public sealed record ColorScaleSpec(IReadOnlyList<Cfvo> Cfvos, IReadOnlyList<Rgba> Colors);
+
+/// <summary>
+/// A <c>dataBar</c> child (FS-04 §1, §2), after the classic element and before FS-04 §1's x14
+/// twin-merge — which is FS-04's, not the parse's.
+/// </summary>
+/// <param name="Min">The first <c>cfvo</c>.</param>
+/// <param name="Max">The second <c>cfvo</c>.</param>
+/// <param name="Fill">The bar colour, resolved to sRGB (FS-01 §6.7).</param>
+/// <param name="MinLength"><c>@minLength</c>, default 10 (§1).</param>
+/// <param name="MaxLength"><c>@maxLength</c>, default 90 (§1).</param>
+/// <param name="ShowValue"><c>@showValue</c>, default <see langword="true"/> (§1).</param>
+/// <param name="Gradient"><c>@gradient</c> — x14 only; see the remarks.</param>
+/// <param name="Border"><c>@border</c> — x14 only; see the remarks.</param>
+/// <param name="BorderColor"><c>x14:borderColor</c>, or <see langword="null"/> when unstated.</param>
+/// <param name="NegativeFill"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
+/// <param name="AxisColor"><c>x14:axisColor</c>, or <see langword="null"/>.</param>
+/// <param name="Direction"><c>@direction</c> — x14 only; see the remarks.</param>
+/// <param name="AxisPosition"><c>@axisPosition</c> — x14 only; see the remarks.</param>
+/// <param name="NegativeSameAsPositive">
+/// <c>@negativeBarColorSameAsPositive</c> — x14 only; see the remarks.
+/// </param>
+/// <remarks>
+/// <para>Six of these members have <b>no classic source at all</b> —
+/// <paramref name="Gradient"/>, <paramref name="Border"/>, <paramref name="Direction"/>,
+/// <paramref name="AxisPosition"/>, <paramref name="NegativeSameAsPositive"/> and the three
+/// nullable colours — because FS-04 §1 states them only on the x14 <c>x14:dataBar</c> element. A
+/// classic <c>dataBar</c> with no x14 twin therefore has no stated value for them, which is
+/// <b>FS-04 Open 9</b>. Until that is settled the parse constructs them from §1's x14 defaults
+/// (<c>gradient</c> 1, <c>direction</c> context, <c>axisPosition</c> automatic,
+/// <c>negativeBarColorSameAsPositive</c> 0), leaves the three colours null, and takes
+/// <paramref name="Border"/> as <see langword="false"/> because §1 states no default for
+/// <c>@border</c> even on the x14 element.</para>
+/// <para>Nothing is lost when a twin does exist: the x14 side is parsed into an unmerged
+/// <see cref="CfRuleExtension"/>, so FS-04 §1's "x14 attributes override the classic ones"
+/// still has every value it needs. In particular the parse never writes an x14 default over
+/// <paramref name="MinLength"/>, <paramref name="MaxLength"/> or <paramref name="ShowValue"/>,
+/// which do have a classic source: x14's own defaults are 0 and 100, and materialising them here
+/// would silently destroy the 10/90/1 the classic element states.</para>
+/// <para>§5.9 also renders a negative bar's border from
+/// <c>negativeBarBorderColorSameAsPositive</c>, for which this record declares no member —
+/// <b>FS-04 Open 10 (a)</b>. The value is parsed and carried on
+/// <see cref="CfDataBarExtension.NegativeBarBorderColorSameAsPositive"/> rather than coerced into
+/// one of the members above.</para>
+/// </remarks>
+public sealed record DataBarSpec(
+    Cfvo Min,
+    Cfvo Max,
+    Rgba Fill,
+    int MinLength,
+    int MaxLength,
+    bool ShowValue,
+    bool Gradient,
+    bool Border,
+    Rgba? BorderColor,
+    Rgba? NegativeFill,
+    Rgba? AxisColor,
+    DataBarDirection Direction,
+    DataBarAxisPosition AxisPosition,
+    bool NegativeSameAsPositive);
+
+/// <summary>An <c>iconSet</c> child (FS-04 §1, §2).</summary>
+/// <param name="SetName">
+/// <c>@iconSet</c>, default <c>3TrafficLights1</c> (§1). Kept as the file's own string rather
+/// than an enum: §5.10 resolves it against its built-in table and reports an unknown name with
+/// its own W2508, so narrowing it here would decide that case in the wrong module.
+/// </param>
+/// <param name="Cfvos">The thresholds, in document order — <c>n</c> for an <c>n</c>-icon set (§5.10).</param>
+/// <param name="ShowValue"><c>@showValue</c>, default <see langword="true"/> (§1).</param>
+/// <param name="Reverse"><c>@reverse</c>, default <see langword="false"/> (§1).</param>
+/// <remarks>
+/// <c>@percent</c> is deliberately absent: §1 says it is "ignored — cfvo types are
+/// authoritative".
+/// </remarks>
+public sealed record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool ShowValue, bool Reverse);
+
+/// <summary>
+/// One <c>cfRule</c> (FS-04 §1, §2), as written — no priority sort, no <c>stopIfTrue</c>
+/// interpretation, no x14 merge. Those are FS-04 §3's and §1's, and this record is their input.
+/// </summary>
+/// <param name="Priority">
+/// <c>@priority</c> — "required, positive int, unique per sheet; duplicates broken by document
+/// order" (§1). Recorded as written; the ascending sort is §3 step 2's.
+/// </param>
+/// <param name="Type">The <c>@type</c>.</param>
+/// <param name="StopIfTrue"><c>@stopIfTrue</c>, default <see langword="false"/> (§1).</param>
+/// <param name="DxfId">
+/// <c>@dxfId</c> — an index into <c>styles.xml</c>'s <c>dxfs</c>, or <see langword="null"/> when
+/// the rule claims no differential format. An index that addresses nothing is §3 step 6's W2504.
+/// </param>
+/// <param name="Ranges">
+/// The union of the owning block's <c>@sqref</c>, in document order — §2's "union of sqref,
+/// document order".
+/// </param>
+/// <param name="Operator"><c>@operator</c> (<c>cellIs</c> only), or <see langword="null"/>.</param>
+/// <param name="Text"><c>@text</c> (the four text types, §5.2), or <see langword="null"/>.</param>
+/// <param name="TimePeriod"><c>@timePeriod</c> (§5.7), or <see langword="null"/>.</param>
+/// <param name="Rank"><c>@rank</c> (<c>top10</c>, §5.5), or <see langword="null"/>.</param>
+/// <param name="Percent"><c>@percent</c> (<c>top10</c>), default <see langword="false"/>.</param>
+/// <param name="Bottom"><c>@bottom</c> (<c>top10</c>), default <see langword="false"/>.</param>
+/// <param name="AboveAverage"><c>@aboveAverage</c>, default <see langword="true"/> (§1).</param>
+/// <param name="EqualAverage"><c>@equalAverage</c>, default <see langword="false"/> (§1).</param>
+/// <param name="StdDev"><c>@stdDev</c> (§5.6), or <see langword="null"/>.</param>
+/// <param name="Operands">
+/// The <c>formula</c> children classified per §5.1 — 0 to 3 of them. §5 ignores them for every
+/// type but <c>cellIs</c>, so they are parsed for every rule and interpreted by none.
+/// </param>
+/// <param name="ColorScale">The <c>colorScale</c> child, or <see langword="null"/>.</param>
+/// <param name="DataBar">The <c>dataBar</c> child, or <see langword="null"/>.</param>
+/// <param name="IconSet">The <c>iconSet</c> child, or <see langword="null"/>.</param>
+public sealed record CfRule(
+    int Priority,
+    CfRuleType Type,
+    bool StopIfTrue,
+    int? DxfId,
+    IReadOnlyList<CellRange> Ranges,
+    CfOperator? Operator,
+    string? Text,
+    TimePeriod? TimePeriod,
+    int? Rank,
+    bool Percent,
+    bool Bottom,
+    bool AboveAverage,
+    bool EqualAverage,
+    int? StdDev,
+    IReadOnlyList<CfOperand> Operands,
+    ColorScaleSpec? ColorScale,
+    DataBarSpec? DataBar,
+    IconSetSpec? IconSet);
+
+/// <summary>
+/// One <c>conditionalFormatting</c> block of a worksheet (FS-01 §3, §4.1; FS-04 §1).
+/// </summary>
+/// <param name="Ranges">
+/// <c>@sqref</c> — the space-separated A1 ranges, in document order. Every rule in the block
+/// carries the same union on <see cref="CfRule.Ranges"/>; the block keeps it too, because §3
+/// step 1 collects rules "from all <c>conditionalFormatting</c> blocks of the sheet" and the
+/// block is what document order is defined over.
+/// </param>
+/// <param name="Rules">The block's <c>cfRule</c> children, in document order.</param>
+/// <param name="Pivot">
+/// <c>@pivot</c>. FS-04 §Scope detects pivot-table conditional formatting and reports it
+/// <c>unsupported</c> with its own W2513, so the flag is carried for that decision and acted on
+/// nowhere in the parse.
+/// </param>
+public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRule> Rules, bool Pivot);
+
+/// <summary>
+/// The <c>x14:dataBar</c> half of an x14 conditional-formatting twin (FS-04 §1), parsed and
+/// <b>not</b> merged onto the classic <see cref="DataBarSpec"/>.
+/// </summary>
+/// <param name="MinLength">
+/// <c>@minLength</c>, or <see langword="null"/> when the element states none. Deliberately
+/// nullable: §1 gives the x14 attribute a default of 0, and materialising that default here
+/// would make an <em>absent</em> attribute indistinguishable from an explicit <c>0</c> — after
+/// which §1's "x14 attributes override the classic ones (including minLength/maxLength)" would
+/// silently overwrite the classic 10 with a value the file never wrote.
+/// </param>
+/// <param name="MaxLength">
+/// <c>@maxLength</c>, or <see langword="null"/> — the same reading, against a classic 90 and an
+/// x14 default of 100.
+/// </param>
+/// <param name="Border"><c>@border</c>; §1 states no default, so an absent attribute is <see langword="false"/>.</param>
+/// <param name="Gradient"><c>@gradient</c>, default <see langword="true"/> (§1).</param>
+/// <param name="Direction"><c>@direction</c>, default <see cref="DataBarDirection.Context"/> (§1).</param>
+/// <param name="AxisPosition">
+/// <c>@axisPosition</c>, default <see cref="DataBarAxisPosition.Automatic"/> (§1).
+/// </param>
+/// <param name="NegativeBarColorSameAsPositive">
+/// <c>@negativeBarColorSameAsPositive</c>, default <see langword="false"/> (§1).
+/// </param>
+/// <param name="NegativeBarBorderColorSameAsPositive">
+/// <c>@negativeBarBorderColorSameAsPositive</c>, default <see langword="true"/> (§1). §5.9
+/// renders a negative bar's border from it and <see cref="DataBarSpec"/> declares no member for
+/// it — FS-04 <b>Open 10 (a)</b> — so it is carried here rather than dropped.
+/// </param>
+/// <param name="BorderColor"><c>x14:borderColor</c>, resolved to sRGB, or <see langword="null"/>.</param>
+/// <param name="NegativeFillColor"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
+/// <param name="NegativeBorderColor"><c>x14:negativeBorderColor</c>, or <see langword="null"/>.</param>
+/// <param name="AxisColor"><c>x14:axisColor</c>, or <see langword="null"/>.</param>
+/// <param name="Cfvos">
+/// The <c>x14:cfvo</c> children in document order — where §1's <see cref="CfvoType.AutoMin"/>
+/// and <see cref="CfvoType.AutoMax"/> appear.
+/// </param>
+public sealed record CfDataBarExtension(
+    int? MinLength,
+    int? MaxLength,
+    bool Border,
+    bool Gradient,
+    DataBarDirection Direction,
+    DataBarAxisPosition AxisPosition,
+    bool NegativeBarColorSameAsPositive,
+    bool NegativeBarBorderColorSameAsPositive,
+    Rgba? BorderColor,
+    Rgba? NegativeFillColor,
+    Rgba? NegativeBorderColor,
+    Rgba? AxisColor,
+    IReadOnlyList<Cfvo> Cfvos);
+
+/// <summary>
+/// One <c>x14:cfRule</c> from the sheet's <c>extLst</c> (FS-04 §1) — the unmerged parallel
+/// carrier the twin-merge reads.
+/// </summary>
+/// <param name="Id">
+/// <c>@id</c>, the rule GUID §1 matches a twin on, or <see langword="null"/> when the element
+/// states none.
+/// </param>
+/// <param name="Type">
+/// <c>@type</c> when it names one of §5's eighteen values, otherwise <see langword="null"/>.
+/// </param>
+/// <param name="Ranges">
+/// The sibling <c>xm:sqref</c>, parsed as A1 ranges in document order — the other half of §1's
+/// twin key.
+/// </param>
+/// <param name="DataBar">
+/// The <c>x14:dataBar</c> child, or <see langword="null"/> when the rule carries none.
+/// </param>
+/// <param name="CarriesUnreadContent">
+/// Whether the <c>x14:cfRule</c> subtree holds content §1's read list does not name — any child
+/// of <c>x14:cfRule</c> other than <c>x14:dataBar</c> (<c>x14:iconSet</c>, <c>x14:colorScale</c>,
+/// <c>x14:cfIcon</c>, …), any child of <c>x14:dataBar</c> other than the four listed colours and
+/// <c>x14:cfvo</c>, or an <c>x14:cfvo</c> carrying an <c>xm:f</c>. §1 sends "any other x14-only
+/// rule content" to FS-04's W2507/W2501, so the fact is detected here and reported there.
+/// </param>
+/// <remarks>
+/// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override ("when an x14 twin
+/// exists, x14 attributes override the classic ones"), and a merge performed at parse would
+/// consume the one distinction that rule needs — which values the x14 element actually stated.
+/// The classic side's own <c>cfRule/extLst</c> GUID is not modelled, because §2's
+/// <see cref="CfRule"/> has no member for it; that is FS-04 <b>Open 10 (c)</b>.
+/// </remarks>
+public sealed record CfRuleExtension(
+    string? Id,
+    CfRuleType? Type,
+    IReadOnlyList<CellRange> Ranges,
+    CfDataBarExtension? DataBar,
+    bool CarriesUnreadContent);

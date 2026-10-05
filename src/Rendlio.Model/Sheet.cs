@@ -147,12 +147,21 @@ public sealed record SheetDetections(
 /// <param name="Rows">The rows that exist, sparse and ascending by <see cref="Row.Index1"/>.</param>
 /// <param name="Merges">The merged ranges that survived §4.7's overlap rule.</param>
 /// <param name="Hyperlinks">The sheet's hyperlinks (§4.8).</param>
+/// <param name="ConditionalFormatting">
+/// The <c>conditionalFormatting</c> blocks, in document order (§3). The XML → record mapping is
+/// FS-04 §1–§2, implemented by the parse; everything from FS-04 §3 on — priority order,
+/// <c>stopIfTrue</c>, statistics, matching, dxf composition, paint — is the CF module's.
+/// </param>
+/// <param name="ConditionalFormattingExtensions">
+/// The sheet's <c>extLst</c> x14 conditional-formatting rules, parsed and <b>unmerged</b> (§3's
+/// "x14 conditional formatting detected and handed to CF module"; FS-04 §1). Each entry keeps
+/// §1's twin key — the rule GUID and <c>xm:sqref</c> — so FS-04 can apply its own override rule.
+/// </param>
 /// <param name="Detections">What the sheet contains that is detected and not rendered.</param>
 /// <remarks>
-/// Two members §4.1 lists are deliberately absent until their owning fronts land them:
-/// <c>IReadOnlyList&lt;CfBlock&gt; ConditionalFormatting</c> (the conditional-formatting module)
-/// and <c>PrintSettings? Print</c> (the layout/print module). They are omitted rather than
-/// stubbed, for the reason <see cref="WorkbookModel"/> gives.
+/// One member §4.1 lists is deliberately absent until its owning front lands it:
+/// <c>PrintSettings? Print</c> (the layout/print module). It is omitted rather than stubbed, for
+/// the reason <see cref="WorkbookModel"/> gives.
 /// </remarks>
 public sealed record Sheet(
     int Index,
@@ -165,4 +174,6 @@ public sealed record Sheet(
     IReadOnlyList<Row> Rows,
     IReadOnlyList<CellRange> Merges,
     IReadOnlyList<Hyperlink> Hyperlinks,
+    IReadOnlyList<CfBlock> ConditionalFormatting,
+    IReadOnlyList<CfRuleExtension> ConditionalFormattingExtensions,
     SheetDetections Detections);

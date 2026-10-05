@@ -1,0 +1,156 @@
+# PARSE/cf-blocks-parse
+
+**Exercises:** FS-04 §1 (source model) and §2 (data structures) — the conditional-formatting
+XML → `CfBlock`/`CfRule`/`Cfvo`/spec-record mapping — reached through FS-01 §3's
+`conditionalFormatting*` and `extLst` rows and landing on FS-01 §4.1's
+`Sheet.ConditionalFormatting`.
+
+**Registered under:** `F-PARSE-worksheet` (FS-01 — "streamed worksheet parse: rows, cells, cols,
+sheetFormatPr").
+
+### Why that feature and not an `F-CF-*` one
+
+CF blocks are **worksheet content parsed by this front**. FS-01 §3 puts
+`conditionalFormatting*` and `extLst` in the worksheet element's document-order list, and the
+mapping FS-04 §1–§2 states is implemented here because a single streamed forward pass cannot
+hand a raw subtree across a module boundary. The `F-CF-*` ids belong to FS-04's **evaluation**
+front — they carry the statuses for matching, statistics, dxf composition and paint, none of
+which this fixture reaches. Registering the fixture under one of them would attach a coverage
+claim to a module that has not landed.
+
+Parsing itself is therefore **report-invisible**: no `F-CF-*` occurrence, no W25xx code (that
+range is FS-04's), and — because every rule in this fixture is representable — no occurrence at
+all. That is asserted, not assumed: `A_faithful_CF_parse_reports_nothing`.
+
+## Intent
+
+One worksheet whose **four `conditionalFormatting` blocks and one `extLst`** carry every shape
+FS-04 §1 names, so a single forward read has to get all of them right at once.
+
+| markup | what it pins |
+|---|---|
+| block 1 `sqref="A1:B10 D2:D20"` | §1: "`@sqref` is a space-separated list of A1 ranges" — two, order-bearing |
+| block 1 priorities `3,1,5,2,6,7,4,9` | §1/§3: document order is recorded; the ascending sort is **FS-04 §3 step 2's** |
+| 6 × `cellIs` | §5.1's operand grammar: number (sign, decimal, exponent), quoted string with `""`, `TRUE`/`false`, `$B$7`, a function call, and a sheet-qualified reference |
+| `cfRule/@dxfId`, `@stopIfTrue` | §1's attributes, recorded verbatim; a missing dxf is §3 step 6's W2504, not this reader's |
+| block 1 `colorScale` | §1: "2–3 cfvo + equal count color"; the three colours reach `@rgb`, `@theme` and `@indexed` |
+| block 2 `sqref="C1:C10"` `dataBar` | `@minLength`/`@maxLength`/`@showValue` all **omitted**, so §1's 10/90/1 must be produced |
+| block 2 `dataBar/color rgb="00638EC6"` | FS-01 §6.7: "the `@rgb` alpha nibble pair is ignored" — the fill resolves opaque |
+| block 2 `cfRule/extLst/x14:id` | the classic side's twin GUID: consumed, modelled by nothing (FS-04 **Open 10 (c)**) |
+| block 1 `iconSet` | `@iconSet`, `@showValue`, `@reverse` stated; `@percent="1"` must reach nothing (§1: "ignored") |
+| `cfvo/@gte="0"` | §1's one cfvo flag whose default is 1 |
+| block 3 `sqref="F1:F18"` | one minimal `cfRule` per `ST_CfType` — **all 18** round-trip the enum in one read |
+| block 4 `sqref="H1:H5"` | the attributes the other blocks leave defaulted, stated: `@aboveAverage="0"`, `@equalAverage`, `@stdDev`, `@rank`, `@percent`, `@bottom`, `@text`, `@timePeriod` |
+| block 4 `colorScale` `cfvo type="formula"` | §4: `@val="42"` resolves, `@val="A1+1"` does not — and the null is what FS-04 keys W2501 on |
+| sheet `extLst`, sparkline `ext` | a uri FS-04 §1 does not name: left alone, no carrier entry |
+| sheet `extLst`, CF `ext` twin 1 | §1's whole x14 read list — `@minLength="0"`, `@maxLength` **omitted**, `@border`, `@gradient`, `@direction`, `@negativeBarColorSameAsPositive`, `@negativeBarBorderColorSameAsPositive`, `@axisPosition`, three child colours, `autoMin`/`autoMax` |
+| sheet `extLst`, CF `ext` twin 2 | an `x14:iconSet` with `x14:cfIcon` and an `xm:f` cfvo — content §1 does not read, flagged for FS-04's W2507/W2501 |
+| `xm:sqref` after the rules | §1's other twin key half, and it arrives **after** the rules it scopes |
+
+### The contamination case, which is the point of the fixture
+
+FS-04 §1 says "when an x14 twin exists, x14 attributes override the classic ones (including
+minLength/maxLength)" — and that override is **FS-04's**, not the parse's. The fixture is built
+so a merge performed here would be visible and wrong:
+
+- the **classic** `dataBar` states no `@minLength`, `@maxLength` or `@showValue`, so §1's classic
+  defaults are 10 / 90 / 1;
+- its **x14 twin** states `minLength="0"` and omits `@maxLength`, whose x14 default is 100.
+
+So a reader that merged at parse would come back 0 / 100 and nothing downstream could tell the
+file had ever said otherwise. `The_x14_lengths_never_reach_the_classic_dataBar` asserts both
+sides: classic 10/90/1, carrier 0/`null`. The carrier's `MaxLength` is deliberately `null`
+rather than 100 — materialising §1's x14 default would make an absent attribute
+indistinguishable from an explicit one, after which §1's own override rule would replace the
+classic 90 with a number no producer wrote.
+
+## Ground truth
+
+**Not an oracle fixture, and it does not need to be.** Every row above is a rule FS-04 §1–§2 or
+FS-01 §3/§4.2/§6.7 **states in words** — attribute names, defaults, child counts, the operand
+grammar, the colour ladder — so the assertions are read off the FS rather than measured from
+Excel. Nothing here depends on an unstated Excel behaviour, which is exactly why this fixture can
+be authored ahead of the oracle rig.
+
+Two things the FS does **not** state were reached while building it, and neither is decided here:
+
+- **FS-04 Open 9** — a classic-only `dataBar` has no stated value for the six members §1 gives
+  defaults only on the x14 element (`Gradient`, `Border`, `Direction`, `AxisPosition`,
+  `NegativeSameAsPositive`, and the three nullable colours). The documented fallback is applied
+  and asserted (`A_classic_dataBar_takes_the_x14_defaults_for_the_members_with_no_classic_source`):
+  the x14 defaults, because they are the only values the spec states anywhere for those
+  attributes, `Border` false because §1 states no default for `@border` even there, and the
+  colours null. An oracle probe is filed to settle it.
+- **FS-04 Open 10** — three facts §1/§5 name that §2's records cannot hold:
+  `negativeBarBorderColorSameAsPositive` (§5.9 renders from it, `DataBarSpec` has no member), the
+  sheet part of a §5.1 `cellref` operand (`CfOperand.Ref` is a sheet-less `CellRef`), and the
+  classic side's `x14:id` GUID that §1's twin match keys on. None is coerced: the first is carried
+  on the x14 record, the second is kept verbatim as an `Expression` operand so FS-04 refuses it
+  rather than retargeting it at the wrong sheet, and the third is consumed unread.
+
+## Assertions
+
+`tests/Rendlio.Ooxml.Tests/CfBlocksFixtureTests.cs`, one per row of the table above, plus:
+
+- `All_eighteen_ST_CfType_values_round_trip_the_enum` — compared against `Enum.GetValues`, so an
+  enum member added later cannot leave a type unreachable from markup.
+- `Every_resolved_colour_is_opaque` — every classic and x14 colour the fixture resolves, in one
+  assertion.
+- `A_rule_stating_no_optional_attribute_takes_FS_04_1s_defaults` and
+  `The_attributes_the_other_blocks_leave_defaulted_come_back_as_written` — §1's default column
+  asserted from both directions, so a reader that hard-coded a default instead of reading the
+  attribute fails one of them.
+- `An_ext_the_CF_module_does_not_own_yields_no_carrier_entry` — two decoys a uri-blind reader
+  would claim.
+- `A_faithful_CF_parse_reports_nothing` — no warning, exit 0, no `F-PARSE-worksheet`
+  `skipped`/`unsupported`, no `F-CF-*` entry at all.
+- `Reading_the_fixture_twice_yields_deep_equal_models_and_identical_reports` and
+  `Reading_the_fixture_under_any_current_culture_changes_nothing` (de-DE, tr-TR, ar-SA) — FS-01
+  §7. This fixture leans on the culture rule harder than most: `-2.5` and `1E3` are operands and
+  `val="50"`/`val="33"` are cfvo thresholds, so under de-DE an ambient-culture read turns `-2.5`
+  into −25.
+
+The shapes this fixture deliberately does **not** hold — a rule with no `@type` or no positive
+`@priority`, a `dataBar` that cannot fill `DataBarSpec`, an `sqref` token outside §4.2's range, an
+attribute value outside its declared set — are in
+`tests/Rendlio.Ooxml.Tests/ConditionalFormattingReaderTests.cs`. Keeping them out is what lets
+this fixture assert that a faithful parse reports nothing; a fixture carrying both could not.
+
+## Provenance
+
+Hand-authored OPC package, generated by
+`tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` (`BuildConditionalFormatting`) over
+`tests/Rendlio.Harness/ZipBuilder.cs`. Six parts — `[Content_Types].xml`, `_rels/.rels`,
+`xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, `xl/worksheets/sheet1.xml` and
+`xl/theme/theme1.xml`. 3.2 KB, well inside CONTRIBUTING.md's 200 KB limit.
+
+The theme part exists because FS-04 §1's last bullet requires every `color` element resolved to
+sRGB "by Rendlio.Model per FS-01 before this module runs", and one of the colour-scale stops is
+`@theme="4"`. Without a theme the resolution would take §6.7's substitution path and the
+assertion would prove the opposite of what it claims. Its twelve `a:clrScheme` slots are all
+`a:srgbClr` and every `@tint` is omitted, so the expected values are the slots verbatim — the
+tint arithmetic has its own fixture, `STY/theme-tints`, and re-deriving it here would couple two
+unrelated assertions.
+
+Zip entries are written in a fixed order with every entry timestamped 1980-01-01, so repacking
+twice yields identical bytes. `ParseFixtureTests.The_committed_fixture_still_matches_its_generator`
+compares the committed bytes against a fresh build, so the two cannot drift apart silently.
+
+Rebuild the bytes to look at them:
+
+```
+RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
+  --filter FullyQualifiedName~FixtureRegeneration
+```
+
+then review the diff and commit.
+
+## Expectation at this milestone
+
+Exit **0**: every rule is representable, so the read produces no warning and no feature
+occurrence beyond the `F-PARSE-worksheet` `rendered` entry the streamed pass records for a sheet
+it read as written (FS-09 §3 shows that one in diagnose mode only).
+
+`expected.ir.json` is deliberately absent: nothing here reaches the IR. Conditional formatting
+becomes IR ops in FS-04 §7's paint order, which is the evaluation front's, and pinning golden IR
+now would pin a pipeline this fixture is not about.

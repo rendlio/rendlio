@@ -698,20 +698,24 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
-    public void A_sheetView_extension_list_is_not_handed_to_the_sheets_extLst_owner()
+    public void A_sheetView_extension_list_is_not_read_as_the_sheets_own()
     {
         // `sheetViews`/`sheetView` are walked into so @rightToLeft can be read from the child, so
         // without consuming `sheetView` whole a view's own extLst reaches the dispatch seam and is
-        // claimed as WorksheetElement.ExtensionList — which FS-01 §3 defines as the *sheet's*
-        // ("x14 conditional formatting … handed to CF module"). Harmless while the handler no-ops;
-        // a silent mis-delivery to the CF child once it lands.
-        var handler = new RecordingElementHandler();
-        WorksheetRunResult run = Run(
-            """<sheetViews><sheetView rightToLeft="1"><extLst><ext uri="{V}"><x/></ext></extLst></sheetView></sheetViews><sheetData/><extLst><ext uri="{S}"><y/></ext></extLst>""",
-            elements: handler);
+        // read as the *sheet's* — which is what FS-01 §3 scopes the row to ("x14 conditional
+        // formatting … handed to CF module"). That was harmless while nothing owned extLst; now
+        // it would put an x14 twin the file hung on a pane into the sheet's CF carrier.
+        //
+        // Both extension lists below carry the same FS-04 §1 ext uri and the same x14 rule, so
+        // only their placement can distinguish them. Exactly one arrives.
+        const string x14 = """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{AA}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>""";
+        string body = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<sheetViews><sheetView rightToLeft="1">{Ext(x14)}</sheetView></sheetViews><sheetData/>{Ext(x14)}""");
 
-        // Exactly one extLst is claimed: the sheet's own.
-        handler.Handled.ShouldBe([WorksheetElement.ExtensionList]);
+        WorksheetRunResult run = Run(body);
+
+        run.Only.Sheet.ConditionalFormattingExtensions.ShouldHaveSingleItem().Id.ShouldBe("{AA}");
         run.Only.Sheet.RightToLeft.ShouldBeTrue();
     }
 
@@ -1038,6 +1042,17 @@ public sealed class WorksheetReaderTests
         ICellValueReader? valueReader = null,
         IWorksheetElementHandler? elements = null) =>
         WorksheetRun.Build(Package(worksheetBody), limits, valueReader, elements: elements);
+
+    /// <summary>
+    /// An <c>extLst</c> holding FS-04 §1's x14 conditional-formatting <c>ext</c>. The two
+    /// extension namespaces are declared on the <c>ext</c> itself, because the worksheet root
+    /// <see cref="TestPackage.WithWorksheetBody"/> writes declares neither.
+    /// </summary>
+    /// <param name="content">The <c>ext</c>'s children.</param>
+    /// <returns>The markup.</returns>
+    private static string Ext(string content) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<extLst><ext uri="{ConditionalFormattingReader.X14ConditionalFormattingUri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}" xmlns:xm="{OoxmlNamespaces.ExcelMonikers}">{content}</ext></extLst>""");
 
     /// <summary>
     /// A <c>sheetData</c> of <paramref name="count"/> empty rows — one XML node each.

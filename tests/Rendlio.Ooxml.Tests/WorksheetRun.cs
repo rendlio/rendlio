@@ -150,6 +150,12 @@ internal static class WorksheetRun
                 var graph = OpcPartGraph.Build(package, governor, builder);
                 workbook = WorkbookReader.Read(package, graph, governor, builder);
 
+                // Read once for the workbook, not once per sheet: FS-04 §1 needs the sheet's CF
+                // colours resolved through FS-01 §6.7's ladder, whose @theme rung is this, and a
+                // per-sheet read would duplicate the part's own W1005/W2002 entries. The palette
+                // stays IndexedPalette.Default until the styles front lands `indexedColors`.
+                ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+
                 // §3: "worksheets are parsed in workbook sheet order". Model assembly and warning
                 // emission follow that order whether or not the parse itself is parallel, and the
                 // used-range accounting has to as well (UsedRangeBudget).
@@ -174,7 +180,8 @@ internal static class WorksheetRun
                         sheet,
                         parts[at++],
                         valueReader,
-                        elements));
+                        elements,
+                        theme));
                 }
 
                 workbook = workbook with

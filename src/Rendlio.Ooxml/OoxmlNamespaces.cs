@@ -30,6 +30,24 @@ public static class OoxmlNamespaces
     public const string SpreadsheetMlRevision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
 
     /// <summary>
+    /// The <c>x14</c> extension namespace — where FS-04 §1's <c>x14:conditionalFormattings</c>
+    /// lives, inside the <c>extLst/ext</c> whose <c>@uri</c> the section names.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately <em>not</em> in <see cref="Understood"/>, for the reason
+    /// <see cref="DrawingMl"/> gives: that set is §2.3's closed list of namespaces that qualify an
+    /// <c>mc:Choice</c>, and a namespace Rendlio reads inside an <c>ext</c> still does not
+    /// qualify one.
+    /// </remarks>
+    public const string SpreadsheetMlX14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+
+    /// <summary>
+    /// The <c>xm</c> namespace of Excel's reference monikers — where FS-04 §1's <c>xm:sqref</c>
+    /// (the other half of the x14 twin key) and <c>xm:f</c> live.
+    /// </summary>
+    public const string ExcelMonikers = "http://schemas.microsoft.com/office/excel/2006/main";
+
+    /// <summary>
     /// DrawingML main — the <c>a:</c> namespace of <c>xl/theme/theme1.xml</c>'s
     /// <c>a:clrScheme</c> and <c>a:fontScheme</c> (FS-01 §6.7.2), and of the drawing and chart
     /// parts a later milestone reads.

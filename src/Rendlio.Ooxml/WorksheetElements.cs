@@ -14,7 +14,11 @@ namespace Rendlio.Ooxml;
 /// to.</para>
 /// <para>Internal on purpose. Every one of these elements is parsed by FS-01, so every
 /// implementation of the seam lives in this assembly; publishing it would freeze a shape that
-/// still has to absorb the merge, conditional-formatting, hyperlink and print readers.</para>
+/// still has to absorb the merge, hyperlink and print readers.</para>
+/// <para><c>conditionalFormatting</c> and <c>extLst</c> are <em>not</em> here. Their owner has
+/// landed — <see cref="ConditionalFormattingReader"/>, FS-04 §1–§2 — so the streamed pass reads
+/// them itself, the way it reads <c>cols</c> and <c>sheetData</c>. A deferred member is a
+/// placeholder to be deleted when its module arrives, which is what happened to those two.</para>
 /// </remarks>
 internal enum WorksheetElement
 {
@@ -26,9 +30,6 @@ internal enum WorksheetElement
 
     /// <summary><c>mergeCells</c> — §4.7, including the W1020 overlap rule.</summary>
     MergeCells,
-
-    /// <summary><c>conditionalFormatting</c> — §3: parsed into <c>CfRule</c> records for the CF module.</summary>
-    ConditionalFormatting,
 
     /// <summary><c>dataValidations</c> — §4.9: counted, W1015 (warn), status <c>skipped</c>.</summary>
     DataValidations,
@@ -56,13 +57,6 @@ internal enum WorksheetElement
 
     /// <summary><c>tableParts</c> — §2.2/§4.9, W1026 (warn), <c>unsupported</c> pending OPEN-8.</summary>
     TableParts,
-
-    /// <summary>
-    /// <c>extLst</c> — §3: "x14 conditional formatting detected and handed to CF module". The
-    /// whole extension list is one element here because its contents are in namespaces this
-    /// module does not read; the CF module recognises its own <c>ext</c> children.
-    /// </summary>
-    ExtensionList,
 }
 
 /// <summary>
@@ -124,9 +118,6 @@ internal sealed class DeferredWorksheetElements : IWorksheetElementHandler
             // FS-01 §4.7 — CellRange list plus the W1020 overlap rule. Owner: the merges child.
             case WorksheetElement.MergeCells:
 
-            // FS-01 §3 — CfRule records; semantics in FS-04. Owner: the conditional-formatting child.
-            case WorksheetElement.ConditionalFormatting:
-
             // FS-01 §4.9 — counted, W1015 (warn), status skipped. Owner: the detect-only child.
             case WorksheetElement.DataValidations:
 
@@ -144,10 +135,6 @@ internal sealed class DeferredWorksheetElements : IWorksheetElementHandler
 
             // FS-01 §2.2/§4.9 — W1026 (warn), unsupported pending OPEN-8. Owner: the detect-only child.
             case WorksheetElement.TableParts:
-
-            // FS-01 §3 — "x14 conditional formatting detected and handed to CF module". Owner: the
-            // conditional-formatting child.
-            case WorksheetElement.ExtensionList:
                 XmlSubtree.Skip(reader);
                 break;
 
