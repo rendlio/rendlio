@@ -14,14 +14,18 @@ namespace Rendlio.Ooxml;
 /// <see cref="PartReader"/>, so it inherits §1.4's hardening and the §2.3 Markup Compatibility
 /// filter, and it reaches its worksheets only through the part graph — never by part name.</para>
 /// <para>What it deliberately does not do: emit the detect-only warnings of §2.2 (W1010–W1013,
-/// W1021, W1026, W1027), which belong to the readers that discover those parts, and decide
-/// whether a chartsheet or macro sheet is <em>selected</em> for rendering, which is §4.9's W1024
-/// and belongs to the stage that chooses what to print. Both facts are on the model for them.</para>
+/// W1021, W1026), which belong to <see cref="DetectOnlyParts"/> — the reader that consumes the
+/// part graph — and decide whether a chartsheet or macro sheet is <em>selected</em> for
+/// rendering, which is §4.9's W1024 and belongs to <see cref="UnrenderedSheets"/>, called by the
+/// stage that has resolved what to print. Both facts are on the model for them. The one §4.9
+/// rule this reader does own is <c>workbookProtection</c> (W1027): that element is a child of
+/// <c>workbook</c>, so no other reader ever sees it.</para>
 /// </remarks>
 public static class WorkbookReader
 {
     private const string WorkbookPropertiesElement = "workbookPr";
     private const string CalculationPropertiesElement = "calcPr";
+    private const string WorkbookProtectionElement = "workbookProtection";
     private const string SheetElement = "sheet";
     private const string DefinedNameElement = "definedName";
 
@@ -137,6 +141,16 @@ public static class WorkbookReader
                         reader.GetAttribute("date1904"),
                         "workbookPr/@date1904",
                         report);
+                    break;
+
+                case WorkbookProtectionElement:
+                    // §4.9's "Workbook/sheet protection: W1027 (info), no rendering effect." The
+                    // sheet half is WorksheetReader's; this is the workbook half. No location —
+                    // the fact is workbook-wide — and no feature occurrence, for the reason
+                    // DetectOnlyContent.ReadSheetProtection sets out (FS-01 OPEN-24). Nothing is
+                    // put on WorkbookDetections either: §4.1 lists its members and protection is
+                    // not among them, because nothing downstream would consult it.
+                    report.Warn(ParseWarnings.ProtectionPresent, WarningSeverity.Info, []);
                     break;
 
                 case CalculationPropertiesElement:

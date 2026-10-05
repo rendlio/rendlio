@@ -14,28 +14,18 @@ namespace Rendlio.Ooxml;
 /// to.</para>
 /// <para>Internal on purpose. Every one of these elements is parsed by FS-01, so every
 /// implementation of the seam lives in this assembly; publishing it would freeze a shape that
-/// still has to absorb the merge, hyperlink and print readers.</para>
-/// <para><c>conditionalFormatting</c> and <c>extLst</c> are <em>not</em> here. Their owner has
-/// landed — <see cref="ConditionalFormattingReader"/>, FS-04 §1–§2 — so the streamed pass reads
-/// them itself, the way it reads <c>cols</c> and <c>sheetData</c>. A deferred member is a
-/// placeholder to be deleted when its module arrives, which is what happened to those two.</para>
+/// still has to absorb the merge and print readers.</para>
+/// <para>A deferred member is a placeholder to be deleted when its module arrives, so the list
+/// below shrinks as FS-01 lands. Already gone: <c>conditionalFormatting</c> and <c>extLst</c>,
+/// read by <see cref="ConditionalFormattingReader"/> (FS-04 §1–§2); and <c>sheetProtection</c>,
+/// <c>autoFilter</c>, <c>dataValidations</c>, <c>hyperlinks</c> and <c>tableParts</c>, read by
+/// <see cref="DetectOnlyContent"/> and the hyperlink pass (FS-01 §2.2/§4.8/§4.9). The streamed
+/// pass reads all of those itself, the way it reads <c>cols</c> and <c>sheetData</c>.</para>
 /// </remarks>
 internal enum WorksheetElement
 {
-    /// <summary><c>sheetProtection</c> — §2.2/§4.9, W1027 (info), no rendering effect.</summary>
-    SheetProtection,
-
-    /// <summary><c>autoFilter</c> — §4.9: ignored silently, because filter buttons are screen-only.</summary>
-    AutoFilter,
-
     /// <summary><c>mergeCells</c> — §4.7, including the W1020 overlap rule.</summary>
     MergeCells,
-
-    /// <summary><c>dataValidations</c> — §4.9: counted, W1015 (warn), status <c>skipped</c>.</summary>
-    DataValidations,
-
-    /// <summary><c>hyperlinks</c> — §4.8, resolved against the sheet's own relationships.</summary>
-    Hyperlinks,
 
     /// <summary><c>printOptions</c> — §3, into <c>PrintSettings</c> for the layout/print module.</summary>
     PrintOptions,
@@ -54,9 +44,6 @@ internal enum WorksheetElement
 
     /// <summary><c>colBreaks</c> — §3, into <c>PrintSettings</c>.</summary>
     ColBreaks,
-
-    /// <summary><c>tableParts</c> — §2.2/§4.9, W1026 (warn), <c>unsupported</c> pending OPEN-8.</summary>
-    TableParts,
 }
 
 /// <summary>
@@ -108,21 +95,8 @@ internal sealed class DeferredWorksheetElements : IWorksheetElementHandler
     {
         switch (element)
         {
-            // FS-01 §2.2/§4.9 — W1027 (info), "no rendering effect". Owner: the detect-only child.
-            case WorksheetElement.SheetProtection:
-
-            // FS-01 §4.9 — "ignored silently: filter buttons are screen-only". Owner: none needed;
-            // routed here so the pass does not read `filterColumn` children as sheet content.
-            case WorksheetElement.AutoFilter:
-
             // FS-01 §4.7 — CellRange list plus the W1020 overlap rule. Owner: the merges child.
             case WorksheetElement.MergeCells:
-
-            // FS-01 §4.9 — counted, W1015 (warn), status skipped. Owner: the detect-only child.
-            case WorksheetElement.DataValidations:
-
-            // FS-01 §4.8 — Hyperlink records against the sheet's rels. Owner: the hyperlinks child.
-            case WorksheetElement.Hyperlinks:
 
             // FS-01 §3 — PrintSettings; semantics in FS-03. Owner: the print-carrier child, which
             // also receives this reader's captured pageSetUpPr/@fitToPage (WorksheetContent).
@@ -132,9 +106,6 @@ internal sealed class DeferredWorksheetElements : IWorksheetElementHandler
             case WorksheetElement.HeaderFooter:
             case WorksheetElement.RowBreaks:
             case WorksheetElement.ColBreaks:
-
-            // FS-01 §2.2/§4.9 — W1026 (warn), unsupported pending OPEN-8. Owner: the detect-only child.
-            case WorksheetElement.TableParts:
                 XmlSubtree.Skip(reader);
                 break;
 

@@ -1,0 +1,247 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <c>spec/fixtures/PARSE/detect-only-parts</c> — FS-01 §2.2's part table, §4.8's hyperlinks and
+/// §4.9's content rules, read end to end.
+/// </summary>
+/// <remarks>
+/// The fixture's single claim is the one FS-01's own fixture table makes for it: every construct
+/// in it is <c>skipped</c>, every warning family fires, and the FS-09 §4 ladder lands on exit 1.
+/// The rows of the same tables that report <c>unsupported</c> — tables, embedded objects,
+/// displayed phonetics, a selected chartsheet — are pinned by
+/// <see cref="DetectOnlyPartsTests"/> and <see cref="UnrenderedSheetsTests"/>, which can hold one
+/// construct each without changing this file's exit code.
+/// </remarks>
+public sealed class DetectOnlyFixtureTests
+{
+    /// <summary>Every §2.2 warning the fixture is built to raise, with its severity and count.</summary>
+    public static TheoryData<string, WarningSeverity, int> PartWarnings => new()
+    {
+        // vbaProject.bin. One warning: W1010's template has no hole, so a second would be the
+        // same sentence twice.
+        { ParseWarnings.VbaProjectPresent, WarningSeverity.Warn, 1 },
+
+        // externalLinks/externalLink1.xml.
+        { ParseWarnings.ExternalLinksPresent, WarningSeverity.Warn, 1 },
+
+        // connections.xml + pivotCache/pivotCacheDefinition1.xml + customXml/item1.xml. Three,
+        // because W1012's {kind} makes each a different sentence.
+        { ParseWarnings.IgnoredPart, WarningSeverity.Warn, 3 },
+
+        // comments1.xml + threadedComments/threadedComment1.xml + drawings/vmlDrawing1.vml.
+        { ParseWarnings.CommentsPresent, WarningSeverity.Info, 1 },
+    };
+
+    /// <summary>Every feature occurrence the fixture is built to record, with its count.</summary>
+    public static TheoryData<string, int> SkippedFeatures => new()
+    {
+        { Features.F_PARSE_Macros, 1 },
+        { Features.F_PARSE_ExternalLinksDetect, 1 },
+
+        // FS-01 §7 names "external-link refresh" among the no-visual-impact detections, so the
+        // OUT id is owned by the detect-only reader and not left for an audit to discover.
+        { Features.F_PARSE_ExternalLinksRefresh, 1 },
+
+        // One per part: connections, pivot cache, customXml.
+        { Features.F_PARSE_PivotRefresh, 3 },
+
+        // One per part: comments, threadedComments, vmlDrawing.
+        { Features.F_LAY_CommentsPrint, 3 },
+
+        { Features.F_PARSE_DataValidation, ParseFixtures.DetectOnlyValidationCount },
+
+        // Three hyperlink elements — including the one whose @ref names no rectangle, which is
+        // still present in the file and still renders nothing.
+        { Features.F_PARSE_Hyperlinks, 3 },
+
+        { Features.F_PARSE_Phonetic, 1 },
+    };
+
+    [Theory]
+    [MemberData(nameof(PartWarnings))]
+    public void The_fixture_raises_each_detect_only_warning(string code, WarningSeverity severity, int count)
+    {
+        WorksheetRunResult run = Read();
+
+        run.Count(code).ShouldBe(count, code);
+        run.Warnings
+            .Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))
+            .ShouldAllBe(warning => warning.Severity == severity, code);
+    }
+
+    [Theory]
+    [MemberData(nameof(SkippedFeatures))]
+    public void The_fixture_records_each_construct_as_skipped(string id, int count)
+    {
+        // G1 criterion 2 in one assertion: present, skipped, and counted — never `rendered` and
+        // never absent.
+        FeatureEntry entry = Read().Feature(id, FeatureStatus.Skipped);
+
+        entry.Count.ShouldBe(count, id);
+        entry.Detail.ShouldNotBeNullOrWhiteSpace(id);
+        entry.Locations.ShouldNotBeEmpty(id);
+    }
+
+    [Fact]
+    public void The_fixture_exits_with_warnings_and_nothing_unsupported()
+    {
+        WorksheetRunResult run = Read();
+
+        run.Features.ShouldAllBe(entry => entry.Status != FeatureStatus.Unsupported);
+        run.Features.ShouldAllBe(entry => entry.Status != FeatureStatus.Approximated);
+        run.Status.ShouldBe(ReportStatus.Warnings);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_three_W1012_warnings_name_the_three_kinds()
+    {
+        // The whole reason W1012 fires three times rather than once: its {kind} hole makes each
+        // a different sentence, and a consumer reading only the message must be able to tell
+        // which part Rendlio ignored.
+        Read().Warnings
+            .Where(warning => string.Equals(warning.Code, ParseWarnings.IgnoredPart, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe(
+                [
+                    DetectOnlyParts.ConnectionsKind + " present; ignored.",
+                    DetectOnlyParts.CustomXmlKind + " present; ignored.",
+                    DetectOnlyParts.PivotCacheKind + " present; ignored.",
+                ],
+                ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_calc_chain_part_is_silent()
+    {
+        WorksheetRunResult run = Read();
+
+        // §2.2's last row: "none / ignored silently (no fidelity impact)". The part is in the
+        // graph — so the assertion is about silence and not about the walk having missed it.
+        run.Warnings
+            .Where(warning => warning.Message.Contains("calcChain", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+
+        run.Features
+            .SelectMany(static entry => entry.Locations)
+            .Where(location => location.ObjectId?.Contains("calcChain", StringComparison.Ordinal) == true)
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_auto_filter_is_ignored_silently()
+    {
+        // §4.9's other sanctioned silence. The fixture's autoFilter carries a filterColumn
+        // subtree, so a pass that walked into it instead of consuming it would have something to
+        // find; the assertion is that the sheet came back with only the two cells sheetData
+        // declares and no warning names the element.
+        WorksheetRunResult run = Read();
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.Count.ShouldBe(2);
+        run.Warnings.ShouldAllBe(warning => !warning.Message.Contains("autoFilter", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_workbook_detections_record_every_part_family()
+    {
+        WorkbookDetections detections = Read().Workbook.ShouldNotBeNull().Detections;
+
+        detections.VbaProject.ShouldBeTrue();
+        detections.ExternalLinks.ShouldBeTrue();
+        detections.Connections.ShouldBeTrue();
+        detections.PivotCaches.ShouldBeTrue();
+        detections.CustomXml.ShouldBeTrue();
+        detections.StrictNamespace.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_sheet_detections_record_what_the_sheet_carries()
+    {
+        SheetDetections detections = Read().Only.Sheet.Detections;
+
+        // Comments is true from the *parts* hanging off this worksheet — §4.1 puts the fact on
+        // the sheet and the relationship is the only thing that says which sheet owns them.
+        detections.Comments.ShouldBeTrue();
+        detections.DataValidations.ShouldBe(ParseFixtures.DetectOnlyValidationCount);
+        detections.Phonetic.ShouldBeTrue();
+
+        // Neither is in this fixture, and both would push it to exit 2.
+        detections.Tables.ShouldBeFalse();
+        detections.EmbeddedObjects.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_validation_warning_quotes_the_rule_count()
+    {
+        ReportWarning warning = Read().Warning(ParseWarnings.DataValidationSkipped);
+
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe(
+            ParseFixtures.DetectOnlyValidationCount + " data-validation rules skipped.");
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);
+    }
+
+    [Fact]
+    public void The_phonetic_warning_stays_at_info_when_no_cell_displays_it()
+    {
+        // §4.9's escalation is "flag set on a rendered cell", and the fixture's only phonetic
+        // markup is col/@phonetic. Info + skipped is what keeps the file at exit 1 — a c/@ph
+        // would make it warn + unsupported + exit 2.
+        ReportWarning warning = Read().Warning(ParseWarnings.PhoneticGuidePresent);
+
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Phonetic guide text present.");
+    }
+
+    [Fact]
+    public void The_protection_warning_is_info_and_located_on_the_sheet()
+    {
+        // FS-01 registers no protection feature id and protection changes nothing about what
+        // prints, so the info warning is the whole of "we saw it" (FS-01 OPEN-24). That it
+        // records *no* occurrence is asserted where it can be isolated —
+        // <see cref="DetectOnlyContentTests"/>.
+        ReportWarning warning = Read().Warning(ParseWarnings.ProtectionPresent);
+
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);
+    }
+
+    [Fact]
+    public void The_hyperlinks_round_trip_external_internal_and_tooltip()
+    {
+        IReadOnlyList<Hyperlink> hyperlinks = Read().Only.Sheet.Hyperlinks;
+
+        // Two of the three elements land in the model; the third names no rectangle.
+        hyperlinks.Count.ShouldBe(2);
+
+        Hyperlink external = hyperlinks[0];
+        external.Range.ShouldBe(new CellRange(new CellRef(1, 1), new CellRef(1, 1)));
+        external.ExternalUri.ShouldBe(ParseFixtures.DetectOnlyHyperlinkTarget);
+        external.Location.ShouldBeNull();
+        external.Tooltip.ShouldBe("Handbook");
+
+        Hyperlink internalLink = hyperlinks[1];
+        internalLink.Range.ShouldBe(new CellRange(new CellRef(1, 2), new CellRef(3, 2)));
+        internalLink.ExternalUri.ShouldBeNull();
+        internalLink.Location.ShouldBe(ParseFixtures.DetectOnlySheet + "!A1");
+        internalLink.Tooltip.ShouldBe("Back to the top");
+    }
+
+    [Fact]
+    public void A_hyperlink_naming_no_rectangle_is_dropped_and_says_so()
+    {
+        // §4.8 states no rule for a @ref that is not an ST_Ref. W1016 is the module's only code
+        // for a reference it cannot place, and dropping beats clamping: a clamped row range
+        // would link every cell of rows 1–3 across all 16 384 columns (FS-01 OPEN-26).
+        ReportWarning warning = Read().Warning(ParseWarnings.CellOutsideSheetLimits);
+
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe("Cell reference 1:3 outside sheet limits; cell skipped.");
+    }
+
+    private static WorksheetRunResult Read() =>
+        WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));
+}

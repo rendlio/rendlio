@@ -923,7 +923,7 @@ public sealed class WorksheetReaderTests
     }
 
     [Theory]
-    [InlineData("""<cols><col min="1" max="2" width="7"/></cols><hyperlinks><col min="5" max="9" width="99"/></hyperlinks>""")]
+    [InlineData("""<cols><col min="1" max="2" width="7"/></cols><mergeCells><col min="5" max="9" width="99"/></mergeCells>""")]
     [InlineData("""<sheetViews/><extLst><sheetView rightToLeft="1"/></extLst>""")]
     [InlineData("""<sheetPr/><pageMargins><pageSetUpPr fitToPage="1"/></pageMargins>""")]
     public void A_handler_that_breaks_the_seam_contract_cannot_resurrect_the_misplacement(string body)

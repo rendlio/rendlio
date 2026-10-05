@@ -57,9 +57,10 @@ internal sealed record WorksheetRunResult(
 }
 
 /// <summary>
-/// The four stages an engine runs back to back through the point this front reaches: walk the
-/// container, build the §2 part graph, read <c>xl/workbook.xml</c>, then stream each worksheet —
-/// accumulating into one report and one used-range budget.
+/// The five stages an engine runs back to back through the point this front reaches: walk the
+/// container, build the §2 part graph, report the §2.2 detect-only parts, read
+/// <c>xl/workbook.xml</c>, then stream each worksheet — accumulating into one report and one
+/// used-range budget.
 /// </summary>
 /// <remarks>
 /// <para>A <see cref="ReportMode.Diagnose"/> envelope, like <see cref="WorkbookRun"/>'s and for
@@ -148,6 +149,12 @@ internal static class WorksheetRun
             {
                 using GuardedPackage package = open(governor);
                 var graph = OpcPartGraph.Build(package, governor, builder);
+
+                // FS-01 §2.2, immediately after the graph and before anything reads a part: the
+                // detect-only parts are facts about the package, and the pipeline will report
+                // them here for the same reason — a later stage might not run.
+                DetectOnlyParts.Report(graph, builder);
+
                 workbook = WorkbookReader.Read(package, graph, governor, builder);
 
                 // Read once for the workbook, not once per sheet: FS-04 §1 needs the sheet's CF

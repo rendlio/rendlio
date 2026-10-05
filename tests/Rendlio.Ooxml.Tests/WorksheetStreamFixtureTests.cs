@@ -171,11 +171,23 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void Recording_the_legacy_drawing_raises_no_warning()
+    public void Recording_the_legacy_drawing_raises_exactly_one_W1013()
     {
-        // The vmlDrawing *part* detection and its W1013 belong to the detect-only reader. Two
-        // readers emitting one code would be two entries for one fact in the report.
-        Run().Has(ParseWarnings.CommentsPresent).ShouldBeFalse();
+        // The vmlDrawing *part* detection and its W1013 belong to DetectOnlyParts, and the sheet
+        // reader records the r:id without warning. Both run in this pipeline, so the fact reaches
+        // the report once — two readers emitting one code would be two entries for one fact.
+        WorksheetRunResult run = Run();
+
+        run.Count(ParseWarnings.CommentsPresent).ShouldBe(1);
+        run.Warning(ParseWarnings.CommentsPresent).Severity.ShouldBe(WarningSeverity.Info);
+
+        // Located on the part, which is where §2.2 puts the detection — not on the sheet, which
+        // is where the r:id was read.
+        run.Feature(Features.F_LAY_CommentsPrint, FeatureStatus.Skipped)
+            .Locations
+            .ShouldHaveSingleItem()
+            .ObjectId
+            .ShouldBe(ParseFixtures.WorksheetStreamLegacyDrawingPart);
     }
 
     [Fact]
@@ -209,8 +221,12 @@ public sealed class WorksheetStreamFixtureTests
         Sheet sheet = Sheet();
 
         sheet.Merges.ShouldBeEmpty();
+
+        // The sheet declares no hyperlinks, no validations, no tableParts and no phonetic markup.
+        // Comments is true and is not this reader's doing: the sheet's own rels name a vmlDrawing,
+        // which §2.2 counts among the note parts (W1013).
         sheet.Hyperlinks.ShouldBeEmpty();
-        sheet.Detections.ShouldBe(SheetDetections.None);
+        sheet.Detections.ShouldBe(SheetDetections.None with { Comments = true });
     }
 
     [Fact]

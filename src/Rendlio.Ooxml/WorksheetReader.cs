@@ -21,8 +21,11 @@ namespace Rendlio.Ooxml;
 /// <item><description>what a cell <em>holds</em> — FS-01 §4.3–§4.5, behind
 /// <see cref="ICellValueReader"/>;</description></item>
 /// <item><description>what the elements FS-01 §3 assigns to sibling modules mean — merges,
-/// validations, hyperlinks, print settings, tables — all routed through
-/// <see cref="IWorksheetElementHandler"/>.</description></item>
+/// merges and print settings — all routed through
+/// <see cref="IWorksheetElementHandler"/>;</description></item>
+/// <item><description>how §4.8's hyperlinks and §4.9's detect-only content are reported —
+/// <see cref="DetectOnlyContent"/> owns that, and this pass owns only where in the document
+/// order each of them sits.</description></item>
 /// </list>
 /// <para>Both seams are internal: every implementation of either is FS-01's, so all of them live
 /// in this assembly and the public surface stays the model contract §4.1 states.</para>
@@ -47,6 +50,11 @@ public static class WorksheetReader
     private const string ExtensionListElement = "extLst";
     private const string DrawingElement = "drawing";
     private const string LegacyDrawingElement = "legacyDrawing";
+    private const string SheetProtectionElement = "sheetProtection";
+    private const string AutoFilterElement = "autoFilter";
+    private const string DataValidationsElement = "dataValidations";
+    private const string HyperlinksElement = "hyperlinks";
+    private const string TablePartsElement = "tableParts";
 
     /// <summary>
     /// Whether dropping this cell loses something the file states. A blank, unformatted,
@@ -165,6 +173,8 @@ public static class WorksheetReader
 
         var pass = new WorksheetPass(
             sheet.Name,
+            graph,
+            part.Name,
             governor,
             report,
             budget,
@@ -186,7 +196,7 @@ public static class WorksheetReader
             // ends the run first.
             ?? throw new InvalidOperationException("The worksheet part yielded no content.");
 
-        return pass.Complete(sheet, graph, part.Name);
+        return pass.Complete(sheet);
     }
 
     /// <summary>
@@ -197,6 +207,8 @@ public static class WorksheetReader
     /// </summary>
     private sealed class WorksheetPass(
         string sheetName,
+        OpcPartGraph graph,
+        string partName,
         ResourceGovernor governor,
         ReportBuilder report,
         UsedRangeBudget budget,
@@ -213,6 +225,12 @@ public static class WorksheetReader
         // IWorksheetElementHandler because the records land on the Sheet this pass returns.
         private readonly ConditionalFormattingReader _conditionalFormatting =
             new(report, theme, palette, sheetName);
+
+        // FS-01 §4.8 and §4.9 — the sheet children that are read for what they say about the
+        // sheet rather than for what they put on the page. Owned by the pass rather than routed
+        // through `elements`: that seam is for the elements §3 hands to a *sibling* module, and
+        // these are FS-01's own.
+        private readonly DetectOnlyContent _detections = new(report, sheetName);
 
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
@@ -295,7 +313,7 @@ public static class WorksheetReader
         }
 
         /// <summary>Assembles what the pass found, and spends the sheet's used range.</summary>
-        internal WorksheetContent Complete(Sheet sheet, OpcPartGraph graph, string partName)
+        internal WorksheetContent Complete(Sheet sheet)
         {
             if (_orderDisturbed || _merged)
             {
@@ -342,6 +360,14 @@ public static class WorksheetReader
                 report.Add(Features.F_PARSE_Worksheet, FeatureStatus.Rendered, ReportLocation.ForSheet(sheetName));
             }
 
+            // §4.9's two part-level sheet facts. Which sheet a comments or oleObject part belongs
+            // to is only knowable from the relationship that reached it — its Source is this
+            // worksheet part — so the answer is read off the graph here rather than guessed from
+            // a part name. The warnings those parts carry are DetectOnlyParts', not this pass's.
+            SheetDetections detections = _detections.Complete(
+                Attached(PartRole.Comments) || Attached(PartRole.VmlDrawing),
+                Attached(PartRole.EmbeddedObject));
+
             return new WorksheetContent(
                 sheet with
                 {
@@ -351,6 +377,8 @@ public static class WorksheetReader
                     Rows = rows,
                     ConditionalFormatting = _conditionalFormatting.Blocks,
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
+                    Hyperlinks = _detections.Hyperlinks,
+                    Detections = detections,
                 },
                 _fitToPage,
                 _drawingRelationshipId,
@@ -362,6 +390,10 @@ public static class WorksheetReader
 
         private static GraphPart? Resolve(OpcPartGraph graph, string partName, string? relationshipId) =>
             relationshipId is null ? null : graph.Related(partName, relationshipId);
+
+        /// <summary>Whether a part of this role hangs off <em>this</em> worksheet part.</summary>
+        private bool Attached(PartRole role) => graph.Parts.Any(part =>
+            part.Role == role && OpcPartName.Comparer.Equals(part.Source, partName));
 
         /// <summary>
         /// Routes one element to whatever owns it, by <b>where the schema puts it</b> and not by
@@ -458,13 +490,43 @@ public static class WorksheetReader
                     ReadSheetData(reader);
                     break;
 
+                // §2.2/§4.9 — W1027 (info), "no rendering effect".
+                case SheetProtectionElement:
+                    _detections.ReadSheetProtection(reader);
+                    break;
+
+                // §4.9 — "ignored silently: filter buttons are screen-only". One of exactly two
+                // silences FS-01 sanctions (the other is §2.2's calcChain part), and named here
+                // rather than left to the default arm so it reads as the FS's decision rather
+                // than as an element this switch forgot. Consumed whole, because its
+                // `filterColumn` children must never reach the pass as sheet content.
+                case AutoFilterElement:
+                    XmlSubtree.Skip(reader);
+                    break;
+
                 // §3: "conditionalFormatting* (parsed into CfRule records, semantics owned by the
-                // CF module)" and "extLst (x14 conditional formatting detected and handed to CF
-                // module)". Both consumed whole by the reader that owns them.
+                // CF module)". Consumed whole by the reader that owns it.
                 case ConditionalFormattingElement:
                     _conditionalFormatting.ReadBlock(reader);
                     break;
 
+                // §4.9 — counted, W1015 (warn), status skipped.
+                case DataValidationsElement:
+                    _detections.ReadDataValidations(reader);
+                    break;
+
+                // §4.8 — parsed always; no visual effect until the M4 PDF annotations.
+                case HyperlinksElement:
+                    _detections.ReadHyperlinks(reader, graph, partName);
+                    break;
+
+                // §2.2/§4.9 — the sheet declares table formatting. W1026 and the unsupported
+                // occurrence belong to the table *part* (DetectOnlyParts); this is the model flag.
+                case TablePartsElement:
+                    _detections.ReadTableParts(reader);
+                    break;
+
+                // §3: "extLst (x14 conditional formatting detected and handed to CF module)".
                 case ExtensionListElement:
                     _conditionalFormatting.ReadExtensionList(reader);
                     break;
@@ -572,18 +634,13 @@ public static class WorksheetReader
         /// </summary>
         private static WorksheetElement? Deferred(string localName) => localName switch
         {
-            "sheetProtection" => WorksheetElement.SheetProtection,
-            "autoFilter" => WorksheetElement.AutoFilter,
             "mergeCells" => WorksheetElement.MergeCells,
-            "dataValidations" => WorksheetElement.DataValidations,
-            "hyperlinks" => WorksheetElement.Hyperlinks,
             "printOptions" => WorksheetElement.PrintOptions,
             "pageMargins" => WorksheetElement.PageMargins,
             "pageSetup" => WorksheetElement.PageSetup,
             "headerFooter" => WorksheetElement.HeaderFooter,
             "rowBreaks" => WorksheetElement.RowBreaks,
             "colBreaks" => WorksheetElement.ColBreaks,
-            "tableParts" => WorksheetElement.TableParts,
             _ => null,
         };
 
@@ -616,6 +673,16 @@ public static class WorksheetReader
         private void ReadColumn(XmlReader reader)
         {
             var location = ReportLocation.ForSheet(sheetName);
+
+            // §4.9's third phonetic construct. Presence, not display: §4.9 makes displaying it
+            // "a flag set on a rendered cell", and a column default is not a cell. Read before
+            // the span is validated below, because a `col` the grid cannot hold still tells the
+            // truth about the file containing phonetic markup.
+            if (XmlAttributes.ReadBoolean(reader.GetAttribute("phonetic"), "col/@phonetic", report, location))
+            {
+                _detections.RecordPhonetic(displayed: false);
+            }
+
             int? min = XmlAttributes.ReadIndex(reader.GetAttribute("min"), "col/@min", report, location);
             int? max = XmlAttributes.ReadIndex(reader.GetAttribute("max"), "col/@max", report, location);
 
@@ -927,6 +994,15 @@ public static class WorksheetReader
             // call consumes the element, and an XmlReader's attributes go with its position.
             int xf = XmlAttributes.ReadIndex(reader.GetAttribute("s"), "c/@s", report, cellLocation) ?? 0;
 
+            // §4.3: "@ph phonetic display flag is recorded (§4.9)". This is the one construct
+            // §4.9 calls *displayed* — "flag set on a rendered cell" — and it is recorded here,
+            // past every skip path above, so a cell the grid could not hold cannot escalate the
+            // sheet's status to unsupported.
+            if (XmlAttributes.ReadBoolean(reader.GetAttribute("ph"), "c/@ph", report, cellLocation))
+            {
+                _detections.RecordPhonetic(displayed: true);
+            }
+
             CellContent content = valueReader.Read(reader, cellLocation);
             var cell = new Cell(cellRef, content.Value, xf, content.Formula);
 
@@ -1218,7 +1294,8 @@ public static class WorksheetReader
 /// </param>
 /// <param name="LegacyDrawing">
 /// The VML drawing relationship as the graph recorded it (§2.2, <c>PartRole.VmlDrawing</c>). No
-/// warning is raised here: the part's detection and its W1013 belong to the detect-only reader.
+/// warning is raised here: the part's detection and its W1013 belong to
+/// <see cref="DetectOnlyParts"/>.
 /// </param>
 /// <param name="FitToPage">
 /// <c>sheetPr/pageSetUpPr/@fitToPage</c> (§3, "stored for print module"), or
