@@ -813,6 +813,138 @@ public sealed class WorksheetReaderTests
             .Value.ShouldBe(new CellValue.Number(5));
     }
 
+    [Theory]
+
+    // The misplaced element one level down, reached through the branch: `sheetPr`, `sheetViews`
+    // and `cols` are the three the pass walks into, so they are the three a wrapper can hide
+    // something inside of.
+    [InlineData("""<sheetPr><mc:AlternateContent><mc:Fallback><sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData></mc:Fallback></mc:AlternateContent></sheetPr>""")]
+    [InlineData("""<sheetFormatPr defaultRowHeight="15"/><cols><mc:AlternateContent><mc:Fallback><sheetFormatPr defaultRowHeight="200"/></mc:Fallback></mc:AlternateContent></cols>""")]
+    [InlineData("""<sheetViews><mc:AlternateContent><mc:Fallback><drawing r:id="rIdX"/><legacyDrawing r:id="rIdY"/></mc:Fallback></mc:AlternateContent></sheetViews>""")]
+
+    // A branch nested inside markup §2.3 says to ignore: the wrapper is consumed whole, so the
+    // filter never gets to splice anything out of it.
+    [InlineData("""<cols><col min="1" max="2" width="7"/></cols><foo:ext><mc:AlternateContent><mc:Fallback><col min="5" max="9" width="99"/></mc:Fallback></mc:AlternateContent></foo:ext>""")]
+
+    // And the other direction — a branch at the top level splices a *grandchild* name up to
+    // depth 1, where §3 does not place it either.
+    [InlineData("""<sheetViews/><mc:AlternateContent><mc:Fallback><sheetView rightToLeft="1"/></mc:Fallback></mc:AlternateContent>""")]
+    [InlineData("""<sheetPr/><mc:AlternateContent><mc:Fallback><pageSetUpPr fitToPage="1"/></mc:Fallback></mc:AlternateContent>""")]
+    public void A_misplaced_element_wrapped_in_markup_compatibility_still_does_not_reach_the_model(string body)
+    {
+        // The obvious way to defeat routing that keys on depth: wrap the misplaced element in an
+        // `mc:AlternateContent`, whose branch content the §2.3 filter re-reports two levels
+        // shallower than it is written. That arithmetic is what the routing rests on, so the two
+        // belong in one test rather than one each — the filter and the routing were each verified
+        // alone, and this is the composition neither covers.
+        //
+        // Each body places its marker where the arithmetic would land it on a case arm if the
+        // subtraction and the parent cursor did not agree, and nothing else in the sheet carries
+        // that value: rows at all, a 99-char span, a 200pt default height, an RTL flag, a
+        // fitToPage, or a drawing relationship.
+        WorksheetRunResult run = Run(string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"));
+
+        run.Only.Sheet.Rows.ShouldBeEmpty();
+        run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
+        run.Only.Sheet.Format.DefaultRowHeightPt.ShouldNotBe(200);
+        run.Only.Sheet.RightToLeft.ShouldBeFalse();
+        run.Only.FitToPage.ShouldBeNull();
+        run.Only.DrawingRelationshipId.ShouldBeNull();
+        run.Only.LegacyDrawingRelationshipId.ShouldBeNull();
+
+        // §3 ignores `dimension` so a file cannot state its own extent; a `sheetData` smuggled in
+        // through a branch would be that door by another route.
+        run.Only.UsedRangeCells.ShouldBe(0);
+
+        // §2.3 ignores this content "without warning", so refusing it is silent.
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Markup_compatibility_inside_sheet_data_still_yields_the_rows_and_cells_it_wraps()
+    {
+        // The mirror of the theory above, and the half that keeps it from being vacuous: the same
+        // arithmetic has to *find* rows and cells spliced out of a branch, at the two levels
+        // `sheetData` and `row` count on. Drop the filter's subtraction and the misplaced cases
+        // above stay refused — they simply arrive deeper — so only this direction tells a working
+        // splice from a broken one.
+        WorksheetRunResult wrappedRow = Run(
+            """<sheetData><mc:AlternateContent><mc:Fallback><row r="1"><c r="A1"><v>7</v></c></row></mc:Fallback></mc:AlternateContent></sheetData>""");
+
+        wrappedRow.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Number(7));
+        wrappedRow.Only.UsedRangeCells.ShouldBe(1);
+
+        WorksheetRunResult wrappedCell = Run(
+            """<sheetData><row r="1"><mc:AlternateContent><mc:Fallback><c r="A1"><v>7</v></c></mc:Fallback></mc:AlternateContent></row></sheetData>""");
+
+        wrappedCell.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Number(7));
+
+        // An understood `mc:Choice` beats the `mc:Fallback` at grandchild depth too — a won Choice
+        // is spliced by the same push, but only the Fallback path was pinned.
+        WorksheetRunResult chosen = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<cols><mc:AlternateContent><mc:Choice Requires="x14ac" xmlns:x14ac="{OoxmlNamespaces.SpreadsheetMlAc}"><col min="1" max="2" width="7"/></mc:Choice><mc:Fallback><col min="1" max="2" width="3"/></mc:Fallback></mc:AlternateContent></cols><sheetData/>"""));
+
+        chosen.Only.Sheet.Columns.ShouldHaveSingleItem().WidthChars.ShouldBe(7);
+    }
+
+    [Theory]
+
+    // A foreign sibling inside `sheetData` wrapping a row, and inside `row` wrapping a cell.
+    // Consuming the wrapper is what drops what is inside it; the sibling after it is what shows
+    // the pass carried on from the right place.
+    [InlineData(
+        """<sheetData><foo:ext><row r="1"><c r="A1"><v>7</v></c></row></foo:ext><row r="2"><c r="A2"><v>9</v></c></row></sheetData>""")]
+    [InlineData(
+        """<sheetData><row r="2"><foo:ext><c r="A1"><v>7</v></c></foo:ext><c r="A2"><v>9</v></c></row></sheetData>""")]
+    public void Ignorable_markup_inside_sheet_data_is_consumed_and_the_pass_carries_on(string body)
+    {
+        // §2.3 at the two levels below the element dispatch. Characterisation rather than a
+        // behaviour change: before these loops consumed foreign markup they stepped over it, and
+        // the level guards refused what was inside either way. Pinned because the shape a future
+        // refactor gets wrong is exactly the one OPEN-23 (f) came from — walking into markup §2.3
+        // says to ignore, and adopting a child of it.
+        WorksheetRunResult run = Run(body);
+
+        Row row = run.Only.Sheet.Rows.ShouldHaveSingleItem();
+        row.Index1.ShouldBe(2);
+        Cell cell = row.Cells.ShouldHaveSingleItem();
+        cell.Ref.Col1.ShouldBe(1);
+        cell.Value.ShouldBe(new CellValue.Number(9));
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""<cols><col min="1" max="2" width="7"/></cols><hyperlinks><col min="5" max="9" width="99"/></hyperlinks>""")]
+    [InlineData("""<sheetViews/><extLst><sheetView rightToLeft="1"/></extLst>""")]
+    [InlineData("""<sheetPr/><pageMargins><pageSetUpPr fitToPage="1"/></pageMargins>""")]
+    public void A_handler_that_breaks_the_seam_contract_cannot_resurrect_the_misplacement(string body)
+    {
+        // `IWorksheetElementHandler` requires the implementation to leave the reader on its
+        // element's end tag, and `DeferredWorksheetElements` keeps that. But every one of its
+        // cases is a placeholder for a module still to land, and a handler that reads its
+        // element's attributes and returns breaks the contract without breaking a test — so what
+        // matters is what a broken one can cost.
+        //
+        // The answer has to stay "the element's own content, and nothing else": the parent cursor
+        // is assigned for *every* worksheet child, deferred ones included, so a `col` or a
+        // `sheetView` inside an element the handler walked out of matches no parent and is
+        // consumed. Move that assignment onto the arms that own an element and this goes red while
+        // every other case in the file stays green.
+        WorksheetRunResult run = Run(
+            string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"),
+            elements: new SloppyElementHandler());
+
+        run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
+        run.Only.Sheet.RightToLeft.ShouldBeFalse();
+        run.Only.FitToPage.ShouldBeNull();
+        run.ExitCode.ShouldBe(0);
+    }
+
     [Fact]
     public void A_deferred_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
     {
@@ -954,6 +1086,23 @@ public sealed class WorksheetReaderTests
     /// module, so "this element was routed to that owner" can be asserted directly rather than
     /// inferred from the absence of an effect that no owner produces yet.
     /// </summary>
+    /// <summary>
+    /// A handler that breaks <see cref="IWorksheetElementHandler"/>'s end-tag contract: it claims
+    /// the element and leaves the reader on its start tag, so the streamed pass walks into it.
+    /// </summary>
+    /// <remarks>
+    /// Not a shape the shipped handler has — <see cref="DeferredWorksheetElements"/> consumes every
+    /// element whole — but the shape a module replacing one of its cases can arrive with. The test
+    /// using it asserts the blast radius, not that the contract is optional.
+    /// </remarks>
+    private sealed class SloppyElementHandler : IWorksheetElementHandler
+    {
+        public void Handle(WorksheetElement element, System.Xml.XmlReader reader, string sheet)
+        {
+            // Deliberately nothing: the element is claimed and not consumed.
+        }
+    }
+
     private sealed class RecordingElementHandler : IWorksheetElementHandler
     {
         internal List<WorksheetElement> Handled { get; } = [];
