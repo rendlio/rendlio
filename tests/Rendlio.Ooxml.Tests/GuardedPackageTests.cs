@@ -471,6 +471,55 @@ public sealed class GuardedPackageTests
     }
 
     [Fact]
+    public void A_counter_breach_is_reported_ahead_of_a_length_mismatch_in_the_same_entry()
+    {
+        // §3.1 step 5's Ordering clause, third leg. It promises that a counter breach is always
+        // reported ahead of a length mismatch in the same entry — W8013/W8003/W8004, never W8014.
+        // SEC/total-bomb pins the W8003 leg and SEC/entry-bomb the W8013 leg; both of those
+        // entries do lie about their size while breaching a cap. The ratio guard's leg had
+        // nothing: every ratio test in this file and SEC/ratio-bomb alike declares truthfully, so
+        // none of them can tell whether the guard inside the read loop or the comparison after it
+        // answers first.
+        //
+        // The two halves differ only in whether the produced count clears the ratio guard's 1 MiB
+        // floor, so the control is what makes this about precedence rather than about the guard:
+        // the same lie is W8014 when no counter fires, and W8004 when one does.
+        byte[] declared = new byte[64 * 1024];
+        Array.Fill(declared, (byte)'A');
+
+        byte[] overTheFloor = new byte[2 * 1024 * 1024];
+        Array.Fill(overTheFloor, (byte)'A');
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage bomb = Open(
+            ZipBuilder.Build(
+                new ZipEntrySpec("xl/sharedStrings.xml", declared) with { RawPayload = Compress(overTheFloor) }),
+            governor);
+
+        ResourceLimitException breach =
+            Should.Throw<ResourceLimitException>(() => bomb.OpenPart(bomb.Parts[0]));
+        breach.Kind.ShouldBe(LimitKind.CompressionRatio);
+        breach.Fault.Code.ShouldBe(SecurityWarnings.CompressionRatioExceeded);
+        breach.Fault.ExitCode.ShouldBe(4);
+
+        // The control: under the floor the ratio is not consulted at all, so the entry reaches its
+        // end and the identical lie is answered by the length comparison instead.
+        byte[] underTheFloor = new byte[512 * 1024];
+        Array.Fill(underTheFloor, (byte)'A');
+
+        using ResourceGovernor quiet = GuardedRun.Governor();
+        using GuardedPackage truncated = Open(
+            ZipBuilder.Build(
+                new ZipEntrySpec("xl/sharedStrings.xml", declared) with { RawPayload = Compress(underTheFloor) }),
+            quiet);
+
+        InvalidContainerException mismatch =
+            Should.Throw<InvalidContainerException>(() => truncated.OpenPart(truncated.Parts[0]));
+        mismatch.Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
+        mismatch.Fault.ExitCode.ShouldBe(3);
+    }
+
+    [Fact]
     public void A_stored_entry_that_lies_about_its_length_never_reaches_step_5_at_all()
     {
         // Why step 5's length clause is a Deflate rule in practice, asserted rather than argued.
