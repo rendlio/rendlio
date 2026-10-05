@@ -233,10 +233,12 @@ public sealed class Fs12OpenDecisionTests
                 .ShouldContain("Resolved 2026-10-04", Case.Sensitive, id);
         }
 
-        // OPEN-8 and OPEN-9 were opened by the same measurement; they are the reason the two
-        // resolutions are honest about what they did not settle.
-        rows.ShouldContainKey("OPEN-8");
+        // OPEN-9 and OPEN-10 were opened by the same measurement; they are the reason the two
+        // resolutions are honest about what they did not settle. They were authored as OPEN-8 and
+        // OPEN-9 and renumbered on rebase: RE-53 published its own OPEN-8 first, and an append-only
+        // register settles a collision in favour of the number already merged.
         rows.ShouldContainKey("OPEN-9");
+        rows.ShouldContainKey("OPEN-10");
     }
 
     [Fact]
