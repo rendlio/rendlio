@@ -536,6 +536,149 @@ public sealed class ConditionalFormattingReaderTests
         run.Warnings.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void An_sqref_keeps_no_trace_of_FS_01_4_2s_absolute_markers()
+    {
+        // §4.2: the `$` markers are "accepted and discarded (absoluteness is irrelevant)". A CF
+        // range is a set of cells, so `$A$1:$B$3` and `A1:B3` are the same set — and a reader that
+        // refused the marked spelling would drop the whole block on a hand-authored producer.
+        WorksheetRunResult run = Run(
+            """<conditionalFormatting sqref="$A$1:$B$3 $D$2"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>""");
+
+        Blocks(run).ShouldHaveSingleItem().Ranges.ShouldBe([
+            new CellRange(new CellRef(1, 1), new CellRef(3, 2)),
+            new CellRange(new CellRef(2, 4), new CellRef(2, 4)),
+        ]);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_xm_sqref_written_before_its_rules_still_keys_them()
+    {
+        // §1 names the twin key as "@id (GUID) and xm:sqref" and fixes no order between the two.
+        // Excel writes the sqref last, so a reader that keyed each rule as it met it would pass
+        // every Excel file and hand FS-04 an unkeyable twin on a producer that writes it first.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><xm:sqref>B2:B4</xm:sqref><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+
+        entry.Id.ShouldBe("{Z}");
+        entry.Ranges.ShouldBe([new CellRange(new CellRef(2, 2), new CellRef(4, 2))]);
+    }
+
+    [Fact]
+    public void One_x14_blocks_sqref_does_not_reach_the_next_block()
+    {
+        // Each `x14:conditionalFormatting` carries its own half of the key. A reader holding the
+        // ranges across blocks would key the second rule to the cells of the first, and §1's
+        // override would then fire on a range the file never wrote it for — the block stating no
+        // sqref at all is the case that makes a leak visible rather than merely wrong.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{A}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{B}"><x14:dataBar/></x14:cfRule><xm:sqref>C5:C6</xm:sqref></x14:conditionalFormatting><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{C}"><x14:dataBar/></x14:cfRule></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        Extensions(run).Select(static entry => entry.Id).ShouldBe(["{A}", "{B}", "{C}"]);
+        Extensions(run).Select(static entry => entry.Ranges).ShouldBe([
+            new[] { new CellRange(new CellRef(1, 1), new CellRef(2, 1)) },
+            [new CellRange(new CellRef(5, 3), new CellRef(6, 3))],
+            [],
+        ]);
+    }
+
+    [Fact]
+    public void An_x14_length_stating_its_own_default_is_not_the_same_as_stating_nothing()
+    {
+        // `maxLength="100"` is x14's own default written out. It has to come back as 100 and not
+        // as null, because null is what §1's override reads as "the x14 side said nothing, keep
+        // the classic 90" — collapsing the two would render a file that explicitly asked for 100
+        // at 90, while An_x14_dataBar_stating_nothing_takes_FS_04_1s_x14_defaults still passed.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar minLength="0" maxLength="100"/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfDataBarExtension bar = Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull();
+
+        (bar.MinLength, bar.MaxLength).ShouldBe((0, 100));
+    }
+
+    [Fact]
+    public void An_x14_rule_carrying_no_dataBar_is_still_handed_on_with_its_key()
+    {
+        // §1's read list has one x14 element on it, so an x14 rule holding anything else models
+        // nothing — but dropping the entry would take the twin key with it, and FS-04's W2507 is
+        // precisely the report that such a rule was seen and not read.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="expression" id="{Z}"><xm:f>A1&gt;0</xm:f></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfRuleExtension entry = Extensions(run).ShouldHaveSingleItem();
+
+        entry.Id.ShouldBe("{Z}");
+        entry.Type.ShouldBe(CfRuleType.Expression);
+        entry.Ranges.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(2, 1))]);
+        entry.DataBar.ShouldBeNull();
+        entry.CarriesUnreadContent.ShouldBeTrue();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Theory]
+
+    // A decimal comma: the de-DE spelling of 1.5, which §5.1's production does not admit and an
+    // ambient-culture parse would read as 15.
+    [InlineData("1,5")]
+
+    // Stated and empty.
+    [InlineData("")]
+
+    // Not a number at all.
+    [InlineData("abc")]
+
+    // Overflows the type: double.TryParse returns +infinity for it, which is not a threshold.
+    [InlineData("1e999")]
+    public void A_cfvo_val_outside_FS_04_5_1s_number_production_is_left_null(string value)
+    {
+        // The other half of A_formula_cfvo_resolves_only_when_its_val_is_a_bare_numeric_literal:
+        // §4 splits a null Val by type, and for `num` it is W2505 ("missing/non-numeric @val where
+        // required"). FS-04 raises it; this reader owes it a null rather than a 0 that would
+        // resolve as a threshold the file never wrote.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="num" val="{value}"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().ColorScale.ShouldNotBeNull()
+            .Cfvos[0].ShouldBe(new Cfvo(CfvoType.Num, Val: null, Gte: true));
+    }
+
+    [Theory]
+    [InlineData("-2.5", -2.5)]
+    [InlineData("1E3", 1000d)]
+    [InlineData("0.5", 0.5)]
+    public void A_cfvo_val_is_read_invariantly_whatever_the_ambient_culture(string value, double expected)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)". Under de-DE a reader using
+        // the ambient culture reads `-2.5` as −25 and `0.5` as 5 — a threshold off by an order of
+        // magnitude, which no later stage can detect. Asserted here and not only on the fixture,
+        // whose cfvo values are whole numbers that survive the wrong culture intact.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            WorksheetRunResult run = Run(string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<conditionalFormatting sqref="A1:A2"><cfRule type="colorScale" priority="1"><colorScale><cfvo type="num" val="{value}"/><cfvo type="max"/><color rgb="FF000000"/><color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting>"""));
+
+            Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem().ColorScale.ShouldNotBeNull()
+                .Cfvos[0].Val.ShouldBe(expected);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
     private static WorksheetRunResult Run(string worksheetBody) =>
         WorksheetRun.Build(TestPackage.WithWorksheetBody(worksheetBody));
 
