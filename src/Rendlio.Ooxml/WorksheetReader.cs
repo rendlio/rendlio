@@ -44,6 +44,15 @@ public static class WorksheetReader
     private const string LegacyDrawingElement = "legacyDrawing";
 
     /// <summary>
+    /// Whether dropping this cell loses something the file states. A blank, unformatted,
+    /// formula-less cell is a placeholder, and superseding one changes no output — so it is not a
+    /// deviation to report. On the outer class because both the streamed pass and
+    /// <c>RowDraft.NormaliseCells</c> ask the question.
+    /// </summary>
+    private static bool Carries(Cell cell) =>
+        cell.Value is not CellValue.Blank || cell.Formula is not null || cell.XfIndex != 0;
+
+    /// <summary>
     /// Reads a worksheet part into the sheet it belongs to.
     /// </summary>
     /// <param name="package">The container, already validated by the FS-12 §3 walk.</param>
@@ -565,7 +574,16 @@ public static class WorksheetReader
             }
 
             RowDraft draft;
-            if (_rows.Count > 0 && index == _lastRowIndex)
+
+            // "The same index as the last row in the model" — read off the model rather than off
+            // _lastRowIndex, which is the *implicit-rule* cursor and holds the index of the last
+            // row element read whether or not it was accepted. The two coincided until the skip
+            // path above began advancing the cursor past an out-of-grid row; after that,
+            // `<row r="5"/><row r="0"/><row r="5"/>` defeated both this guard and the
+            // `index < _maxRowIndex` one at once and let two rows numbered 5 into the model. One
+            // field, one meaning: the cursor answers "what does the next omitted @r mean", this
+            // answers "is this a duplicate of the row I last kept".
+            if (_rows.Count > 0 && index == _rows[^1].Index1)
             {
                 // Two row elements carrying the same @r. §3 states no rule; the oracle probe
                 // recorded Excel accepting the file and merging the two elements' cells
@@ -576,11 +594,16 @@ public static class WorksheetReader
                 draft.Merged = true;
                 _merged = true;
 
-                // The second element's own @ht / @s / @customHeight / @customFormat /
-                // @outlineLevel are never read, so they are declarations the file made that this
-                // sheet does not apply. Recorded here rather than left to the merge being
-                // "obviously" lossless.
-                Supersede(RowLocation(index));
+                // Reported only when the second element actually declares a row property, because
+                // only then is a declaration lost. The merge itself is a structural fix and
+                // renders exactly what the file names — which is the probe's own canonical shape,
+                // two `<row r="1">` elements carrying nothing but cells — and calling that
+                // `approximated` would claim a deviation that did not happen (§7: "rendered
+                // inexactly").
+                if (DeclaresRowProperties(reader))
+                {
+                    Supersede(RowLocation(index));
+                }
             }
             else
             {
@@ -603,6 +626,25 @@ public static class WorksheetReader
                 budget.Verify(UsedRange());
             }
         }
+
+        /// <summary>
+        /// Whether a <c>row</c> element declares any of the properties <see cref="NewDraft"/> reads
+        /// — the ones a merge into an earlier element drops.
+        /// </summary>
+        /// <remarks>
+        /// Presence, not value. A second element that re-declares <c>ht="30"</c> where the first
+        /// already said <c>ht="30"</c> loses nothing in effect, and this reports it anyway; the
+        /// alternative is a second full attribute read whose W2010s would double up on a malformed
+        /// value. The bound is deliberate: a producer writing one row twice with identical
+        /// properties is a stranger shape than the one this guard exists to stop reporting.
+        /// </remarks>
+        private static bool DeclaresRowProperties(XmlReader reader) =>
+            reader.GetAttribute("ht") is not null
+            || reader.GetAttribute("hidden") is not null
+            || reader.GetAttribute("customHeight") is not null
+            || reader.GetAttribute("s") is not null
+            || reader.GetAttribute("customFormat") is not null
+            || reader.GetAttribute("outlineLevel") is not null;
 
         private RowDraft NewDraft(XmlReader reader, int index, ReportLocation location) => new(
             index,
@@ -727,9 +769,14 @@ public static class WorksheetReader
                 // Two c elements addressing the same column. §3 states no rule and the model
                 // contract makes a row's cells ascending, so the later element stands — the same
                 // "last write wins" the duplicate-row merge above rests on (FS-01 OPEN-22 (d)).
-                // The earlier cell's whole value goes with it, which is why it is reported.
+                // The earlier cell's whole value goes with it, which is why it is reported — unless
+                // it carried nothing to lose.
+                Cell dropped = draft.Cells[^1];
                 draft.Cells[^1] = cell;
-                Supersede(cellLocation);
+                if (Carries(dropped))
+                {
+                    Supersede(cellLocation);
+                }
             }
             else
             {
@@ -856,15 +903,19 @@ public static class WorksheetReader
         }
 
         /// <summary>
-        /// A row-level report location. FS-09 §2's model is <c>(sheet, ref, objectId)</c> and a row
-        /// is none of the three, so <c>objectId</c> carries it — the same field, and the same open
-        /// question (FS-01 OPEN-12), as the schema path <see cref="WorkbookReader"/> puts there for
-        /// a <c>sheets/sheet</c> entry. Naming a cell in the row instead would be a location the
-        /// file never wrote.
+        /// A row-level report location, spelled as the whole-row range <c>N:N</c>.
         /// </summary>
-        private ReportLocation RowLocation(int index1) => ReportLocation.ForObject(
+        /// <remarks>
+        /// In <see cref="ReportLocation.Ref"/>, which the type documents as "A1 cell <em>or
+        /// range</em>", rather than in <c>objectId</c> — whose documented meaning is a
+        /// drawing/chart part-relative id, and repurposing it would lean on FS-01 OPEN-12 for no
+        /// reason. <c>N:N</c> is A1's own spelling for a row (it is FS-01 §4.6's <c>rowRange</c>
+        /// production), so it needs no new vocabulary, and it sorts among the cell locations rather
+        /// than after them under <see cref="ReportLocationComparer"/>.
+        /// </remarks>
+        private ReportLocation RowLocation(int index1) => ReportLocation.ForCell(
             sheetName,
-            string.Format(CultureInfo.InvariantCulture, "row {0}", index1));
+            string.Format(CultureInfo.InvariantCulture, "{0}:{0}", index1));
 
         private static string Reference(CellRef cell) => Reference(cell.Row1, cell.Col1);
 
@@ -964,8 +1015,13 @@ public static class WorksheetReader
                 if (Cells.Count > 0 && Cells[^1].Ref.Col1 == cell.Ref.Col1)
                 {
                     // The stable sort kept the file's order within the group, so the one being
-                    // replaced is the earlier declaration and the one arriving is the later.
-                    (superseded ??= []).Add(cell.Ref);
+                    // replaced is the earlier declaration and the one arriving is the later. Only
+                    // a cell that carried something is a loss worth reporting.
+                    if (Carries(Cells[^1]))
+                    {
+                        (superseded ??= []).Add(cell.Ref);
+                    }
+
                     Cells[^1] = cell;
                     continue;
                 }
