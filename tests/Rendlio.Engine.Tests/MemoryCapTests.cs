@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -25,7 +27,14 @@ namespace Rendlio.Engine.Tests;
 /// </remarks>
 public sealed class MemoryCapTests
 {
-    /// <summary>The cap <c>spec/fixtures/SEC/memory-cap</c> declares: low enough to trip anywhere.</summary>
+    /// <summary>The FS-12 §Fixtures row these runs stand in for.</summary>
+    private const string Fixture = "SEC/memory-cap";
+
+    /// <summary>
+    /// The cap <see cref="Fixture"/> declares, and low enough to trip anywhere. Held against that
+    /// fixture's <c>gen.json</c> by <see cref="The_cap_the_fixture_declares_is_the_cap_this_file_trips"/>
+    /// rather than merely described as its value here.
+    /// </summary>
     private const string TrippingMegabytes = "1";
 
     /// <summary>A cap no test host can reach, so a run under it must finish untouched.</summary>
@@ -88,22 +97,36 @@ public sealed class MemoryCapTests
         // go. A stage-boundary trip alone would never exercise it, because nothing is on disk yet.
         using var directory = new OutputDirectory();
         using ResourceGovernor governor = Capped(TrippingMegabytes);
-        IReadOnlyList<string> duringRun = [];
+        IReadOnlyList<string> whenRefused = [];
 
         ConversionOutcome outcome = OutputProtocol.Run(
             OutputFixtures.Builder(),
             OutputFixtures.Envelope(),
             scope =>
             {
-                scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
-                duringRun = directory.FileNames();
+                // Caught only to look at the directory at the instant the checkpoint refused the
+                // run — after Write flushed and closed the temp file, before the scope's Dispose
+                // deletes it. Reading it after Run returned would show an empty directory whether
+                // or not anything had ever been written, which would leave "already flushed" as a
+                // premise rather than an observation (review round 1). Rethrown unchanged, so the
+                // protocol classifies the same exception it would have seen.
+                try
+                {
+                    scope.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("%PDF-1.7"));
+                }
+                catch (ResourceLimitException)
+                {
+                    whenRefused = directory.FileNames();
+                    throw;
+                }
+
                 return OutputFixtures.Envelope(pageCount: 1);
             },
             static _ => { },
             governor);
 
-        // Never reached: Write's own checkpoint is what threw.
-        duringRun.ShouldBeEmpty();
+        // The document existed, complete, under §10.1's fixed temp name when the limit was hit.
+        whenRefused.ShouldBe(["invoice.pdf" + PartialOutputScope.PartialSuffix]);
 
         outcome.Failure.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Memory);
         outcome.ExitCode.ShouldBe(4);
@@ -197,12 +220,23 @@ public sealed class MemoryCapTests
     [Fact]
     public void The_cap_the_fixture_declares_is_the_cap_this_file_trips()
     {
-        // spec/fixtures/SEC/memory-cap's gen.json says --max-memory 1. If that ever moved, these
-        // tests would keep passing against a number the fixture no longer names, and the fixture
-        // would document an abort nothing reproduces.
+        // The binding between spec/fixtures/SEC/memory-cap and the runs above, and it is only a
+        // binding if it reads the file: an assertion against BytesPerMegabyte would restate the
+        // MB→byte conversion two other tests already cover, and would stay green while the
+        // fixture's gen.json was retuned to a cap nothing here trips at. Review round 1 caught
+        // exactly that — the fixture's grid half is pinned by literals in MemoryCapFixtureTests
+        // and its cap half, the only half this file depends on, was pinned by nothing.
+        JsonNode options = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(RepoPaths.Fixture(Fixture), "gen.json")))!["options"]!;
+
+        // Both fields, in both units: the flag's own argument against the flag's own key, and the
+        // bytes the run is measured against against the variable's key. Either one alone would
+        // let the two halves of gen.json drift apart from this side.
+        TrippingMegabytes.ShouldBe(
+            options["maxMemoryMegabytes"]!.GetValue<long>().ToString(CultureInfo.InvariantCulture));
         ResourceLimits.Defaults.WithMaxMemoryFlag(TrippingMegabytes)
             .MaxMemoryBytes
-            .ShouldBe(ResourceLimits.BytesPerMegabyte);
+            .ShouldBe(options["maxMemoryBytes"]!.GetValue<long>());
     }
 
     /// <summary>A governor whose cap arrived the way an operator sets one: through the flag.</summary>
