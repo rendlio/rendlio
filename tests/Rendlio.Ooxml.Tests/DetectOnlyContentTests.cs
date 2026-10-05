@@ -234,7 +234,7 @@ public sealed class DetectOnlyContentTests
     {
         // §4.8 resolves @r:id through the sheet's rels "TargetMode=External". A relationship
         // pointing inside the package is not a target this model can carry, and inventing one
-        // would put a link in the model the file never wrote.
+        // would put a link in the model the file never wrote (FS-01 OPEN-26 (c)).
         WorksheetRunResult run = Read(
             """<hyperlinks><hyperlink ref="A1" r:id="rId7"/></hyperlinks>""",
             [Rel.Office("rId7", "hyperlink", "../drawings/drawing1.xml")]);
@@ -245,7 +245,40 @@ public sealed class DetectOnlyContentTests
     [Fact]
     public void A_hyperlink_r_id_the_sheet_never_declared_yields_no_uri()
     {
+        // A dangling relationship reference. FS-01 OPEN-26 (c): the hyperlink still stands and
+        // still covers its range, and the occurrence above is what says the milestone rendered
+        // nothing for it — there is no FS-01 code for a broken r:id to raise.
         WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="A1" r:id="rIdMissing"/></hyperlinks>""");
+
+        run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem().ExternalUri.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_hyperlink_naming_no_destination_at_all_still_covers_its_range()
+    {
+        // Neither @r:id nor @location — schema-valid (both are optional) and useless. The
+        // reading is the same as the two above: the range stands, both destination members are
+        // null, and the model cannot be told from an internal link whose @location is absent.
+        // FS-01 OPEN-26 (c).
+        WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="C3" tooltip="Nowhere"/></hyperlinks>""");
+
+        Hyperlink hyperlink = run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem();
+        hyperlink.Range.ShouldBe(new CellRange(new CellRef(3, 3), new CellRef(3, 3)));
+        hyperlink.ExternalUri.ShouldBeNull();
+        hyperlink.Location.ShouldBeNull();
+        hyperlink.Tooltip.ShouldBe("Nowhere");
+
+        run.Feature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void One_sheet_s_relationships_never_answer_another_sheet_s_r_id()
+    {
+        // Relationship ids are unique per source part, not per package. The lookup table built
+        // for this sheet is filtered by Source before the id becomes a key, so an rId1 declared
+        // by the *workbook* part — which every one of these packages has, pointing at the
+        // worksheet — cannot answer the sheet's own rId1.
+        WorksheetRunResult run = Read("""<hyperlinks><hyperlink ref="A1" r:id="rId1"/></hyperlinks>""");
 
         run.Only.Sheet.Hyperlinks.ShouldHaveSingleItem().ExternalUri.ShouldBeNull();
     }
@@ -254,19 +287,52 @@ public sealed class DetectOnlyContentTests
     [InlineData("1:3")]
     [InlineData("A:C")]
     [InlineData("XFE1")]
-    [InlineData("")]
     [InlineData("not-a-ref")]
     public void A_hyperlink_ref_that_names_no_rectangle_is_dropped_and_warned(string reference)
     {
         // §4.8 states no rule for these. W1016 is the module's only code for a reference it
         // cannot place; dropping beats clamping, which would link cells the file never named
-        // (FS-01 OPEN-26). The occurrence still stands: the hyperlink is in the file.
+        // (FS-01 OPEN-26 (a)). The occurrence still stands: the hyperlink is in the file.
         WorksheetRunResult run = Read(
             $"""<hyperlinks><hyperlink ref="{reference}" location="Sheet1!A1"/></hyperlinks>""");
 
         run.Only.Sheet.Hyperlinks.ShouldBeEmpty();
-        run.Warning(ParseWarnings.CellOutsideSheetLimits).Severity.ShouldBe(WarningSeverity.Warn);
         run.Feature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped).Count.ShouldBe(1);
+
+        // Quoted and located exactly as WorksheetReader.ReadCell raises the same code, so a
+        // consumer cannot tell which reader refused a reference from how the entry reads.
+        ReportWarning warning = run.Warning(ParseWarnings.CellOutsideSheetLimits);
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe($"Cell reference {reference} outside sheet limits; cell skipped.");
+        warning.Location.ShouldNotBeNull().Ref.ShouldBe(reference);
+        warning.Location.Sheet.ShouldBe(Sheet);
+    }
+
+    [Theory]
+    [InlineData("""<hyperlink ref="" location="Sheet1!A1"/>""")]
+    [InlineData("""<hyperlink location="Sheet1!A1"/>""")]
+    public void A_hyperlink_with_no_ref_at_all_is_the_occurrence_and_nothing_else(string element)
+    {
+        // @ref is required by the schema, so this element declares no range — a different fact
+        // from a range that cannot be placed, and one W1016 cannot state: its template quotes a
+        // reference and there is none. Emitting it anyway produced
+        // "Cell reference  outside sheet limits" — an empty hole in a sentence FS-09 §6 takes
+        // from the table verbatim. So the occurrence is the whole report entry, the same reading
+        // OPEN-20 takes for a `sheet` element with no @name. FS-01 OPEN-26 (a).
+        WorksheetRunResult run = Read($"<hyperlinks>{element}</hyperlinks>");
+
+        run.Has(ParseWarnings.CellOutsideSheetLimits).ShouldBeFalse();
+
+        FeatureEntry entry = run.Feature(Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped);
+        entry.Count.ShouldBe(1);
+
+        // Located on the sheet, because the element named nowhere else.
+        ReportLocation location = entry.Locations.ShouldHaveSingleItem();
+        location.Sheet.ShouldBe(Sheet);
+        location.Ref.ShouldBeNull();
+
+        run.Only.Sheet.Hyperlinks.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]

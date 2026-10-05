@@ -24,7 +24,7 @@ Sibling-owned elements are present too, and must come back untouched.
 | `c r="XFE9"` | §4.2: column 16 385 — outside the grid, **W1016**, cell skipped |
 | `c/f` on `A3` | §4.5 rule 1: kind recorded, text **not** retained at M1 |
 | `mergeCells`, `pageMargins`, `pageSetup` | owned by sibling modules: recognised, consumed whole, parsed by nobody |
-| `drawing`, `legacyDrawing` | §3's last two rows: "r:id recorded" — and **no warning** |
+| `drawing`, `legacyDrawing` | §3's last two rows: "r:id recorded" — the *streamed reader* raises no warning. The `vmlDrawing` **part** the second resolves to is a §2.2 detection, so the run carries one **W1013** (info) and one `F-LAY-comments-print` `skipped` occurrence, raised by `DetectOnlyParts` from the part graph |
 
 ### The `sheetData` shapes
 
@@ -70,9 +70,11 @@ is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
 - `A_skipped_cell_is_reported_as_skipped_rather_than_unsupported` — exit **1**: no workbook can
   address column 16 385, so nothing that would have printed was lost (§7's status policy).
 - `The_used_range_is_computed_from_the_cells_and_not_from_dimension` — **36**, not 147 456.
-- `Recording_the_legacy_drawing_raises_no_warning` — the vmlDrawing *part* detection and its
-  W1013 belong to the detect-only child; two readers emitting one code would be two report
-  entries for one fact.
+- `Recording_the_legacy_drawing_raises_exactly_one_W1013` — the vmlDrawing *part* detection and
+  its W1013 belong to `DetectOnlyParts`, and the streamed reader records the `r:id` without
+  warning. Both run in this pipeline, so the fact reaches the report **once**, located on the
+  part rather than on the sheet; two readers emitting one code would be two report entries for
+  one fact.
 - `Reading_the_fixture_twice_yields_deep_equal_models_and_identical_reports` and
   `Reading_the_fixture_under_any_current_culture_changes_nothing` (de-DE, tr-TR, ar-SA) — FS-01
   §7. Under de-DE, `@defaultRowHeight="15.75"` read through the ambient culture would become
@@ -111,10 +113,14 @@ then review the diff and commit.
 
 ## Expectation at this milestone
 
-Exit **1**: one W1030 (out-of-order rows and cells, normalised) and one W1016 (`XFE9` skipped),
-with `F-PARSE-worksheet` recorded `approximated` for the normalisation and `skipped` for the
-cell. No `unsupported` occurrence — every cell here is a plain number, which is the one `@t`
-case FS-01 §4.3's typed-value reader has not had to land yet.
+Exit **1**, from three warnings: one W1030 (out-of-order rows and cells, normalised), one W1016
+(`XFE9` skipped), and one W1013 (info) for the `vmlDrawing` part. `F-PARSE-worksheet` is recorded
+`approximated` for the normalisation and `skipped` for the cell; `F-LAY-comments-print` is
+recorded `skipped` for the VML part. The last of those three belongs to `DetectOnlyParts` rather
+than to the streamed reader this fixture is about — it is enumerated here because the fixture's
+claim is what the *run* produces, not what one stage does. No `unsupported` occurrence — every
+cell here is a plain number, which is the one `@t` case FS-01 §4.3's typed-value reader has not
+had to land yet.
 
 `expected.ir.json` is deliberately absent: golden IR arrives with the layout front (FS-08 §6),
 and pinning one now would pin a serializer this fixture is not about.
