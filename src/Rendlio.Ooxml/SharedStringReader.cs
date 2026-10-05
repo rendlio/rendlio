@@ -55,8 +55,10 @@ public static class SharedStringReader
     /// "referenced" could still be in doubt.
     /// </exception>
     /// <exception cref="ResourceLimitException">
-    /// The part declares more entries than <see cref="ResourceLimits.MaxSharedStrings"/> allows
-    /// (FS-12 §5, W8101): <c>resource-limit</c>, exit 4.
+    /// The part <em>holds</em> more entries than <see cref="ResourceLimits.MaxSharedStrings"/>
+    /// allows (FS-12 §5, W8101): <c>resource-limit</c>, exit 4. Holds, not declares — the pass
+    /// counts <c>si</c> elements and never reads <c>sst/@count</c>, so a file cannot talk its way
+    /// past the cap or into it.
     /// </exception>
     public static IReadOnlyList<RichText> Read(
         GuardedPackage package,

@@ -126,7 +126,11 @@ public sealed class RichTextReader
         // reader is what knows one was read, so the occurrence is recorded here rather than
         // remembered by the value reader that will call in. The shared-string side has no
         // counterpart because its occurrence is the *part*, which SharedStringReader records once.
-        if (string.Equals(reader.LocalName, InlineStringElement, StringComparison.Ordinal))
+        // Namespace-guarded like every other element match in this class: `is` is a short name a
+        // foreign namespace can also use, and an occurrence recorded for one would be a count the
+        // compat report publishes about markup Rendlio did not read as an inline string.
+        if (IsSpreadsheetMl(reader)
+            && string.Equals(reader.LocalName, InlineStringElement, StringComparison.Ordinal))
         {
             _report.Add(Features.F_PARSE_InlineStrings, FeatureStatus.Rendered, locate());
         }
@@ -294,7 +298,9 @@ public sealed class RichTextReader
             switch (reader.LocalName)
             {
                 // A run's font name is `rFont`, not the font record's `name` (ECMA-376 Part 1
-                // §18.4.7, CT_RPrElt). typeface="" is how markup spells "no face here".
+                // §18.4.7, CT_RPrElt) — and its value is `@val`, where the DrawingML face a theme
+                // declares is `a:latin/@typeface`. `val=""` is how markup spells "no face here",
+                // which is why the length test is here and not a null check.
                 case FontNameElement:
                     fontName ??= reader.GetAttribute(ValueAttribute) is { Length: > 0 } face ? face : null;
                     break;
