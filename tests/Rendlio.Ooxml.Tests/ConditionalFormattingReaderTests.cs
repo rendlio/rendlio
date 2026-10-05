@@ -161,20 +161,66 @@ public sealed class ConditionalFormattingReaderTests
 
     [Theory]
 
+    // A whole-column band. FS-01 §4.6 states the expansion — "a column range rows 1..1 048 576"
+    // — so the extent is this module's own documented convention rather than an inference, and
+    // FS-04 expects the shape to arrive: its W2509 is for a "whole-column CF range" and its §8
+    // caps a statistics domain at the four million cells one costs.
+    [InlineData("A:C", 1, 1, CellRef.MaxRow, 3)]
+
+    // The same, reversed: the corners are ordered, so `C:A` is `A:C`.
+    [InlineData("C:A", 1, 1, CellRef.MaxRow, 3)]
+
+    // A whole-row band — "a row range spans columns 1..16 384" (§4.6).
+    [InlineData("1:3", 1, 1, 3, CellRef.MaxColumn)]
+
+    // The form Excel itself writes for a whole column, which goes through the rectangle arm. Here
+    // so the two spellings are pinned to the same extent and cannot drift apart.
+    [InlineData("A1:C1048576", 1, 1, CellRef.MaxRow, 3)]
+    public void A_whole_band_sqref_token_expands_to_the_extent_FS_01_4_6_states(
+        string sqref,
+        int fromRow,
+        int fromColumn,
+        int toRow,
+        int toColumn)
+    {
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<conditionalFormatting sqref="{sqref}"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Ranges.ShouldBe([
+            new CellRange(new CellRef(fromRow, fromColumn), new CellRef(toRow, toColumn)),
+        ]);
+
+        // Nothing is reported: the token names cells, so there is no deviation to record — and
+        // W1016 would have said it was "outside sheet limits", which is false of `A:C`.
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Theory]
+
     // Not an A1 range at all.
     [InlineData("nonsense")]
 
-    // A bare column range. §1 says "A1 ranges", and inferring rows 1..1 048 576 from `A:C` would
-    // be a range the FS does not state — reported instead.
-    [InlineData("A:C")]
-
-    // A bare row range, the same way.
-    [InlineData("1:3")]
-
     // Three corners.
     [InlineData("A1:B2:C3")]
+
+    // Mixed ends: neither a rectangle nor a band, and picking one reading would invent the corner
+    // the token does not carry.
+    [InlineData("A1:C")]
+    [InlineData("A:C3")]
+
+    // A band with no separator. §4.6 spells both band forms with one, so a lone letter or digit
+    // run matches no production — the same line `DefinedNameGrammar` draws.
+    [InlineData("A")]
+    [InlineData("7")]
+
+    // Column letters past XFD: 4 letters cannot name a column (§4.2).
+    [InlineData("ZZZZ1")]
     public void A_token_outside_FS_04_1s_A1_range_grammar_is_refused(string sqref)
     {
+        // Every token here names **no cell**, which is the scope FS-01 OPEN-23 (a) puts on reusing
+        // W1016 for something that is not a cell reference.
         WorksheetRunResult run = Run(string.Create(
             CultureInfo.InvariantCulture,
             $"""<conditionalFormatting sqref="{sqref}"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula></cfRule></conditionalFormatting>"""));

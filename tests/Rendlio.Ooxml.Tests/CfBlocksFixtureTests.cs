@@ -203,9 +203,9 @@ public sealed class CfBlocksFixtureTests
         // nothing, and IconSetSpec has no member for it to reach.
         IconSetSpec icons = Rule(0, CfRuleType.IconSet).IconSet.ShouldNotBeNull();
 
-        // The cfvos are compared on their own because a record's generated Equals compares an
-        // IReadOnlyList member by reference.
-        icons.ShouldBe(icons with { Cfvos = icons.Cfvos });
+        // Member by member rather than against one `new IconSetSpec(...)`, because a record's
+        // generated Equals compares its IReadOnlyList member by reference — and all four members
+        // are here, so nothing hides behind the split.
         icons.SetName.ShouldBe("3Arrows");
         icons.ShowValue.ShouldBeFalse();
         icons.Reverse.ShouldBeTrue();

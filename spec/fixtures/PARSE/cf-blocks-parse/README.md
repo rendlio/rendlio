@@ -111,10 +111,17 @@ Two things the FS does **not** state were reached while building it, and neither
   into −25.
 
 The shapes this fixture deliberately does **not** hold — a rule with no `@type` or no positive
-`@priority`, a `dataBar` that cannot fill `DataBarSpec`, an `sqref` token outside §4.2's range, an
+`@priority`, a `dataBar` that cannot fill `DataBarSpec`, an `sqref` token that names no cell, an
 attribute value outside its declared set — are in
 `tests/Rendlio.Ooxml.Tests/ConditionalFormattingReaderTests.cs`. Keeping them out is what lets
 this fixture assert that a faithful parse reports nothing; a fixture carrying both could not.
+
+The whole-band `sqref` forms (`A:C`, `1:3`) are there too rather than here, and for a different
+reason: they are faithful — expanded to the extent **FS-01 §4.6 states**, which is also what
+FS-04's W2509 and §8 cap expect to receive — but Excel spells a whole-column CF
+`A1:A1048576`, so a fixture claiming to be a document a producer could write should not carry
+them. Both spellings are pinned to the same extent in
+`A_whole_band_sqref_token_expands_to_the_extent_FS_01_4_6_states`.
 
 ## Provenance
 
