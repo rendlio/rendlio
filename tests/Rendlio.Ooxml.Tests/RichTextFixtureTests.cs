@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -10,6 +11,12 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class RichTextFixtureTests
 {
+    /// <summary>
+    /// What <see cref="Snapshot"/> joins its lines with. Any separator would do; this is the
+    /// one <c>WorkbookReaderContractTests</c> already joins its own snapshot with.
+    /// </summary>
+    private const string Separator = " / ";
+
     public static TheoryData<string> Cases
     {
         get
@@ -214,6 +221,108 @@ public sealed class RichTextFixtureTests
         // §7's ladder: one `approximated` occurrence and warnings present, nothing unsupported.
         result.Status.ShouldBe(ReportStatus.Warnings);
         result.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Two_reads_of_the_fixture_produce_the_same_strings_and_the_same_report()
+    {
+        // FS-00 §3 R4 makes determinism a product feature, and §5's readers are the first in the
+        // pipeline to build a table whose order comes out of a loop and a report whose feature
+        // entries come out of a dictionary. Falsifiable: anything keyed on a hash order, any
+        // static left over between reads, would show up as two different snapshots here.
+        Snapshot().ShouldBe(Snapshot());
+    }
+
+    [Fact]
+    public void The_whole_fixture_reads_identically_on_a_German_host()
+    {
+        // FS-01 §7: the ambient culture is not an input. Nothing either reader produces — the
+        // decoded runs, the nine rPr members, the warning wordings, the feature entries, the exit
+        // code — may move with it. The `runs` entry's sz="14.5" is the value that genuinely can,
+        // so it is asserted to be IN the snapshot rather than merely equal across the two.
+        string invariant = Snapshot();
+
+        InGerman(Snapshot).ShouldBe(invariant);
+        invariant.ShouldContain("|14.5|");
+    }
+
+    /// <summary>
+    /// Everything one read of the fixture produces, flattened to one string: every run of every
+    /// entry with its nine <c>rPr</c> members, every warning, every feature entry, the exit code.
+    /// </summary>
+    /// <returns>The snapshot.</returns>
+    /// <remarks>
+    /// Every number in it is written in the invariant culture on purpose. The point is to catch a
+    /// culture that changed a parsed VALUE — 14.5 read as 145, or dropped altogether — not one
+    /// that changed how this projection spells it, which would be the test's own bug.
+    /// </remarks>
+    private static string Snapshot()
+    {
+        RichTextRunResult result = Read();
+
+        return string.Join(
+            Separator,
+            [
+                .. result.Strings.Select(static (text, index) =>
+                    Invariant(index) + ": " + string.Join(" + ", text.Runs.Select(Describe))),
+                .. result.Warnings.Select(static warning => string.Join(
+                    " ",
+                    warning.Code,
+                    warning.Severity.ToString(),
+                    warning.Message,
+                    "at",
+                    warning.Location?.ObjectId)),
+                .. result.Report.Features.Select(static entry => string.Join(
+                    " ",
+                    entry.Id,
+                    entry.Status.ToString(),
+                    "x" + Invariant(entry.Count),
+                    entry.Detail)),
+                "exit " + Invariant(result.ExitCode),
+            ]);
+    }
+
+    /// <summary>One integer, spelled the way the invariant culture spells it.</summary>
+    private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>One run as text: its characters, then its nine members or a dash for "inherit".</summary>
+    private static string Describe(RichRun run) => run.Props is not RunProperties props
+        ? $"[{run.Text}]-"
+        : $"[{run.Text}]" + string.Join(
+            "|",
+            [
+                props.FontName,
+                props.SizePt?.ToString("R", CultureInfo.InvariantCulture),
+                props.Bold?.ToString(),
+                props.Italic?.ToString(),
+                props.Underline?.ToString(),
+                props.Strike?.ToString(),
+                props.VertAlign?.ToString(),
+                props.Color?.ToString(),
+                props.Scheme?.ToString(),
+            ]);
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with <c>de-DE</c> current and restores the ambient culture.
+    /// Same technique and same reasoning as <see cref="RichTextReaderTests"/>'s.
+    /// </summary>
+    private static T InGerman<T>(Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            // Self-check: without the ICU data this culture is the invariant one in disguise and
+            // the comparison above would prove nothing.
+            14.5.ToString("N1", CultureInfo.CurrentCulture).ShouldBe("14,5");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     private static RichTextRunResult Read() =>
