@@ -208,7 +208,7 @@ public sealed class WorksheetReaderTests
         // apply, so FS-00 §3 wants it recorded where it was decided — and the sheet must not then
         // claim `rendered`, which FS-09 §3 keeps out of a convert-mode report altogether.
         run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
-            .Locations.ShouldContain(location => location.ObjectId == "row 1");
+            .Locations.ShouldContain(location => location.Ref == "1:1");
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
@@ -230,6 +230,110 @@ public sealed class WorksheetReaderTests
         run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeFalse();
     }
 
+    [Theory]
+
+    // A row the grid cannot hold, sitting between two elements that declare the same index. `r="0"`
+    // is the cheap malformation; `r="1048577"` is the other end of §4.2's range.
+    [InlineData("0")]
+    [InlineData("1048577")]
+    public void A_skipped_row_between_two_duplicates_does_not_hide_the_duplicate(string skipped)
+    {
+        // Regression guard. The merge test used to read `index == _lastRowIndex`, and once the
+        // implicit-rule cursor began advancing past a skipped row the two meanings diverged: the
+        // cursor held the *skipped* index, so `5, <skipped>, 5` matched neither this guard nor
+        // `index < _maxRowIndex` (equal is not lower) and two rows numbered 5 reached the model —
+        // breaking Sheet's own "sparse and ascending by Index1" contract, with a `rendered`
+        // verdict on top. The guard now reads the model, not the cursor.
+        WorksheetRunResult run = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<sheetData><row r="5" ht="30"><c r="A5"><v>1</v></c></row><row r="{skipped}"/><row r="5" ht="99"><c r="A5"><v>2</v></c></row></sheetData>"""));
+
+        Row row = run.Only.Sheet.Rows.ShouldHaveSingleItem();
+        row.Index1.ShouldBe(5);
+        row.HeightPt.ShouldBe(30);
+        row.Cells.ShouldHaveSingleItem().Value.ShouldBe(new CellValue.Number(2));
+
+        // Both losses are reported, and the sheet does not claim it rendered faithfully.
+        run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).Count.ShouldBe(2);
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeFalse();
+    }
+
+    [Theory]
+
+    // Every shape that reaches the sort or the merge. The model contract is the same for all of
+    // them, and it is the one a consumer indexing rows by Index1 depends on (FS-03 is that
+    // consumer).
+    [InlineData("""<row r="1"/><row r="1"/>""")]
+    [InlineData("""<row r="5"/><row r="0"/><row r="5"/>""")]
+    [InlineData("""<row r="5"/><row r="1048577"/><row r="5"/>""")]
+    [InlineData("""<row r="3"/><row r="1"/><row r="3"/>""")]
+    [InlineData("""<row r="2"/><row r="2"/><row r="1"/><row r="1"/>""")]
+    [InlineData("""<row/><row r="1"/><row/>""")]
+    public void Rows_are_strictly_ascending_whatever_the_markup_did(string rows)
+    {
+        // §4.1: "The rows that exist, sparse and ascending by Row.Index1". A permanent assertion
+        // rather than one per shape, because this is the invariant the High regression broke and
+        // the cheapest thing that would have caught it.
+        IReadOnlyList<Row> model = Run(
+            string.Create(CultureInfo.InvariantCulture, $"<sheetData>{rows}</sheetData>"))
+            .Only.Sheet.Rows;
+
+        model.Select(static row => row.Index1).ShouldBeUnique();
+        model.Select(static row => row.Index1).ShouldBe(model.Select(static row => row.Index1).Order());
+    }
+
+    [Fact]
+    public void A_merge_that_loses_nothing_reports_nothing()
+    {
+        // The oracle probe's own canonical shape — "two `<row r="1">` elements" — carrying nothing
+        // but cells in different columns. The merge is a structural fix and every value renders
+        // where its @r names, so §7's "rendered inexactly" does not apply and the run stays at
+        // exit 0. Reporting it would raise a deviation that did not happen.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1"><c r="B1"><v>2</v></c></row></sheetData>""");
+
+        Row row = run.Only.Sheet.Rows.ShouldHaveSingleItem();
+        row.HeightPt.ShouldBeNull();
+        row.Cells.Select(static cell => cell.Ref.Col1).ShouldBe([1, 2]);
+        row.Cells.Select(static cell => cell.Value).ShouldBe(
+            [new CellValue.Number(1), new CellValue.Number(2)]);
+
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Rendered).ShouldBeTrue();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Superseding_a_placeholder_cell_reports_nothing()
+    {
+        // The cell half of the same rule: a blank, unformatted, formula-less `c` is a placeholder,
+        // so the later element replacing it loses nothing to report.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1"/><c r="A1"><v>7</v></c></row></sheetData>""");
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Number(7));
+        run.HasFeature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_superseded_row_is_located_by_its_whole_row_range()
+    {
+        // ReportLocation.Ref is documented as "A1 cell or range", and `5:5` is A1's own spelling
+        // for a row (FS-01 §4.6's rowRange production) — so a row-level location needs no new
+        // vocabulary and no repurposing of objectId.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="5" ht="30"><c r="A5"><v>1</v></c></row><row r="5" ht="99"/></sheetData>""");
+
+        ReportLocation location = run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated)
+            .Locations.ShouldHaveSingleItem();
+
+        location.Ref.ShouldBe("5:5");
+        location.ObjectId.ShouldBeNull();
+    }
+
     [Fact]
     public void A_duplicate_dropped_on_the_sorted_path_is_reported_too()
     {
@@ -245,7 +349,7 @@ public sealed class WorksheetReaderTests
         row.Cells.ShouldHaveSingleItem().Value.ShouldBe(new CellValue.Number(3));
 
         FeatureEntry entry = run.Feature(Features.F_PARSE_Worksheet, FeatureStatus.Approximated);
-        entry.Locations.ShouldContain(location => location.ObjectId == "row 1");
+        entry.Locations.ShouldContain(location => location.Ref == "1:1");
         entry.Locations.ShouldContain(location => location.Ref == "A1");
     }
 
