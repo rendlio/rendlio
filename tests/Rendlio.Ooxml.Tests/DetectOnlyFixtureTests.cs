@@ -235,11 +235,16 @@ public sealed class DetectOnlyFixtureTests
     {
         // §4.8 states no rule for a @ref that is not an ST_Ref. W1016 is the module's only code
         // for a reference it cannot place, and dropping beats clamping: a clamped row range
-        // would link every cell of rows 1–3 across all 16 384 columns (FS-01 OPEN-26).
+        // would link every cell of rows 1–3 across all 16 384 columns (FS-01 OPEN-26 (a)).
         ReportWarning warning = Read().Warning(ParseWarnings.CellOutsideSheetLimits);
 
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Message.ShouldBe("Cell reference 1:3 outside sheet limits; cell skipped.");
+
+        // The same (sheet, ref) location WorksheetReader.ReadCell gives the code, so one W1016 in
+        // a report reads the same wherever it came from.
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);
+        warning.Location.Ref.ShouldBe("1:3");
     }
 
     private static WorksheetRunResult Read() =>

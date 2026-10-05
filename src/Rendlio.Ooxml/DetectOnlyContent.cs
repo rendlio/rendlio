@@ -30,9 +30,10 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     private const string HyperlinksDetail =
         "A hyperlink is present and produces nothing on the page (FS-01 §4.8). Link styling comes "
         + "from the cell's own format like any other cell, so the text still renders as the file "
-        + "formats it; the clickable annotation is M4. A hyperlink whose @ref names no rectangle "
-        + "this grid can address (FS-01 §4.2) is dropped from the model as well, and says so with "
-        + "its own W1016.";
+        + "formats it; the clickable annotation is M4. Two shapes are dropped from the model as "
+        + "well and are still counted here: a @ref naming no rectangle this grid can address "
+        + "(FS-01 §4.2), which says so with its own W1016, and a hyperlink element carrying no "
+        + "@ref at all, which the schema requires and which names nothing for a warning to quote.";
 
     private const string ValidationsDetail =
         "Data-validation rules are present and skipped (FS-01 §4.9). Dropdown arrows, input "
@@ -126,47 +127,72 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// <param name="reader">The reader, on the <c>hyperlinks</c> start tag.</param>
     /// <param name="graph">The part graph, for resolving <c>r:id</c> to an external target.</param>
     /// <param name="partName">The worksheet part, which is what the <c>r:id</c> is relative to.</param>
-    internal void ReadHyperlinks(XmlReader reader, OpcPartGraph graph, string partName) => ForEachChild(
-        reader,
-        "hyperlink",
-        child =>
-        {
-            string? declared = child.GetAttribute("ref");
-            string? relationshipId = child.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);
+    internal void ReadHyperlinks(XmlReader reader, OpcPartGraph graph, string partName)
+    {
+        // Built once for the element rather than asking the graph per hyperlink. `graph.Related`
+        // is a linear scan of every relationship in the package, and a sheet may declare tens of
+        // thousands of hyperlinks against FS-12's 10 000-entry package cap — which would make
+        // this the one unbounded scan in the pass. Built here rather than in the pass so a sheet
+        // with no `hyperlinks` element pays nothing for it.
+        Dictionary<string, GraphPart>? relationships = null;
 
-            // Every hyperlink is an occurrence whether or not it lands in the model: it is
-            // present in the file and this milestone renders nothing for it either way. The
-            // location is what the file said, so a dropped one still names where it claimed to be.
-            report.Add(
-                Features.F_PARSE_Hyperlinks,
-                FeatureStatus.Skipped,
-                declared is { Length: > 0 }
-                    ? ReportLocation.ForCell(sheetName, declared)
-                    : ReportLocation.ForSheet(sheetName),
-                HyperlinksDetail);
-
-            if (declared is not { Length: > 0 }
-                || !A1Reference.TryParseRectangle(declared, out CellRange range))
+        ForEachChild(
+            reader,
+            "hyperlink",
+            child =>
             {
-                // §4.8 states no rule for a @ref that names no addressable rectangle. W1016 is
-                // the module's only code for a reference it cannot place, and the same reading
-                // FS-01 OPEN-23 (a) already applies to a malformed c/@r; the hyperlink is dropped
-                // rather than clamped, because a clamped one would cover cells the file never
-                // linked. FS-01 OPEN-26.
-                report.Warn(
-                    ParseWarnings.CellOutsideSheetLimits,
-                    WarningSeverity.Warn,
-                    [declared ?? string.Empty],
-                    ReportLocation.ForSheet(sheetName));
-                return;
-            }
+                string? raw = child.GetAttribute("ref");
 
-            _hyperlinks.Add(new Hyperlink(
-                range,
-                ExternalTarget(graph, partName, relationshipId),
-                NullIfEmpty(child.GetAttribute("location")),
-                NullIfEmpty(child.GetAttribute("tooltip"))));
-        });
+                // Every hyperlink is an occurrence whether or not it lands in the model: it is
+                // present in the file and this milestone renders nothing for it either way. The
+                // location is what the file said, so a dropped one still names where it claimed
+                // to be.
+                report.Add(
+                    Features.F_PARSE_Hyperlinks,
+                    FeatureStatus.Skipped,
+                    raw is { Length: > 0 }
+                        ? ReportLocation.ForCell(sheetName, raw)
+                        : ReportLocation.ForSheet(sheetName),
+                    HyperlinksDetail);
+
+                if (raw is not { Length: > 0 } declared)
+                {
+                    // @ref is required by the schema, so this element declares no range at all —
+                    // a different fact from a range that cannot be placed, and one W1016 cannot
+                    // state: its template quotes a reference and there is none to quote. FS-01
+                    // offers no code for schema-invalid markup, so the occurrence above is the
+                    // whole report entry — the same reading OPEN-20 takes for a `sheet` element
+                    // with no @name. FS-01 OPEN-26 (a).
+                    return;
+                }
+
+                if (!A1Reference.TryParseRectangle(declared, out CellRange range))
+                {
+                    // §4.8 states no rule for a @ref that names no addressable rectangle. W1016 is
+                    // the module's only code for a reference it cannot place, and the same reading
+                    // FS-01 OPEN-23 (a) already applies to a malformed c/@r; the hyperlink is
+                    // dropped rather than clamped, because a clamped one would cover cells the
+                    // file never linked. Quoted and located exactly as WorksheetReader.ReadCell
+                    // raises the same code — FS-09 §2's `ref` is free-form and already carries
+                    // non-cell values. FS-01 OPEN-26 (a).
+                    report.Warn(
+                        ParseWarnings.CellOutsideSheetLimits,
+                        WarningSeverity.Warn,
+                        [declared],
+                        ReportLocation.ForCell(sheetName, declared));
+                    return;
+                }
+
+                relationships ??= SheetRelationships(graph, partName);
+                _hyperlinks.Add(new Hyperlink(
+                    range,
+                    ExternalTarget(
+                        relationships,
+                        child.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships)),
+                    NullIfEmpty(child.GetAttribute("location")),
+                    NullIfEmpty(child.GetAttribute("tooltip"))));
+            });
+    }
 
     /// <summary>
     /// Records phonetic (furigana) markup found while streaming the sheet (§4.9).
@@ -233,17 +259,49 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
     /// forbids network access outright. A relationship the sheet does not declare, or one that is
     /// not external, yields null: an <c>@r:id</c> pointing inside the package is not a target this
     /// model can carry, and inventing a URI for it would put a link in the model the file never
-    /// wrote.
+    /// wrote. The hyperlink still stands, still covers its range, and is still reported — it just
+    /// carries no destination, which is what an internal link with no <c>@location</c> also looks
+    /// like. FS-01 <b>OPEN-26 (c)</b> records that reading and its discovery task.
     /// </remarks>
-    private static string? ExternalTarget(OpcPartGraph graph, string partName, string? relationshipId)
+    private static string? ExternalTarget(
+        Dictionary<string, GraphPart> relationships,
+        string? relationshipId)
     {
         if (relationshipId is not { Length: > 0 })
         {
             return null;
         }
 
-        GraphPart? target = graph.Related(partName, relationshipId);
-        return target is { External: true } ? NullIfEmpty(target.Target) : null;
+        return relationships.TryGetValue(relationshipId, out GraphPart? target) && target.External
+            ? NullIfEmpty(target.Target)
+            : null;
+    }
+
+    /// <summary>
+    /// The relationships the worksheet part declares, keyed by <c>r:id</c>.
+    /// </summary>
+    /// <remarks>
+    /// Ids are unique per source part rather than per package (two sheets may each declare an
+    /// <c>rId1</c>), so filtering by <see cref="GraphPart.Source"/> first is what makes the id a
+    /// key at all. Part names fold case-insensitively per FS-12 §3.2, which is
+    /// <see cref="OpcPartName.Comparer"/>'s rule; the ids themselves are XML attribute values and
+    /// are compared ordinally, exactly as <see cref="OpcPartGraph.Related"/> compares them.
+    /// </remarks>
+    private static Dictionary<string, GraphPart> SheetRelationships(OpcPartGraph graph, string partName)
+    {
+        var declared = new Dictionary<string, GraphPart>(StringComparer.Ordinal);
+        foreach (GraphPart part in graph.Parts)
+        {
+            if (OpcPartName.Comparer.Equals(part.Source, partName))
+            {
+                // First wins, matching Related's scan order: a .rels part that declares one id
+                // twice is markup no producer writes, and picking a different one here than the
+                // rest of the pass picks would be worse than either choice.
+                _ = declared.TryAdd(part.RelationshipId, part);
+            }
+        }
+
+        return declared;
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
