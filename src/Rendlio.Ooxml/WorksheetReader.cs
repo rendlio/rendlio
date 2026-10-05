@@ -174,6 +174,11 @@ public static class WorksheetReader
         private SheetFormat _format = SheetFormat.Unspecified;
         private bool _rightToLeft;
         private bool _sawSheetView;
+
+        // Which child of `worksheet` the pass is currently inside, for the grandchild match in
+        // DispatchGrandchild. Only the three elements Dispatch walks into can be the answer; the
+        // rest are consumed whole, so no grandchild follows them.
+        private string? _openChild;
         private bool? _fitToPage;
         private string? _drawingRelationshipId;
         private string? _legacyDrawingRelationshipId;
@@ -295,21 +300,73 @@ public static class WorksheetReader
         private static GraphPart? Resolve(OpcPartGraph graph, string partName, string? relationshipId) =>
             relationshipId is null ? null : graph.Related(partName, relationshipId);
 
+        /// <summary>
+        /// Routes one element to whatever owns it, by <b>where the schema puts it</b> and not by
+        /// its local name alone.
+        /// </summary>
+        /// <remarks>
+        /// <para>FS-01 §3's document-order list is a list of the <c>worksheet</c> element's
+        /// <em>own</em> children, and SpreadsheetML puts each of those names at exactly one place:
+        /// <c>sheetPr</c>, <c>dimension</c>, <c>sheetViews</c>, <c>sheetFormatPr</c>, <c>cols</c>,
+        /// <c>sheetData</c>, <c>drawing</c> and <c>legacyDrawing</c> are children of
+        /// <c>worksheet</c>; the three grandchildren this pass wants — <c>pageSetUpPr</c>,
+        /// <c>sheetView</c> and <c>col</c> — each sit inside exactly one of them. So the routing
+        /// keys on depth <em>and</em> parent, which is not a heuristic layered over §3 but the
+        /// shape §3 is describing.</para>
+        /// <para>Matching on local name at any depth is what let markup §3 does not place on the
+        /// worksheet be read as the sheet's own. Three of the elements above are deliberately
+        /// walked into rather than consumed — they have to be, because their children are what the
+        /// pass is after — so a <c>sheetData</c> inside <c>sheetPr</c>, a <c>col</c> inside
+        /// <c>sheetViews</c>, or a <c>sheetFormatPr</c> inside <c>cols</c> all used to arrive here
+        /// and be taken at face value. That put rows, column spans, format defaults, the print flag
+        /// and a drawing relationship — the last of which FS-03 §14 and FS-05 anchor to — into a
+        /// sheet the file never placed them in, silently. It also gave a file a second door into the
+        /// used-range extent that <c>dimension</c> being ignored (§3) exists to shut.</para>
+        /// <para>The §2.3 filter preserves these depths at <em>both</em> levels:
+        /// <see cref="AlternateContent"/>'s reader subtracts the branch wrappers it hides, so an
+        /// <c>mc:Fallback/sheetData</c> at the top level still reports depth 1 and a
+        /// <c>cols/mc:Fallback/col</c> still reports depth 2. A depth guard therefore cannot break
+        /// MC-wrapped markup.</para>
+        /// </remarks>
         private void Dispatch(XmlReader reader)
+        {
+            switch (reader.Depth)
+            {
+                case 0:
+                    // The `worksheet` root itself; its children are the next case.
+                    break;
+
+                case 1:
+                    // Recorded before dispatching, so a grandchild below can be matched against the
+                    // element it is actually inside. Set for every depth-1 element, including the
+                    // ones consumed whole: after one of those no depth-2 element can appear before
+                    // the next depth-1 element resets this, so the value is always the real parent.
+                    _openChild = reader.LocalName;
+                    DispatchWorksheetChild(reader);
+                    break;
+
+                case 2:
+                    DispatchGrandchild(reader);
+                    break;
+
+                default:
+                    // Unreachable while the two methods below consume everything they do not walk
+                    // into — which is everything except `sheetPr`, `sheetViews` and `cols`, all of
+                    // them at depth 1. Kept as the backstop that makes that an invariant rather
+                    // than a property of the current case list.
+                    XmlSubtree.Skip(reader);
+                    break;
+            }
+        }
+
+        /// <summary>One child of the <c>worksheet</c> element — FS-01 §3's list.</summary>
+        private void DispatchWorksheetChild(XmlReader reader)
         {
             switch (reader.LocalName)
             {
-                // §3: "tabColor ignored; pageSetUpPr/@fitToPage stored for print module". Not
-                // skipped whole, because @fitToPage is a grandchild of this element.
+                // §3: "tabColor ignored; pageSetUpPr/@fitToPage stored for print module". Walked
+                // into, not consumed, because @fitToPage is a grandchild of this element.
                 case SheetPropertiesElement:
-                    break;
-
-                case PageSetUpPropertiesElement:
-                    _fitToPage = XmlAttributes.ReadBoolean(
-                        reader.GetAttribute("fitToPage"),
-                        "pageSetUpPr/@fitToPage",
-                        report,
-                        ReportLocation.ForSheet(sheetName));
                     break;
 
                 // §3: "ignored; used range computed from actual cells". Reading it would let a
@@ -318,10 +375,70 @@ public static class WorksheetReader
                     XmlSubtree.Skip(reader);
                     break;
 
+                // Walked into for `sheetView`.
                 case SheetViewsElement:
                     break;
 
-                case SheetViewElement:
+                case SheetFormatPropertiesElement:
+                    ReadSheetFormat(reader);
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                // Walked into for `col`.
+                case ColumnsElement:
+                    break;
+
+                case SheetDataElement:
+                    ReadSheetData(reader);
+                    break;
+
+                // §3's last two rows, "drawing/legacyDrawing (r:id recorded)". No warning here:
+                // the vmlDrawing *part* detection and its W1013 belong to the detect-only reader,
+                // and one code emitted from two places is a duplicate the report cannot dedupe.
+                case DrawingElement:
+                    _drawingRelationshipId = RelationshipId(reader);
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                case LegacyDrawingElement:
+                    _legacyDrawingRelationshipId = RelationshipId(reader);
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                default:
+                    if (Deferred(reader.LocalName) is WorksheetElement owned)
+                    {
+                        elements.Handle(owned, reader, sheetName);
+                        break;
+                    }
+
+                    // A producer's own element, mc:Ignorable content (§2.3), or one of §3's
+                    // grandchild names written where §3 does not put it. Consumed whole rather than
+                    // walked into, so its children can never be read as the sheet's
+                    // (FS-01 OPEN-22 (f)).
+                    XmlSubtree.Skip(reader);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// One grandchild — matched only inside the element §3 places it in, so the same name
+        /// somewhere else is markup this pass ignores rather than content it adopts.
+        /// </summary>
+        private void DispatchGrandchild(XmlReader reader)
+        {
+            switch (reader.LocalName)
+            {
+                case PageSetUpPropertiesElement when Inside(SheetPropertiesElement):
+                    _fitToPage = XmlAttributes.ReadBoolean(
+                        reader.GetAttribute("fitToPage"),
+                        "pageSetUpPr/@fitToPage",
+                        report,
+                        ReportLocation.ForSheet(sheetName));
+                    XmlSubtree.Skip(reader);
+                    break;
+
+                case SheetViewElement when Inside(SheetViewsElement):
                     // §3 names one flag on one element: "sheetView/@rightToLeft for RTL sheet
                     // flag, rest ignored". `sheetViews` may hold one view per window, so the first
                     // is taken — a later pane cannot re-decide the sheet's reading direction.
@@ -343,58 +460,22 @@ public static class WorksheetReader
                     XmlSubtree.Skip(reader);
                     break;
 
-                case SheetFormatPropertiesElement:
-                    ReadSheetFormat(reader);
-                    break;
-
-                case ColumnsElement:
-                    break;
-
-                case ColumnElement:
+                case ColumnElement when Inside(ColumnsElement):
                     ReadColumn(reader);
-                    break;
-
-                case SheetDataElement:
-                    ReadSheetData(reader);
-                    break;
-
-                // §3's last two rows, "drawing/legacyDrawing (r:id recorded)". No warning here:
-                // the vmlDrawing *part* detection and its W1013 belong to the detect-only reader,
-                // and one code emitted from two places is a duplicate the report cannot dedupe.
-                case DrawingElement:
-                    _drawingRelationshipId = RelationshipId(reader);
-                    XmlSubtree.Skip(reader);
-                    break;
-
-                case LegacyDrawingElement:
-                    _legacyDrawingRelationshipId = RelationshipId(reader);
                     XmlSubtree.Skip(reader);
                     break;
 
                 default:
-                    // The `worksheet` root itself: its children are the cases above.
-                    if (reader.Depth == 0)
-                    {
-                        break;
-                    }
-
-                    // §3's document-order list is a list of the worksheet's *own* children, so an
-                    // element is only claimed for a sibling module at that depth. The §2.3 filter
-                    // keeps this honest: AlternateContent.Depth subtracts the branch wrappers it
-                    // hides, so markup inside an mc:Choice at the top level still reports depth 1.
-                    if (reader.Depth == 1 && Deferred(reader.LocalName) is WorksheetElement owned)
-                    {
-                        elements.Handle(owned, reader, sheetName);
-                        break;
-                    }
-
-                    // Everything else — a producer's own element, mc:Ignorable content (§2.3), or
-                    // one of §3's names nested somewhere §3 does not put it — is consumed whole
-                    // rather than walked into, so its children can never be read as the sheet's.
+                    // `tabColor` and `outlinePr` (§3: "tabColor ignored"), a pane or a selection
+                    // inside a `sheetView` this pass already consumed, and any of §3's own names
+                    // nested one level down. All consumed whole (FS-01 OPEN-22 (f)).
                     XmlSubtree.Skip(reader);
                     break;
             }
         }
+
+        /// <summary>Whether the element being read sits inside the named depth-1 element.</summary>
+        private bool Inside(string parent) => string.Equals(_openChild, parent, StringComparison.Ordinal);
 
         private static string? RelationshipId(XmlReader reader) =>
             reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);

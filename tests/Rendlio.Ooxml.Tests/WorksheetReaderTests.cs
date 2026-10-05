@@ -716,6 +716,50 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
+    public void The_three_grandchildren_FS_01_names_are_read_inside_their_own_parents()
+    {
+        // The mirror of the misplacement rule: routing on depth *and* parent must still read the
+        // three elements §3 does place one level down, in any order, and alongside the siblings
+        // that share their level. Written as one sheet because the parent cursor is per-element
+        // state — a reset in the wrong place would show up here and nowhere else.
+        WorksheetRunResult run = Run(
+            """<cols><col min="1" max="2" width="7"/></cols><sheetPr><tabColor rgb="FFFF0000"/><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1"/></sheetViews><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
+
+        run.Only.FitToPage.ShouldBe(true);
+        run.Only.Sheet.RightToLeft.ShouldBeTrue();
+        run.Only.Sheet.Columns.ShouldHaveSingleItem().WidthChars.ShouldBe(7);
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Index1.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Theory]
+
+    // A grandchild's name at its parent's own level: `pageSetUpPr` is a child of `sheetPr`, so one
+    // written beside it names nothing §3 places on the worksheet.
+    [InlineData("""<sheetPr/><pageSetUpPr fitToPage="1"/>""")]
+    [InlineData("""<sheetViews/><sheetView rightToLeft="1"/>""")]
+    [InlineData("""<cols/><col min="1" max="3" width="99"/>""")]
+
+    // And one level too deep: the intervening element is consumed whole, so its children never
+    // surface at all.
+    [InlineData("""<sheetPr><outlinePr><pageSetUpPr fitToPage="1"/></outlinePr></sheetPr>""")]
+    [InlineData("""<sheetViews><sheetView><pane/><sheetView rightToLeft="1"/></sheetView></sheetViews>""")]
+    [InlineData("""<cols><col min="1" max="1"><col min="2" max="9" width="99"/></col></cols>""")]
+    public void A_grandchild_name_at_the_wrong_level_is_ignored(string body)
+    {
+        // The two levels the misplacement rule has to hold at besides depth 2: a grandchild's name
+        // used as a sibling of its own parent, and one nested a level below where §3 puts it.
+        // Neither can reach the model — the first is refused by depth, the second because nothing
+        // this pass declines to own is ever walked into.
+        WorksheetRunResult run = Run(
+            string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"));
+
+        run.Only.FitToPage.ShouldBeNull();
+        run.Only.Sheet.RightToLeft.ShouldBeFalse();
+        run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_deferred_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
     {
         // The general form of the case above: §3's list names the worksheet's *own* children, so an
