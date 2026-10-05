@@ -29,6 +29,18 @@ public static class OoxmlNamespaces
     /// <summary>The <c>xr</c> revision namespace, understood per §2.3.</summary>
     public const string SpreadsheetMlRevision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
 
+    /// <summary>
+    /// DrawingML main — the <c>a:</c> namespace of <c>xl/theme/theme1.xml</c>'s
+    /// <c>a:clrScheme</c> and <c>a:fontScheme</c> (FS-01 §6.7.2), and of the drawing and chart
+    /// parts a later milestone reads.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately <em>not</em> in <see cref="Understood"/>. That set is §2.3's closed list and
+    /// decides which <c>mc:Choice</c> branch is taken; a namespace Rendlio parses elsewhere still
+    /// does not qualify a Choice, which is exactly what the set's doc-comment says.
+    /// </remarks>
+    public const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
     /// <summary>The OPC package relationships namespace, used by <c>_rels/*.rels</c> parts.</summary>
     public const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
