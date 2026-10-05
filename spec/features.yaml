@@ -246,7 +246,7 @@ features:
   - { id: F-SEC-hyperlink-scheme,    area: SEC, title: "hyperlink scheme allowlist in PDF output",                   milestone: M4,  fs: FS-12 }
   - { id: F-SEC-image-guard,         area: SEC, title: "pre-decode image bounds check and per-sheet count cap",      milestone: M1S, fs: FS-12 }
   - { id: F-SEC-limits,              area: SEC, title: "quantitative resource-limit registry with env/CLI overrides", milestone: M1,  fs: FS-12, fixtures: [SEC/deep-xml, SEC/sharedstrings-explosion, SEC/styles-overflow, SEC/merge-explosion, SEC/cells-cap] }
-  - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12 }
+  - { id: F-SEC-memory-cap,          area: SEC, title: "cooperative memory soft cap",                                milestone: M1,  fs: FS-12, fixtures: [SEC/memory-cap] }
   - { id: F-SEC-sandbox,             area: SEC, title: "sandbox mode (RENDLIO_SANDBOX=1)",                           milestone: M1,  fs: FS-12, fixtures: [SEC/sandbox-options] }
   - { id: F-SEC-timeout,             area: SEC, title: "wall-clock timeout with watchdog backstop",                  milestone: M1,  fs: FS-12, fixtures: [SEC/timeout-1m-rows] }
   - { id: F-SEC-xml-guard,           area: SEC, title: "hardened XML parsing (DTD prohibited, depth cap, streaming)", milestone: M1,  fs: FS-12, fixtures: [SEC/xxe, SEC/billion-laughs, SEC/deep-xml, SEC/string-too-long] }

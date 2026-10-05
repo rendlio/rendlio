@@ -118,6 +118,23 @@ internal static class OutputFixtures
         CancellationToken token = default) =>
         new(limits ?? ResourceLimits.Defaults, time, token);
 
+    /// <summary>
+    /// A governor whose memory sample and forced collection are the test's, for the FS-12 §7
+    /// states a real working set cannot be put into on demand — above the 0.9 × cap threshold
+    /// and below the cap, where item 2's collect-and-resample runs and the run continues.
+    /// </summary>
+    /// <param name="time">The clock. Also what rate-limits the forced collection (§7 item 2).</param>
+    /// <param name="limits">The registry for the run.</param>
+    /// <param name="sampleMemory">Stands in for <c>Environment.WorkingSet</c>.</param>
+    /// <param name="collect">Stands in for the blocking compacting Gen2 collection.</param>
+    /// <returns>The governor. The caller disposes it.</returns>
+    internal static ResourceGovernor Governor(
+        TimeProvider time,
+        ResourceLimits limits,
+        Func<long> sampleMemory,
+        Action collect) =>
+        new(limits, time, sampleMemory, collect, CancellationToken.None);
+
     /// <summary>Writes text as UTF-8, standing in for an emitter writing a document.</summary>
     /// <param name="text">The document's content.</param>
     /// <returns>A body for <see cref="PartialOutputScope.Write(string, Action{Stream})"/>.</returns>
