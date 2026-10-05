@@ -141,7 +141,7 @@ public sealed class Fs12OpenDecisionTests
         GuardedRunResult damaged = GuardedRun.Walk(ZipBuilder.Build(
             ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with
             {
-                RawPayload = HostileFixtures.UndecodableDeflatePayload.ToArray(),
+                RawPayload = HostileFileFactory.UndecodableDeflatePayload.ToArray(),
             }));
         GuardedRunResult unsupported = GuardedRun.Walk(ZipBuilder.Build(
             ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { ForgedCentralMethod = 12 }));
@@ -314,7 +314,7 @@ public sealed class Fs12OpenDecisionTests
         // the fixture passes while testing nothing. SecFixtureTests compares part names only, so
         // without this the committed bytes could stop failing for the documented reason and every
         // assertion about them would still be green.
-        byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFixtures.UndecodableDeflate));
+        byte[] committed = File.ReadAllBytes(RepoPaths.FixtureInput(HostileFileFactory.UndecodableDeflate));
         using var stream = new MemoryStream(committed, writable: false);
 
         List<ZipEntryRecord> entries = ZipCentralDirectory.Read(stream, ResourceLimits.Defaults);
@@ -335,7 +335,7 @@ public sealed class Fs12OpenDecisionTests
         byte[] payload = new byte[sheet.CompressedSize];
         stream.Position = data;
         stream.ReadExactly(payload);
-        payload.ShouldBe(HostileFixtures.UndecodableDeflatePayload.ToArray());
+        payload.ShouldBe(HostileFileFactory.UndecodableDeflatePayload.ToArray());
         ((payload[0] >> 1) & 0b11).ShouldBe(3);
     }
 
@@ -347,7 +347,7 @@ public sealed class Fs12OpenDecisionTests
         // assertions above work on objects; this one works on the serialised JSON, because that
         // is the only form an operator or a machine consumer ever sees.
         string json = CompatibilityReportSerializer.ToJson(
-            GuardedRun.WalkFile(RepoPaths.FixtureInput(HostileFixtures.UndecodableDeflate)).Report);
+            GuardedRun.WalkFile(RepoPaths.FixtureInput(HostileFileFactory.UndecodableDeflate)).Report);
 
         json.ShouldContain("\"code\": \"W8014\"");
         json.ShouldContain("\"status\": \"invalid-input\"");
