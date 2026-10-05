@@ -41,6 +41,28 @@ public static class ColorReader
         + "beside this entry names the value.";
 
     /// <summary>
+    /// The deviations that reached the <em>resolved colour</em> — the ones FS-01 §7 calls "rendered
+    /// inexactly" and therefore the ones that make a feature occurrence <c>approximated</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>Every member of <see cref="ColorDeviations"/> is here except
+    /// <see cref="ColorDeviations.MalformedAuto"/>, and that exception is the whole point of the
+    /// set: a malformed <c>@auto</c> is read as the schema default (OPEN-19), the ladder carries on,
+    /// and the colour that comes out is the one the file asked for. <see cref="ColorDeviations.MalformedTint"/>
+    /// <em>is</em> here even though it likewise leaves the ladder standing, because there the colour
+    /// genuinely renders untinted.</para>
+    /// <para>The partition is pinned by
+    /// <c>ColorReaderTests.Every_deviation_is_classified_as_substituting_or_not</c>, so a deviation
+    /// added later cannot land in neither bucket and quietly take the wrong status.</para>
+    /// </remarks>
+    internal const ColorDeviations Substituted = ColorDeviations.MalformedRgb
+        | ColorDeviations.UnreadableThemeIndex
+        | ColorDeviations.ThemeSlotUnavailable
+        | ColorDeviations.MalformedTint
+        | ColorDeviations.UnreadableIndexedValue
+        | ColorDeviations.IndexedOutOfPalette;
+
+    /// <summary>
     /// Lifts FS-01 §6.7's five attributes off the element the reader is positioned on.
     /// </summary>
     /// <param name="reader">A reader positioned on a <c>color</c>, <c>fgColor</c> or <c>bgColor</c> element.</param>
@@ -111,7 +133,17 @@ public static class ColorReader
         // RENDLIO003 requires the feature id at the call site to be a generated Features.* member —
         // passing it through a string parameter is exactly the indirection the rule exists to
         // refuse (FS-00 §9).
-        FeatureStatus status = resolved.IsFaithful ? FeatureStatus.Rendered : FeatureStatus.Approximated;
+        //
+        // The status turns on Substituted and NOT on IsFaithful. §7's status policy demotes an
+        // occurrence for being "rendered inexactly", and a malformed @auto beside a clean @indexed
+        // or @theme renders exactly: OPEN-19's reading takes the schema default (false), the ladder
+        // carries on, and the colour is the one the file asked for. Demoting it would also attach
+        // one of the details below, which would then say a colour "did not resolve as written" when
+        // it did — a false sentence in the compat report, which FS-09 makes a product defect rather
+        // than a cosmetic one. The malformed @auto is still reported, by its own W2010, which names
+        // the attribute that was actually wrong.
+        bool substituted = (resolved.Deviations & Substituted) != ColorDeviations.None;
+        FeatureStatus status = substituted ? FeatureStatus.Approximated : FeatureStatus.Rendered;
         switch (resolved.Rule)
         {
             case ColorRule.Theme:
@@ -119,7 +151,7 @@ public static class ColorReader
                     Features.F_STY_ColorsTheme,
                     status,
                     location,
-                    resolved.IsFaithful ? null : ThemeColorSubstituted);
+                    substituted ? ThemeColorSubstituted : null);
                 break;
 
             case ColorRule.Indexed:
@@ -127,7 +159,7 @@ public static class ColorReader
                     Features.F_STY_ColorsIndexed,
                     status,
                     location,
-                    resolved.IsFaithful ? null : IndexedColorSubstituted);
+                    substituted ? IndexedColorSubstituted : null);
                 break;
 
             default:
