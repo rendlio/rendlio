@@ -115,6 +115,40 @@ public sealed class SharedStringReaderTests
     }
 
     [Fact]
+    public void An_over_declared_count_never_bounds_the_pass_either()
+    {
+        // §3's rule from the other side, and the side a hostile file uses: a reader that sized
+        // its table from the attribute would try to reserve two billion slots on a 400-byte part,
+        // which is an out-of-memory reached BEFORE MaxSharedStrings is ever consulted. The cap
+        // only protects the run if the declaration buys nothing.
+        RichTextRunResult result = RichTextRun.Build(Table(entries: 5, declaredCount: int.MaxValue));
+
+        result.Fault.ShouldBeNull();
+        result.Strings.Count.ShouldBe(5);
+        result.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cap_of_zero_admits_an_empty_table_and_refuses_the_first_entry()
+    {
+        // The cap's lower boundary. The check is `count >= max`, so at zero it has to refuse entry
+        // one rather than entry two — an off-by-one here would read exactly one entry more than
+        // the operator asked for at every cap, and only a zero cap makes that visible without
+        // counting to two million.
+        ResourceLimits none = ResourceLimits.Defaults with { MaxSharedStrings = 0 };
+
+        RichTextRunResult empty = RichTextRun.Build(Table(entries: 0), none);
+        empty.Fault.ShouldBeNull();
+        empty.Strings.ShouldBeEmpty();
+
+        RichTextRunResult one = RichTextRun.Build(Table(entries: 1), none);
+        one.FaultCode.ShouldBe(SecurityWarnings.SharedStringsExceeded);
+        one.ExitCode.ShouldBe(4);
+        one.Strings.ShouldBeEmpty();
+        one.Warning(SecurityWarnings.SharedStringsExceeded).Message.ShouldContain("0");
+    }
+
+    [Fact]
     public void A_malformed_table_ends_the_run_at_exit_3()
     {
         // FS-01 §2.1 makes the table required-when-referenced, and PartReader treats that as fatal

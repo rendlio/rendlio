@@ -31,6 +31,8 @@ public sealed class XStringEscapesTests
         { "_x005F__x0041_", "_A", "an escaped underscore then a real escape" },
         { "_x005F__x005F_", "__", "two escaped underscores" },
         { "_x005F_", "_", "the escaped underscore alone" },
+        { "_x005f_x0041_", "_x0041_", "the same interplay with lower-case hex digits" },
+        { "_x0041__", "A_", "the character after an escape is not part of it" },
 
         // Near-misses. Every one of these stays literal, character for character.
         { "_xZZZZ_", "_xZZZZ_", "digits outside hex" },
@@ -43,6 +45,7 @@ public sealed class XStringEscapesTests
         { "_x", "_x", "the marker alone" },
         { "_", "_", "an underscore alone" },
         { "__x0041_", "_A", "a bare underscore then an escape" },
+        { "snake_case_name", "snake_case_name", "ordinary underscores in ordinary text" },
 
         // The scan resumes one character on from a marker that did not match, so the escape
         // starting inside it is still found: "_x" is emitted, then "_x0041_" decodes.
@@ -55,6 +58,12 @@ public sealed class XStringEscapesTests
         // Two escapes forming one astral character: §5 says emit the code unit, so the pair
         // survives as a pair.
         { "_xD83D__xDE00_", "😀", "a surrogate pair spelled as two escapes" },
+
+        // The scan indexes UTF-16 code units, which is the unit an escape names, so an
+        // astral character beside one is neither split nor stepped over. A rewrite that
+        // iterated runes instead would put the four-digit window one code unit out here.
+        { "\U0001F600_x0041_", "\U0001F600A", "an astral character before an escape" },
+        { "_x0041_\U0001F600", "A\U0001F600", "an astral character after one" },
     };
 
     [Theory]
@@ -71,6 +80,16 @@ public sealed class XStringEscapesTests
         const string text = "an ordinary label";
 
         XStringEscapes.Decode(text).ShouldBeSameAs(text);
+    }
+
+    [Fact]
+    public void An_unpaired_surrogate_is_neither_repaired_nor_refused()
+    {
+        // Decode is a pure text transform, not a Unicode validator. Its own case rather
+        // than a Cases row: a lone surrogate in a theory argument reaches the xUnit display
+        // name, which the TRX logger then has to write into XML.
+        XStringEscapes.Decode("\uD83D_x0041_").ShouldBe("\uD83DA");
+        XStringEscapes.Decode("_x0041_\uDE00").ShouldBe("A\uDE00");
     }
 
     [Fact]

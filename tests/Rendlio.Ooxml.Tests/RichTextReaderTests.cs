@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using Rendlio.Model;
@@ -13,6 +14,9 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class RichTextReaderTests
 {
+    /// <summary>Reads run in parallel by <c>Concurrent_reads_through_one_reader...</c>.</summary>
+    private const int Concurrent = 64;
+
     private const string MajorFace = "Cambria";
     private const string MinorFace = "Calibri";
 
@@ -154,6 +158,31 @@ public sealed class RichTextReaderTests
 
         reading.Text.Runs[0].Props.ShouldBeNull();
         reading.Warning().Message.ShouldContain("rPr/sz/@val");
+    }
+
+    [Theory]
+    [InlineData("""<sz val="14.5"/>""", 14.5d)]
+    [InlineData("""<sz val="1e1"/>""", 10d)]
+    public void A_font_size_is_the_same_number_on_a_German_host(string markup, double expected)
+    {
+        // FS-01 §7 forbids locale reads and sz is the only number §5 parses, so this is
+        // where a CurrentCulture parse would land. On de-DE "." is the GROUP separator, which
+        // NumberStyles.Float admits no place for: "14.5" would not parse at all and the run would
+        // silently lose its size on a German machine and nowhere else.
+        Read(Run(markup)).Properties().SizePt.ShouldBe(expected);
+        InGerman(() => Read(Run(markup))).Properties().SizePt.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_comma_decimal_size_is_refused_on_a_German_host_too()
+    {
+        // The same trap from the other side: "14,5" IS a well-formed number in de-DE. §7
+        // makes it a malformed one everywhere, so the reading — dropped plus W2010 — may not
+        // move with the host either.
+        RichTextReading german = InGerman(() => Read(Run("""<sz val="14,5"/>""")));
+
+        german.Text.Runs[0].Props.ShouldBeNull();
+        german.Warning().Message.ShouldContain("rPr/sz/@val");
     }
 
     [Theory]
@@ -308,6 +337,22 @@ public sealed class RichTextReaderTests
     }
 
     [Fact]
+    public void An_unknown_value_on_a_legacy_toggle_is_W2010_and_still_switches_it_on()
+    {
+        // Two rules meeting. CT_BooleanProperty's @val defaults to true, and xsd:boolean is
+        // case-sensitive, so "True" is outside its lexical space and takes OPEN-19's reading:
+        // W2010 and the attribute's own default — which switches the legacy property ON. A
+        // reader that fell back to false instead would drop the W2009 with it, and the compat
+        // report would then say the run rendered faithfully.
+        RichTextReading reading = Read(Run("""<shadow val="True"/>"""));
+
+        reading.Text.Runs[0].Props.ShouldBeNull();
+        reading.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("rPr/shadow/@val");
+        reading.Warning(ParseWarnings.LegacyRunPropertiesIgnored).Severity.ShouldBe(WarningSeverity.Info);
+        reading.Report.Features.ShouldHaveSingleItem().Status.ShouldBe(FeatureStatus.Approximated);
+    }
+
+    [Fact]
     public void W2009_is_reported_once_per_workbook_across_every_string_the_reader_reads()
     {
         // The reason RichTextReader is an object rather than a static method. Two strings here,
@@ -329,6 +374,33 @@ public sealed class RichTextReaderTests
         built.Features
             .Single(entry => string.Equals(entry.Id, Features.F_PARSE_RichText, StringComparison.Ordinal))
             .Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void Concurrent_reads_through_one_reader_neither_throw_nor_miscount()
+    {
+        // The reader's remarks claim reads may run concurrently (§3 permits parallel sheet
+        // parsing) and that "once per workbook" survives it. What this pins is the reachable
+        // half: no read corrupts another, every occurrence is still counted, and no read
+        // throws. It does NOT pin the interlock — replacing it with a plain
+        // read-modify-write passes this five runs out of five, because the window between
+        // the test and the store is far shorter than the XML setup around it. The interlock
+        // is a code review matter; this is the net for the failures a test can see.
+        var report = new ReportBuilder(GuardedRun.Messages);
+        var reader = new RichTextReader(report, null, IndexedPalette.Default);
+
+        Parallel.For(
+            0,
+            Concurrent,
+            _ => ReadWith(reader, report, "<si><r><rPr><outline/></rPr><t>a</t></r></si>", "si"));
+
+        CompatibilityReport built = Build(report);
+        built.Warnings.Count(warning =>
+                string.Equals(warning.Code, ParseWarnings.LegacyRunPropertiesIgnored, StringComparison.Ordinal))
+            .ShouldBe(1);
+        built.Features
+            .Single(entry => string.Equals(entry.Id, Features.F_PARSE_RichText, StringComparison.Ordinal))
+            .Count.ShouldBe(Concurrent);
     }
 
     [Fact]
@@ -379,6 +451,18 @@ public sealed class RichTextReaderTests
     }
 
     [Fact]
+    public void An_xml_space_scope_an_ancestor_opened_reaches_the_text_and_a_nested_default_ends_it()
+    {
+        // OPEN-22 (f): "xml:space is honoured" is a property of the READER's scope tracking rather
+        // than a check at the t element. That has a consequence §5 does not spell out and a
+        // producer writing the attribute once per element can reach — the scope need not be
+        // declared on the t itself, and an inner xml:space="default" closes one that was.
+        Read("""<si xml:space="preserve"><t>   </t></si>""").Runs("   ");
+        Read("""<si xml:space="preserve"><r><t>   </t></r></si>""").Runs("   ");
+        Read("""<si xml:space="preserve"><t xml:space="default">   </t></si>""").Runs(string.Empty);
+    }
+
+    [Fact]
     public void Phonetic_runs_are_never_folded_into_the_string()
     {
         Read("""<si><r><t>base</t></r><rPh sb="0" eb="4"><t>guide</t></rPh></si>""").Runs("base");
@@ -394,6 +478,37 @@ public sealed class RichTextReaderTests
         Should.Throw<ArgumentNullException>(() => new RichTextReader(null!, null, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new RichTextReader(report, null, null!));
         Should.Throw<ArgumentNullException>(() => reader.Read(null!, () => ReportLocation.ForSheet("S")));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with <c>de-DE</c> current — the host that swaps the decimal
+    /// and group separators — and restores the ambient culture afterwards.
+    /// </summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="body">The work to run.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// A real culture rather than <see cref="CultureInfo.InvariantCulture"/> with its separators
+    /// swapped: this project sets <c>InvariantGlobalization=false</c> for exactly this (see the
+    /// csproj), the same way <c>LimitsSurfaceTests</c> forces de-DE, tr-TR and ar-SA.
+    /// </remarks>
+    private static T InGerman<T>(Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            // Self-check: on a host without the ICU data this culture would fall back to the
+            // invariant one and every assertion under it would silently become a no-op.
+            14.5.ToString("N1", CultureInfo.CurrentCulture).ShouldBe("14,5");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>A <c>si</c> holding one run whose <c>rPr</c> is <paramref name="properties"/>.</summary>
