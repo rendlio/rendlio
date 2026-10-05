@@ -302,6 +302,19 @@ public sealed class GuardedPackage : IDisposable
                 _governor.Checkpoint(PipelineStage.Parse);
             }
 
+            // §3.1 step 5, last clause: the produced count must equal the size the central
+            // directory declares. Without it a payload that is a valid deflate prefix and simply
+            // stops decodes "successfully" — the loop sees read == 0, breaks, and the walk hands
+            // the engine a short part with no report entry at all, which FS-00 §7 makes a defect
+            // in its own right ("silence is a defect"). Equality rather than a floor, because the
+            // other direction is a differential attack: the declared size is what the entry cap
+            // is pre-checked against above, so an entry that declares little and produces much
+            // slips past that pre-check and is caught here.
+            if (bytesOut != entry.UncompressedSize)
+            {
+                throw InvalidContainerException.Security(SecurityWarnings.UndecodableEntryData, name);
+            }
+
             output.Position = 0;
             return output;
         }
@@ -314,6 +327,10 @@ public sealed class GuardedPackage : IDisposable
             // container", W8014 says "this container is damaged, fetch an intact copy". The
             // corruption sweep behind that split is in
             // an internal design note.
+            //
+            // This is the "damaged" half of W8014's message. The "truncated" half is the length
+            // check above: a truncated payload never throws here, because a valid deflate prefix
+            // that stops early is end-of-stream to the decoder, not an error.
             output.Dispose();
             throw InvalidContainerException.Security(SecurityWarnings.UndecodableEntryData, name);
         }

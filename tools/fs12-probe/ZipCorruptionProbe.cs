@@ -200,7 +200,9 @@ internal static class ZipCorruptionProbe
                 }
             }
 
-            return differs ? "inflated, content silently differs" : "inflated, content identical";
+            return differs
+                ? "inflated, declared length, content silently differs"
+                : "inflated, content identical";
         }
         catch (ContainerGuardException guard)
         {

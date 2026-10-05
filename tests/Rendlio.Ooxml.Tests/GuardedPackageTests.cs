@@ -423,6 +423,69 @@ public sealed class GuardedPackageTests
     }
 
     [Fact]
+    public void An_entry_that_decodes_short_of_its_declared_size_is_refused_as_W8014()
+    {
+        // §3.1 step 5's length clause. A payload that is a *valid* deflate stream of fewer bytes
+        // than the entry declares is not an error to any decoder — the loop reads to
+        // end-of-stream and stops — so before this clause the walk handed the engine a part three
+        // quarters short and filed no report entry at all. That silence is what made W8014's
+        // published "or truncated" false, and FS-00 §7 a defect in its own right.
+        byte[] declared = new byte[4096];
+        Array.Fill(declared, (byte)'a');
+        byte[] produced = new byte[1024];
+        Array.Fill(produced, (byte)'a');
+
+        byte[] container = ZipBuilder.Build(
+            new ZipEntrySpec("xl/workbook.xml", declared) with { RawPayload = Compress(produced) });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        InvalidContainerException exception =
+            Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]));
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
+        exception.Fault.ExitCode.ShouldBe(3);
+        exception.Message.ShouldContain("xl/workbook.xml");
+    }
+
+    [Fact]
+    public void An_entry_that_decodes_past_its_declared_size_is_refused_as_W8014()
+    {
+        // The other direction, and why step 5's rule is equality rather than a floor: the
+        // declared size is what the per-entry cap is pre-checked against, so an entry that
+        // declares 16 bytes and produces 4 KiB has already slipped past that pre-check. Both
+        // numbers sit far below every cap here, so nothing else in the walk would stop it.
+        byte[] declared = new byte[16];
+        Array.Fill(declared, (byte)'a');
+        byte[] produced = new byte[4096];
+        Array.Fill(produced, (byte)'a');
+
+        byte[] container = ZipBuilder.Build(
+            new ZipEntrySpec("xl/workbook.xml", declared) with { RawPayload = Compress(produced) });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using GuardedPackage package = Open(container, governor);
+
+        Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]))
+            .Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
+    }
+
+    /// <summary>Raw deflate bytes, the way a ZIP entry stores them.</summary>
+    private static byte[] Compress(byte[] content)
+    {
+        var compressed = new MemoryStream();
+        using (var deflate = new System.IO.Compression.DeflateStream(
+            compressed,
+            System.IO.Compression.CompressionLevel.SmallestSize,
+            leaveOpen: true))
+        {
+            deflate.Write(content, 0, content.Length);
+        }
+
+        return compressed.ToArray();
+    }
+
+    [Fact]
     public void A_damaged_entry_and_an_unsupported_feature_do_not_share_a_code_or_a_message()
     {
         // The whole substance of OPEN-7: an operator reading the report has to be able to tell
