@@ -1,14 +1,22 @@
-namespace Rendlio.Ooxml.Tests;
+namespace Rendlio.Harness;
 
 /// <summary>
 /// Self-tests for the hand-rolled clock the FS-12 §8 watchdog tests are driven by. Nothing in the
-/// engine calls <see cref="ITimer.Change"/> today — <see cref="ResourceGovernor"/> hands its
-/// timeout to a <see cref="CancellationTokenSource"/>, which only reschedules on
+/// engine calls <see cref="ITimer.Change"/> today — <c>Rendlio.Ooxml.ResourceGovernor</c> hands
+/// its timeout to a <see cref="CancellationTokenSource"/>, which only reschedules on
 /// <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> — so these assertions guard the
 /// double rather than the engine. That is the point: a double that is silently wrong about
 /// rescheduling would mislead the first watchdog test that needs it rather than fail, and
 /// <c>Microsoft.Extensions.TimeProvider.Testing</c> was traded away for these fifty lines.
 /// </summary>
+/// <remarks>
+/// Beside the clock rather than inside a consumer, for the reason <c>ZipBuilderTests</c> and
+/// <c>DeflateBombTests</c> sit here: the source is compiled into <c>Rendlio.Ooxml.Tests</c> and
+/// <c>Rendlio.Engine.Tests</c> too, so self-tests parked in either would be dropped along with
+/// that project's <c>Compile Include</c> the day it stops needing the clock — leaving the double
+/// live in the other two with nothing asserting it. The cross-project name above is <c>c</c>
+/// rather than <c>see cref</c> because this harness deliberately references no engine project.
+/// </remarks>
 public sealed class FakeTimeProviderTests
 {
     [Fact]
