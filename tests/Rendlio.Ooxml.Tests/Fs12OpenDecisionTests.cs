@@ -480,6 +480,36 @@ public sealed class Fs12OpenDecisionTests
         json.ShouldNotContain("encryption");
     }
 
+    [Fact]
+    public void The_report_reads_the_same_for_the_truncated_half_of_W8014()
+    {
+        // The sibling of the test above, for W8014's other condition. It is not redundant: the
+        // fault object is the same, but the walk arrives at it from the opposite side of the try
+        // — step 5's length comparison rather than the catch — and it arrives *after* bytes were
+        // already written to the output stream and counted into the run's uncompressed total. So
+        // this is the one path where the report is assembled from a part-way-through failure, and
+        // FS-12 §10.4 requires the report to survive it and name the cause either way.
+        byte[] declared = new byte[4096];
+        Array.Fill(declared, (byte)'a');
+
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", "unused") with
+            {
+                Content = declared,
+                RawPayload = NonFinalStoredBlock(declared[..1024]),
+            });
+
+        string json = CompatibilityReportSerializer.ToJson(GuardedRun.Walk(container).Report);
+
+        json.ShouldContain("\"code\": \"W8014\"");
+        json.ShouldContain("\"status\": \"invalid-input\"");
+        json.ShouldContain("\"exitCode\": 3");
+        json.ShouldContain("\"severity\": \"error\"");
+        json.ShouldContain("xl/worksheets/sheet1.xml");
+        json.ShouldContain("does not hold a decodable deflate stream");
+        json.ShouldNotContain("Unsupported ZIP feature");
+    }
+
     // ---- helpers ----
 
     /// <summary>

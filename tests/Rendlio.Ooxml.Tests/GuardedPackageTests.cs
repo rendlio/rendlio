@@ -470,6 +470,60 @@ public sealed class GuardedPackageTests
             .Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
     }
 
+    [Fact]
+    public void A_stored_entry_that_lies_about_its_length_never_reaches_step_5_at_all()
+    {
+        // Why step 5's length clause is a Deflate rule in practice, asserted rather than argued.
+        // Nothing decodes a Stored entry, so if the clause were that branch's only guard a
+        // mismatch there would be unreportable — there is no InvalidDataException to fall back
+        // on. It is not: APPNOTE requires a Stored entry's two sizes to be equal, and the
+        // directory reader enforces that when it reads the record, so a Stored entry that
+        // declares 4 KiB over a 1 KiB range is refused before any part is opened, under W8008 and
+        // not W8014. That guard had no test of its own; it is what makes the clause unreachable
+        // on this branch, since step 6 also proves the data range lies inside the file, and
+        // reading a range of exactly CompressedSize == UncompressedSize bytes cannot come up
+        // short. If this test ever starts reporting W8014, the guard above it has gone.
+        byte[] declared = new byte[4096];
+        Array.Fill(declared, (byte)'a');
+
+        byte[] container = ZipBuilder.Build(
+            new ZipEntrySpec("xl/workbook.xml", declared, ZipMethod.Stored) with
+            {
+                RawPayload = declared[..1024],
+            });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        InvalidContainerException exception =
+            Should.Throw<InvalidContainerException>(() => Open(container, governor));
+
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        exception.Fault.ExitCode.ShouldBe(3);
+        exception.Message.ShouldContain("stored entry with mismatched sizes");
+    }
+
+    [Fact]
+    public void An_entry_that_declares_nothing_and_produces_nothing_still_opens()
+    {
+        // The zero boundary of step 5's clause, from the legitimate side, and the only place the
+        // suite opens an empty part at all. A zero-length entry is not a directory marker —
+        // IsDirectoryEntry needs the trailing slash — so it reaches Inflate and meets the new
+        // comparison as 0 against a declared 0. Nothing else pins that: the clause is the first
+        // code to compare produced against declared, and the obvious later hardening ("a part
+        // that produced no bytes is damaged") would refuse this container. Both methods, because
+        // Deflate still has two payload bytes to read here while Stored has an empty data range,
+        // so the two arrive at bytesOut = 0 by different routes.
+        foreach (ZipMethod method in new[] { ZipMethod.Deflate, ZipMethod.Stored })
+        {
+            byte[] container = ZipBuilder.Build(new ZipEntrySpec("xl/media/empty.bin", [], method));
+
+            using ResourceGovernor governor = GuardedRun.Governor();
+            using GuardedPackage package = Open(container, governor);
+
+            using MemoryStream bytes = package.OpenPart(package.Parts[0]);
+            bytes.Length.ShouldBe(0, method.ToString());
+        }
+    }
+
     /// <summary>Raw deflate bytes, the way a ZIP entry stores them.</summary>
     private static byte[] Compress(byte[] content)
     {
