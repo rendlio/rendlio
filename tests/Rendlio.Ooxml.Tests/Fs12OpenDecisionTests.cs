@@ -237,8 +237,35 @@ public sealed class Fs12OpenDecisionTests
         // resolutions are honest about what they did not settle. They were authored as OPEN-8 and
         // OPEN-9 and renumbered on rebase: RE-53 published its own OPEN-8 first, and an append-only
         // register settles a collision in favour of the number already merged.
+        //
+        // Asserted by CONTENT, not by presence. Containment is not renumber-safe here and this
+        // pair proved it: after the union of two WIs' rows both keys still existed, so a
+        // ShouldContainKey pair stayed green while pinning RE-53's sandbox row instead of the
+        // compaction row it was written for. Naming what each row must be ABOUT survives the next
+        // collision; naming only its number does not.
         rows.ShouldContainKey("OPEN-9");
+        rows["OPEN-9"].Groups["decision"].Value.ShouldContain("compacting", Case.Sensitive);
+
         rows.ShouldContainKey("OPEN-10");
+        rows["OPEN-10"].Groups["decision"].Value.ShouldContain("CRC-32", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Every_value_the_register_quotes_from_the_code_still_matches_the_code()
+    {
+        // The register's cells go stale silently when a neighbouring front merges: twice on this
+        // branch already — a renumber, then a fuzz harness landing mid-rebase. A cell that quotes
+        // a number from the code is the case a test can actually hold, so it holds it here. OPEN-2
+        // is the live one: its own discovery task is to revisit this floor, so the day the value
+        // changes is the day this row must be rewritten rather than quietly contradicted.
+        Match open2 = OpenRows()["OPEN-2"];
+        long floorMib = ResourceLimits.CompressionRatioFloorBytes / (1024 * 1024);
+
+        open2.Groups["state"].Value.ShouldContain(
+            $"= {floorMib.ToString(CultureInfo.InvariantCulture)} MB",
+            Case.Sensitive,
+            "OPEN-2's state quotes the compression-ratio floor; it no longer matches the constant.");
+        open2.Groups["state"].Value.ShouldContain(nameof(ResourceLimits.CompressionRatioFloorBytes));
     }
 
     [Fact]

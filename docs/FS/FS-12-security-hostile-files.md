@@ -430,6 +430,14 @@ URS identifiers follow the signed URS numbering; the exact ID binding is verifie
 
 **Reading this table.** `State` is `open` (nobody has started), `measured` (evidence exists, decision pending) or `resolved` (encoded in this module), and a resolved state may carry the date it was closed. `Owner` names the front or role accountable for closing it; `—` means it has not been assigned one yet. A resolved row keeps its discovery task so the evidence behind the decision stays readable. FS-12 is the first module to carry these two columns; the other modules' tables are still three-column.
 
+**Writing a `State` (normative).** State the standing of *the decision*, and name what ships by
+name rather than by census. File counts, target counts and "X is still only a stub" are falsified
+by any neighbouring front's merge, silently — this register has gone stale that way twice, once
+from a renumber and once from a fuzz harness landing mid-rebase, and a stale row is worse than a
+terse one because it is read as current. Where a cell must rest on something volatile, pin that
+thing in `tests/Rendlio.Ooxml.Tests/Fs12OpenDecisionTests.cs` so the next merge turns a test red
+instead of turning this table into fiction.
+
 | # | State | Owner | Decision | Discovery task |
 |---|---|---|---|---|
 | OPEN-1 | resolved 2026-10-04 | governor front | Final memory measurement rule (working set vs GC heap + tracked native bytes) | **Closed: `Environment.WorkingSet`, kept as shipped** — it is the only candidate that is both current at checkpoint time and able to see native allocation. Benchmarked a ~90 MP image decode and a 10M-cell parse, recording `Environment.WorkingSet64`, `GC.GetGCMemoryInfo().HeapSizeBytes` and container-visible usage under Linux cgroup v2; the rationale is in §7 and the raw tables in an internal design note. Benchmark committed as `tools/fs12-probe memory`; re-run it if the sampler is ever revisited |
