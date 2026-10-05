@@ -20,6 +20,14 @@
     <!-- The governor's clock and memory probe are injected internally so the timeout and
          soft-cap paths are testable without widening the public surface. -->
     <InternalsVisibleTo Include="Rendlio.Ooxml.Tests" />
+    <!-- The same memory probe, for the one claim that needs it on the other side of the
+         pipeline: FS-12 §7 item 2's forced collection is the only thing a cap that is never
+         exceeded actually *does*, and URS-DET-01 says the resource machinery introduces no
+         output variance — so the proof has to run the collect-and-resample path and compare the
+         bytes the FS-12 §10 protocol wrote, which live in Rendlio.Engine. Reaching that state
+         from a real working set would mean tuning a cap to within a few percent of the runner's
+         own memory use, i.e. a flaky test asserting determinism. -->
+    <InternalsVisibleTo Include="Rendlio.Engine.Tests" />
   </ItemGroup>
 
 </Project>

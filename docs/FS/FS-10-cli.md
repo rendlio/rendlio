@@ -32,7 +32,7 @@ rendlio convert <input> -o <output> [options]
 | `--reference-date` | ISO date, default = today UTC | Anchors timePeriod CF (FS-04); use for reproducible runs |
 | `--deterministic` | flag | ENG-33: fixed PDF dates (2000-01-01T00:00:00Z), doc ID = SHA-256(input bytes ‖ canonical options), stable subset tags |
 | `--timeout` | seconds, default `300` | FS-12; on hit: partial outputs deleted, exit 4 |
-| `--max-memory` | MB, default `1024` | FS-12 soft cap via checkpoints |
+| `--max-memory` | MB, default `1024` — **disputed, see OPEN-3** | FS-12 soft cap via checkpoints |
 | `--report` | path or `-` (stderr) | Writes FS-09 JSON. Playground always sets it; humans usually rely on the stderr summary |
 | `--emit-ir` | path | Canonical IR JSON (FS-08 §8), diagnostic |
 | `--quiet` / `--verbose` | flags | stderr verbosity; `--quiet` still prints errors |
@@ -129,3 +129,4 @@ URS PKG-01/02/07, ENG-12/13/33/34/50, COM-10..12, PLAY-01 (worker runs this exac
 |---|---|---|
 | OPEN-1 | `--sheets` matching: exact-only vs glob | Ask the first early users at M3; exact-only until then |
 | OPEN-2 | Windows console Unicode summary details | Test on Windows Terminal + legacy conhost during M1 hardening |
+| OPEN-3 | `--max-memory`'s default. §2's table above prints `1024` MB; FS-12 §5 — which calls itself the single source of truth for every quantitative limit — gives the row `unset (no cap)`, and FS-14 §Options agrees (`MaxMemoryMb`, `int?`, default `null`). Two of the three say a conversion is uncapped unless someone asks for a cap, and that is what the engine implements (`ResourceLimits.Defaults.MaxMemoryBytes` is `null`), so today the CLI table is the outlier rather than the contract | Decide whether the CLI should differ from the library at all. Measure the working set of the corpus's largest workbooks through the convert path once it exists: if a 1 GB default would refuse real documents it is not a default, it is a trap, and §2's cell becomes `unset (no cap)`. If it would not, the argument for a safe default on the *command line* — where nobody has read FS-12 — is real, and then §5's Default column has to say "unset; 1024 MB when invoked through the CLI" and FS-14 has to say why the library differs. Either way one table changes: a normative contract cannot print a default the engine does not apply |

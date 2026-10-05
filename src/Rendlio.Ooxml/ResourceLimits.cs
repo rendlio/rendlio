@@ -135,6 +135,118 @@ public sealed record ResourceLimits(
     public static ResourceLimits FromProcessEnvironment() =>
         FromEnvironment(static name => Environment.GetEnvironmentVariable(name));
 
+    /// <summary>
+    /// The <c>--max-memory</c> flag, spelled as FS-10 §2 spells it. The one row of the FS-12 §5
+    /// table this type resolves from a flag as well as from a variable, so the spelling the
+    /// parser matches, the spelling a usage error names and the spelling
+    /// <see cref="SandboxPolicy.Validate(string, string?)"/> would be asked about are one string.
+    /// </summary>
+    public const string MaxMemoryFlag = "--max-memory";
+
+    /// <summary>
+    /// Bytes in the megabyte <see cref="MaxMemoryFlag"/> counts in. The flag's unit is megabytes
+    /// (FS-10 §2, FS-14 §<c>MaxMemoryMb</c>) where <c>RENDLIO_MAX_MEMORY</c>'s is bytes (FS-12
+    /// §5), and this is the only place the two are converted between.
+    /// </summary>
+    public const long BytesPerMegabyte = 1024L * 1024L;
+
+    /// <summary>
+    /// The largest <see cref="MaxMemoryFlag"/> value Rendlio accepts, in megabytes. Above this
+    /// the byte count would not fit in <see cref="MaxMemoryBytes"/>, so a larger value is not a
+    /// larger cap — it is a cap that cannot be represented. FS-12 §5 puts "within the range of
+    /// the row's type" on the usage-error side of the line, the same reading
+    /// <see cref="MaxTimeoutSeconds"/> applies to <c>RENDLIO_TIMEOUT</c>.
+    /// </summary>
+    public const long MaxMemoryMegabytes = long.MaxValue / BytesPerMegabyte;
+
+    /// <summary>
+    /// Applies the <c>--max-memory</c> flag over this registry — the strongest of FS-12 §5's
+    /// three precedence levels, so a host calls this on what
+    /// <see cref="FromEnvironment(Func{string, string?})"/> returned and gets
+    /// "flag &gt; environment &gt; default" by construction.
+    /// </summary>
+    /// <param name="megabytes">
+    /// The flag's argument exactly as the command line carried it, or <see langword="null"/>
+    /// when the flag was not passed. Read by FS-12 §5's rule: ASCII digits only, invariant
+    /// culture, strictly positive, no sign, no separators, no radix prefix.
+    /// </param>
+    /// <returns>
+    /// This registry with the flag applied, or this registry unchanged when the flag was absent.
+    /// </returns>
+    /// <exception cref="LimitOverrideException">
+    /// The argument is not a positive whole number of megabytes, or is larger than
+    /// <see cref="MaxMemoryMegabytes"/>. FS-12 §5 makes that a usage error, exit 3.
+    /// </exception>
+    /// <remarks>
+    /// The empty string is a usage error here where it means "unset" for an environment variable.
+    /// §5 grants that carve-out for a stated reason — clearing a variable is how a host removes
+    /// one, and on Windows unset and empty are indistinguishable — and neither half of it is true
+    /// of argv, which distinguishes a flag that was not passed from one passed with nothing after
+    /// it. So the general rule applies, and an operator who asked for a cap and mistyped its value
+    /// is told rather than converted without one.
+    /// </remarks>
+    public ResourceLimits WithMaxMemoryFlag(string? megabytes)
+    {
+        if (megabytes is null)
+        {
+            return this;
+        }
+
+        if (!long.TryParse(megabytes, NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+            || value <= 0)
+        {
+            throw LimitOverrideException.Unparseable(MaxMemoryFlag, megabytes);
+        }
+
+        return WithMaxMemoryMegabytes(value);
+    }
+
+    /// <summary>
+    /// Applies an already-parsed <c>--max-memory</c> value over this registry — the same FS-12 §5
+    /// precedence level as <see cref="WithMaxMemoryFlag(string?)"/>, for the host that arrives
+    /// with a number rather than with argv (FS-14's <c>MaxMemoryMb</c>).
+    /// </summary>
+    /// <param name="megabytes">
+    /// The cap in megabytes, or <see langword="null"/> when the caller set no cap.
+    /// </param>
+    /// <returns>
+    /// This registry with the cap applied, or this registry unchanged when
+    /// <paramref name="megabytes"/> is <see langword="null"/>.
+    /// </returns>
+    /// <exception cref="LimitOverrideException">
+    /// <paramref name="megabytes"/> is not strictly positive, or is larger than
+    /// <see cref="MaxMemoryMegabytes"/>.
+    /// </exception>
+    /// <remarks>
+    /// A zero or negative value is the same usage error the text route raises, not an argument
+    /// error and not a silent "no cap": FS-12 §5 says an override is strictly greater than zero
+    /// and that values are never partially honoured, so the two routes have to reach one verdict.
+    /// </remarks>
+    public ResourceLimits WithMaxMemoryMegabytes(long? megabytes)
+    {
+        if (megabytes is not long value)
+        {
+            return this;
+        }
+
+        if (value <= 0)
+        {
+            throw LimitOverrideException.Unparseable(
+                MaxMemoryFlag,
+                value.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (value > MaxMemoryMegabytes)
+        {
+            throw LimitOverrideException.OutOfRange(
+                MaxMemoryFlag,
+                value.ToString(CultureInfo.InvariantCulture),
+                MaxMemoryMegabytes);
+        }
+
+        return this with { MaxMemoryBytes = value * BytesPerMegabyte };
+    }
+
     /// <summary>The value of one limit as a count, for the rows a caller wants to read generically.</summary>
     /// <param name="kind">The limit.</param>
     /// <returns>The configured value; the timeout in whole seconds, and 0 when the memory cap is unset.</returns>

@@ -114,7 +114,7 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | Sheet count | `RENDLIO_MAX_SHEETS` | — | 1,000 | W8107, exit 4 |
 | Used-range cells (workbook total) | `RENDLIO_MAX_CELLS` | — | 50,000,000 | W8108, graceful exit 4 |
 | Wall-clock timeout | `RENDLIO_TIMEOUT` (seconds) | `--timeout` | 300 s CLI; 60 s under `RENDLIO_SANDBOX=1` | W8109, exit 4 |
-| Memory soft cap | `RENDLIO_MAX_MEMORY` (bytes) | `--max-memory` | unset (no cap); sandbox/playground sets it (§16) | W8110, exit 4 |
+| Memory soft cap | `RENDLIO_MAX_MEMORY` (bytes) | `--max-memory` (MB) | unset (no cap); sandbox/playground sets it (§16). FS-10 §2 prints a `1024` MB CLI default instead — **FS-10 OPEN-3**; this column is what the engine applies | W8110, exit 4 |
 | Recalc closure cells (FS-11) | `RENDLIO_MAX_RECALC_CELLS` | — | 10,000,000 | W6108, exit 4 (defined in FS-11) |
 | Formula length / depth / args (FS-11, strict-v1 only) | — | — | 8,192 chars / 64 / 255 | W6109, exit 3 (defined in FS-11) |
 

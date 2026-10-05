@@ -33,6 +33,47 @@ public sealed class OutputDeterminismTests
         capped.ShouldMatch(uncapped);
     }
 
+    [Fact]
+    public void A_cap_set_by_the_flag_changes_nothing_about_the_output()
+    {
+        // The same claim from the operator's side. `--max-memory 8192` is how a user sets
+        // this, and FS-12 §5's precedence layer is code the uncapped run does not execute — so
+        // the double-run diff is worth taking through the route as well as through the record.
+        Observed uncapped = Execute(ResourceLimits.Defaults);
+        Observed capped = Execute(ResourceLimits.Defaults.WithMaxMemoryFlag("8192"));
+
+        capped.ShouldMatch(uncapped);
+    }
+
+    [Fact]
+    public void The_collection_a_cap_forces_changes_nothing_about_the_output()
+    {
+        // URS-DET-01 with the machinery actually running. A cap of 8 GB is inert: the working set
+        // never reaches 0.9 × it, so the two tests above compare a run against a run that did
+        // nothing differently. FS-12 §7 item 2 — one blocking, compacting Gen2 collection, then a
+        // re-sample — is the only thing a cap that is never *exceeded* does, and it is the step
+        // that could plausibly perturb a run: it moves every object in the heap. Nothing the
+        // protocol writes may depend on where an object lived.
+        //
+        // The state is reached through the injected probe rather than by tuning a cap to the
+        // runner's own memory use, which would need the two to stay within about 11% of each
+        // other for the whole run — a flaky test asserting determinism.
+        Observed uncapped = Execute(ResourceLimits.Defaults);
+
+        int collections = 0;
+        Observed collecting = Execute(() => OutputFixtures.Governor(
+            new FakeTimeProvider(),
+            ResourceLimits.Defaults with { MaxMemoryBytes = 1000 },
+            sampleMemory: static () => 950,
+            collect: () => collections++));
+
+        // 950 is over 0.9 × 1000 and under 1000: collect, re-sample, carry on. Exactly one,
+        // because §7 item 2's cooldown is measured on the clock the governor was handed and this
+        // one does not advance.
+        collections.ShouldBe(1);
+        collecting.ShouldMatch(uncapped);
+    }
+
     [Theory]
     [InlineData(60)]
     [InlineData(300)]
@@ -88,10 +129,19 @@ public sealed class OutputDeterminismTests
     /// compat report beside them. Fixed content, because this asks whether the protocol adds
     /// variance — not whether an emitter does.
     /// </summary>
-    private static Observed Execute(ResourceLimits limits)
+    private static Observed Execute(ResourceLimits limits) =>
+        Execute(() => OutputFixtures.Governor(limits));
+
+    /// <summary>
+    /// The same conversion under a governor the caller composed, for the FS-12 §7 states that
+    /// need the injected memory probe.
+    /// </summary>
+    /// <param name="build">Builds the run's governor. What it returns is disposed here.</param>
+    /// <returns>What the run let the outside world see.</returns>
+    private static Observed Execute(Func<ResourceGovernor> build)
     {
         using var directory = new OutputDirectory();
-        using ResourceGovernor governor = OutputFixtures.Governor(limits);
+        using ResourceGovernor governor = build();
         using var buffered = new MemoryStream();
         List<string> partialNames = [];
 
