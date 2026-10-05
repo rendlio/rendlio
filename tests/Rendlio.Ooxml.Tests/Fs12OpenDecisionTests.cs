@@ -29,6 +29,9 @@ public sealed class Fs12OpenDecisionTests
     private const string ProbeReadme = "tools/fs12-probe/README.md";
     private const string FixtureReadme = "spec/fixtures/SEC/undecodable-deflate/README.md";
 
+    /// <summary>Stands for <see cref="HostileFileFactory.BuildBenign"/> rather than a fixture id.</summary>
+    private const string GeneratedBenign = "(generated benign)";
+
     /// <summary>
     /// A row of the §Warning codes table: <c>| code | severity | "template" | when | exit |</c>.
     /// The template is quoted in the document, which is what makes it separable from the prose
@@ -151,6 +154,119 @@ public sealed class Fs12OpenDecisionTests
 
         damaged.ExitCode.ShouldBe(Exit(exits, SecurityWarnings.UndecodableEntryData));
         unsupported.ExitCode.ShouldBe(Exit(exits, SecurityWarnings.UnsupportedZipFeature));
+    }
+
+    [Fact]
+    public void W8014_promises_no_outcome_the_walk_does_not_actually_produce()
+    {
+        // W8014's template is the operator's whole remedy, and OPEN-7 wrote it to name two
+        // conditions: "damaged or truncated". The damaged one is pinned by the tests above and by
+        // the fixture. The truncated one has to be measured, because a truncated deflate payload
+        // does not fail the way an undecodable one does: the decoder reaches the end of its input
+        // and reports end-of-stream, so §3.1 step 5 sees a clean, short read and raises nothing.
+        //
+        // Measured below on a payload built by hand rather than by a compressor: one RFC 1951
+        // §3.2.4 stored block with BFINAL clear and nothing after it, so the bytes are the same
+        // on every runtime and the truncation point cannot land on an accidentally-invalid bit
+        // pattern. The declared size is four times what the block carries.
+        byte[] declared = new byte[4096];
+        Array.Fill(declared, (byte)'a');
+
+        byte[] container = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/media/image1.png", "unused") with
+            {
+                Content = declared,
+                RawPayload = NonFinalStoredBlock(declared[..1024]),
+            });
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
+
+        string? raised = null;
+        long produced = -1;
+        try
+        {
+            using MemoryStream bytes = package.OpenPart(package.Parts[0]);
+            produced = bytes.Length;
+        }
+        catch (ContainerGuardException fault)
+        {
+            raised = fault.Fault.Code;
+        }
+
+        // What the walk does today, recorded rather than asserted as desirable: the part comes
+        // back three quarters short, with no fault and so no report entry naming it. §3.1 step 6
+        // compared the two headers' size fields to each other and agreed; nothing compares either
+        // of them to the bytes that were produced.
+        if (raised is null)
+        {
+            produced.ShouldBe(1024, "measured behaviour changed — re-read the reasoning below");
+        }
+
+        // The claim under test. A template naming a condition the walk cannot reach is a promise
+        // to an operator that nothing keeps, which is the same defect as a code published in the
+        // FS and never raised — one level further down, inside the message.
+        //
+        // Either remedy satisfies this. Drop the word from FS-12 §Warning codes and from
+        // SecurityWarnings.Messages alike, and W8014 covers exactly the undecodable case its
+        // fixture pins. Or compare the produced byte count against the size the central directory
+        // declares — a number Inflate already holds, at no cost, and strictly cheaper than the
+        // CRC-32 pass OPEN-10 is still deciding — and raise W8014 when they differ, at which
+        // point the word is true and the silent short read stops being silent.
+        string template = SecurityWarnings.Messages.Format(
+            SecurityWarnings.UndecodableEntryData,
+            ["xl/media/image1.png"]);
+
+        if (template.Contains("truncated", StringComparison.OrdinalIgnoreCase))
+        {
+            raised.ShouldBe(
+                SecurityWarnings.UndecodableEntryData,
+                $"W8014's message promises 'truncated' but a truncated payload produced no code "
+                    + $"at all: OpenPart returned {produced} bytes where both headers declared "
+                    + $"{declared.Length}. Either the template must stop naming that condition "
+                    + $"(FS-12 §Warning codes and SecurityWarnings both) or §3.1 step 5 must "
+                    + $"compare the produced count to the declared size and raise W8014.");
+        }
+    }
+
+    /// <summary>
+    /// The generated known-good the whole SEC suite walks against, plus the two committed inputs
+    /// that walk clean: one PARSE workbook, and the one SEC fixture whose hostility is in an
+    /// OPTION rather than in its container.
+    /// </summary>
+    public static TheoryData<string> SoundContainers => new()
+    {
+        GeneratedBenign,
+        "PARSE/report-locations-truncate",
+        HostileFileFactory.SandboxOptions,
+    };
+
+    [Theory]
+    [MemberData(nameof(SoundContainers))]
+    public void A_sound_package_delivers_every_part_at_the_length_its_central_record_declares(string fixture)
+    {
+        // The control for the check the test above recommends: if a produced-versus-declared
+        // comparison is to be raisable at all, it has to hold for every legitimate part first.
+        // It does — Stored and Deflate alike, on the generated package and on committed workbooks
+        // — so the recommendation cannot be dismissed as a false positive waiting to happen.
+        byte[] container = fixture == GeneratedBenign
+            ? HostileFileFactory.BuildBenign()
+            : File.ReadAllBytes(RepoPaths.FixtureInput(fixture));
+
+        using var stream = new MemoryStream(container, writable: false);
+        List<ZipEntryRecord> records = ZipCentralDirectory.Read(stream, ResourceLimits.Defaults);
+
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(new MemoryStream(container, writable: false), governor);
+
+        package.Parts.Count.ShouldBe(records.Count);
+        foreach (OpcPart part in package.Parts)
+        {
+            ZipEntryRecord record = records.Single(entry => Name(entry) == part.Name);
+            using MemoryStream bytes = package.OpenPart(part);
+
+            bytes.Length.ShouldBe(record.UncompressedSize, part.Name);
+        }
     }
 
     [Theory]
@@ -364,6 +480,26 @@ public sealed class Fs12OpenDecisionTests
     }
 
     // ---- helpers ----
+
+    /// <summary>
+    /// One RFC 1951 §3.2.4 stored block carrying <paramref name="data"/>, with BFINAL clear and
+    /// nothing after it: a decoder emits the block, then reaches the end of its input while
+    /// looking for the next block header. Written by hand rather than by a compressor so the
+    /// bytes are identical on every runtime.
+    /// </summary>
+    /// <param name="data">The literal bytes the block carries.</param>
+    /// <returns>The block's bytes.</returns>
+    private static byte[] NonFinalStoredBlock(byte[] data)
+    {
+        byte[] payload = new byte[5 + data.Length];
+        payload[0] = 0x00;
+        payload[1] = (byte)(data.Length & 0xFF);
+        payload[2] = (byte)((data.Length >> 8) & 0xFF);
+        payload[3] = (byte)(~data.Length & 0xFF);
+        payload[4] = (byte)((~data.Length >> 8) & 0xFF);
+        data.CopyTo(payload, 5);
+        return payload;
+    }
 
     private static string Sentinel(int index) =>
         "<<" + index.ToString(CultureInfo.InvariantCulture) + ">>";
