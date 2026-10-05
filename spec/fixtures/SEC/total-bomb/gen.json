@@ -8,7 +8,9 @@
     "entries": 17,
     "uncompressedBytesPerEntry": 134217728,
     "uncompressedBytesInHostileParts": 2281701376,
-    "declaredUncompressedBytes": 65536,
+    "truthfulEntries": 15,
+    "declaredUncompressedBytesPerLyingEntry": 65536,
+    "declaredUncompressedBytesTotal": 2013396992,
     "compressionRatio": 103
   },
   "expect": {

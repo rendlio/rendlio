@@ -433,6 +433,16 @@ public sealed class SecFixtureTests
         (total - ResourceLimits.Defaults.MaxUncompressedTotal)
             .ShouldBeGreaterThanOrEqualTo(HostileFileFactory.TotalBombEntryBytes);
 
+        // Produced bytes pass the cap; *declared* bytes must not. This is the third number, and
+        // it is what makes the counter the only thing that can stop this file: if the headers
+        // themselves added up past the cap, a check reading declarations rather than produced
+        // bytes could refuse it without inflating a byte, and W8003 would prove nothing about a
+        // live counter. Fifteen of the seventeen entries declare truthfully — enough that each
+        // ends cleanly under FS-12 §3.1 step 5's length comparison — and the sum still clears the
+        // cap from below only because the last two do not.
+        HostileFileFactory.TotalBombDeclaredBytes
+            .ShouldBeLessThan(ResourceLimits.Defaults.MaxUncompressedTotal);
+
         // Every hostile entry is the same payload, so measuring one measures all of them; the
         // count is what turns one 128 MiB part into 2 GiB of them.
         EntryMeasurement part = Measure(HostileFileFactory.TotalBomb, HostileFileFactory.TotalBombPartName(1));
@@ -597,7 +607,11 @@ public sealed class SecFixtureTests
         total.Number("uncompressedBytesPerEntry").ShouldBe(HostileFileFactory.TotalBombEntryBytes);
         total.Number("uncompressedBytesInHostileParts")
             .ShouldBe(HostileFileFactory.TotalBombEntryBytes * HostileFileFactory.TotalBombEntries);
-        total.Number("declaredUncompressedBytes").ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        total.Number("truthfulEntries").ShouldBe(HostileFileFactory.TotalBombFirstLyingEntry - 1);
+        total.Number("declaredUncompressedBytesPerLyingEntry")
+            .ShouldBe(HostileFileFactory.DeclaredBombBytes);
+        total.Number("declaredUncompressedBytesTotal")
+            .ShouldBe(HostileFileFactory.TotalBombDeclaredBytes);
         total.Number("compressionRatio").ShouldBe(ratio);
 
         // A range rather than one name, so both ends are pinned — the count between them is
