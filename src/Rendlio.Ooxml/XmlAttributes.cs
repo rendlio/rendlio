@@ -78,6 +78,39 @@ internal static class XmlAttributes
             : OutOfSet<int?>(value, attribute, report, location, fallback: null);
     }
 
+    /// <summary>Reads an <c>xsd:double</c> attribute (row heights, column widths).</summary>
+    /// <param name="value">The raw attribute value, or <see langword="null"/> when absent.</param>
+    /// <param name="attribute">The attribute's name for the W2010 message, as <c>element/@name</c>.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="location">
+    /// What carried the attribute, for the W2010 entry. <see langword="null"/> only for an
+    /// attribute that is genuinely workbook-level.
+    /// </param>
+    /// <returns>The value, or <see langword="null"/> when the attribute is absent or malformed.</returns>
+    /// <remarks>
+    /// <see cref="NumberStyles.Float"/> is <c>xsd:double</c>'s lexical space as Rendlio accepts
+    /// it — sign, decimal point, exponent, and the surrounding whitespace the type's <c>collapse</c>
+    /// facet already strips — read in the invariant culture, because a <c>@ht</c> of <c>15.75</c>
+    /// must not become 1 575 points on a host whose culture spells the decimal separator with a
+    /// comma. <c>INF</c> and <c>NaN</c> are in the schema's lexical space and not in this one: they
+    /// name no measurable height or width, so they are reported and defaulted with the rest.
+    /// </remarks>
+    internal static double? ReadDouble(
+        string? value,
+        string attribute,
+        ReportBuilder report,
+        ReportLocation? location = null)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+            ? number
+            : OutOfSet<double?>(value, attribute, report, location, fallback: null);
+    }
+
     private static T OutOfSet<T>(
         string value,
         string attribute,

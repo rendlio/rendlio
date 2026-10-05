@@ -32,6 +32,38 @@ internal static class ParseFixtures
     /// <summary>FS-01 §4.6 — the defined-name grammar and the two print built-ins.</summary>
     internal const string DefinedNamesPrint = "PARSE/defined-names-print";
 
+    /// <summary>
+    /// FS-01 §3/§4.2 — the streamed worksheet pass: <c>sheetPr</c>, <c>sheetViews</c>,
+    /// <c>sheetFormatPr</c>, <c>cols</c>, the sparse row/cell grid with implicit and out-of-order
+    /// <c>@r</c>, a reference outside the grid, and the <c>drawing</c>/<c>legacyDrawing</c>
+    /// relationships.
+    /// </summary>
+    internal const string WorksheetStream = "PARSE/worksheet-stream";
+
+    /// <summary>The sheet name <see cref="WorksheetStream"/> declares — what W1030 and W1016 quote.</summary>
+    internal const string WorksheetStreamSheet = "Stream";
+
+    /// <summary>The <c>drawing/@r:id</c> of <see cref="WorksheetStream"/>'s only sheet (§3).</summary>
+    internal const string WorksheetStreamDrawingId = "rId1";
+
+    /// <summary>The <c>legacyDrawing/@r:id</c> of <see cref="WorksheetStream"/>'s only sheet (§3).</summary>
+    internal const string WorksheetStreamLegacyDrawingId = "rId2";
+
+    /// <summary>The drawing part <see cref="WorksheetStreamDrawingId"/> resolves to.</summary>
+    internal const string WorksheetStreamDrawingPart = "xl/drawings/drawing1.xml";
+
+    /// <summary>The VML part <see cref="WorksheetStreamLegacyDrawingId"/> resolves to.</summary>
+    internal const string WorksheetStreamLegacyDrawingPart = "xl/drawings/vmlDrawing1.vml";
+
+    /// <summary>The worksheet part of <see cref="WorksheetStream"/>.</summary>
+    internal const string WorksheetStreamPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>
+    /// The one reference in <see cref="WorksheetStream"/> outside §4.2's grid — column 16 385, one
+    /// past <c>XFD</c> — which W1016 quotes verbatim.
+    /// </summary>
+    internal const string WorksheetStreamOutOfLimitsRef = "XFE9";
+
     /// <summary>The namespace used to make an <c>mc:Choice</c> unsatisfiable.</summary>
     /// <remarks>
     /// A <c>.invalid</c> host name (RFC 2606 §2) — guaranteed never to resolve, so the fixture
@@ -91,7 +123,15 @@ internal static class ParseFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [McAlternateContent, StrictNamespace, EncryptedCfb, LegacyXlsCfb, WorkbookSheets, DefinedNamesPrint];
+    [
+        McAlternateContent,
+        StrictNamespace,
+        EncryptedCfb,
+        LegacyXlsCfb,
+        WorkbookSheets,
+        DefinedNamesPrint,
+        WorksheetStream,
+    ];
 
     /// <summary>The sheets of <see cref="WorkbookSheets"/>, in the order the workbook declares them.</summary>
     /// <remarks>
@@ -160,6 +200,7 @@ internal static class ParseFixtures
             """<workbookPr date1904="1"/>""",
             """<calcPr calcId="191029" calcMode="manual" fullCalcOnLoad="1"/>"""),
         DefinedNamesPrint => BuildWorkbook(DefinedNamesPrintSheets, DefinedNamesPrintNames, string.Empty, string.Empty),
+        WorksheetStream => BuildWorksheetStream(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
 
@@ -344,6 +385,131 @@ internal static class ParseFixtures
         return string.Create(
             CultureInfo.InvariantCulture,
             $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><{root} xmlns="{TransitionalMain}"><sheetViews/></{root}>""");
+    }
+
+    /// <summary>
+    /// The FS-01 §3 fixture: one worksheet carrying every element the streamed pass owns, plus the
+    /// two relationships §3's last two rows ask to be recorded.
+    /// </summary>
+    /// <remarks>
+    /// <para>The <c>sheetData</c> is deliberately not in order. Document order is rows
+    /// <c>1</c>, implicit, <c>4</c>, <c>3</c>, <c>9</c>, so one pass exercises all four of §3's
+    /// index rules against each other: an explicit <c>@r</c>, an omitted one resolving to
+    /// "previous row + 1" (row 2, with both its cells omitting <c>@r</c> too), a row whose cells
+    /// arrive <c>C, A, B</c>, and a row lower than a preceding one. Only the last two are §3's
+    /// out-of-order case, and the fixture's point is that they raise <b>one</b> W1030 for the
+    /// sheet while the implicit-<c>@r</c> row beside them raises none.</para>
+    /// <para><c>XFE9</c> is column 16 385 — one past <c>XFD</c> — so it is §4.2's
+    /// "outside these limits" case and the only cell the sheet loses (W1016). It sits in the same
+    /// row as a cell that is fine, so the assertion can tell "the cell was skipped" from "the row
+    /// was".</para>
+    /// <para>Three elements a sibling module owns are present and must be passed over untouched:
+    /// <c>mergeCells</c>, <c>pageMargins</c> and <c>pageSetup</c>. Their children carry no
+    /// spreadsheet-namespace name the pass matches, so a reader that walked into them instead of
+    /// consuming them would still parse — which is exactly why the fixture holds a
+    /// <c>mergeCell</c>: the merge list must come back empty, not "empty because nothing looked".</para>
+    /// </remarks>
+    private static byte[] BuildWorksheetStream()
+    {
+        const string drawingContentType = "application/vnd.openxmlformats-officedocument.drawing+xml";
+        const string vmlContentType = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+
+        string contentTypes = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="{vmlContentType}"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/{WorksheetStreamPart}" ContentType="{WorksheetContentType}"/><Override PartName="/{WorksheetStreamDrawingPart}" ContentType="{drawingContentType}"/></Types>""");
+
+        string workbook = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{WorksheetStreamSheet}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+
+        string sheetRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="{WorksheetStreamDrawingId}" Type="{OfficeDocumentRelationships}/drawing" Target="../drawings/drawing1.xml"/><Relationship Id="{WorksheetStreamLegacyDrawingId}" Type="{OfficeDocumentRelationships}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>""");
+
+        // A well-formed but empty DrawingML part: the fixture is about the r:id being recorded and
+        // resolving to a part the package really holds, not about anchors (FS-03 §14 owns those).
+        const string drawing =
+            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>""";
+
+        // VML is not XML-with-a-schema Rendlio reads; it is a detect-only part (§2.2), so the
+        // bytes only have to exist and be addressable.
+        const string vml = """<xml xmlns:v="urn:schemas-microsoft-com:vml"><v:shape/></xml>""";
+
+        return ZipBuilder.Build(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", workbook),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text(WorksheetStreamPart, WorksheetStreamSheetXml()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", sheetRels),
+            ZipEntrySpec.Text(WorksheetStreamDrawingPart, drawing),
+            ZipEntrySpec.Text(WorksheetStreamLegacyDrawingPart, vml),
+        ]);
+    }
+
+    private static string WorksheetStreamSheetXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">""");
+
+        // §3: tabColor is read and ignored; pageSetUpPr/@fitToPage is stored for the print module.
+        xml.Append("""<sheetPr><tabColor rgb="FFFF0000"/><pageSetUpPr fitToPage="1"/></sheetPr>""");
+
+        // §3: ignored outright. It disagrees with the cells on purpose — a reader that trusted it
+        // would compute a used range of 16 384 × 9 instead of 4 × 9.
+        xml.Append("""<dimension ref="A1:XFD9"/>""");
+
+        // §3: sheetView/@rightToLeft only; @tabSelected and @zoomScale must not survive anywhere.
+        xml.Append("""<sheetViews><sheetView rightToLeft="1" tabSelected="1" zoomScale="120" workbookViewId="0"/></sheetViews>""");
+        xml.Append(
+            """<sheetFormatPr defaultRowHeight="15.75" customHeight="1" baseColWidth="10" defaultColWidth="12.5"/>""");
+
+        // Two spans, so the list is order-bearing: a multi-column one carrying every optional
+        // attribute, and a bare hidden single column whose width and style stay null.
+        xml.Append("<cols>");
+        xml.Append("""<col min="1" max="2" width="20.25" customWidth="1" style="3" outlineLevel="1"/>""");
+        xml.Append("""<col min="4" max="4" hidden="1"/>""");
+        xml.Append("</cols>");
+
+        xml.Append("<sheetData>");
+
+        // Ordered and explicit: the control.
+        xml.Append("""<row r="1"><c r="A1"><v>11</v></c><c r="B1"><v>12</v></c></row>""");
+
+        // Every index implicit — row 2 from "previous row + 1", A2/B2 from "previous cell + 1".
+        // §3: never warned about.
+        xml.Append("""<row hidden="1"><c><v>21</v></c><c><v>22</v></c></row>""");
+
+        // Cells emitted C, A, B, on a row carrying every optional row attribute.
+        xml.Append(
+            """<row r="4" ht="24.5" customHeight="1" s="7" customFormat="1" outlineLevel="2"><c r="C4" s="5"><v>43</v></c><c r="A4"><v>41</v></c><c r="B4"><v>42</v></c></row>""");
+
+        // A row lower than a preceding one.
+        xml.Append("""<row r="3"><c r="A3"><f>SUM(A1:A2)</f><v>32</v></c></row>""");
+
+        // XFE is column 16 385: §4.2's "outside these limits", W1016, cell skipped. D9 beside it
+        // is fine, so the row survives.
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<row r="9"><c r="{WorksheetStreamOutOfLimitsRef}"><v>99</v></c><c r="D9"><v>49</v></c></row>""");
+        xml.Append("</sheetData>");
+
+        // Owned by sibling modules: recognised, consumed whole, and parsed by nobody yet.
+        xml.Append("""<mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>""");
+        xml.Append("""<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>""");
+        xml.Append("""<pageSetup orientation="landscape" paperSize="9"/>""");
+
+        // §3's last two rows: "drawing/legacyDrawing (r:id recorded)".
+        xml.Append(CultureInfo.InvariantCulture, $"""<drawing r:id="{WorksheetStreamDrawingId}"/>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<legacyDrawing r:id="{WorksheetStreamLegacyDrawingId}"/>""");
+        xml.Append("</worksheet>");
+        return xml.ToString();
     }
 
     private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.Build(
