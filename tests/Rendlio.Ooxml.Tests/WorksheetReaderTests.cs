@@ -759,6 +759,60 @@ public sealed class WorksheetReaderTests
         run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
     }
 
+    [Theory]
+
+    // One `mc:Ignorable` wrapper between the legitimate parent and the misplaced grandchild. The
+    // wrapper follows the parent it impersonates, which is what made the parent cursor go stale.
+    [InlineData("""<cols><col min="1" max="2" width="7"/></cols><foo:ext><col min="5" max="9" width="99"/></foo:ext>""")]
+    [InlineData("""<sheetViews/><foo:ext><sheetView rightToLeft="1"/></foo:ext>""")]
+    [InlineData("""<sheetPr/><foo:ext><pageSetUpPr fitToPage="1"/></foo:ext>""")]
+
+    // Nested two deep inside foreign markup, and after an unrelated parent — the two controls that
+    // isolate the mechanism rather than the symptom.
+    [InlineData("""<cols/><foo:a><foo:b><col min="5" max="9" width="99"/></foo:b></foo:a>""")]
+    [InlineData("""<sheetData/><foo:ext><col min="5" max="9" width="99"/></foo:ext>""")]
+    public void A_grandchild_inside_ignorable_markup_does_not_reach_the_model(string body)
+    {
+        // FS-01 §2.3: "mc:Ignorable attributes are honoured by ignoring unknown attributes/elements
+        // in listed namespaces without warning." Walking into one and adopting its child is not
+        // ignoring it — so a foreign element is consumed whole, exactly as a SpreadsheetML name this
+        // pass does not own already is.
+        //
+        // Before that, `Run` stepped over a foreign element without consuming it, which left
+        // `_openChild` naming the *previous* sibling: a `col` one level inside `<foo:ext>` then
+        // passed `Inside(cols)` and landed in `Sheet.Columns`, and a `sheetView` set the sheet's
+        // whole reading direction from markup the file placed elsewhere. Ordinary in-contract
+        // input, not a hostile shape — `cols` followed by a producer extension is a normal layout.
+        WorksheetRunResult run = Run(string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"));
+
+        run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
+        run.Only.Sheet.RightToLeft.ShouldBeFalse();
+        run.Only.FitToPage.ShouldBeNull();
+
+        // §2.3 says "without warning", so ignoring it is silent — the run is as clean as the
+        // control without the wrapper.
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Consuming_foreign_markup_does_not_swallow_an_alternate_content_branch()
+    {
+        // The one way the fix above could regress something. §2.3's filter hides
+        // mc:AlternateContent / mc:Choice / mc:Fallback and splices the selected branch's *content*
+        // — which is SpreadsheetML, so it must still be dispatched. If the filter ever surfaced the
+        // mc: elements themselves they would now be consumed as foreign, and a whole branch of a
+        // perfectly ordinary file would vanish. Asserted at both levels, because the depths the
+        // routing keys on are what the filter adjusts: a spliced `sheetData` has to arrive at
+        // depth 1 and a spliced `col` inside a real `cols` at depth 2.
+        WorksheetRunResult run = Run(
+            """<cols><mc:AlternateContent><mc:Fallback><col min="1" max="2" width="7"/></mc:Fallback></mc:AlternateContent></cols><mc:AlternateContent><mc:Fallback><sheetData><row r="1"><c r="A1"><v>5</v></c></row></sheetData></mc:Fallback></mc:AlternateContent>""");
+
+        run.Only.Sheet.Columns.ShouldHaveSingleItem().WidthChars.ShouldBe(7);
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Number(5));
+    }
+
     [Fact]
     public void A_deferred_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
     {

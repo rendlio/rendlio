@@ -41,6 +41,21 @@ internal static class TestPackage
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
+    /// <summary>Markup Compatibility, so a body can wrap markup in an <c>mc:AlternateContent</c>.</summary>
+    private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+    /// <summary>
+    /// A namespace this engine does not read, declared on the <c>worksheet</c> root of every package
+    /// built by <see cref="WithWorksheetBody"/> and named in its <c>mc:Ignorable</c>.
+    /// </summary>
+    /// <remarks>
+    /// So a body can write <c>&lt;foo:ext&gt;</c> without re-declaring anything, which is what
+    /// FS-01 §2.3's "ignoring unknown attributes/elements in listed namespaces without warning"
+    /// has to be tested against. A <c>urn:</c> name rather than an <c>http:</c> one so it can never
+    /// be mistaken for something resolvable.
+    /// </remarks>
+    internal const string ForeignNamespace = "urn:rendlio-tests:not-understood";
+
     private const string RelationshipsPrefix = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     /// <summary>Builds a package from explicit parts.</summary>
@@ -171,7 +186,7 @@ internal static class TestPackage
             ("xl/_rels/workbook.xml.rels", Rels(Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"))),
             (
                 "xl/worksheets/sheet1.xml",
-                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}" xmlns:r="{RelationshipsPrefix}">{worksheetBody}</worksheet>"""),
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}" xmlns:r="{RelationshipsPrefix}" xmlns:mc="{MarkupCompatibility}" xmlns:foo="{ForeignNamespace}" mc:Ignorable="foo">{worksheetBody}</worksheet>"""),
             .. relationships.Count == 0
                 ? Array.Empty<(string, string)>()
                 : [("xl/worksheets/_rels/sheet1.xml.rels", Rels([.. relationships]))],
