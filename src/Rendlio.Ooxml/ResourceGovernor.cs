@@ -282,11 +282,14 @@ public sealed class ResourceGovernor : IDisposable
         }
     }
 
-    // §7 item 1: the working set captures the managed heap and the native Skia/HarfBuzz
-    // allocations alike, which the GC heap size alone does not. Final rule is FS-12 OPEN-1.
-    // FS-12 §7 spells the API "Environment.WorkingSet64"; the member is Environment.WorkingSet,
-    // and the only other route to that number is System.Diagnostics.Process, which FS-12 §13's
-    // RENDLIO001 bans outright.
+    // §7 item 1, settled by measurement (FS-12 OPEN-1, resolved 2026-10-04): the working set is
+    // the only candidate with no blind spot. It captures the managed heap and the native
+    // Skia/HarfBuzz allocations alike, and — unlike GC.GetGCMemoryInfo().HeapSizeBytes, which
+    // reports the last *completed* collection — it is current at the instant a checkpoint reads
+    // it. Measured: a live 343 MiB buffer that the working set saw immediately was still 0.1 MiB
+    // to HeapSizeBytes. Against the number a cgroup v2 container charges, this errs high by
+    // ~21 MiB, which is the safe direction for a cap. Evidence:
+    // an internal design note.
     private static long SampleWorkingSet() => Environment.WorkingSet;
 
     private static void ForceCompactingCollection() =>

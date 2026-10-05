@@ -35,6 +35,15 @@ public sealed class SecFixtureTests
         { HostileFileFactory.DuplicatePart, SecurityWarnings.DuplicatePartName, 3, ReportStatus.InvalidInput },
         { HostileFileFactory.HeaderMismatch, SecurityWarnings.LocalHeaderMismatch, 3, ReportStatus.InvalidInput },
         { HostileFileFactory.ZipEncryptedEntry, SecurityWarnings.UnsupportedZipFeature, 3, ReportStatus.InvalidInput },
+
+        // Beside W8008 on purpose: telling a damaged entry apart from an encrypted one is the
+        // whole of OPEN-7, and these two rows are what keeps the distinction asserted.
+        {
+            HostileFileFactory.UndecodableDeflate,
+            SecurityWarnings.UndecodableEntryData,
+            3,
+            ReportStatus.InvalidInput
+        },
         { HostileFileFactory.Xxe, SecurityWarnings.DtdProhibited, 3, ReportStatus.InvalidInput },
 
         // FS-01 owns file identity (§1.1), so these two carry W1xxx codes rather than W8xxx —

@@ -42,6 +42,13 @@ public static class SecurityWarnings
     /// <summary>One entry inflated past the per-entry uncompressed cap (§3.1 step 5).</summary>
     public const string EntryUncompressedExceeded = "W8013";
 
+    /// <summary>
+    /// An entry declares Deflate over bytes that are not a decodable deflate stream (§3.1
+    /// step 5). Distinct from <see cref="UnsupportedZipFeature"/> because the remedy differs:
+    /// this container is damaged, not written with a feature Rendlio declines to read.
+    /// </summary>
+    public const string UndecodableEntryData = "W8014";
+
     /// <summary>The shared-string table declared more items than the cap allows (§5).</summary>
     public const string SharedStringsExceeded = "W8101";
 
@@ -98,6 +105,9 @@ public static class SecurityWarnings
         new(
             EntryUncompressedExceeded,
             "Entry '{0}' exceeds the per-entry uncompressed cap {1} (RENDLIO_MAX_ENTRY_UNCOMPRESSED)"),
+        new(
+            UndecodableEntryData,
+            "Entry '{0}' does not hold a decodable deflate stream (damaged or truncated container)"),
         new(SharedStringsExceeded, "Shared string count exceeds {0} (RENDLIO_MAX_SHARED_STRINGS)"),
         new(StringTooLong, "String longer than {0} characters in part '{1}' (RENDLIO_MAX_STRING_LENGTH)"),
         new(StylesExceeded, "Style record count exceeds {0} (RENDLIO_MAX_STYLES)"),

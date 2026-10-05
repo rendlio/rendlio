@@ -401,11 +401,11 @@ public sealed class GuardedPackageTests
     }
 
     [Fact]
-    public void An_entry_whose_data_is_not_a_deflate_stream_is_refused_as_W8008_and_exit_three()
+    public void An_entry_whose_data_is_not_a_deflate_stream_is_refused_as_W8014_and_exit_three()
     {
-        // Review round 1, Medium: every structural check passes and DeflateStream then throws
-        // InvalidDataException, which OpenPart does not declare and no report entry names.
-        // FS-12 OPEN-7 records the code choice; this pins the documented fallback.
+        // Every structural check passes and DeflateStream then throws InvalidDataException,
+        // which OpenPart does not declare and no report entry would name. FS-12 §3.1 step 5
+        // gives this its own code, settled by OPEN-7.
         byte[] container = ZipBuilder.Build(
             ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with
             {
@@ -417,9 +417,47 @@ public sealed class GuardedPackageTests
 
         InvalidContainerException exception =
             Should.Throw<InvalidContainerException>(() => package.OpenPart(package.Parts[0]));
-        exception.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        exception.Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
         exception.Fault.ExitCode.ShouldBe(3);
         exception.Message.ShouldContain("xl/workbook.xml");
+    }
+
+    [Fact]
+    public void A_damaged_entry_and_an_unsupported_feature_do_not_share_a_code_or_a_message()
+    {
+        // The whole substance of OPEN-7: an operator reading the report has to be able to tell
+        // "this container is damaged" from "Rendlio declines to read this container", because
+        // the first is fixed by fetching an intact copy and the second never is. Overloading
+        // W8008 made both arrive as the same code under a message naming only the second.
+        byte[] damaged = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with
+            {
+                RawPayload = HostileFileFactory.UndecodableDeflatePayload.ToArray(),
+            });
+        byte[] unsupported = ZipBuilder.Build(
+            ZipEntrySpec.Text("xl/workbook.xml", "<w/>") with { ForgedCentralMethod = 12 });
+
+        using ResourceGovernor damagedGovernor = GuardedRun.Governor();
+        using GuardedPackage damagedPackage = Open(damaged, damagedGovernor);
+        InvalidContainerException damagedFault = Should.Throw<InvalidContainerException>(
+            () => damagedPackage.OpenPart(damagedPackage.Parts[0]));
+
+        using ResourceGovernor unsupportedGovernor = GuardedRun.Governor();
+        InvalidContainerException unsupportedFault =
+            Should.Throw<InvalidContainerException>(() => Open(unsupported, unsupportedGovernor));
+
+        damagedFault.Fault.Code.ShouldBe(SecurityWarnings.UndecodableEntryData);
+        unsupportedFault.Fault.Code.ShouldBe(SecurityWarnings.UnsupportedZipFeature);
+        damagedFault.Fault.Code.ShouldNotBe(unsupportedFault.Fault.Code);
+
+        // Both still end the run the same way — damage is not a tunable quantity (FS-12 §5).
+        damagedFault.Fault.ExitCode.ShouldBe(3);
+        unsupportedFault.Fault.ExitCode.ShouldBe(3);
+
+        // W8008's published message names encryption, multi-disk and compression method. That
+        // parenthetical is only true now that the damaged case has its own row.
+        damagedFault.Message.ShouldNotContain("encryption");
+        damagedFault.Message.ShouldContain("damaged");
     }
 
     [Fact]

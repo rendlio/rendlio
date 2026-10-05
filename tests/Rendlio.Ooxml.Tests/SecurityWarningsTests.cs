@@ -12,7 +12,7 @@ public sealed class SecurityWarningsTests
     private static readonly string[] AllSecurityCodes =
     [
         "W8001", "W8002", "W8003", "W8004", "W8005", "W8006", "W8007", "W8008", "W8009",
-        "W8010", "W8013", "W8101", "W8102", "W8103", "W8104", "W8105", "W8106", "W8107",
+        "W8010", "W8013", "W8014", "W8101", "W8102", "W8103", "W8104", "W8105", "W8106", "W8107",
         "W8108", "W8109", "W8110", "W8111", "W8112",
     ];
 
