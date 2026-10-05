@@ -65,6 +65,12 @@ internal static class ParseFixtures
     internal const string WorksheetStreamOutOfLimitsRef = "XFE9";
 
     /// <summary>
+    /// FS-01 §5 — shared and inline strings: runs, <c>rPr</c>, the <c>_xHHHH_</c> escape grammar
+    /// and <c>xml:space="preserve"</c>.
+    /// </summary>
+    internal const string RichTextEscapes = "PARSE/rich-text-escapes";
+
+    /// <summary>
     /// FS-04 §1–§2 through the FS-01 §3 seam — the classic <c>conditionalFormatting</c> blocks and
     /// the sheet's x14 twin carrier.
     /// </summary>
@@ -187,6 +193,14 @@ internal static class ParseFixtures
 
     private const string MacroSheetContentType = "application/vnd.ms-excel.macrosheet+xml";
 
+    private const string SharedStringsContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+
+    private const string ThemeContentType = "application/vnd.openxmlformats-officedocument.theme+xml";
+
+    /// <summary>DrawingML main — the <c>a:</c> namespace of a theme part (FS-01 §6.7.2, §6.4).</summary>
+    private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
     /// <summary>
     /// The Excel 4.0 macro-sheet relationship type. Written in full because it is a Microsoft
     /// extension rather than one of the <c>officeDocument/2006/relationships/</c> suffixes.
@@ -204,6 +218,7 @@ internal static class ParseFixtures
         WorkbookSheets,
         DefinedNamesPrint,
         WorksheetStream,
+        RichTextEscapes,
         ConditionalFormattingBlocks,
     ];
 
@@ -259,6 +274,165 @@ internal static class ParseFixtures
         new("_xlnm._FilterDatabase", 1, "'Data Sheet'!$B$2:$D$10"),
     ];
 
+    /// <summary>The <c>a:majorFont</c> latin typeface of <see cref="RichTextEscapes"/>' theme.</summary>
+    internal const string RichTextMajorLatin = "Cambria";
+
+    /// <summary>The <c>a:minorFont</c> latin typeface of <see cref="RichTextEscapes"/>' theme.</summary>
+    internal const string RichTextMinorLatin = "Calibri";
+
+    /// <summary>
+    /// The <c>a:accent1</c> slot of <see cref="RichTextEscapes"/>' theme — what <c>@theme="4"</c>
+    /// resolves to through §6.7.2's dk/lt swap table.
+    /// </summary>
+    internal const string RichTextAccent1 = "4472C4";
+
+    /// <summary>The <c>@rgb</c> the fully-propertied run carries.</summary>
+    internal const string RichTextRunRgb = "FFCC0000";
+
+    /// <summary>The <c>@rgb</c> the inline string's run carries.</summary>
+    internal const string RichTextInlineRgb = "FF0000FF";
+
+    /// <summary>
+    /// The <c>rFont</c> the <see cref="RichTextScheme"/> run declares alongside its
+    /// <c>scheme</c>. §6.4 has the scheme replace it, so a reader that keeps this instead has
+    /// resolved nothing.
+    /// </summary>
+    internal const string RichTextOverriddenFont = "ShouldBeReplaced";
+
+    /// <summary>The <c>sz</c> the fully-propertied run declares, in points.</summary>
+    internal const double RichTextRunSizePt = 14.5;
+
+    /// <summary>Case name — a plain <c>t</c> child: §5's "one run, no properties".</summary>
+    internal const string RichTextPlain = "plain";
+
+    /// <summary>Case name — <c>_xHHHH_</c> with upper-case hex digits.</summary>
+    internal const string RichTextUpperHex = "upper-hex";
+
+    /// <summary>Case name — <c>_xHHHH_</c> with lower-case hex digits, twice running.</summary>
+    internal const string RichTextLowerHex = "lower-hex";
+
+    /// <summary>Case name — <c>_x005F_x0041_</c>: the literal-escape interplay §5 spells out.</summary>
+    internal const string RichTextLiteralEscape = "literal-escape";
+
+    /// <summary>Case name — an escaped underscore followed by a real escape.</summary>
+    internal const string RichTextLiteralThenEscape = "literal-then-escape";
+
+    /// <summary>Case name — four shapes that look like escapes and are not.</summary>
+    internal const string RichTextNotAnEscape = "not-an-escape";
+
+    /// <summary>Case name — <c>xml:space="preserve"</c> with leading and trailing spaces.</summary>
+    internal const string RichTextPreserve = "space-preserve";
+
+    /// <summary>Case name — an all-whitespace <c>t</c> with no <c>xml:space</c>.</summary>
+    internal const string RichTextNoPreserve = "space-default";
+
+    /// <summary>Case name — two runs, the first carrying every §5 run property.</summary>
+    internal const string RichTextRuns = "runs";
+
+    /// <summary>Case name — <c>scheme val="minor"</c> plus a themed colour.</summary>
+    internal const string RichTextScheme = "scheme";
+
+    /// <summary>Case name — all four legacy run properties, switched on.</summary>
+    internal const string RichTextLegacyOn = "legacy-on";
+
+    /// <summary>Case name — legacy run properties switched explicitly off.</summary>
+    internal const string RichTextLegacyOff = "legacy-off";
+
+    /// <summary>Case name — <c>u val="wavy"</c>: outside the enumeration.</summary>
+    internal const string RichTextUnknownUnderline = "unknown-underline";
+
+    /// <summary>Case name — an <c>rPh</c> phonetic run whose <c>t</c> must not be folded in.</summary>
+    internal const string RichTextPhonetic = "phonetic";
+
+    /// <summary>Case name — <c>&lt;si&gt;&lt;/si&gt;</c>: open, closed, and holding nothing.</summary>
+    internal const string RichTextEmptyOpen = "empty-open";
+
+    /// <summary>Case name — <c>&lt;si/&gt;</c>: the self-closing form of the same thing.</summary>
+    internal const string RichTextEmptyClosed = "empty-closed";
+
+    /// <summary>
+    /// The <c>si</c> entries of <see cref="RichTextEscapes"/>, in document order. Each element is
+    /// written verbatim into <c>sharedStrings.xml</c>, and the expected runs are what FS-01 §5's
+    /// rules produce from it — computed by hand from the section's text and restated in the
+    /// fixture's <c>README.md</c>, so the assertions are double entry rather than a tautology.
+    /// </summary>
+    internal static IReadOnlyList<StringSpec> RichTextStrings { get; } =
+    [
+        new(RichTextPlain, "<si><t>plain</t></si>", ["plain"]),
+        new(RichTextUpperHex, "<si><t>_x0041_lpha</t></si>", ["Alpha"]),
+
+        // Two escapes running, both spelled with lower-case hex digits: 004A = 'J', 00E9 = 'e'
+        // with an acute accent. Written as \u escapes so this source file stays ASCII.
+        new(RichTextLowerHex, "<si><t>_x004a__x00e9_</t></si>", ["Jé"]),
+
+        // §5: "_x005F_ decodes to _ first-match, left-to-right in a single pass". The residue
+        // x0041_ then cannot start an escape, so the seven characters _x0041_ come back.
+        new(RichTextLiteralEscape, "<si><t>_x005F_x0041_</t></si>", ["_x0041_"]),
+
+        // The same escape immediately followed by a real one: _ then A.
+        new(RichTextLiteralThenEscape, "<si><t>_x005F__x0041_</t></si>", ["_A"]),
+
+        // Four near-misses, all literal: non-hex digits, two digits instead of four, an
+        // upper-case X (ST_Xstring's escape is written with a lower-case x), and a truncated tail.
+        new(RichTextNotAnEscape, "<si><t>_xZZZZ_ _x12_ _X0041_ _x00</t></si>", ["_xZZZZ_ _x12_ _X0041_ _x00"]),
+
+        new(
+            RichTextPreserve,
+            """<si><t xml:space="preserve">  padded  </t></si>""",
+            ["  padded  "]),
+
+        // No xml:space, and nothing but whitespace: XmlReader reports it as Whitespace rather
+        // than SignificantWhitespace and the text is empty. FS-01 OPEN-24 records the reading.
+        new(RichTextNoPreserve, "<si><t>   </t></si>", [""]),
+
+        new(
+            RichTextRuns,
+            $"""<si><r><rPr><rFont val="Consolas"/><sz val="14.5"/><b/><i val="1"/><u val="double"/><strike/><vertAlign val="superscript"/><color rgb="{RichTextRunRgb}"/></rPr><t>Loud</t></r><r><t xml:space="preserve"> and quiet</t></r></si>""",
+            ["Loud", " and quiet"]),
+
+        new(
+            RichTextScheme,
+            $"""<si><r><rPr><rFont val="{RichTextOverriddenFont}"/><scheme val="minor"/><color theme="4"/></rPr><t>Themed</t></r></si>""",
+            ["Themed"]),
+
+        // b is present so the run has a modelled property too — otherwise "carries legacy
+        // properties" and "carries properties at all" could not be told apart.
+        new(
+            RichTextLegacyOn,
+            """<si><r><rPr><b/><outline/><shadow val="1"/><condense val="true"/><extend/></rPr><t>Legacy</t></r></si>""",
+            ["Legacy"]),
+
+        new(
+            RichTextLegacyOff,
+            """<si><r><rPr><i/><outline val="0"/><shadow val="false"/><condense val="0"/><extend val="0"/></rPr><t>NotLegacy</t></r></si>""",
+            ["NotLegacy"]),
+
+        new(
+            RichTextUnknownUnderline,
+            """<si><r><rPr><u val="wavy"/></rPr><t>Wavy</t></r></si>""",
+            ["Wavy"]),
+
+        // The tripwire: rPh holds a t of its own, and phoneticPr follows the runs. A reader that
+        // matched t by name at any depth would splice "furigana" into the string.
+        new(
+            RichTextPhonetic,
+            """<si><r><t>_x6F22__x5B57_</t></r><rPh sb="0" eb="2"><t>furigana</t></rPh><phoneticPr fontId="1" type="Hiragana"/></si>""",
+            ["漢字"]),
+
+        new(RichTextEmptyOpen, "<si></si>", [""]),
+        new(RichTextEmptyClosed, "<si/>", [""]),
+    ];
+
+    /// <summary>
+    /// The <c>is</c> element of <see cref="RichTextEscapes"/>' one inline-string cell — the same
+    /// content model as a <c>si</c>, read by the same reader (§5), carrying an escape, a preserved
+    /// trailing space, run properties and an <c>rPh</c> tripwire in one element.
+    /// </summary>
+    internal static StringSpec RichTextInline { get; } = new(
+        "inline",
+        $"""<is><r><rPr><b/><u/><color rgb="{RichTextInlineRgb}"/></rPr><t xml:space="preserve">in _x006C_ine </t></r><r><t>_x005F_x0042_</t></r><rPh sb="0" eb="1"><t>ignored</t></rPh></is>""",
+        ["in line ", "_x0042_"]);
+
     /// <summary>The bytes of one fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of the constants on this type.</param>
     /// <returns>The file's bytes.</returns>
@@ -275,9 +449,31 @@ internal static class ParseFixtures
             """<calcPr calcId="191029" calcMode="manual" fullCalcOnLoad="1"/>"""),
         DefinedNamesPrint => BuildWorkbook(DefinedNamesPrintSheets, DefinedNamesPrintNames, string.Empty, string.Empty),
         WorksheetStream => BuildWorksheetStream(),
+        RichTextEscapes => BuildRichText(),
         ConditionalFormattingBlocks => BuildConditionalFormatting(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
+
+    /// <summary>The index of one <see cref="RichTextStrings"/> entry, by name.</summary>
+    /// <param name="name">One of the <c>RichText*</c> name constants.</param>
+    /// <returns>The entry's <c>si</c> index in the generated table.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No entry carries that name.</exception>
+    /// <remarks>
+    /// Looked up rather than hard-coded so a case inserted in the middle of the table cannot
+    /// silently re-point the assertions that follow it.
+    /// </remarks>
+    internal static int RichTextIndexOf(string name)
+    {
+        for (int index = 0; index < RichTextStrings.Count; index++)
+        {
+            if (string.Equals(RichTextStrings[index].Name, name, StringComparison.Ordinal))
+            {
+                return index;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown rich-text fixture case.");
+    }
 
     /// <summary>One <c>sheets/sheet</c> entry of a generated fixture, and the part behind it.</summary>
     /// <param name="Name">The <c>@name</c>.</param>
@@ -300,6 +496,18 @@ internal static class ParseFixtures
     /// <param name="LocalSheetId">The <c>@localSheetId</c>, or null to leave the name workbook-scoped.</param>
     /// <param name="Text">The element's text content — the reference union under test.</param>
     internal sealed record NameSpec(string Name, int? LocalSheetId, string Text);
+
+    /// <summary>One string of <see cref="RichTextEscapes"/>: the markup, and what §5 makes of it.</summary>
+    /// <param name="Name">The case's name, for <see cref="RichTextIndexOf(string)"/>.</param>
+    /// <param name="Element">
+    /// The whole <c>si</c> or <c>is</c> element, written verbatim. Spelled out rather than
+    /// templated, because half of these cases are about the exact characters between the tags.
+    /// </param>
+    /// <param name="ExpectedRuns">
+    /// The decoded text of each run, in order — computed by hand from FS-01 §5 and restated in the
+    /// fixture's README.
+    /// </param>
+    internal sealed record StringSpec(string Name, string Element, IReadOnlyList<string> ExpectedRuns);
 
     /// <summary>
     /// A package whose <c>workbook.xml</c> is the thing under test: an arbitrary sheet list, an
@@ -586,6 +794,132 @@ internal static class ParseFixtures
         xml.Append("</worksheet>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// The <see cref="RichTextEscapes"/> package: workbook, one worksheet, the shared-string table
+    /// under test, and a theme so the <c>scheme</c> and <c>@theme</c> run properties have something
+    /// to resolve against.
+    /// </summary>
+    private static byte[] BuildRichText() => ZipBuilder.Build(
+    [
+        ZipEntrySpec.Text(
+            "[Content_Types].xml",
+            TestPackage.ContentTypes(
+                ("/xl/workbook.xml", WorkbookContentType),
+                ("/xl/worksheets/sheet1.xml", WorksheetContentType),
+                ("/xl/sharedStrings.xml", SharedStringsContentType),
+                ("/xl/theme/theme1.xml", ThemeContentType))),
+        ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+        ZipEntrySpec.Text("xl/workbook.xml", Workbook(TransitionalMain)),
+        ZipEntrySpec.Text(
+            "xl/_rels/workbook.xml.rels",
+            TestPackage.Rels(
+                Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+                Rel.Office("rId2", "sharedStrings", "sharedStrings.xml"),
+                Rel.Office("rId3", "theme", "theme/theme1.xml"))),
+        ZipEntrySpec.Text("xl/worksheets/sheet1.xml", RichTextSheet()),
+        ZipEntrySpec.Text("xl/sharedStrings.xml", SharedStrings()),
+        ZipEntrySpec.Text("xl/theme/theme1.xml", RichTextTheme()),
+    ]);
+
+    /// <summary>
+    /// The shared-string table. <c>@count</c> and <c>@uniqueCount</c> are written
+    /// <b>deliberately wrong</b>: §3 says both are ignored and the actual count is used, so a
+    /// fixture that declared them correctly could not tell a reader that trusts them from one that
+    /// does not.
+    /// </summary>
+    private static string SharedStrings()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<sst xmlns="{TransitionalMain}" count="3" uniqueCount="2">""");
+        foreach (StringSpec entry in RichTextStrings)
+        {
+            xml.Append(entry.Element);
+        }
+
+        xml.Append("</sst>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// The worksheet of <see cref="RichTextEscapes"/>: three <c>t="s"</c> cells so the table has
+    /// consumers for §4.3's front to find, and one <c>t="inlineStr"</c> cell carrying
+    /// <see cref="RichTextInline"/>.
+    /// </summary>
+    private static string RichTextSheet()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{TransitionalMain}"><sheetData>""");
+        xml.Append("""<row r="1">""");
+        string[] referenced = [RichTextPlain, RichTextLiteralEscape, RichTextRuns];
+        for (int column = 0; column < referenced.Length; column++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<c r="{(char)('A' + column)}1" t="s"><v>{RichTextIndexOf(referenced[column])}</v></c>""");
+        }
+
+        xml.Append("</row>");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<row r="2"><c r="B2" t="inlineStr">{RichTextInline.Element}</c></row>""");
+        xml.Append("</sheetData></worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// A minimal theme: §6.7.2's twelve <c>a:clrScheme</c> slots and §6.4's two latin typefaces.
+    /// Only <c>accent1</c> and the <c>a:minorFont</c> face are read by this fixture; the other
+    /// eleven slots are declared because <c>CT_ColorScheme</c> requires all twelve, and their
+    /// values are distinct so a wrong-slot read is visible rather than a coincidence.
+    /// </summary>
+    private static string RichTextTheme()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<a:theme xmlns:a="{DrawingMl}" name="RendlioRichTextFixture">""");
+        xml.Append("""<a:themeElements><a:clrScheme name="RendlioRichTextFixture">""");
+        foreach ((string slot, string rgb) in RichTextThemeSlots)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<a:{slot}><a:srgbClr val="{rgb}"/></a:{slot}>""");
+        }
+
+        xml.Append("</a:clrScheme>");
+        xml.Append("""<a:fontScheme name="RendlioRichTextFixture">""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<a:majorFont><a:latin typeface="{RichTextMajorLatin}"/></a:majorFont>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<a:minorFont><a:latin typeface="{RichTextMinorLatin}"/></a:minorFont>""");
+        xml.Append("</a:fontScheme>");
+        xml.Append("</a:themeElements></a:theme>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// The theme slots <see cref="RichTextEscapes"/> declares, in theme order. Every value is
+    /// distinct, so a reader that resolved <c>@theme="4"</c> to the wrong slot cannot pass.
+    /// </summary>
+    private static IReadOnlyList<(string Slot, string Rgb)> RichTextThemeSlots =>
+    [
+        ("dk1", "010101"),
+        ("lt1", "020202"),
+        ("dk2", "030303"),
+        ("lt2", "040404"),
+        ("accent1", RichTextAccent1),
+        ("accent2", "060606"),
+        ("accent3", "070707"),
+        ("accent4", "080808"),
+        ("accent5", "090909"),
+        ("accent6", "0A0A0A"),
+        ("hlink", "0B0B0B"),
+        ("folHlink", "0C0C0C"),
+    ];
 
     /// <summary>
     /// The FS-04 §1–§2 fixture: one worksheet whose four <c>conditionalFormatting</c> blocks and
