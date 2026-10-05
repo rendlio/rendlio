@@ -31,7 +31,8 @@ internal enum A1TokenKind
 /// the <em>cell</em> skipped with W1016 — belongs to the worksheet reader, which does not exist
 /// yet; publishing a shape now would fix it before the module that has to live with it has an
 /// opinion. What is shared here is only the token grammar, which §4.2 states once and every
-/// reader of an A1 string needs.</para>
+/// reader of an A1 string needs, plus the two-corner rectangle that grammar composes into —
+/// <c>hyperlink/@ref</c> (§4.8) and <c>mergeCell/@ref</c> (§4.7) are the same production.</para>
 /// <para>Column letters are matched <b>uppercase only</b>, as §4.2 writes them ("column letters
 /// L1..Ln (A–Z, at most 3) … with value(A)=1"). Admitting lowercase would widen the grammar the
 /// FS states, and the cost of not admitting it is a reported refusal (W1023 for a defined name)
@@ -116,6 +117,49 @@ internal static class A1Reference
         }
 
         return A1TokenKind.None;
+    }
+
+    /// <summary>
+    /// Parses an <c>ST_Ref</c> — one rectangle, written either as a single cell (<c>A1</c>) or as
+    /// two corners (<c>A1:B5</c>) — with the corners ordered.
+    /// </summary>
+    /// <param name="text">The attribute value, with no surrounding whitespace.</param>
+    /// <param name="range">The rectangle, or <see langword="default"/> when the text is not one.</param>
+    /// <returns>Whether the text names a rectangle every corner of which §4.2 can address.</returns>
+    /// <remarks>
+    /// Cell tokens only. A row range (<c>1:3</c>) or a column range (<c>A:C</c>) is a
+    /// <c>ST_Sqref</c> shape that §4.6's defined-name grammar admits and <c>ST_Ref</c> does not,
+    /// so it fails here rather than being widened to the whole sheet — the caller reports a ref it
+    /// cannot place and drops it, which is the outcome that cannot silently move content.
+    /// </remarks>
+    internal static bool TryParseRectangle(ReadOnlySpan<char> text, out CellRange range)
+    {
+        range = default;
+
+        int separator = text.IndexOf(':');
+        if (separator < 0)
+        {
+            if (TryParse(text, out int column, out int row) != A1TokenKind.Cell)
+            {
+                return false;
+            }
+
+            range = new CellRange(new CellRef(row, column), new CellRef(row, column));
+            return true;
+        }
+
+        if (TryParse(text[..separator], out int fromColumn, out int fromRow) != A1TokenKind.Cell
+            || TryParse(text[(separator + 1)..], out int toColumn, out int toRow) != A1TokenKind.Cell)
+        {
+            return false;
+        }
+
+        // "B5:A1" names the same rectangle as "A1:B5", so the corners are ordered here rather
+        // than at every consumer that would otherwise have to cope with a From below its To.
+        range = new CellRange(
+            new CellRef(Math.Min(fromRow, toRow), Math.Min(fromColumn, toColumn)),
+            new CellRef(Math.Max(fromRow, toRow), Math.Max(fromColumn, toColumn)));
+        return true;
     }
 
     private static bool Consume(ReadOnlySpan<char> token, ref int index, char expected)

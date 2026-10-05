@@ -40,6 +40,38 @@ internal static class ParseFixtures
     /// </summary>
     internal const string WorksheetStream = "PARSE/worksheet-stream";
 
+    /// <summary>
+    /// FS-01 §2.2/§4.8/§4.9 — every detect-only construct whose compat status is
+    /// <c>skipped</c>, in one macro-enabled workbook: the five §2.2 part families that warn
+    /// (vbaProject, externalLink, connections + pivotCache + customXml, comments +
+    /// threadedComment + vmlDrawing) plus the silent calcChain, and the §4.9 content rules
+    /// (dataValidations, sheetProtection, autoFilter, phonetic) alongside §4.8's hyperlinks.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately holds nothing that reports <c>unsupported</c> — no table part, no embedded
+    /// object, no displayed phonetics, no selected chartsheet — so the fixture's whole claim is
+    /// the FS-09 §4 ladder's exit 1. The unsupported rows of the same tables are pinned by
+    /// targeted tests, which can hold one construct each.
+    /// </remarks>
+    internal const string DetectOnlyParts = "PARSE/detect-only-parts";
+
+    /// <summary>The one sheet of <see cref="DetectOnlyParts"/>.</summary>
+    internal const string DetectOnlySheet = "Detect";
+
+    /// <summary>The worksheet part of <see cref="DetectOnlyParts"/>.</summary>
+    internal const string DetectOnlyWorksheetPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>How many <c>dataValidation</c> rules <see cref="DetectOnlyParts"/> declares (W1015).</summary>
+    internal const int DetectOnlyValidationCount = 3;
+
+    /// <summary>The external target of the fixture's one external hyperlink (§4.8).</summary>
+    /// <remarks>
+    /// A <c>.invalid</c> host (RFC 2606 §2), for the reason
+    /// <see cref="NotUnderstoodNamespace"/> gives: the fixture cannot become a network
+    /// dependency even by accident, and FS-01 §7 forbids the engine from resolving it anyway.
+    /// </remarks>
+    internal const string DetectOnlyHyperlinkTarget = "https://example.invalid/handbook";
+
     /// <summary>The sheet name <see cref="WorksheetStream"/> declares — what W1030 and W1016 quote.</summary>
     internal const string WorksheetStreamSheet = "Stream";
 
@@ -220,6 +252,7 @@ internal static class ParseFixtures
         WorksheetStream,
         RichTextEscapes,
         ConditionalFormattingBlocks,
+        DetectOnlyParts,
     ];
 
     /// <summary>The sheets of <see cref="WorkbookSheets"/>, in the order the workbook declares them.</summary>
@@ -453,6 +486,7 @@ internal static class ParseFixtures
         WorksheetStream => BuildWorksheetStream(),
         RichTextEscapes => BuildRichText(),
         ConditionalFormattingBlocks => BuildConditionalFormatting(),
+        DetectOnlyParts => BuildDetectOnlyParts(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
 
@@ -1133,6 +1167,151 @@ internal static class ParseFixtures
         xml.Append("</a:themeElements></a:theme>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// The FS-01 §2.2/§4.8/§4.9 fixture: one macro-enabled workbook carrying every detect-only
+    /// construct whose compat status is <c>skipped</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>Nine detect-only parts, each reached by the relationship type §2.2's table names for
+    /// it and none of them ever opened: <c>vbaProject.bin</c> (W1010), one
+    /// <c>externalLink</c> (W1011), <c>connections.xml</c> + a <c>pivotCacheDefinition</c> +
+    /// a package-level <c>customXml</c> item (W1012, one warning per kind), a <c>comments</c>
+    /// part + a <c>threadedComment</c> part written with the 2017/10 Microsoft relationship type
+    /// + a <c>vmlDrawing</c> (W1013), and <c>calcChain.xml</c>, whose whole assertion is that it
+    /// is silent.</para>
+    /// <para>The bodies of those parts are stubs — a root element and nothing else. That is the
+    /// point: §2.2 says they are never followed, so a fixture whose assertions depended on their
+    /// content would be asserting against a reader that must not exist. <c>vbaProject.bin</c> is
+    /// eight bytes of the CFB signature for the same reason: enough to be a real thing in the
+    /// package, and never decompressed (FS-01 §1.2 rule 3).</para>
+    /// <para>The worksheet carries §4.9's content rules and §4.8's hyperlinks in schema order:
+    /// <c>col/@phonetic</c> (present, never displayed — <c>c/@ph</c> is deliberately absent, so
+    /// the sheet stays at W1025 <c>info</c> and the file stays at exit 1), a
+    /// <c>sheetProtection</c> (W1027), an <c>autoFilter</c> with a <c>filterColumn</c> child that
+    /// must be consumed in silence, three <c>dataValidation</c> rules (W1015 quotes the count),
+    /// and three hyperlinks — external, internal, and one whose <c>@ref</c> names a range no grid
+    /// can hold.</para>
+    /// </remarks>
+    private static byte[] BuildDetectOnlyParts()
+    {
+        const string macroWorkbookType = "application/vnd.ms-excel.sheet.macroEnabled.main+xml";
+        const string vbaType = "application/vnd.ms-office.vbaProject";
+        const string vmlType = "application/vnd.openxmlformats-officedocument.vmlDrawing";
+        const string commentsType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
+        const string threadedCommentsType = "application/vnd.ms-excel.threadedcomments+xml";
+        const string externalLinkType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml";
+        const string connectionsType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml";
+        const string pivotCacheType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml";
+        const string calcChainType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml";
+        const string threadedCommentRelationship =
+            "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
+        const string vbaRelationship = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+
+        string contentTypes = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="{vmlType}"/><Default Extension="bin" ContentType="{vbaType}"/><Override PartName="/xl/workbook.xml" ContentType="{macroWorkbookType}"/><Override PartName="/{DetectOnlyWorksheetPart}" ContentType="{WorksheetContentType}"/><Override PartName="/xl/comments1.xml" ContentType="{commentsType}"/><Override PartName="/xl/threadedComments/threadedComment1.xml" ContentType="{threadedCommentsType}"/><Override PartName="/xl/externalLinks/externalLink1.xml" ContentType="{externalLinkType}"/><Override PartName="/xl/connections.xml" ContentType="{connectionsType}"/><Override PartName="/xl/pivotCache/pivotCacheDefinition1.xml" ContentType="{pivotCacheType}"/><Override PartName="/xl/calcChain.xml" ContentType="{calcChainType}"/></Types>""");
+
+        // The customXml item hangs off the package, the way Excel writes it; everything else
+        // hangs off the workbook or the sheet.
+        string packageRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/customXml" Target="customXml/item1.xml"/></Relationships>""");
+
+        string workbook = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{DetectOnlySheet}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+
+        string workbookRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{vbaRelationship}" Target="vbaProject.bin"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/externalLink" Target="externalLinks/externalLink1.xml"/><Relationship Id="rId4" Type="{OfficeDocumentRelationships}/connections" Target="connections.xml"/><Relationship Id="rId5" Type="{OfficeDocumentRelationships}/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition1.xml"/><Relationship Id="rId6" Type="{OfficeDocumentRelationships}/calcChain" Target="calcChain.xml"/></Relationships>""");
+
+        string sheetRels = string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="{threadedCommentRelationship}" Target="../threadedComments/threadedComment1.xml"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/><Relationship Id="rId4" Type="{OfficeDocumentRelationships}/hyperlink" Target="{DetectOnlyHyperlinkTarget}" TargetMode="External"/></Relationships>""");
+
+        // Eight bytes of the [MS-CFB] signature — a vbaProject.bin really is a compound file.
+        // Never opened: FS-01 §2.2 makes the part detect-only and §1.2 rule 3 keeps its bytes
+        // out of memory entirely.
+        byte[] vbaProject = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+        return ZipBuilder.Build(
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", contentTypes),
+            ZipEntrySpec.Text("_rels/.rels", packageRels),
+            ZipEntrySpec.Text("customXml/item1.xml", """<?xml version="1.0" encoding="UTF-8"?><root/>"""),
+            ZipEntrySpec.Text("xl/workbook.xml", workbook),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", workbookRels),
+            ZipEntrySpec.Text(DetectOnlyWorksheetPart, DetectOnlySheetXml()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", sheetRels),
+            new("xl/vbaProject.bin", vbaProject),
+            ZipEntrySpec.Text("xl/comments1.xml", Stub("comments", TransitionalMain)),
+            ZipEntrySpec.Text(
+                "xl/threadedComments/threadedComment1.xml",
+                Stub("ThreadedComments", "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments")),
+            ZipEntrySpec.Text("xl/externalLinks/externalLink1.xml", Stub("externalLink", TransitionalMain)),
+            ZipEntrySpec.Text("xl/connections.xml", Stub("connections", TransitionalMain)),
+            ZipEntrySpec.Text(
+                "xl/pivotCache/pivotCacheDefinition1.xml",
+                Stub("pivotCacheDefinition", TransitionalMain)),
+            ZipEntrySpec.Text("xl/calcChain.xml", Stub("calcChain", TransitionalMain)),
+            ZipEntrySpec.Text(
+                "xl/drawings/vmlDrawing1.vml",
+                """<xml xmlns:v="urn:schemas-microsoft-com:vml"><v:shape/></xml>"""),
+        ]);
+    }
+
+    private static string DetectOnlySheetXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">""");
+
+        // §4.9's phonetic *presence* — a column default, which is not "a flag set on a rendered
+        // cell", so W1025 stays info and the file stays at exit 1.
+        xml.Append("""<cols><col min="1" max="2" width="14" phonetic="1"/></cols>""");
+        xml.Append("""<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData>""");
+
+        // §4.9 — W1027 (info), no rendering effect.
+        xml.Append("""<sheetProtection sheet="1" objects="1" scenarios="1"/>""");
+
+        // §4.9 — "ignored silently". The filterColumn child is what makes the silence testable:
+        // a pass that walked in instead of consuming the element would still find no name it
+        // matches, so the fixture has to contain something for it to walk into.
+        xml.Append(
+            """<autoFilter ref="A1:B1"><filterColumn colId="0"><filters><filter val="1"/></filters></filterColumn></autoFilter>""");
+
+        // §4.9 — three rules, so W1015's {count} is a number the assertion can pin. The third
+        // omits @sqref, which the schema requires, so the report entry falls back to the sheet.
+        xml.Append("""<dataValidations count="3">""");
+        xml.Append("""<dataValidation type="list" sqref="A1:A10"><formula1>"alpha,beta"</formula1></dataValidation>""");
+        xml.Append("""<dataValidation type="whole" operator="between" sqref="B1 B5:B9"><formula1>1</formula1><formula2>9</formula2></dataValidation>""");
+        xml.Append("""<dataValidation type="textLength"/>""");
+        xml.Append("</dataValidations>");
+
+        // §4.8 — external (through the sheet's rels), internal (@location), and one @ref that
+        // names no addressable rectangle, which is dropped from the model and says so.
+        xml.Append("<hyperlinks>");
+        xml.Append("""<hyperlink ref="A1" r:id="rId4" tooltip="Handbook"/>""");
+        xml.Append("""<hyperlink ref="B1:B3" location="Detect!A1" tooltip="Back to the top"/>""");
+        xml.Append("""<hyperlink ref="1:3" r:id="rId4"/>""");
+        xml.Append("</hyperlinks>");
+
+        xml.Append("</worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>A well-formed part with a root element and nothing inside it.</summary>
+    private static string Stub(string root, string ns) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><{root} xmlns="{ns}"/>""");
 
     private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.Build(
     [

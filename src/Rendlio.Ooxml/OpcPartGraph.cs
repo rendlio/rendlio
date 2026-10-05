@@ -56,8 +56,8 @@ public sealed record GraphPart(
 /// mode is <see cref="PartReadMode.Detected"/> and the walk does not open a
 /// <c>.rels</c> part for them, so "never followed" is a property of the graph rather than a rule
 /// each reader has to observe. The warnings those parts carry (W1010–W1013, W1021, W1026) are
-/// raised by the readers that consume the graph, not here — this type's own warnings are W1003,
-/// W1004, W1005, W1008 and W1009.</para>
+/// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
+/// type's own warnings are W1003, W1004, W1005, W1008 and W1009.</para>
 /// </remarks>
 public sealed class OpcPartGraph
 {
