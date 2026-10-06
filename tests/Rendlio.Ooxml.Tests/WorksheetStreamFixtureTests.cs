@@ -90,7 +90,7 @@ public sealed class WorksheetStreamFixtureTests
         // §6.2 owns the precedence against the row and column defaults; this reader only records
         // what the cell states, and *nothing* for a cell that states nothing — the section's
         // s(cell) is "cell.@s if present", so an absent @s has to stay distinguishable from an
-        // explicit s="0" (FS-01 OPEN-24).
+        // explicit s="0" (FS-01 OPEN-28).
         Row row = Row(4);
 
         row.Cells.Single(static cell => cell.Ref.Col1 == 3).XfIndex.ShouldBe(5);

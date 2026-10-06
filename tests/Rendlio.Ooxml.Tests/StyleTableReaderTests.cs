@@ -386,7 +386,7 @@ public sealed class StyleTableReaderTests
     public void The_later_of_two_numFmt_entries_for_one_id_wins()
     {
         // §6.3 states no rule; the later element wins, which is the reading FS-01 OPEN-23 (d)
-        // already took for two elements declaring the same thing (OPEN-24).
+        // already took for two elements declaring the same thing (OPEN-28).
         string body = MinimalTables
             + """<numFmts count="2"><numFmt numFmtId="164" formatCode="FIRST"/>"""
             + """<numFmt numFmtId="164" formatCode="SECOND"/></numFmts>"""
@@ -481,7 +481,7 @@ public sealed class StyleTableReaderTests
         // The same attribute name reads the same way on both tables: `xf/@xfId` outside its lexical
         // space is "states none" (W2010 + null), and so is `cellStyle/@xfId`. Reading it as 0 would
         // let a malformed value silently address a real record — here, making Normal resolve to
-        // cellStyleXfs[0] and its font 4 (FS-01 OPEN-24).
+        // cellStyleXfs[0] and its font 4 (FS-01 OPEN-28).
         string body = MinimalTables
             + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
             + StylePackage.CellFormats(1)
@@ -504,7 +504,7 @@ public sealed class StyleTableReaderTests
     {
         // The part states no cell format at all, so §6.1's synthetic xf 0 stands in — the same
         // reading as a missing part. Without it every cell in the workbook would resolve through
-        // the out-of-range arm and be reported as addressing nothing (FS-01 OPEN-24).
+        // the out-of-range arm and be reported as addressing nothing (FS-01 OPEN-28).
         StyleTable table = StyleRun.Build(StylePackage.With(MinimalTables)).Table;
 
         table.CellFormats.ShouldHaveSingleItem().ShouldBe(CellFormat.Default);
@@ -534,7 +534,7 @@ public sealed class StyleTableReaderTests
     public void A_malformed_palette_entry_is_W2002_and_keeps_its_position()
     {
         // §6.7 rule 2's code for a colour that names nothing. Dropping the entry instead would
-        // shift every later one onto the wrong index (FS-01 OPEN-24).
+        // shift every later one onto the wrong index (FS-01 OPEN-28).
         string body = MinimalTables
             + StylePackage.CellFormats(1)
             + """<colors><indexedColors><rgbColor rgb="FF102030"/><rgbColor rgb="nope"/>"""

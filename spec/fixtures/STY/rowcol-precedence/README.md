@@ -41,7 +41,7 @@ Three of those rows are the ones worth having a fixture for:
   an explicit `s="0"` and an absent `@s` carry the same *value*; only presence separates a cell
   that asks for format 0 from one that inherits its row's. §6.2 says "if present", and a reader
   that collapsed the two with a `?? 0` would silently give `C1` the row's `ROW` format. See
-  **OPEN-24 (b)** — whether Excel can tell the two apart is not measured, and this fixture pins
+  **OPEN-28 (b)** — whether Excel can tell the two apart is not measured, and this fixture pins
   what the FS *says*, not an oracle reading.
 - **`D2`** separates "a span covers the column" from "a span covering the column defines
   `@style`". §6.2's condition is the second; a covering span that states no `@style` neither wins
@@ -58,7 +58,7 @@ that `cellXfs[s]` alone then decides, with no merge over `cellStyleXfs` and no e
 `apply*` flags — is `STY/xf-apply-flags`' subject (OPEN-1, resolved) and is not re-litigated here.
 
 The one thing the FS does not settle, and this fixture therefore does not claim, is whether Excel
-distinguishes `s="0"` from an absent `@s` (**OPEN-24 (b)**).
+distinguishes `s="0"` from an absent `@s` (**OPEN-28 (b)**).
 
 ## Assertions
 

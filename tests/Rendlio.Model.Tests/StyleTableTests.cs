@@ -69,7 +69,7 @@ public sealed class StyleTableTests
     public void The_first_covering_span_that_states_a_style_wins()
     {
         // Overlapping spans are not a valid file and §6.2 states no tie-break, so document order
-        // decides (FS-01 OPEN-24). The first span covering the column states no @style, so it does
+        // decides (FS-01 OPEN-28). The first span covering the column states no @style, so it does
         // not end the search — §6.2's condition is that a covering span *defines* one.
         var cell = new Cell(new CellRef(1, 3), CellValue.Blank.Instance, XfIndex: null, Formula: null);
         var row = new Row(1, null, false, false, 0, false, 0, [cell]);
@@ -112,7 +112,7 @@ public sealed class StyleTableTests
     public void An_index_that_addresses_nothing_resolves_to_the_schema_default(int index)
     {
         // FS-01 states no rule and no code for this, so the reading is signalled rather than
-        // reported here: TryResolve says false and the consumer owns the report entry (OPEN-24).
+        // reported here: TryResolve says false and the consumer owns the report entry (OPEN-28).
         StyleTable table = Table([Format(numberFormatId: 3), Format(numberFormatId: 4)]);
 
         table.TryResolve(index, out CellFormat format).ShouldBeFalse();
@@ -176,7 +176,7 @@ public sealed class StyleTableTests
     public void A_Normal_style_pointing_at_nothing_takes_the_absent_branch()
     {
         // The reference resolves to no record, so §6.1's "if absent" arm is the honest reading;
-        // the reader reports the dangling @xfId with W2007 (FS-01 OPEN-24).
+        // the reader reports the dangling @xfId with W2007 (FS-01 OPEN-28).
         StyleTable table = Table(
             [Format()],
             namedFormats: [Format(fontId: 4)],
@@ -196,7 +196,7 @@ public sealed class StyleTableTests
     {
         // §6.1's rule keys on @builtinId alone. A nameless entry is still Normal, and dropping it
         // for want of a name would take cellStyleXfs[0]'s font instead of the one it names —
-        // silently changing the MDW metrics FS-03 §2 measures (FS-01 OPEN-24).
+        // silently changing the MDW metrics FS-03 §2 measures (FS-01 OPEN-28).
         StyleTable table = Table(
             [Format()],
             namedFormats: [Format(fontId: 4), Format(fontId: 9)],
@@ -211,7 +211,7 @@ public sealed class StyleTableTests
     {
         // StyleXfId is nullable because "states nothing readable" and "states record 0" are
         // different documents: reading a malformed cellStyle/@xfId as 0 would silently make Normal
-        // resolve to cellStyleXfs[0] (FS-01 OPEN-24).
+        // resolve to cellStyleXfs[0] (FS-01 OPEN-28).
         StyleTable table = Table(
             [Format()],
             namedFormats: [Format(fontId: 4), Format(fontId: 9)],

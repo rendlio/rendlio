@@ -58,7 +58,7 @@ public sealed record CellFormat(
     /// <remarks>
     /// This is also what §6.1's synthetic <c>xf</c> 0 is for a workbook with no <c>styles.xml</c>,
     /// and what <see cref="StyleTable.Resolve(int)"/> returns for a style index that addresses no
-    /// <c>cellXfs</c> entry (FS-01 OPEN-24).
+    /// <c>cellXfs</c> entry (FS-01 OPEN-28).
     /// </remarks>
     public static CellFormat Default { get; } = new(
         NumberFormatId: 0,
@@ -95,7 +95,7 @@ public sealed record CellFormat(
 /// on <b>neither</b>: it looks for <c>@builtinId="0"</c>. An entry with no <c>@name</c> is still the
 /// <em>Normal</em> style if it says so, and dropping it for want of a name would send the
 /// default-font rule down its absent branch and silently change the MDW column metrics FS-03 §2
-/// measures (FS-01 OPEN-24). A <c>@xfId</c> that is absent or outside its lexical space likewise
+/// measures (FS-01 OPEN-28). A <c>@xfId</c> that is absent or outside its lexical space likewise
 /// states no membership, which is the same reading <see cref="CellFormat.StyleXfId"/> takes for the
 /// same attribute name on an <c>xf</c>.</para>
 /// </remarks>

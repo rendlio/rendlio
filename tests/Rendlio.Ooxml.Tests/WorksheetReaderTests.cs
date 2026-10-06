@@ -322,7 +322,7 @@ public sealed class WorksheetReaderTests
     public void Superseding_a_cell_that_states_only_an_explicit_style_is_a_loss()
     {
         // The line between the placeholder above and this one moved when `c/@s` became nullable
-        // (FS-01 OPEN-24 (b)): an explicit `s="0"` states "format 0, do not inherit", which is a
+        // (FS-01 OPEN-28 (b)): an explicit `s="0"` states "format 0, do not inherit", which is a
         // declaration the file makes and the superseding element — carrying no `@s` — does not
         // repeat. So it is a loss and OPEN-23 (d)'s rule reports it, where the same cell written
         // `<c r="A1"/>` loses nothing. `Carries` is the one predicate that separates the two, and
