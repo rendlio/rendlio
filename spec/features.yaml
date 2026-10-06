@@ -55,8 +55,8 @@ features:
   - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01, fixtures: [STY/fill-color-defaults] }
   - { id: F-STY-fills-pattern-exact,  area: STY, title: "pattern fills — exact 8×8 tiling",                          milestone: M4, fs: FS-01 }
   - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01 }
-  - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01 }
-  - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags] }
+  - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01, fixtures: [STY/numfmt-builtin-ids] }
+  - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags, STY/rowcol-precedence] }
 
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02 }

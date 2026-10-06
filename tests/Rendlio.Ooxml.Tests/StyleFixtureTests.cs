@@ -258,6 +258,55 @@ public sealed class StyleFixtureTests
     }
 
     [Fact]
+    public void The_override_reaches_the_palette_through_the_real_styles_parse()
+    {
+        // The end-to-end half the README promised the styles-core child: the `colors/indexedColors`
+        // element is read out of the committed bytes by the real StyleTableReader, not handed to
+        // IndexedPalette.WithOverride by the test.
+        StyleRunResult overridden = StyleRun.BuildFile(
+            Path.Combine(RepoPaths.Fixture(StyleFixtures.IndexedPalette), StyleFixtures.OverrideInput));
+
+        overridden.Fault.ShouldBeNull();
+        overridden.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
+
+        IndexedPalette parsed = overridden.Table.Palette;
+        for (int index = 0; index < StyleFixtures.PaletteOverride.Count; index++)
+        {
+            Rgba.TryParseArgb(StyleFixtures.PaletteOverride[index], out Rgba expected).ShouldBeTrue();
+            parsed.Table[index].ShouldBe(expected, FormattableString.Invariant($"index {index}"));
+        }
+
+        // Index 8 is the falsifier the README singles out: the default palette repeats 0–7 at
+        // 8–15, so an override applied by value rather than by position would move both.
+        parsed.Table[StyleFixtures.PaletteOverride.Count]
+            .ShouldBe(IndexedPalette.Default.Table[StyleFixtures.PaletteOverride.Count]);
+        parsed.Table[8].ShouldBe(IndexedPalette.Default.Table[8]);
+
+        // And the FS-02 §1 hand-off carries it, out of the real parse this time.
+        Rgba.TryParseArgb(StyleFixtures.PaletteOverride[0], out Rgba first).ShouldBeTrue();
+        parsed.LegacyValues.Count.ShouldBe(IndexedPalette.LegacyHandoffSize);
+        parsed.LegacyValues[0].ShouldBe(first.Value);
+        parsed.LegacyValues[8].ShouldBe(IndexedPalette.Default.Table[8].Value);
+    }
+
+    [Fact]
+    public void The_palette_fixture_without_the_colors_element_parses_to_the_default_palette()
+    {
+        // The other half of the pair: the two workbooks differ by exactly the `colors` element, so
+        // this is what makes the override above attributable to it and to nothing else.
+        StyleRunResult plain = StyleRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.IndexedPalette));
+
+        plain.Fault.ShouldBeNull();
+        plain.Table.Palette.ShouldBeSameAs(IndexedPalette.Default);
+
+        // The fixture's 67 fonts and 69 fills are counted, so an xf's ids have a range to be
+        // checked against even though §6.4/§6.5 own what is inside them.
+        plain.Table.FontCount.ShouldBe(StyleFixtures.IndexedFontCases.Count + 1);
+        plain.Table.FillCount.ShouldBe(
+            StyleFixtures.IndexedFontCases.Count + StyleFixtures.IndexedBackgroundCases.Count + 2);
+    }
+
+    [Fact]
     public void Both_fixtures_are_well_under_the_committed_size_limit()
     {
         // CONTRIBUTING.md's fixture rule. Generated packages grow quietly, and 66 style records is the

@@ -92,12 +92,20 @@ above were re-run against exactly these bytes — are in §2 of the probe record
 
 ## Expectation at this milestone
 
-`Rendlio.Ooxml` / `Rendlio.Model` do not exist yet, so assertions 1–8 are not yet executable —
-they are the contract the styles-core implementation is written against, and they become tests
-in `tests/Rendlio.Model.Tests` when xf resolution lands. Add `expected.ir.json` at that point
-if the IR is worth pinning here too.
+Assertions 1–8 all run, in `tests/Rendlio.Ooxml.Tests/XfResolutionFixtureTests.cs`, end to end
+through the real container guards, the real part graph and the real `StyleTableReader` — one test
+per numbered assertion, named after it. The 36-cell matrix is a `[Theory]` over the six groups ×
+six variants, and each group is read back through the one value that distinguishes OWN from
+DEFAULT (`numFmtId`, `fontId`, `fillId`, `borderId`, `alignment/@horizontal`,
+`protection/@hidden`). `The_master_is_parsed_even_though_it_never_wins` is the control the probe
+had in `wb.Styles`: it asserts `cellStyleXfs[1]` came back loud in all six groups, so
+"MASTER never wins" is a resolution result and not a parse failure that would make assertions 1–2
+pass vacuously.
 
-What *is* executable today is package integrity, in
+No `expected.ir.json`: nothing downstream of the model consumes a resolved xf yet, and a golden IR
+would pin the layout module's output rather than §6.2's resolution.
+
+Package integrity is asserted separately, in
 `tests/Rendlio.Ooxml.Tests/Fs01ProbeFixturePackageTests.cs`: that `cellStyleXfs` still declares
 a master loud in all six groups, that a cell still points at it via `@xfId`, that both `"0"` and
 `"1"` still appear for each of the six `apply*` flags, and that `input-loud-normal.xlsx` still

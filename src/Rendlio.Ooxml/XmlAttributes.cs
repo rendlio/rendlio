@@ -37,11 +37,14 @@ internal static class XmlAttributes
     /// attribute that is genuinely workbook-level.
     /// </param>
     /// <param name="fallback">
-    /// The attribute's own schema default, for the handful whose default is <c>1</c> rather than
-    /// <c>0</c> — FS-04 §1's <c>cfRule/@aboveAverage</c>, <c>dataBar/@showValue</c>,
-    /// <c>iconSet/@showValue</c>, <c>cfvo/@gte</c> and <c>x14:dataBar/@gradient</c>. It is the
-    /// answer to <em>both</em> the absent and the malformed case, because W2010's own wording is
-    /// "default used" and the default is this value, not <see langword="false"/>.
+    /// The value the schema gives the attribute when it is absent. <see langword="false"/> for
+    /// almost every flag SpreadsheetML declares, which is why it is the default here. The
+    /// exceptions default to <c>1</c>: FS-01 §6.2's <c>protection/@locked</c>, and FS-04 §1's
+    /// <c>cfRule/@aboveAverage</c>, <c>dataBar/@showValue</c>, <c>iconSet/@showValue</c>,
+    /// <c>cfvo/@gte</c> and <c>x14:dataBar/@gradient</c>. It is the answer to <em>both</em> the
+    /// absent and the malformed case — W2010's own wording is "default used", and OPEN-19's
+    /// reading gives a malformed value the same schema default an absent one takes, not
+    /// <see langword="false"/>.
     /// </param>
     /// <returns>
     /// The value, or <paramref name="fallback"/> when the attribute is absent or malformed.

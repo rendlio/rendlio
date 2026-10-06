@@ -88,11 +88,28 @@ public sealed class WorksheetStreamFixtureTests
     public void A_cell_s_is_the_cells_own_format_index()
     {
         // §6.2 owns the precedence against the row and column defaults; this reader only records
-        // what the cell states, and 0 for a cell that states nothing.
+        // what the cell states, and *nothing* for a cell that states nothing — the section's
+        // s(cell) is "cell.@s if present", so an absent @s has to stay distinguishable from an
+        // explicit s="0" (FS-01 OPEN-24).
         Row row = Row(4);
 
         row.Cells.Single(static cell => cell.Ref.Col1 == 3).XfIndex.ShouldBe(5);
-        row.Cells.Single(static cell => cell.Ref.Col1 == 1).XfIndex.ShouldBe(0);
+        row.Cells.Single(static cell => cell.Ref.Col1 == 1).XfIndex.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_cell_without_s_takes_its_rows_format_when_the_row_is_customFormat()
+    {
+        // The §6.2 selection over this fixture's own markup: row 4 is customFormat="1" s="7",
+        // C4 states s="5" and A4 states none, so the two resolve differently. Pinned here as well
+        // as in STY/rowcol-precedence because this is the reader that has to preserve the
+        // difference — a `?? 0` on c/@s would make both cells format 0 and the fixture could not
+        // tell.
+        Row row = Row(4);
+        IReadOnlyList<ColumnSpan> columns = Sheet().Columns;
+
+        StyleTable.StyleIndexFor(row.Cells.Single(static cell => cell.Ref.Col1 == 3), row, columns).ShouldBe(5);
+        StyleTable.StyleIndexFor(row.Cells.Single(static cell => cell.Ref.Col1 == 1), row, columns).ShouldBe(7);
     }
 
     [Fact]
@@ -362,7 +379,7 @@ public sealed class WorksheetStreamFixtureTests
             foreach (Cell cell in row.Cells)
             {
                 text.Append(CultureInfo.InvariantCulture, $"  cell {Column(cell.Ref.Col1)}{cell.Ref.Row1} ");
-                text.Append(CultureInfo.InvariantCulture, $"value={Value(cell.Value)} xf={cell.XfIndex} ");
+                text.Append(CultureInfo.InvariantCulture, $"value={Value(cell.Value)} xf={Index(cell.XfIndex)} ");
                 text.Append(CultureInfo.InvariantCulture, $"formula={cell.Formula}\n");
             }
         }
@@ -375,6 +392,11 @@ public sealed class WorksheetStreamFixtureTests
         text.Append(CultureInfo.InvariantCulture, $"usedRange={content.UsedRangeCells}\n");
         return text.ToString();
     }
+
+    // An absent @s and an explicit s="0" are different documents (§6.2), so the dump has to spell
+    // them differently or the determinism comparison above would not see one turn into the other.
+    private static string Index(int? value) =>
+        value?.ToString(CultureInfo.InvariantCulture) ?? "-";
 
     private static string Number(double? value) =>
         value?.ToString("R", CultureInfo.InvariantCulture) ?? "-";

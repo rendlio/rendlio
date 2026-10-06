@@ -4,8 +4,9 @@ using System.Text;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The generator behind the FS-01 §6.7 colour fixtures — <c>spec/fixtures/STY/theme-tints</c> and
-/// <c>spec/fixtures/STY/indexed-palette</c>. Same contract as <see cref="ParseFixtures"/>: the
+/// The generator behind the hand-authored FS-01 §6 style fixtures — <c>STY/theme-tints</c> and
+/// <c>STY/indexed-palette</c> (§6.7), <c>STY/rowcol-precedence</c> (§6.2) and
+/// <c>STY/numfmt-builtin-ids</c> (§6.3). Same contract as <see cref="ParseFixtures"/>: the
 /// committed bytes are what the tests read, and this type exists so they can be rebuilt and
 /// inspected rather than excavated.
 /// </summary>
@@ -22,6 +23,12 @@ internal static class StyleFixtures
 
     /// <summary>FS-01 §6.7.1 — all 66 palette indices and the <c>indexedColors</c> override.</summary>
     internal const string IndexedPalette = "STY/indexed-palette";
+
+    /// <summary>FS-01 §6.2 — <c>s(cell)</c>: cell <c>@s</c> vs row <c>@customFormat</c> vs col <c>@style</c>.</summary>
+    internal const string RowColPrecedence = "STY/rowcol-precedence";
+
+    /// <summary>FS-01 §6.3 — built-in ids 0–49 and a custom override of one of them.</summary>
+    internal const string NumFmtBuiltInIds = "STY/numfmt-builtin-ids";
 
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string PrimaryInput = "input.xlsx";
@@ -66,7 +73,63 @@ internal static class StyleFixtures
     private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [ThemeTints, IndexedPalette];
+    internal static IReadOnlyList<string> All => [ThemeTints, IndexedPalette, RowColPrecedence, NumFmtBuiltInIds];
+
+    /// <summary>
+    /// <see cref="RowColPrecedence"/>'s four <c>cellXfs</c> entries. Each marker carries its own
+    /// custom <c>numFmtId</c>, so which one a cell resolved to is one unambiguous read-back rather
+    /// than an inference from several attributes at once.
+    /// </summary>
+    internal static class PrecedenceXf
+    {
+        /// <summary>The schema default, and what "nothing states a format" resolves to.</summary>
+        internal const int Default = 0;
+
+        /// <summary>Named by <c>c/@s</c>.</summary>
+        internal const int Cell = 1;
+
+        /// <summary>Named by <c>row/@s</c> on a <c>customFormat</c> row.</summary>
+        internal const int Row = 2;
+
+        /// <summary>Named by <c>cols/col/@style</c>.</summary>
+        internal const int Column = 3;
+    }
+
+    /// <summary>
+    /// The <c>s(cell)</c> case matrix <see cref="RowColPrecedence"/> writes: the cell, what the
+    /// markup around it states, and the <c>cellXfs</c> index §6.2 selects.
+    /// </summary>
+    internal static IReadOnlyList<PrecedenceCase> PrecedenceCases { get; } =
+    [
+        new("A1", "cell @s=1, row customFormat s=2, col style=3", PrecedenceXf.Cell),
+        new("B1", "no cell @s, row customFormat s=2, col style=3", PrecedenceXf.Row),
+        new("C1", "cell @s=0 written out, row customFormat s=2, col style=3", PrecedenceXf.Default),
+        new("A2", "no cell @s, row s=2 but no customFormat, col style=3", PrecedenceXf.Column),
+        new("D2", "no cell @s, no customFormat, covering col span states no @style", PrecedenceXf.Default),
+        new("E2", "no cell @s, no customFormat, no col span covers the column", PrecedenceXf.Default),
+        new("A3", "no cell @s, row states nothing, col style=3", PrecedenceXf.Column),
+        new("E3", "no cell @s, row states nothing, no col span", PrecedenceXf.Default),
+        new("A4", "no cell @s, row customFormat with no @s of its own, col style=3", PrecedenceXf.Default),
+    ];
+
+    /// <summary>
+    /// The built-in <c>numFmtId</c>s <see cref="NumFmtBuiltInIds"/> puts on cells: FS-02 §16's
+    /// implicit range, one <c>cellXfs</c> entry and one cell each.
+    /// </summary>
+    internal static IReadOnlyList<int> BuiltInNumberFormatIds { get; } = [.. Enumerable.Range(0, 50)];
+
+    /// <summary>
+    /// The built-in id <see cref="NumFmtBuiltInIds"/> redefines through its own <c>numFmts</c>
+    /// entry — FS-01 §6.3's "custom table first", and the collision it says raises no warning.
+    /// </summary>
+    internal const int OverriddenBuiltInId = 5;
+
+    /// <summary>The format code <see cref="OverriddenBuiltInId"/> is redefined to.</summary>
+    /// <remarks>
+    /// Nothing like FS-02 §16's <c>$#,##0_);($#,##0)</c> for that id, so a reader that fell back to
+    /// the built-in table could not accidentally agree with it.
+    /// </remarks>
+    internal const string OverriddenFormatCode = "\"OVERRIDE\"0.000";
 
     /// <summary>
     /// The twelve <c>a:clrScheme</c> slots <see cref="ThemeTints"/> declares, in theme order. Every
@@ -137,8 +200,16 @@ internal static class StyleFixtures
             (PrimaryInput, BuildIndexedPalette(withOverride: false)),
             (OverrideInput, BuildIndexedPalette(withOverride: true)),
         ],
+        RowColPrecedence => [(PrimaryInput, BuildRowColPrecedence())],
+        NumFmtBuiltInIds => [(PrimaryInput, BuildNumFmtBuiltInIds())],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown STY fixture."),
     };
+
+    /// <summary>One row of <see cref="PrecedenceCases"/>.</summary>
+    /// <param name="Reference">The cell, in A1 notation.</param>
+    /// <param name="Markup">What the cell, its row and its column state — for the README's table.</param>
+    /// <param name="ExpectedXf">The <c>cellXfs</c> index FS-01 §6.2's <c>s(cell)</c> selects.</param>
+    internal sealed record PrecedenceCase(string Reference, string Markup, int ExpectedXf);
 
     /// <summary>One <c>(@theme, @tint)</c> pair and the colour FS-01 §6.7.2 computes for it.</summary>
     /// <param name="ThemeIndex">The <c>@theme</c> attribute value.</param>
@@ -207,6 +278,137 @@ internal static class StyleFixtures
             sheet: Sheet(cases.Count),
             theme: Theme());
     }
+
+    /// <summary>
+    /// <see cref="RowColPrecedence"/>: four distinguishable cell formats, one <c>cols</c> list with
+    /// a styled span and an unstyled one, and the nine <c>s(cell)</c> cases of
+    /// <see cref="PrecedenceCases"/>.
+    /// </summary>
+    /// <remarks>
+    /// Rows and cells are written in ascending order and every <c>@r</c> is spelled, so §3's
+    /// normalisation never runs and a W1030 in the report would be this generator's bug rather than
+    /// the subject under test.
+    /// </remarks>
+    private static byte[] BuildRowColPrecedence()
+    {
+        var styles = new StringBuilder();
+        styles.Append("""<numFmts count="3">""");
+        styles.Append("""<numFmt numFmtId="164" formatCode="&quot;CELL&quot;0.0"/>""");
+        styles.Append("""<numFmt numFmtId="165" formatCode="&quot;ROW&quot;0.0"/>""");
+        styles.Append("""<numFmt numFmtId="166" formatCode="&quot;COL&quot;0.0"/>""");
+        styles.Append("</numFmts>");
+        AppendFonts(styles, []);
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, 2);
+        AppendBorders(styles);
+        AppendCellStyleXfs(styles);
+        styles.Append("""<cellXfs count="4">""");
+        styles.Append("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+        foreach (int id in (int[])[164, 165, 166])
+        {
+            styles.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+        }
+
+        styles.Append("</cellXfs>");
+        AppendCellStyles(styles);
+
+        var sheet = new StringBuilder();
+        sheet.Append("<cols>");
+        sheet.Append(
+            CultureInfo.InvariantCulture,
+            $"""<col min="1" max="3" width="14" customWidth="1" style="{PrecedenceXf.Column}"/>""");
+
+        // Covers column D and states no @style: §6.2's condition is that a covering span *defines*
+        // @style, so this one has to leave D2 at the default rather than end the search.
+        sheet.Append("""<col min="4" max="4" width="14" customWidth="1"/>""");
+        sheet.Append("</cols><sheetData>");
+        sheet.Append(CultureInfo.InvariantCulture, $"""<row r="1" s="{PrecedenceXf.Row}" customFormat="1">""");
+        sheet.Append(Cell("A1", PrecedenceXf.Cell));
+        sheet.Append(Cell("B1", null));
+        sheet.Append(Cell("C1", PrecedenceXf.Default));
+        sheet.Append("</row>");
+        sheet.Append(CultureInfo.InvariantCulture, $"""<row r="2" s="{PrecedenceXf.Row}">""");
+        sheet.Append(Cell("A2", null)).Append(Cell("D2", null)).Append(Cell("E2", null));
+        sheet.Append("</row>");
+        sheet.Append("""<row r="3">""");
+        sheet.Append(Cell("A3", null)).Append(Cell("E3", null));
+        sheet.Append("</row>");
+        sheet.Append("""<row r="4" customFormat="1">""");
+        sheet.Append(Cell("A4", null));
+        sheet.Append("</row></sheetData>");
+
+        return Package(StyleSheet(styles.ToString()), Worksheet(sheet.ToString()), theme: null);
+    }
+
+    /// <summary>
+    /// <see cref="NumFmtBuiltInIds"/>: one <c>cellXfs</c> entry per built-in id 0–49, one cell each,
+    /// and a <c>numFmts</c> entry redefining <see cref="OverriddenBuiltInId"/>.
+    /// </summary>
+    private static byte[] BuildNumFmtBuiltInIds()
+    {
+        var styles = new StringBuilder();
+        styles.Append("""<numFmts count="1">""");
+        styles.Append(
+            CultureInfo.InvariantCulture,
+            $"""<numFmt numFmtId="{OverriddenBuiltInId}" formatCode="{Escape(OverriddenFormatCode)}"/>""");
+        styles.Append("</numFmts>");
+        AppendFonts(styles, []);
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, 2);
+        AppendBorders(styles);
+        AppendCellStyleXfs(styles);
+        styles.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{BuiltInNumberFormatIds.Count}">""");
+        foreach (int id in BuiltInNumberFormatIds)
+        {
+            styles.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+        }
+
+        styles.Append("</cellXfs>");
+        AppendCellStyles(styles);
+
+        var sheet = new StringBuilder("<sheetData>");
+        for (int index = 0; index < BuiltInNumberFormatIds.Count; index++)
+        {
+            sheet.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}">""");
+            sheet.Append(Cell(FormattableString.Invariant($"A{index + 1}"), index));
+            sheet.Append("</row>");
+        }
+
+        sheet.Append("</sheetData>");
+
+        return Package(StyleSheet(styles.ToString()), Worksheet(sheet.ToString()), theme: null);
+    }
+
+    /// <summary>One numeric cell, with <c>@s</c> written only when <paramref name="styleXf"/> is given.</summary>
+    private static string Cell(string reference, int? styleXf) => styleXf is int xf
+        ? FormattableString.Invariant($"""<c r="{reference}" s="{xf}"><v>1.5</v></c>""")
+        : FormattableString.Invariant($"""<c r="{reference}"><v>1.5</v></c>""");
+
+    private static void AppendBorders(StringBuilder styles) => styles.Append(
+        """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+
+    private static void AppendCellStyleXfs(StringBuilder styles) => styles.Append(
+        """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+
+    private static void AppendCellStyles(StringBuilder styles)
+    {
+        styles.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        styles.Append("""<dxfs count="0"/>""");
+    }
+
+    private static string StyleSheet(string body) => FormattableString.Invariant(
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}">{body}</styleSheet>""");
+
+    private static string Worksheet(string body) => FormattableString.Invariant(
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}">{body}</worksheet>""");
+
+    private static string Escape(string text) => text.Replace("\"", "&quot;", StringComparison.Ordinal);
 
     private static byte[] BuildIndexedPalette(bool withOverride)
     {

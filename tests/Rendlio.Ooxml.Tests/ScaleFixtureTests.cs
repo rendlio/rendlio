@@ -282,6 +282,42 @@ public sealed class ScaleFixtureTests
     }
 
     [Fact]
+    public void The_styles_overflow_fixture_now_actually_trips_W8103()
+    {
+        // The trip SEC/styles-overflow was built for, at full scale and through the real reader.
+        // Its README wrote this out as "pending that parser" because FS-01's styles.xml counter did
+        // not exist; it does now, so the assertion is the fixture's rather than a description of
+        // one. The sibling rows stay on the wired-abort assertion above — sharedStrings, merged
+        // ranges and the used-range budget are other fronts' counters.
+        StyleRunResult run = StyleRun.Build(Input(HostileFileFactory.StylesOverflow));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.StylesExceeded);
+        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Styles);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.ExitCode.ShouldBe(4);
+        run.Styles.ShouldBeNull();
+
+        // The abort happens while the table is being counted, so the message quotes the cap and
+        // names the variable that tunes it (FS-12 §10.4) rather than the count of a table the
+        // reader deliberately stopped materialising.
+        run.Warning(SecurityWarnings.StylesExceeded).Message.ShouldBe(
+            FormattableString.Invariant(
+                $"Style record count exceeds {ResourceLimits.Defaults.MaxStyles} (RENDLIO_MAX_STYLES)"));
+    }
+
+    [Fact]
+    public void The_styles_overflow_fixture_is_accepted_below_the_cap()
+    {
+        // The control: the same generator at a legible scale reads to the end and builds a table,
+        // so the refusal above is the cap and not something else about the package's shape.
+        StyleRunResult run = StyleRun.Build(HostileFileFactory.BuildStylesOverflow(LegibleScale));
+
+        run.Fault.ShouldBeNull();
+        run.Table.CellFormats.Count.ShouldBe(LegibleScale);
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
     public void The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner()
     {
         // Without a cell at the far corner the fixture would spoof `dimension` and nothing more,
