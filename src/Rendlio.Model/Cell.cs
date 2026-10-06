@@ -15,7 +15,7 @@ namespace Rendlio.Model;
 /// "cell.@s <b>if present</b>", and only otherwise the row's or the column's. The schema's own
 /// default for <c>c/@s</c> is 0, so an explicit <c>s="0"</c> carries the same <em>value</em> as an
 /// absent attribute and only presence separates a cell that asks for format 0 from one that
-/// inherits its row's or column's (FS-01 OPEN-24). Resolve it through
+/// inherits its row's or column's (FS-01 OPEN-28). Resolve it through
 /// <see cref="StyleTable.StyleIndexFor"/> rather than reading it directly.</para>
 /// </remarks>
 public sealed record Cell(CellRef Ref, CellValue Value, int? XfIndex, CellFormula? Formula);

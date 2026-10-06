@@ -189,7 +189,7 @@ public sealed class StyleTable
     /// §6.1's rule: the <c>cellStyleXfs</c> record that <see cref="NormalStyle"/> names, "if
     /// absent, <c>cellStyleXfs[0]</c>'s font". A <em>Normal</em> whose <c>@xfId</c> addresses no
     /// record — or states none at all — takes the same absent branch; an out-of-range value is
-    /// reported with <b>W2007</b> where the part is read (FS-01 OPEN-24). A workbook with no
+    /// reported with <b>W2007</b> where the part is read (FS-01 OPEN-28). A workbook with no
     /// <c>cellStyleXfs</c> at all yields font 0.
     /// </remarks>
     public int DefaultFontId { get; }
@@ -208,11 +208,11 @@ public sealed class StyleTable
     /// a <c>cols/col</c> span covering the column, else 0. "If present" is why
     /// <see cref="Cell.XfIndex"/> is nullable — the schema's own default for <c>c/@s</c> is 0, so
     /// an explicit <c>s="0"</c> and an absent <c>@s</c> are the same value and only presence
-    /// separates them (FS-01 OPEN-24).</para>
+    /// separates them (FS-01 OPEN-28).</para>
     /// <para>A covering span that states no <c>@style</c> does not end the search: §6.2's condition
     /// is that a covering span <em>defines</em> <c>@style</c>. Where two spans overlap and both
     /// define one, the earlier in document order wins — <c>cols</c> spans do not overlap in a valid
-    /// file and §6.2 states no tie-break (OPEN-24).</para>
+    /// file and §6.2 states no tie-break (OPEN-28).</para>
     /// <para>The column scan is linear. A sheet's <c>cols</c> list is a handful of spans, and a
     /// consumer painting millions of cells is expected to hoist its own per-column lookup rather
     /// than have this method keep an index the model would then have to keep consistent.</para>
@@ -254,7 +254,7 @@ public sealed class StyleTable
     /// <remarks>
     /// Callers that must report an index addressing nothing use
     /// <see cref="TryResolve(int, out CellFormat)"/> — FS-01 states no rule and no warning code for
-    /// that case (OPEN-24), so this overload cannot report it and does not pretend to.
+    /// that case (OPEN-28), so this overload cannot report it and does not pretend to.
     /// </remarks>
     public CellFormat Resolve(int index)
     {
@@ -273,7 +273,7 @@ public sealed class StyleTable
     /// <returns>
     /// <see langword="false"/> when the index addresses no <c>cellXfs</c> entry. FS-01 assigns that
     /// case no warning code, so the reading — the schema-default format — is signalled here and the
-    /// consumer that resolved the cell owns the report entry (FS-01 OPEN-24).
+    /// consumer that resolved the cell owns the report entry (FS-01 OPEN-28).
     /// </returns>
     public bool TryResolve(int index, out CellFormat format)
     {

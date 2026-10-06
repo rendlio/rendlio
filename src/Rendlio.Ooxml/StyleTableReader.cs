@@ -237,7 +237,7 @@ public static class StyleTableReader
             // A part that declares no cellXfs states no cell format at all, so §6.1's synthetic
             // xf 0 stands in — the same reading as a missing part, and the alternative would make
             // every cell in the workbook resolve through StyleTable.TryResolve's out-of-range arm
-            // and be reported as addressing nothing (FS-01 OPEN-24).
+            // and be reported as addressing nothing (FS-01 OPEN-28).
             IReadOnlyList<CellFormat> cellFormats = _cellFormats.Count > 0 ? _cellFormats : [CellFormat.Default];
 
             var table = new StyleTable(
@@ -506,7 +506,7 @@ public static class StyleTableReader
         /// <remarks>
         /// Two entries declaring the same <c>@numFmtId</c> is markup §6.3 states no rule for; the
         /// later wins, which is the reading FS-01 OPEN-23 (d) already took for two elements
-        /// declaring the same thing, and it is recorded as OPEN-24. An entry with no
+        /// declaring the same thing, and it is recorded as OPEN-28. An entry with no
         /// <c>@formatCode</c> declares no code and is dropped — the attribute is schema-required and
         /// there is nothing to map the id to.
         /// </remarks>
@@ -534,7 +534,7 @@ public static class StyleTableReader
         /// its "if absent" branch, take <c>cellStyleXfs[0]</c>'s font instead of record 3's, and
         /// change the MDW column metrics FS-03 §2 measures — with no warning and no report entry.
         /// Whether <c>CT_CellStyle/@name</c> is schema-required is not settled in this repo, and the
-        /// reading here does not depend on the answer (FS-01 OPEN-24).</para>
+        /// reading here does not depend on the answer (FS-01 OPEN-28).</para>
         /// <para><c>@xfId</c> absent or outside its lexical space reads as "states no membership"
         /// rather than as record 0 — the same reading <c>xf/@xfId</c> takes for the same attribute
         /// name, and the one that keeps a malformed value from silently addressing a real record.</para>
@@ -552,7 +552,7 @@ public static class StyleTableReader
         /// everything: an <c>rgbColor</c> whose <c>@rgb</c> is not eight hex digits names no colour,
         /// and it keeps its <em>position</em> while taking §6.7.1's default value for that index —
         /// dropping it would shift every entry after it onto the wrong index. Reported with
-        /// <b>W2002</b>, the code §6.7 rule 2 gives a malformed <c>@rgb</c> (FS-01 OPEN-24).
+        /// <b>W2002</b>, the code §6.7 rule 2 gives a malformed <c>@rgb</c> (FS-01 OPEN-28).
         /// </remarks>
         private void ReadIndexedColors(XmlReader reader)
         {
@@ -710,7 +710,7 @@ public static class StyleTableReader
         /// there. A <c>cellStyles/cellStyle/@xfId</c> out of range is the same unresolved reference
         /// and FS-01 gives it no code of its own; it does have one consequence beyond membership,
         /// because a <em>Normal</em> that resolves to nothing sends §6.1's default-font rule down
-        /// its absent branch. Recorded as FS-01 OPEN-24.
+        /// its absent branch. Recorded as FS-01 OPEN-28.
         /// </remarks>
         private void CollectOutOfRangeStyleXfIds()
         {
