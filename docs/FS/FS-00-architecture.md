@@ -151,6 +151,8 @@ Warning code ranges (each FS module defines its codes in a table; the union is g
 | W8xxx | limits / security | FS-12 |
 | W9xxx | reserved, family-shared | FS-15 (withdrawn; the range stays reserved) |
 
+W9xxx meanings are family-shared and are never redefined per product (FS-09 §2, 'Family scope of this contract').
+
 Exit codes (normative, FS-10 §4): `0` clean · `1` rendered-with-warnings · `2` unsupported-content present · `3` invalid input · `4` resource limit hit · `5` internal error.
 
 ## 9. Enforced invariants (Roslyn analyzers)
