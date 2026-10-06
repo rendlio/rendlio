@@ -314,6 +314,34 @@ public sealed class StyleTableReaderTests
             .ShouldBe(["Unknown numFmtId 200; General used.", "Unknown numFmtId 300; General used."]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_existence_check_does_not_depend_on_which_table_came_first(bool numberFormatsFirst)
+    {
+        // §6.3's check is asked of the finished table, not of whatever had been read when the xf
+        // went by. Written the other way round it would report W2001 for an id the very same
+        // StyleTable answers `true` for — a report contradicting the table it was built beside.
+        // CT_Stylesheet's sequence does put numFmts first; this reader is order-agnostic
+        // everywhere else and stays so here.
+        const string numberFormats = """<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>""";
+
+        // No @xfId: the body declares no cellStyleXfs, and a membership pointer into a table that
+        // is not there would raise a W2007 this case is not about.
+        string cellFormats = StylePackage.CellFormats("""<xf numFmtId="164"/>""");
+        string body = MinimalTables
+            + (numberFormatsFirst ? numberFormats + cellFormats : cellFormats + numberFormats);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warnings.ShouldBeEmpty();
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.Table.IsKnownNumberFormatId(164).ShouldBeTrue();
+        run.Table.TryGetNumberFormatCode(164, out string? code).ShouldBeTrue();
+        code.ShouldBe("0.0");
+        run.ExitCode.ShouldBe(0);
+    }
+
     [Fact]
     public void A_named_styles_number_format_is_not_checked()
     {
@@ -400,18 +428,47 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
-    public void A_cellStyle_with_no_name_declares_no_named_style()
+    public void A_cellStyle_with_no_name_is_still_the_Normal_style_if_it_says_so()
     {
+        // §6.1's rule keys on @builtinId, not on @name, so a nameless entry serves it. Dropping the
+        // entry would send the rule down its "if absent" branch — cellStyleXfs[0], font 4 — and
+        // silently change the MDW column metrics FS-03 §2 measures. The two records and the loud
+        // xfId="1" are what make that falsifiable: "kept" and "dropped" predict different fonts.
         string body = MinimalTables
-            + """<cellStyleXfs count="1"><xf fontId="4"/></cellStyleXfs>"""
+            + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
             + StylePackage.CellFormats(1)
-            + """<cellStyles count="1"><cellStyle xfId="0" builtinId="0"/></cellStyles>""";
+            + """<cellStyles count="1"><cellStyle xfId="1" builtinId="0"/></cellStyles>""";
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
-        run.Table.NamedStyles.ShouldBeEmpty();
-        run.Table.NormalStyle.ShouldBeNull();
+        run.Table.NamedStyles.ShouldHaveSingleItem().ShouldBe(new NamedCellStyle(null, 1, 0));
+        run.Table.NormalStyle.ShouldNotBeNull().Name.ShouldBeNull();
+        run.Table.DefaultFontId.ShouldBe(9);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cellStyle_whose_xfId_is_unreadable_states_no_membership()
+    {
+        // The same attribute name reads the same way on both tables: `xf/@xfId` outside its lexical
+        // space is "states none" (W2010 + null), and so is `cellStyle/@xfId`. Reading it as 0 would
+        // let a malformed value silently address a real record — here, making Normal resolve to
+        // cellStyleXfs[0] and its font 4 (FS-01 OPEN-24).
+        string body = MinimalTables
+            + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
+            + StylePackage.CellFormats(1)
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="one" builtinId="0"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message
+            .ShouldBe("Unknown enum value 'one' on cellStyle/@xfId; default used.");
+        run.Table.NormalStyle.ShouldNotBeNull().StyleXfId.ShouldBeNull();
+
+        // §6.1's absent branch, not record 0 by accident — and no W2007, because the attribute
+        // addresses nothing rather than addressing something out of range.
         run.Table.DefaultFontId.ShouldBe(4);
+        run.Has(ParseWarnings.XfIdOutOfRange).ShouldBeFalse();
     }
 
     [Fact]
@@ -457,11 +514,36 @@ public sealed class StyleTableReaderTests
 
         StyleRunResult run = StyleRun.Build(StylePackage.With(body));
 
+        // The 1-based position is part of the place FS-09 §5 lets the message name, and it is what
+        // stops n bad entries producing n byte-identical warnings.
         run.Warning(ParseWarnings.InvalidColour).Message
-            .ShouldBe("Invalid colour on colors/indexedColors/rgbColor; default substituted.");
+            .ShouldBe("Invalid colour on colors/indexedColors/rgbColor[2]; default substituted.");
         run.Table.Palette.Table[0].ShouldBe(Rgba.FromRgb(0x10_2030u));
         run.Table.Palette.Table[1].ShouldBe(IndexedPalette.Default.Table[1]);
         run.Table.Palette.Table[2].ShouldBe(Rgba.FromRgb(0x30_4050u));
+    }
+
+    [Fact]
+    public void Two_malformed_palette_entries_are_two_distinguishable_warnings()
+    {
+        string body = MinimalTables
+            + StylePackage.CellFormats(1)
+            + """<colors><indexedColors><rgbColor rgb="nope"/><rgbColor rgb="FF203040"/>"""
+            + """<rgbColor rgb=""/></indexedColors></colors>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warnings
+            .Where(w => string.Equals(w.Code, ParseWarnings.InvalidColour, StringComparison.Ordinal))
+            .Select(static w => w.Message)
+            .ShouldBe([
+                "Invalid colour on colors/indexedColors/rgbColor[1]; default substituted.",
+                "Invalid colour on colors/indexedColors/rgbColor[3]; default substituted.",
+            ]);
+
+        run.Table.Palette.Table[0].ShouldBe(IndexedPalette.Default.Table[0]);
+        run.Table.Palette.Table[1].ShouldBe(Rgba.FromRgb(0x20_3040u));
+        run.Table.Palette.Table[2].ShouldBe(IndexedPalette.Default.Table[2]);
     }
 
     [Fact]

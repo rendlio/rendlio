@@ -52,7 +52,10 @@ public static class StyleTableReader
 
     /// <summary>
     /// The schema path a malformed palette entry is reported under (FS-09 §5: name the place,
-    /// never the value).
+    /// never the value). The 1-based position is part of the place — §6.7.1's override is
+    /// positional, so "which entry" is the actionable half — and it is what keeps <em>n</em> bad
+    /// entries from producing <em>n</em> byte-identical warnings. Spelled the way
+    /// <see cref="WorkbookReader"/> spells <c>sheets/sheet[n]</c>.
     /// </summary>
     private const string PaletteEntryElement = "colors/indexedColors/rgbColor";
 
@@ -144,7 +147,7 @@ public static class StyleTableReader
         private readonly List<NamedCellStyle> _namedStyles = [];
         private readonly Dictionary<int, string> _numberFormats = [];
         private readonly List<Rgba> _paletteOverride = [];
-        private readonly SortedSet<int> _unknownNumberFormatIds = [];
+        private readonly SortedSet<int> _referencedNumberFormatIds = [];
         private readonly SortedSet<int> _outOfRangeStyleXfIds = [];
 
         // FS-12 §6 item 3's cadence, taken through the primitive rather than through arithmetic of
@@ -231,32 +234,13 @@ public static class StyleTableReader
                 report.Warn(ParseWarnings.XfIdOutOfRange, WarningSeverity.Warn, [xfId], _location);
             }
 
-            // §6.3 — likewise once per distinct id. The alternative is one per referencing xf,
-            // which says the same sentence about the same id repeatedly; FS-02 §16 spells its own
-            // sibling rule "emit W2103 once per id".
-            foreach (int id in _unknownNumberFormatIds)
-            {
-                report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [id], _location);
-            }
-
-            report.Add(
-                Features.F_STY_NumfmtTable,
-                _unknownNumberFormatIds.Count > 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered,
-                _location,
-                _unknownNumberFormatIds.Count > 0 ? UnknownNumberFormatDetail : null);
-
-            // §6.2 read as written. `rendered` even when an `@xfId` was out of range: the section
-            // is explicit that such a value "has no effect on the resolved format", so nothing was
-            // approximated and claiming otherwise would put a false sentence in the report.
-            report.Add(Features.F_STY_XfResolution, FeatureStatus.Rendered, _location);
-
             // A part that declares no cellXfs states no cell format at all, so §6.1's synthetic
             // xf 0 stands in — the same reading as a missing part, and the alternative would make
             // every cell in the workbook resolve through StyleTable.TryResolve's out-of-range arm
             // and be reported as addressing nothing (FS-01 OPEN-24).
             IReadOnlyList<CellFormat> cellFormats = _cellFormats.Count > 0 ? _cellFormats : [CellFormat.Default];
 
-            return new StyleTable(
+            var table = new StyleTable(
                 cellFormats,
                 _namedFormats,
                 _namedStyles,
@@ -267,6 +251,31 @@ public static class StyleTableReader
                 _differentialFormatCount,
                 _tableStyleCount,
                 _paletteOverride.Count > 0 ? IndexedPalette.WithOverride(_paletteOverride) : IndexedPalette.Default);
+
+            // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in
+            // table, else W2001 + General" — asked of the table this call is about to return, so
+            // the report and the table cannot disagree about an id whichever order the part wrote
+            // its tables in. Once per distinct id, ascending: the alternative is one warning per
+            // referencing xf, saying the same sentence about the same id repeatedly, and FS-02 §16
+            // spells its own sibling rule "emit W2103 once per id".
+            List<int> unknown = [.. _referencedNumberFormatIds.Where(id => !table.IsKnownNumberFormatId(id))];
+            foreach (int id in unknown)
+            {
+                report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [id], _location);
+            }
+
+            report.Add(
+                Features.F_STY_NumfmtTable,
+                unknown.Count > 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered,
+                _location,
+                unknown.Count > 0 ? UnknownNumberFormatDetail : null);
+
+            // §6.2 read as written. `rendered` even when an `@xfId` was out of range: the section
+            // is explicit that such a value "has no effect on the resolved format", so nothing was
+            // approximated and claiming otherwise would put a false sentence in the report.
+            report.Add(Features.F_STY_XfResolution, FeatureStatus.Rendered, _location);
+
+            return table;
         }
 
         /// <summary>One child of <c>styleSheet</c> — the tables of FS-01 §6.1.</summary>
@@ -388,15 +397,15 @@ public static class StyleTableReader
             CellFormat format = ReadFormat(reader);
             _cellFormats.Add(format);
 
-            // §6.3's effective id resolution, run where the id is read: the workbook's own numFmts
-            // first, then FS-02 §16's built-in set. Only cellXfs is checked — a cellStyleXfs entry
-            // never reaches a cell (§6.2), so warning about its id would report a substitution that
-            // never happens.
-            if (!BuiltInNumberFormats.Contains(format.NumberFormatId)
-                && !_numberFormats.ContainsKey(format.NumberFormatId))
-            {
-                _unknownNumberFormatIds.Add(format.NumberFormatId);
-            }
+            // Only the reference is recorded here; §6.3's existence check runs in Complete, against
+            // the finished table. Checking it now would make the verdict depend on whether numFmts
+            // came before cellXfs in the part — CT_Stylesheet's sequence says it does, but this
+            // reader is order-agnostic everywhere else, and a producer that wrote them the other way
+            // round would take a W2001 for an id the very same StyleTable answers `true` for.
+            //
+            // Only cellXfs is recorded: a cellStyleXfs entry never reaches a cell (§6.2), so
+            // warning about its id would report a substitution that never happens.
+            _referencedNumberFormatIds.Add(format.NumberFormatId);
         }
 
         /// <summary>
@@ -518,30 +527,22 @@ public static class StyleTableReader
         }
 
         /// <summary>One <c>cellStyles/cellStyle</c> entry (FS-01 §6.1).</summary>
-        private void ReadCellStyle(XmlReader reader)
-        {
-            if (reader.GetAttribute("name") is not { } name)
-            {
-                // @name is schema-required and nothing addresses a named style that has none:
-                // §6.1 reads cellStyles for the builtinId="0" entry and for reporting style usage,
-                // and an entry with no name serves neither.
-                return;
-            }
-
-            int styleXfId = XmlAttributes.ReadIndex(
-                reader.GetAttribute("xfId"),
-                "cellStyle/@xfId",
-                report,
-                _location) ?? 0;
-
-            int? builtInId = XmlAttributes.ReadIndex(
-                reader.GetAttribute("builtinId"),
-                "cellStyle/@builtinId",
-                report,
-                _location);
-
-            _namedStyles.Add(new NamedCellStyle(name, styleXfId, builtInId));
-        }
+        /// <remarks>
+        /// <para><b>Every entry is kept, named or not.</b> §6.1's workbook-default-font rule keys on
+        /// <c>@builtinId="0"</c> and on nothing else, so an entry with no <c>@name</c> still serves
+        /// it: dropping <c>&lt;cellStyle xfId="3" builtinId="0"/&gt;</c> would send the rule down
+        /// its "if absent" branch, take <c>cellStyleXfs[0]</c>'s font instead of record 3's, and
+        /// change the MDW column metrics FS-03 §2 measures — with no warning and no report entry.
+        /// Whether <c>CT_CellStyle/@name</c> is schema-required is not settled in this repo, and the
+        /// reading here does not depend on the answer (FS-01 OPEN-24).</para>
+        /// <para><c>@xfId</c> absent or outside its lexical space reads as "states no membership"
+        /// rather than as record 0 — the same reading <c>xf/@xfId</c> takes for the same attribute
+        /// name, and the one that keeps a malformed value from silently addressing a real record.</para>
+        /// </remarks>
+        private void ReadCellStyle(XmlReader reader) => _namedStyles.Add(new NamedCellStyle(
+            reader.GetAttribute("name"),
+            XmlAttributes.ReadIndex(reader.GetAttribute("xfId"), "cellStyle/@xfId", report, _location),
+            XmlAttributes.ReadIndex(reader.GetAttribute("builtinId"), "cellStyle/@builtinId", report, _location)));
 
         /// <summary>
         /// One <c>colors/indexedColors</c> list — §6.7.1's palette override — left on its end tag.
@@ -591,7 +592,7 @@ public static class StyleTableReader
                     report.Warn(
                         ParseWarnings.InvalidColour,
                         WarningSeverity.Warn,
-                        [PaletteEntryElement],
+                        [PaletteEntryPath(index)],
                         _location);
                     _paletteOverride.Add(DefaultPaletteEntry(index));
                 }
@@ -612,6 +613,9 @@ public static class StyleTableReader
         private static Rgba DefaultPaletteEntry(int index) => index < IndexedPalette.TableSize
             ? IndexedPalette.Default.Table[index]
             : Rgba.Black;
+
+        private static string PaletteEntryPath(int index) =>
+            FormattableString.Invariant($"{PaletteEntryElement}[{index + 1}]");
 
         /// <summary>
         /// An <c>xf</c> id attribute: the value, or the schema default 0 when it is absent or
@@ -720,9 +724,9 @@ public static class StyleTableReader
 
             foreach (NamedCellStyle style in _namedStyles)
             {
-                if (!AddressesNamedFormat(style.StyleXfId))
+                if (style.StyleXfId is int styleXfId && !AddressesNamedFormat(styleXfId))
                 {
-                    _outOfRangeStyleXfIds.Add(style.StyleXfId);
+                    _outOfRangeStyleXfIds.Add(styleXfId);
                 }
             }
         }
