@@ -66,6 +66,14 @@ Top-level shape (all fields required unless marked `?`):
 
 Location object: `{ "sheet": string?, "ref": string?, "objectId": string? }` — `ref` is an A1 cell or range (`"B7"`, `"A1:C30"`); `objectId` is the drawing/chart part-relative id. At least one field non-null.
 
+### 2.1 Family scope of this contract
+
+The fields `schemaVersion`, `engine`, `input`, `options`, `mode`, `result`, `warnings`, `timings` form the **family envelope core**, shared by every future Rendlio engine's report. The sections `pages`, `sheets`, `features`, `fonts`, `formulas` are **grid-engine payload sections**, specific to this schema. A future engine publishes a **sibling schema** (e.g. `compat-report-words.v1`) reusing the envelope core with its own payload sections; `compat-report.v1` is never extended to carry another format. The `engine` field identifies the product and version emitting the report.
+
+**Finding-code namespace:** ranges `W0xxx–W8xxx` are scoped to this engine. `W9xxx` (cross-cutting) codes are family-shared: their meanings may never be redefined per product. Future engines receive their own documented ranges in their own FS-09 equivalent.
+
+FS-00 §8 allocates ranges within this space — its table is the current allocation, not the boundary of the reservation.
+
 ## 3. Status semantics (normative definitions)
 
 | Status | Meaning | Example |
