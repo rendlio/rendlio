@@ -1,0 +1,395 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// Guards the change-control spine: FS-00 §14 names six family-shared contracts and puts a
+/// written-RFC gate in front of each, FS-08 §2 rule 4 extends the IR freeze with a byte-canonical
+/// parity requirement, and the <c>spec/features.yaml</c> header declares which engine the registry
+/// belongs to. All three are prose, and prose was the one kind of contract in this repo with no
+/// gate at all — a later work item can soften "requires a written RFC" to nothing with a one-line
+/// edit that no build, analyzer or fixture would notice.
+/// <para>
+/// The section number is itself load-bearing. FS-00's numbers are cited across the repo (FS-15
+/// (<c>CONTRIBUTING.md</c>, and the analyzer and engine suites cite FS-00 §3, §5, §7, §9, §10), so
+/// §14 had to be appended rather than inserted, and an insertion later would silently repoint
+/// every one of those citations at the wrong section. That is what
+/// <see cref="Family_shared_contracts_is_section_14_and_the_cited_sections_are_unrenumbered"/>
+/// exists to catch.
+/// </para>
+/// <para>
+/// These tests live in this project for the same reason as <see cref="AdrNumberingTests"/> and
+/// <see cref="RepoBuildConfigurationTests"/>: it is where repo-wide invariants that no single
+/// library owns are asserted.
+/// </para>
+/// </summary>
+public class FamilyContractSpineTests
+{
+    private const string Fs00 = "docs/FS/FS-00-architecture.md";
+    private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
+    private const string Registry = "spec/features.yaml";
+
+    /// <summary>A top-level numbered FS section — <c>## 14. Family-shared contracts</c>.</summary>
+    private static readonly Regex NumberedSection = new(@"^##\s+(\d+)\.\s+(.+?)\s*$", RegexOptions.None);
+
+    /// <summary>An <c>FS-NN</c> module citation, in prose or in a table cell.</summary>
+    private static readonly Regex FsCitation = new(@"\bFS-(\d{2})\b", RegexOptions.None);
+
+    /// <summary>A <c>§N</c> section citation. Only the top-level number is captured.</summary>
+    private static readonly Regex SectionCitation = new(@"§(\d+)", RegexOptions.None);
+
+    /// <summary>The first backticked cell of a table row — the <c>op</c> token column of §3.1.</summary>
+    private static readonly Regex FirstBacktickedCell = new(@"^\|\s*`([^`]+)`\s*\|", RegexOptions.None);
+
+    /// <summary>
+    /// The FS-00 section numbers this repo cites normatively, with the titles they are cited
+    /// under. Deliberately not the whole document: a retitle is a documentation edit, but a
+    /// *renumber* breaks every citation of the number, and from the number alone the two are
+    /// indistinguishable. Everything on this list is quoted by a test, an FS module or
+    /// <c>CONTRIBUTING.md</c> today.
+    /// </summary>
+    private static readonly (int Number, string Title)[] CitedSections =
+    [
+        (3, "The pipeline"),
+        (4, "Solution layout"),
+        (5, "Platform & dependency policy"),
+        (6, "Units, coordinates, colors"),
+        (7, "The feature registry — `spec/features.yaml`"),
+        (8, "Warning codes & exit codes"),
+        (9, "Enforced invariants (Roslyn analyzers)"),
+        (10, "Error philosophy"),
+        (11, "Testing & definition of done"),
+        (14, "Family-shared contracts"),
+    ];
+
+    /// <summary>
+    /// The frozen nine of FS-08 §3.1, which the rule-4 rider now refers to by that name. Kept as
+    /// a literal rather than read off <c>IrOpNames</c> on purpose: this asserts what the
+    /// *document* says, and the document is what the RFC gate protects. A tenth row arriving here
+    /// without an RFC is the exact edit FS-08 §2 rule 4 forbids.
+    /// </summary>
+    private static readonly string[] FrozenNine =
+        ["save", "restore", "clipRect", "fillRect", "line", "fillPath", "strokePath", "text", "image"];
+
+    /// <summary>The FS modules owning the six contracts §14 declares, ordinal-ordered.</summary>
+    private static readonly string[] FamilyContractModules = ["02", "06", "08", "09", "12", "15"];
+
+    [Fact]
+    public void Family_shared_contracts_is_section_14_and_the_cited_sections_are_unrenumbered()
+    {
+        Dictionary<int, string> sections = NumberedSections(ReadDoc(Fs00));
+
+        // Self-check: an empty map would make every assertion below vacuous.
+        Assert.NotEmpty(sections);
+
+        int[] numbers = [.. sections.Keys.Order()];
+        Assert.Equal(Enumerable.Range(1, numbers.Length), numbers);
+
+        foreach ((int number, string title) in CitedSections)
+        {
+            Assert.True(
+                sections.TryGetValue(number, out string? actual),
+                $"{Fs00} has no §{number}, but the repo cites it as \"{title}\".");
+
+            Assert.True(
+                string.Equals(actual, title, StringComparison.Ordinal),
+                $"{Fs00} §{number} is now \"{actual}\"; the repo cites §{number} as \"{title}\". "
+                    + "FS-00's numbers are quoted by the FS modules, CONTRIBUTING.md and several test "
+                    + "suites, so inserting or renumbering a section repoints those citations at "
+                    + "the wrong text — append instead. If this was a deliberate retitle, update "
+                    + "this map in the same commit as the citations.");
+        }
+    }
+
+    [Fact]
+    public void Every_family_shared_contract_row_names_an_owner_and_a_resolvable_fs_anchor()
+    {
+        string[][] rows = TableRows(Section(ReadDoc(Fs00), 14));
+
+        Assert.Equal(FamilyContractModules.Length, rows.Length);
+
+        var modules = new List<string>();
+        foreach (string[] row in rows)
+        {
+            Assert.Equal(3, row.Length);
+
+            string contract = row[0];
+            string anchor = row[1];
+            string owner = row[2];
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(contract),
+                $"{Fs00} §14 carries a row with no contract name.");
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(owner),
+                $"{Fs00} §14 row \"{contract}\" has an empty Owner cell, but the section says "
+                    + "\"Each has a named owner\". A placeholder is a name; blank is not.");
+
+            string[] cited =
+            [
+                .. FsCitation.Matches(anchor)
+                    .Select(match => match.Groups[1].Value)
+                    .Distinct(StringComparer.Ordinal),
+            ];
+
+            Assert.True(
+                cited.Length == 1,
+                $"{Fs00} §14 row \"{contract}\" must anchor on exactly one FS module; its anchor "
+                    + $"cell is \"{anchor}\".");
+
+            modules.Add(cited[0]);
+
+            string module = FsModule(cited[0]);
+            Dictionary<int, string> owned = NumberedSections(File.ReadAllText(module));
+
+            foreach (Match section in SectionCitation.Matches(anchor))
+            {
+                int number = int.Parse(section.Groups[1].Value, CultureInfo.InvariantCulture);
+                Assert.True(
+                    owned.ContainsKey(number),
+                    $"{Fs00} §14 row \"{contract}\" points at {Path.GetFileName(module)} §{number}, "
+                        + "which does not exist. A dangling anchor makes the RFC gate "
+                        + "unenforceable, because nobody can tell what was frozen.");
+            }
+        }
+
+        string[] ordered = [.. modules.Order(StringComparer.Ordinal)];
+        Assert.Equal(FamilyContractModules, ordered);
+    }
+
+    [Fact]
+    public void The_section_14_prose_and_table_name_the_same_six_contracts()
+    {
+        string[] section = Section(ReadDoc(Fs00), 14);
+
+        string[] fromProse =
+        [
+            .. FsCitation.Matches(Prose(section))
+                .Select(match => match.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        string[] fromTable =
+        [
+            .. TableRows(section)
+                .SelectMany(row => FsCitation.Matches(row[1]).Select(match => match.Groups[1].Value))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // The prose is the normative sentence and the table is its index; each is a complete list
+        // on its own, which is exactly how the two drift apart unnoticed.
+        Assert.Equal(FamilyContractModules, fromProse);
+        Assert.Equal(FamilyContractModules, fromTable);
+    }
+
+    [Fact]
+    public void Changing_a_family_shared_contract_requires_a_cross_product_rfc()
+    {
+        string prose = Prose(Section(ReadDoc(Fs00), 14));
+
+        Assert.Contains("Each has a named owner.", prose, StringComparison.Ordinal);
+        Assert.Contains(
+            "Changing one requires a written RFC with cross-product impact review; "
+                + "for the Layout IR the owner's default answer is **no**.",
+            prose,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fs08_freeze_rule_4_carries_the_parity_and_internal_only_rider()
+    {
+        string rule = NumberedListItem(Section(ReadDoc(Fs08), 2), 4);
+
+        // FS-00 §14 cites this as "FS-08 (freeze: §2 rule 4)", so the rider has to stay on rule 4
+        // and rule 4 has to stay the freeze — a reordered list breaks the anchor silently.
+        Assert.StartsWith("4. **Versioned.**", rule, StringComparison.Ordinal);
+
+        Assert.Contains(
+            "Any operation beyond the frozen nine requires an RFC demonstrating byte-canonical "
+                + "parity impact across **all** implementations, present and planned — a second "
+                + "implementation of this IR must always be able to emit identical bytes.",
+            rule,
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "This IR is a permanently internal contract: it is never published as an external "
+                + "spec, and `--emit-ir` output carries no compatibility promise beyond the engine "
+                + "version that produced it.",
+            rule,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_frozen_nine_is_exactly_the_nine_ops_of_fs08_section_3_1()
+    {
+        string[] ops =
+        [
+            .. Section(ReadDoc(Fs08), 3, "3.1")
+                .Select(line => FirstBacktickedCell.Match(line))
+                .Where(match => match.Success)
+                .Select(match => match.Groups[1].Value)
+                .Where(token => !string.Equals(token, "op", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        string[] expected = [.. FrozenNine.Order(StringComparer.Ordinal)];
+        Assert.Equal(expected, ops);
+    }
+
+    [Fact]
+    public void The_feature_registry_header_declares_its_family_scope()
+    {
+        string[] lines = File.ReadAllLines(
+            Path.Combine(RepoRoot(), "spec", "features.yaml"));
+
+        string[] header = [.. lines.TakeWhile(line => line.Length == 0 || line.StartsWith('#'))];
+
+        // Self-check: YAML has no "header" concept. The note is only a note if it precedes the
+        // first key, and only inert to gen-features if every line of it is a comment.
+        Assert.NotEmpty(header);
+
+        int at = Array.FindIndex(
+            header,
+            line => string.Equals(
+                line,
+                "# Family scope: this registry belongs to the grid engine. A future Rendlio engine gets its own",
+                StringComparison.Ordinal));
+
+        Assert.True(
+            at >= 0,
+            $"{Registry}'s leading comment block no longer declares the registry's family scope. "
+                + "Without it the F-* namespace reads as engine-local, and a sibling engine's "
+                + "registry would be free to reuse an id this one already claims.");
+
+        Assert.Equal(
+            "# sibling registry file sharing the AREA vocabulary; F-* ids are unique family-wide.",
+            header.ElementAtOrDefault(at + 1));
+    }
+
+    /// <summary>Reads a repo-relative document.</summary>
+    private static string ReadDoc(string relative) =>
+        File.ReadAllText(
+            Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>Absolute path of <c>docs/FS/FS-NN-*.md</c>, which must be exactly one file.</summary>
+    private static string FsModule(string number)
+    {
+        string[] matches =
+        [
+            .. Directory.EnumerateFiles(
+                Path.Combine(RepoRoot(), "docs", "FS"),
+                $"FS-{number}-*.md"),
+        ];
+
+        Assert.True(matches.Length == 1, $"docs/FS/FS-{number}-*.md matched {matches.Length} files.");
+        return matches[0];
+    }
+
+    /// <summary>Number to title of every <c>## N.</c> heading in a document.</summary>
+    private static Dictionary<int, string> NumberedSections(string document)
+    {
+        var sections = new Dictionary<int, string>();
+        foreach (string line in Lines(document))
+        {
+            Match heading = NumberedSection.Match(line);
+            if (heading.Success)
+            {
+                int number = int.Parse(heading.Groups[1].Value, CultureInfo.InvariantCulture);
+
+                Assert.False(
+                    sections.ContainsKey(number),
+                    $"Two sections claim §{number}, so every citation of it is ambiguous.");
+
+                sections[number] = heading.Groups[2].Value;
+            }
+        }
+
+        return sections;
+    }
+
+    /// <summary>
+    /// The body lines of <c>## number.</c>, optionally narrowed to the <c>### sub</c> subsection
+    /// inside it. Excludes the heading itself and stops at the next heading of that level.
+    /// </summary>
+    private static string[] Section(string document, int number, string? sub = null)
+    {
+        string[] lines = Lines(document);
+
+        string opening = sub is null ? $"## {number}." : $"### {sub}";
+        string closing = sub is null ? "## " : "### ";
+
+        int start = Array.FindIndex(lines, line => line.StartsWith(opening, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"No '{opening}' heading found.");
+
+        int end = Array.FindIndex(
+            lines,
+            start + 1,
+            line => line.StartsWith(closing, StringComparison.Ordinal)
+                || (sub is not null && line.StartsWith("## ", StringComparison.Ordinal)));
+
+        return lines[(start + 1)..(end < 0 ? lines.Length : end)];
+    }
+
+    /// <summary>The section's first paragraph — its normative sentence.</summary>
+    private static string Prose(string[] section)
+    {
+        string[] paragraphs =
+        [
+            .. section.Where(line => line.Length > 0 && !line.StartsWith('|')),
+        ];
+
+        Assert.NotEmpty(paragraphs);
+        return paragraphs[0];
+    }
+
+    /// <summary>
+    /// Cells of every data row of the first table in <paramref name="section"/>, with the header
+    /// row and the <c>|---|</c> delimiter dropped.
+    /// </summary>
+    private static string[][] TableRows(string[] section) =>
+        [
+            .. section
+                .Where(line => line.StartsWith('|'))
+                .Select(Cells)
+                .Where(static cells => !cells[0].StartsWith("---", StringComparison.Ordinal))
+                .Skip(1),
+        ];
+
+    private static string[] Cells(string row) =>
+        [.. row.Trim().Trim('|').Split('|').Select(cell => cell.Trim())];
+
+    /// <summary>The <c>N. …</c> item of a numbered list, including its continuation lines.</summary>
+    private static string NumberedListItem(string[] section, int number)
+    {
+        string prefix = $"{number}. ";
+
+        int start = Array.FindIndex(section, line => line.StartsWith(prefix, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"No '{prefix}' list item in the section.");
+
+        int end = Array.FindIndex(section, start + 1, string.IsNullOrWhiteSpace);
+        return string.Join('\n', section[start..(end < 0 ? section.Length : end)]);
+    }
+
+    private static string[] Lines(string document) =>
+        document.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
+}
