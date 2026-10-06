@@ -189,3 +189,18 @@ Architecture decisions live in `docs/adr/NNN-*.md`. Seeded:
 - **ADR-001 (accepted):** M1 PDF emitter = PdfSharp 6.2 (MIT) behind `IPdfEmitter`. Swap-to-own-writer triggers, evaluated at M4: PDF/A-2b conformance gaps vs veraPDF, non-deterministic output that can't be pinned, subsetting quality, or >2× file-size vs budget.
 - **ADR-002 (accepted):** cached-values-first; recalculation only via external permissive engines behind `IRecalcEngine` (FS-11). We never write a formula engine.
 - **ADR-003 (accepted):** .NET core, Rust only as pre-built deps; flip criteria pre-registered (URS ENG-60).
+
+## 14. Family-shared contracts
+
+The following are family-shared contracts: the Layout IR (FS-08), the compat-report envelope core (FS-09), Rendlio.NumberFormats' public behavior (FS-02), Rendlio.Text's resolution/shaping policy (FS-06), and the FS-12 hardening layer's limits registry. Each has a named owner. Changing one requires a written RFC with cross-product impact review; for the Layout IR the owner's default answer is **no**.
+
+| Contract | FS anchor | Owner |
+|---|---|---|
+| Layout IR — type set, the frozen nine ops, canonical JSON form | FS-08 (freeze: §2 rule 4) | TBD (operator) |
+| Compat-report envelope core | FS-09 §2 | TBD (operator) |
+| `Rendlio.NumberFormats` public behavior | FS-02 | TBD (operator) |
+| `Rendlio.Text` resolution / shaping policy | FS-06 §1, §6 | TBD (operator) |
+| Hardening-layer limits registry | FS-12 §5 | TBD (operator) |
+| Licence rail | FS-15 | TBD (operator) |
+
+Owner names are placeholders until the team lead fills them in — an unfilled cell does not waive the RFC requirement above.

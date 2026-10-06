@@ -4,6 +4,9 @@
 # milestone: M1 | M1S (stretch) | M2 | M4 | M5 | M6 | OUT
 # CI validates: every id referenced anywhere exists here; every entry has ≥1 fixture before its milestone gate.
 #
+# Family scope: this registry belongs to the grid engine. A future Rendlio engine gets its own
+# sibling registry file sharing the AREA vocabulary; F-* ids are unique family-wide.
+#
 # This file is the reconciled union of every FS module's "Feature registry entries" table
 # (FS-01..FS-12, FS-14, FS-15; FS-13 contributes no F-* ids). Module tables win on id spelling.
 # Owners: keep alphabetical within area.
