@@ -192,6 +192,36 @@ public sealed class StyleTableTests
     }
 
     [Fact]
+    public void The_Normal_style_is_matched_on_builtinId_and_not_on_having_a_name()
+    {
+        // §6.1's rule keys on @builtinId alone. A nameless entry is still Normal, and dropping it
+        // for want of a name would take cellStyleXfs[0]'s font instead of the one it names —
+        // silently changing the MDW metrics FS-03 §2 measures (FS-01 OPEN-24).
+        StyleTable table = Table(
+            [Format()],
+            namedFormats: [Format(fontId: 4), Format(fontId: 9)],
+            namedStyles: [new NamedCellStyle(Name: null, 1, 0)]);
+
+        table.NormalStyle.ShouldBe(new NamedCellStyle(null, 1, 0));
+        table.DefaultFontId.ShouldBe(9);
+    }
+
+    [Fact]
+    public void A_Normal_style_that_names_no_record_takes_the_absent_branch()
+    {
+        // StyleXfId is nullable because "states nothing readable" and "states record 0" are
+        // different documents: reading a malformed cellStyle/@xfId as 0 would silently make Normal
+        // resolve to cellStyleXfs[0] (FS-01 OPEN-24).
+        StyleTable table = Table(
+            [Format()],
+            namedFormats: [Format(fontId: 4), Format(fontId: 9)],
+            namedStyles: [new NamedCellStyle("Normal", StyleXfId: null, 0)]);
+
+        table.NormalStyle.ShouldNotBeNull().StyleXfId.ShouldBeNull();
+        table.DefaultFontId.ShouldBe(4);
+    }
+
+    [Fact]
     public void The_first_builtinId_zero_entry_is_the_Normal_style()
     {
         // §6.1 speaks of "the" Normal style and the schema does not stop a producer writing two.

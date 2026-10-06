@@ -93,7 +93,8 @@ public enum TextReadingOrder
 /// <param name="Indent"><c>@indent</c>, never negative.</param>
 /// <param name="ReadingOrder"><c>@readingOrder</c>.</param>
 /// <param name="TextRotation">
-/// <c>@textRotation</c>: 0–180, or <see cref="StackedRotation"/> for vertically stacked text.
+/// <c>@textRotation</c>: 0–180, or <see cref="StackedRotation"/> for vertically stacked text. The
+/// domain is the caller's to keep — see <see cref="AngleDegrees"/>.
 /// </param>
 public sealed record CellAlignment(
     HorizontalAlignment Horizontal,
@@ -136,9 +137,15 @@ public sealed record CellAlignment(
     /// <see langword="null"/> when the text is stacked.
     /// </summary>
     /// <remarks>
-    /// FS-01 §6.8's mapping verbatim: 0–90 are the angle itself and 91–180 are negative angles
-    /// <c>90 − v</c>, so 135 is −45°. Exposed here rather than restated by each consumer, because
-    /// the arithmetic is the FS's and two copies of it could disagree.
+    /// <para>FS-01 §6.8's mapping verbatim: 0–90 are the angle itself and 91–180 are negative
+    /// angles <c>90 − v</c>, so 135 is −45°. Exposed here rather than restated by each consumer,
+    /// because the arithmetic is the FS's and two copies of it could disagree.</para>
+    /// <para><b>Defined only over <see cref="TextRotation"/>'s own domain</b> — 0–180 or
+    /// <see cref="StackedRotation"/>. This record validates nothing, as <see cref="Row"/> and
+    /// <see cref="ColumnSpan"/> do not, so a caller that constructs one with a rotation outside
+    /// that domain gets the formula applied to it and a meaningless angle back. Nothing in the
+    /// engine can reach that: the reader takes W2010 and the schema default for any other value,
+    /// and every model this assembly hands out came from the reader.</para>
     /// </remarks>
     public int? AngleDegrees => TextRotation switch
     {

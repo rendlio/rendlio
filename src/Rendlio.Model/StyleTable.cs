@@ -173,9 +173,11 @@ public sealed class StyleTable
     /// <c>@builtinId="0"</c> — or <see langword="null"/> when the workbook declares none.
     /// </summary>
     /// <remarks>
-    /// The first such entry in document order wins. §6.1 speaks of "the named style with
-    /// <c>builtinId="0"</c>" in the singular and the schema does not stop a producer writing two;
-    /// first-wins is this project's convention for a slot the format admits only once.
+    /// Matched on <c>@builtinId</c> alone, which is what §6.1 keys the rule on — an entry with no
+    /// <c>@name</c> is still <em>Normal</em> if it says so. The first such entry in document order
+    /// wins: §6.1 speaks of "the named style with <c>builtinId="0"</c>" in the singular and the
+    /// schema does not stop a producer writing two; first-wins is this project's convention for a
+    /// slot the format admits only once.
     /// </remarks>
     public NamedCellStyle? NormalStyle { get; }
 
@@ -186,8 +188,9 @@ public sealed class StyleTable
     /// <remarks>
     /// §6.1's rule: the <c>cellStyleXfs</c> record that <see cref="NormalStyle"/> names, "if
     /// absent, <c>cellStyleXfs[0]</c>'s font". A <em>Normal</em> whose <c>@xfId</c> addresses no
-    /// record takes the same absent branch, reported with <b>W2007</b> where the part is read
-    /// (FS-01 OPEN-24). A workbook with no <c>cellStyleXfs</c> at all yields font 0.
+    /// record — or states none at all — takes the same absent branch; an out-of-range value is
+    /// reported with <b>W2007</b> where the part is read (FS-01 OPEN-24). A workbook with no
+    /// <c>cellStyleXfs</c> at all yields font 0.
     /// </remarks>
     public int DefaultFontId { get; }
 

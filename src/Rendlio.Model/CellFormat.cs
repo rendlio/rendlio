@@ -79,10 +79,24 @@ public sealed record CellFormat(
 /// from cell formatting entirely. Two things still need them: §6.1's workbook-default-font rule,
 /// which is keyed on <c>@builtinId="0"</c>, and reporting which named styles a workbook uses.
 /// </remarks>
-/// <param name="Name"><c>@name</c>, as written.</param>
-/// <param name="StyleXfId"><c>@xfId</c>: the <c>cellStyleXfs</c> entry this style is.</param>
+/// <param name="Name">
+/// <c>@name</c>, as written, or <see langword="null"/> when the element states none.
+/// </param>
+/// <param name="StyleXfId">
+/// <c>@xfId</c>: the <c>cellStyleXfs</c> entry this style is, or <see langword="null"/> when the
+/// element states none readable.
+/// </param>
 /// <param name="BuiltInId">
 /// <c>@builtinId</c>, or <see langword="null"/> for a user-defined style.
 /// <see cref="StyleTable.NormalBuiltInId"/> is <em>Normal</em>.
 /// </param>
-public sealed record NamedCellStyle(string Name, int StyleXfId, int? BuiltInId);
+/// <remarks>
+/// <para>Both <see cref="Name"/> and <see cref="StyleXfId"/> are nullable because §6.1's rule keys
+/// on <b>neither</b>: it looks for <c>@builtinId="0"</c>. An entry with no <c>@name</c> is still the
+/// <em>Normal</em> style if it says so, and dropping it for want of a name would send the
+/// default-font rule down its absent branch and silently change the MDW column metrics FS-03 §2
+/// measures (FS-01 OPEN-24). A <c>@xfId</c> that is absent or outside its lexical space likewise
+/// states no membership, which is the same reading <see cref="CellFormat.StyleXfId"/> takes for the
+/// same attribute name on an <c>xf</c>.</para>
+/// </remarks>
+public sealed record NamedCellStyle(string? Name, int? StyleXfId, int? BuiltInId);
