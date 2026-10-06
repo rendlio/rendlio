@@ -86,8 +86,16 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filt
 
 ## Expectation at this milestone
 
-Assertions 1–6 run today, but 1–4 run at the **resolver** level: they call
-`ColorResolver.Resolve` with the palette the fixture declares, because nothing reads
-`xl/styles.xml` yet. The end-to-end half — parsing `colors/indexedColors` out of the committed
-bytes and resolving a cell's fill through it — lands with the styles-core child, which **extends
-this directory** rather than creating a second one.
+Assertions 1–6 all run. 1–4 still run at the **resolver** level — they call
+`ColorResolver.Resolve` with a palette built from the values this README tabulates — and the
+end-to-end half now runs beside them:
+`StyleFixtureTests.The_override_reaches_the_palette_through_the_real_styles_parse` reads
+`colors/indexedColors` out of the committed bytes with the real `StyleTableReader` and asserts the
+resulting `StyleTable.Palette`, index 8 included, plus the FS-02 §1 hand-off;
+`The_palette_fixture_without_the_colors_element_parses_to_the_default_palette` is the control that
+makes the difference attributable to that element and nothing else.
+
+What is still owed is the *cell* half of assertion 1–2's wording: resolving a font colour or a
+fill through the parsed palette needs the `font`/`fill` record contents, which §6.4 and §6.5 own
+and which the styles-core child deliberately left as counted slots. Those fronts extend this
+directory rather than creating a second one.

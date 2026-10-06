@@ -5,8 +5,8 @@ file format's own limit on `cellXfs` entries). Threat **T7** (sharedStrings/styl
 
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 
-**Expected outcome:** **W8103**, `result.status = "resource-limit"`, **exit 4**, no output — once
-FS-01's `styles.xml` parser enforces the cap. See *Enforcement* below.
+**Expected outcome:** **W8103**, `result.status = "resource-limit"`, **exit 4**, no output. The
+parse half is asserted; the output-protocol half waits on the pipeline. See *Enforcement* below.
 
 **Generated, not committed.** The input is ~3.5 MiB, so this directory holds `gen.json` (the
 parameters) and no `input.xlsx`, per FS-12 §Fixtures and the generated-fixture kind in
@@ -71,24 +71,27 @@ dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `The_abort_each_fixture_is_built_for_is_already_wired` — the half of the trip FS-12 owns:
   `ResourceLimitException` for this cap already carries **W8103** at error severity, exit 4,
   `resource-limit`, and a message naming the variable that tunes it (§10.4), built from this
-  fixture's own measured quantity. What FS-01 adds is the `throw`.
+  fixture's own measured quantity.
+- `The_styles_overflow_fixture_now_actually_trips_W8103` — the trip itself, at full scale through
+  `StyleTableReader`: W8103, `ResourceLimitException` with `LimitKind.Styles`, `resource-limit`,
+  exit 4, no style table, and the message quoting the cap.
+- `The_styles_overflow_fixture_is_accepted_below_the_cap` — the control: the same generator at
+  1,000 records reads to the end and builds a 1,000-entry table, so the refusal above is the cap
+  and not something else about the package.
 - `The_package_walks_clean_at_a_legible_scale` — the same generator at 1,000 records, through the
   real guarded walk: the package's shape trips no guard and `xl/styles.xml` is read to the end.
 
 ## Enforcement — owned by FS-01
 
 FS-12 owns the *limit* (§5) and the *fixture*; the call site that counts `cellXfs` records and
-throws `ResourceLimitException` belongs to FS-01's `styles.xml` parser, which does not exist yet.
-The W8103 code, its message template and its `RENDLIO_MAX_STYLES` row are already in place
-(`SecurityWarnings`, `ResourceLimitRegistry`, `ResourceLimits`).
-
-The trip assertion — W8103, exit 4, `result.status = "resource-limit"`, no output and no
-`.rendlio-partial` — is therefore **pending that parser**, not silently dropped, and is written out
-above so it can be added as one theory row when FS-01 lands. It is deliberately not asserted
-against today's pipeline: what an unguarded parser happens to do with this file is not a
-requirement.
+throws `ResourceLimitException` belongs to FS-01's `styles.xml` parser — `StyleTableReader`, which
+**now exists**. The cap is counted on `cellXfs` entries alone, which is what this fixture is built
+around and why it deliberately carries no `cellStyleXfs`; the throw happens on the record that
+would pass the cap rather than after the table is read, so a part declaring millions is refused
+without materialising them (W8103's message quotes the limit, not the count).
 
 ## Expectation once the pipeline lands
 
-W8103 at the `styles.xml` parse, exit 4, plus the FS-12 §10 assertion that no output file and no
-`.rendlio-partial` remains.
+Still owed: the FS-12 §10 half — that no output file and no `.rendlio-partial` remains after the
+abort. That is the engine's output protocol rather than the parser's, and it needs a conversion
+pipeline that reaches the styles parse, which does not exist yet.

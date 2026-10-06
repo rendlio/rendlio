@@ -63,7 +63,7 @@ public static class WorksheetReader
     /// <c>RowDraft.NormaliseCells</c> ask the question.
     /// </summary>
     private static bool Carries(Cell cell) =>
-        cell.Value is not CellValue.Blank || cell.Formula is not null || cell.XfIndex != 0;
+        cell.Value is not CellValue.Blank || cell.Formula is not null || cell.XfIndex is not null;
 
     /// <summary>
     /// Reads a worksheet part into the sheet it belongs to.
@@ -992,7 +992,15 @@ public static class WorksheetReader
             // @s is the cell's own format index; §6.2 owns its precedence against the row and
             // column defaults, so nothing is resolved here. Read before the value seam runs: that
             // call consumes the element, and an XmlReader's attributes go with its position.
-            int xf = XmlAttributes.ReadIndex(reader.GetAttribute("s"), "c/@s", report, cellLocation) ?? 0;
+            //
+            // Absent and malformed part ways here, which is why this is not one `?? 0`. §6.2's
+            // s(cell) turns on the attribute being *present*, so an absent @s stays null and the
+            // row or column decides; a value outside the lexical space is present but unreadable,
+            // and OPEN-19's established reading gives it the attribute's schema default — which for
+            // c/@s is 0, not "inherit".
+            int? xf = reader.GetAttribute("s") is { } declaredXf
+                ? XmlAttributes.ReadIndex(declaredXf, "c/@s", report, cellLocation) ?? 0
+                : null;
 
             // §4.3: "@ph phonetic display flag is recorded (§4.9)". This is the one construct
             // §4.9 calls *displayed* — "flag set on a rendered cell" — and it is recorded here,

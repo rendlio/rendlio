@@ -1,0 +1,655 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <see cref="StyleTableReader"/> against hand-built style parts: FS-01 §6.1's tables and caps,
+/// §6.2's xf records, §6.3's id plumbing, and FS-12 §5's W8103.
+/// </summary>
+public sealed class StyleTableReaderTests
+{
+    private const string MinimalTables =
+        """<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>"""
+        + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+        + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""";
+
+    [Fact]
+    public void A_workbook_with_no_style_part_gets_the_synthetic_defaults()
+    {
+        // §6.1: "Missing styles.xml → synthetic defaults". Silently — a file that declares no
+        // styles renders every cell in the default format faithfully, so there is nothing to say.
+        StyleRunResult run = StyleRun.Build(StylePackage.WithoutStyles());
+
+        run.Fault.ShouldBeNull();
+        run.Table.ShouldBeSameAs(StyleTable.Synthetic);
+        run.Warnings.ShouldBeEmpty();
+        run.HasFeature(Features.F_STY_XfResolution, FeatureStatus.Rendered).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).ShouldBeFalse();
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_malformed_style_part_is_a_required_part_failure()
+    {
+        // §1.4 lists styles among the required parts, so an XmlException there is W1004, exit 3 —
+        // not the W1005 skip an optional part takes.
+        byte[] container = StylePackage.With(MinimalTables + "<cellXfs><xf/>");
+
+        StyleRunResult run = StyleRun.Build(container);
+
+        run.FaultCode.ShouldBe(ParseWarnings.MalformedRequiredPart);
+        run.ExitCode.ShouldBe(3);
+        run.Status.ShouldBe(ReportStatus.InvalidInput);
+    }
+
+    [Fact]
+    public void The_slot_counts_come_from_the_elements_and_not_from_the_count_attributes()
+    {
+        // §6.1 needs the tables so an xf's ids can be range-checked, and a @count a producer got
+        // wrong must not become the range. Every @count below disagrees with what follows it.
+        string body =
+            """<fonts count="9"><font/><font/></fonts>"""
+            + """<fills count="0"><fill/><fill/><fill/></fills>"""
+            + """<borders count="7"><border/></borders>"""
+            + StylePackage.CellFormats(1)
+            + """<dxfs count="1"><dxf/><dxf/><dxf/><dxf/></dxfs>"""
+            + """<tableStyles count="0" defaultTableStyle="TableStyleMedium2"><tableStyle name="a"/></tableStyles>""";
+
+        StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
+
+        table.FontCount.ShouldBe(2);
+        table.FillCount.ShouldBe(3);
+        table.BorderCount.ShouldBe(1);
+        table.DifferentialFormatCount.ShouldBe(4);
+        table.TableStyleCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_record_is_matched_only_inside_the_table_that_owns_it()
+    {
+        // `numFmt` is a child of `numFmts` and of every `dxf`; `xf` means one thing inside
+        // `cellXfs` and another inside `cellStyleXfs`. A name-keyed walk would read all of them the
+        // same way, which is why the walk is depth-keyed.
+        string body = MinimalTables
+            + """<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>"""
+            + """<cellStyleXfs count="1"><xf numFmtId="1" fontId="1" fillId="0" borderId="0"/></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0"/>""")
+            + """<dxfs count="1"><dxf><numFmt numFmtId="165" formatCode="&quot;NOPE&quot;0"/></dxf></dxfs>""";
+
+        StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
+
+        table.NumberFormats.Keys.ShouldBe([164]);
+        table.CellFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(2);
+        table.NamedFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(1);
+        table.DifferentialFormatCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Markup_in_a_namespace_this_module_does_not_read_is_consumed_whole()
+    {
+        // §2.3: unknown markup is ignored — and ignoring an element is not stepping over it. An xf
+        // one level inside a producer's own element is not a child of cellXfs and must not be
+        // counted as one (the reading FS-01 OPEN-23 (f) records for the worksheet part).
+        string body = MinimalTables
+            + """<cellXfs count="1"><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/>"""
+            + """<foo:ext><xf numFmtId="9" fontId="0" fillId="0" borderId="0" xfId="0"/></foo:ext></cellXfs>"""
+            + """<foo:ext><cellStyles count="1"><cellStyle name="Ghost" xfId="0" builtinId="0"/></cellStyles></foo:ext>""";
+
+        StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
+
+        table.CellFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(3);
+        table.NamedStyles.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cell_format_carries_the_four_ids_and_the_two_child_elements()
+    {
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="164" fontId="2" fillId="3" borderId="4" xfId="0">"""
+            + """<alignment horizontal="right" vertical="top" wrapText="1" shrinkToFit="1" indent="3" """
+            + """readingOrder="2" textRotation="135"/>"""
+            + """<protection locked="0" hidden="1"/></xf>""");
+
+        CellFormat format = StyleRun.Build(StylePackage.With(body)).Table.Resolve(0);
+
+        format.ShouldBe(new CellFormat(
+            NumberFormatId: 164,
+            FontId: 2,
+            FillId: 3,
+            BorderId: 4,
+            new CellAlignment(
+                HorizontalAlignment.Right,
+                VerticalAlignment.Top,
+                WrapText: true,
+                ShrinkToFit: true,
+                Indent: 3,
+                TextReadingOrder.RightToLeft,
+                TextRotation: 135),
+            new CellProtection(Locked: false, Hidden: true),
+            StyleXfId: 0));
+    }
+
+    [Fact]
+    public void An_absent_group_takes_the_schema_default_and_not_the_named_style()
+    {
+        // §6.2 after OPEN-1: "Effective format = cellXfs[s] alone." The cellStyleXfs record below
+        // is loud in all six groups and the cellXfs entry states none of them.
+        string body = MinimalTables
+            + """<numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;MASTER&quot;0.0"/></numFmts>"""
+            + """<cellStyleXfs count="1"><xf numFmtId="164" fontId="1" fillId="1" borderId="1">"""
+            + """<alignment horizontal="center" vertical="top"/><protection locked="0" hidden="1"/>"""
+            + """</xf></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf xfId="0"/>""")
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
+
+        CellFormat format = StyleRun.Build(StylePackage.With(body)).Table.Resolve(0);
+
+        format.ShouldBe(CellFormat.Default with { StyleXfId = 0 });
+    }
+
+    [Fact]
+    public void An_empty_alignment_element_is_the_schema_default()
+    {
+        // §6.2: "an element present but empty equals the default, so the useful test is
+        // per-attribute, not per-element".
+        string body = MinimalTables + StylePackage.CellFormats("""<xf xfId="0"><alignment/><protection/></xf>""");
+
+        CellFormat format = StyleRun.Build(StylePackage.With(body)).Table.Resolve(0);
+
+        format.Alignment.ShouldBe(CellAlignment.Default);
+        format.Protection.ShouldBe(CellProtection.Default);
+    }
+
+    [Fact]
+    public void A_protection_element_that_states_only_hidden_keeps_locked_true()
+    {
+        // The one schema default in §6.2's list that is not false.
+        string body = MinimalTables + StylePackage.CellFormats("""<xf xfId="0"><protection hidden="1"/></xf>""");
+
+        StyleRun.Build(StylePackage.With(body)).Table.Resolve(0).Protection
+            .ShouldBe(new CellProtection(Locked: true, Hidden: true));
+    }
+
+    [Theory]
+    [InlineData("""horizontal="sideways" """, "alignment/@horizontal", "sideways")]
+    [InlineData("""vertical="middle" """, "alignment/@vertical", "middle")]
+    [InlineData("""readingOrder="3" """, "alignment/@readingOrder", "3")]
+    [InlineData("""readingOrder="ltr" """, "alignment/@readingOrder", "ltr")]
+    [InlineData("""textRotation="181" """, "alignment/@textRotation", "181")]
+    [InlineData("""textRotation="254" """, "alignment/@textRotation", "254")]
+    [InlineData("""wrapText="True" """, "alignment/@wrapText", "True")]
+    public void An_alignment_value_outside_its_declared_set_is_W2010_and_the_default(
+        string attribute,
+        string path,
+        string value)
+    {
+        // §6.8: "Unknown enum values → attribute dropped + W2010" — and OPEN-19's reading extends
+        // it to the numeric attributes, whose lexical space is the same kind of declared set.
+        string body = MinimalTables
+            + StylePackage.CellFormats(FormattableString.Invariant($"""<xf xfId="0"><alignment {attribute}/></xf>"""));
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.Resolve(0).Alignment.ShouldBe(CellAlignment.Default);
+        run.Warning(ParseWarnings.UnknownEnumValue).Message
+            .ShouldBe(FormattableString.Invariant($"Unknown enum value '{value}' on {path}; default used."));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(CellAlignment.StackedRotation)]
+    public void The_rotations_section_6_8_admits_are_kept(int rotation)
+    {
+        string body = MinimalTables + StylePackage.CellFormats(FormattableString.Invariant(
+            $"""<xf xfId="0"><alignment textRotation="{rotation}"/></xf>"""));
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.Resolve(0).Alignment.TextRotation.ShouldBe(rotation);
+        run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_xf_with_no_xfId_records_no_named_style_membership()
+    {
+        string body = MinimalTables + StylePackage.CellFormats("""<xf numFmtId="0"/>""");
+
+        StyleRun.Build(StylePackage.With(body)).Table.Resolve(0).StyleXfId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_out_of_range_xfId_is_W2007_and_changes_no_formatting()
+    {
+        // §6.2: "@xfId is a style-membership back-pointer, not a resolution input … An out-of-range
+        // @xfId is therefore recorded with W2007 and has no effect on the resolved format."
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf numFmtId="7" fontId="0" fillId="0" borderId="0" xfId="99"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.XfIdOutOfRange).Message
+            .ShouldBe("xfId 99 out of range; named-style membership unresolved (no effect on formatting).");
+        run.Table.Resolve(0).ShouldBe(CellFormat.Default with { NumberFormatId = 7, StyleXfId = 99 });
+
+        // No effect on formatting means no approximation either: the resolution was faithful.
+        run.Feature(Features.F_STY_XfResolution, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.HasFeature(Features.F_STY_XfResolution, FeatureStatus.Approximated).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void One_out_of_range_xfId_repeated_is_reported_once()
+    {
+        // The same unresolved reference on a thousand xfs is one fact about the file. Distinct
+        // values are reported separately, in ascending order.
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf/></cellStyleXfs>"""
+            + StylePackage.CellFormats(
+                """<xf xfId="99"/>""",
+                """<xf xfId="99"/>""",
+                """<xf xfId="7"/>""",
+                """<xf xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Count(ParseWarnings.XfIdOutOfRange).ShouldBe(2);
+        run.Warnings
+            .Where(warning => string.Equals(warning.Code, ParseWarnings.XfIdOutOfRange, StringComparison.Ordinal))
+            .Select(static warning => warning.Message)
+            .ShouldBe([
+                "xfId 7 out of range; named-style membership unresolved (no effect on formatting).",
+                "xfId 99 out of range; named-style membership unresolved (no effect on formatting).",
+            ]);
+    }
+
+    [Fact]
+    public void A_custom_number_format_overrides_a_built_in_id_silently()
+    {
+        // §6.3: "Custom numFmts/numFmt entries map id → code and override the built-in table on
+        // collision (valid per ECMA-376; no warning)."
+        string body = MinimalTables
+            + """<numFmts count="1"><numFmt numFmtId="5" formatCode="&quot;OWN&quot;0.0"/></numFmts>"""
+            + StylePackage.CellFormats("""<xf numFmtId="5" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.TryGetNumberFormatCode(5, out string? code).ShouldBeTrue();
+        code.ShouldBe("\"OWN\"0.0");
+        run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_numFmtId_that_names_nothing_is_W2001_and_General()
+    {
+        // §6.3: "Effective id resolution: custom table first, then the FS-02 §16 built-in table,
+        // else W2001 + General."
+        string body = MinimalTables + StylePackage.CellFormats("""<xf numFmtId="300" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.UnknownNumberFormatId).Message.ShouldBe("Unknown numFmtId 300; General used.");
+        run.Table.IsKnownNumberFormatId(300).ShouldBeFalse();
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Approximated).Detail
+            .ShouldBe(StyleTableReader.UnknownNumberFormatDetail);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void One_unknown_numFmtId_shared_by_several_xfs_is_reported_once_per_id()
+    {
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="300" xfId="0"/>""",
+            """<xf numFmtId="300" xfId="0"/>""",
+            """<xf numFmtId="200" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warnings
+            .Where(w => string.Equals(w.Code, ParseWarnings.UnknownNumberFormatId, StringComparison.Ordinal))
+            .Select(static w => w.Message)
+            .ShouldBe(["Unknown numFmtId 200; General used.", "Unknown numFmtId 300; General used."]);
+    }
+
+    [Fact]
+    public void A_named_styles_number_format_is_not_checked()
+    {
+        // §6.2 makes cellStyleXfs unreachable from a cell's format, so an id there is never
+        // substituted for and warning about it would report a fallback that never happens.
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf numFmtId="300"/></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf numFmtId="0" xfId="0"/>""");
+
+        StyleRun.Build(StylePackage.With(body)).Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_later_of_two_numFmt_entries_for_one_id_wins()
+    {
+        // §6.3 states no rule; the later element wins, which is the reading FS-01 OPEN-23 (d)
+        // already took for two elements declaring the same thing (OPEN-24).
+        string body = MinimalTables
+            + """<numFmts count="2"><numFmt numFmtId="164" formatCode="FIRST"/>"""
+            + """<numFmt numFmtId="164" formatCode="SECOND"/></numFmts>"""
+            + StylePackage.CellFormats(1);
+
+        StyleRun.Build(StylePackage.With(body)).Table.TryGetNumberFormatCode(164, out string? code).ShouldBeTrue();
+        code.ShouldBe("SECOND");
+    }
+
+    [Fact]
+    public void A_numFmt_with_no_formatCode_declares_nothing()
+    {
+        string body = MinimalTables
+            + """<numFmts count="1"><numFmt numFmtId="164"/></numFmts>"""
+            + StylePackage.CellFormats("""<xf numFmtId="164" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.NumberFormats.ShouldBeEmpty();
+        run.Warning(ParseWarnings.UnknownNumberFormatId).Message.ShouldBe("Unknown numFmtId 164; General used.");
+    }
+
+    [Fact]
+    public void The_default_font_comes_from_the_builtinId_zero_style()
+    {
+        // §6.1: the cellStyles entry with @builtinId="0" (Normal) identifies the workbook default
+        // font, which FS-03 §2 measures MDW column metrics in.
+        string body = MinimalTables
+            + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
+            + StylePackage.CellFormats(1)
+            + """<cellStyles count="2"><cellStyle name="Heading 1" xfId="0" builtinId="16"/>"""
+            + """<cellStyle name="Normal" xfId="1" builtinId="0"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.NormalStyle.ShouldBe(new NamedCellStyle("Normal", 1, 0));
+        run.Table.DefaultFontId.ShouldBe(9);
+        run.Table.NamedStyles.Select(static style => style.Name).ShouldBe(["Heading 1", "Normal"]);
+    }
+
+    [Fact]
+    public void Without_a_Normal_style_the_default_font_is_cellStyleXfs_zeros()
+    {
+        string body = MinimalTables
+            + """<cellStyleXfs count="2"><xf fontId="4"/><xf fontId="9"/></cellStyleXfs>"""
+            + StylePackage.CellFormats(1)
+            + """<cellStyles count="1"><cellStyle name="Heading 1" xfId="1" builtinId="16"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.NormalStyle.ShouldBeNull();
+        run.Table.DefaultFontId.ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_Normal_style_whose_xfId_addresses_nothing_is_W2007_and_the_absent_branch()
+    {
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf fontId="4"/></cellStyleXfs>"""
+            + StylePackage.CellFormats(1)
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="42" builtinId="0"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.XfIdOutOfRange).Message.ShouldStartWith("xfId 42 out of range");
+        run.Table.DefaultFontId.ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_cellStyle_with_no_name_declares_no_named_style()
+    {
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf fontId="4"/></cellStyleXfs>"""
+            + StylePackage.CellFormats(1)
+            + """<cellStyles count="1"><cellStyle xfId="0" builtinId="0"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.NamedStyles.ShouldBeEmpty();
+        run.Table.NormalStyle.ShouldBeNull();
+        run.Table.DefaultFontId.ShouldBe(4);
+    }
+
+    [Fact]
+    public void A_style_part_that_declares_no_cellXfs_still_resolves_xf_zero()
+    {
+        // The part states no cell format at all, so §6.1's synthetic xf 0 stands in — the same
+        // reading as a missing part. Without it every cell in the workbook would resolve through
+        // the out-of-range arm and be reported as addressing nothing (FS-01 OPEN-24).
+        StyleTable table = StyleRun.Build(StylePackage.With(MinimalTables)).Table;
+
+        table.CellFormats.ShouldHaveSingleItem().ShouldBe(CellFormat.Default);
+        table.TryResolve(0, out CellFormat format).ShouldBeTrue();
+        format.ShouldBe(CellFormat.Default);
+    }
+
+    [Fact]
+    public void An_indexedColors_list_overrides_the_palette_from_index_zero_upward()
+    {
+        // §6.7.1: "replaces the palette from index 0 upward in file order; missing tail entries
+        // keep the defaults". Index 8 is the falsifier — the default palette repeats 0–7 at 8–15.
+        string body = MinimalTables
+            + StylePackage.CellFormats(1)
+            + """<colors><indexedColors><rgbColor rgb="FF102030"/><rgbColor rgb="FF203040"/>"""
+            + """</indexedColors></colors>""";
+
+        IndexedPalette palette = StyleRun.Build(StylePackage.With(body)).Table.Palette;
+
+        palette.Table[0].ShouldBe(Rgba.FromRgb(0x10_2030u));
+        palette.Table[1].ShouldBe(Rgba.FromRgb(0x20_3040u));
+        palette.Table[2].ShouldBe(IndexedPalette.Default.Table[2]);
+        palette.Table[8].ShouldBe(IndexedPalette.Default.Table[8]);
+    }
+
+    [Fact]
+    public void A_malformed_palette_entry_is_W2002_and_keeps_its_position()
+    {
+        // §6.7 rule 2's code for a colour that names nothing. Dropping the entry instead would
+        // shift every later one onto the wrong index (FS-01 OPEN-24).
+        string body = MinimalTables
+            + StylePackage.CellFormats(1)
+            + """<colors><indexedColors><rgbColor rgb="FF102030"/><rgbColor rgb="nope"/>"""
+            + """<rgbColor rgb="FF304050"/></indexedColors></colors>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.InvalidColour).Message
+            .ShouldBe("Invalid colour on colors/indexedColors/rgbColor; default substituted.");
+        run.Table.Palette.Table[0].ShouldBe(Rgba.FromRgb(0x10_2030u));
+        run.Table.Palette.Table[1].ShouldBe(IndexedPalette.Default.Table[1]);
+        run.Table.Palette.Table[2].ShouldBe(Rgba.FromRgb(0x30_4050u));
+    }
+
+    [Fact]
+    public void A_workbook_with_no_colors_element_keeps_the_default_palette()
+    {
+        StyleRun.Build(StylePackage.With(MinimalTables + StylePackage.CellFormats(1)))
+            .Table.Palette.ShouldBeSameAs(IndexedPalette.Default);
+    }
+
+    [Fact]
+    public void An_mruColors_list_is_not_a_palette_override()
+    {
+        // §6.7.1 names `indexedColors`; `mruColors` is the UI's recently-used swatches and
+        // replaces nothing.
+        string body = MinimalTables
+            + StylePackage.CellFormats(1)
+            + """<colors><mruColors><color rgb="FF102030"/></mruColors></colors>""";
+
+        StyleRun.Build(StylePackage.With(body)).Table.Palette.ShouldBeSameAs(IndexedPalette.Default);
+    }
+
+    [Fact]
+    public void More_cellXfs_records_than_the_cap_allows_is_W8103()
+    {
+        // FS-12 §5's style cap, driven from a lowered limit so the assertion does not need the
+        // 3.5 MiB SEC/styles-overflow input. The cap counts cellXfs entries — the table every cell
+        // indexes — which is what that fixture is built around.
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 4 };
+        byte[] container = StylePackage.With(MinimalTables + StylePackage.CellFormats(5));
+
+        StyleRunResult run = StyleRun.Build(container, limits);
+
+        run.FaultCode.ShouldBe(SecurityWarnings.StylesExceeded);
+        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.Styles);
+        run.ExitCode.ShouldBe(4);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.Warning(SecurityWarnings.StylesExceeded).Message
+            .ShouldBe("Style record count exceeds 4 (RENDLIO_MAX_STYLES)");
+    }
+
+    [Fact]
+    public void Exactly_the_cap_is_allowed()
+    {
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 4 };
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(MinimalTables + StylePackage.CellFormats(4)), limits);
+
+        run.Fault.ShouldBeNull();
+        run.Table.CellFormats.Count.ShouldBe(4);
+    }
+
+    [Fact]
+    public void The_cap_counts_cellXfs_and_not_cellStyleXfs()
+    {
+        // SEC/styles-overflow's README turns on this: it deliberately omits cellStyleXfs so its
+        // own self-check ("count the <xf elements") is unambiguous.
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxStyles = 2 };
+        string body = MinimalTables
+            + """<cellStyleXfs count="4"><xf/><xf/><xf/><xf/></cellStyleXfs>"""
+            + StylePackage.CellFormats(2);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body), limits);
+
+        run.Fault.ShouldBeNull();
+        run.Table.NamedFormats.Count.ShouldBe(4);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(ResourceGovernor.EntryCheckpointInterval, 1)]
+    [InlineData(2 * ResourceGovernor.EntryCheckpointInterval, 2)]
+    public void The_style_pass_takes_one_checkpoint_every_ten_thousand_records(int records, int expected)
+    {
+        // FS-12 §6 item 3 — "one every 10,000 sharedStrings/styles entries". A cadence one order of
+        // magnitude off is a deadline that arrives one order of magnitude late, and nothing else in
+        // the suite would notice.
+        //
+        // Measured as the difference against a control package whose style part holds the SAME xf
+        // elements under a wrapper the pass consumes whole (§2.3, a producer's own namespace). The
+        // wrapper's name is chosen to be exactly as long as `cellXfs`, so the two parts are the
+        // same length to the byte and the same node count to the node — which holds fixed the two
+        // things this cadence is entangled with: the guarded reader's own 10,000-NODE cadence, and
+        // whatever the container walk spends on a part of that size. Only the record cadence is
+        // left in the difference.
+        var control = new StyleCheckpointProbe();
+        var subject = new StyleCheckpointProbe();
+
+        Measure(control, Table("foo:xfs", records));
+        Measure(subject, Table("cellXfs", records));
+
+        (subject.Checkpoints - control.Checkpoints).ShouldBe(expected);
+
+        static void Measure(StyleCheckpointProbe probe, string body)
+        {
+            using ResourceGovernor governor = probe.Governor();
+            StyleRun.Build(StylePackage.With(body), governor: governor).Fault.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public void The_two_cadence_packages_differ_only_in_the_wrapper()
+    {
+        // The construction the theory above rests on, asserted rather than assumed: same length,
+        // same element count, and the control really is the foreign-namespace one.
+        string counted = Table("cellXfs", 64);
+        string ignored = Table("foo:xfs", 64);
+
+        ignored.Length.ShouldBe(counted.Length);
+        Count(ignored, "<xf ").ShouldBe(Count(counted, "<xf "));
+        Count(ignored, "<foo:xfs").ShouldBe(1);
+        Count(counted, "<cellXfs").ShouldBe(1);
+
+        static int Count(string text, string token) =>
+            (text.Length - text.Replace(token, string.Empty, StringComparison.Ordinal).Length) / token.Length;
+    }
+
+    [Fact]
+    public void A_cancelled_host_stops_the_style_read()
+    {
+        // FS-12 §9 through §6's cadence: the read observes the token rather than finishing and
+        // reporting afterwards. Driven against the reader directly, with the container and the
+        // graph already built, so the refusal cannot be the container walk's.
+        using var cancellation = new CancellationTokenSource();
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, cancellation.Token);
+        var report = new ReportBuilder(GuardedRun.Messages);
+        byte[] container = StylePackage.With(MinimalTables + StylePackage.CellFormats(3));
+        using var stream = new MemoryStream(container, writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, report);
+
+        cancellation.Cancel();
+
+        Should.Throw<OperationCanceledException>(
+            () => StyleTableReader.Read(package, graph, governor, report));
+    }
+
+    /// <summary>
+    /// A style part holding <paramref name="records"/> identical <c>xf</c> elements under
+    /// <paramref name="wrapper"/>. <c>cellXfs</c> and <c>foo:xfs</c> are the same length, so the two
+    /// bodies are byte-for-byte the same size.
+    /// </summary>
+    private static string Table(string wrapper, int records) => string.Concat(
+        FormattableString.Invariant($"<{wrapper} count=\"{records}\">"),
+        string.Concat(Enumerable.Repeat(
+            """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""",
+            records)),
+        FormattableString.Invariant($"</{wrapper}>"));
+
+    [Fact]
+    public void Reading_a_style_table_needs_every_argument()
+    {
+        using ResourceGovernor governor = GuardedRun.Governor();
+        var report = new ReportBuilder(GuardedRun.Messages);
+        using var stream = new MemoryStream(StylePackage.WithoutStyles(), writable: false);
+        using var package = GuardedPackage.Open(stream, governor);
+        var graph = OpcPartGraph.Build(package, governor, report);
+
+        Should.Throw<ArgumentNullException>(() => StyleTableReader.Read(null!, graph, governor, report));
+        Should.Throw<ArgumentNullException>(() => StyleTableReader.Read(package, null!, governor, report));
+        Should.Throw<ArgumentNullException>(() => StyleTableReader.Read(package, graph, null!, report));
+        Should.Throw<ArgumentNullException>(() => StyleTableReader.Read(package, graph, governor, null!));
+    }
+
+    /// <summary>
+    /// Counts <see cref="ResourceGovernor.Checkpoint(PipelineStage)"/> calls through the memory
+    /// probe, which a checkpoint samples exactly once when a cap is set and the sample is under
+    /// FS-12 §7 item 2's collect threshold. The same shape <c>WorksheetReaderTests</c> uses.
+    /// </summary>
+    private sealed class StyleCheckpointProbe
+    {
+        /// <summary>
+        /// A cap no sample can approach, so the memory check is reached and returns after one
+        /// sample. Not <see cref="long.MaxValue"/>: 90% of it does not survive the round trip back
+        /// through <see cref="long"/>, which would force a collection and a second sample.
+        /// </summary>
+        private const long NonTrippingMemoryCap = 8L * 1024 * 1024 * 1024;
+
+        internal int Checkpoints { get; private set; }
+
+        internal ResourceGovernor Governor() => new(
+            ResourceLimits.Defaults with { MaxMemoryBytes = NonTrippingMemoryCap },
+            new FakeTimeProvider(),
+            () =>
+            {
+                Checkpoints++;
+                return 0L;
+            },
+            static () => { },
+            CancellationToken.None);
+    }
+}

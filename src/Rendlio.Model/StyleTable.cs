@@ -1,0 +1,322 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+
+namespace Rendlio.Model;
+
+/// <summary>
+/// The workbook's style tables (FS-01 §6.1) and the xf resolution of §6.2. Immutable, built once
+/// when <c>xl/styles.xml</c> is read, and shared by every stage downstream of parsing.
+/// </summary>
+/// <remarks>
+/// <para><b>What is here and what is not.</b> §6.1's tables are all represented, but only the two
+/// that resolve a cell's format — <c>cellXfs</c> and <c>cellStyleXfs</c> — carry parsed records
+/// today. <c>fonts</c>, <c>fills</c>, <c>borders</c> and <c>dxfs</c> carry their <em>slot counts</em>
+/// (<see cref="FontCount"/>, <see cref="FillCount"/>, <see cref="BorderCount"/>,
+/// <see cref="DifferentialFormatCount"/>), which is what an <c>xf</c>'s ids can be range-checked
+/// against; their record contents land with the fonts/borders, fills and dxf fronts (§6.4–§6.6),
+/// which extend this type rather than replacing it.</para>
+/// <para><b>Resolution is a lookup.</b> §6.2 asks for a resolved xf "cached per <c>cellXfs</c>
+/// index (pure function)", and after OPEN-1 the function is the identity on the table:
+/// <see cref="Resolve(int)"/> hands back the very <see cref="CellFormat"/> instance the parse
+/// produced, so the same index always yields the same object and the cache cannot go stale. See
+/// <see cref="CellFormat"/> for why there is no separate "resolved" type.</para>
+/// <para>An instance is safe to share across threads: every member is immutable and nothing is
+/// computed lazily.</para>
+/// </remarks>
+public sealed class StyleTable
+{
+    /// <summary><c>cellStyles/cellStyle/@builtinId</c> for the <em>Normal</em> style (FS-01 §6.1).</summary>
+    public const int NormalBuiltInId = 0;
+
+    /// <summary>
+    /// The style index a cell falls back to when neither it, its row nor its column states one
+    /// (FS-01 §6.2's last line).
+    /// </summary>
+    public const int DefaultStyleIndex = 0;
+
+    private readonly ImmutableArray<CellFormat> _cellFormats;
+    private readonly ImmutableArray<CellFormat> _namedFormats;
+    private readonly ImmutableArray<NamedCellStyle> _namedStyles;
+    private readonly ImmutableDictionary<int, string> _numberFormats;
+
+    /// <summary>Creates a style table from the tables one <c>styles.xml</c> declared.</summary>
+    /// <param name="cellFormats"><c>cellXfs</c>, in document order.</param>
+    /// <param name="namedFormats"><c>cellStyleXfs</c>, in document order.</param>
+    /// <param name="namedStyles"><c>cellStyles</c>, in document order.</param>
+    /// <param name="numberFormats">
+    /// The workbook's own <c>numFmts</c>: id → format code. These override the built-in table on
+    /// collision, with no warning (§6.3).
+    /// </param>
+    /// <param name="fontCount">How many <c>fonts/font</c> slots the part declares.</param>
+    /// <param name="fillCount">How many <c>fills/fill</c> slots the part declares.</param>
+    /// <param name="borderCount">How many <c>borders/border</c> slots the part declares.</param>
+    /// <param name="differentialFormatCount">How many <c>dxfs/dxf</c> slots the part declares.</param>
+    /// <param name="tableStyleCount">How many <c>tableStyles/tableStyle</c> entries the part declares.</param>
+    /// <param name="palette">
+    /// The legacy indexed palette, with any <c>colors/indexedColors</c> override already applied
+    /// (§6.7.1). <see cref="IndexedPalette.Default"/> for a workbook that declares none.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative.</exception>
+    public StyleTable(
+        IReadOnlyList<CellFormat> cellFormats,
+        IReadOnlyList<CellFormat> namedFormats,
+        IReadOnlyList<NamedCellStyle> namedStyles,
+        IReadOnlyDictionary<int, string> numberFormats,
+        int fontCount,
+        int fillCount,
+        int borderCount,
+        int differentialFormatCount,
+        int tableStyleCount,
+        IndexedPalette palette)
+    {
+        ArgumentNullException.ThrowIfNull(cellFormats);
+        ArgumentNullException.ThrowIfNull(namedFormats);
+        ArgumentNullException.ThrowIfNull(namedStyles);
+        ArgumentNullException.ThrowIfNull(numberFormats);
+        ArgumentNullException.ThrowIfNull(palette);
+        ArgumentOutOfRangeException.ThrowIfNegative(fontCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(fillCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(borderCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(differentialFormatCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(tableStyleCount);
+
+        // Copied rather than aliased: a caller keeping its builder alive could otherwise mutate a
+        // table the whole pipeline reads, and §6.2's "pure function" would stop being one.
+        _cellFormats = [.. cellFormats];
+        _namedFormats = [.. namedFormats];
+        _namedStyles = [.. namedStyles];
+        _numberFormats = numberFormats.ToImmutableDictionary();
+
+        FontCount = fontCount;
+        FillCount = fillCount;
+        BorderCount = borderCount;
+        DifferentialFormatCount = differentialFormatCount;
+        TableStyleCount = tableStyleCount;
+        Palette = palette;
+
+        NormalStyle = _namedStyles.FirstOrDefault(style => style.BuiltInId == NormalBuiltInId);
+        DefaultFontId = ResolveDefaultFontId(NormalStyle, _namedFormats);
+    }
+
+    /// <summary>
+    /// The style table of a workbook with no <c>styles.xml</c> (FS-01 §6.1): one <c>cellXfs</c>
+    /// entry — <c>xf</c> 0 — resolving to <c>General</c>, the default font slot, no fill and no
+    /// border, with the default legacy palette.
+    /// </summary>
+    /// <remarks>
+    /// The three tables an <c>xf</c> indexes are given one slot each rather than none: <c>xf</c> 0
+    /// names font 0, fill 0 and border 0, and a table declaring zero slots would make its own
+    /// synthetic default out of range.
+    /// </remarks>
+    public static StyleTable Synthetic { get; } = new(
+        cellFormats: [CellFormat.Default],
+        namedFormats: [],
+        namedStyles: [],
+        numberFormats: ImmutableDictionary<int, string>.Empty,
+        fontCount: 1,
+        fillCount: 1,
+        borderCount: 1,
+        differentialFormatCount: 0,
+        tableStyleCount: 0,
+        IndexedPalette.Default);
+
+    /// <summary><c>cellXfs</c>, in document order. A cell's <c>@s</c> indexes this table (§6.2).</summary>
+    public IReadOnlyList<CellFormat> CellFormats => _cellFormats;
+
+    /// <summary>
+    /// <c>cellStyleXfs</c>, in document order — the records the named styles of
+    /// <see cref="NamedStyles"/> are.
+    /// </summary>
+    /// <remarks>
+    /// Never consulted when resolving a cell: §6.2 states that "a producer's <c>cellStyleXfs</c>
+    /// content can never change a cell's appearance". It is here because §6.1's default-font rule
+    /// reads it and because reporting style usage needs it.
+    /// </remarks>
+    public IReadOnlyList<CellFormat> NamedFormats => _namedFormats;
+
+    /// <summary><c>cellStyles</c>, in document order.</summary>
+    public IReadOnlyList<NamedCellStyle> NamedStyles => _namedStyles;
+
+    /// <summary>
+    /// The workbook's own <c>numFmts</c>: id → format code, overriding the built-in table on
+    /// collision with no warning (§6.3).
+    /// </summary>
+    public IReadOnlyDictionary<int, string> NumberFormats => _numberFormats;
+
+    /// <summary>How many <c>fonts/font</c> slots the part declares.</summary>
+    public int FontCount { get; }
+
+    /// <summary>How many <c>fills/fill</c> slots the part declares.</summary>
+    public int FillCount { get; }
+
+    /// <summary>How many <c>borders/border</c> slots the part declares.</summary>
+    public int BorderCount { get; }
+
+    /// <summary>
+    /// How many <c>dxfs/dxf</c> slots the part declares. An index past this is <b>W2006</b>, which
+    /// the conditional-formatting front raises where it reads the index (§6.2).
+    /// </summary>
+    public int DifferentialFormatCount { get; }
+
+    /// <summary>
+    /// How many <c>tableStyles/tableStyle</c> entries the part declares. Recorded only (§6.1);
+    /// table-style banding is <c>F-PARSE-tables</c> and is not applied at M1 (W1026, OPEN-8).
+    /// </summary>
+    public int TableStyleCount { get; }
+
+    /// <summary>The legacy indexed palette, including any <c>colors/indexedColors</c> override (§6.7.1).</summary>
+    public IndexedPalette Palette { get; }
+
+    /// <summary>
+    /// The <em>Normal</em> named style — the <c>cellStyles/cellStyle</c> with
+    /// <c>@builtinId="0"</c> — or <see langword="null"/> when the workbook declares none.
+    /// </summary>
+    /// <remarks>
+    /// The first such entry in document order wins. §6.1 speaks of "the named style with
+    /// <c>builtinId="0"</c>" in the singular and the schema does not stop a producer writing two;
+    /// first-wins is this project's convention for a slot the format admits only once.
+    /// </remarks>
+    public NamedCellStyle? NormalStyle { get; }
+
+    /// <summary>
+    /// The workbook default font id (FS-01 §6.1) — the font the layout module measures
+    /// maximum-digit-width column metrics in (FS-03 §2).
+    /// </summary>
+    /// <remarks>
+    /// §6.1's rule: the <c>cellStyleXfs</c> record that <see cref="NormalStyle"/> names, "if
+    /// absent, <c>cellStyleXfs[0]</c>'s font". A <em>Normal</em> whose <c>@xfId</c> addresses no
+    /// record takes the same absent branch, reported with <b>W2007</b> where the part is read
+    /// (FS-01 OPEN-24). A workbook with no <c>cellStyleXfs</c> at all yields font 0.
+    /// </remarks>
+    public int DefaultFontId { get; }
+
+    /// <summary>
+    /// FS-01 §6.2's <c>s(cell)</c>: which <c>cellXfs</c> index applies to a cell, first match wins.
+    /// </summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="row">The row the cell is in.</param>
+    /// <param name="columns">The sheet's <c>cols</c> spans, in document order.</param>
+    /// <returns>The style index; <see cref="DefaultStyleIndex"/> when nothing states one.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <para>The order is the section's, verbatim: the cell's own <c>@s</c> <b>if present</b>, else
+    /// the row's <c>@s</c> when the row carries <c>@customFormat="1"</c>, else the <c>@style</c> of
+    /// a <c>cols/col</c> span covering the column, else 0. "If present" is why
+    /// <see cref="Cell.XfIndex"/> is nullable — the schema's own default for <c>c/@s</c> is 0, so
+    /// an explicit <c>s="0"</c> and an absent <c>@s</c> are the same value and only presence
+    /// separates them (FS-01 OPEN-24).</para>
+    /// <para>A covering span that states no <c>@style</c> does not end the search: §6.2's condition
+    /// is that a covering span <em>defines</em> <c>@style</c>. Where two spans overlap and both
+    /// define one, the earlier in document order wins — <c>cols</c> spans do not overlap in a valid
+    /// file and §6.2 states no tie-break (OPEN-24).</para>
+    /// <para>The column scan is linear. A sheet's <c>cols</c> list is a handful of spans, and a
+    /// consumer painting millions of cells is expected to hoist its own per-column lookup rather
+    /// than have this method keep an index the model would then have to keep consistent.</para>
+    /// </remarks>
+    public static int StyleIndexFor(Cell cell, Row row, IReadOnlyList<ColumnSpan> columns)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(columns);
+
+        if (cell.XfIndex is int own)
+        {
+            return own;
+        }
+
+        if (row.CustomFormat)
+        {
+            return row.StyleXf;
+        }
+
+        int column = cell.Ref.Col1;
+        foreach (ColumnSpan span in columns)
+        {
+            if (column >= span.Min && column <= span.Max && span.StyleXf is int spanStyle)
+            {
+                return spanStyle;
+            }
+        }
+
+        return DefaultStyleIndex;
+    }
+
+    /// <summary>
+    /// The effective format for a style index (FS-01 §6.2), or <see cref="CellFormat.Default"/>
+    /// when the index addresses no <c>cellXfs</c> entry.
+    /// </summary>
+    /// <param name="index">A <c>cellXfs</c> index, from <see cref="StyleIndexFor"/>.</param>
+    /// <returns>The format. The same instance every time for the same in-range index.</returns>
+    /// <remarks>
+    /// Callers that must report an index addressing nothing use
+    /// <see cref="TryResolve(int, out CellFormat)"/> — FS-01 states no rule and no warning code for
+    /// that case (OPEN-24), so this overload cannot report it and does not pretend to.
+    /// </remarks>
+    public CellFormat Resolve(int index)
+    {
+        TryResolve(index, out CellFormat format);
+        return format;
+    }
+
+    /// <summary>
+    /// The effective format for a style index, and whether the index addressed a record at all.
+    /// </summary>
+    /// <param name="index">A <c>cellXfs</c> index.</param>
+    /// <param name="format">
+    /// The format: the table's own record, or <see cref="CellFormat.Default"/> when
+    /// <paramref name="index"/> addresses nothing.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the index addresses no <c>cellXfs</c> entry. FS-01 assigns that
+    /// case no warning code, so the reading — the schema-default format — is signalled here and the
+    /// consumer that resolved the cell owns the report entry (FS-01 OPEN-24).
+    /// </returns>
+    public bool TryResolve(int index, out CellFormat format)
+    {
+        if (index >= 0 && index < _cellFormats.Length)
+        {
+            format = _cellFormats[index];
+            return true;
+        }
+
+        format = CellFormat.Default;
+        return false;
+    }
+
+    /// <summary>
+    /// The format code the workbook's own <c>numFmts</c> gives an id (§6.3).
+    /// </summary>
+    /// <param name="id">The <c>numFmtId</c>.</param>
+    /// <param name="code">The format code, or <see langword="null"/> when the workbook defines none.</param>
+    /// <returns>
+    /// Whether the workbook defines the id. <see langword="true"/> wins over the built-in table
+    /// with no warning — redefining a built-in id is valid per ECMA-376 (§6.3).
+    /// </returns>
+    public bool TryGetNumberFormatCode(int id, [NotNullWhen(true)] out string? code) =>
+        _numberFormats.TryGetValue(id, out code);
+
+    /// <summary>
+    /// FS-01 §6.3's effective id resolution: whether an id names a format at all — the workbook's
+    /// own <c>numFmts</c> first, then FS-02 §16's built-in ids.
+    /// </summary>
+    /// <param name="id">The <c>numFmtId</c>.</param>
+    /// <returns>
+    /// <see langword="false"/> is the <b>W2001</b> path: the id names nothing and <c>General</c> is
+    /// used.
+    /// </returns>
+    public bool IsKnownNumberFormatId(int id) =>
+        _numberFormats.ContainsKey(id) || BuiltInNumberFormats.Contains(id);
+
+    private static int ResolveDefaultFontId(
+        NamedCellStyle? normal,
+        ImmutableArray<CellFormat> namedFormats)
+    {
+        if (normal is { StyleXfId: int xfId } && xfId >= 0 && xfId < namedFormats.Length)
+        {
+            return namedFormats[xfId].FontId;
+        }
+
+        return namedFormats.IsEmpty ? 0 : namedFormats[0].FontId;
+    }
+}
