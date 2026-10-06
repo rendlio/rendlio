@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -13,6 +15,32 @@ public sealed class StyleTableReaderTests
         """<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>"""
         + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
         + """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""";
+
+    /// <summary>
+    /// A style part driving every numeric and token reading the pass makes, plus one occurrence of
+    /// each warning whose message carries a value: W2007, W2001, W2010
+    /// (<c>shrinkToFit="TRUE"</c>, outside <c>xsd:boolean</c>'s case-sensitive lexical space) and
+    /// W2002 (the second palette entry).
+    /// </summary>
+    /// <remarks>
+    /// The two ids are deliberately seven digits wide. <see cref="WarningMessageTable.Format"/>
+    /// already formats with the invariant culture, so the width is not what makes the *culture*
+    /// comparison bite — it is what makes the literal assertions below bite: a template that
+    /// acquired a group separator or any culture-sensitive format specifier turns <c>1234567</c>
+    /// into <c>1,234,567</c>, which a three-digit id would have hidden.
+    /// </remarks>
+    private const string CultureProbe =
+        MinimalTables
+        + """<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>"""
+        + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+        + """<cellXfs count="2">"""
+        + """<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="1234567">"""
+        + """<alignment horizontal="fill" vertical="justify" wrapText="true" shrinkToFit="TRUE" """
+        + """indent="3" readingOrder="2" textRotation="135"/></xf>"""
+        + """<xf numFmtId="7654321" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>"""
+        + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>"""
+        + """<colors><indexedColors><rgbColor rgb="FF102030"/><rgbColor rgb="nope"/>"""
+        + """</indexedColors></colors>""";
 
     [Fact]
     public void A_workbook_with_no_style_part_gets_the_synthetic_defaults()
@@ -547,6 +575,36 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
+    public void An_indexedColors_list_longer_than_the_palette_reports_its_tail_and_drops_it()
+    {
+        // OPEN-21 (g)'s shape — "an indexedColors list longer than the 64-entry palette" — reached
+        // through the real reader rather than through IndexedPalette.WithOverride, and with the
+        // last entry malformed so the reader's own past-the-table fallback runs. Nothing here may
+        // throw: an unbounded list is markup a hostile file can write, and the entries past index
+        // 63 are dropped (64/65 are system colours, not palette entries).
+        var list = new StringBuilder("""<colors><indexedColors>""");
+        for (int index = 0; index < IndexedPalette.TableSize; index++)
+        {
+            list.Append("""<rgbColor rgb="FF102030"/>""");
+        }
+
+        list.Append("""<rgbColor rgb="nope"/></indexedColors></colors>""");
+
+        StyleRunResult run = StyleRun.Build(
+            StylePackage.With(MinimalTables + StylePackage.CellFormats(1) + list.ToString()));
+
+        run.Fault.ShouldBeNull();
+
+        // The position is still the file's own, 1-based, even though the entry names no palette slot.
+        run.Warning(ParseWarnings.InvalidColour).Message
+            .ShouldBe("Invalid colour on colors/indexedColors/rgbColor[65]; default substituted.");
+
+        IndexedPalette palette = run.Table.Palette;
+        palette.Table.Count.ShouldBe(IndexedPalette.TableSize);
+        palette.Table[IndexedPalette.TableSize - 1].ShouldBe(Rgba.FromRgb(0x10_2030u));
+    }
+
+    [Fact]
     public void A_workbook_with_no_colors_element_keeps_the_default_palette()
     {
         StyleRun.Build(StylePackage.With(MinimalTables + StylePackage.CellFormats(1)))
@@ -658,6 +716,73 @@ public sealed class StyleTableReaderTests
 
         static int Count(string text, string token) =>
             (text.Length - text.Replace(token, string.Empty, StringComparison.Ordinal).Length) / token.Length;
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_style_read_never_reads_the_current_culture(string culture)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)", the same three cultures
+        // Fs01ColorTableTests uses and for the same reasons — de-DE swaps the decimal separator,
+        // tr-TR has the dotless 'i' that folds a case-insensitive comparison, ar-SA carries
+        // non-Latin digits and its own negative sign. This project sets
+        // InvariantGlobalization=false precisely so these are real cultures.
+        //
+        // The style part below drives every reading that touches a number or a token: the four id
+        // attributes, indent/readingOrder/textRotation, xsd:boolean, the two alignment enums, the
+        // ids inside W2001/W2007's messages, W2010's echo of a raw value, and the 1-based palette
+        // position in W2002. Compared against the invariant run rather than against hard-coded
+        // strings, so the assertion cannot drift away from the messages the report actually builds.
+        StyleRunResult invariant = StyleRun.Build(StylePackage.With(CultureProbe));
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The culture has to be live for any of this to mean anything: this project sets
+            // InvariantGlobalization=false, and under the repo-wide default every CultureInfo
+            // above would collapse to the invariant one and the theory would pass vacuously.
+            CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+            CultureInfo.CurrentCulture.NumberFormat.NumberGroupSeparator
+                .ShouldNotBe(CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator, culture);
+
+            StyleRunResult run = StyleRun.Build(StylePackage.With(CultureProbe));
+
+            run.Table.CellFormats.ShouldBe(invariant.Table.CellFormats);
+            run.Table.NamedStyles.ShouldBe(invariant.Table.NamedStyles);
+            run.Table.NumberFormats.OrderBy(static entry => entry.Key)
+                .ShouldBe(invariant.Table.NumberFormats.OrderBy(static entry => entry.Key));
+            run.Table.Palette.Table.ShouldBe(invariant.Table.Palette.Table);
+            run.Table.DefaultFontId.ShouldBe(invariant.Table.DefaultFontId);
+
+            run.Warnings.Select(static warning => (warning.Code, warning.Message))
+                .ShouldBe(invariant.Warnings.Select(static warning => (warning.Code, warning.Message)));
+
+            // The readings the probe exists to pin, stated outright so a run that agreed with a
+            // silently-broken invariant baseline would still fail here.
+            CellFormat format = run.Table.Resolve(0);
+            format.NumberFormatId.ShouldBe(164);
+            format.Alignment.TextRotation.ShouldBe(135);
+            format.Alignment.Indent.ShouldBe(3);
+            format.Alignment.ReadingOrder.ShouldBe(TextReadingOrder.RightToLeft);
+            format.Alignment.Horizontal.ShouldBe(HorizontalAlignment.Fill);
+            format.Alignment.Vertical.ShouldBe(VerticalAlignment.Justify);
+
+            // xsd:boolean is case-sensitive: under tr-TR "TRUE" must not fold into "true".
+            format.Alignment.WrapText.ShouldBeTrue();
+            format.Alignment.ShrinkToFit.ShouldBeFalse();
+
+            run.Warning(ParseWarnings.XfIdOutOfRange).Message.ShouldContain("1234567");
+            run.Warning(ParseWarnings.UnknownNumberFormatId).Message.ShouldContain("7654321");
+            run.Warning(ParseWarnings.InvalidColour).Message.ShouldContain("rgbColor[2]");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Fact]
