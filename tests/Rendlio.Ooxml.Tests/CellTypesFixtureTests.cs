@@ -165,17 +165,20 @@ public sealed class CellTypesFixtureTests
     }
 
     [Fact]
-    public void The_phonetic_flag_is_recorded_on_the_sheet()
+    public void Nothing_in_this_fixture_is_the_unsupported_class()
     {
-        // §4.3: "@ph phonetic display flag is recorded (§4.9)". Recorded, not warned about —
-        // W1025's severity depends on §4.9's display rule, which is the detect-only child's.
+        // §4.3's failure branches are all `approximated` or `skipped` — the file's content is
+        // rendered, inexactly or not at all, and FS-01 §7 reserves `unsupported` for content that
+        // would print and does not. The fixture therefore carries no `c/@ph`: §4.9 makes that flag
+        // on a rendered cell "displayed", which is W1025 at warn plus F-PARSE-phonetic
+        // `unsupported` and exit 2 — a verdict that would swamp every assertion here and say
+        // nothing about §4.3. `DetectOnlyContentTests` pins it where it belongs.
         WorksheetRunResult run = Run();
 
-        run.Only.Sheet.Detections.Phonetic.ShouldBeTrue();
         run.Has(ParseWarnings.PhoneticGuidePresent).ShouldBeFalse();
-
-        // The flag changes nothing about the cell's own value.
-        CellText.Of(Cell(run, "A3")).ShouldBe([ValueFixtures.SharedText]);
+        run.Only.Sheet.Detections.Phonetic.ShouldBeFalse();
+        run.Features.ShouldAllBe(static entry => entry.Status != FeatureStatus.Unsupported);
+        run.ExitCode.ShouldBe(1);
     }
 
     [Fact]

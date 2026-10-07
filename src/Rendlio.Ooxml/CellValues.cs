@@ -5,15 +5,17 @@ using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
 
-/// <summary>What one <c>c</c> element carried: its value, its formula, and its phonetic flag.</summary>
+/// <summary>What one <c>c</c> element carried: its value and, when it has one, its formula.</summary>
 /// <param name="Value">The value per FS-01 §4.3 — <see cref="CellValue.Blank"/> when there is none.</param>
 /// <param name="Formula">The formula per FS-01 §4.5, or <see langword="null"/> for a literal.</param>
-/// <param name="Phonetic">
-/// <c>c/@ph</c>, the phonetic display flag §4.3 says is "recorded" and §4.9 spends. Carried on
-/// the content rather than warned about here: W1025's severity depends on whether the sheet
-/// <em>displays</em> phonetics, which is a fact about the sheet and not about one cell.
-/// </param>
-internal readonly record struct CellContent(CellValue Value, CellFormula? Formula, bool Phonetic);
+/// <remarks>
+/// <c>c/@ph</c> is deliberately absent. §4.3 routes it to §4.9's detect-only channel, whose rule
+/// is that the flag on a rendered cell <em>is</em> "displayed" — W1025 at warn and
+/// <c>F-PARSE-phonetic</c> <c>unsupported</c>, read by <see cref="WorksheetReader"/> straight into
+/// <c>DetectOnlyContent</c>. One channel, one read: a second one here would parse the same
+/// attribute twice and emit two identical W2010 for a malformed value.
+/// </remarks>
+internal readonly record struct CellContent(CellValue Value, CellFormula? Formula);
 
 /// <summary>
 /// The seam between the streamed worksheet pass (FS-01 §3) and the typed cell values of
@@ -158,11 +160,10 @@ internal sealed class TypedCellValueReader : ICellValueReader
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(location);
 
-        // Both attributes are read before the children are walked: XmlText.Read, XmlSubtree.Skip
-        // and RichTextReader.Read all move the reader off this element, and an XmlReader's
-        // attributes go with its position.
+        // Read before the children are walked: XmlText.Read, XmlSubtree.Skip and
+        // RichTextReader.Read all move the reader off this element, and an XmlReader's attributes
+        // go with its position.
         string? type = reader.GetAttribute("t");
-        bool phonetic = XmlAttributes.ReadBoolean(reader.GetAttribute("ph"), "c/@ph", _report, location);
 
         // §4.3: "@cm/@vm (rich-value metadata) are ignored; the cached v renders." Not read at
         // all — resolving @cm through xl/metadata.xml is FS-11 §2.5's dynamic-versus-CSE
@@ -220,10 +221,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
             }
         }
 
-        return new CellContent(
-            ValueOf(type, raw, inline, location),
-            FormulaOf(formula, raw, inline),
-            phonetic);
+        return new CellContent(ValueOf(type, raw, inline, location), FormulaOf(formula, raw, inline));
     }
 
     private static FormulaKind KindOf(string? type) => type switch
