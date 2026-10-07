@@ -918,12 +918,12 @@ internal static class ParseFixtures
     /// Minimal but <b>schema-complete</b>, which the first cut of this part was not:
     /// <c>CT_FontCollection</c> requires <c>a:ea</c> and <c>a:cs</c> beside <c>a:latin</c>, and
     /// <c>CT_BaseStyles</c> requires an <c>a:fmtScheme</c> after the two schemes. Nothing here
-    /// reads either — <c>ThemeReader</c> takes the latin faces only, and
-    /// <c>a:fmtScheme</c> is FS-01 <b>OPEN-21</b> territory — but desktop Excel 16.0.20326 refuses
-    /// to load the workbook when <em>either</em> is absent, each independently of the other, and
-    /// that is what put this fixture's <c>spec/excel-verdicts.json</c> row on
-    /// <c>refuses-undeclared</c> the day it landed. Both omissions were bisected against Excel one
-    /// at a time; see the fixture's README §"Ground truth".
+    /// reads either — <c>ThemeReader</c> takes the latin faces only, and FS-01 states no reading
+    /// for <c>a:fmtScheme</c> at all — but desktop Excel 16.0.20326 refuses to load the workbook
+    /// when <em>either</em> is absent, each independently of the other, and that is what put this
+    /// fixture's <c>spec/excel-verdicts.json</c> row on <c>refuses-undeclared</c> the day it
+    /// landed. Both omissions were bisected against Excel one at a time; see the fixture's
+    /// README §"Ground truth".
     /// </remarks>
     private static string RichTextTheme()
     {
@@ -939,8 +939,10 @@ internal static class ParseFixtures
         xml.Append("</a:clrScheme>");
         xml.Append("""<a:fontScheme name="RendlioRichTextFixture">""");
 
-        // typeface="" is what markup uses for "no face here" (§6.4), so the two faces this fixture
-        // does assert on stay the only ones the part names.
+        // ST_TextTypeface is an xsd:string, so typeface="" is legal markup for "no face here".
+        // FS-01 §6.4 states no reading for it — it gives the scheme/major/minor *latin* rule and
+        // defers the east-asian and complex-script faces to the text module at shaping time (M5) —
+        // so leaving both empty keeps the two latin faces the only ones this part names.
         xml.Append(
             CultureInfo.InvariantCulture,
             $"""<a:majorFont><a:latin typeface="{RichTextMajorLatin}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>""");
