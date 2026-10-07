@@ -101,8 +101,9 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Six rows have carried it; **four still do**, and each names the work item
-that owns the fix, by id:
+the tree says it should. Six rows have carried it on this branch and **four still do**; two further
+rows are in flight elsewhere and are dealt with below the table. Each names the work item that owns
+the fix, by id:
 
 | row | how it was found | now |
 |---|---|---|
@@ -113,31 +114,62 @@ that owns the fix, by id:
 | `PARSE/detect-only-parts` | **this gate**, the day the fixture landed | closed by RE-155 → `refuses-by-design` |
 | `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed | closed by RE-155 → `opens` |
 
+**Two more arrive with RE-30, and they name a work item that is closed.**
+`STY/fonts-theme-scheme` and `STY/borders-all-styles` are not on this branch — they are new paths on
+`wi/RE-30-cb54bcb6`, so they graft onto `main` with no conflict in the ledger and none in this file,
+and nothing makes anybody look at them. Both rows carry
+`remediation: 1d630c8208c840d7a20906b6c48da931`, which is RE-155 — **closed**. `XLV017` only checks
+that the field is non-empty, so CI stays green while the contract stated in §2's `remediation` row —
+*the id of the **open** work item that owns the fix* — is false.
+`41a9d2edb7754ab792c4ad302c85fc06` was filed to own them and depends on RE-30. Whichever of the two
+branches lands second repoints those rows at it and adds them to the table above; their causes are
+already measured, so it is a mechanical job, not another bisect.
+
 A row can only leave that verdict by the fixture being fixed, or by its README being amended to
 declare the refusal on purpose — the probe driver cannot promote one on its own. RE-155 took one of
 each: `rich-text-escapes`' theme part was schema-incomplete by accident and its bytes were fixed;
 `detect-only-parts` turned out to be refused by five constructs it deliberately carries, so its
 README now declares the refusal and the row was promoted by hand.
 
-The bottom three rows are the mechanism paying for itself: each is a hand-authored package whose own
-README calls it an ordinary workbook and claims no refusal, each landed on `main` while this ledger
-was being built, and each reddened the gate the same day. Without it the next worker would have built
-on them for weeks — which is the failure this whole file exists to prevent.
+The bottom three rows were the mechanism paying for itself: each was a hand-authored package whose
+own README called it an ordinary workbook and claimed no refusal, each landed on `main` while this
+ledger was being built, and each reddened the gate the same day. Without it the next worker would
+have built on them for weeks — which is the failure this whole file exists to prevent.
 
-**What the six had in common, and what they did not.** All six are generator-produced packages, none
-of them written by Excel — so a shared-scaffolding bug is the obvious first suspicion. It does not
-survive a look at the tree: `PARSE/mc-alternatecontent` and `PARSE/strict-namespace` come out of the
-same `tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` over the same `ZipBuilder.cs`, and desktop Excel
-opens both. The two RE-155 closed confirm it from the other side: their causes had nothing in common
-with each other, let alone with a shared builder.
+**What they had in common, and what they did not.** Every one is a generator-produced package, none
+written by Excel — so a shared-scaffolding bug is the obvious first suspicion. As a blanket
+explanation it does not survive a look at the tree: `PARSE/mc-alternatecontent` and
+`PARSE/strict-namespace` come out of the same `tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` over the
+same `ZipBuilder.cs`, and desktop Excel opens both; the two RE-155 closed had causes with nothing in
+common with each other. But the suspicion is not wrong either — it is aimed one layer too high. The
+shared defect is **the theme helpers**, not the packaging: `ParseFixtures.RichTextTheme`,
+`StyleFixtures.Theme` and `StyleFixtures.RecordsTheme` each emitted a theme part Excel will not
+load, and `RecordsTheme`'s output is shared byte-for-byte by two fixtures, so a single helper put
+two rows on the ledger. Hand-written DrawingML is where to look first; `ZipBuilder` is not.
 
-**What RE-155 measured, for whoever takes the remaining four.** Excel refuses a theme part that is
+**What RE-155 measured, for whoever takes the remaining rows.** Excel refuses a theme part that is
 not schema-complete, and it refuses it for each omission independently: no `a:ea`/`a:cs` beside
-`a:latin` in a font collection, and no `a:fmtScheme` after the two schemes. That was the whole of
-`rich-text-escapes`. `PARSE/cf-blocks-parse` has a theme with the same two omissions — but supplying
-both is **not** sufficient there, measured on 16.0.20326: that package is refused by something else
-as well, still to be found. Bisect against Excel one construct at a time; a package can hold several
-independent refusals at once, and `detect-only-parts` held five.
+`a:latin` in a font collection, and an `a:fmtScheme` that is either absent or present with its four
+style lists under `CT_StyleMatrix`'s minimum of three entries each. The first two were the whole of
+`rich-text-escapes`; the arity is the whole of `STY/theme-tints`.
+
+Two cautions, both of them mistakes this work item made before it stopped making them. **A package
+can hold several independent refusals at once** — `detect-only-parts` holds five,
+`STY/fonts-theme-scheme` five, `STY/borders-all-styles` two — so correcting one suspect and seeing
+the workbook still refuse says nothing about that suspect, and reading it as a disproof is how the
+arity above spent a while recorded as "ruled out". Bisect one construct at a time, against a package
+where every other known cause is already neutralised, and confirm each fix in both directions. And
+**the theme part is not the discriminator it looks like**: grafting a known-good theme wholesale into
+`STY/fonts-theme-scheme` still refuses. It correlates with the refusals because the newest fixtures
+happen to carry one.
+
+`PARSE/cf-blocks-parse` is the row still without a cause. Its theme has both omissions — but
+supplying both, arity included, is **not** sufficient, measured on 16.0.20326, so it is refused by
+something outside the theme part.
+
+Full per-construct tables, the constructs that turned out **not** to be causes — the expensive half —
+and the probe driver, retained this time:
+[`docs/internal/oracle-probes/excel-refusals-style-fixtures.md`](../../docs/internal/oracle-probes/excel-refusals-style-fixtures.md).
 
 ---
 
