@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Xml;
-using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -13,9 +11,6 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class CfBlocksFixtureTests
 {
-    private static readonly XNamespace S = OoxmlNamespaces.SpreadsheetMl;
-    private static readonly XNamespace X14 = OoxmlNamespaces.SpreadsheetMlX14;
-
     private static readonly CellRange A1B10 = Range(1, 1, 10, 2);
     private static readonly CellRange D2D20 = Range(2, 4, 20, 4);
     private static readonly CellRange C1C10 = Range(1, 3, 10, 3);
@@ -91,7 +86,8 @@ public sealed class CfBlocksFixtureTests
             Operands: rule.Operands,
             ColorScale: null,
             DataBar: null,
-            IconSet: null));
+            IconSet: null,
+            TwinId: null));
 
         rule.Operands.ShouldBe([
             new CfOperand(CfOperandKind.Number, -2.5, null, null, null),
@@ -195,8 +191,14 @@ public sealed class CfBlocksFixtureTests
         bar.Direction.ShouldBe(DataBarDirection.Context);
         bar.AxisPosition.ShouldBe(DataBarAxisPosition.Automatic);
         bar.NegativeSameAsPositive.ShouldBeFalse();
+
+        // The one member of the class whose x14 default is 1, so a fallback of `default(bool)`
+        // would look like every other flag here and be wrong (§1's twin-merge bullet).
+        bar.NegativeBorderSameAsPositive.ShouldBeTrue();
+
         bar.BorderColor.ShouldBeNull();
         bar.NegativeFill.ShouldBeNull();
+        bar.NegativeBorderColor.ShouldBeNull();
         bar.AxisColor.ShouldBeNull();
     }
 
@@ -258,7 +260,8 @@ public sealed class CfBlocksFixtureTests
             Operands: rule.Operands,
             ColorScale: null,
             DataBar: null,
-            IconSet: null));
+            IconSet: null,
+            TwinId: null));
 
         rule.Operands.ShouldBeEmpty();
     }
@@ -379,31 +382,26 @@ public sealed class CfBlocksFixtureTests
         // Two decoys, both of which a uri-blind reader would claim: a sparkline `ext` beside the
         // CF one on the sheet, and the `extLst` inside the classic dataBar rule where a producer
         // keeps the classic side's twin GUID. Neither yields a *carrier* entry, which is what this
-        // pins. FS-04 Open 10 (c) is resolved in favour of reading that GUID into CfRule.TwinId,
-        // and it stays out of the carrier list when it lands: exactly the two x14 CF rules arrive.
+        // pins — exactly the two x14 CF rules arrive. The classic-side GUID is read, but it is
+        // read onto its own rule's TwinId (the test below), not into this list.
         Extensions().Count.ShouldBe(2);
     }
 
     [Fact]
-    public void The_classic_half_of_FS_04_1s_twin_key_agrees_with_the_x14_half_in_the_committed_bytes()
+    public void The_classic_rule_keeps_its_half_of_FS_04_1s_twin_key_on_TwinId()
     {
-        // §1's twin key has two halves and only one of them is in the model: the x14 side's @id
-        // reaches CfRuleExtension.Id, while the classic side's extLst/ext{B025F937-…}/x14:id
-        // reaches nothing until Open 10 (c)'s follow-up gives CfRule its TwinId. So no assertion
-        // in this class notices if that ext leaves the fixture — the test above counts the carrier
-        // entries the reader *does* build, and passes just as happily with the decoy deleted —
-        // and Open 10's "the fixture already holds every shape it needs" would stop being true
-        // with the suite green. The half no record holds is read straight off the bytes instead.
-        List<(string Sqref, string TwinId)> halves = ClassicTwinIds();
+        // §1's read list: cfRule/extLst/ext[@uri="{B025F937-…}"]/x14:id, held by §2's
+        // CfRule.TwinId. One rule in the fixture states one, and a second rule carrying the same
+        // GUID would make it select two — §1's W2514, which is FS-04's to raise, not this
+        // reader's. So the assertion is over every rule of the sheet, not just the one.
+        Rules().Where(static rule => rule.TwinId is not null)
+            .Select(static rule => (rule.Type, rule.TwinId))
+            .ShouldBe([(CfRuleType.DataBar, ParseFixtures.CfDataBarTwinId)]);
 
-        // One classic rule carries it, and it is the dataBar rule in the block the x14 dataBar
-        // twin's xm:sqref names. A second would make the GUID select two rules — §1's W2514.
-        halves.Select(static half => half.Sqref).ShouldBe(["C1:C10"]);
-
-        // The relation the key needs, in one assertion: same GUID on both sides, compared the way
-        // §1 says to compare it — "ASCII case-insensitive, a GUID's hex digits are
+        // The relation the key needs, in one assertion: the same GUID on both sides, compared the
+        // way §1 says to compare it — "ASCII case-insensitive, a GUID's hex digits are
         // case-insensitive (RFC 4122 §3)".
-        halves[0].TwinId.ShouldBe(Extensions()[0].Id, StringCompareShould.IgnoreCase);
+        Rule(1, CfRuleType.DataBar).TwinId.ShouldBe(Extensions()[0].Id, StringCompareShould.IgnoreCase);
 
         // And the range half agrees on the same pair, which is what makes this twin the matchable
         // one: both halves select block 2 and nothing else.
@@ -412,20 +410,31 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
+    public void A_rule_stating_no_twin_ext_carries_no_TwinId()
+    {
+        // The other direction, over every other rule of the sheet: §1 makes the member "null
+        // when the rule states no such ext", and a reader that hung the GUID on the block, or on
+        // the rule it happened to be reading when the ext arrived, would fill more than one slot.
+        Rules().Count(static rule => rule.TwinId is null).ShouldBe(Rules().Count - 1);
+    }
+
+    [Fact]
     public void The_second_x14_twin_misses_on_both_halves_of_the_key()
     {
         // The shape §1's unmatchable-twin case — its W2514 — is read against, and the second
         // fixture fact Open 10 (c)'s resolution rests on. Both halves have to miss for the twin
         // to be unmatchable rather than merely mis-keyed, and neither miss is asserted anywhere
-        // else: the id half cannot be, because no record holds the classic side of it yet.
+        // else in this class.
         CfRuleExtension twin = Extensions()[1];
 
         twin.Id.ShouldBe(ParseFixtures.CfIconSetTwinId);
         twin.Ranges.ShouldBe([E1E5]);
 
-        // The id half: no classic rule in the sheet keeps this GUID under its own ext.
-        ClassicTwinIds().ShouldNotContain(
-            half => string.Equals(half.TwinId, twin.Id, StringComparison.OrdinalIgnoreCase));
+        // The id half: no classic rule in the sheet keeps this GUID under its own ext. Compared
+        // case-insensitively, so a fixture that later re-cased either side still misses here for
+        // the reason §1 gives rather than for a spelling.
+        Rules().ShouldNotContain(
+            rule => string.Equals(rule.TwinId, twin.Id, StringComparison.OrdinalIgnoreCase));
 
         // The range half, as the cell set §1 compares: no classic block's sqref reaches E1:E5 at
         // all, so the twin is unmatchable however the two sides are spelt. Asserted as overlap
@@ -520,59 +529,15 @@ public sealed class CfBlocksFixtureTests
 
     private static CfRule Rule(int block, CfRuleType type) => Block(block).Rules.Single(rule => rule.Type == type);
 
+    /// <summary>Every rule of the sheet, block by block in document order — §3 step 1's list.</summary>
+    private static List<CfRule> Rules() => Blocks().SelectMany(static block => block.Rules).ToList();
+
     /// <summary>Whether two ranges share a cell — §1 compares the twin key's range half as a set.</summary>
     private static bool Overlaps(CellRange range, CellRange other) =>
         range.From.Row1 <= other.To.Row1
         && other.From.Row1 <= range.To.Row1
         && range.From.Col1 <= other.To.Col1
         && other.From.Col1 <= range.To.Col1;
-
-    /// <summary>
-    /// The classic half of FS-04 §1's twin key, read off the committed bytes: for every classic
-    /// <c>cfRule</c> carrying one, its block's <c>@sqref</c> and the
-    /// <c>extLst/ext{B025F937-…}/x14:id</c> under it. §2's <c>CfRule</c> has no member for it
-    /// until Open 10 (c)'s follow-up, so the fixture's own markup is the only place to assert it.
-    /// </summary>
-    private static List<(string Sqref, string TwinId)> ClassicTwinIds()
-    {
-        List<(string Sqref, string TwinId)> halves = [];
-        foreach (XElement block in SheetPart().Root!.Elements(S + "conditionalFormatting"))
-        {
-            string sqref = (string?)block.Attribute("sqref") ?? string.Empty;
-            IEnumerable<XElement> exts = block.Elements(S + "cfRule")
-                .Elements(S + "extLst")
-                .Elements(S + "ext")
-                .Where(static ext =>
-                    string.Equals(
-                        (string?)ext.Attribute("uri"),
-                        ParseFixtures.CfClassicTwinExtUri,
-                        StringComparison.Ordinal));
-
-            halves.AddRange(exts.Select(ext => (sqref, ext.Element(X14 + "id")?.Value ?? string.Empty)));
-        }
-
-        return halves;
-    }
-
-    /// <summary>
-    /// The fixture's worksheet part, opened the way the engine opens one — the guarded package and
-    /// the guarded reader, so this never becomes the one test that reads a fixture unguarded.
-    /// </summary>
-    private static XDocument SheetPart()
-    {
-        using ResourceGovernor governor = GuardedRun.Governor();
-        using var package = GuardedPackage.Open(
-            RepoPaths.FixtureInput(ParseFixtures.ConditionalFormattingBlocks),
-            governor);
-        if (!package.TryGetPart(ParseFixtures.CfPart, out OpcPart? part))
-        {
-            throw new InvalidOperationException($"The CF fixture has no '{ParseFixtures.CfPart}'.");
-        }
-
-        using MemoryStream bytes = package.OpenPart(part);
-        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, ParseFixtures.CfPart);
-        return XDocument.Load(reader);
-    }
 
     /// <summary>Every colour the fixture's CF markup resolves, classic and x14 alike.</summary>
     private static List<Rgba> Colors()
@@ -630,7 +595,8 @@ public sealed class CfBlocksFixtureTests
                 text.Append(CultureInfo.InvariantCulture, $"period={rule.TimePeriod} rank={rule.Rank} ");
                 text.Append(CultureInfo.InvariantCulture, $"pct={rule.Percent} bottom={rule.Bottom} ");
                 text.Append(CultureInfo.InvariantCulture, $"above={rule.AboveAverage} equal={rule.EqualAverage} ");
-                text.Append(CultureInfo.InvariantCulture, $"sd={rule.StdDev} ranges={Ranges(rule.Ranges)}\n");
+                text.Append(CultureInfo.InvariantCulture, $"sd={rule.StdDev} twin={rule.TwinId} ");
+                text.Append(CultureInfo.InvariantCulture, $"ranges={Ranges(rule.Ranges)}\n");
                 foreach (CfOperand operand in rule.Operands)
                 {
                     text.Append(CultureInfo.InvariantCulture, $"    operand {Describe(operand)}\n");
@@ -651,8 +617,11 @@ public sealed class CfBlocksFixtureTests
                     text.Append(CultureInfo.InvariantCulture, $"max={bar.MaxLength} show={bar.ShowValue} ");
                     text.Append(CultureInfo.InvariantCulture, $"grad={bar.Gradient} border={bar.Border} ");
                     text.Append(CultureInfo.InvariantCulture, $"bc={Hex(bar.BorderColor)} nf={Hex(bar.NegativeFill)} ");
+                    text.Append(CultureInfo.InvariantCulture, $"nbc={Hex(bar.NegativeBorderColor)} ");
                     text.Append(CultureInfo.InvariantCulture, $"ac={Hex(bar.AxisColor)} dir={bar.Direction} ");
-                    text.Append(CultureInfo.InvariantCulture, $"axis={bar.AxisPosition} ns={bar.NegativeSameAsPositive}\n");
+                    text.Append(CultureInfo.InvariantCulture, $"axis={bar.AxisPosition} ");
+                    text.Append(CultureInfo.InvariantCulture, $"ns={bar.NegativeSameAsPositive} ");
+                    text.Append(CultureInfo.InvariantCulture, $"nbs={bar.NegativeBorderSameAsPositive}\n");
                 }
 
                 if (rule.IconSet is IconSetSpec icons)

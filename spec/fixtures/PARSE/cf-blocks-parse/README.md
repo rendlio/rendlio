@@ -36,7 +36,7 @@ FS-04 §1 names, so a single forward read has to get all of them right at once.
 | block 1 `colorScale` | §1: "2–3 cfvo + equal count color"; the three colours reach `@rgb`, `@theme` and `@indexed` |
 | block 2 `sqref="C1:C10"` `dataBar` | `@minLength`/`@maxLength`/`@showValue` all **omitted**, so §1's 10/90/1 must be produced |
 | block 2 `dataBar/color rgb="00638EC6"` | FS-01 §6.7: "the `@rgb` alpha nibble pair is ignored" — the fill resolves opaque |
-| block 2 `cfRule/extLst/x14:id` | the classic side's half of §1's twin key. FS-04 **Open 10 (c)** is resolved in favour of reading it into `CfRule.TwinId`; this build still consumes it, so the row asserts the decoy it is today — no carrier entry — and gains the GUID when `wi-447e9256` lands |
+| block 2 `cfRule/extLst/x14:id` | the classic side's half of §1's twin key, read into `CfRule.TwinId` (FS-04 **Open 10 (c)**) — and read there and nowhere else, so it is also the decoy that pins the x14 carrier list against a uri-blind reader |
 | block 1 `iconSet` | `@iconSet`, `@showValue`, `@reverse` stated; `@percent="1"` must reach nothing (§1: "ignored") |
 | `cfvo/@gte="0"` | §1's one cfvo flag whose default is 1 |
 | block 3 `sqref="F1:F18"` | one minimal `cfRule` per `ST_CfType` — **all 18** round-trip the enum in one read |
@@ -78,21 +78,25 @@ since been settled, and this fixture already holds every shape its reading needs
 
 - **FS-04 Open 9** — a classic-only `dataBar` has no stated value for the members §1 gives
   defaults only on the x14 element (`Gradient`, `Border`, `Direction`, `AxisPosition`,
-  `NegativeSameAsPositive`, and the nullable colours). The documented fallback is applied
-  and asserted (`A_classic_dataBar_takes_the_x14_defaults_for_the_members_with_no_classic_source`):
-  the x14 defaults, because they are the only values the spec states anywhere for those
-  attributes, `Border` false because §1 states no default for `@border` even there, and the
-  colours null. An oracle probe is filed to settle it.
+  `NegativeSameAsPositive`, `NegativeBorderSameAsPositive` and the four nullable colours). The
+  documented fallback is applied and asserted
+  (`A_classic_dataBar_takes_the_x14_defaults_for_the_members_with_no_classic_source`): the x14
+  defaults, because they are the only values the spec states anywhere for those attributes —
+  including the one whose default is 1 rather than 0, `negativeBarBorderColorSameAsPositive` —
+  `Border` false because §1 states no default for `@border` even there, and the colours null. An
+  oracle probe is filed to settle it.
 - **FS-04 Open 10, resolved** — three facts §1/§5 named that §2's records could not hold:
   `negativeBarBorderColorSameAsPositive` (§5.9 renders from it, `DataBarSpec` had no member), the
   sheet part of a §5.1 `cellref` operand (`CfOperand.Ref` is a sheet-less `CellRef`), and the
   classic side's `x14:id` GUID that §1's twin match keys on. None was coerced while it was open,
-  which is why the resolution costs this fixture no new markup: the first is carried on the x14
-  record, the second is kept verbatim as an `Expression` operand so FS-04 refuses it rather than
-  retargeting it at the wrong sheet, and the third is consumed unread. §1/§2 now give the first a
+  which is why the resolution cost this fixture no new markup: §1/§2 gave the first a
   `DataBarSpec.NegativeBorderSameAsPositive` (with a `NegativeBorderColor` beside it), put the
-  second out of scope at M1 with W2501 reworded to say so, and key the twin match on
-  `CfRule.TwinId` **and** `xm:sqref`. The three members land in the parse front with `wi-447e9256`; until then the assertions here describe this build, not the amended §2.
+  second out of scope at M1 with W2501 reworded to say so, and keyed the twin match on
+  `CfRule.TwinId` **and** `xm:sqref` — and the shapes all three read against were already here.
+  The two `DataBarSpec` members and `CfRule.TwinId` landed in the parse front on **RE-151**, so
+  the assertions below describe the amended §2. The operand is unchanged: it still comes back a
+  verbatim `Expression`, which is what lets FS-04 refuse it rather than retarget it at the wrong
+  sheet.
 
 ## Assertions
 
@@ -108,6 +112,12 @@ since been settled, and this fixture already holds every shape its reading needs
   attribute fails one of them.
 - `An_ext_the_CF_module_does_not_own_yields_no_carrier_entry` — two decoys a uri-blind reader
   would claim.
+- `The_classic_rule_keeps_its_half_of_FS_04_1s_twin_key_on_TwinId` and
+  `A_rule_stating_no_twin_ext_carries_no_TwinId` — §1's twin key from both ends: exactly one of
+  the sheet's rules carries a `TwinId`, it is the `dataBar` on `C1:C10`, and it agrees with the
+  x14 half's `@id` case-insensitively on the same ranges. A second rule carrying the GUID would be
+  §1's W2514, which is FS-04's to raise and not this reader's, so the assertion is over every rule
+  rather than over that one.
 - `A_faithful_CF_parse_reports_nothing` — no warning, exit 0, no `F-PARSE-worksheet`
   `skipped`/`unsupported`, no `F-CF-*` entry at all.
 - `Reading_the_fixture_twice_yields_deep_equal_models_and_identical_reports` and

@@ -281,37 +281,42 @@ public sealed record ColorScaleSpec(IReadOnlyList<Cfvo> Cfvos, IReadOnlyList<Rgb
 /// <param name="Border"><c>@border</c> — x14 only; see the remarks.</param>
 /// <param name="BorderColor"><c>x14:borderColor</c>, or <see langword="null"/> when unstated.</param>
 /// <param name="NegativeFill"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
+/// <param name="NegativeBorderColor"><c>x14:negativeBorderColor</c>, or <see langword="null"/>.</param>
 /// <param name="AxisColor"><c>x14:axisColor</c>, or <see langword="null"/>.</param>
 /// <param name="Direction"><c>@direction</c> — x14 only; see the remarks.</param>
 /// <param name="AxisPosition"><c>@axisPosition</c> — x14 only; see the remarks.</param>
 /// <param name="NegativeSameAsPositive">
 /// <c>@negativeBarColorSameAsPositive</c> — x14 only; see the remarks.
 /// </param>
+/// <param name="NegativeBorderSameAsPositive">
+/// <c>@negativeBarBorderColorSameAsPositive</c> — x14 only; see the remarks. §5.9 draws a
+/// negative bar's outline from it and, when it is clear, from
+/// <paramref name="NegativeBorderColor"/>.
+/// </param>
 /// <remarks>
-/// <para>Six of these members have <b>no classic source at all</b> —
+/// <para>Ten of these members have <b>no classic source at all</b> —
 /// <paramref name="Gradient"/>, <paramref name="Border"/>, <paramref name="Direction"/>,
-/// <paramref name="AxisPosition"/>, <paramref name="NegativeSameAsPositive"/> and the three
-/// nullable colours — because FS-04 §1 states them only on the x14 <c>x14:dataBar</c> element. A
-/// classic <c>dataBar</c> with no x14 twin therefore has no stated value for them, which is
-/// <b>FS-04 Open 9</b>. Until that is settled the parse constructs them from §1's x14 defaults
-/// (<c>gradient</c> 1, <c>direction</c> context, <c>axisPosition</c> automatic,
-/// <c>negativeBarColorSameAsPositive</c> 0), leaves the three colours null, and takes
-/// <paramref name="Border"/> as <see langword="false"/> because §1 states no default for
-/// <c>@border</c> even on the x14 element.</para>
+/// <paramref name="AxisPosition"/>, <paramref name="NegativeSameAsPositive"/>,
+/// <paramref name="NegativeBorderSameAsPositive"/> and the four nullable colours — because FS-04
+/// §1 states them only on the x14 <c>x14:dataBar</c> element. A classic <c>dataBar</c> with no
+/// x14 twin therefore has no stated value for them, which is <b>FS-04 Open 9</b>. Until that is
+/// settled the parse constructs them from §1's x14 defaults (<c>gradient</c> 1,
+/// <c>direction</c> context, <c>axisPosition</c> automatic,
+/// <c>negativeBarColorSameAsPositive</c> 0, <c>negativeBarBorderColorSameAsPositive</c> 1),
+/// leaves the four colours null, and takes <paramref name="Border"/> as <see langword="false"/>
+/// because §1 states no default for <c>@border</c> even on the x14 element.</para>
 /// <para>Nothing is lost when a twin does exist: the x14 side is parsed into an unmerged
-/// <see cref="CfRuleExtension"/>, so FS-04 §1's "x14 attributes override the classic ones"
-/// still has every value it needs. In particular the parse never writes an x14 default over
-/// <paramref name="MinLength"/>, <paramref name="MaxLength"/> or <paramref name="ShowValue"/>,
+/// <see cref="CfRuleExtension"/>, so FS-04 §1's twin merge — "the x14 attributes it
+/// <em>states</em> override the classic ones … an attribute the x14 element omits overrides
+/// nothing" — still has every value it needs. In particular the parse never writes an x14
+/// default over <paramref name="MinLength"/>, <paramref name="MaxLength"/> or <paramref name="ShowValue"/>,
 /// which do have a classic source: x14's own defaults are 0 and 100, and materialising them here
 /// would silently destroy the 10/90/1 the classic element states.</para>
-/// <para><b>Two members FS-04 declares are not here yet.</b> §5.9 draws a negative bar's border
-/// from <c>NegativeBorderSameAsPositive</c> and <c>NegativeBorderColor</c>; <b>FS-04 Open 10
-/// (a)</b> is resolved in favour of both (§2's record and §1's twin-merge bullet name them, and
-/// they join Open 9's no-classic-source class), and moving them onto this record is
-/// <c>wi-447e9256</c>, the follow-up WI that row names. Until it lands both values are carried unmerged on
-/// <see cref="CfDataBarExtension.NegativeBarBorderColorSameAsPositive"/> and
-/// <see cref="CfDataBarExtension.NegativeBorderColor"/> — nothing is lost and nothing is coerced
-/// into the members above.</para>
+/// <para><paramref name="NegativeBorderColor"/> can be null even where
+/// <paramref name="NegativeBorderSameAsPositive"/> is clear and §5.9 needs a colour:
+/// <c>x14:negativeBorderColor</c> is the one member of that class §1 gives no default, which is
+/// <b>FS-04 Open 11</b>. §5.9 states the fallback — the negative bar's own fill colour — and the
+/// parse stands in for it with nothing.</para>
 /// </remarks>
 public sealed record DataBarSpec(
     Cfvo Min,
@@ -324,10 +329,12 @@ public sealed record DataBarSpec(
     bool Border,
     Rgba? BorderColor,
     Rgba? NegativeFill,
+    Rgba? NegativeBorderColor,
     Rgba? AxisColor,
     DataBarDirection Direction,
     DataBarAxisPosition AxisPosition,
-    bool NegativeSameAsPositive);
+    bool NegativeSameAsPositive,
+    bool NegativeBorderSameAsPositive);
 
 /// <summary>An <c>iconSet</c> child (FS-04 §1, §2).</summary>
 /// <param name="SetName">
@@ -378,6 +385,13 @@ public sealed record IconSetSpec(string SetName, IReadOnlyList<Cfvo> Cfvos, bool
 /// <param name="ColorScale">The <c>colorScale</c> child, or <see langword="null"/>.</param>
 /// <param name="DataBar">The <c>dataBar</c> child, or <see langword="null"/>.</param>
 /// <param name="IconSet">The <c>iconSet</c> child, or <see langword="null"/>.</param>
+/// <param name="TwinId">
+/// <c>extLst/ext[@uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"]/x14:id</c> — the classic half of
+/// §1's twin key, or <see langword="null"/> when the rule states no such ext. Kept exactly as
+/// written, because §1 compares it to an <c>x14:cfRule/@id</c> "as an ASCII case-insensitive
+/// string (a GUID's hex digits are case-insensitive, RFC 4122 §3)" — and that comparison, like
+/// the merge it keys and the W2514 it can fail with, is FS-04's.
+/// </param>
 public sealed record CfRule(
     int Priority,
     CfRuleType Type,
@@ -396,7 +410,8 @@ public sealed record CfRule(
     IReadOnlyList<CfOperand> Operands,
     ColorScaleSpec? ColorScale,
     DataBarSpec? DataBar,
-    IconSetSpec? IconSet);
+    IconSetSpec? IconSet,
+    string? TwinId);
 
 /// <summary>
 /// One <c>conditionalFormatting</c> block of a worksheet (FS-01 §3, §4.1; FS-04 §1).
@@ -440,10 +455,9 @@ public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRu
 /// <c>@negativeBarColorSameAsPositive</c>, default <see langword="false"/> (§1).
 /// </param>
 /// <param name="NegativeBarBorderColorSameAsPositive">
-/// <c>@negativeBarBorderColorSameAsPositive</c>, default <see langword="true"/> (§1). §5.9
-/// renders a negative bar's border from it, and FS-04 Open 10 (a) is resolved by giving
-/// <see cref="DataBarSpec"/> a <c>NegativeBorderSameAsPositive</c> member for it; until that
-/// member exists the value is carried here rather than dropped.
+/// <c>@negativeBarBorderColorSameAsPositive</c>, default <see langword="true"/> (§1) — the x14
+/// side of what §5.9 reads off <see cref="DataBarSpec.NegativeBorderSameAsPositive"/>, kept here
+/// unmerged like every other attribute of this record.
 /// </param>
 /// <param name="BorderColor"><c>x14:borderColor</c>, resolved to sRGB, or <see langword="null"/>.</param>
 /// <param name="NegativeFillColor"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
@@ -496,16 +510,15 @@ public sealed record CfDataBarExtension(
 /// rule content" to FS-04's W2507/W2501, so the fact is detected here and reported there.
 /// </param>
 /// <remarks>
-/// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override ("when an x14 twin
-/// exists, x14 attributes override the classic ones"), and a merge performed at parse would
-/// consume the one distinction that rule needs — which values the x14 element actually stated.
-/// The classic side's own <c>cfRule/extLst</c> GUID is not modelled yet, because §2's
-/// <see cref="CfRule"/> has no member for it. FS-04 <b>Open 10 (c)</b> is resolved in favour of
-/// reading it — §1's read list now names
-/// <c>ext[@uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"]/x14:id</c> and §2's
-/// <see cref="CfRule"/> declares a <c>TwinId</c> for it, because <c>xm:sqref</c> alone cannot
-/// choose between rules that all share their block's <c>@sqref</c> — so this build's twin match has
-/// only one half of its key. Reading the ext is <c>wi-447e9256</c>, the follow-up WI that row names.
+/// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override — "when a twin exists,
+/// the x14 attributes it <em>states</em> override the classic ones … an attribute the x14 element
+/// omits overrides nothing" — and a merge performed at parse would consume the one distinction
+/// that rule needs: which values the x14 element actually stated. <see cref="Id"/> is likewise
+/// only one half of §1's twin key; the other is the classic rule's own
+/// <c>extLst/ext[@uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"]/x14:id</c>, which reaches
+/// <see cref="CfRule.TwinId"/>. Both halves have to agree, because <c>xm:sqref</c> alone cannot
+/// choose between rules that all share their block's <c>@sqref</c> — and testing them, like the
+/// merge they key, is FS-04's.
 /// </remarks>
 public sealed record CfRuleExtension(
     string? Id,

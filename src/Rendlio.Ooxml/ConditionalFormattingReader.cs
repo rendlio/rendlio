@@ -16,9 +16,11 @@ namespace Rendlio.Ooxml;
 /// forward pass cannot hand a raw subtree across a module boundary. Everything from FS-04 §3
 /// onward — collecting rules across blocks, the ascending priority sort, <c>stopIfTrue</c>,
 /// range statistics, matching, dxf composition and paint — belongs to the CF module, as does
-/// §1's rule that "when an x14 twin exists, x14 attributes override the classic ones". So this
-/// reader records document order and never sorts, and it parses the x14 side into a parallel
-/// <see cref="CfRuleExtension"/> carrier that it never merges.</para>
+/// §1's twin key (both halves of which this reader records: <see cref="CfRule.TwinId"/> and
+/// <see cref="CfRuleExtension.Id"/>) and its rule that "the x14 attributes it <em>states</em>
+/// override the classic ones". So this reader records document order and never sorts, and it
+/// parses the x14 side into a parallel <see cref="CfRuleExtension"/> carrier that it never
+/// merges.</para>
 /// <para><b>No W25xx code is emitted here.</b> FS-04 owns that range, and every one of its codes
 /// is a statement about evaluation — an operand that is not a literal, a cfvo that will not
 /// resolve, a missing dxf, an unknown icon set. Faithful model building is not a deviation and
@@ -41,6 +43,12 @@ internal sealed class ConditionalFormattingReader
 {
     /// <summary>The <c>ext/@uri</c> FS-04 §1 gives the x14 conditional-formatting extension.</summary>
     internal const string X14ConditionalFormattingUri = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
+
+    /// <summary>
+    /// The <c>ext/@uri</c> FS-04 §1 gives the classic half of the twin key —
+    /// <c>cfRule/extLst/ext[@uri=…]/x14:id</c>, which reaches <see cref="CfRule.TwinId"/>.
+    /// </summary>
+    internal const string ClassicTwinIdUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
 
     /// <summary>FS-04 §1's default for <c>iconSet/@iconSet</c>.</summary>
     internal const string DefaultIconSet = "3TrafficLights1";
@@ -83,7 +91,9 @@ internal sealed class ConditionalFormattingReader
     private const string IconSetAttribute = "iconSet";
     private const string ValueObjectElement = "cfvo";
     private const string ColorElement = "color";
+    private const string ExtensionListElement = "extLst";
     private const string ExtensionElement = "ext";
+    private const string IdElement = "id";
     private const string UriAttribute = "uri";
 
     private const string ConditionalFormattingsElement = "conditionalFormattings";
@@ -439,6 +449,7 @@ internal sealed class ConditionalFormattingReader
         ColorScaleSpec? colorScale = null;
         DataBarSpec? dataBar = null;
         IconSetSpec? iconSet = null;
+        string? twinId = null;
         bool barIncomplete = false;
 
         Children(reader, () =>
@@ -470,13 +481,15 @@ internal sealed class ConditionalFormattingReader
                     iconSet = ReadIconSet(reader, location);
                     return true;
 
+                case ExtensionListElement:
+                    // Where a producer keeps the classic side of §1's twin key. Read for its
+                    // {B025F937-…} ext only; every other ext under it is consumed unread, the way
+                    // anything else a producer adds to a cfRule is. Document order fills the slot,
+                    // the tie-break §1 already applies to a duplicate @priority.
+                    ReadTwinId(reader, ref twinId);
+                    return true;
+
                 default:
-                    // `extLst` — where a producer keeps the classic side's x14 twin GUID. FS-04
-                    // Open 10 (c) is resolved by reading it: §1's read list names the
-                    // {B025F937-…} ext and §2's CfRule declares a TwinId for it. This build does
-                    // not yet, so the ext is consumed here and the twin match has one half of its
-                    // key — wi-447e9256, the follow-up Open 10 names, closes it. Anything else a producer
-                    // adds is consumed the same way.
                     return false;
             }
         });
@@ -509,7 +522,63 @@ internal sealed class ConditionalFormattingReader
             operands,
             colorScale,
             dataBar,
-            iconSet);
+            iconSet,
+            twinId);
+    }
+
+    /// <summary>
+    /// The classic half of FS-04 §1's twin key — the <c>x14:id</c> under this <c>extLst</c>'s
+    /// <c>{B025F937-…}</c> <c>ext</c> — into <paramref name="twinId"/> when that slot is still
+    /// empty and the list holds one.
+    /// </summary>
+    /// <param name="reader">
+    /// The reader, positioned on a <c>cfRule</c>'s <c>extLst</c> start tag. Left on its end tag.
+    /// </param>
+    /// <param name="twinId">The rule's <c>TwinId</c> so far.</param>
+    /// <remarks>
+    /// The <c>extLst</c> is walked whether or not the slot is already filled, because a claiming
+    /// visitor owes <see cref="Children"/> the child's end tag — a second <c>extLst</c> left
+    /// unconsumed would have its own children read as the rule's.
+    /// </remarks>
+    private static void ReadTwinId(XmlReader reader, ref string? twinId)
+    {
+        string? id = null;
+
+        Children(reader, () =>
+        {
+            // Matched ordinal-case-insensitively for the same reason ReadExtensionList matches
+            // the x14 CF uri that way: a uri in registry GUID format has case-insensitive hex
+            // digits (RFC 4122 §3), so an ordinal-exact test against §1's one spelling would drop
+            // a producer that wrote another case — and here that would silently cost the rule the
+            // half of its twin key that separates it from its siblings.
+            if (!Named(reader, SpreadsheetMl, ExtensionElement)
+                || !string.Equals(
+                    reader.GetAttribute(UriAttribute),
+                    ClassicTwinIdUri,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            Children(reader, () =>
+            {
+                if (!Named(reader, OoxmlNamespaces.SpreadsheetMlX14, IdElement))
+                {
+                    return false;
+                }
+
+                // Verbatim, not normalised: §1 compares it to an x14:cfRule/@id as an ASCII
+                // case-insensitive string, and `@id` itself arrives here exactly as written — so
+                // trimming or re-casing one side only would decide the match in the wrong module.
+                string text = XmlText.Read(reader);
+                id ??= text;
+                return true;
+            });
+
+            return true;
+        });
+
+        twinId ??= id;
     }
 
     /// <summary>A <c>colorScale</c> child: cfvos and colours, both in document order (§1, §5.8).</summary>
@@ -572,12 +641,16 @@ internal sealed class ConditionalFormattingReader
 
         incomplete = false;
 
-        // The six members below have no classic source: §1 states their defaults only on the x14
+        // The ten members below have no classic source: §1 states their defaults only on the x14
         // element, so a classic dataBar with no twin has no stated rule (FS-04 Open 9). The x14
         // defaults are the only values the spec states anywhere for them, and @border has none
-        // even there. Nothing is lost when a twin exists — the x14 side stays unmerged, so §1's
-        // override still runs — and the three classic values above are never touched by x14's own
-        // 0/100/1 defaults, which would destroy what this element states.
+        // even there. One of them defaults to 1 rather than 0 — §1's twin-merge bullet makes
+        // NegativeBorderSameAsPositive "the twin's @negativeBarBorderColorSameAsPositive when
+        // there is a twin and that attribute's own default 1 when there is not" — so `default`
+        // would be wrong for it where it is right for the rest. Nothing is lost when a twin
+        // exists (the x14 side stays unmerged, so §1's override still runs), and the three
+        // classic values above are never touched by x14's own 0/100/1 defaults, which would
+        // destroy what this element states.
         return new DataBarSpec(
             cfvos[0],
             cfvos[1],
@@ -589,10 +662,12 @@ internal sealed class ConditionalFormattingReader
             Border: false,
             BorderColor: null,
             NegativeFill: null,
+            NegativeBorderColor: null,
             AxisColor: null,
             DataBarDirection.Context,
             DataBarAxisPosition.Automatic,
-            NegativeSameAsPositive: false);
+            NegativeSameAsPositive: false,
+            NegativeBorderSameAsPositive: true);
     }
 
     /// <summary>An <c>iconSet</c> child (§1). <c>@percent</c> is ignored: cfvo types decide (§1).</summary>
