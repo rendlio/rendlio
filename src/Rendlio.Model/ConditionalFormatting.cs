@@ -181,17 +181,18 @@ public enum CfOperandKind
     Boolean,
 
     /// <summary>
-    /// §5.1's <c>cellref</c> production, unqualified — the address is in
-    /// <see cref="CfOperand.Ref"/>. A reference carrying §5.1's optional <c>sheet '!'</c> part is
-    /// <em>not</em> this kind: <see cref="CellRef"/> has no sheet, so such an operand is
-    /// <see cref="Expression"/> instead (FS-04 Open 10 (b)).
+    /// §5.1's <c>cellref</c> production — an address on the rule's own sheet, in
+    /// <see cref="CfOperand.Ref"/>. A <em>sheet-qualified</em> reference is not this kind:
+    /// §5.1 puts one out of scope at M1 and refuses the whole rule, so it arrives as
+    /// <see cref="Expression"/> with its text verbatim (FS-04 Open 10 (b), resolved — §5.1's
+    /// last paragraph).
     /// </summary>
     Reference,
 
     /// <summary>
-    /// Not one of §5.1's four productions — a function call, arithmetic, or a reference this
-    /// record cannot hold. <see cref="CfOperand.Str"/> carries the <c>formula</c> element's text
-    /// verbatim, which is what FS-04's W2501 quotes; nothing is coerced into a value.
+    /// Not one of §5.1's four productions — a function call, arithmetic, or the sheet-qualified
+    /// reference §5.1 refuses. <see cref="CfOperand.Str"/> carries the <c>formula</c> element's
+    /// text verbatim, which is what FS-04's W2501 quotes; nothing is coerced into a value.
     /// </summary>
     Expression,
 }
@@ -251,8 +252,9 @@ public sealed record Cfvo(CfvoType Type, double? Val, bool Gte);
 /// </param>
 /// <param name="Bool">The boolean, when <paramref name="Kind"/> is <see cref="CfOperandKind.Boolean"/>.</param>
 /// <param name="Ref">
-/// The address, when <paramref name="Kind"/> is <see cref="CfOperandKind.Reference"/>. §5.1
-/// shifts it per evaluated cell; the parse stores it as written, <c>$</c> markers discarded
+/// The address, when <paramref name="Kind"/> is <see cref="CfOperandKind.Reference"/> — always
+/// on the rule's own sheet, which is §5.1's decision and not this record's silence. §5.1 shifts
+/// it per evaluated cell; the parse stores it as written, <c>$</c> markers discarded
 /// (FS-01 §4.2).
 /// </param>
 public sealed record CfOperand(CfOperandKind Kind, double? Number, string? Str, bool? Bool, CellRef? Ref);
@@ -302,11 +304,14 @@ public sealed record ColorScaleSpec(IReadOnlyList<Cfvo> Cfvos, IReadOnlyList<Rgb
 /// <paramref name="MinLength"/>, <paramref name="MaxLength"/> or <paramref name="ShowValue"/>,
 /// which do have a classic source: x14's own defaults are 0 and 100, and materialising them here
 /// would silently destroy the 10/90/1 the classic element states.</para>
-/// <para>§5.9 also renders a negative bar's border from
-/// <c>negativeBarBorderColorSameAsPositive</c>, for which this record declares no member —
-/// <b>FS-04 Open 10 (a)</b>. The value is parsed and carried on
-/// <see cref="CfDataBarExtension.NegativeBarBorderColorSameAsPositive"/> rather than coerced into
-/// one of the members above.</para>
+/// <para><b>Two members FS-04 declares are not here yet.</b> §5.9 draws a negative bar's border
+/// from <c>NegativeBorderSameAsPositive</c> and <c>NegativeBorderColor</c>; <b>FS-04 Open 10
+/// (a)</b> is resolved in favour of both (§2's record and §1's twin-merge bullet name them, and
+/// they join Open 9's no-classic-source class), and moving them onto this record is
+/// <c>wi-447e9256</c>, the follow-up WI that row names. Until it lands both values are carried unmerged on
+/// <see cref="CfDataBarExtension.NegativeBarBorderColorSameAsPositive"/> and
+/// <see cref="CfDataBarExtension.NegativeBorderColor"/> — nothing is lost and nothing is coerced
+/// into the members above.</para>
 /// </remarks>
 public sealed record DataBarSpec(
     Cfvo Min,
@@ -436,8 +441,9 @@ public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRu
 /// </param>
 /// <param name="NegativeBarBorderColorSameAsPositive">
 /// <c>@negativeBarBorderColorSameAsPositive</c>, default <see langword="true"/> (§1). §5.9
-/// renders a negative bar's border from it and <see cref="DataBarSpec"/> declares no member for
-/// it — FS-04 <b>Open 10 (a)</b> — so it is carried here rather than dropped.
+/// renders a negative bar's border from it, and FS-04 Open 10 (a) is resolved by giving
+/// <see cref="DataBarSpec"/> a <c>NegativeBorderSameAsPositive</c> member for it; until that
+/// member exists the value is carried here rather than dropped.
 /// </param>
 /// <param name="BorderColor"><c>x14:borderColor</c>, resolved to sRGB, or <see langword="null"/>.</param>
 /// <param name="NegativeFillColor"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
@@ -467,8 +473,9 @@ public sealed record CfDataBarExtension(
 /// carrier the twin-merge reads.
 /// </summary>
 /// <param name="Id">
-/// <c>@id</c>, the rule GUID §1 matches a twin on, or <see langword="null"/> when the element
-/// states none.
+/// <c>@id</c>, this half of the GUID §1's twin key matches on — the other half is the classic
+/// rule's own <c>x14:id</c> ext. <see langword="null"/> when the element states none, which §1
+/// makes unmatchable (its W2514).
 /// </param>
 /// <param name="Type">
 /// <c>@type</c> when it names one of §5's eighteen values, otherwise <see langword="null"/>.
@@ -491,8 +498,13 @@ public sealed record CfDataBarExtension(
 /// <b>Never merged onto the classic rule.</b> FS-04 §1 owns the override ("when an x14 twin
 /// exists, x14 attributes override the classic ones"), and a merge performed at parse would
 /// consume the one distinction that rule needs — which values the x14 element actually stated.
-/// The classic side's own <c>cfRule/extLst</c> GUID is not modelled, because §2's
-/// <see cref="CfRule"/> has no member for it; that is FS-04 <b>Open 10 (c)</b>.
+/// The classic side's own <c>cfRule/extLst</c> GUID is not modelled yet, because §2's
+/// <see cref="CfRule"/> has no member for it. FS-04 <b>Open 10 (c)</b> is resolved in favour of
+/// reading it — §1's read list now names
+/// <c>ext[@uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"]/x14:id</c> and §2's
+/// <see cref="CfRule"/> declares a <c>TwinId</c> for it, because <c>xm:sqref</c> alone cannot
+/// choose between rules that all share their block's <c>@sqref</c> — so this build's twin match has
+/// only one half of its key. Reading the ext is <c>wi-447e9256</c>, the follow-up WI that row names.
 /// </remarks>
 public sealed record CfRuleExtension(
     string? Id,

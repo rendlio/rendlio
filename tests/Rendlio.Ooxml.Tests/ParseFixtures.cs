@@ -128,8 +128,9 @@ internal static class ParseFixtures
 
     /// <summary>
     /// The <c>ext/@uri</c> a producer hangs the classic side's twin GUID under. Present in the
-    /// fixture and modelled by nothing: §1's read list does not name it and FS-04 §2's
-    /// <c>CfRule</c> has no member for it (FS-04 Open 10 (c)).
+    /// fixture and modelled by nothing yet: FS-04 Open 10 (c) is resolved by naming it in §1's
+    /// read list and giving §2's <c>CfRule</c> a <c>TwinId</c>, and the parse front takes it with
+    /// <c>wi-447e9256</c>.
     /// </summary>
     internal const string CfClassicTwinExtUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
 
@@ -1049,9 +1050,9 @@ internal static class ParseFixtures
         xml.Append(
             """<cfRule type="cellIs" priority="6" operator="lessThan"><formula>SUM(A1:A2)</formula></cfRule>""");
 
-        // A single cell reference that carries §5.1's optional sheet part. CfOperand.Ref is a
-        // sheet-less CellRef, so this is the operand FS-04 Open 10 (b) is about: kept verbatim as
-        // an Expression rather than retargeted by dropping the sheet name.
+        // A sheet-qualified single cell reference — the operand FS-04 Open 10 (b) is about, and
+        // §5.1 now puts one out of scope at M1: kept verbatim as an Expression for W2501 rather
+        // than retargeted by dropping the sheet name.
         xml.Append(
             CultureInfo.InvariantCulture,
             $"""<cfRule type="cellIs" priority="7" operator="greaterThanOrEqual"><formula>'{CfSheet}'!$A$1</formula></cfRule>""");

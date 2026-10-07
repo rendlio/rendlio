@@ -471,9 +471,12 @@ internal sealed class ConditionalFormattingReader
                     return true;
 
                 default:
-                    // `extLst` — where a producer keeps the classic side's x14 twin GUID, which
-                    // §1's read list does not name and §2's CfRule has no member for (FS-04
-                    // Open 10 (c)) — and anything else a producer adds.
+                    // `extLst` — where a producer keeps the classic side's x14 twin GUID. FS-04
+                    // Open 10 (c) is resolved by reading it: §1's read list names the
+                    // {B025F937-…} ext and §2's CfRule declares a TwinId for it. This build does
+                    // not yet, so the ext is consumed here and the twin match has one half of its
+                    // key — wi-447e9256, the follow-up Open 10 names, closes it. Anything else a producer
+                    // adds is consumed the same way.
                     return false;
             }
         });
@@ -659,11 +662,11 @@ internal sealed class ConditionalFormattingReader
     /// One <c>formula</c> child, classified against FS-04 §5.1's operand grammar.
     /// </summary>
     /// <remarks>
-    /// Anything the grammar does not admit — a function call, arithmetic, or a reference carrying
-    /// §5.1's optional sheet part, which <see cref="CellRef"/> cannot hold (FS-04 Open 10 (b)) —
-    /// comes back as <see cref="CfOperandKind.Expression"/> with the text verbatim. That is the
-    /// shape §2 admits for it and it coerces nothing: dropping a sheet name to make the reference
-    /// fit would silently retarget it at another sheet's cell.
+    /// Anything the grammar does not admit — a function call, arithmetic, or a sheet-qualified
+    /// reference, which <see cref="CellRef"/> cannot hold and which §5.1 puts out of scope at M1
+    /// (FS-04 Open 10 (b), resolved) — comes back as <see cref="CfOperandKind.Expression"/> with
+    /// the text verbatim, which is what §5.1's W2501 quotes. It coerces nothing: dropping a sheet
+    /// name to make the reference fit would silently retarget it at this sheet's own cell.
     /// </remarks>
     private static CfOperand ReadOperand(XmlReader reader)
     {
