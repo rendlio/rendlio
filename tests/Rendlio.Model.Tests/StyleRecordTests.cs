@@ -174,7 +174,7 @@ public sealed class StyleRecordTests
     public void An_id_that_addresses_no_record_is_signalled_rather_than_silently_defaulted(int id)
     {
         // FS-01 assigns no warning code to a fontId or borderId past its table — the same silence
-        // §6.2 leaves for a style index past cellXfs (OPEN-28 (a), OPEN-30). So the table returns
+        // §6.2 leaves for a style index past cellXfs (OPEN-28 (a), OPEN-32). So the table returns
         // the default AND says the id addressed nothing, and the consumer owns the report entry.
         StyleTable table = Table([FontRecord.Default], [BorderRecord.None]);
 

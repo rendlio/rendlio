@@ -11,7 +11,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <remarks>
 /// <para><b>Why the culture cases are here at all.</b> <c>StyleTableReader</c>'s size read is the
 /// second hand-rolled <c>xsd:double</c> in this assembly — <see cref="RichTextReader"/> carries the
-/// twin for the same attribute on an <c>rPr</c>, which FS-01 OPEN-30 (b) and OPEN-24 (a) tie
+/// twin for the same attribute on an <c>rPr</c>, which FS-01 OPEN-32 (b) and OPEN-24 (a) tie
 /// together — and only the rich-text copy had a fractional value in a test. Two copies of one parse
 /// are free to drift, and the drift is invisible to every integer size the fixtures state:
 /// <c>11</c> and <c>12</c> read identically through the invariant culture and through de-DE, so a
@@ -74,7 +74,7 @@ public sealed class StyleRecordBoundaryTests
     {
         // The mirror of the case above, and the half a culture-reading implementation would pass
         // silently. "11,5" is a well-formed double in de-DE and "١١" is one in ar-SA;
-        // §6.4 reads neither, so each is W2010 and the record states no size (OPEN-30 (b)).
+        // §6.4 reads neither, so each is W2010 and the record states no size (OPEN-32 (b)).
         StyleRunResult run = Under(
             culture,
             () => Run(Fonts(FormattableString.Invariant($"""<sz val="{value}"/>"""))));
@@ -96,7 +96,7 @@ public sealed class StyleRecordBoundaryTests
     [InlineData("11pt")]
     public void A_size_that_is_not_a_positive_finite_number_states_no_size(string value)
     {
-        // §6.4 gives `sz` a size in points, and OPEN-30 (b) reads anything else as stating none
+        // §6.4 gives `sz` a size in points, and OPEN-32 (b) reads anything else as stating none
         // rather than as carrying a number the file cannot have meant. All three arms of the guard
         // are here: the parse itself, the finiteness check (NaN and both infinities, which an
         // overflowing exponent also produces), and the positivity check.

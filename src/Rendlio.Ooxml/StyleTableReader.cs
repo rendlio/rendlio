@@ -859,7 +859,7 @@ public static class StyleTableReader
             // LATIN typeface at model build". East-asian and complex-script faces are the text
             // module's at M5 and are deliberately not selected. When the workbook declares no
             // theme, or its theme names no face for the slot, there is nothing to replace the
-            // typeface with and the record's own `name` stands (FS-01 OPEN-30).
+            // typeface with and the record's own `name` stands (FS-01 OPEN-32).
             if (scheme is FontScheme selected)
             {
                 name = (selected == FontScheme.Major ? theme?.MajorLatinTypeface : theme?.MinorLatinTypeface)
@@ -981,7 +981,7 @@ public static class StyleTableReader
         /// Absent is <c>none</c>, which is <c>CT_BorderPr/@style</c>'s own schema default, so a
         /// bare <c>&lt;left/&gt;</c> draws nothing and says nothing. A value outside the fourteen
         /// takes that same default with <b>W2010</b> — §6.8's "unknown enum values → attribute
-        /// dropped + W2010" applied to the enum §6.6 owns (FS-01 OPEN-30).
+        /// dropped + W2010" applied to the enum §6.6 owns (FS-01 OPEN-32).
         /// </remarks>
         private BorderStyle ReadBorderStyle(XmlReader reader, string side) =>
             reader.GetAttribute("style") switch
@@ -1050,7 +1050,7 @@ public static class StyleTableReader
         /// baseline is what the absence of a vertical alignment renders as and nothing is
         /// approximated by saying so. An unknown value takes W2010 and the same baseline: unlike a
         /// rich-text run, where dropping the property lets the cell font's own value through, a
-        /// font record has nothing to fall back to (FS-01 OPEN-30).
+        /// font record has nothing to fall back to (FS-01 OPEN-32).
         /// </remarks>
         private VertAlignKind ReadVertAlign(XmlReader reader) =>
             reader.GetAttribute(ValueAttribute) switch

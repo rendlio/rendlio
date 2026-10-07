@@ -55,7 +55,7 @@ namespace Rendlio.Model;
 /// <c>scheme/@val</c>, kept alongside the typeface it produced. Reporting and the text module's
 /// fallback hints both need to know a face came from the theme rather than from the file, and a
 /// <c>scheme</c> whose theme declares no face for the slot leaves <see cref="Name"/> as written
-/// while still recording the request (FS-01 OPEN-30).
+/// while still recording the request (FS-01 OPEN-32).
 /// </param>
 public sealed record FontRecord(
     string? Name,
