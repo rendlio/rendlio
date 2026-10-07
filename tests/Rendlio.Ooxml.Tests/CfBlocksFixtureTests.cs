@@ -121,8 +121,8 @@ public sealed class CfBlocksFixtureTests
                 // verbatim for the W2501 FS-04 raises.
                 "Expression=SUM(A1:A2)",
 
-                // A cell reference carrying §5.1's optional sheet part. CfOperand.Ref is a
-                // sheet-less CellRef, so this is FS-04 Open 10 (b): refused verbatim rather than
+                // A sheet-qualified cell reference. §5.1 puts one out of scope at M1 and refuses
+                // the whole rule (FS-04 Open 10 (b), resolved), so it arrives verbatim rather than
                 // retargeted at this sheet's A1 by dropping the name.
                 "Expression='CF'!$A$1",
             ]);
@@ -373,8 +373,9 @@ public sealed class CfBlocksFixtureTests
     {
         // Two decoys, both of which a uri-blind reader would claim: a sparkline `ext` beside the
         // CF one on the sheet, and the `extLst` inside the classic dataBar rule where a producer
-        // keeps the classic side's twin GUID (FS-04 Open 10 (c) — §2's CfRule has no member for
-        // it, so it is consumed and modelled by nothing). Exactly the two x14 CF rules arrive.
+        // keeps the classic side's twin GUID. Neither yields a *carrier* entry, which is what this
+        // pins. FS-04 Open 10 (c) is resolved in favour of reading that GUID into CfRule.TwinId,
+        // and it stays out of the carrier list when it lands: exactly the two x14 CF rules arrive.
         Extensions().Count.ShouldBe(2);
     }
 
