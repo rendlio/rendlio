@@ -11,14 +11,23 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Shouldly" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
+    <!-- Rendlio.NumberFormats is a leaf and never references Rendlio.Report (FS-00 §4) — that is
+         the whole substance of FS-02 §1's reporting seam. This TEST project references Report on
+         purpose: Fs02SeamContractTests cross-checks FS-02's locally-spelled DiagnosticStatus /
+         DiagnosticSeverity against FS-09's FeatureStatus / WarningSeverity, and renders FS-02's
+         published W21xx templates through the real WarningMessageTable. Asserting the leaf rule
+         needs to see both sides of it; the rule itself is asserted against the csproj text. -->
+    <ProjectReference Include="..\..\src\Rendlio.Report\Rendlio.Report.csproj" />
   </ItemGroup>
 
 </Project>
