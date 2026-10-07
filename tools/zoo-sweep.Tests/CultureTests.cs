@@ -17,10 +17,15 @@ namespace ZooSweep.Tests;
 /// back. A counter written under one culture and parsed under another does not produce a
 /// mangled report — <see cref="long.TryParse(string, IFormatProvider, out long)"/> returns false
 /// and <c>OutcomeMap.Count</c> yields 0 — so the file silently loses its rows instead.</para>
-/// <para><c>tr-TR</c> is the second culture because the census decides scope by extension. Its
-/// dotless lowercase <c>i</c> is what turns a culture-sensitive case fold on <c>.XLSX</c> into a
-/// file the battery never opens, which the intake census would report as a shrunken population
-/// rather than as an error.</para>
+/// <para><c>tr-TR</c> is the second culture only because it is a second one, configured
+/// independently of <c>de-DE</c> over the same formatted surface. It is deliberately *not* here
+/// for a Turkish case-fold hazard on the extension rule, because there is none to find on two
+/// separate counts: <c>.xlsx</c> and <c>.xlsm</c> carry no <c>i</c> for the dotless fold to
+/// reach, and <c>DatasetCensus</c> decides scope with
+/// <see cref="StringComparison.OrdinalIgnoreCase"/> and tallies with
+/// <see cref="string.ToLowerInvariant"/> anyway, so no culture reaches that decision. The
+/// uppercase file below therefore pins something culture-independent — that scope selection
+/// ignores case at all — which is worth pinning on its own terms.</para>
 /// </remarks>
 public sealed class CultureTests
 {
@@ -50,8 +55,9 @@ public sealed class CultureTests
 
         Untimed(localised).ShouldBe(Untimed(invariant));
 
-        // The uppercase extension is the tr-TR case: `.XLSX` reaches the battery, so the
-        // population is the same size under every culture rather than quietly two files smaller.
+        // Not a culture assertion (see the remarks): `.XLSX` reaches the battery because scope
+        // selection is case-insensitive, so this population is four files under every culture
+        // rather than three. It rides along here because this is where an uppercase name exists.
         localised.Field("SHOUTING.XLSX", "kind").ShouldBe("ParseOk");
         localised.Field("SHOUTING.XLSX", "class").ShouldBe("Xlsx");
     }
