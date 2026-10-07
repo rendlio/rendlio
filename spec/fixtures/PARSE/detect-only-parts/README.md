@@ -153,6 +153,13 @@ fixture, and it is not taken here.
 8. The hyperlink model round-trips external, internal and tooltip; the unplaceable `@ref` is
    dropped with W1016.
 
+`tests/Rendlio.Ooxml.Tests/ExcelVerdictFixturePackageTests.cs` pins §"Ground truth" instead: that
+the package still carries each of the five constructs the `refuses-by-design` verdict was bisected
+to — the macro-enabled main content type, the eight-byte `vbaProject.bin`, the childless
+`connections`/`calcChain` stubs and the `@sqref`-less third `dataValidation` — and that the ledger
+still records that verdict. The assertions above are about warnings and features, so all eight
+stay green if a construct is repaired and the workbook silently stops refusing.
+
 ## Expectation at this milestone
 
 No `expected.ir.json`: nothing here reaches the IR. Hyperlinks become PDF link annotations at M4
