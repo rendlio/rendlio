@@ -46,15 +46,15 @@ features:
   - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
 
   # --- STY (FS-01) ---
-  - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01 }
-  - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01 }
+  - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01, fixtures: [STY/alignment-model] }
+  - { id: F-STY-borders,              area: STY, title: "border records: 14 styles + diagonals",                     milestone: M1, fs: FS-01, fixtures: [STY/borders-all-styles] }
   - { id: F-STY-colors-indexed,       area: STY, title: "legacy palette + indexedColors override",                   milestone: M1, fs: FS-01, fixtures: [STY/indexed-palette] }
   - { id: F-STY-colors-theme,         area: STY, title: "clrScheme slots, index swap, tint maths",                   milestone: M1, fs: FS-01, fixtures: [STY/theme-sysclr-no-lastclr, STY/theme-tints] }
   - { id: F-STY-dxf,                  area: STY, title: "differential formats for CF/table styles",                  milestone: M1, fs: FS-01 }
   - { id: F-STY-fills-gradient,       area: STY, title: "gradient fills (banded)",                                   milestone: M4, fs: FS-01, fixtures: [STY/gradient-m1] }
   - { id: F-STY-fills-pattern,        area: STY, title: "pattern fills — coverage blend",                            milestone: M1, fs: FS-01, fixtures: [STY/fill-color-defaults, STY/pattern-fills-all] }
   - { id: F-STY-fills-pattern-exact,  area: STY, title: "pattern fills — exact 8×8 tiling",                          milestone: M4, fs: FS-01 }
-  - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01 }
+  - { id: F-STY-fonts,                area: STY, title: "font records incl. theme major/minor scheme",               milestone: M1, fs: FS-01, fixtures: [STY/fonts-theme-scheme] }
   - { id: F-STY-numfmt-table,         area: STY, title: "built-in + custom numFmt id mapping",                       milestone: M1, fs: FS-01, fixtures: [STY/numfmt-builtin-ids] }
   - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags, STY/rowcol-precedence] }
 

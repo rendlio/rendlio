@@ -301,31 +301,32 @@ public sealed class StyleTableTests
     public void Building_a_table_needs_every_list_and_a_palette()
     {
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            null!, [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
+            null!, [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], null!, [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
+            [], null!, [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], null!, ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentNullException>(() => new StyleTable([], [], [], null!, 1, [], 1, 0, 0, IndexedPalette.Default));
+            [], [], null!, ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, null!, 1, 0, 0, IndexedPalette.Default));
+            [], [], [], null!, [], [], [], 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, null!));
+            [], [], [], ImmutableDictionary<int, string>.Empty, null!, [], [], 0, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable(
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], null!, [], 0, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable(
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], null!, 0, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable(
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, null!));
     }
 
     [Fact]
     public void A_negative_slot_count_is_not_a_table()
     {
-        // The fills table has no arm here: since §6.5 landed it is a list of records rather than a
-        // count, and a list cannot be negative.
+        // The fonts, fills and borders tables have no arm here: since §6.4, §6.5 and §6.6 landed
+        // each is a list of records rather than a count, and a list cannot be negative.
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, -1, [], 1, 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], -1, 0, IndexedPalette.Default));
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], -1, 0, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, -1, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, -1, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, -1, IndexedPalette.Default));
     }
 
     [Fact]
@@ -382,7 +383,8 @@ public sealed class StyleTableTests
         // §6.5 turned `fills` from a slot count into a public list of records, so the copy the
         // constructor takes is now part of the contract: a caller that kept its builder list must
         // not be able to reach into a built table, which every stage downstream of parsing shares.
-        // The four sibling tables are still ints and cannot be reached into at all.
+        // §6.4's fonts and §6.6's borders take the same copy for the same reason; the two
+        // tables that remain counts cannot be reached into at all.
         List<Fill> supplied = [Fill.None];
 
         StyleTable table = new(
@@ -390,9 +392,9 @@ public sealed class StyleTableTests
             [],
             [],
             ImmutableDictionary<int, string>.Empty,
-            fontCount: 1,
+            fonts: [FontRecord.Default],
             fills: supplied,
-            borderCount: 1,
+            borders: [BorderRecord.None],
             differentialFormatCount: 0,
             tableStyleCount: 0,
             IndexedPalette.Default);
@@ -417,9 +419,9 @@ public sealed class StyleTableTests
             namedFormats ?? [],
             namedStyles ?? [],
             numberFormats ?? ImmutableDictionary<int, string>.Empty,
-            fontCount: 1,
+            fonts: [FontRecord.Default],
             fills: [Fill.None],
-            borderCount: 1,
+            borders: [BorderRecord.None],
             differentialFormatCount: 0,
             tableStyleCount: 0,
             IndexedPalette.Default);

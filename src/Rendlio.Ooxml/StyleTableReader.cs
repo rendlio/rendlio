@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -6,7 +7,8 @@ namespace Rendlio.Ooxml;
 
 /// <summary>
 /// Reads <c>xl/styles.xml</c> into a <see cref="StyleTable"/>: FS-01 §6.1's tables, §6.2's xf
-/// records and §6.3's number-format id plumbing.
+/// records, §6.3's number-format id plumbing, and the font (§6.4), border (§6.6) and alignment
+/// (§6.8) records.
 /// </summary>
 /// <remarks>
 /// <para>The part is "fully parsed (bounded, small)" (§2.1) and <b>required</b> when present:
@@ -14,17 +16,20 @@ namespace Rendlio.Ooxml;
 /// Its <em>absence</em> is not an error — §6.1 gives a workbook without one the synthetic defaults
 /// of <see cref="StyleTable.Synthetic"/>, with no warning, because a file that declares no styles
 /// renders every cell in the default format faithfully.</para>
-/// <para><b>What this reader does not read.</b> The contents of a <c>font</c>, <c>border</c> or
-/// <c>dxf</c> record — §6.4, §6.6 and the dxf half of §6.2 — belong to the fronts that own those
-/// sections. Each is counted and consumed, which is what gives an <c>xf</c>'s ids something to be
-/// range-checked against, and the element seams below are where those fronts attach. §6.5's
-/// <c>fill</c> records have already taken that seam: they are read through
-/// <see cref="FillReader"/>, and their <em>count</em> is now just how many there are.</para>
-/// <para><b>A fill's colours are resolved after the walk, not during it.</b> §6.7's <c>@indexed</c>
-/// rung reads the workbook palette, and the palette comes from <c>colors/indexedColors</c> —
-/// <c>CT_Stylesheet</c>'s <em>last</em> child, where <c>fills</c> is its third. So the walk collects
-/// drafts and <c>StylesPass.Complete</c> resolves them, for the same reason §6.3's unknown-id check
-/// is deferred there: no verdict may depend on the order a producer wrote the tables in.</para>
+/// <para><b>What this reader does not read.</b> The contents of a <c>dxf</c> record — the dxf half
+/// of §6.2 — belong to the front that owns that section. It is counted and consumed, which is what
+/// gives an <c>xf</c>'s id something to be range-checked against, and the element seam below is
+/// where that front attaches. §6.4's <c>font</c>, §6.5's <c>fill</c> and §6.6's <c>border</c>
+/// records have all taken that seam already: each is read as a record here, and its <em>count</em>
+/// is now just how many there are.</para>
+/// <para><b>Colours resolve after the walk, not during it.</b> A font's, a border side's or a
+/// fill's <c>color</c> may be <c>@indexed</c>, and §6.7.1's palette override lives in
+/// <c>colors/indexedColors</c> — the <em>last</em> child of <c>styleSheet</c> in
+/// <c>CT_Stylesheet</c>'s sequence. Resolving a colour where it is read would therefore resolve
+/// every font, border and fill against the default palette in exactly the workbooks that override
+/// it. So the walk buffers each element's attributes as a draft and
+/// <see cref="StylesPass.Complete"/> runs §6.7's ladder once the palette is known — the same
+/// order-agnosticism §6.3's id check already takes, and for the same reason.</para>
 /// <para>The walk is depth-keyed rather than name-keyed, the way <see cref="WorksheetReader"/>'s
 /// is and for the same reason: <c>numFmt</c> is a child of <c>numFmts</c> <em>and</em> of every
 /// <c>dxf</c>, <c>color</c> occurs in fonts, fills, borders and dxfs alike, and <c>xf</c> means
@@ -56,6 +61,29 @@ public static class StyleTableReader
     private const string AlignmentElement = "alignment";
     private const string ProtectionElement = "protection";
 
+    // §6.4's font children. A font record's typeface element is `name`, not the `rFont` a rich-text
+    // run carries (ECMA-376 Part 1 §18.8.22 CT_Font vs §18.4.7 CT_RPrElt).
+    private const string FontNameElement = "name";
+    private const string SizeElement = "sz";
+    private const string BoldElement = "b";
+    private const string ItalicElement = "i";
+    private const string UnderlineElement = "u";
+    private const string StrikeElement = "strike";
+    private const string VertAlignElement = "vertAlign";
+    private const string FamilyElement = "family";
+    private const string CharsetElement = "charset";
+    private const string SchemeElement = "scheme";
+
+    // §6.6's five sides. `color` is shared with §6.4's font records.
+    private const string LeftElement = "left";
+    private const string RightElement = "right";
+    private const string TopElement = "top";
+    private const string BottomElement = "bottom";
+    private const string DiagonalElement = "diagonal";
+    private const string ColorElement = "color";
+
+    private const string ValueAttribute = "val";
+
     /// <summary>
     /// The schema path a malformed palette entry is reported under (FS-09 §5: name the place,
     /// never the value). The 1-based position is part of the place — §6.7.1's override is
@@ -85,18 +113,19 @@ public static class StyleTableReader
     /// W8103) and its <see cref="ResourceGovernor.EntryCheckpointInterval"/> cadence is kept over
     /// the style records (§6 item 3).
     /// </param>
-    /// <param name="report">The run accumulator; W2001, W2007 and W2010 land here.</param>
+    /// <param name="report">The run accumulator; W2001, W2002, W2005, W2007 and W2010 land here.</param>
     /// <param name="theme">
-    /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when the
-    /// package holds none. Needed because §6.5's fills carry <c>color</c> elements and §6.7's
-    /// <c>@theme</c> rung resolves against it; passing none sends such a colour down §6.7's
-    /// theme-slot-unavailable arm, which is <b>W2002</b> and the context default.
+    /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when
+    /// the package holds none. Supplies both the <c>@theme</c> colour slots a font, border or fill
+    /// colour may name (§6.7.2) and the <c>fontScheme</c> latin typefaces a <c>scheme</c> element
+    /// selects (§6.4). Passing none sends such a colour down §6.7's theme-slot-unavailable arm,
+    /// which is <b>W2002</b> and the context default.
     /// </param>
     /// <returns>
     /// The style table, or <see cref="StyleTable.Synthetic"/> when the workbook points at no style
     /// part (FS-01 §6.1).
     /// </returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <exception cref="ArgumentNullException">Any argument other than the theme is null.</exception>
     /// <exception cref="InvalidContainerException">The part is malformed: W1004, exit 3 (§1.4).</exception>
     /// <exception cref="ResourceLimitException">
     /// The part declares more <c>cellXfs</c> records than <see cref="ResourceLimits.MaxStyles"/>
@@ -162,6 +191,8 @@ public static class StyleTableReader
         private readonly List<CellFormat> _cellFormats = [];
         private readonly List<CellFormat> _namedFormats = [];
         private readonly List<NamedCellStyle> _namedStyles = [];
+        private readonly List<FontDraft> _fonts = [];
+        private readonly List<BorderDraft> _borders = [];
         private readonly Dictionary<int, string> _numberFormats = [];
         private readonly List<Rgba> _paletteOverride = [];
         private readonly List<FillDraft> _fills = [];
@@ -175,10 +206,9 @@ public static class StyleTableReader
         private readonly ReportLocation _location = ReportLocation.ForObject(null, partName);
 
         private string? _openChild;
-        private int _fontCount;
-        private int _borderCount;
         private int _differentialFormatCount;
         private int _tableStyleCount;
+        private int _alignmentCount;
         private bool _indexedColorsTaken;
 
         /// <summary>The parse callback handed to <see cref="PartReader"/>.</summary>
@@ -257,11 +287,19 @@ public static class StyleTableReader
             // and be reported as addressing nothing (FS-01 OPEN-28).
             IReadOnlyList<CellFormat> cellFormats = _cellFormats.Count > 0 ? _cellFormats : [CellFormat.Default];
 
-            // Built before the fills because §6.7's @indexed rung reads it, and the whole part has
-            // now been seen — which is the point of deferring the fills this far (§6.7.1).
+            // The palette first, because §6.7.1's override is what the deferred font, fill and
+            // border colours resolve against and `colors` is the last child of `styleSheet` — which
+            // is the point of deferring all three this far (§6.7.1).
             IndexedPalette palette = _paletteOverride.Count > 0
                 ? IndexedPalette.WithOverride(_paletteOverride)
                 : IndexedPalette.Default;
+
+            // All three are hoisted rather than inlined into the call below: each one RESOLVES
+            // colours, so each one can report, and leaning on C#'s argument evaluation order for
+            // the order three stages write to the report would be a determinism claim (FS-00 §3
+            // R4) resting on a language rule nobody reading this would think to check. The order
+            // here is §6.1's own table order — fonts, fills, borders.
+            List<FontRecord> fonts = ResolveFonts(palette);
 
             // Which fill slots a declared format can select. §6.5's W2003/W2004 are raised only
             // for these: a `fills` entry no `xf` names paints nothing, and Excel writes a bare
@@ -293,14 +331,16 @@ public static class StyleTableReader
                     selectable.Contains(fillId)));
             }
 
+            List<BorderRecord> borders = ResolveBorders(palette);
+
             var table = new StyleTable(
                 cellFormats,
                 _namedFormats,
                 _namedStyles,
                 _numberFormats,
-                _fontCount,
+                fonts,
                 fills,
-                _borderCount,
+                borders,
                 _differentialFormatCount,
                 _tableStyleCount,
                 palette);
@@ -328,8 +368,111 @@ public static class StyleTableReader
             // approximated and claiming otherwise would put a false sentence in the report.
             report.Add(Features.F_STY_XfResolution, FeatureStatus.Rendered, _location);
 
+            // §6.4, §6.6 and §6.8 are model contracts: the record carries what the file stated,
+            // and every question of how it prints belongs to a later module — physical font
+            // resolution to Rendlio.Text (W5xxx), stroke widths and edge conflicts to the layout
+            // module (§6.6, OPEN-11), and every alignment semantic to FS-03 §8. So a parsed record
+            // is `rendered` and there is no `approximated` arm here. A value outside its declared
+            // set is carried by its own W2010 rather than by a demoted occurrence, which is the
+            // reading §5's F-PARSE-rich-text already takes for the very same unknown `u/@val`, and
+            // which §7's status policy supports: it lists what is "rendered inexactly" — pattern
+            // blends, the gradient midpoint, legacy run properties — and an out-of-set enum is not
+            // among them. A record's colour reports itself, through ColorReader's own two entries.
+            //
+            // One occurrence per record, which is ColorReader's granularity for the colour elements
+            // of this same part: FS-09 counts what the workbook holds, and "this file declares 14
+            // border records" is the fact the compat report is for. A table the part does not
+            // declare is not recorded at all — a zero-count entry would claim the feature appeared.
+            //
+            // Written out three times rather than routed through one helper taking the id as a
+            // parameter: RENDLIO003 requires the id at the call site to be a generated `Features.*`
+            // member, and a string parameter is exactly the indirection the rule exists to refuse
+            // (FS-00 §9). ColorReader spells its two Add calls out for the same reason.
+            for (int occurrence = 0; occurrence < _fonts.Count; occurrence++)
+            {
+                report.Add(Features.F_STY_Fonts, FeatureStatus.Rendered, _location);
+            }
+
+            for (int occurrence = 0; occurrence < _borders.Count; occurrence++)
+            {
+                report.Add(Features.F_STY_Borders, FeatureStatus.Rendered, _location);
+            }
+
+            for (int occurrence = 0; occurrence < _alignmentCount; occurrence++)
+            {
+                report.Add(Features.F_STY_Alignment, FeatureStatus.Rendered, _location);
+            }
+
             return table;
         }
+
+        /// <summary>
+        /// §6.4's records with §6.7's ladder run over each <c>color</c> the walk buffered, against
+        /// the palette the whole part decided.
+        /// </summary>
+        private List<FontRecord> ResolveFonts(IndexedPalette palette)
+        {
+            var fonts = new List<FontRecord>(_fonts.Count);
+            foreach (FontDraft draft in _fonts)
+            {
+                fonts.Add(new FontRecord(
+                    draft.Name,
+                    draft.SizePt,
+                    draft.Bold,
+                    draft.Italic,
+                    draft.Underline,
+                    draft.Strike,
+                    draft.VertAlign,
+                    Color(draft.Color, ColorContext.TextOrBorder, "font/color", palette),
+                    draft.Family,
+                    draft.Charset,
+                    draft.Scheme));
+                _entries.Advance();
+            }
+
+            return fonts;
+        }
+
+        /// <summary>§6.6's records, with the same deferred colour resolution.</summary>
+        private List<BorderRecord> ResolveBorders(IndexedPalette palette)
+        {
+            var borders = new List<BorderRecord>(_borders.Count);
+            foreach (BorderDraft draft in _borders)
+            {
+                borders.Add(new BorderRecord(
+                    Edge(draft.Left, LeftElement, palette),
+                    Edge(draft.Right, RightElement, palette),
+                    Edge(draft.Top, TopElement, palette),
+                    Edge(draft.Bottom, BottomElement, palette),
+                    Edge(draft.Diagonal, DiagonalElement, palette),
+                    draft.DiagonalUp,
+                    draft.DiagonalDown));
+                _entries.Advance();
+            }
+
+            return borders;
+        }
+
+        private BorderEdge Edge(EdgeDraft draft, string side, IndexedPalette palette) => new(
+            draft.Style,
+            Color(draft.Color, ColorContext.TextOrBorder, "border/" + side + "/color", palette));
+
+        /// <summary>
+        /// §6.7's ladder over one buffered <c>color</c> element, or <see langword="null"/> when the
+        /// record wrote none.
+        /// </summary>
+        /// <remarks>
+        /// The null is not §6.7 rule 5's context default. Rule 5 answers "this <em>element</em>
+        /// named no colour"; an absent element named nothing to begin with, and
+        /// <see cref="FontRecord.Color"/> keeps the difference so the model can say which happened.
+        /// </remarks>
+        private Rgba? Color(
+            ColorAttributes? attributes,
+            ColorContext context,
+            string element,
+            IndexedPalette palette) => attributes is ColorAttributes stated
+            ? ColorReader.Read(stated, context, theme, palette, report, element, _location)
+            : null;
 
         /// <summary>One child of <c>styleSheet</c> — the tables of FS-01 §6.1.</summary>
         /// <remarks>
@@ -373,12 +516,9 @@ public static class StyleTableReader
                     ReadNumberFormat(reader);
                     break;
 
-                // §6.4/§6.5/§6.6 own what is inside these; §6.1 needs only how many slots there
-                // are, so an xf's ids can be range-checked. This is the seam those fronts attach
-                // to: each replaces its counter with a record reader and leaves the rest alone.
                 case FontElement when Inside(FontsElement):
-                    _fontCount++;
-                    break;
+                    _fonts.Add(ReadFont(reader));
+                    return;
 
                 // §6.5, through FillReader: the record is read here and its colours are resolved
                 // in Complete, once the palette is known. Returns rather than breaks because
@@ -389,8 +529,8 @@ public static class StyleTableReader
                     return;
 
                 case BorderElement when Inside(BordersElement):
-                    _borderCount++;
-                    break;
+                    _borders.Add(ReadBorder(reader));
+                    return;
 
                 // W2006 and the per-property overlay belong to the CF front (§6.2); §6.1 records
                 // the slot count so an index can be checked against it.
@@ -405,7 +545,12 @@ public static class StyleTableReader
                     break;
 
                 case FormatElement when Inside(CellStyleFormatsElement):
-                    _namedFormats.Add(ReadFormat(reader));
+                    // The `alignment` this record may carry is deliberately not counted as an
+                    // F-STY-alignment occurrence: §6.2 makes cellStyleXfs unreachable from cell
+                    // formatting, so an alignment stated here renders in no cell at all, and a
+                    // `rendered` occurrence for it would put a claim in the compat report that the
+                    // output does not bear out. Same reasoning as ReadCellFormat's numFmtId note.
+                    _namedFormats.Add(ReadFormat(reader).Format);
                     return;
 
                 case FormatElement when Inside(CellFormatsElement):
@@ -466,8 +611,14 @@ public static class StyleTableReader
                 throw new ResourceLimitException(LimitKind.Styles, governor.Limits.MaxStyles);
             }
 
-            CellFormat format = ReadFormat(reader);
+            (CellFormat format, bool statedAlignment) = ReadFormat(reader);
             _cellFormats.Add(format);
+            if (statedAlignment)
+            {
+                // §6.8's feature is an alignment a cell can reach. The schema default an xf without
+                // one takes is not an occurrence of anything, so only a stated element counts.
+                _alignmentCount++;
+            }
 
             // Only the reference is recorded here; §6.3's existence check runs in Complete, against
             // the finished table. Checking it now would make the verdict depend on whether numFmts
@@ -483,6 +634,12 @@ public static class StyleTableReader
         /// <summary>
         /// One <c>xf</c> element, from either table, left on its end tag.
         /// </summary>
+        /// <returns>
+        /// The record, and whether the element stated an <c>alignment</c> child at all — which the
+        /// record itself cannot say, because §6.2 argues that presence is not a distinction the
+        /// format expresses for a cell's <em>formatting</em>. It is still a distinction the
+        /// <em>report</em> needs: §6.8's feature occurrence is a stated alignment.
+        /// </returns>
         /// <remarks>
         /// The four id attributes are read as "the attribute, defaulting to 0" rather than as
         /// nullable presence, which is what §6.2 instructs: the schema default for each <em>is</em>
@@ -491,7 +648,7 @@ public static class StyleTableReader
         /// flags are not read at all — §6.2 measured them as having no effect on any of the six
         /// groups.
         /// </remarks>
-        private CellFormat ReadFormat(XmlReader reader)
+        private (CellFormat Format, bool StatedAlignment) ReadFormat(XmlReader reader)
         {
             int numberFormatId = Id(reader, "numFmtId", "xf/@numFmtId");
             int fontId = Id(reader, "fontId", "xf/@fontId");
@@ -501,6 +658,7 @@ public static class StyleTableReader
 
             CellAlignment alignment = CellAlignment.Default;
             CellProtection protection = CellProtection.Default;
+            bool statedAlignment = false;
 
             if (!reader.IsEmptyElement)
             {
@@ -525,6 +683,7 @@ public static class StyleTableReader
                         switch (reader.LocalName)
                         {
                             case AlignmentElement:
+                                statedAlignment = true;
                                 alignment = ReadAlignment(reader);
                                 break;
 
@@ -542,7 +701,9 @@ public static class StyleTableReader
             }
 
             _entries.Advance();
-            return new CellFormat(numberFormatId, fontId, fillId, borderId, alignment, protection, styleXfId);
+            return (
+                new CellFormat(numberFormatId, fontId, fillId, borderId, alignment, protection, styleXfId),
+                statedAlignment);
         }
 
         /// <summary>One <c>alignment</c> child (FS-01 §6.8).</summary>
@@ -573,6 +734,437 @@ public static class StyleTableReader
                 report,
                 _location,
                 CellProtection.Default.Hidden));
+
+        /// <summary>
+        /// One <c>fonts/font</c> record (FS-01 §6.4), left on its end tag.
+        /// </summary>
+        /// <remarks>
+        /// <para>Each member takes its <b>first</b> stated value, the rule
+        /// <see cref="RichTextReader"/> applies to the same properties on an <c>rPr</c>: the schema
+        /// declares each child at most once, so a repeat is malformed markup that needs a rule
+        /// rather than an accident, and a member a malformed sibling could not set stays open to a
+        /// later one.</para>
+        /// <para>The colour is <em>buffered</em> rather than resolved. §6.7.1's palette override is
+        /// the last child of <c>styleSheet</c>, so resolving an <c>@indexed</c> font colour here
+        /// would resolve it against the default palette in precisely the workbooks that replace it;
+        /// <see cref="Complete"/> runs the ladder once the palette is known.</para>
+        /// </remarks>
+        private FontDraft ReadFont(XmlReader reader)
+        {
+            string? name = null;
+            double? sizePt = null;
+            bool? bold = null;
+            bool? italic = null;
+            UnderlineKind? underline = null;
+            bool? strike = null;
+            VertAlignKind? vertAlign = null;
+            ColorAttributes? color = null;
+            int? family = null;
+            int? charset = null;
+            FontScheme? scheme = null;
+            bool schemeTaken = false;
+
+            foreach (string child in Children(reader))
+            {
+                switch (child)
+                {
+                    // `val=""` is how markup spells "no face here", which is why the test is on
+                    // length and not on null — the same reading RichTextReader takes for `rFont`.
+                    case FontNameElement:
+                        name ??= reader.GetAttribute(ValueAttribute) is { Length: > 0 } face ? face : null;
+                        break;
+
+                    case SizeElement:
+                        sizePt ??= ReadSize(reader);
+                        break;
+
+                    case BoldElement:
+                        bold ??= ReadToggle(reader, "font/b/@val");
+                        break;
+
+                    case ItalicElement:
+                        italic ??= ReadToggle(reader, "font/i/@val");
+                        break;
+
+                    case UnderlineElement:
+                        underline ??= ReadUnderline(reader);
+                        break;
+
+                    case StrikeElement:
+                        strike ??= ReadToggle(reader, "font/strike/@val");
+                        break;
+
+                    case VertAlignElement:
+                        vertAlign ??= ReadVertAlign(reader);
+                        break;
+
+                    case ColorElement:
+                        color ??= ColorReader.Attributes(reader);
+                        break;
+
+                    // §6.4 keeps both "for fallback hints" and reads nothing into either, so
+                    // neither is checked against a declared set — ECMA-376 gives `family` five
+                    // values and `charset` a Windows table, and a producer's own number is a hint
+                    // the text module may still want at M5. Only a value outside `xsd:int`'s
+                    // lexical space is dropped, with the W2010 OPEN-19 gives every such attribute.
+                    case FamilyElement:
+                        family ??= Value(reader, "font/family/@val");
+                        break;
+
+                    case CharsetElement:
+                        charset ??= Value(reader, "font/charset/@val");
+                        break;
+
+                    case SchemeElement:
+                        if (!schemeTaken)
+                        {
+                            schemeTaken = true;
+                            scheme = ReadScheme(reader);
+                        }
+
+                        break;
+
+                    default:
+                        break;
+                }
+            }
+
+            // §6.4: "a scheme value replaces the typeface with the theme fontScheme major/minor
+            // LATIN typeface at model build". East-asian and complex-script faces are the text
+            // module's at M5 and are deliberately not selected. When the workbook declares no
+            // theme, or its theme names no face for the slot, there is nothing to replace the
+            // typeface with and the record's own `name` stands (FS-01 OPEN-30).
+            if (scheme is FontScheme selected)
+            {
+                name = (selected == FontScheme.Major ? theme?.MajorLatinTypeface : theme?.MinorLatinTypeface)
+                    ?? name;
+            }
+
+            _entries.Advance();
+            return new FontDraft(
+                name,
+                sizePt,
+                bold ?? FontRecord.Default.Bold,
+                italic ?? FontRecord.Default.Italic,
+                underline ?? FontRecord.Default.Underline,
+                strike ?? FontRecord.Default.Strike,
+                vertAlign ?? FontRecord.Default.VertAlign,
+                color,
+                family,
+                charset,
+                scheme);
+        }
+
+        /// <summary>One <c>borders/border</c> record (FS-01 §6.6), left on its end tag.</summary>
+        /// <remarks>
+        /// The two flags are read before the walk because they are attributes of <c>border</c>
+        /// itself; the five sides are children, and each takes its first stated element for the
+        /// reason <see cref="ReadFont"/> gives.
+        /// </remarks>
+        private BorderDraft ReadBorder(XmlReader reader)
+        {
+            bool diagonalUp = XmlAttributes.ReadBoolean(
+                reader.GetAttribute("diagonalUp"),
+                "border/@diagonalUp",
+                report,
+                _location);
+            bool diagonalDown = XmlAttributes.ReadBoolean(
+                reader.GetAttribute("diagonalDown"),
+                "border/@diagonalDown",
+                report,
+                _location);
+
+            EdgeDraft? left = null;
+            EdgeDraft? right = null;
+            EdgeDraft? top = null;
+            EdgeDraft? bottom = null;
+            EdgeDraft? diagonal = null;
+
+            foreach (string child in Children(reader))
+            {
+                switch (child)
+                {
+                    case LeftElement:
+                        left ??= ReadEdge(reader, LeftElement);
+                        break;
+
+                    case RightElement:
+                        right ??= ReadEdge(reader, RightElement);
+                        break;
+
+                    case TopElement:
+                        top ??= ReadEdge(reader, TopElement);
+                        break;
+
+                    case BottomElement:
+                        bottom ??= ReadEdge(reader, BottomElement);
+                        break;
+
+                    case DiagonalElement:
+                        diagonal ??= ReadEdge(reader, DiagonalElement);
+                        break;
+
+                    // CT_Border also declares `vertical`, `horizontal` and `start`/`end`. §6.6
+                    // names five sides and Rendlio reads those five; the rest are consumed with
+                    // every other unrecognised child.
+                    default:
+                        break;
+                }
+            }
+
+            _entries.Advance();
+            return new BorderDraft(
+                left ?? EdgeDraft.None,
+                right ?? EdgeDraft.None,
+                top ?? EdgeDraft.None,
+                bottom ?? EdgeDraft.None,
+                diagonal ?? EdgeDraft.None,
+                diagonalUp,
+                diagonalDown);
+        }
+
+        /// <summary>
+        /// One side of a <c>border</c> — its <c>@style</c> and its buffered <c>color</c> child.
+        /// </summary>
+        /// <remarks>
+        /// <c>@style</c> is read off the side element itself and the only child §6.6 names is
+        /// <c>color</c>, so the side is walked through the same helper the records use — which
+        /// leaves the reader on the side's end tag and is why <see cref="Children"/> checks before
+        /// skipping.
+        /// </remarks>
+        private EdgeDraft ReadEdge(XmlReader reader, string side)
+        {
+            BorderStyle style = ReadBorderStyle(reader, side);
+            ColorAttributes? color = null;
+
+            foreach (string child in Children(reader))
+            {
+                if (string.Equals(child, ColorElement, StringComparison.Ordinal))
+                {
+                    color ??= ColorReader.Attributes(reader);
+                }
+            }
+
+            return new EdgeDraft(style, color);
+        }
+
+        /// <summary>
+        /// A side's <c>@style</c> — all fourteen <c>ST_BorderStyle</c> values of §6.6.
+        /// </summary>
+        /// <remarks>
+        /// Absent is <c>none</c>, which is <c>CT_BorderPr/@style</c>'s own schema default, so a
+        /// bare <c>&lt;left/&gt;</c> draws nothing and says nothing. A value outside the fourteen
+        /// takes that same default with <b>W2010</b> — §6.8's "unknown enum values → attribute
+        /// dropped + W2010" applied to the enum §6.6 owns (FS-01 OPEN-30).
+        /// </remarks>
+        private BorderStyle ReadBorderStyle(XmlReader reader, string side) =>
+            reader.GetAttribute("style") switch
+            {
+                null or "none" => BorderStyle.None,
+                "hair" => BorderStyle.Hair,
+                "thin" => BorderStyle.Thin,
+                "medium" => BorderStyle.Medium,
+                "thick" => BorderStyle.Thick,
+                "double" => BorderStyle.Double,
+                "dotted" => BorderStyle.Dotted,
+                "dashed" => BorderStyle.Dashed,
+                "dashDot" => BorderStyle.DashDot,
+                "dashDotDot" => BorderStyle.DashDotDot,
+                "mediumDashed" => BorderStyle.MediumDashed,
+                "mediumDashDot" => BorderStyle.MediumDashDot,
+                "mediumDashDotDot" => BorderStyle.MediumDashDotDot,
+                "slantDashDot" => BorderStyle.SlantDashDot,
+                string value => OutOfSet(value, "border/" + side + "/@style", BorderStyle.None),
+            };
+
+        /// <summary>
+        /// Reads a <c>CT_BooleanProperty</c> toggle — a font's <c>b</c>, <c>i</c> and
+        /// <c>strike</c>.
+        /// </summary>
+        /// <remarks>
+        /// <c>@val</c> defaults to <see langword="true"/> (ECMA-376 <c>CT_BooleanProperty</c>), so
+        /// a bare <c>&lt;b/&gt;</c> is bold and <c>@val</c> is how a file switches it off. A value
+        /// outside <c>xsd:boolean</c>'s case-sensitive lexical space takes W2010 and that same
+        /// default — OPEN-19's reading, which is why this cannot go through
+        /// <see cref="XmlAttributes.ReadBoolean"/>: that helper's fallback is
+        /// <see langword="false"/>, right for the attributes whose schema default is false and
+        /// wrong for these. <see cref="RichTextReader"/> carries the twin of this method for the
+        /// same elements on an <c>rPr</c>.
+        /// </remarks>
+        private bool ReadToggle(XmlReader reader, string attribute) =>
+            reader.GetAttribute(ValueAttribute) switch
+            {
+                null or "1" or "true" => true,
+                "0" or "false" => false,
+                string value => OutOfSet(value, attribute, fallback: true),
+            };
+
+        /// <summary>Reads a font's <c>u/@val</c> (§6.4).</summary>
+        /// <remarks>
+        /// §6.4, verbatim: <c>single</c> is the default "when the element is present" without
+        /// <c>@val</c>, and an unknown value is <c>Single</c> + <b>W2010</b>. An <em>absent</em>
+        /// <c>u</c> is <see cref="UnderlineKind.None"/> and never reaches here — a font record
+        /// inherits from nothing, so "no underline element" is "not underlined".
+        /// </remarks>
+        private UnderlineKind ReadUnderline(XmlReader reader) =>
+            reader.GetAttribute(ValueAttribute) switch
+            {
+                null or "single" => UnderlineKind.Single,
+                "none" => UnderlineKind.None,
+                "double" => UnderlineKind.Double,
+                "singleAccounting" => UnderlineKind.SingleAccounting,
+                "doubleAccounting" => UnderlineKind.DoubleAccounting,
+                string value => OutOfSet(value, "font/u/@val", UnderlineKind.Single),
+            };
+
+        /// <summary>Reads a font's <c>vertAlign/@val</c> (§6.4).</summary>
+        /// <remarks>
+        /// The attribute is schema-required with no default, so an element carrying none states
+        /// nothing and the record keeps <see cref="VertAlignKind.Baseline"/> — silently, because
+        /// baseline is what the absence of a vertical alignment renders as and nothing is
+        /// approximated by saying so. An unknown value takes W2010 and the same baseline: unlike a
+        /// rich-text run, where dropping the property lets the cell font's own value through, a
+        /// font record has nothing to fall back to (FS-01 OPEN-30).
+        /// </remarks>
+        private VertAlignKind ReadVertAlign(XmlReader reader) =>
+            reader.GetAttribute(ValueAttribute) switch
+            {
+                null or "baseline" => VertAlignKind.Baseline,
+                "superscript" => VertAlignKind.Superscript,
+                "subscript" => VertAlignKind.Subscript,
+                string value => OutOfSet(value, "font/vertAlign/@val", VertAlignKind.Baseline),
+            };
+
+        /// <summary>Reads a font's <c>scheme/@val</c> (§6.4).</summary>
+        private FontScheme? ReadScheme(XmlReader reader) =>
+            reader.GetAttribute(ValueAttribute) switch
+            {
+                "major" => FontScheme.Major,
+                "minor" => FontScheme.Minor,
+
+                // ST_FontScheme's third value, and an absent @val: the record selects no theme
+                // face, which the model already spells as a null Scheme. Faithful, so silent.
+                null or "none" => null,
+
+                string value => OutOfSet<FontScheme?>(value, "font/scheme/@val", null),
+            };
+
+        /// <summary>Reads a font's <c>sz/@val</c> in points (§6.4).</summary>
+        /// <remarks>
+        /// <c>xsd:double</c> in the invariant culture (§7 forbids locale reads). A value that is
+        /// not a positive finite number is not a font size: it is dropped with W2010 and the record
+        /// states no size, rather than carrying one the file cannot have meant — OPEN-24 (a)'s
+        /// reading for the same attribute on an <c>rPr</c>.
+        /// </remarks>
+        private double? ReadSize(XmlReader reader)
+        {
+            if (reader.GetAttribute(ValueAttribute) is not string value)
+            {
+                return null;
+            }
+
+            return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double points)
+                && double.IsFinite(points)
+                && points > 0
+                ? points
+                : OutOfSet<double?>(value, "font/sz/@val", null);
+        }
+
+        /// <summary>
+        /// An <c>@val</c> that is a plain integer — <c>font/family</c> and <c>font/charset</c>,
+        /// both of which §6.4 keeps uninterpreted.
+        /// </summary>
+        private int? Value(XmlReader reader, string attribute) =>
+            XmlAttributes.ReadIndex(reader.GetAttribute(ValueAttribute), attribute, report, _location);
+
+        /// <summary>
+        /// The local names of the element's own SpreadsheetML children, in document order, with
+        /// the reader positioned on each as it is yielded and the whole element consumed at the end.
+        /// </summary>
+        /// <remarks>
+        /// <para>Every child is consumed whole once the caller has looked at it, so nothing deeper
+        /// is ever reached and markup in a namespace this module does not read cannot leave a
+        /// grandchild exposed at this level (§2.3, the reading FS-01 OPEN-23 (f) records). A child
+        /// in a foreign namespace is skipped without being yielded.</para>
+        /// <para><b>A caller may consume the child itself</b> — a border side's own
+        /// <c>color</c> is read by nesting this same walk — so the skip is conditional on the
+        /// reader still standing where the yield left it. Skipping unconditionally from a child's
+        /// <em>end</em> tag would run on to the next sibling's end tag and swallow it whole.</para>
+        /// <para>Iterator rather than a shared loop body because the callers want different
+        /// switches over the same traversal, and because a caller that stopped enumerating early
+        /// would leave the reader mid-element — which is why none of them does.</para>
+        /// </remarks>
+        private static IEnumerable<string> Children(XmlReader reader)
+        {
+            if (reader.IsEmptyElement)
+            {
+                yield break;
+            }
+
+            int depth = reader.Depth;
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
+                {
+                    yield break;
+                }
+
+                if (reader.NodeType != XmlNodeType.Element)
+                {
+                    continue;
+                }
+
+                int childDepth = reader.Depth;
+                if (Ours(reader))
+                {
+                    yield return reader.LocalName;
+                }
+
+                if (reader.NodeType == XmlNodeType.Element && reader.Depth == childDepth)
+                {
+                    XmlSubtree.Skip(reader);
+                }
+            }
+        }
+
+        /// <summary>
+        /// One <c>fonts/font</c> as the walk read it — §6.4's members with the <c>color</c>
+        /// element's attributes still unresolved, because the palette they may index is declared
+        /// after every font in the part.
+        /// </summary>
+        private sealed record FontDraft(
+            string? Name,
+            double? SizePt,
+            bool Bold,
+            bool Italic,
+            UnderlineKind Underline,
+            bool Strike,
+            VertAlignKind VertAlign,
+            ColorAttributes? Color,
+            int? Family,
+            int? Charset,
+            FontScheme? Scheme);
+
+        /// <summary>One side of a <c>border</c>, with its colour still unresolved.</summary>
+        /// <param name="Style"><c>@style</c>.</param>
+        /// <param name="Color">
+        /// The <c>color</c> child's attributes, or <see langword="null"/> when the side wrote none.
+        /// </param>
+        private sealed record EdgeDraft(BorderStyle Style, ColorAttributes? Color)
+        {
+            /// <summary>A side the record does not state.</summary>
+            internal static EdgeDraft None { get; } = new(BorderStyle.None, Color: null);
+        }
+
+        /// <summary>One <c>borders/border</c> as the walk read it.</summary>
+        private sealed record BorderDraft(
+            EdgeDraft Left,
+            EdgeDraft Right,
+            EdgeDraft Top,
+            EdgeDraft Bottom,
+            EdgeDraft Diagonal,
+            bool DiagonalUp,
+            bool DiagonalDown);
 
         /// <summary>One <c>numFmts/numFmt</c> entry (FS-01 §6.3).</summary>
         /// <remarks>

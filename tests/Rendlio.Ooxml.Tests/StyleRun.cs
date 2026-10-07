@@ -119,10 +119,12 @@ internal static class StyleRun
                 using GuardedPackage package = open(governor);
                 var graph = OpcPartGraph.Build(package, governor, builder);
 
-                // Before the styles, and unconditionally: §6.5's fills carry `color` elements and
-                // §6.7's @theme rung resolves against the theme, so an engine has to have read it
-                // by the time it reads styles.xml. A package with no theme part yields null, which
-                // is the argument every other style test passes without saying so.
+                // The theme first, unconditionally, the order the engine runs them in: §6.4's
+                // `scheme` element and the §6.7.2 `@theme` colours a font, border side or fill may
+                // name all resolve against it while the style part is read, so a run that skipped
+                // it would read every scheme font and themed colour as a workbook with no theme.
+                // A package with no theme part yields null, which is the argument every other
+                // style test passes without saying so.
                 theme = ThemeReader.Read(package, graph, governor, builder);
                 styles = StyleTableReader.Read(package, graph, governor, builder, theme);
             }
