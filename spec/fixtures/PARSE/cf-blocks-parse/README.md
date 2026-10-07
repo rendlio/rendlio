@@ -46,7 +46,7 @@ FS-04 §1 names, so a single forward read has to get all of them right at once.
 | sheet `extLst`, CF `ext` twin 1 | §1's whole x14 read list — `@minLength="0"`, `@maxLength` **omitted**, `@border`, `@gradient`, `@direction`, `@negativeBarColorSameAsPositive`, `@negativeBarBorderColorSameAsPositive`, `@axisPosition`, three child colours, `autoMin`/`autoMax` |
 | sheet `extLst`, CF `ext` twin 2 | an `x14:iconSet` with `x14:cfIcon` and an `xm:f` cfvo — content §1 does not read, flagged for FS-04's W2507/W2501 |
 | `xm:sqref` after the rules | the range half of §1's twin key, and it arrives **after** the rules it scopes |
-| twin 2 `xm:sqref="E1:E5"` | no classic block addresses `E1:E5`, so no classic rule carries this twin's `@id` — the shape §1's unmatchable-twin case (W2514) is read against. The parse only records it; the match itself is FS-04's |
+| twin 2 `xm:sqref="E1:E5"` | no classic block addresses `E1:E5`, so no classic rule carries this twin's `@id` — the shape §1's unmatchable-twin case (W2514) is read against. Its content is outside §1's read list as well, so §1's order-of-checks clause has it draw both reports — W2514 for the failed match, W2507/W2501 for the content. The parse only records both facts; the match itself is FS-04's |
 
 ### The contamination case, which is the point of the fixture
 
