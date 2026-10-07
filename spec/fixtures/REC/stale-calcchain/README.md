@@ -37,15 +37,25 @@ from `(sheetId, ref)` — the mutation a reviewer used to prove the gap — and 
 cell, this workbook reads as consistent, and three assertions go red. The other six files stay
 green under that mutation, which is exactly why one of them was not enough.
 
+That is a claim about the *key*, not about which identifier `@i` names; §"The `(sheetId, ref)`
+key" above says what these files can and cannot settle about FS-11 OPEN-7.
+
 ## The `(sheetId, ref)` key
 
 §2.3 builds both sets on `(sheetId, ref)` — the chain's `@r` plus its "inherited/explicit `@i`
 sheet id". The fixture writes `@i="7"` on **every** entry rather than only the first, and the
 sheet declares `sheetId="7"`, so the match is legible in the markup. Which workbook identifier
 `@i` names is FS-11 **OPEN-7**: implemented as `sheet/@sheetId`, the reading §2.3's own wording
-supports, with the corpus task recorded there. `input-foreign-sheet.xlsx` is what makes that
-reading testable — its sheet sits at position 0 and declares `sheetId="7"`, so a chain
-writing `i="1"` disagrees with the `sheetId` reading and would *agree* with a positional one.
+supports, with the corpus task recorded there.
+
+These bytes do **not** discriminate the two candidate readings, and it is worth saying which is
+which rather than implying otherwise. The sheet sits at position 0 and declares `sheetId="7"`.
+`input-consistent.xlsx` (`i="7"`) therefore agrees with the `sheetId` reading and disagrees with a
+positional one under either base — that is the variant OPEN-7 would be settled by.
+`input-foreign-sheet.xlsx` (`i="1"`) disagrees with the `sheetId` reading, and since no sheet
+occupies position 1 under a 0-based count it disagrees with a positional reading too; it would
+coincide only with a **1-based** positional reading, which is not a distinction these files draw.
+What `input-foreign-sheet.xlsx` is for is narrower, and it holds — see below.
 
 ## Expected report (`input.xlsx`)
 
@@ -56,6 +66,33 @@ writing `i="1"` disagrees with the `sheetId` reading and would *agree* with a po
 - No W1009 for the chain and no warning for its presence: FS-01 §2.2 gives `calcChain` the
   warning "none", and §2.3 reads its content without changing that.
 - `formulas` = `{ cellsTotal: 3, cachedMissing: 0, recalcMode: "off" }`.
+
+## Excel ground truth
+
+Probed on Excel 16.0.20326 (`tools/fixture-verdicts -- probe`); rows in
+`spec/excel-verdicts.json`. The split is itself a finding worth recording:
+
+| file | Excel | ledger verdict |
+|---|---|---|
+| `input.xlsx` | **opens** | `opens` |
+| `input-consistent.xlsx` | **opens** | `opens` |
+| `input-absent.xlsx` | **opens** | `opens` |
+| `input-foreign-sheet.xlsx` | refuses | `refuses-by-design` |
+| `input-extra-cell.xlsx` | refuses | `refuses-by-design` |
+| `input-no-ref.xlsx` | refuses | `refuses-by-design` |
+| `input-bad-sheet-id.xlsx` | refuses | `refuses-by-design` |
+
+Excel tolerates a calc chain that **under**-names — `input.xlsx` omits `A3` and still opens, which
+is FS-11 §2.3's first clause (B∖A non-empty) — and refuses one that names something that is not
+there or is not well formed. That is exactly the boundary §2.3's second and third clauses draw, and
+it is the reason the four refusers exist: a chain naming a sheet id no sheet declares, a chain
+naming a cell that carries no formula, an entry with no `@r` (which ECMA-376 Part 1 §18.6.2 makes
+required), and an `@i` outside the lexical space of an integer.
+
+**All four refusals are intended and the bytes stay.** A workbook Excel would open cannot carry a
+calc chain Excel considers broken, so these four states are unreachable through Excel and have to
+be authored. Rendlio still has to read them — FS-11 §2.3 specifies a verdict for each — and **no
+Excel parity is claimed**: every assertion is against §2.3's own text.
 
 ## Provenance
 
