@@ -123,18 +123,15 @@ public sealed class XfResolutionFixtureTests
     }
 
     [Fact]
-    public void Assertion_5_none_of_the_xf_resolution_is_a_deviation()
+    public void Assertion_5_none_of_this_is_a_deviation()
     {
         StyleRunResult run = ApplyFlagsRun();
 
         run.Fault.ShouldBeNull();
-        OnlyTheConventionalFillOneBlend(run);
+        run.Warnings.ShouldBeEmpty();
         run.Feature(Features.F_STY_XfResolution, FeatureStatus.Rendered).Count.ShouldBe(1);
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
-
-        // Exit 1 rather than 0, and the fill blend is the whole of the difference — see
-        // OnlyTheConventionalFillOneBlend.
-        run.ExitCode.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
@@ -245,7 +242,7 @@ public sealed class XfResolutionFixtureTests
         Sheet sheet = WorksheetRun.BuildFile(RepoPaths.FixtureInput(StyleFixtures.RowColPrecedence)).Only.Sheet;
 
         run.Fault.ShouldBeNull();
-        OnlyTheConventionalFillOneBlend(run);
+        run.Warnings.ShouldBeEmpty();
         run.Table.CellFormats.Select(static format => format.NumberFormatId).ShouldBe([0, 164, 165, 166]);
 
         foreach (StyleFixtures.PrecedenceCase one in StyleFixtures.PrecedenceCases)
@@ -279,10 +276,7 @@ public sealed class XfResolutionFixtureTests
         run.Fault.ShouldBeNull();
         run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
-
-        // Exit 1, not 0: the fixture's fill 1 is a bare `gray125`, which §6.5 approximates. Nothing
-        // about §6.3 changed — see OnlyTheConventionalFillOneBlend.
-        run.ExitCode.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
 
         run.Table.CellFormats.Count.ShouldBe(StyleFixtures.BuiltInNumberFormatIds.Count);
         foreach (int id in StyleFixtures.BuiltInNumberFormatIds)
@@ -303,28 +297,25 @@ public sealed class XfResolutionFixtureTests
         run.Table.NumberFormats.Keys.ShouldBe([StyleFixtures.OverriddenBuiltInId]);
         run.Table.TryGetNumberFormatCode(StyleFixtures.OverriddenBuiltInId, out string? code).ShouldBeTrue();
         code.ShouldBe(StyleFixtures.OverriddenFormatCode);
-        OnlyTheConventionalFillOneBlend(run);
+        run.Warnings.ShouldBeEmpty();
     }
 
-    /// <summary>
-    /// The one warning every Excel-shaped <c>styles.xml</c> in this repo raises, and the only one
-    /// these fixtures raise at all.
-    /// </summary>
-    /// <remarks>
-    /// Fill 1 of a workbook Excel wrote is a bare <c>&lt;patternFill patternType="gray125"/&gt;</c>,
-    /// and since FS-01 §6.5 landed that is an <c>approximated</c> occurrence of
-    /// <c>F-STY-fills-pattern</c> with a <b>W2003</b> — so a bare <c>ShouldBeEmpty</c> would now be
-    /// asserting that §6.5 does not report, which is the opposite of what FS-00 §3 requires. These
-    /// tests are about §6.2's xf resolution and §6.3's id plumbing, so the fill blend is named once
-    /// here rather than four times, and the assertion stays exact: <em>only</em> that warning, and
-    /// exactly one of it.
-    /// </remarks>
-    /// <param name="run">The style read under test.</param>
-    private static void OnlyTheConventionalFillOneBlend(StyleRunResult run)
+    [Theory]
+    [MemberData(nameof(FixtureWorkbooks))]
+    public void The_unreferenced_gray125_every_workbook_carries_stays_silent(string path)
     {
-        run.Warnings.Select(static warning => warning.Code)
-            .ShouldBe([ParseWarnings.PatternFillApproximated]);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
+        // The four assertions above claim "no warnings at all", and since FS-01 §6.5 landed that
+        // claim rests on OPEN-29 (k): fill 1 of a workbook Excel wrote is a bare
+        // `<patternFill patternType="gray125"/>` that no `xf` names, §6.5 approximates `gray125`,
+        // and reporting per table SLOT would put a W2003 and exit 1 on all four. Stated here as its
+        // own fact so the four stay readable and a regression names the right rule.
+        StyleRunResult run = StyleRun.BuildFile(path);
+
+        run.Table.Fills.Count.ShouldBeGreaterThan(1);
+        run.Table.Fills[1].ShouldBeOfType<Fill.Pattern>().Type.ShouldBe(PatternType.Gray125);
+        run.Table.CellFormats.ShouldNotContain(static format => format.FillId == 1);
+        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
     [Theory]

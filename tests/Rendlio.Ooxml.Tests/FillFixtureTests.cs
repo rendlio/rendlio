@@ -128,8 +128,14 @@ public sealed class FillFixtureTests
     [Fact]
     public void The_pattern_fixture_raises_exactly_seventeen_W2003()
     {
-        // The count the fixture exists for: 19 records minus the two §6.5 renders faithfully.
+        // The count the fixture exists for: 19 records minus the two §6.5 renders faithfully. It is
+        // 17 under OPEN-29 (k) too, because the fixture gives all 19 fills a cellXfs entry of their
+        // own and cells A1:A19 to name them — asserted below, since the count would silently drop
+        // if that ever stopped being true.
         StyleRunResult run = Read(StyleFixtures.PatternFillsAll);
+
+        run.Table.CellFormats.Select(static format => format.FillId)
+            .ShouldBe([.. Enumerable.Range(0, StyleFixtures.PatternFillCases.Count)]);
 
         run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(17);
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(17);
@@ -226,14 +232,23 @@ public sealed class FillFixtureTests
         run.HasFeature(Features.F_STY_FillsGradient, FeatureStatus.Rendered).ShouldBeFalse();
 
         // Including the record with no stops: the file asked for a gradient and M1 renders none
-        // either way, so it is an occurrence like the rest (OPEN-29).
+        // either way, so it is an occurrence like the rest (OPEN-29 (f)).
         StyleFixtures.GradientCases.Count(static one => one.ExpectedMidpointRgb is null).ShouldBe(1);
 
-        // The two conventional pattern fills, and only those: fill 0 `none` rendered, fill 1 bare
-        // `gray125` approximated.
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(1);
+        // Fill 1 — the bare `gray125` §6.5 approximates — reports NOTHING: no cellXfs entry and no
+        // cellStyleXfs entry names it, so it paints nothing and OPEN-29 (k) has no deviation to
+        // record. This fixture is where that rule is pinned end to end, and where the two halves of
+        // (k) are visible side by side: fill 0 (`none`) is named by cellStyleXfs[0] and nothing
+        // else, and a named-style reference is enough to make it selectable — so it reports
+        // `rendered`, which is the only F-STY-fills-pattern entry in the whole part.
+        run.Table.Fills[1].ShouldBeOfType<Fill.Pattern>().Type.ShouldBe(PatternType.Gray125);
+        run.Table.CellFormats.Select(static format => format.FillId)
+            .ShouldBe([.. Enumerable.Range(StyleFixtures.BaseFillCount, StyleFixtures.GradientCases.Count)]);
+        run.Table.NamedFormats.Select(static format => format.FillId).ShouldBe([0]);
+
+        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
         run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(1);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
 
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
         run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
@@ -301,21 +316,26 @@ public sealed class FillFixtureTests
     }
 
     [Fact]
-    public void The_defaults_fixture_raises_one_W2003_per_approximated_record()
+    public void The_defaults_fixture_raises_one_W2003_per_approximated_cell()
     {
-        // README assertion 7 counts the 24 non-solid CELLS. The part raises one more, for the bare
-        // `gray125` at fillId 1 that no cell names — 25 in all, which is every record §6.5
-        // approximates and no other.
+        // README assertion 7's own number: **24**, one per non-solid cell. The part holds 25 records
+        // §6.5 approximates, but the 25th is the bare `gray125` at fillId 1 that no `xf` names — it
+        // paints nothing, so OPEN-29 (k) leaves it silent and the README's count is the right one.
         StyleRunResult run = Read(FillDefaults);
 
-        int approximated = run.Table.Fills.Count(static fill =>
+        int approximatedRecords = run.Table.Fills.Count(static fill =>
             fill is Fill.Pattern pattern && PatternFills.IsApproximated(pattern.Type));
 
-        approximated.ShouldBe(25);
-        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(25);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(25);
-        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(9);
         run.Table.Fills.Count.ShouldBe(34);
+        approximatedRecords.ShouldBe(25);
+        run.Table.CellFormats.ShouldNotContain(static format => format.FillId == 1);
+
+        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(24);
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(24);
+
+        // The other nine selectable records: fill 0 `none` plus the four `solid` and four `none`
+        // variants of the matrix.
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(9);
     }
 
     // ------------------------------------------------------------- fixture integrity

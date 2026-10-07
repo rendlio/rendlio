@@ -263,9 +263,35 @@ public static class StyleTableReader
                 ? IndexedPalette.WithOverride(_paletteOverride)
                 : IndexedPalette.Default;
 
+            // Which fill slots a declared format can select. §6.5's W2003/W2004 are raised only
+            // for these: a `fills` entry no `xf` names paints nothing, and Excel writes a bare
+            // unreferenced `gray125` at fillId 1 into every workbook it authors, so reporting per
+            // slot would put an `approximated` deviation and exit 1 on every faithful conversion
+            // (FS-01 OPEN-29 (k)). Built from `cellFormats` rather than from `_cellFormats` so a
+            // part declaring no cellXfs still counts §6.1's synthetic xf 0's fill 0 as selectable.
+            //
+            // `cellStyleXfs` counts too, deliberately conservatively: §6.2 says its content "can
+            // never change a cell's appearance", which would make the narrower `cellXfs`-only set
+            // the tighter reading — but no fixture distinguishes them and over-reporting a slot the
+            // file did name is the safer half of OPEN-29 (k) to be wrong about.
+            HashSet<int> selectable =
+            [
+                .. cellFormats.Select(static format => format.FillId),
+                .. _namedFormats.Select(static format => format.FillId),
+            ];
+
             // Document order throughout: `fillId` indexes this list, and W2003/W2004 come out in
             // the order the part wrote its fills, which FS-09 §6's stable warning sort preserves.
-            List<Fill> fills = [.. _fills.Select(draft => draft.Resolve(theme, palette, report, _location))];
+            List<Fill> fills = [];
+            for (int fillId = 0; fillId < _fills.Count; fillId++)
+            {
+                fills.Add(_fills[fillId].Resolve(
+                    theme,
+                    palette,
+                    report,
+                    _location,
+                    selectable.Contains(fillId)));
+            }
 
             var table = new StyleTable(
                 cellFormats,

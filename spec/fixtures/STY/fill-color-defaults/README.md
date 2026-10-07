@@ -60,8 +60,10 @@ Rendlio matches:
    render red and must not render white.
 6. `none` (`B3:E3`) → no fill emitted, gridlines show through, both colours ignored.
 7. The 24 non-solid cells each emit **W2003** once (M1 coverage-blend approximation); the
-   `solid` and `none` rows emit no W2003. Over the whole part that is **25**: the 24 cells plus
-   `fills[1]`, the bare `gray125` every Excel-written workbook carries and no cell here names.
+   `solid` and `none` rows emit no W2003. **24 is also the whole-part count.** The part holds a
+   25th record §6.5 approximates — `fills[1]`, the bare `gray125` every Excel-written workbook
+   carries — but no `cellXfs` entry names it, so it paints nothing and FS-01 **OPEN-29 (k)**
+   leaves it silent.
 
 Assertion 5 is the one worth a regression test on its own.
 
@@ -82,7 +84,7 @@ were re-run against exactly those bytes.
 `tests/Rendlio.Ooxml.Tests/FillFixtureTests.cs` reads these committed bytes end to end — through
 the real container guards, the real part graph and the real `StyleTableReader` — and checks every
 resolved `fgColor`/`bgColor` pair, the M1 blend each of the 32 matrix fills paints, and the W2003
-count. The blend colours it compares against were computed from §6.5's rule independently of
+count of 24. The blend colours it compares against were computed from §6.5's rule independently of
 Rendlio; they are tabulated in that file rather than here, because this README's subject is the
 *resolved pair* and the blend is `STY/pattern-fills-all`'s.
 
