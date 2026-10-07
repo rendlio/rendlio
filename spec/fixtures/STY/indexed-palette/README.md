@@ -68,6 +68,12 @@ the FS document is the oracle and this README does not become a third copy that 
    `bgColor` cases on a `lightGray` pattern.
 6. `input-override.xlsx` differs from `input.xlsx` only by the `colors` element, and that element
    holds exactly the eight entries above.
+7. `StyleRecordFixtureTests.A_font_colour_resolves_against_the_palette_the_part_declares_later` —
+   the *cell* half for fonts, added with FS-01 §6.4's records: the `font` records of both workbooks
+   are parsed by the real `StyleTableReader` and their resolved colours compared, so `indexed="0"`
+   comes back as the override's `102030` in one workbook and as `000000` in the other, with the
+   untouched tail (index 8) the same in both. That is also what pins the resolution ORDER — every
+   font in the part precedes the `colors` element it resolves against.
 
 ## Provenance
 
@@ -95,7 +101,8 @@ resulting `StyleTable.Palette`, index 8 included, plus the FS-02 §1 hand-off;
 `The_palette_fixture_without_the_colors_element_parses_to_the_default_palette` is the control that
 makes the difference attributable to that element and nothing else.
 
-What is still owed is the *cell* half of assertion 1–2's wording: resolving a font colour or a
-fill through the parsed palette needs the `font`/`fill` record contents, which §6.4 and §6.5 own
-and which the styles-core child deliberately left as counted slots. Those fronts extend this
+The *cell* half of assertion 1–2's wording arrived in two pieces. **Fonts are done:** §6.4's
+records landed with assertion 7 above, which resolves this fixture's own font colours through the
+parsed palette. **Fills are still owed** — that needs the `fill` record contents, which §6.5 owns
+and which the styles-core child deliberately left as counted slots. That front extends this
 directory rather than creating a second one.
