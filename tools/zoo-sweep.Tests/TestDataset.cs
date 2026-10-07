@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using Rendlio.Tools.ZooSweep;
 
@@ -97,6 +99,65 @@ internal sealed class TestDataset : IDisposable
     /// <returns>This tree.</returns>
     internal TestDataset WithText(string name, string text) => WithBytes(name, Utf8NoBom.GetBytes(text));
 
+    /// <summary>
+    /// Writes a synthetic workbook holding one worksheet per entry in <paramref name="sheets"/>,
+    /// each entry becoming that sheet's <c>sheetData</c> content verbatim.
+    /// </summary>
+    /// <remarks>
+    /// Built here rather than taken from <c>spec/fixtures</c> because every committed workbook
+    /// carries exactly one worksheet, and the quantity these counters publish is a sum over
+    /// 25 551 of them. The part layout is the one <c>PARSE/sheetdata-unordered/input.xlsx</c>
+    /// uses, widened to N sheets: clean-roomed markup, no dataset bytes, and nothing new
+    /// committed to <c>spec/fixtures</c> for a tool test.
+    /// </remarks>
+    /// <param name="name">The name it takes in the dataset.</param>
+    /// <param name="sheets">One <c>sheetData</c> body per worksheet, in workbook sheet order.</param>
+    /// <returns>This tree.</returns>
+    internal TestDataset WithWorkbook(string name, params string[] sheets)
+    {
+        var types = new StringBuilder(
+            Declaration
+            + """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"""
+            + """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"""
+            + """<Default Extension="xml" ContentType="application/xml"/>"""
+            + """<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>""");
+        var entries = new StringBuilder(Declaration + $"""<workbook xmlns="{SpreadsheetMl}" xmlns:r="{OfficeRels}"><sheets>""");
+        var links = new StringBuilder(Declaration + $"""<Relationships xmlns="{PackageRels}">""");
+
+        // The sheet number is folded to a string up front: every interpolation below then inserts
+        // one, so not a single one of them can read CultureTests' de-DE.
+        for (int at = 1; at <= sheets.Length; at++)
+        {
+            string n = at.ToString(CultureInfo.InvariantCulture);
+            types.Append(CultureInfo.InvariantCulture, $"""<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""");
+            entries.Append(CultureInfo.InvariantCulture, $"""<sheet name="S{n}" sheetId="{n}" r:id="rId{n}"/>""");
+            links.Append(CultureInfo.InvariantCulture, $"""<Relationship Id="rId{n}" Type="{OfficeRels}/worksheet" Target="worksheets/sheet{n}.xml"/>""");
+        }
+
+        var package = new MemoryStream();
+        using (var archive = new ZipArchive(package, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Part(archive, "[Content_Types].xml", types.Append("</Types>").ToString());
+            Part(
+                archive,
+                "_rels/.rels",
+                Declaration + $"""<Relationships xmlns="{PackageRels}"><Relationship Id="rId1" Type="{OfficeRels}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
+            Part(archive, "xl/workbook.xml", entries.Append("</sheets></workbook>").ToString());
+            Part(archive, "xl/_rels/workbook.xml.rels", links.Append("</Relationships>").ToString());
+
+            for (int at = 1; at <= sheets.Length; at++)
+            {
+                string n = at.ToString(CultureInfo.InvariantCulture);
+                Part(
+                    archive,
+                    $"xl/worksheets/sheet{n}.xml",
+                    Declaration + $"""<worksheet xmlns="{SpreadsheetMl}"><sheetData>{sheets[at - 1]}</sheetData></worksheet>""");
+            }
+        }
+
+        return WithBytes(name, package.ToArray());
+    }
+
     /// <summary>Runs the sweep over this tree.</summary>
     /// <param name="extra">Extra command-line arguments.</param>
     /// <returns>What it produced.</returns>
@@ -131,4 +192,15 @@ internal sealed class TestDataset : IDisposable
 
     private static string Read(string path) =>
         File.Exists(path) ? File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
+
+    private const string Declaration = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""";
+    private const string SpreadsheetMl = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string PackageRels = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private const string OfficeRels = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    private static void Part(ZipArchive archive, string name, string xml)
+    {
+        using Stream entry = archive.CreateEntry(name, CompressionLevel.Optimal).Open();
+        entry.Write(Utf8NoBom.GetBytes(xml));
+    }
 }

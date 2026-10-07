@@ -10,6 +10,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- CultureTests forces de-DE and tr-TR to prove the committed aggregate is a function of the
+         population and not of the operator who swept it. The repo-wide InvariantGlobalization
+         would collapse both to the invariant culture and make those assertions vacuous, so this
+         test project opts out — the same reason sec-status.Tests and gen-features.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
