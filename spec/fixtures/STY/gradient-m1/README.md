@@ -98,6 +98,13 @@ ordering of the `stop` children, which stop wins when one sits exactly on 0.5, w
 with no usable stop paints, and the defaults for the five numeric attributes — is **OPEN-29**,
 whose implemented readings rows 3, 5, 6, 7 and 8 above are exactly the fixtures for.
 
+**Desktop Excel opens it.** Probed on Excel **16.0.20326** and recorded in
+[`spec/excel-verdicts.json`](../../../excel-verdicts.json), pinned to the SHA-256 above: this is an
+ordinary valid workbook and nothing in it is meant to be refused, so a repair prompt from it would be
+a defect in the fixture rather than the fixture working. `spec/fixtures/README.md` §1 explains why
+that expectation is declared here rather than assumed.
+
+
 ## Not exercised here
 
 The 32-band rendering (§6.5's M4 rule, and FS-08 §3.2's ≤32-strip banding budget) has no

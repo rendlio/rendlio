@@ -122,6 +122,13 @@ tests stay green.
 FS-01 §6.5 states, not behaviour that had to be measured. What *did* have to be measured is the
 coverage column itself — see below.
 
+**Desktop Excel opens it.** Probed on Excel **16.0.20326** and recorded in
+[`spec/excel-verdicts.json`](../../../excel-verdicts.json), pinned to the SHA-256 above: this is an
+ordinary valid workbook and nothing in it is meant to be refused, so a repair prompt from it would be
+a defect in the fixture rather than the fixture working. `spec/fixtures/README.md` §1 explains why
+that expectation is declared here rather than assumed.
+
+
 ## Not resolved here — OPEN-2
 
 §6.5's `c` column is **not yet confirmed**, and §6.5 says so in a block quote: decoding the
