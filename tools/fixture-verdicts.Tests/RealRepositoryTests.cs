@@ -1,0 +1,184 @@
+using Rendlio.Tools.FixtureVerdicts;
+
+namespace FixtureVerdicts.Tests;
+
+/// <summary>
+/// Runs the gate against THIS repository — the invocation CI gates on, reached through
+/// <c>dotnet test rendlio.sln</c>. Every other test in this suite works on a synthetic tree on
+/// purpose, which keeps them stable as fixtures land; the cost is that nothing would cover the real
+/// invocation, and a ledger/tree mismatch could ship green. These tests close that hole: they fail
+/// for exactly the reasons CI would.
+/// </summary>
+public sealed class RealRepositoryTests
+{
+    [Fact]
+    public void Check_passes_against_the_committed_workbooks()
+    {
+        ToolRun run = Run("check");
+
+        run.ExitCode.ShouldBe(
+            0,
+            $"fixture-verdicts check failed against the real repo — CI runs this.\n{run.Stderr}");
+        run.Stdout.ShouldContain("ledger clean");
+    }
+
+    [Fact]
+    public void Every_committed_workbook_under_spec_has_exactly_one_row()
+    {
+        IReadOnlyList<VerdictRow> rows = LoadLedger();
+        IReadOnlyList<CommittedWorkbook> census = WorkbookCensus.Walk(RepoRoot.Path).Workbooks;
+
+        census.ShouldNotBeEmpty();
+        rows.Select(row => row.Path).Order(StringComparer.Ordinal)
+            .ShouldBe(census.Select(workbook => workbook.Path).Order(StringComparer.Ordinal));
+        rows.Select(row => row.Path).Distinct(StringComparer.Ordinal).Count().ShouldBe(rows.Count);
+    }
+
+    [Fact]
+    public void Every_row_hash_matches_the_bytes_on_disk()
+    {
+        // The gate asserts this too; asserting it separately means a regression names the workbook
+        // rather than only failing the run.
+        foreach (VerdictRow row in LoadLedger())
+        {
+            string absolute = RepoLocator.Absolute(RepoRoot.Path, row.Path);
+            File.Exists(absolute).ShouldBeTrue(row.Path);
+            WorkbookCensus.HashFile(absolute).ShouldBe(row.Sha256, row.Path);
+        }
+    }
+
+    [Fact]
+    public void The_walk_finds_the_fuzz_seeds_as_well_as_the_fixtures()
+    {
+        // spec/fuzz-seeds/ is committed workbook data too, and one of its two seeds is a traversal
+        // package. A walk that only looked under spec/fixtures/ would leave it unrecorded.
+        IReadOnlyList<string> paths = [.. WorkbookCensus.Walk(RepoRoot.Path).Workbooks.Select(w => w.Path)];
+
+        paths.ShouldContain("spec/fuzz-seeds/OoxmlPackage/minimal-workbook.xlsx");
+        paths.ShouldContain("spec/fuzz-seeds/OoxmlPackage/traversal-part-names.xlsx");
+        paths.ShouldContain("spec/fixtures/SEC/duplicate-part/input.xlsx");
+    }
+
+    [Fact]
+    public void The_census_is_not_vacuous()
+    {
+        // A clean run over zero workbooks would prove nothing. 35 is what the tree holds today; the
+        // assertion is a floor rather than an equality so landing a fixture does not fail here — the
+        // per-row checks above are what catch an unrecorded one.
+        ToolRun run = Run("check");
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        run.Stdout.ShouldNotContain("0 committed workbooks");
+        WorkbookCensus.Walk(RepoRoot.Path).Workbooks.Count.ShouldBeGreaterThanOrEqualTo(35);
+    }
+
+    [Fact]
+    public void Every_verdict_the_committed_ledger_records_is_still_reachable()
+    {
+        // All three verdicts are exercised by the real tree, so none of the loader's three branches
+        // is dead code that could rot unnoticed.
+        IReadOnlyList<VerdictRow> rows = LoadLedger();
+
+        rows.ShouldContain(row => row.Verdict == Verdict.Opens);
+        rows.ShouldContain(row => row.Verdict == Verdict.RefusesByDesign);
+        rows.ShouldContain(row => row.Verdict == Verdict.RefusesUndeclared);
+    }
+
+    [Fact]
+    public void Every_undeclared_refusal_names_an_owner_and_is_probed()
+    {
+        // The three rows the operator's 2026-10-07 report is about. Each is a defect in the fixture,
+        // so each must carry both the observation that found it and the work item that will fix it.
+        IReadOnlyList<VerdictRow> undeclared =
+            [.. LoadLedger().Where(row => row.Verdict == Verdict.RefusesUndeclared)];
+
+        undeclared.ShouldNotBeEmpty();
+        foreach (VerdictRow row in undeclared)
+        {
+            row.Remediation.ShouldNotBeNullOrWhiteSpace(row.Path);
+            row.ExcelBuild.ShouldNotBeNullOrWhiteSpace(row.Path);
+        }
+    }
+
+    [Fact]
+    public void The_committed_ledger_agrees_with_the_recorded_probe_run_for_all_nine_of_its_inputs()
+    {
+        // docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 recorded nine verdicts against nine
+        // SHA-256s in a separate run, on a separate driver that was then lost. Pinning them here
+        // makes that record a live cross-check of this ledger rather than prose beside it: if either
+        // side is edited alone, this fails.
+        Dictionary<string, (string Sha, bool Opens)> recorded = new(StringComparer.Ordinal)
+        {
+            ["spec/fixtures/STY/xf-apply-flags/input.xlsx"] =
+                ("dac0cb41d936bcec17702ede1c9e463a5b95e744f3d037330d0b71a9240225f8", true),
+            ["spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx"] =
+                ("de06fd52eecf77649281923c899589e285a795a89ab9090333b868b154e519d7", true),
+            ["spec/fixtures/STY/fill-color-defaults/input.xlsx"] =
+                ("d28a86f128342ec85986ba38e0e29e5f8556fe41a088bba3e466ba658d5c7858", true),
+            ["spec/fixtures/STY/theme-sysclr-no-lastclr/input.xlsx"] =
+                ("e31654377d3d35437a1543f621ff1bcc5f2893ce32189f8365e1d344e478868d", true),
+            ["spec/fixtures/STY/theme-sysclr-no-lastclr/input-rare-names.xlsx"] =
+                ("478a4e1030cff3cc9998019d7688cf125f33ef7610a7772943d7177bd7bc105e", true),
+            ["spec/fixtures/STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx"] =
+                ("9796f6bd996736716c493956e837d8baf805003850c959588a36f063143bd952", false),
+            ["spec/fixtures/PARSE/sheetdata-unordered/input.xlsx"] =
+                ("75fe9965d9ce8a262eec6454df89ac1bc1c2e00a5031f3cbae1fe732a3f9b121", false),
+            ["spec/fixtures/PARSE/sheetdata-unordered/input-cells-unordered.xlsx"] =
+                ("e0a5b59ea9858f252052d1c75a78fd32652073c5e098f2f73fc2e97cc7f11de3", false),
+            ["spec/fixtures/PARSE/sheetdata-unordered/input-implicit-r.xlsx"] =
+                ("6135b9cedfb92cc71d06ab55988961d6ed28d8dc52a9dd3c7ca8784484aab1ee", true),
+        };
+
+        var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
+
+        foreach ((string path, (string sha, bool opens)) in recorded)
+        {
+            ledger.ShouldContainKey(path);
+            VerdictRow row = ledger[path];
+            row.Sha256.ShouldBe(sha, path);
+            (row.Verdict == Verdict.Opens).ShouldBe(opens, path);
+        }
+    }
+
+    [Fact]
+    public void The_two_fuzz_seeds_still_share_their_source_fixtures_bytes()
+    {
+        // spec/fuzz-seeds/README.md claims both seeds are byte-for-byte copies of a fixture. If that
+        // ever stopped being true, the seeds' evidence pointers would be citing the wrong file.
+        var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
+
+        ledger["spec/fuzz-seeds/OoxmlPackage/minimal-workbook.xlsx"].Sha256
+            .ShouldBe(ledger["spec/fixtures/PARSE/report-locations-truncate/input.xlsx"].Sha256);
+        ledger["spec/fuzz-seeds/OoxmlPackage/traversal-part-names.xlsx"].Sha256
+            .ShouldBe(ledger["spec/fixtures/SEC/zip-slip/input.xlsx"].Sha256);
+    }
+
+    [Fact]
+    public void The_only_workbook_kept_out_of_excel_is_the_one_that_could_exhaust_the_machine()
+    {
+        // unsafeToProbe suppresses an observation, so it has to stay rare and justified. Today
+        // exactly one workbook earns it: the billion-laughs expansion. Everything else in the tree —
+        // including every other SEC threat — is handed to Excel on a normal probe run.
+        IReadOnlyList<VerdictRow> skipped = [.. LoadLedger().Where(row => row.UnsafeToProbe)];
+
+        skipped.Select(row => row.Path).ShouldBe(["spec/fixtures/SEC/billion-laughs/input.xlsx"]);
+        skipped[0].ExcelBuild.ShouldBeNull("a row that is never opened cannot name an Excel build");
+    }
+
+    [Fact]
+    public void The_taxonomy_the_findings_point_at_exists()
+    {
+        // Several messages tell a developer to read spec/fixtures/README.md. A dangling pointer in a
+        // failure message is worse than no pointer.
+        File.Exists(RepoLocator.Absolute(RepoRoot.Path, Message.TaxonomyPath)).ShouldBeTrue();
+    }
+
+    private static IReadOnlyList<VerdictRow> LoadLedger()
+    {
+        VerdictLedger.Result loaded = VerdictLedger.Load(RepoRoot.Path);
+        loaded.Findings.ShouldBeEmpty();
+        return loaded.Rows.ShouldNotBeNull();
+    }
+
+    private static ToolRun Run(params string[] args) => TestRepo.RunRaw([.. args, "--repo-root", RepoRoot.Path]);
+}

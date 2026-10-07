@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "workbooks": [
+    {
+      "path": "spec/fixtures/PARSE/defined-names-print/input.xlsx",
+      "sha256": "3b3158b52373fb0660ea4bc66efc918df4c60e3a5779f7e424473de40b581c75",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance claims no Excel ground truth but declares no refusal either, and the package is meant to be an ordinary valid workbook — so this refusal is accidental, not intended.",
+      "excelBuild": "16.0.20326",
+      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+    },
+    {
+      "path": "spec/fixtures/PARSE/encrypted-cfb/input.xlsx",
+      "sha256": "4324d12f8b77f26a4b058c76a185d7866d43b9a0662159918a5d0df954e0f075",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/encrypted-cfb/README.md §Intent — a W1002 refusal fixture whose bytes are an OLE compound file with an EncryptedPackage stream, i.e. deliberately not a ZIP. Excel refuses it for the same reason Rendlio must.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/legacy-xls-cfb/input.xlsx",
+      "sha256": "c36ea0b817477c714d5e8d75c74161345c4f806c9a33c7e94be1f59c87d13522",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/legacy-xls-cfb/README.md §Intent — a W1002 refusal fixture: a synthetic [MS-CFB] header carrying a Workbook stream, named .xlsx on purpose. FS-01 scopes .xls as OUT, so being unloadable is the whole point.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/mc-alternatecontent/input.xlsx",
+      "sha256": "348e0eb27be58b90309a36793c0ed2fdc14878d7d3f7cc4cc096f8076c9acb9d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/mc-alternatecontent/README.md §Provenance — a valid hand-authored OPC package exercising MCE fallback selection; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/report-locations-truncate/input.xlsx",
+      "sha256": "85fed707d7c5a5f0459118675519e7095237f00dc121c1052421145be34d7808",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/report-locations-truncate/README.md §Provenance — the tree's reference minimal valid 5-part workbook; spec/fuzz-seeds/README.md also uses it as the clean-input seed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/sheetdata-unordered/input-cells-unordered.xlsx",
+      "sha256": "e0a5b59ea9858f252052d1c75a78fd32652073c5e098f2f73fc2e97cc7f11de3",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §6 (OPEN-9, cells emitted C, A, B) recorded \"refuses to open\": unordered sheetData is not Excel-loadable at all, which is the finding the fixture exists to pin.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/sheetdata-unordered/input-implicit-r.xlsx",
+      "sha256": "6135b9cedfb92cc71d06ab55988961d6ed28d8dc52a9dd3c7ca8784484aab1ee",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-9 implicit @r control) recorded \"opens\" — this row is the accepted case, committed so a future implementation cannot over-reject it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/sheetdata-unordered/input.xlsx",
+      "sha256": "75fe9965d9ce8a262eec6454df89ac1bc1c2e00a5031f3cbae1fe732a3f9b121",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §6 (OPEN-9, rows emitted 3, 1, 2) recorded \"refuses to open\" — the observation that resolved OPEN-9 without the corpus scan.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/strict-namespace/input.xlsx",
+      "sha256": "5e565819b1f60d973b8b0f39424be4699d4cd01e44279a98ac4046fa1b81e0a2",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/strict-namespace/README.md §Provenance — a valid hand-authored package in the Strict namespace; ECMA-376 Strict is a format Excel reads.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/workbook-sheets/input.xlsx",
+      "sha256": "5d0f21f67f77668ed2604a47586ded4b0a6e2662c1570585eafdf85b1b4a4dea",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §Provenance claims no Excel ground truth but declares no refusal either, and describes an ordinary valid workbook with stub sheet parts — so this refusal is accidental, not intended.",
+      "excelBuild": "16.0.20326",
+      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+    },
+    {
+      "path": "spec/fixtures/PARSE/worksheet-stream/input.xlsx",
+      "sha256": "2463f18ec85df9d98ab532c835f76fe0a40ed88bc9aa3a47deb32949854821d6",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/worksheet-stream/README.md §\"Ground truth\" — \"Two of the shapes are out-of-contract bytes Excel refuses to open at all\" (the §3 out-of-order row and cell cases), inheriting the OPEN-9 decision from docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/billion-laughs/input.xlsx",
+      "sha256": "56b43d33dc6ec725067ffef0f67090cd1044a6a78d2afb008370626898eda31e",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": true,
+      "evidence": "spec/fixtures/SEC/billion-laughs/README.md §Intent — threat T5: nine nested entity declarations expanding to ~3 GB from 852 bytes. Flagged unsafeToProbe and therefore NOT handed to Excel: it is the one workbook in the tree whose expansion could exhaust the probing machine, so its verdict is declared from the README rather than observed (hence no excelBuild)."
+    },
+    {
+      "path": "spec/fixtures/SEC/cancel/input.xlsx",
+      "sha256": "97201780de9f152ea34030f5ea0a5c15bc728243c8770b87cc19f0bafb5e714e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/cancel/README.md §Intent — \"The input carries no hostility at all, and that is the point\": a sound OPC package with a 200x5 grid. The run aborts because the HOST cancels it, so there is nothing here for Excel to refuse.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/deep-xml/input.xlsx",
+      "sha256": "f87ca364328451aa1ba9db9532f0546f2795a4559f531efcf539433e8def5e87",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/deep-xml/README.md §Intent — threat T6, and \"deliberately well-formed\". The attack is on a reader's element-depth cap (RENDLIO_MAX_XML_DEPTH, default 128), not on a parser; 200 nested extLst elements are valid XML, so Excel loads it. Hostile and Excel-valid at once.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/duplicate-part/input.xlsx",
+      "sha256": "a9231c3f78952203893d9445de27a27ba2623e4fb16f0204144c1370e7235437",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/duplicate-part/README.md §Intent — threat T3, expected W8006 / exit 3. This is the file the operator opened on 2026-10-07: the Excel repair prompt it raises is the fixture working as designed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/encrypted-cfb/input.xlsx",
+      "sha256": "33e3dbb7d7782b4a66164e63674b480844eabfba80d804d54e33abc8742a275a",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/encrypted-cfb/README.md §Intent — an OLE compound file rather than a ZIP, so it is not an OOXML package at all and no reader can open it as one.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/header-mismatch/input.xlsx",
+      "sha256": "29db4ac03363c7f331675012f3d24a097cd4ea02445e364599a4c839577cb474",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/header-mismatch/README.md §Intent — deliberately inconsistent ZIP central directory versus local headers; a container no conforming reader can walk.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/not-a-zip/input.xlsx",
+      "sha256": "9bbffb267b3000d9a992ad23f640504455aef2772f3ece8a76468ecc10db2dc0",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/not-a-zip/README.md §Intent — bytes that are not a ZIP archive, named .xlsx on purpose (docs/FEATURE-REGISTRY-TOOLING.md §6.5: the filename is an input contract, not a validity claim).",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/ratio-bomb/input.xlsx",
+      "sha256": "b086c568d428a2871b85b054ff2b75cba7e1bbb4729d5bcdcabd790d1ef3fbc0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/ratio-bomb/README.md §Intent — threat T2, and \"A well-formed OPC package\". The attack is on a reader's compression-ratio guard; the 4 MiB it inflates to is nothing to Excel, so Excel loads it. Hostile and Excel-valid at once.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/sandbox-options/input.xlsx",
+      "sha256": "c99832d5cb62498dddde7029c663d5c58b4feff2961ce3fda8a02fde3ced2ff9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/sandbox-options/README.md §Intent — \"The other SEC fixtures are hostile files. This one is not\": the workbook is structurally sound and the hostility is in the OPTIONS (FS-12 §16). There is nothing in these bytes for Excel to refuse.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/undecodable-deflate/input.xlsx",
+      "sha256": "2deab0990c421a6786e08bdbde37c60e0adb56c78079fd7d191c11f2b5ee222f",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/undecodable-deflate/README.md §Intent — a Deflate stream corrupted so it cannot be inflated; the entry's bytes are unrecoverable for any reader, Excel included.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/xxe/input.xlsx",
+      "sha256": "64110e08c71755b92e1da2f0df849630731e9b6eec6c06bc706c92bceb3ab4dd",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/xxe/README.md §Intent — threat T5/T4: a DOCTYPE with an external entity in a worksheet part. A DTD is prohibited in an OPC part, so the package is refused rather than repaired.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/zip-encrypted-entry/input.xlsx",
+      "sha256": "14e2241b7c9f683a2446a1615b303d384c809b0717926489f8c0da97dbc781fc",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/zip-encrypted-entry/README.md §Intent — a ZIP entry with the encryption bit set; the part cannot be read without a key nobody has.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/SEC/zip-slip/input.xlsx",
+      "sha256": "a496b59b327ca7a99ffbd09523e71ac429a4f6f11957deb878ad8fa312901d3a",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/SEC/zip-slip/README.md §Intent — traversal part names (../../evil.xml and its percent-encoded twin), which are invalid OPC part names, so the package is not a package.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/fill-color-defaults/input.xlsx",
+      "sha256": "d28a86f128342ec85986ba38e0e29e5f8556fe41a088bba3e466ba658d5c7858",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-7 fill colour defaults) recorded \"opens\", and §5 reads its rendered output out of the PDF Excel printed from it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/indexed-palette/input-override.xlsx",
+      "sha256": "a227d99690b37e7158ef082c1aca8a91d5d3aee757e612426c2579b1e718ed9e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/indexed-palette/README.md §Provenance — a valid hand-authored package carrying an indexedColors override; the README corroborates its palette against Excel's own.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/indexed-palette/input.xlsx",
+      "sha256": "f9df95c760627ce731bcf308eb6264983d7525eae5b48159b5c7acdd6d4ebf18",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/indexed-palette/README.md §Provenance — a valid hand-authored package exercising the default indexed palette.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx",
+      "sha256": "9796f6bd996736716c493956e837d8baf805003850c959588a36f063143bd952",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 and §4 (OPEN-6) recorded \"refuses to open\": an a:sysClr/@val outside ST_SystemColorVal makes Excel reject the workbook rather than repair the theme or fall back to @lastClr. That refusal IS the finding.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/theme-sysclr-no-lastclr/input-rare-names.xlsx",
+      "sha256": "478a4e1030cff3cc9998019d7688cf125f33ef7610a7772943d7177bd7bc105e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-6, rare names + lastClr) recorded \"opens\"; §4 reads its resolved colours out of Excel's object model and printed output.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/theme-sysclr-no-lastclr/input.xlsx",
+      "sha256": "e31654377d3d35437a1543f621ff1bcc5f2893ce32189f8365e1d344e478868d",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-6, common names) recorded \"opens\"; §4's four tripwires all matched, which is what proves Excel did not repair the theme.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/theme-tints/input.xlsx",
+      "sha256": "5a661cb745d993cad885620619f23eaa665ee9e240f98ef28e94042fc884ac9d",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/theme-tints/README.md §\"Ground truth\" corroborates its palette against Excel's own colour picker and declares no refusal, so the workbook is meant to be Excel-valid — yet Excel refuses these bytes. Accidental, not intended.",
+      "excelBuild": "16.0.20326",
+      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+    },
+    {
+      "path": "spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx",
+      "sha256": "de06fd52eecf77649281923c899589e285a795a89ab9090333b868b154e519d7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-1 loud-Normal) recorded \"opens\"; §3 reads its resolved formats out of Excel's object model.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/xf-apply-flags/input.xlsx",
+      "sha256": "dac0cb41d936bcec17702ede1c9e463a5b95e744f3d037330d0b71a9240225f8",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-1 apply-flag matrix) recorded \"opens\"; §3 reads all 36 cells out of Excel and cross-checks them against the PDF it printed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fuzz-seeds/OoxmlPackage/minimal-workbook.xlsx",
+      "sha256": "85fed707d7c5a5f0459118675519e7095237f00dc121c1052421145be34d7808",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fuzz-seeds/README.md §\"What is here, and where it came from\" — byte-for-byte spec/fixtures/PARSE/report-locations-truncate/input.xlsx (same sha256), which opens.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fuzz-seeds/OoxmlPackage/traversal-part-names.xlsx",
+      "sha256": "a496b59b327ca7a99ffbd09523e71ac429a4f6f11957deb878ad8fa312901d3a",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fuzz-seeds/README.md §\"What is here, and where it came from\" — byte-for-byte spec/fixtures/SEC/zip-slip/input.xlsx (same sha256), whose traversal part names make it unopenable by design.",
+      "excelBuild": "16.0.20326"
+    }
+  ]
+}
