@@ -482,7 +482,8 @@ public sealed record CfDataBarExtension(
 /// </param>
 /// <param name="Ranges">
 /// The sibling <c>xm:sqref</c>, parsed as A1 ranges in document order — the other half of §1's
-/// twin key.
+/// twin key. Kept as written: §1 compares it to the classic rule's ranges <em>as a cell set</em>,
+/// not element-wise, so the order and the split of the ranges here carry no meaning for the match.
 /// </param>
 /// <param name="DataBar">
 /// The <c>x14:dataBar</c> child, or <see langword="null"/> when the rule carries none.
