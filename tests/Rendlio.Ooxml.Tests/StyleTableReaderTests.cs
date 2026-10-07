@@ -719,6 +719,65 @@ public sealed class StyleTableReaderTests
     }
 
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(ResourceGovernor.EntryCheckpointInterval, 1)]
+    public void The_fills_table_takes_a_checkpoint_on_the_same_cadence(int records, int expected)
+    {
+        // Since FS-01 §6.5 landed, `fills` is a table the pass materialises a record per slot for
+        // rather than a counter it increments, and its arm of the walk `return`s rather than
+        // `break`s — so `ReadFill`'s own `_entries.Advance()` is the only thing keeping a part with
+        // a million fills cancellable and its deadline observed. Measured exactly as the xf cadence
+        // above is, against a control whose identical `fill` elements sit under a foreign-namespace
+        // wrapper of the same length, so only the record cadence is left in the difference.
+        var control = new StyleCheckpointProbe();
+        var subject = new StyleCheckpointProbe();
+
+        Measure(control, Fills("foo:f", records));
+        Measure(subject, Fills("fills", records));
+
+        (subject.Checkpoints - control.Checkpoints).ShouldBe(expected);
+
+        static void Measure(StyleCheckpointProbe probe, string body)
+        {
+            using ResourceGovernor governor = probe.Governor();
+            StyleRun.Build(StylePackage.With(body), governor: governor).Fault.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public void The_two_fill_cadence_packages_differ_only_in_the_wrapper()
+    {
+        // The construction the theory above rests on, asserted rather than assumed — the same
+        // check The_two_cadence_packages_differ_only_in_the_wrapper makes for `cellXfs`.
+        string counted = Fills("fills", 64);
+        string ignored = Fills("foo:f", 64);
+
+        ignored.Length.ShouldBe(counted.Length);
+        Count(ignored, "<fill>").ShouldBe(Count(counted, "<fill>"));
+        Count(ignored, "<foo:f ").ShouldBe(1);
+        Count(counted, "<fills ").ShouldBe(1);
+
+        static int Count(string text, string token) =>
+            (text.Length - text.Replace(token, string.Empty, StringComparison.Ordinal).Length) / token.Length;
+    }
+
+    /// <summary>
+    /// A style part holding <paramref name="records"/> identical <c>fill</c> elements under
+    /// <paramref name="wrapper"/>. <c>fills</c> and <c>foo:f</c> are the same length, so the two
+    /// bodies are byte-for-byte the same size.
+    /// </summary>
+    /// <remarks>
+    /// <c>patternType="none"</c> deliberately: §6.5 renders it faithfully, so a table of ten
+    /// thousand of them raises no W2003 and the cadence is measured against an empty warning list.
+    /// </remarks>
+    private static string Fills(string wrapper, int records) => string.Concat(
+        FormattableString.Invariant($"<{wrapper} count=\"{records}\">"),
+        string.Concat(Enumerable.Repeat(
+            """<fill><patternFill patternType="none"/></fill>""",
+            records)),
+        FormattableString.Invariant($"</{wrapper}>"));
+
+    [Theory]
     [InlineData("de-DE")]
     [InlineData("tr-TR")]
     [InlineData("ar-SA")]
