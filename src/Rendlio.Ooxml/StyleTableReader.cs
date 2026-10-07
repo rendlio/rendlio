@@ -413,8 +413,9 @@ public static class StyleTableReader
         private List<FontRecord> ResolveFonts(IndexedPalette palette)
         {
             var fonts = new List<FontRecord>(_fonts.Count);
-            foreach (FontDraft draft in _fonts)
+            for (int index = 0; index < _fonts.Count; index++)
             {
+                FontDraft draft = _fonts[index];
                 fonts.Add(new FontRecord(
                     draft.Name,
                     draft.SizePt,
@@ -423,7 +424,7 @@ public static class StyleTableReader
                     draft.Underline,
                     draft.Strike,
                     draft.VertAlign,
-                    Color(draft.Color, ColorContext.TextOrBorder, "font/color", palette),
+                    Color(draft.Color, ColorContext.TextOrBorder, FontColorPath(index), palette),
                     draft.Family,
                     draft.Charset,
                     draft.Scheme));
@@ -437,14 +438,15 @@ public static class StyleTableReader
         private List<BorderRecord> ResolveBorders(IndexedPalette palette)
         {
             var borders = new List<BorderRecord>(_borders.Count);
-            foreach (BorderDraft draft in _borders)
+            for (int index = 0; index < _borders.Count; index++)
             {
+                BorderDraft draft = _borders[index];
                 borders.Add(new BorderRecord(
-                    Edge(draft.Left, LeftElement, palette),
-                    Edge(draft.Right, RightElement, palette),
-                    Edge(draft.Top, TopElement, palette),
-                    Edge(draft.Bottom, BottomElement, palette),
-                    Edge(draft.Diagonal, DiagonalElement, palette),
+                    Edge(draft.Left, index, LeftElement, palette),
+                    Edge(draft.Right, index, RightElement, palette),
+                    Edge(draft.Top, index, TopElement, palette),
+                    Edge(draft.Bottom, index, BottomElement, palette),
+                    Edge(draft.Diagonal, index, DiagonalElement, palette),
                     draft.DiagonalUp,
                     draft.DiagonalDown));
                 _entries.Advance();
@@ -453,9 +455,33 @@ public static class StyleTableReader
             return borders;
         }
 
-        private BorderEdge Edge(EdgeDraft draft, string side, IndexedPalette palette) => new(
+        private BorderEdge Edge(EdgeDraft draft, int index, string side, IndexedPalette palette) => new(
             draft.Style,
-            Color(draft.Color, ColorContext.TextOrBorder, "border/" + side + "/color", palette));
+            Color(draft.Color, ColorContext.TextOrBorder, BorderColorPath(index, side), palette));
+
+        /// <summary>
+        /// The schema path a font's or a border side's <c>color</c> is reported under (FS-09 §5:
+        /// name the place, never the value).
+        /// </summary>
+        /// <remarks>
+        /// <b>The record's 1-based position is part of the place</b>, for the reason
+        /// <see cref="PaletteEntryElement"/> spells out one table over: without it every colour in
+        /// the table reports under the same constant path, and the location cannot separate them
+        /// either — a style record has no sheet, row or cell, so <see cref="_location"/> is the part
+        /// for all of them. Three fonts each writing a malformed <c>@rgb</c> would then be three
+        /// byte-identical W2002 entries, saying neither which font nor even whether three were bad
+        /// or one was counted thrice. <see cref="ReportBuilder.Warn"/> does not deduplicate, and the
+        /// pass's other part-level codes avoid the collision by reporting once per distinct value
+        /// (W2007, W2001) — which a colour cannot do, because FS-09 §5 forbids quoting the value.
+        /// The other two <see cref="ColorReader"/> callers escape it by passing a discriminating
+        /// location, per run and per rule; a style record's discriminator has to be the path.
+        /// </remarks>
+        private static string FontColorPath(int index) =>
+            FormattableString.Invariant($"fonts/font[{index + 1}]/color");
+
+        /// <inheritdoc cref="FontColorPath"/>
+        private static string BorderColorPath(int index, string side) =>
+            FormattableString.Invariant($"borders/border[{index + 1}]/{side}/color");
 
         /// <summary>
         /// §6.7's ladder over one buffered <c>color</c> element, or <see langword="null"/> when the

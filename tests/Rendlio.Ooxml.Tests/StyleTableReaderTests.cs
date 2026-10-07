@@ -872,6 +872,54 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
+    public void Each_bad_record_colour_is_reported_under_its_own_record()
+    {
+        // FS-09 §5 lets a warning name the place and not the value, so a colour that named nothing
+        // has only its place to be told apart by — and a style record has no sheet, row or cell, so
+        // every one of them shares the pass's part-level location. Without the record's position in
+        // the path, three malformed fonts would be three byte-identical W2002 entries saying neither
+        // which font nor whether three were bad or one was counted thrice. Same rule the palette
+        // override already follows for `colors/indexedColors/rgbColor[n]`.
+        string body =
+            """<fonts count="3"><font><color rgb="ZZZZZZZZ"/></font><font><color rgb="nope"/></font>"""
+            + """<font><color rgb="ZZZZZZZZ"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border><left style="thin"><color rgb="ZZZZZZZZ"/></left>"""
+            + """<right style="thin"><color rgb="ZZZZZZZZ"/></right></border></borders>"""
+            + StylePackage.CellFormats(1);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        // Five malformed colours, five entries — and five DISTINCT messages, which is the point:
+        // the first and third fonts write byte-identical markup, and the two sides write the same
+        // markup as each other.
+        List<string> messages =
+        [
+            .. run.Warnings
+                .Where(warning => string.Equals(warning.Code, ParseWarnings.InvalidColour, StringComparison.Ordinal))
+                .Select(static warning => warning.Message),
+        ];
+
+        messages.Count.ShouldBe(5);
+        messages.Distinct(StringComparer.Ordinal).Count().ShouldBe(5);
+        foreach (string place in (string[])
+            [
+                "fonts/font[1]/color",
+                "fonts/font[2]/color",
+                "fonts/font[3]/color",
+                "borders/border[1]/left/color",
+                "borders/border[1]/right/color",
+            ])
+        {
+            messages.ShouldContain(message => message.Contains(place, StringComparison.Ordinal), place);
+        }
+
+        // The substitution itself is §6.7 rule 2's context default, and the records still parse.
+        run.Table.Fonts.Select(static font => font.Color).ShouldAllBe(color => color == Rgba.Black);
+        run.Table.ResolveBorder(0).Left.ShouldBe(new BorderEdge(BorderStyle.Thin, Rgba.Black));
+    }
+
+    [Fact]
     public void A_font_child_stated_twice_takes_its_first_value()
     {
         // §6.4 declares each child of a `font` at most once, so a repeat is malformed markup that

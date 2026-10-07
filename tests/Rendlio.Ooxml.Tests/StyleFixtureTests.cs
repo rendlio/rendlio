@@ -299,8 +299,9 @@ public sealed class StyleFixtureTests
         plain.Fault.ShouldBeNull();
         plain.Table.Palette.ShouldBeSameAs(IndexedPalette.Default);
 
-        // The fixture's 67 fonts and 69 fills are counted, so an xf's ids have a range to be
-        // checked against even though §6.4/§6.5 own what is inside them.
+        // The fixture's 67 fonts are parsed records now (§6.4) and FontCount is derived from them;
+        // its 69 fills are still counted slots, which is what gives an xf's fillId a range to be
+        // checked against while §6.5 owns what is inside one.
         plain.Table.FontCount.ShouldBe(StyleFixtures.IndexedFontCases.Count + 1);
         plain.Table.FillCount.ShouldBe(
             StyleFixtures.IndexedFontCases.Count + StyleFixtures.IndexedBackgroundCases.Count + 2);

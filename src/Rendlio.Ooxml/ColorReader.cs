@@ -94,9 +94,13 @@ public static class ColorReader
     /// <param name="palette">The workbook's legacy palette (<see cref="IndexedPalette.Default"/> when unoverridden).</param>
     /// <param name="report">The run accumulator.</param>
     /// <param name="element">
-    /// The element's schema path for the W2002/W2010 message — <c>font/color</c>,
-    /// <c>patternFill/bgColor</c>, <c>border/left/color</c>. FS-09 §5 forbids quoting the offending
-    /// markup, so this names the place and never the value.
+    /// The element's schema path for the W2002/W2010 message — <c>rPr/color</c>,
+    /// <c>patternFill/bgColor</c>, <c>fonts/font[3]/color</c>. FS-09 §5 forbids quoting the
+    /// offending markup, so this names the place and never the value. A caller whose
+    /// <paramref name="location"/> cannot separate two occurrences must make the path do it: a
+    /// style record has no sheet, row or cell, so <see cref="StyleTableReader"/> indexes the record
+    /// the way it indexes a palette entry, while a rich run and a CF rule each pass a location of
+    /// their own.
     /// </param>
     /// <param name="location">
     /// Where the element was, for the report entry. A style record has no sheet or cell, so a caller
