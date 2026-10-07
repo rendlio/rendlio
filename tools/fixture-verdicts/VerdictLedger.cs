@@ -309,15 +309,11 @@ internal static class VerdictLedger
             return null;
         }
 
-        // A row the probe discovered carries a placeholder rather than nothing, so that a SECOND
-        // probe run is not blocked by the first one's output. The gate has to reject it explicitly,
-        // or "the tool filled it in" would read as "somebody declared it".
-        if (evidence.StartsWith("TODO", StringComparison.Ordinal))
-        {
-            findings.Add(Message.Xlv023Placeholder(path));
-            return null;
-        }
-
+        // Note what is NOT rejected here: the probe's TODO placeholder. A row carrying it is
+        // structurally sound — it is unSHIPPABLE, which is a different question and is Gate.Check's
+        // (XLV023). Rejecting it at load time stopped the probe verb too, because Program.Dispatch
+        // never reaches the verb switch when Load returns no rows: a run that discovered two
+        // fixtures could then not be repeated until both placeholders had been hand-edited.
         bool undeclared = string.Equals(verdict, Verdict.RefusesUndeclared, StringComparison.Ordinal);
         bool hasRemediation = !string.IsNullOrWhiteSpace(entry.Remediation);
 

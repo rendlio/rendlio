@@ -262,20 +262,22 @@ public sealed class LedgerTests
     }
 
     [Fact]
-    public void The_placeholder_still_loads_so_a_second_probe_run_is_not_blocked_by_the_first()
+    public void The_placeholder_is_a_shippability_failure_and_not_a_load_failure()
     {
-        // The reason the placeholder is a TODO string rather than an empty one: if the row the probe
-        // added could not be read back, the only way to re-run the probe would be to hand-edit its
-        // own output.
+        // Which is why the row above is rejected by the GATE and not by the loader: a row carrying
+        // the placeholder is structurally sound, so it loads — and it has to, because the probe verb
+        // reads its own output back. If the loader rejected it, Program.Dispatch would return before
+        // reaching the verb switch and a run that discovered two fixtures could not be repeated
+        // until both placeholders had been hand-edited. ProbeRunTests asserts that half.
         using var repo = TestRepo.Create();
         string sha = repo.WriteWorkbook(TestRepo.DefaultWorkbook, "workbook-a");
         repo.WriteLedger(TestRepo.Row(TestRepo.DefaultWorkbook, sha, evidence: ProbeRun.EvidencePlaceholder));
 
         VerdictLedger.Result loaded = VerdictLedger.Load(repo.Root);
 
-        // It loads far enough to be rejected by name, which is what XLV023 above asserts.
         loaded.Unreadable.ShouldBeFalse();
-        loaded.Findings.ShouldHaveSingleItem().ShouldStartWith("XLV023");
+        loaded.Findings.ShouldBeEmpty();
+        loaded.Rows.ShouldNotBeNull().ShouldHaveSingleItem().Evidence.ShouldBe(ProbeRun.EvidencePlaceholder);
     }
 
     private static string Sha(string content) =>

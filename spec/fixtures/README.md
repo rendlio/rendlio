@@ -95,13 +95,18 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `unsafeToProbe` | Opening it risks the probing machine, so the probe skips it. §2. |
 | `evidence` | The file *and section* a reviewer can read to see why this verdict is expected. Must contain a path; `"see README"` is rejected. |
 | `excelBuild` | The Excel that produced the verdict. Required for `opens` and `refuses-undeclared` — both are observations, and no README can make a file loadable. Absent on a `refuses-by-design` row declared from its README alone. |
-| `remediation` | Required on, and only on, `refuses-undeclared`: the open work item that owns the fix. |
+| `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Three rows carry it today (`PARSE/defined-names-print`,
-`PARSE/workbook-sheets`, `STY/theme-tints`) and each names the bug work item that owns it. A row can
-only leave that verdict by the fixture being fixed, or by its README being amended to declare the
-refusal on purpose — the probe driver cannot promote one on its own.
+the tree says it should. Four rows carry it today — `PARSE/defined-names-print`,
+`PARSE/workbook-sheets`, `STY/theme-tints`, and `PARSE/cf-blocks-parse`, which the gate caught on
+2026-10-07 within hours of the fixture landing — and each names the work item that owns the fix, by
+id. A row can only leave that verdict by the fixture being fixed, or by its README being amended to
+declare the refusal on purpose — the probe driver cannot promote one on its own.
+
+That fourth row is the mechanism paying for itself: `PARSE/cf-blocks-parse` is a hand-authored
+package whose own README calls it an ordinary readable workbook, and without the gate the next
+worker would have built on it for weeks — which is the failure this whole file exists to prevent.
 
 ---
 

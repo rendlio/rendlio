@@ -66,6 +66,22 @@ public sealed class UsageTests
         run.Stderr.ShouldContain("pass --repo-root");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void A_repo_root_that_is_not_a_path_at_all_is_a_usage_error_and_not_a_stack_trace(string root)
+    {
+        // Path.GetFullPath throws on these, and the exit-4 catch-all would answer with a stack trace
+        // carrying the absolute worktree path — the machine and user name README §5 promises this
+        // tool never emits.
+        ToolRun run = TestRepo.RunRaw(["check", "--repo-root", root]);
+
+        run.ExitCode.ShouldBe(3);
+        run.Findings.ShouldHaveSingleItem().ShouldBe(
+            $"usage: could not locate repo root (no spec/excel-verdicts.json above '{root}') — pass --repo-root");
+        run.Stderr.ShouldNotContain("Exception");
+    }
+
     [Fact]
     public void The_repo_root_is_found_by_walking_up_from_the_current_directory()
     {

@@ -30,9 +30,12 @@ namespace Rendlio.Tools.FixtureVerdicts;
 internal static class ProbeRun
 {
     /// <summary>
-    /// The evidence a freshly-discovered row carries until a human replaces it. Long enough to load
-    /// (so a second probe run is not blocked by the first one's output) and rejected by the gate
-    /// (so it cannot ship).
+    /// The evidence a freshly-discovered row carries until a human replaces it. A string rather than
+    /// an empty field so the row LOADS — the probe verb has to be able to read back its own output,
+    /// or a run that discovered two fixtures could not be repeated until both placeholders had been
+    /// hand-edited. What it cannot do is ship: <see cref="Gate.Check"/> rejects it as
+    /// <c>XLV023</c>. Those are two different questions, answered in two different places on
+    /// purpose.
     /// </summary>
     internal const string EvidencePlaceholder =
         "TODO — declare this workbook's expected Excel verdict and point at where it is written "
@@ -86,10 +89,58 @@ internal static class ProbeRun
             return ExitCode.Unreadable;
         }
 
+        return Refresh(
+            repoRoot,
+            rows,
+            census,
+            includeUnsafe,
+            pathFilter,
+            session.Build,
+            session.Open,
+            stdout,
+            stderr);
+    }
+
+    /// <summary>
+    /// Everything the probe verb does once Excel is answering: walk the census, decide what to hand
+    /// over, rewrite the ledger. Split out from <see cref="Run"/> so the part with all the branches
+    /// — selection, bookkeeping, and the write of a committed file — is covered by
+    /// <c>ProbeRunTests</c> against a stub opener, on any machine, with no Office anywhere near the
+    /// assertion.
+    /// </summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="rows">The validated ledger rows.</param>
+    /// <param name="census">Every workbook committed under <c>spec/</c>, hashed.</param>
+    /// <param name="includeUnsafe">Whether to hand hazardous containers to Excel as well.</param>
+    /// <param name="pathFilter">When set, the single repo-relative workbook to probe.</param>
+    /// <param name="build">The Excel that is answering, recorded on every row it observes.</param>
+    /// <param name="open">Opens one workbook, by absolute path, and says what happened.</param>
+    /// <param name="stdout">Where the per-workbook log goes.</param>
+    /// <param name="stderr">Where divergence notices go.</param>
+    /// <returns>The tool exit code.</returns>
+    internal static int Refresh(
+        string repoRoot,
+        IReadOnlyList<VerdictRow> rows,
+        IReadOnlyList<CommittedWorkbook> census,
+        bool includeUnsafe,
+        string? pathFilter,
+        string build,
+        Func<string, OpenOutcome> open,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(census);
+        ArgumentNullException.ThrowIfNull(open);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+
         var byPath = rows.ToDictionary(row => row.Path, StringComparer.Ordinal);
         var refreshed = new List<VerdictRow>();
         int probed = 0;
         int skipped = 0;
+        int notSelected = 0;
         int changed = 0;
         bool needsAttention = false;
 
@@ -102,20 +153,57 @@ internal static class ProbeRun
                 stdout.WriteLine(Message.ProbeRehashed(workbook.Path, workbook.Sha256));
             }
 
-            bool selected = pathFilter is null
-                ? existing is null || includeUnsafe || !existing.UnsafeToProbe
-                : string.Equals(workbook.Path, pathFilter, StringComparison.Ordinal);
-
-            if (!selected)
+            if (existing is not null && IsPlaceholderEvidence(existing.Evidence))
             {
+                // A placeholder carried in from an earlier run. The row loads — that is what the
+                // placeholder is for — but it cannot ship, so this run does not end clean either,
+                // however little it changed.
+                stdout.WriteLine(Message.ProbeNeedsEvidence(workbook.Path));
+                needsAttention = true;
+            }
+
+            // Two independent reasons not to open a workbook, and they are NOT the same statement.
+            // --path names one file and naming it is itself the opt-in, so it overrides
+            // unsafeToProbe for that row (README §2) and leaves every other row untouched; a row the
+            // filter passed over was not declined as a hazard, and saying "skipped (unsafe)" about
+            // 34 rows because the operator asked about the 35th is a false claim about a hazard.
+            bool matchesFilter = pathFilter is null
+                || string.Equals(workbook.Path, pathFilter, StringComparison.Ordinal);
+            bool declinedAsUnsafe = pathFilter is null
+                && !includeUnsafe
+                && existing is not null
+                && existing.UnsafeToProbe;
+
+            if (!matchesFilter || declinedAsUnsafe)
+            {
+                if (declinedAsUnsafe)
+                {
+                    stdout.WriteLine(Message.ProbeSkippedUnsafe(workbook.Path));
+                    skipped++;
+                }
+                else
+                {
+                    // Counted, not logged per row: under --path this branch is the whole rest of the
+                    // tree, and 34 lines of "not selected" would bury the one line asked for. The
+                    // count lands in the summary, so the run still says what it did not do.
+                    notSelected++;
+                }
+
                 // A row we did not open keeps the verdict it was declared with; only its hash moves.
-                stdout.WriteLine(Message.ProbeSkippedUnsafe(workbook.Path));
-                skipped++;
-                refreshed.Add(existing! with { Sha256 = workbook.Sha256 });
+                // A workbook with NO row is not invented here: it has no declaration to preserve,
+                // and leaving it out means the next `check` reports XLV030 for it, which is the
+                // right outcome. Nothing may be written for it either — under --path this branch is
+                // reached for workbooks the ledger has never seen, and dereferencing the row that
+                // does not exist is exactly the crash the round-1 review found here.
+                if (existing is not null)
+                {
+                    refreshed.Add(existing with { Sha256 = workbook.Sha256 });
+                }
+
                 continue;
             }
 
-            OpenOutcome outcome = session.Open(RepoLocator.Absolute(repoRoot, workbook.Path));
+            OpenOutcome outcome = open(RepoLocator.Absolute(repoRoot, workbook.Path));
             probed++;
             stdout.WriteLine(outcome.Opened
                 ? Message.ProbeOpened(workbook.Path)
@@ -133,7 +221,7 @@ internal static class ProbeRun
                     verdict,
                     UnsafeToProbe: false,
                     EvidencePlaceholder,
-                    session.Build,
+                    build,
                     Remediation: null));
                 continue;
             }
@@ -150,7 +238,7 @@ internal static class ProbeRun
             {
                 Sha256 = workbook.Sha256,
                 Verdict = verdict,
-                ExcelBuild = session.Build,
+                ExcelBuild = build,
 
                 // A remediation pointer only means anything next to an undeclared refusal (XLV018).
                 // Dropping it when the verdict moves off that value is what lets a fixed fixture
@@ -166,8 +254,22 @@ internal static class ProbeRun
             needsAttention = true;
         }
 
-        stdout.WriteLine(Message.ProbeSummary(probed, skipped, changed, session.Build));
+        stdout.WriteLine(Message.ProbeSummary(probed, skipped, notSelected, changed, build));
         return Write(repoRoot, refreshed, stdout, stderr, needsAttention);
+    }
+
+    /// <summary>
+    /// Whether an evidence pointer is still a TODO — <see cref="EvidencePlaceholder"/> or a human's
+    /// own. One predicate, called by the probe that writes it and by the gate that refuses it, so a
+    /// reworded placeholder cannot quietly start shipping.
+    /// </summary>
+    /// <param name="evidence">The row's evidence pointer.</param>
+    /// <returns>True when nobody has written the evidence yet.</returns>
+    internal static bool IsPlaceholderEvidence(string evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+
+        return evidence.TrimStart().StartsWith("TODO", StringComparison.Ordinal);
     }
 
     /// <summary>

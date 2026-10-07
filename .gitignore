@@ -58,5 +58,12 @@ fuzz-bin/
 .DS_Store
 Thumbs.db
 
+# Office's owner file, dropped beside a workbook for as long as somebody has it open
+# (`~$input.xlsx`). It carries a workbook extension, so a fixture opened in Excel — which
+# spec/fixtures/README.md actively tells people to do — would otherwise show up as an
+# untracked workbook. tools/fixture-verdicts skips it in its own census too, belt and
+# braces. Nothing committed starts with `~$`.
+~$*
+
 # NOTE: packages.lock.json files ARE committed (RestorePackagesWithLockFile in
 # Directory.Build.props feeds the SBOM pipeline) — never add them here.

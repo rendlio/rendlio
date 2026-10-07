@@ -62,7 +62,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_census_is_not_vacuous()
     {
-        // A clean run over zero workbooks would prove nothing. 35 is what the tree holds today; the
+        // A clean run over zero workbooks would prove nothing. 36 is what the tree holds today; the
         // assertion is a floor rather than an equality so landing a fixture does not fail here — the
         // per-row checks above are what catch an unrecorded one.
         ToolRun run = Run("check");
@@ -87,8 +87,9 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_undeclared_refusal_names_an_owner_and_is_probed()
     {
-        // The three rows the operator's 2026-10-07 report is about. Each is a defect in the fixture,
-        // so each must carry both the observation that found it and the work item that will fix it.
+        // The rows the operator's 2026-10-07 report is about, plus the one this gate found for
+        // itself the same day. Each is a defect in the fixture, so each must carry both the
+        // observation that found it and the work item that will fix it.
         IReadOnlyList<VerdictRow> undeclared =
             [.. LoadLedger().Where(row => row.Verdict == Verdict.RefusesUndeclared)];
 
