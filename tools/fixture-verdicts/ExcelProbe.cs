@@ -31,9 +31,11 @@ internal sealed record OpenOutcome(bool Opened, string Detail);
 /// different question, because an Excel the developer opens DURING the run is also new, and a run
 /// over the whole tree is a long window in which to open a spreadsheet. The PIDs running before the
 /// instance was created are still snapshotted, and kept as a second condition: a PID is reaped only
-/// if it is both ours and one this run brought into being. If Excel will not say which process it
-/// is, nothing is reaped at all — leaking one hidden Excel is an annoyance, killing somebody's open
-/// spreadsheet is not.</para>
+/// if it is both ours and one this run brought into being. A third condition is checked at the kill
+/// site itself — that the process still calls itself <c>EXCEL</c> — because a PID identifies a
+/// process only for as long as that process lives, and Windows may reissue it the moment
+/// <c>Quit()</c> succeeds. If Excel will not say which process it is, nothing is reaped at all —
+/// leaking one hidden Excel is an annoyance, killing somebody's open spreadsheet is not.</para>
 /// <para><strong>No clock, no randomness.</strong> The one wall-clock read is the bounded wait for
 /// a quitting process to exit, which affects nothing this tool writes.</para>
 /// </remarks>
@@ -322,6 +324,17 @@ internal sealed class ExcelSession : IDisposable
             try
             {
                 if (process.WaitForExit(QuitGrace))
+                {
+                    return;
+                }
+
+                // Third condition, and the reason it is worth a line: between Quit() succeeding and
+                // GetProcessById running, Windows is free to hand this PID to something else, and
+                // Kill(entireProcessTree: true) would then take an unrelated tree down with it. The
+                // window is microseconds and the normal path is the ArgumentException above, but the
+                // consequence is asymmetric — leaking one hidden Excel is an annoyance, killing a
+                // stranger's process tree is not. Name-checking costs nothing here.
+                if (!string.Equals(process.ProcessName, "EXCEL", StringComparison.OrdinalIgnoreCase))
                 {
                     return;
                 }

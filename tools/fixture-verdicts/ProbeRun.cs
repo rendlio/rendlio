@@ -170,7 +170,8 @@ internal static class ProbeRun
             // --path names one file and naming it is itself the opt-in, so it overrides
             // unsafeToProbe for that row (README §2) and leaves every other row untouched; a row the
             // filter passed over was not declined as a hazard, and saying "skipped (unsafe)" about
-            // 34 rows because the operator asked about the 35th is a false claim about a hazard.
+            // every other row in the tree because the operator asked about one is a false claim
+            // about a hazard.
             bool matchesFilter = pathFilter is null
                 || string.Equals(workbook.Path, pathFilter, StringComparison.Ordinal);
             bool declinedAsUnsafe = pathFilter is null
@@ -188,8 +189,8 @@ internal static class ProbeRun
                 else
                 {
                     // Counted, not logged per row: under --path this branch is the whole rest of the
-                    // tree, and 34 lines of "not selected" would bury the one line asked for. The
-                    // count lands in the summary, so the run still says what it did not do.
+                    // tree, and one "not selected" line per row would bury the one line asked for.
+                    // The count lands in the summary, so the run still says what it did not do.
                     notSelected++;
                 }
 

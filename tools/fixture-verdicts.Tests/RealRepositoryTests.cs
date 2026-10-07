@@ -62,14 +62,22 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_census_is_not_vacuous()
     {
-        // A clean run over zero workbooks would prove nothing. The assertion is a floor rather than
-        // an equality — deliberately not the tree's current count, which moves every time a fixture
+        // A clean run over zero workbooks would prove nothing. The floor is a floor rather than an
+        // equality — deliberately not the tree's current count, which moves every time a fixture
         // lands — because the per-row checks above are what catch an unrecorded workbook.
+        int walked = WorkbookCensus.Walk(RepoRoot.Path).Workbooks.Count;
         ToolRun run = Run("check");
 
         run.ExitCode.ShouldBe(0, run.Stderr);
-        run.Stdout.ShouldNotContain("0 committed workbooks");
-        WorkbookCensus.Walk(RepoRoot.Path).Workbooks.Count.ShouldBeGreaterThanOrEqualTo(35);
+        walked.ShouldBeGreaterThanOrEqualTo(35);
+
+        // The count the run PRINTS, compared against the walk. `ShouldNotContain("0 committed
+        // workbooks")` stood here and was wrong in both directions: any non-zero count not ending in
+        // 0 satisfies it vacuously, and EVERY count ending in 0 fails it — which is what happened
+        // the day the tree reached 40 and "40 committed workbooks" contained "0 committed
+        // workbooks". A digit-anchored substring cannot express "not zero"; an equality against the
+        // walk can.
+        run.Stdout.ShouldContain($"— {walked} committed workbooks under spec/");
     }
 
     [Fact]
