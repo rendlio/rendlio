@@ -1,4 +1,5 @@
 using Rendlio.Model;
+using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -12,14 +13,22 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>pageSetUpPr/@fitToPage</c> that FS-01 §3 records and §4.1 has no member for (OPEN-22).
 /// </param>
 /// <param name="Budget">The used-range budget the run spent.</param>
+/// <param name="Staleness">
+/// What FS-11 §2.3's check found, or <see langword="null"/> when a fault stopped the read before
+/// it ran.
+/// </param>
 /// <param name="Fault">The guard exception, or <see langword="null"/> when the read completed.</param>
 internal sealed record WorksheetRunResult(
     CompatibilityReport Report,
     WorkbookModel? Workbook,
     IReadOnlyList<WorksheetContent> Contents,
     UsedRangeBudget Budget,
+    StalenessCheck? Staleness,
     ContainerGuardException? Fault)
 {
+    /// <summary>FS-11 §2.6's <c>formulas</c> block, as the off-mode pass filled it.</summary>
+    internal FormulaReport Formulas => Report.Formulas;
+
     internal int ExitCode => Report.Result.ExitCode;
 
     internal ReportStatus Status => Report.Result.Status;
@@ -54,6 +63,21 @@ internal sealed record WorksheetRunResult(
     internal bool HasFeature(string id, FeatureStatus status) =>
         Features.Any(entry =>
             string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status);
+}
+
+/// <summary>
+/// Reading a cell's text back out of the model. <see cref="RichText"/> is a record over an
+/// <see cref="IReadOnlyList{T}"/>, so two equal texts are not <c>Equals</c> — record equality
+/// compares the list by reference. Every assertion about a <see cref="CellValue.Text"/> therefore
+/// goes through the runs, which is also what the shared-string tests do.
+/// </summary>
+internal static class CellText
+{
+    /// <summary>The decoded text of each run of a cell's value, in order.</summary>
+    /// <param name="cell">A cell whose value FS-01 §4.3 made <see cref="CellValue.Text"/>.</param>
+    /// <returns>One string per run.</returns>
+    internal static IReadOnlyList<string> Of(Cell cell) =>
+        [.. cell.Value.ShouldBeOfType<CellValue.Text>().Value.Runs.Select(static run => run.Text)];
 }
 
 /// <summary>
@@ -143,6 +167,8 @@ internal static class WorksheetRun
             var budget = UsedRangeBudget.For(limits ?? ResourceLimits.Defaults);
             var contents = new List<WorksheetContent>();
             WorkbookModel? workbook = null;
+            StalenessCheck? staleness = null;
+            FormulaReport formulas = FormulaReport.None;
             ContainerGuardException? fault = null;
 
             try
@@ -162,6 +188,13 @@ internal static class WorksheetRun
                 // per-sheet read would duplicate the part's own W1005/W2002 entries. The palette
                 // stays IndexedPalette.Default until the styles front lands `indexedColors`.
                 ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+
+                // One reader for the workbook and one table for every sheet: §5's W2009 is once
+                // per workbook, and §5's "references are shared" is what keeps a million cells of
+                // one label to one RichText. The §4.3 value reader consumes both.
+                var strings = new RichTextReader(builder, theme, IndexedPalette.Default);
+                IReadOnlyList<RichText> table =
+                    SharedStringReader.Read(package, graph, governor, builder, strings);
 
                 // §3: "worksheets are parsed in workbook sheet order". Model assembly and warning
                 // emission follow that order whether or not the parse itself is parallel, and the
@@ -188,7 +221,11 @@ internal static class WorksheetRun
                         parts[at++],
                         valueReader,
                         elements,
-                        theme));
+                        theme,
+                        palette: null,
+                        table,
+                        strings,
+                        workbook.DateSystem));
                 }
 
                 workbook = workbook with
@@ -196,6 +233,14 @@ internal static class WorksheetRun
                     Sheets = [.. workbook.Sheets.Select(sheet =>
                     contents.FirstOrDefault(content => content.Sheet.Index == sheet.Index)?.Sheet ?? sheet)],
                 };
+
+                // Stage 3 in off mode (FS-11 §2), over the finished model: the missing-cache
+                // occurrences and their per-sheet W6001, the report's `formulas` block, and §2.3's
+                // staleness check. Run here rather than inside the parse because both are facts
+                // about the whole workbook, and the order — values then staleness — is the order
+                // FS-11 §2 states them in.
+                formulas = CachedValues.ReportOffMode(workbook, builder);
+                staleness = Staleness.Detect(package, graph, governor, builder, workbook);
             }
             catch (ContainerGuardException exception)
             {
@@ -207,9 +252,16 @@ internal static class WorksheetRun
             ReportEnvelope envelope = GuardedRun.Envelope(container, terminal) with
             {
                 Mode = ReportMode.Diagnose,
+                Formulas = formulas,
             };
 
-            return new WorksheetRunResult(builder.Build(envelope), workbook, contents, budget, fault);
+            return new WorksheetRunResult(
+                builder.Build(envelope),
+                workbook,
+                contents,
+                budget,
+                staleness,
+                fault);
         }
     }
 }

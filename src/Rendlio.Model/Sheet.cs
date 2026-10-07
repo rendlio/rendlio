@@ -138,6 +138,14 @@ public sealed record SheetDetections(
 /// sheets after it stay addressable (FS-01 OPEN-20). Match on this value rather than on a
 /// position in <see cref="WorkbookModel.Sheets"/>.
 /// </param>
+/// <param name="SheetId">
+/// <c>@sheetId</c>: the workbook's own identifier for the sheet, which is <em>not</em> its
+/// position — Excel keeps a sheet's id across reorders and never reuses one. Carried because
+/// FS-11 §2.3's calc-chain consistency check keys both of its sets on <c>(sheetId, ref)</c> and
+/// nothing else in the model can answer it. <see langword="null"/> when the element declared no
+/// <c>@sheetId</c> or an unreadable one — schema-invalid markup, already reported as W2010 where
+/// it was read (FS-01 OPEN-30).
+/// </param>
 /// <param name="Name">The sheet name as written in <c>workbook.xml</c>, unescaped.</param>
 /// <param name="Kind">Worksheet, chartsheet, dialog sheet or macro sheet.</param>
 /// <param name="Visibility">Visible, hidden or very hidden.</param>
@@ -165,6 +173,7 @@ public sealed record SheetDetections(
 /// </remarks>
 public sealed record Sheet(
     int Index,
+    int? SheetId,
     string Name,
     SheetKind Kind,
     SheetVisibility Visibility,

@@ -5,4 +5,17 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-00 §4: dependencies run downward in pipeline order. Recalculation is stage 3, so it
+         may read stage 1's parser and stage 2's model, and nothing upstream may read it back.
+         The edge on Rendlio.Ooxml is FS-11 §2.3's own instruction: xl/calcChain.xml "is read
+         only for this check, via GuardedXml", and the guarded reader, the OPC part graph and
+         the resource governor all live there. Rendlio.Report and Rendlio.Model arrive
+         transitively; they are named anyway because this project uses both directly and an
+         implicit reference is one refactor away from vanishing. -->
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
 </Project>

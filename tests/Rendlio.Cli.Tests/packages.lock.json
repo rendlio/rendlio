@@ -178,7 +178,12 @@
         }
       },
       "rendlio.recalc": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.Ooxml": "[1.0.0, )",
+          "Rendlio.Report": "[1.0.0, )"
+        }
       },
       "rendlio.render.pdf": {
         "type": "Project"

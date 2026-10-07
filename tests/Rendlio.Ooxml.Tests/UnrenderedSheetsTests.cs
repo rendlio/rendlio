@@ -171,6 +171,7 @@ public sealed class UnrenderedSheetsTests
 
     private static Sheet Sheet(string name, int index, SheetKind kind) => new(
         index,
+        SheetId: null,
         name,
         kind,
         SheetVisibility.Visible,

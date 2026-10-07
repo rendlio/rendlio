@@ -23,18 +23,25 @@ because its treatment is specified (formula cell without a cached result renders
 status `skipped`) rather than inferred. Zip entries use a fixed 1980-01-01 timestamp so the
 bytes are reproducible.
 
-## Expectation at this milestone
+## Expectation — end to end
 
-The parser does not exist yet (FS-01 / PR-3), so the executable expectation is the
-report-level one, in
-`tests/Rendlio.Report.Tests/LocationsTruncateFixtureTests.cs`: 25 occurrences recorded
-through `ReportBuilder` against the 25 locations this workbook declares, asserted against
-the numbers above and against the published schema's `maxItems: 20`.
+Parsing has landed (FS-01 §4.3–§4.5 and FS-11 §2.2), so the fixture is read as a workbook.
+`tests/Rendlio.Ooxml.Tests/ReportLocationsTruncateFixtureTests.cs` runs the committed bytes
+through the parse and off-mode reporting and asserts the emitted report holds:
 
-## Expectation once parsing lands
+- one `F-REC-missing-cache` entry, status `skipped`, `count: 25`;
+- 20 locations, `Truncate!A1`… **ordinal-ordered** — `A1`, `A10`…`A19`, `A2`, `A20`;
+- `locationsTruncated: true`;
+- `formulas` = `{ cellsTotal: 25, cachedMissing: 25, recalcMode: "off" }`;
+- **one** W6001 for the sheet, quoting the count 25 (FS-11 §2.2 step 4) — not 25 warnings;
+- **one** W6002, because this workbook's `calcPr` also carries `@fullCalcOnLoad="1"`
+  (FS-11 §2.3 condition 1), and two independent findings are still one warning each;
+- exit 1 — §2.2's "this condition alone never raises the exit code above 1", however many
+  cells it affects.
 
-Flip to end-to-end: run the workbook through `convert`/`diagnose` and assert the emitted
-report contains one `F-REC-missing-cache` entry with `count: 25`, 20 locations
-(`Truncate!A1`…, ordinal-ordered) and `locationsTruncated: true`. Add `expected.ir.json` at
-that point if the IR is also worth pinning here; the truncation assertion stays report-level
-either way.
+The report-level half stays where it was, in
+`tests/Rendlio.Report.Tests/LocationsTruncateFixtureTests.cs`: it feeds the same 25 locations
+into a `ReportBuilder` directly and validates the serialized output against the published
+schema's `maxItems: 20`. That is the schema contract rather than the pipeline's, so it does not
+move. No `expected.ir.json`: this fixture's subject is the report, and the IR of 25 empty cells
+would pin nothing the truncation assertion does not.
