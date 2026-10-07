@@ -20,14 +20,23 @@ internal sealed class OutcomeMap : IDisposable
 {
     /// <summary>The header row, which is also the schema. Any change to it invalidates a resume.</summary>
     internal const string Header =
-        "sha256\tsize\tclass\tkind\tcode\tsignature\telapsed_ms\t"
+        "sha256\tsize\tclass\tkind\tcode\tsignature\tparse_ms\tcensus_ms\t"
         + "rerun_kind\trerun_code\tflapper\t"
         + "sheets\trows\trows_no_r\trows_ooo\trows_dup\t"
         + "cells\tcells_no_r\tcells_ooo\tcells_dup\tunusable\t"
         + "warnings\tdetail\tpath";
 
-    /// <summary>Fields in one row. A row with any other count was written to another schema.</summary>
-    private static readonly int ColumnCount = Header.Split('\t').Length;
+    /// <summary>The field separator, and the one place it is spelled.</summary>
+    private const char Separator = '\t';
+
+    /// <summary>
+    /// Column name to position, derived from <see cref="Header"/> so the two can never drift. A
+    /// row whose field count differs was written to another schema.
+    /// </summary>
+    private static readonly Dictionary<string, int> Columns = Header
+        .Split(Separator)
+        .Select(static (name, index) => (name, index))
+        .ToDictionary(static pair => pair.name, static pair => pair.index, StringComparer.Ordinal);
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -133,7 +142,8 @@ internal sealed class OutcomeMap : IDisposable
         Append(row, outcome.Kind.ToString());
         Append(row, outcome.Code ?? Absent);
         Append(row, outcome.Signature ?? Absent);
-        Append(row, outcome.ElapsedMs.ToString("F1", CultureInfo.InvariantCulture));
+        Append(row, outcome.ParseMs.ToString("F1", CultureInfo.InvariantCulture));
+        Append(row, outcome.CensusMs.ToString("F1", CultureInfo.InvariantCulture));
         Append(row, file.Second?.Kind.ToString() ?? Absent);
         Append(row, file.Second?.Code ?? Absent);
         Append(row, file.IsFlapper ? Flapper : Absent);
@@ -183,60 +193,81 @@ internal sealed class OutcomeMap : IDisposable
     private static bool TryParse(string line, out SweptFile file)
     {
         file = null!;
-        string[] fields = line.Split('\t');
-        if (fields.Length != ColumnCount
-            || !long.TryParse(fields[1], CultureInfo.InvariantCulture, out long size)
-            || !Enum.TryParse(fields[2], out FileClass fileClass)
-            || !Enum.TryParse(fields[3], out OutcomeKind kind)
-            || !double.TryParse(fields[6], CultureInfo.InvariantCulture, out double elapsed))
+        string[] fields = line.Split(Separator);
+        if (fields.Length != Columns.Count)
         {
             return false;
         }
 
-        long rowsOutOfOrder = Count(fields[13]);
-        long rowsWithoutR = Count(fields[12]);
-        long cellsOutOfOrder = Count(fields[17]);
-        long cellsWithoutR = Count(fields[16]);
+        // Read by column NAME, never by literal index. Adding `census_ms` in the middle of the
+        // schema shifted sixteen positional reads at once, and every one of them would have
+        // compiled and silently mis-restored a resumed run. The header is the schema; this reads it.
+        if (!long.TryParse(Field(fields, "size"), CultureInfo.InvariantCulture, out long size)
+            || !Enum.TryParse(Field(fields, "class"), out FileClass fileClass)
+            || !Enum.TryParse(Field(fields, "kind"), out OutcomeKind kind)
+            || !double.TryParse(Field(fields, "parse_ms"), CultureInfo.InvariantCulture, out double parseMs)
+            || !double.TryParse(Field(fields, "census_ms"), CultureInfo.InvariantCulture, out double censusMs))
+        {
+            return false;
+        }
+
+        long rowsOutOfOrder = Count(Field(fields, "rows_ooo"));
+        long rowsWithoutR = Count(Field(fields, "rows_no_r"));
+        long cellsOutOfOrder = Count(Field(fields, "cells_ooo"));
+        long cellsWithoutR = Count(Field(fields, "cells_no_r"));
 
         var census = new OrderCensus(
-            SheetsScanned: Count(fields[10]),
+            SheetsScanned: Count(Field(fields, "sheets")),
             SheetsWithOutOfOrderRows: rowsOutOfOrder > 0 ? 1 : 0,
             SheetsWithOutOfOrderCells: cellsOutOfOrder > 0 ? 1 : 0,
             SheetsWithImplicitRows: rowsWithoutR > 0 ? 1 : 0,
             SheetsWithImplicitCells: cellsWithoutR > 0 ? 1 : 0,
-            Rows: Count(fields[11]),
+            Rows: Count(Field(fields, "rows")),
             RowsWithoutR: rowsWithoutR,
             RowsOutOfOrder: rowsOutOfOrder,
-            Cells: Count(fields[15]),
+            Cells: Count(Field(fields, "cells")),
             CellsWithoutR: cellsWithoutR,
             CellsOutOfOrder: cellsOutOfOrder,
-            RowsDuplicate: Count(fields[14]),
-            CellsDuplicate: Count(fields[18]),
-            UnusableRefs: Count(fields[19]));
+            RowsDuplicate: Count(Field(fields, "rows_dup")),
+            CellsDuplicate: Count(Field(fields, "cells_dup")),
+            UnusableRefs: Count(Field(fields, "unusable")));
 
-        string? signature = Optional(fields[5]);
+        string? signature = Optional(Field(fields, "signature"));
         var first = new FileOutcome(
             kind,
-            Optional(fields[4]),
+            Optional(Field(fields, "code")),
             signature,
-            Optional(fields[21]),
-            ParseCodes(fields[20]),
+            Optional(Field(fields, "detail")),
+            ParseCodes(Field(fields, "warnings")),
             census,
-            elapsed);
+            parseMs,
+            censusMs);
 
-        bool flapper = string.Equals(fields[9], Flapper, StringComparison.Ordinal);
-        FileOutcome? second = Enum.TryParse(fields[7], out OutcomeKind rerun)
+        bool flapper = string.Equals(Field(fields, "flapper"), Flapper, StringComparison.Ordinal);
+        FileOutcome? second = Enum.TryParse(Field(fields, "rerun_kind"), out OutcomeKind rerun)
             ? first with
             {
                 Kind = rerun,
-                Code = Optional(fields[8]),
+                Code = Optional(Field(fields, "rerun_code")),
                 Signature = flapper ? "(restored: the two runs disagreed)" : signature,
             }
             : null;
 
-        file = new SweptFile(fields[0], fields[22], size, fileClass, first, second);
+        file = new SweptFile(
+            Field(fields, "sha256"),
+            Field(fields, "path"),
+            size,
+            fileClass,
+            first,
+            second);
         return true;
     }
+
+    /// <summary>One named field of a row.</summary>
+    /// <param name="fields">The row, already split and length-checked against the header.</param>
+    /// <param name="column">The header name.</param>
+    /// <returns>That column's value.</returns>
+    private static string Field(string[] fields, string column) => fields[Columns[column]];
 
     private static void Append(StringBuilder row, string value) => row.Append(Sanitise(value)).Append('\t');
 

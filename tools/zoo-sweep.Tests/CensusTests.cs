@@ -3,7 +3,7 @@ using System.Text;
 namespace ZooSweep.Tests;
 
 /// <summary>
-/// AT-01..AT-05 of <c>tools/zoo-sweep/README.md</c> §7 — the intake census: which files reach the
+/// AT-01..AT-07 of <c>tools/zoo-sweep/README.md</c> §7 — the intake census: which files reach the
 /// battery, which are skipped, and into which bucket.
 /// </summary>
 public sealed class CensusTests

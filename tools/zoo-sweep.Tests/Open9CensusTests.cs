@@ -5,7 +5,7 @@ using Rendlio.Tools.ZooSweep;
 namespace ZooSweep.Tests;
 
 /// <summary>
-/// AT-16..AT-23 — the FS-01 <b>OPEN-9</b> counters. The three committed
+/// AT-16..AT-24 — the FS-01 <b>OPEN-9</b> counters. The three committed
 /// <c>PARSE/sheetdata-unordered</c> fixtures are the calibration: each isolates exactly one of
 /// the shapes OPEN-9 asks about, so a census that agrees with all three is measuring what the
 /// decision record meant.

@@ -86,9 +86,14 @@ dotnet tools/zoo-sweep/bin/Release/net10.0/zoo-sweep.dll sweep `
 
 **The full 249 376-file FUSE run is an operator/background action, not part of this work item.**
 Drop `--limit` and budget roughly **55 minutes** and 22 GiB of reads on a 24-core Windows host
-(measured: 20 000 enumerated files in 4 m 27 s, Release build, sequential). Use `--resume` to
-extend an earlier slice instead of redoing it — that is how the committed 100 000-file aggregate
-was produced from the 20 000-file one.
+(measured: 20 000 enumerated files in 4 m 27 s, Release build, sequential). `--resume` extends
+an earlier slice instead of redoing it.
+
+The committed 100 000-file aggregate was **not** produced that way: it was re-run clean, which
+is why its `Skipped as already recorded` row is 0. That matters because a resumed run is
+weaker evidence than a clean one and says so — §8 of a report whose `Skipped` count is above
+zero carries a banner marking its *Sheets* column a floor, because one restored map row is one
+file and that column is a per-sheet sum. Every FUSE figure FS-01's OPEN-9 row cites is exact.
 
 ## 4. What it writes, and which half may be committed
 
@@ -183,6 +188,12 @@ guarded reader but **on its own governor and its own package**. Sharing the pars
 would let the measurement spend the run-scoped FS-12 §5 counters — `MaxUncompressedTotal` above
 all — and turn a clean file into a fabricated W8003.
 
+It is also **timed apart from the parse**, and §7 reports the two in separate columns. The census
+costs another inflate per worksheet and runs only for a file that parsed, so charging it to the
+parse would make a census-heavy file read as a slow parse — the opposite of what the slowest-file
+table is for. The outer watchdog still bounds the pair together, which is why it allows two
+governor budgets rather than one.
+
 It is a separate pass rather than a reading of the engine's warnings because W1030 cannot answer
 the question: it conflates out-of-order rows with out-of-order cells and fires once per sheet,
 and the third quantity — omitted `@r` — is by FS-01 §3's own rule never warned about, so no code
@@ -208,7 +219,7 @@ above.
 
 ## 7. Acceptance suite
 
-`tools/zoo-sweep.Tests`, 42 cases, driven in process (`Program.Run`) against temp dataset
+`tools/zoo-sweep.Tests`, 43 cases, driven in process (`Program.Run`) against temp dataset
 directories built from committed fixtures.
 
 | Group | Cases | What it pins |
@@ -216,7 +227,7 @@ directories built from committed fixtures.
 | Intake census | AT-01..AT-07 | The extension rule, the sniff, every skip bucket, the extension tally, and that the class census accounts for every considered file. |
 | Outcomes | AT-08..AT-15 | `ParseOk`/`Refused`; the confirmation run and the flapper verdict; the terminal/non-terminal code split; an unreadable file as environment rather than defect; signature shape. |
 | OPEN-9 | AT-16..AT-24 | The three `PARSE/sheetdata-unordered` fixtures are the calibration — each isolates one shape. Then duplicates, unaddressable indices, columns past XFD, rows outside `sheetData`, and the implicit cursor. |
-| Report split | AT-25..AT-31 | No path, filename, machine or user in the aggregate; every identifier a real hash prefix; two runs identical apart from the timing section; the histogram reconciles; an empty dataset still reports. |
+| Report split | AT-25..AT-31, AT-43 | No path, filename, machine or user in the aggregate; every identifier a real hash prefix; two runs identical apart from the timing section; the histogram reconciles; an empty dataset still reports; parse time and OPEN-9 census time are separate columns, and a refused file's census time is exactly zero. |
 | Command line | AT-32..AT-42 | Every required option; a bad root; numeric validation; the watchdog arithmetic; only the deadline off its default; `--limit`; `--resume` restoring earlier rows into the aggregate; the in-flight marker; and a resume onto a map with other columns being refused rather than appended to. |
 
 ## 8. Rules this tool is deliberately outside
@@ -228,7 +239,8 @@ defects inside `src/`, and both are load-bearing here:
   `Timeout` or `Hang` *is* a measurement of elapsed time, so a clock-free version of this tool
   could not exist. Every other column — outcome kind, warning code, exception signature, the
   OPEN-9 counters — is a function of the input bytes, and the report keeps the two apart: §7 names
-  its host and its build configuration, the rest does not.
+  its host and its build configuration, and splits parse time from census time so neither is read
+  as the other; the rest of the report does not mention time at all.
 - **It enumerates and reads arbitrary files** from a directory the operator names. The engine
   reads exactly the one input it is given.
 
