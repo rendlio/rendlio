@@ -32,17 +32,24 @@ public readonly record struct CellRef(int Row1, int Col1)
     /// <para>The inverse of §4.2's algorithm, so that <c>value(A) = 1</c> makes the arithmetic
     /// bijective rather than positional: the letters are a bijective base-26 numeral, which is why
     /// the loop subtracts one before each division.</para>
-    /// <para>It formats an address <see cref="IsAddressable"/> rejects, deliberately — the
-    /// W1016 that reports such a cell has to name it, and a formatter that refused would leave
-    /// the message with nothing to quote.</para>
+    /// <para><b>Total, and deliberately so.</b> It formats an address
+    /// <see cref="IsAddressable"/> rejects, because the W1016 that reports such a cell has to name
+    /// it and a formatter that threw would turn a reportable finding into an unhandled exception
+    /// (exit 5) on input FS-12 requires be refused gracefully. Every positive
+    /// <see cref="Col1"/> up to <see cref="int.MaxValue"/> is spelled in full; a
+    /// <see cref="Col1"/> of zero or below names no column and contributes no letters, so the
+    /// result is the row number alone.</para>
     /// </remarks>
     public string ToA1()
     {
-        // Four, not three: XFD is the last addressable column, but §4.2's W1016 path formats the
-        // column past it and a fourth letter has to fit.
-        Span<char> letters = stackalloc char[4];
+        // Seven, which is what bijective base-26 needs for int.MaxValue: six letters reach
+        // 321 272 406 and the seventh covers the rest of the range. Not four — the widest column
+        // the engine itself formats is 16 385 (XFE, three letters, §4.2's W1016 path) — but this
+        // is public surface over an unvalidated struct, and a buffer sized to the engine's own
+        // needs would silently return a *wrong* reference for a column a consumer can construct.
+        Span<char> letters = stackalloc char[7];
         int at = letters.Length;
-        for (int remaining = Col1; remaining > 0 && at > 0; remaining = (remaining - 1) / 26)
+        for (int remaining = Col1; remaining > 0; remaining = (remaining - 1) / 26)
         {
             letters[--at] = (char)('A' + ((remaining - 1) % 26));
         }

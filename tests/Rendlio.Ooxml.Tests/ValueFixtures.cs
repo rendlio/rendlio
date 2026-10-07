@@ -113,6 +113,38 @@ internal static class ValueFixtures
     /// </summary>
     internal const string AbsentChainFile = "input-absent.xlsx";
 
+    /// <summary>
+    /// Every formula cell named, but under a <c>@i</c> the workbook does not declare — §2.3's "any
+    /// member of A that names a nonexistent sheet". The variant that makes the <c>sheetId</c> half
+    /// of the key load-bearing: drop it and this chain reads as consistent.
+    /// </summary>
+    internal const string ForeignSheetChainFile = "input-foreign-sheet.xlsx";
+
+    /// <summary>
+    /// Every formula cell named, plus one entry for a cell that carries no formula — §2.3's "or a
+    /// cell that is not a formula cell", reached with B∖A <em>empty</em>.
+    /// </summary>
+    internal const string ExtraCellChainFile = "input-extra-cell.xlsx";
+
+    /// <summary>A chain entry with no <c>@r</c> at all: it names no cell, so it names no formula cell.</summary>
+    internal const string NoReferenceChainFile = "input-no-ref.xlsx";
+
+    /// <summary>
+    /// A chain whose first entry carries an unreadable <c>@i</c>. FS-01 OPEN-19's reading applies:
+    /// the value is reported (W2010) and names no sheet, rather than inheriting the previous
+    /// entry's id.
+    /// </summary>
+    internal const string BadSheetIdChainFile = "input-bad-sheet-id.xlsx";
+
+    /// <summary>The <c>@i</c> <see cref="ForeignSheetChainFile"/> writes — no sheet declares it.</summary>
+    internal const int ForeignSheetId = 1;
+
+    /// <summary>The unreadable <c>@i</c> <see cref="BadSheetIdChainFile"/> writes.</summary>
+    internal const string MalformedSheetId = "seven";
+
+    /// <summary>The non-formula cell <see cref="ExtraCellChainFile"/>'s chain names.</summary>
+    internal const string ExtraChainCell = "B9";
+
     private const string TransitionalMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     private const string PackageRelationshipsNamespace =
@@ -195,6 +227,32 @@ internal static class ValueFixtures
         // an untested sentence.
         yield return (ConsistentChainFile, StaleChain(Chain(1, 2, 3)));
         yield return (AbsentChainFile, StaleChain(chain: null));
+
+        // §2.3 gives "inconsistent" three clauses and `input.xlsx` reaches only the first (B∖A
+        // non-empty). These reach the other two, and the first of them is what makes the
+        // `(sheetId, ref)` key load-bearing: with the sheet-id half deleted, its chain and the
+        // sheet agree cell for cell and the fixture would fall silent.
+        yield return (ForeignSheetChainFile, StaleChain(Entries(
+            Entry("A1", ForeignSheetId),
+            Entry("A2", ForeignSheetId),
+            Entry("A3", ForeignSheetId))));
+
+        yield return (ExtraCellChainFile, StaleChain(Entries(
+            Entry("A1", StaleSheetId),
+            Entry("A2", StaleSheetId),
+            Entry("A3", StaleSheetId),
+            Entry(ExtraChainCell, StaleSheetId))));
+
+        yield return (NoReferenceChainFile, StaleChain(Entries(
+            Entry("A1", StaleSheetId),
+            NoReferenceEntry(),
+            Entry("A2", StaleSheetId),
+            Entry("A3", StaleSheetId))));
+
+        yield return (BadSheetIdChainFile, StaleChain(Entries(
+            MalformedSheetIdEntry(),
+            Entry("A2", StaleSheetId),
+            Entry("A3", StaleSheetId))));
     }
 
     /// <summary>The bytes of one fixture's <c>input.xlsx</c>.</summary>
@@ -385,18 +443,33 @@ internal static class ValueFixtures
         calcChain: chain);
 
     /// <summary>The chain entries naming <c>A{row}</c> on the fixture's one sheet.</summary>
-    private static string Chain(params int[] rows)
-    {
-        var xml = new StringBuilder();
-        foreach (int row in rows)
-        {
-            // @i is written on every entry rather than only the first: §2.3 admits both the
-            // explicit and the inherited form, and spelling it makes the fixture's intent legible.
-            xml.Append(CultureInfo.InvariantCulture, $"""<c r="A{row}" i="{StaleSheetId}"/>""");
-        }
+    private static string Chain(params int[] rows) => Entries(
+        [.. rows.Select(static row => Entry(
+            string.Create(CultureInfo.InvariantCulture, $"A{row}"),
+            StaleSheetId))]);
 
-        return xml.ToString();
-    }
+    /// <summary>One well-formed chain entry.</summary>
+    /// <remarks>
+    /// <c>@i</c> is written on every entry rather than only the first: §2.3 admits both the
+    /// explicit and the inherited form, and spelling it makes each fixture's intent legible —
+    /// which matters most for the variants whose whole point is which sheet an entry names.
+    /// </remarks>
+    private static string Entry(string reference, int sheetId) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<c r="{reference}" i="{sheetId}"/>""");
+
+    /// <summary>An entry that names no cell — <c>@r</c> is absent, not empty.</summary>
+    private static string NoReferenceEntry() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<c i="{StaleSheetId}"/>""");
+
+    /// <summary>An entry whose <c>@i</c> is present and outside the lexical space of an integer.</summary>
+    private static string MalformedSheetIdEntry() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<c r="A1" i="{MalformedSheetId}"/>""");
+
+    /// <summary>The <c>c</c> elements of one chain, concatenated in document order.</summary>
+    private static string Entries(params string[] entries) => string.Concat(entries);
 
     /// <summary>
     /// A five- to seven-part package: content types, package rels, workbook, workbook rels, one

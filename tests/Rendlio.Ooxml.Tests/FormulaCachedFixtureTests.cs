@@ -88,8 +88,8 @@ public sealed class FormulaCachedFixtureTests
 
         run.Count(RecalcWarnings.MissingCachedResult).ShouldBe(1);
         ReportWarning warning = run.Warning(RecalcWarnings.MissingCachedResult);
-        warning.Message.ShouldContain(ValueFixtures.FormulasSheet);
-        warning.Message.ShouldContain("1");
+        warning.Message.ShouldBe(
+            "Sheet 'Formulas': 1 formula cell(s) have no cached result and were rendered empty");
         warning.Severity.ShouldBe(WarningSeverity.Warn);
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe(ValueFixtures.FormulasSheet);
     }

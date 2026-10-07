@@ -112,10 +112,83 @@ public sealed class StalenessFixtureTests
         check.CalcChainInconsistent.ShouldBeFalse();
     }
 
+    [Fact]
+    public void A_chain_naming_a_sheet_the_workbook_does_not_declare_is_inconsistent()
+    {
+        // §2.3's second clause: "any member of A that names a nonexistent sheet". Every formula
+        // cell IS named here and every reference matches — only the sheet id is foreign — so this
+        // is the variant that makes the `sheetId` half of the `(sheetId, ref)` key load-bearing.
+        // Delete that half and A equals B cell for cell, the chain reads as consistent, and this
+        // assertion is the one that goes red.
+        WorksheetRunResult run = Chain(ValueFixtures.ForeignSheetChainFile);
+
+        run.Count(RecalcWarnings.ValuesMayBeStale).ShouldBe(1);
+        run.Feature(Features.F_REC_StaleDetect, FeatureStatus.Rendered).Count.ShouldBe(1);
+
+        StalenessCheck check = run.Staleness.ShouldNotBeNull();
+        check.FullCalcOnLoad.ShouldBeFalse();
+        check.CalcChainInconsistent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_chain_naming_a_cell_that_carries_no_formula_is_inconsistent()
+    {
+        // §2.3's third clause: "or a cell that is not a formula cell". B∖A is **empty** here — the
+        // chain names all three formula cells — so the verdict can only come from the extra entry,
+        // which is the half of the rule the count-based check cannot see.
+        WorksheetRunResult run = Chain(ValueFixtures.ExtraCellChainFile);
+
+        run.Count(RecalcWarnings.ValuesMayBeStale).ShouldBe(1);
+        run.Feature(Features.F_REC_StaleDetect, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.Staleness.ShouldNotBeNull().CalcChainInconsistent.ShouldBeTrue();
+
+        // The cell the chain invented is not in the model, so nothing else picked it up.
+        run.Only.Sheet.Rows.SelectMany(static row => row.Cells)
+            .Select(static cell => cell.Ref.ToA1())
+            .ShouldNotContain(ValueFixtures.ExtraChainCell);
+    }
+
+    [Fact]
+    public void A_chain_entry_that_names_no_cell_is_inconsistent()
+    {
+        // An entry with no `@r` names no cell, so it cannot name a formula cell — §2.3's third
+        // clause reached by absence rather than by a wrong reference. The rest of the chain is
+        // correct, so this entry alone is the verdict.
+        WorksheetRunResult run = Chain(ValueFixtures.NoReferenceChainFile);
+
+        run.Count(RecalcWarnings.ValuesMayBeStale).ShouldBe(1);
+        run.Feature(Features.F_REC_StaleDetect, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.Staleness.ShouldNotBeNull().CalcChainInconsistent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_malformed_chain_sheet_id_is_reported_and_names_no_sheet()
+    {
+        // FS-01 OPEN-19's reading, applied to `calcChain/c/@i`: a value outside the lexical space
+        // of an integer is W2010 and takes the attribute's default — which here is "names no
+        // sheet". It must NOT inherit the previous entry's id, because that would quietly move the
+        // entry onto whatever sheet the chain named last and a disagreement would disappear.
+        WorksheetRunResult run = Chain(ValueFixtures.BadSheetIdChainFile);
+
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
+        ReportWarning warning = run.Warning(ParseWarnings.UnknownEnumValue);
+        warning.Message.ShouldContain(ValueFixtures.MalformedSheetId);
+        warning.Message.ShouldContain("calcChain/c/@i");
+        warning.Location.ShouldNotBeNull().ObjectId.ShouldBe(ValueFixtures.CalcChainPart);
+
+        // A1 therefore matches nothing, and the chain is inconsistent on §2.3's second clause.
+        run.Count(RecalcWarnings.ValuesMayBeStale).ShouldBe(1);
+        run.Staleness.ShouldNotBeNull().CalcChainInconsistent.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("input.xlsx")]
     [InlineData(ValueFixtures.ConsistentChainFile)]
     [InlineData(ValueFixtures.AbsentChainFile)]
+    [InlineData(ValueFixtures.ForeignSheetChainFile)]
+    [InlineData(ValueFixtures.ExtraCellChainFile)]
+    [InlineData(ValueFixtures.NoReferenceChainFile)]
+    [InlineData(ValueFixtures.BadSheetIdChainFile)]
     public void Reading_the_chain_never_warns_about_its_presence(string file)
     {
         // FS-01 §2.2 gives `calcChain` the warning "none" and the status "ignored silently"; §2.3
@@ -132,11 +205,22 @@ public sealed class StalenessFixtureTests
     [Fact]
     public void The_chain_is_matched_against_the_sheet_id_the_workbook_declares()
     {
-        // §2.3 keys both sets on (sheetId, ref). The model has to carry the id for that to be
-        // possible at all — FS-01 §4.1's sketch declares no member for it, which is FS-01
-        // OPEN-30 — and the fixture's chain writes the same value in its @i.
-        Chain("input.xlsx").Workbook.ShouldNotBeNull()
-            .Sheets.ShouldHaveSingleItem().SheetId.ShouldBe(ValueFixtures.StaleSheetId);
+        // §2.3 keys both sets on (sheetId, ref), and FS-01 OPEN-30 names this test as what pins
+        // the reading — so it asserts the *match*, not just that the model carries the member.
+        //
+        // Two workbooks, byte-identical but for the chain's @i: one writes the id the sheet
+        // declares and is consistent, the other writes an id no sheet declares and is not. Nothing
+        // else differs — same three formula cells, same three references — so the verdict can
+        // only be coming from the sheet-id half of the key.
+        WorksheetRunResult matching = Chain(ValueFixtures.ConsistentChainFile);
+        WorksheetRunResult foreign = Chain(ValueFixtures.ForeignSheetChainFile);
+
+        matching.Workbook.ShouldNotBeNull().Sheets.ShouldHaveSingleItem()
+            .SheetId.ShouldBe(ValueFixtures.StaleSheetId);
+        ValueFixtures.ForeignSheetId.ShouldNotBe(ValueFixtures.StaleSheetId);
+
+        matching.Staleness.ShouldNotBeNull().CalcChainInconsistent.ShouldBeFalse();
+        foreign.Staleness.ShouldNotBeNull().CalcChainInconsistent.ShouldBeTrue();
     }
 
     private static WorksheetRunResult FullCalc() =>

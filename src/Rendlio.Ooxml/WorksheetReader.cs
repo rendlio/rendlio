@@ -377,11 +377,19 @@ public static class WorksheetReader
                 }
             }
 
-            // §4.3 and §4.5 read faithfully, recorded once for the sheet rather than once per
-            // cell: FS-09 §3 shows `rendered` entries in diagnose mode only, where the question is
-            // "what did you find in this file", and a per-cell answer to it would be a count of
-            // the workbook rather than a fact about the feature. The deviating cells recorded
-            // their own occurrences at their own locations as they were read.
+            // §4.3 and §4.5 read faithfully. **The unit of both counts is the sheet**, and the
+            // sheet-only locations beside them say so: FS-09 §3 shows `rendered` entries in
+            // diagnose mode only, where the question is "what did you find in this file", and a
+            // per-cell answer would make these two counts a census of the workbook — millions of
+            // ReportBuilder.Add calls under a lock for a number nobody reads that way.
+            //
+            // F-PARSE-date-systems is per *cell*, deliberately: a t="d" conversion is rare and its
+            // location is the actionable part, which is also why F-PARSE-inline-strings is
+            // per-cell. A consumer tells the two apart by the locations — cell refs mean the count
+            // is cells, a bare sheet name means it is sheets.
+            //
+            // The deviating cells recorded their own occurrences at their own locations as they
+            // were read.
             if (values)
             {
                 report.Add(Features.F_PARSE_CellValues, FeatureStatus.Rendered, ReportLocation.ForSheet(sheetName));
@@ -1060,10 +1068,10 @@ public static class WorksheetReader
                 ? XmlAttributes.ReadIndex(declaredXf, "c/@s", report, cellLocation) ?? 0
                 : null;
 
-            // §4.3: "@ph phonetic display flag is recorded (§4.9)". This is the one construct
-            // §4.9 calls *displayed* — "flag set on a rendered cell" — and it is recorded here,
-            // past every skip path above, so a cell the grid could not hold cannot escalate the
-            // sheet's status to unsupported.
+            // §4.3: "the @ph phonetic display flag is routed to §4.9's detect-only channel and is
+            // read there, not here". This is that read, and §4.9's "flag set on a rendered cell"
+            // is this attribute — so it sits past every skip path above, and a cell the grid could
+            // not hold cannot escalate the sheet's status to unsupported.
             if (XmlAttributes.ReadBoolean(reader.GetAttribute("ph"), "c/@ph", report, cellLocation))
             {
                 _detections.RecordPhonetic(displayed: true);
