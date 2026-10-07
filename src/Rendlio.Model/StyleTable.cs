@@ -8,12 +8,12 @@ namespace Rendlio.Model;
 /// when <c>xl/styles.xml</c> is read, and shared by every stage downstream of parsing.
 /// </summary>
 /// <remarks>
-/// <para><b>What is here and what is not.</b> §6.1's tables are all represented, but only the two
-/// that resolve a cell's format — <c>cellXfs</c> and <c>cellStyleXfs</c> — carry parsed records
-/// today. <c>fonts</c>, <c>fills</c>, <c>borders</c> and <c>dxfs</c> carry their <em>slot counts</em>
-/// (<see cref="FontCount"/>, <see cref="FillCount"/>, <see cref="BorderCount"/>,
+/// <para><b>What is here and what is not.</b> §6.1's tables are all represented. Three carry
+/// parsed records — <c>cellXfs</c> and <c>cellStyleXfs</c>, which resolve a cell's format (§6.2),
+/// and <c>fills</c> (§6.5). <c>fonts</c>, <c>borders</c> and <c>dxfs</c> still carry only their
+/// <em>slot counts</em> (<see cref="FontCount"/>, <see cref="BorderCount"/>,
 /// <see cref="DifferentialFormatCount"/>), which is what an <c>xf</c>'s ids can be range-checked
-/// against; their record contents land with the fonts/borders, fills and dxf fronts (§6.4–§6.6),
+/// against; their record contents land with the fonts, borders and dxf fronts (§6.4, §6.6, §6.2),
 /// which extend this type rather than replacing it.</para>
 /// <para><b>Resolution is a lookup.</b> §6.2 asks for a resolved xf "cached per <c>cellXfs</c>
 /// index (pure function)", and after OPEN-1 the function is the identity on the table:
@@ -38,6 +38,7 @@ public sealed class StyleTable
     private readonly ImmutableArray<CellFormat> _namedFormats;
     private readonly ImmutableArray<NamedCellStyle> _namedStyles;
     private readonly ImmutableDictionary<int, string> _numberFormats;
+    private readonly ImmutableArray<Fill> _fills;
 
     /// <summary>Creates a style table from the tables one <c>styles.xml</c> declared.</summary>
     /// <param name="cellFormats"><c>cellXfs</c>, in document order.</param>
@@ -48,7 +49,10 @@ public sealed class StyleTable
     /// collision, with no warning (§6.3).
     /// </param>
     /// <param name="fontCount">How many <c>fonts/font</c> slots the part declares.</param>
-    /// <param name="fillCount">How many <c>fills/fill</c> slots the part declares.</param>
+    /// <param name="fills">
+    /// <c>fills</c>, in document order — one record per slot, colours already resolved through
+    /// §6.7 (§6.5). An <c>xf</c>'s <c>@fillId</c> indexes this list.
+    /// </param>
     /// <param name="borderCount">How many <c>borders/border</c> slots the part declares.</param>
     /// <param name="differentialFormatCount">How many <c>dxfs/dxf</c> slots the part declares.</param>
     /// <param name="tableStyleCount">How many <c>tableStyles/tableStyle</c> entries the part declares.</param>
@@ -64,7 +68,7 @@ public sealed class StyleTable
         IReadOnlyList<NamedCellStyle> namedStyles,
         IReadOnlyDictionary<int, string> numberFormats,
         int fontCount,
-        int fillCount,
+        IReadOnlyList<Fill> fills,
         int borderCount,
         int differentialFormatCount,
         int tableStyleCount,
@@ -74,9 +78,9 @@ public sealed class StyleTable
         ArgumentNullException.ThrowIfNull(namedFormats);
         ArgumentNullException.ThrowIfNull(namedStyles);
         ArgumentNullException.ThrowIfNull(numberFormats);
+        ArgumentNullException.ThrowIfNull(fills);
         ArgumentNullException.ThrowIfNull(palette);
         ArgumentOutOfRangeException.ThrowIfNegative(fontCount);
-        ArgumentOutOfRangeException.ThrowIfNegative(fillCount);
         ArgumentOutOfRangeException.ThrowIfNegative(borderCount);
         ArgumentOutOfRangeException.ThrowIfNegative(differentialFormatCount);
         ArgumentOutOfRangeException.ThrowIfNegative(tableStyleCount);
@@ -87,9 +91,9 @@ public sealed class StyleTable
         _namedFormats = [.. namedFormats];
         _namedStyles = [.. namedStyles];
         _numberFormats = numberFormats.ToImmutableDictionary();
+        _fills = [.. fills];
 
         FontCount = fontCount;
-        FillCount = fillCount;
         BorderCount = borderCount;
         DifferentialFormatCount = differentialFormatCount;
         TableStyleCount = tableStyleCount;
@@ -101,8 +105,8 @@ public sealed class StyleTable
 
     /// <summary>
     /// The style table of a workbook with no <c>styles.xml</c> (FS-01 §6.1): one <c>cellXfs</c>
-    /// entry — <c>xf</c> 0 — resolving to <c>General</c>, the default font slot, no fill and no
-    /// border, with the default legacy palette.
+    /// entry — <c>xf</c> 0 — resolving to <c>General</c>, the default font slot,
+    /// <see cref="Fill.None"/> and no border, with the default legacy palette.
     /// </summary>
     /// <remarks>
     /// The three tables an <c>xf</c> indexes are given one slot each rather than none: <c>xf</c> 0
@@ -115,7 +119,7 @@ public sealed class StyleTable
         namedStyles: [],
         numberFormats: ImmutableDictionary<int, string>.Empty,
         fontCount: 1,
-        fillCount: 1,
+        fills: [Fill.None],
         borderCount: 1,
         differentialFormatCount: 0,
         tableStyleCount: 0,
@@ -147,8 +151,19 @@ public sealed class StyleTable
     /// <summary>How many <c>fonts/font</c> slots the part declares.</summary>
     public int FontCount { get; }
 
+    /// <summary>
+    /// <c>fills</c>, in document order (FS-01 §6.5). An <c>xf</c>'s <c>@fillId</c> indexes this
+    /// list; <see cref="Fill.M1Solid"/> is what M1 paints for each entry.
+    /// </summary>
+    public IReadOnlyList<Fill> Fills => _fills;
+
     /// <summary>How many <c>fills/fill</c> slots the part declares.</summary>
-    public int FillCount { get; }
+    /// <remarks>
+    /// <see cref="Fills"/>'s own length, kept as a named member because that is the number an
+    /// <c>xf</c>'s <c>@fillId</c> is range-checked against and the three sibling tables still spell
+    /// it the same way.
+    /// </remarks>
+    public int FillCount => _fills.Length;
 
     /// <summary>How many <c>borders/border</c> slots the part declares.</summary>
     public int BorderCount { get; }

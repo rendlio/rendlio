@@ -14,11 +14,17 @@ namespace Rendlio.Ooxml;
 /// Its <em>absence</em> is not an error — §6.1 gives a workbook without one the synthetic defaults
 /// of <see cref="StyleTable.Synthetic"/>, with no warning, because a file that declares no styles
 /// renders every cell in the default format faithfully.</para>
-/// <para><b>What this reader does not read.</b> The contents of a <c>font</c>, <c>fill</c>,
-/// <c>border</c> or <c>dxf</c> record — §6.4, §6.5, §6.6 and the dxf half of §6.2 — belong to the
-/// fronts that own those sections. Here each is counted and consumed, which is what gives an
-/// <c>xf</c>'s ids something to be range-checked against, and the element seams below are where
-/// those fronts attach.</para>
+/// <para><b>What this reader does not read.</b> The contents of a <c>font</c>, <c>border</c> or
+/// <c>dxf</c> record — §6.4, §6.6 and the dxf half of §6.2 — belong to the fronts that own those
+/// sections. Each is counted and consumed, which is what gives an <c>xf</c>'s ids something to be
+/// range-checked against, and the element seams below are where those fronts attach. §6.5's
+/// <c>fill</c> records have already taken that seam: they are read through
+/// <see cref="FillReader"/>, and their <em>count</em> is now just how many there are.</para>
+/// <para><b>A fill's colours are resolved after the walk, not during it.</b> §6.7's <c>@indexed</c>
+/// rung reads the workbook palette, and the palette comes from <c>colors/indexedColors</c> —
+/// <c>CT_Stylesheet</c>'s <em>last</em> child, where <c>fills</c> is its third. So the walk collects
+/// drafts and <c>StylesPass.Complete</c> resolves them, for the same reason §6.3's unknown-id check
+/// is deferred there: no verdict may depend on the order a producer wrote the tables in.</para>
 /// <para>The walk is depth-keyed rather than name-keyed, the way <see cref="WorksheetReader"/>'s
 /// is and for the same reason: <c>numFmt</c> is a child of <c>numFmts</c> <em>and</em> of every
 /// <c>dxf</c>, <c>color</c> occurs in fonts, fills, borders and dxfs alike, and <c>xf</c> means
@@ -80,6 +86,12 @@ public static class StyleTableReader
     /// the style records (§6 item 3).
     /// </param>
     /// <param name="report">The run accumulator; W2001, W2007 and W2010 land here.</param>
+    /// <param name="theme">
+    /// The workbook's theme, from <see cref="ThemeReader.Read"/>, or <see langword="null"/> when the
+    /// package holds none. Needed because §6.5's fills carry <c>color</c> elements and §6.7's
+    /// <c>@theme</c> rung resolves against it; passing none sends such a colour down §6.7's
+    /// theme-slot-unavailable arm, which is <b>W2002</b> and the context default.
+    /// </param>
     /// <returns>
     /// The style table, or <see cref="StyleTable.Synthetic"/> when the workbook points at no style
     /// part (FS-01 §6.1).
@@ -94,7 +106,8 @@ public static class StyleTableReader
         GuardedPackage package,
         OpcPartGraph graph,
         ResourceGovernor governor,
-        ReportBuilder report)
+        ReportBuilder report,
+        ResolvedTheme? theme = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -108,7 +121,7 @@ public static class StyleTableReader
             return StyleTable.Synthetic;
         }
 
-        var pass = new StylesPass(report, governor, part.Name);
+        var pass = new StylesPass(report, governor, part.Name, theme);
         _ = PartReader.Read(package, governor, report, part, PartRequirement.Required, pass.Run)
 
             // Unreachable: PartReader returns null only for an *optional* part it skipped (§1.4),
@@ -140,13 +153,18 @@ public static class StyleTableReader
     /// dozen accumulators and the FS-12 checkpoint counter, and <see cref="PartReader"/> wants a
     /// single <c>Func&lt;XmlReader, T&gt;</c>.
     /// </summary>
-    private sealed class StylesPass(ReportBuilder report, ResourceGovernor governor, string partName)
+    private sealed class StylesPass(
+        ReportBuilder report,
+        ResourceGovernor governor,
+        string partName,
+        ResolvedTheme? theme)
     {
         private readonly List<CellFormat> _cellFormats = [];
         private readonly List<CellFormat> _namedFormats = [];
         private readonly List<NamedCellStyle> _namedStyles = [];
         private readonly Dictionary<int, string> _numberFormats = [];
         private readonly List<Rgba> _paletteOverride = [];
+        private readonly List<FillDraft> _fills = [];
         private readonly SortedSet<int> _referencedNumberFormatIds = [];
         private readonly SortedSet<int> _outOfRangeStyleXfIds = [];
 
@@ -158,7 +176,6 @@ public static class StyleTableReader
 
         private string? _openChild;
         private int _fontCount;
-        private int _fillCount;
         private int _borderCount;
         private int _differentialFormatCount;
         private int _tableStyleCount;
@@ -240,17 +257,27 @@ public static class StyleTableReader
             // and be reported as addressing nothing (FS-01 OPEN-28).
             IReadOnlyList<CellFormat> cellFormats = _cellFormats.Count > 0 ? _cellFormats : [CellFormat.Default];
 
+            // Built before the fills because §6.7's @indexed rung reads it, and the whole part has
+            // now been seen — which is the point of deferring the fills this far (§6.7.1).
+            IndexedPalette palette = _paletteOverride.Count > 0
+                ? IndexedPalette.WithOverride(_paletteOverride)
+                : IndexedPalette.Default;
+
+            // Document order throughout: `fillId` indexes this list, and W2003/W2004 come out in
+            // the order the part wrote its fills, which FS-09 §6's stable warning sort preserves.
+            List<Fill> fills = [.. _fills.Select(draft => draft.Resolve(theme, palette, report, _location))];
+
             var table = new StyleTable(
                 cellFormats,
                 _namedFormats,
                 _namedStyles,
                 _numberFormats,
                 _fontCount,
-                _fillCount,
+                fills,
                 _borderCount,
                 _differentialFormatCount,
                 _tableStyleCount,
-                _paletteOverride.Count > 0 ? IndexedPalette.WithOverride(_paletteOverride) : IndexedPalette.Default);
+                palette);
 
             // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in
             // table, else W2001 + General" — asked of the table this call is about to return, so
@@ -327,9 +354,13 @@ public static class StyleTableReader
                     _fontCount++;
                     break;
 
+                // §6.5, through FillReader: the record is read here and its colours are resolved
+                // in Complete, once the palette is known. Returns rather than breaks because
+                // FillReader leaves the reader on the `fill` end tag, which the shared
+                // XmlSubtree.Skip below would then read straight past.
                 case FillElement when Inside(FillsElement):
-                    _fillCount++;
-                    break;
+                    ReadFill(reader);
+                    return;
 
                 case BorderElement when Inside(BordersElement):
                     _borderCount++;
@@ -375,6 +406,21 @@ public static class StyleTableReader
 
             _entries.Advance();
             XmlSubtree.Skip(reader);
+        }
+
+        /// <summary>
+        /// One <c>fills/fill</c> (FS-01 §6.5), left on its end tag by <see cref="FillReader"/>.
+        /// </summary>
+        /// <remarks>
+        /// No cap of its own: FS-12 §5's <c>RENDLIO_MAX_STYLES</c> is the format's ceiling on
+        /// <c>cellXfs</c> and §5 gives the <c>fills</c> table none. What bounds this list is the
+        /// part's own size, which the container guards already cap, and the per-entry checkpoint is
+        /// what keeps a large table cancellable.
+        /// </remarks>
+        private void ReadFill(XmlReader reader)
+        {
+            _fills.Add(FillReader.Read(reader, report, _location));
+            _entries.Advance();
         }
 
         /// <summary>
