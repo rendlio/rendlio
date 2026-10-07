@@ -219,7 +219,7 @@ above.
 
 ## 7. Acceptance suite
 
-`tools/zoo-sweep.Tests`, 43 cases, driven in process (`Program.Run`) against temp dataset
+`tools/zoo-sweep.Tests`, 49 cases, driven in process (`Program.Run`) against temp dataset
 directories built from committed fixtures.
 
 | Group | Cases | What it pins |
@@ -229,6 +229,8 @@ directories built from committed fixtures.
 | OPEN-9 | AT-16..AT-24 | The three `PARSE/sheetdata-unordered` fixtures are the calibration — each isolates one shape. Then duplicates, unaddressable indices, columns past XFD, rows outside `sheetData`, and the implicit cursor. |
 | Report split | AT-25..AT-31, AT-43 | No path, filename, machine or user in the aggregate; every identifier a real hash prefix; two runs identical apart from the timing section; the histogram reconciles; an empty dataset still reports; parse time and OPEN-9 census time are separate columns, and a refused file's census time is exactly zero. |
 | Command line | AT-32..AT-42 | Every required option; a bad root; numeric validation; the watchdog arithmetic; only the deadline off its default; `--limit`; `--resume` restoring earlier rows into the aggregate; the in-flight marker; and a resume onto a map with other columns being refused rather than appended to. |
+| Population sums | AT-44..AT-45 | The counters as the sum §8 publishes rather than as a per-file reading, which is what every committed one-sheet fixture can show. A census that reached only the first worksheet part, and a resume that dropped what it restored, both report *fewer* out-of-order rows — and OPEN-9 was settled on zero, so a false zero would be indistinguishable from the finding. AT-45 also pins that a restored row's *Sheets* column comes back as a floor and that the callout saying so is emitted. |
+| Host culture | AT-46..AT-47 | The aggregate and the map are byte-identical under `de-DE` and `tr-TR` apart from the timing section, so the committed document FS-01 OPEN-9 quotes is a function of the population and not of the operator who swept it. A single unqualified `ToString` among the counters, timings and shares would otherwise land `1.506.431` in the repo for whoever ran it. Also pins that scope selection ignores case, so an uppercase `.XLSX` is swept rather than silently dropped. |
 
 ## 8. Rules this tool is deliberately outside
 
