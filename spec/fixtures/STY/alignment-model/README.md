@@ -115,6 +115,12 @@ Rebuild with:
 RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FixtureRegeneration
 ```
 
+**Desktop Excel opens this workbook** (`spec/excel-verdicts.json`, verdict `opens`, observed by
+`fixture-verdicts probe`), which is what a valid hand-authored package should do. It is also the
+control for its two siblings: `STY/fonts-theme-scheme` and `STY/borders-all-styles` come off the
+same `StyleFixtures` scaffolding and are *refused*, and the only structural difference is that they
+carry a theme part and this one does not.
+
 ## Expectation at this milestone
 
 Every assertion runs today. There is no `expected.ir.json`: §6.8 is explicitly a model contract and
