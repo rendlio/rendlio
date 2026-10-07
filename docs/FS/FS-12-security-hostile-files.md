@@ -121,6 +121,8 @@ This table is the single source of truth for every quantitative limit in Rendlio
 | Memory soft cap | `RENDLIO_MAX_MEMORY` (bytes) | `--max-memory` (MB) | unset (no cap); sandbox/playground sets it (§16). FS-10 §2 prints a `1024` MB CLI default instead — **FS-10 OPEN-3**; this column is what the engine applies | W8110, exit 4 |
 | Recalc closure cells (FS-11) | `RENDLIO_MAX_RECALC_CELLS` | — | 10,000,000 | W6108, exit 4 (defined in FS-11) |
 | Formula length / depth / args (FS-11, strict-v1 only) | — | — | 8,192 chars / 64 / 255 | W6109, exit 3 (defined in FS-11) |
+| Number-format code length (FS-02) | — (deliberate, see below) | — | 255 UTF-16 units | W2109 warn; the code is rejected and `General` renders in its place; conversion continues; exit ≥ 1 (FS-10 §4) (defined in FS-02 §4) |
+| Compiled-format cache entries (FS-02) | — (deliberate, see below) | — | 10,000 | none — silent LRU eviction; output and report are unchanged (defined in FS-02 §5) |
 
 ```csharp
 public sealed record ResourceLimits(
@@ -131,6 +133,15 @@ public sealed record ResourceLimits(
     int MaxImagesPerSheet, long MaxImagePixels, int MaxSheets,
     long MaxUsedRangeCells, TimeSpan Timeout, long? MaxMemoryBytes);
 ```
+
+**The two FS-02 rows: registered here, enforced there, and deliberately not tunable.** They are in this table because it is the single source of truth for every quantitative limit, and an operator looking up "what caps a format code" must find it in one place. They are *not* fields of `ResourceLimits` and not enforced by `ResourceGovernor` (§6): they carry no override, so there is nothing for the governor to plumb, and `Rendlio.NumberFormats` is a leaf library that cannot reference the governor. This is the shape the FS-11 rows above already use — registered centrally, defined and enforced by the owning module.
+
+Neither row takes a `RENDLIO_MAX_*` override, and that is a ruling rather than an omission:
+
+- **255 UTF-16 units is output-affecting.** Raise it on one machine and a 300-unit format code renders as the author wrote it; leave it on another and the same cell renders `General`. That is the same input producing different pixels per environment, which FS-00 §3 R4 forbids. Every override in the rows above decides *whether the conversion proceeds at all* (exit 4) and so cannot change a rendered document; this one would.
+- **10,000 cache entries is output-neutral only because eviction re-reports nothing** (FS-02 §5's caching-vs-diagnostics rule: the caller owns the already-reported set, so an evict-and-recompile cycle produces a byte-identical report). An override would therefore buy no observable behaviour at all, while adding a knob an attacker-supplied environment could use to raise the engine's memory ceiling. A pure-memory knob with no observable benefit is not worth its hostile surface.
+
+Both are one-way ratchets: adding an override later is additive and breaks no consumer, so declining one now costs nothing that cannot be recovered. Wiring one would need a Feature WI for the CLI/env plumbing — it is not a documentation change.
 
 Benign, recoverable parse malformations use the W1xxx range and are defined in FS-01. FS-12 owns every rejection whose purpose is defence: quantitative `RENDLIO_MAX_*` breaches map to exit 4 (resource limit); structural hostility that is not a tunable quantity (traversal, DTD, duplicate parts, header mismatch, unsupported zip features, encrypted/unknown containers, sandbox-disabled options) maps to exit 3 (invalid input).
 

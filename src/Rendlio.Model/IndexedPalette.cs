@@ -81,7 +81,7 @@ public sealed class IndexedPalette
     /// <c>indexedColors</c> override.
     /// </summary>
     /// <remarks>
-    /// FS-02 §1's <c>Compile</c> declares its parameter as <c>IReadOnlyList&lt;RgbaColor&gt;</c> in
+    /// FS-02 §1's <c>Compile</c> declares its parameter as <c>IReadOnlyList&lt;uint&gt;</c> in
     /// <c>Rendlio.NumberFormats</c>, which is a leaf library and must never reference
     /// <c>Rendlio.Model</c> — so the element type cannot be <see cref="Rgba"/> on that side of the
     /// seam. The two lists carry the same numbers: <see cref="LegacyValues"/> is this list
