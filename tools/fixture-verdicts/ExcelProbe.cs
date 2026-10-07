@@ -29,7 +29,7 @@ internal sealed record OpenOutcome(bool Opened, string Detail);
 /// <c>GetWindowThreadProcessId</c> maps that to exactly one PID. That PID — and no other — is what
 /// gets reaped. A "which <c>EXCEL.EXE</c> processes are new?" snapshot diff would answer a
 /// different question, because an Excel the developer opens DURING the run is also new, and a run
-/// over 35 workbooks is a long window in which to open a spreadsheet. The PIDs running before the
+/// over the whole tree is a long window in which to open a spreadsheet. The PIDs running before the
 /// instance was created are still snapshotted, and kept as a second condition: a PID is reaped only
 /// if it is both ours and one this run brought into being. If Excel will not say which process it
 /// is, nothing is reaped at all — leaking one hidden Excel is an annoyance, killing somebody's open

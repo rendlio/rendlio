@@ -138,7 +138,11 @@ internal static class ProbeRun
 
         var byPath = rows.ToDictionary(row => row.Path, StringComparer.Ordinal);
         var refreshed = new List<VerdictRow>();
-        int probed = 0;
+
+        // Counted apart, not as one "probed" total: most of this tree refuses on purpose, so a
+        // summary that called every workbook it handed over "opened" would be false on every sweep.
+        int opened = 0;
+        int refused = 0;
         int skipped = 0;
         int notSelected = 0;
         int changed = 0;
@@ -204,10 +208,17 @@ internal static class ProbeRun
             }
 
             OpenOutcome outcome = open(RepoLocator.Absolute(repoRoot, workbook.Path));
-            probed++;
-            stdout.WriteLine(outcome.Opened
-                ? Message.ProbeOpened(workbook.Path)
-                : Message.ProbeRefused(workbook.Path, outcome.Detail));
+
+            if (outcome.Opened)
+            {
+                opened++;
+                stdout.WriteLine(Message.ProbeOpened(workbook.Path));
+            }
+            else
+            {
+                refused++;
+                stdout.WriteLine(Message.ProbeRefused(workbook.Path, outcome.Detail));
+            }
 
             string verdict = Resolve(outcome, existing);
 
@@ -254,7 +265,7 @@ internal static class ProbeRun
             needsAttention = true;
         }
 
-        stdout.WriteLine(Message.ProbeSummary(probed, skipped, notSelected, changed, build));
+        stdout.WriteLine(Message.ProbeSummary(opened, refused, skipped, notSelected, changed, build));
         return Write(repoRoot, refreshed, stdout, stderr, needsAttention);
     }
 

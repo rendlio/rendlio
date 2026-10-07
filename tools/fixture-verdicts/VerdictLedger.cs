@@ -266,7 +266,7 @@ internal static class VerdictLedger
         }
 
         // Ordinal order is not cosmetic: it is what makes a refreshed row a one-line diff, which is
-        // what makes the ledger reviewable at 35 rows and still reviewable at 350.
+        // what makes the ledger reviewable at tens of rows and still reviewable at hundreds.
         if (previous is not null && string.CompareOrdinal(path, previous) < 0)
         {
             findings.Add(Message.Xlv013OutOfOrder(path, previous));
@@ -309,20 +309,18 @@ internal static class VerdictLedger
             return null;
         }
 
-        // Note what is NOT rejected here: the probe's TODO placeholder. A row carrying it is
-        // structurally sound — it is unSHIPPABLE, which is a different question and is Gate.Check's
-        // (XLV023). Rejecting it at load time stopped the probe verb too, because Program.Dispatch
-        // never reaches the verb switch when Load returns no rows: a run that discovered two
-        // fixtures could then not be repeated until both placeholders had been hand-edited.
+        // Note what is NOT rejected here: the two shapes the probe verb itself authors when it
+        // discovers a workbook — the TODO evidence placeholder (XLV023) and an undeclared refusal
+        // with nobody yet owning the fix (XLV017). Both rows are structurally sound and neither may
+        // SHIP, which is a different question and is Gate.Check's. Rejecting either at load time
+        // stopped the probe verb too, because Program.Dispatch never reaches the verb switch when
+        // Load returns no rows: the run that FOUND the bad fixture could then not be repeated until
+        // somebody hand-edited the file it had just written.
         bool undeclared = string.Equals(verdict, Verdict.RefusesUndeclared, StringComparison.Ordinal);
         bool hasRemediation = !string.IsNullOrWhiteSpace(entry.Remediation);
 
-        if (undeclared && !hasRemediation)
-        {
-            findings.Add(Message.Xlv017NoRemediation(path));
-            return null;
-        }
-
+        // The converse IS a load-time rejection, and stays one: the probe drops `remediation` the
+        // moment a verdict moves off `refuses-undeclared`, so no probe run can write this row.
         if (!undeclared && hasRemediation)
         {
             findings.Add(Message.Xlv018UnexpectedRemediation(path, verdict));
