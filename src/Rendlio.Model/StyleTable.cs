@@ -8,13 +8,13 @@ namespace Rendlio.Model;
 /// when <c>xl/styles.xml</c> is read, and shared by every stage downstream of parsing.
 /// </summary>
 /// <remarks>
-/// <para><b>What is here and what is not.</b> §6.1's tables are all represented. Three carry
-/// parsed records — <c>cellXfs</c> and <c>cellStyleXfs</c>, which resolve a cell's format (§6.2),
-/// and <c>fills</c> (§6.5). <c>fonts</c>, <c>borders</c> and <c>dxfs</c> still carry only their
-/// <em>slot counts</em> (<see cref="FontCount"/>, <see cref="BorderCount"/>,
-/// <see cref="DifferentialFormatCount"/>), which is what an <c>xf</c>'s ids can be range-checked
-/// against; their record contents land with the fonts, borders and dxf fronts (§6.4, §6.6, §6.2),
-/// which extend this type rather than replacing it.</para>
+/// <para><b>What is here and what is not.</b> §6.1's tables are all represented. All four an
+/// <c>xf</c> indexes carry parsed records — <c>cellXfs</c> and <c>cellStyleXfs</c>, which resolve a
+/// cell's format (§6.2), <c>fonts</c> (§6.4), <c>fills</c> (§6.5) and <c>borders</c> (§6.6).
+/// <c>dxfs</c> still carries only its <em>slot count</em>
+/// (<see cref="DifferentialFormatCount"/>), which is what an <c>xf</c>'s id can be range-checked
+/// against; its record contents land with the dxf front (§6.2), which extends this type rather
+/// than replacing it.</para>
 /// <para><b>Resolution is a lookup.</b> §6.2 asks for a resolved xf "cached per <c>cellXfs</c>
 /// index (pure function)", and after OPEN-1 the function is the identity on the table:
 /// <see cref="Resolve(int)"/> hands back the very <see cref="CellFormat"/> instance the parse
@@ -37,6 +37,8 @@ public sealed class StyleTable
     private readonly ImmutableArray<CellFormat> _cellFormats;
     private readonly ImmutableArray<CellFormat> _namedFormats;
     private readonly ImmutableArray<NamedCellStyle> _namedStyles;
+    private readonly ImmutableArray<FontRecord> _fonts;
+    private readonly ImmutableArray<BorderRecord> _borders;
     private readonly ImmutableDictionary<int, string> _numberFormats;
     private readonly ImmutableArray<Fill> _fills;
 
@@ -48,12 +50,12 @@ public sealed class StyleTable
     /// The workbook's own <c>numFmts</c>: id → format code. These override the built-in table on
     /// collision, with no warning (§6.3).
     /// </param>
-    /// <param name="fontCount">How many <c>fonts/font</c> slots the part declares.</param>
+    /// <param name="fonts"><c>fonts</c>, in document order — the records of §6.4.</param>
     /// <param name="fills">
     /// <c>fills</c>, in document order — one record per slot, colours already resolved through
     /// §6.7 (§6.5). An <c>xf</c>'s <c>@fillId</c> indexes this list.
     /// </param>
-    /// <param name="borderCount">How many <c>borders/border</c> slots the part declares.</param>
+    /// <param name="borders"><c>borders</c>, in document order — the records of §6.6.</param>
     /// <param name="differentialFormatCount">How many <c>dxfs/dxf</c> slots the part declares.</param>
     /// <param name="tableStyleCount">How many <c>tableStyles/tableStyle</c> entries the part declares.</param>
     /// <param name="palette">
@@ -67,9 +69,9 @@ public sealed class StyleTable
         IReadOnlyList<CellFormat> namedFormats,
         IReadOnlyList<NamedCellStyle> namedStyles,
         IReadOnlyDictionary<int, string> numberFormats,
-        int fontCount,
+        IReadOnlyList<FontRecord> fonts,
         IReadOnlyList<Fill> fills,
-        int borderCount,
+        IReadOnlyList<BorderRecord> borders,
         int differentialFormatCount,
         int tableStyleCount,
         IndexedPalette palette)
@@ -78,10 +80,10 @@ public sealed class StyleTable
         ArgumentNullException.ThrowIfNull(namedFormats);
         ArgumentNullException.ThrowIfNull(namedStyles);
         ArgumentNullException.ThrowIfNull(numberFormats);
+        ArgumentNullException.ThrowIfNull(fonts);
         ArgumentNullException.ThrowIfNull(fills);
+        ArgumentNullException.ThrowIfNull(borders);
         ArgumentNullException.ThrowIfNull(palette);
-        ArgumentOutOfRangeException.ThrowIfNegative(fontCount);
-        ArgumentOutOfRangeException.ThrowIfNegative(borderCount);
         ArgumentOutOfRangeException.ThrowIfNegative(differentialFormatCount);
         ArgumentOutOfRangeException.ThrowIfNegative(tableStyleCount);
 
@@ -90,11 +92,11 @@ public sealed class StyleTable
         _cellFormats = [.. cellFormats];
         _namedFormats = [.. namedFormats];
         _namedStyles = [.. namedStyles];
+        _fonts = [.. fonts];
+        _borders = [.. borders];
         _numberFormats = numberFormats.ToImmutableDictionary();
         _fills = [.. fills];
 
-        FontCount = fontCount;
-        BorderCount = borderCount;
         DifferentialFormatCount = differentialFormatCount;
         TableStyleCount = tableStyleCount;
         Palette = palette;
@@ -111,16 +113,18 @@ public sealed class StyleTable
     /// <remarks>
     /// The three tables an <c>xf</c> indexes are given one slot each rather than none: <c>xf</c> 0
     /// names font 0, fill 0 and border 0, and a table declaring zero slots would make its own
-    /// synthetic default out of range.
+    /// synthetic default out of range. Each fills that slot with the record §6.1's wording
+    /// describes — <see cref="FontRecord.Default"/> for "default font", <see cref="Fill.None"/>
+    /// for "no fill", <see cref="BorderRecord.None"/> for "no border".
     /// </remarks>
     public static StyleTable Synthetic { get; } = new(
         cellFormats: [CellFormat.Default],
         namedFormats: [],
         namedStyles: [],
         numberFormats: ImmutableDictionary<int, string>.Empty,
-        fontCount: 1,
+        fonts: [FontRecord.Default],
         fills: [Fill.None],
-        borderCount: 1,
+        borders: [BorderRecord.None],
         differentialFormatCount: 0,
         tableStyleCount: 0,
         IndexedPalette.Default);
@@ -148,8 +152,22 @@ public sealed class StyleTable
     /// </summary>
     public IReadOnlyDictionary<int, string> NumberFormats => _numberFormats;
 
+    /// <summary>
+    /// <c>fonts</c>, in document order — the records of §6.4. An <c>xf</c>'s
+    /// <see cref="CellFormat.FontId"/> indexes this table; use
+    /// <see cref="TryResolveFont(int, out FontRecord)"/> rather than indexing it directly.
+    /// </summary>
+    public IReadOnlyList<FontRecord> Fonts => _fonts;
+
+    /// <summary>
+    /// <c>borders</c>, in document order — the records of §6.6. An <c>xf</c>'s
+    /// <see cref="CellFormat.BorderId"/> indexes this table; use
+    /// <see cref="TryResolveBorder(int, out BorderRecord)"/> rather than indexing it directly.
+    /// </summary>
+    public IReadOnlyList<BorderRecord> Borders => _borders;
+
     /// <summary>How many <c>fonts/font</c> slots the part declares.</summary>
-    public int FontCount { get; }
+    public int FontCount => _fonts.Length;
 
     /// <summary>
     /// <c>fills</c>, in document order (FS-01 §6.5). An <c>xf</c>'s <c>@fillId</c> indexes this
@@ -166,7 +184,7 @@ public sealed class StyleTable
     public int FillCount => _fills.Length;
 
     /// <summary>How many <c>borders/border</c> slots the part declares.</summary>
-    public int BorderCount { get; }
+    public int BorderCount => _borders.Length;
 
     /// <summary>
     /// How many <c>dxfs/dxf</c> slots the part declares. An index past this is <b>W2006</b>, which
@@ -299,6 +317,84 @@ public sealed class StyleTable
         }
 
         format = CellFormat.Default;
+        return false;
+    }
+
+    /// <summary>
+    /// The font record a <c>fontId</c> names (§6.4), or <see cref="FontRecord.Default"/> when the
+    /// id addresses no <c>fonts/font</c> record.
+    /// </summary>
+    /// <param name="fontId">An <c>xf</c>'s <see cref="CellFormat.FontId"/>.</param>
+    /// <returns>The record. The same instance every time for the same in-range id.</returns>
+    /// <remarks>
+    /// Callers that must report an id addressing nothing use
+    /// <see cref="TryResolveFont(int, out FontRecord)"/>, for the reason
+    /// <see cref="Resolve(int)"/> gives about its own out-of-range arm (FS-01 OPEN-28 (a)).
+    /// </remarks>
+    public FontRecord ResolveFont(int fontId)
+    {
+        TryResolveFont(fontId, out FontRecord font);
+        return font;
+    }
+
+    /// <summary>
+    /// The font record a <c>fontId</c> names, and whether the id addressed a record at all.
+    /// </summary>
+    /// <param name="fontId">An <c>xf</c>'s <see cref="CellFormat.FontId"/>.</param>
+    /// <param name="font">
+    /// The record, or <see cref="FontRecord.Default"/> when <paramref name="fontId"/> addresses
+    /// nothing.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the id addresses no record. FS-01 assigns that case no warning
+    /// code — the same silence §6.2 leaves for a style index past <c>cellXfs</c> — so the reading
+    /// is signalled here and the consumer owns the report entry (FS-01 OPEN-30).
+    /// </returns>
+    public bool TryResolveFont(int fontId, out FontRecord font)
+    {
+        if (fontId >= 0 && fontId < _fonts.Length)
+        {
+            font = _fonts[fontId];
+            return true;
+        }
+
+        font = FontRecord.Default;
+        return false;
+    }
+
+    /// <summary>
+    /// The border record a <c>borderId</c> names (§6.6), or <see cref="BorderRecord.None"/> when
+    /// the id addresses no <c>borders/border</c> record.
+    /// </summary>
+    /// <param name="borderId">An <c>xf</c>'s <see cref="CellFormat.BorderId"/>.</param>
+    /// <returns>The record. The same instance every time for the same in-range id.</returns>
+    public BorderRecord ResolveBorder(int borderId)
+    {
+        TryResolveBorder(borderId, out BorderRecord border);
+        return border;
+    }
+
+    /// <summary>
+    /// The border record a <c>borderId</c> names, and whether the id addressed a record at all.
+    /// </summary>
+    /// <param name="borderId">An <c>xf</c>'s <see cref="CellFormat.BorderId"/>.</param>
+    /// <param name="border">
+    /// The record, or <see cref="BorderRecord.None"/> when <paramref name="borderId"/> addresses
+    /// nothing.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the id addresses no record, for the reason
+    /// <see cref="TryResolveFont(int, out FontRecord)"/> gives (FS-01 OPEN-30).
+    /// </returns>
+    public bool TryResolveBorder(int borderId, out BorderRecord border)
+    {
+        if (borderId >= 0 && borderId < _borders.Length)
+        {
+            border = _borders[borderId];
+            return true;
+        }
+
+        border = BorderRecord.None;
         return false;
     }
 

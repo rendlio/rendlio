@@ -7,10 +7,11 @@ namespace Rendlio.Ooxml.Tests;
 /// <summary>
 /// The generator behind the hand-authored FS-01 §6 style fixtures — <c>STY/theme-tints</c> and
 /// <c>STY/indexed-palette</c> (§6.7), <c>STY/rowcol-precedence</c> (§6.2),
-/// <c>STY/numfmt-builtin-ids</c> (§6.3), <c>STY/pattern-fills-all</c> and
-/// <c>STY/gradient-m1</c> (§6.5). Same contract as <see cref="ParseFixtures"/>: the
-/// committed bytes are what the tests read, and this type exists so they can be rebuilt and
-/// inspected rather than excavated.
+/// <c>STY/numfmt-builtin-ids</c> (§6.3), <c>STY/fonts-theme-scheme</c> (§6.4),
+/// <c>STY/pattern-fills-all</c> and <c>STY/gradient-m1</c> (§6.5),
+/// <c>STY/borders-all-styles</c> (§6.6) and <c>STY/alignment-model</c> (§6.8). Same contract as
+/// <see cref="ParseFixtures"/>: the committed bytes are what the tests read, and this type exists
+/// so they can be rebuilt and inspected rather than excavated.
 /// </summary>
 /// <remarks>
 /// The expected colours in <see cref="ThemeTintCases"/>, <see cref="PatternFillCases"/> and
@@ -33,11 +34,20 @@ internal static class StyleFixtures
     /// <summary>FS-01 §6.3 — built-in ids 0–49 and a custom override of one of them.</summary>
     internal const string NumFmtBuiltInIds = "STY/numfmt-builtin-ids";
 
+    /// <summary>FS-01 §6.4 — the font record, and the theme <c>fontScheme</c> a <c>scheme</c> selects.</summary>
+    internal const string FontsThemeScheme = "STY/fonts-theme-scheme";
+
     /// <summary>FS-01 §6.5 — all 19 <c>ST_PatternType</c> values and the M1 coverage blend.</summary>
     internal const string PatternFillsAll = "STY/pattern-fills-all";
 
     /// <summary>FS-01 §6.5 — <c>gradientFill</c> parsed in full and painted as its M1 midpoint.</summary>
     internal const string GradientM1 = "STY/gradient-m1";
+
+    /// <summary>FS-01 §6.6 — all 14 <c>ST_BorderStyle</c> values, the five sides, the two flags.</summary>
+    internal const string BordersAllStyles = "STY/borders-all-styles";
+
+    /// <summary>FS-01 §6.8 — the alignment model contract, every enum and the rotation model.</summary>
+    internal const string AlignmentModel = "STY/alignment-model";
 
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string PrimaryInput = "input.xlsx";
@@ -103,9 +113,43 @@ internal static class StyleFixtures
     /// <summary>The <c>bgColor</c> those fills declare (0, 64, 255).</summary>
     internal const string PatternBackground = "FF0040FF";
 
+    /// <summary>
+    /// <c>a:majorFont/a:latin/@typeface</c> in <see cref="FontsThemeScheme"/> — the face a
+    /// <c>scheme val="major"</c> must come back holding.
+    /// </summary>
+    internal const string SchemeMajorLatin = "RendlioMajorLatin";
+
+    /// <summary><c>a:minorFont/a:latin/@typeface</c> in <see cref="FontsThemeScheme"/>.</summary>
+    internal const string SchemeMinorLatin = "RendlioMinorLatin";
+
+    /// <summary>
+    /// The typeface every <c>a:ea</c> and <c>a:cs</c> slot of <see cref="FontsThemeScheme"/>'s
+    /// theme carries. A <b>tripwire</b>: §6.4 selects the <em>latin</em> face and leaves the
+    /// east-asian and complex-script faces to the text module at M5, so this string must never
+    /// reach a <see cref="FontRecord"/>.
+    /// </summary>
+    internal const string SchemeScriptDecoy = "RendlioScriptDecoy";
+
+    /// <summary>
+    /// The typeface a <see cref="FontsThemeScheme"/> font writes in its own <c>name/@val</c>
+    /// <em>next to</em> a <c>scheme</c>. §6.4 says the scheme "replaces the typeface", so a record
+    /// that comes back holding this string is a reader that did not.
+    /// </summary>
+    internal const string SchemeOverriddenFace = "RendlioStatedFace";
+
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [ThemeTints, IndexedPalette, RowColPrecedence, NumFmtBuiltInIds, PatternFillsAll, GradientM1];
+    [
+        ThemeTints,
+        IndexedPalette,
+        RowColPrecedence,
+        NumFmtBuiltInIds,
+        FontsThemeScheme,
+        PatternFillsAll,
+        GradientM1,
+        BordersAllStyles,
+        AlignmentModel,
+    ];
 
     /// <summary>
     /// <see cref="PatternFillsAll"/>'s nineteen fills, in the order the part writes them: FS-01
@@ -341,8 +385,11 @@ internal static class StyleFixtures
         ],
         RowColPrecedence => [(PrimaryInput, BuildRowColPrecedence())],
         NumFmtBuiltInIds => [(PrimaryInput, BuildNumFmtBuiltInIds())],
+        FontsThemeScheme => [(PrimaryInput, BuildFontsThemeScheme())],
         PatternFillsAll => [(PrimaryInput, BuildPatternFillsAll())],
         GradientM1 => [(PrimaryInput, BuildGradientM1())],
+        BordersAllStyles => [(PrimaryInput, BuildBordersAllStyles())],
+        AlignmentModel => [(PrimaryInput, BuildAlignmentModel())],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown STY fixture."),
     };
 
@@ -880,6 +927,609 @@ internal static class StyleFixtures
         }
 
         xml.Append("</a:clrScheme></a:extraClrScheme></a:extraClrSchemeLst>");
+        xml.Append("</a:theme>");
+        return xml.ToString();
+    }
+
+    /// <summary>One <c>fonts/font</c> <see cref="FontsThemeScheme"/> writes.</summary>
+    /// <param name="Description">What the case is for — the README's table reads from this.</param>
+    /// <param name="Markup">The <c>font</c> element, verbatim.</param>
+    /// <param name="Expected">
+    /// The record FS-01 §6.4 makes of it. Hand-authored from the section, never read back from
+    /// Rendlio, so a test comparing the two is double entry rather than a tautology.
+    /// </param>
+    /// <param name="UnknownEnumAttribute">
+    /// The schema path the case's <b>W2010</b> names, or <see langword="null"/> when the case
+    /// warns about nothing.
+    /// </param>
+    internal sealed record FontCase(
+        string Description,
+        string Markup,
+        FontRecord Expected,
+        string? UnknownEnumAttribute = null);
+
+    /// <summary>One <c>borders/border</c> <see cref="BordersAllStyles"/> writes.</summary>
+    /// <param name="Description">What the case is for.</param>
+    /// <param name="Markup">The <c>border</c> element, verbatim.</param>
+    /// <param name="Expected">The record FS-01 §6.6 makes of it.</param>
+    /// <param name="UnknownEnumAttribute">The schema path the case's <b>W2010</b> names, if any.</param>
+    internal sealed record BorderCase(
+        string Description,
+        string Markup,
+        BorderRecord Expected,
+        string? UnknownEnumAttribute = null);
+
+    /// <summary>One <c>xf</c> of <see cref="AlignmentModel"/>.</summary>
+    /// <param name="Description">What the case is for.</param>
+    /// <param name="Markup">
+    /// The <c>alignment</c> element, or the empty string for an <c>xf</c> that writes none — the
+    /// case that pins §6.2's "no <c>alignment</c>" schema default.
+    /// </param>
+    /// <param name="Expected">The record FS-01 §6.8 makes of it.</param>
+    /// <param name="UnknownEnumAttribute">The schema path the case's <b>W2010</b> names, if any.</param>
+    internal sealed record AlignmentCase(
+        string Description,
+        string Markup,
+        CellAlignment Expected,
+        string? UnknownEnumAttribute = null);
+
+    /// <summary>
+    /// FS-01 §6.6's fourteen <c>ST_BorderStyle</c> tokens, in the order the section lists them,
+    /// paired with the model value each maps to.
+    /// </summary>
+    internal static IReadOnlyList<(string Token, BorderStyle Style)> BorderStyleTokens =>
+    [
+        ("none", BorderStyle.None),
+        ("hair", BorderStyle.Hair),
+        ("thin", BorderStyle.Thin),
+        ("medium", BorderStyle.Medium),
+        ("thick", BorderStyle.Thick),
+        ("double", BorderStyle.Double),
+        ("dotted", BorderStyle.Dotted),
+        ("dashed", BorderStyle.Dashed),
+        ("dashDot", BorderStyle.DashDot),
+        ("dashDotDot", BorderStyle.DashDotDot),
+        ("mediumDashed", BorderStyle.MediumDashed),
+        ("mediumDashDot", BorderStyle.MediumDashDot),
+        ("mediumDashDotDot", BorderStyle.MediumDashDotDot),
+        ("slantDashDot", BorderStyle.SlantDashDot),
+    ];
+
+    /// <summary>The five side elements of a <c>border</c>, in the order §6.6 lists them.</summary>
+    internal static IReadOnlyList<string> BorderSides => ["left", "right", "top", "bottom", "diagonal"];
+
+    /// <summary>The font records <see cref="FontsThemeScheme"/> declares, one per <c>cellXfs</c> entry.</summary>
+    internal static IReadOnlyList<FontCase> FontCases { get; } = BuildFontCases();
+
+    /// <summary>The border records <see cref="BordersAllStyles"/> declares.</summary>
+    internal static IReadOnlyList<BorderCase> BorderCases { get; } = BuildBorderCases();
+
+    /// <summary>The alignment cases <see cref="AlignmentModel"/> declares, one per <c>cellXfs</c> entry.</summary>
+    internal static IReadOnlyList<AlignmentCase> AlignmentCases { get; } = BuildAlignmentCases();
+
+    /// <summary>
+    /// §6.8's <c>@textRotation</c> → signed angle mapping, hand-computed from the section's own
+    /// rule ("91–180 = negative angles: <c>angle = 90 − v</c>", 255 = vertically stacked) rather
+    /// than read back from <see cref="CellAlignment.AngleDegrees"/>.
+    /// </summary>
+    internal static IReadOnlyList<(int Rotation, int? Angle)> RotationAngles =>
+    [
+        (0, 0),
+        (45, 45),
+        (90, 90),
+        (91, -1),
+        (135, -45),
+        (180, -90),
+        (CellAlignment.StackedRotation, null),
+    ];
+
+    /// <summary>
+    /// The colour side <paramref name="side"/> of <see cref="BordersAllStyles"/>' record for style
+    /// <paramref name="styleIndex"/> carries, as the six <c>RRGGBB</c> digits.
+    /// </summary>
+    /// <remarks>
+    /// Every (style, side) pair gets its own colour, which is what makes the record falsifiable: a
+    /// reader that read <c>right</c> into <c>left</c>, or that shared one colour across a record,
+    /// comes back with the wrong bytes rather than with the right ones by luck.
+    /// </remarks>
+    internal static uint BorderSideColor(int styleIndex, int side) =>
+        ((uint)styleIndex << 16) | ((uint)side << 8) | 0x80u;
+
+    private static List<FontCase> BuildFontCases() =>
+    [
+        new(
+            "the workbook default: a face and a size, nothing else",
+            """<font><sz val="11"/><name val="Calibri"/></font>""",
+            Font(name: "Calibri", sizePt: 11)),
+        new(
+            "scheme major replaces the font's own typeface",
+            $"""<font><sz val="11"/><name val="{SchemeOverriddenFace}"/><scheme val="major"/></font>""",
+            Font(name: SchemeMajorLatin, sizePt: 11, scheme: FontScheme.Major)),
+        new(
+            "scheme minor replaces the font's own typeface",
+            $"""<font><sz val="11"/><name val="{SchemeOverriddenFace}"/><scheme val="minor"/></font>""",
+            Font(name: SchemeMinorLatin, sizePt: 11, scheme: FontScheme.Minor)),
+        new(
+            "scheme major on a font that states no typeface of its own",
+            """<font><sz val="12"/><scheme val="major"/></font>""",
+            Font(name: SchemeMajorLatin, sizePt: 12, scheme: FontScheme.Major)),
+        new(
+            "scheme none selects no theme face and leaves the typeface alone",
+            $"""<font><sz val="11"/><name val="{SchemeOverriddenFace}"/><scheme val="none"/></font>""",
+            Font(name: SchemeOverriddenFace, sizePt: 11)),
+        new(
+            "a scheme value outside ST_FontScheme",
+            $"""<font><sz val="11"/><name val="{SchemeOverriddenFace}"/><scheme val="middling"/></font>""",
+            Font(name: SchemeOverriddenFace, sizePt: 11),
+            "font/scheme/@val"),
+        new(
+            "the three toggles present with no @val",
+            "<font><b/><i/><strike/></font>",
+            Font(bold: true, italic: true, strike: true)),
+        new(
+            "the three toggles switched off",
+            """<font><b val="0"/><i val="false"/><strike val="0"/></font>""",
+            Font()),
+        new(
+            "a toggle outside xsd:boolean's case-sensitive lexical space",
+            """<font><b val="TRUE"/></font>""",
+            Font(bold: true),
+            "font/b/@val"),
+        new(
+            "u present with no @val is single",
+            "<font><u/></font>",
+            Font(underline: UnderlineKind.Single)),
+        new("u none", """<font><u val="none"/></font>""", Font(underline: UnderlineKind.None)),
+        new("u double", """<font><u val="double"/></font>""", Font(underline: UnderlineKind.Double)),
+        new(
+            "u singleAccounting",
+            """<font><u val="singleAccounting"/></font>""",
+            Font(underline: UnderlineKind.SingleAccounting)),
+        new(
+            "u doubleAccounting",
+            """<font><u val="doubleAccounting"/></font>""",
+            Font(underline: UnderlineKind.DoubleAccounting)),
+        new(
+            "an underline value outside ST_UnderlineValues",
+            """<font><u val="wavy"/></font>""",
+            Font(underline: UnderlineKind.Single),
+            "font/u/@val"),
+        new(
+            "vertAlign baseline",
+            """<font><vertAlign val="baseline"/></font>""",
+            Font(vertAlign: VertAlignKind.Baseline)),
+        new(
+            "vertAlign superscript",
+            """<font><vertAlign val="superscript"/></font>""",
+            Font(vertAlign: VertAlignKind.Superscript)),
+        new(
+            "vertAlign subscript",
+            """<font><vertAlign val="subscript"/></font>""",
+            Font(vertAlign: VertAlignKind.Subscript)),
+        new(
+            "a vertAlign value outside ST_VerticalAlignRun",
+            """<font><vertAlign val="middling"/></font>""",
+            Font(vertAlign: VertAlignKind.Baseline),
+            "font/vertAlign/@val"),
+        new(
+            "a literal @rgb colour (§6.7 rule 2)",
+            """<font><color rgb="FF3366CC"/></font>""",
+            Font(color: Rgba.FromRgb(0x3366CCu))),
+        new(
+            "a theme colour (§6.7 rule 3, @theme 4 = accent1 after the dk/lt swap)",
+            """<font><color theme="4"/></font>""",
+            Font(color: Rgba.FromRgb(0x4472C4u))),
+        new(
+            "a tinted theme colour (§6.7.2's HSL luminance transform at t = 0.5)",
+            """<font><color theme="4" tint="0.5"/></font>""",
+            Font(color: Rgba.FromRgb(0xA2B9E2u))),
+        new(
+            "an indexed colour (§6.7 rule 4, palette index 10)",
+            """<font><color indexed="10"/></font>""",
+            Font(color: Rgba.FromRgb(0xFF0000u))),
+        new(
+            "an automatic colour (§6.7 rule 1, text default)",
+            """<font><color auto="1"/></font>""",
+            Font(color: Rgba.FromRgb(0x000000u))),
+        new(
+            "family and charset kept verbatim as §6.4's fallback hints",
+            """<font><family val="2"/><charset val="204"/></font>""",
+            Font(family: 2, charset: 204)),
+        new("a font that states nothing", "<font/>", FontRecord.Default),
+        new("an empty typeface states no face", """<font><name val=""/></font>""", Font()),
+        new(
+            "a size that is not a positive finite number",
+            """<font><sz val="0"/><name val="Calibri"/></font>""",
+            Font(name: "Calibri"),
+            "font/sz/@val"),
+    ];
+
+    private static List<BorderCase> BuildBorderCases()
+    {
+        var cases = new List<BorderCase>();
+        IReadOnlyList<(string Token, BorderStyle Style)> tokens = BorderStyleTokens;
+        IReadOnlyList<string> sides = BorderSides;
+
+        // One record per ST_BorderStyle value, every side carrying that style and its own colour.
+        for (int index = 0; index < tokens.Count; index++)
+        {
+            (string token, BorderStyle style) = tokens[index];
+            var markup = new StringBuilder("<border>");
+            var edges = new List<BorderEdge>(sides.Count);
+            for (int side = 0; side < sides.Count; side++)
+            {
+                uint rgb = BorderSideColor(index, side);
+                markup.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<{sides[side]} style="{token}"><color rgb="FF{rgb:X6}"/></{sides[side]}>""");
+                edges.Add(new BorderEdge(style, Rgba.FromRgb(rgb)));
+            }
+
+            markup.Append("</border>");
+            cases.Add(new BorderCase(
+                FormattableString.Invariant($"every side at style '{token}', each with its own colour"),
+                markup.ToString(),
+                new BorderRecord(edges[0], edges[1], edges[2], edges[3], edges[4], false, false)));
+        }
+
+        cases.AddRange(
+        [
+            new BorderCase("a border that states nothing", "<border/>", BorderRecord.None),
+            new BorderCase(
+                "five sides present, none of them stating a style",
+                "<border><left/><right/><top/><bottom/><diagonal/></border>",
+                BorderRecord.None),
+            new BorderCase(
+                "diagonalUp alone",
+                """<border diagonalUp="1"><diagonal style="thin"><color rgb="FF112233"/></diagonal></border>""",
+                BorderRecord.None with
+                {
+                    Diagonal = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0x112233u)),
+                    DiagonalUp = true,
+                }),
+            new BorderCase(
+                "diagonalDown alone, on a diagonal that states no colour",
+                """<border diagonalDown="1"><diagonal style="thick"/></border>""",
+                BorderRecord.None with
+                {
+                    Diagonal = new BorderEdge(BorderStyle.Thick, null),
+                    DiagonalDown = true,
+                }),
+            new BorderCase(
+                "both diagonals",
+                """<border diagonalUp="1" diagonalDown="1"><diagonal style="medium"/></border>""",
+                BorderRecord.None with
+                {
+                    Diagonal = new BorderEdge(BorderStyle.Medium, null),
+                    DiagonalUp = true,
+                    DiagonalDown = true,
+                }),
+            new BorderCase(
+                "a diagonal flag outside xsd:boolean's case-sensitive lexical space",
+                """<border diagonalUp="TRUE"><diagonal style="hair"/></border>""",
+                BorderRecord.None with { Diagonal = new BorderEdge(BorderStyle.Hair, null) },
+                "border/@diagonalUp"),
+            new BorderCase(
+                "a style token outside ST_BorderStyle, on a side that still states a colour",
+                """<border><left style="squiggly"><color rgb="FF445566"/></left></border>""",
+                BorderRecord.None with { Left = new BorderEdge(BorderStyle.None, Rgba.FromRgb(0x445566u)) },
+                "border/left/@style"),
+            new BorderCase(
+                "a side stating a theme colour (§6.7 rule 3)",
+                """<border><top style="thin"><color theme="4"/></top></border>""",
+                BorderRecord.None with { Top = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0x4472C4u)) }),
+            new BorderCase(
+                "a side stating an indexed colour (§6.7 rule 4)",
+                """<border><bottom style="dashed"><color indexed="10"/></bottom></border>""",
+                BorderRecord.None with { Bottom = new BorderEdge(BorderStyle.Dashed, Rgba.FromRgb(0xFF0000u)) }),
+            new BorderCase(
+                "a side stating an automatic colour (§6.7 rule 1, border default)",
+                """<border><right style="thin"><color auto="1"/></right></border>""",
+                BorderRecord.None with { Right = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0x000000u)) }),
+
+            // CT_Border declares `vertical` and `horizontal` too (they style the inner edges of a
+            // dxf's range). §6.6 names five sides and the model carries five; a reader that took
+            // any element with a @style would come back with something here.
+            new BorderCase(
+                "sides §6.6 does not name are not read",
+                """<border><vertical style="thick"/><horizontal style="thick"/><left style="thin"/></border>""",
+                BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, null) }),
+        ]);
+
+        return cases;
+    }
+
+    private static List<AlignmentCase> BuildAlignmentCases()
+    {
+        var cases = new List<AlignmentCase>
+        {
+            new("an xf with no alignment child at all", string.Empty, CellAlignment.Default),
+            new("an alignment element stating nothing", "<alignment/>", CellAlignment.Default),
+        };
+
+        (string Token, HorizontalAlignment Value)[] horizontals =
+        [
+            ("general", HorizontalAlignment.General),
+            ("left", HorizontalAlignment.Left),
+            ("center", HorizontalAlignment.Center),
+            ("right", HorizontalAlignment.Right),
+            ("fill", HorizontalAlignment.Fill),
+            ("justify", HorizontalAlignment.Justify),
+            ("centerContinuous", HorizontalAlignment.CenterContinuous),
+            ("distributed", HorizontalAlignment.Distributed),
+        ];
+
+        foreach ((string token, HorizontalAlignment value) in horizontals)
+        {
+            cases.Add(new AlignmentCase(
+                FormattableString.Invariant($"horizontal '{token}'"),
+                FormattableString.Invariant($"""<alignment horizontal="{token}"/>"""),
+                CellAlignment.Default with { Horizontal = value }));
+        }
+
+        cases.Add(new AlignmentCase(
+            "a horizontal value outside ST_HorizontalAlignment",
+            """<alignment horizontal="middling"/>""",
+            CellAlignment.Default,
+            "alignment/@horizontal"));
+
+        (string Token, VerticalAlignment Value)[] verticals =
+        [
+            ("top", VerticalAlignment.Top),
+            ("center", VerticalAlignment.Center),
+            ("bottom", VerticalAlignment.Bottom),
+            ("justify", VerticalAlignment.Justify),
+            ("distributed", VerticalAlignment.Distributed),
+        ];
+
+        foreach ((string token, VerticalAlignment value) in verticals)
+        {
+            cases.Add(new AlignmentCase(
+                FormattableString.Invariant($"vertical '{token}'"),
+                FormattableString.Invariant($"""<alignment vertical="{token}"/>"""),
+                CellAlignment.Default with { Vertical = value }));
+        }
+
+        cases.Add(new AlignmentCase(
+            "a vertical value outside ST_VerticalAlignment",
+            """<alignment vertical="middling"/>""",
+            CellAlignment.Default,
+            "alignment/@vertical"));
+
+        cases.AddRange(
+        [
+            new AlignmentCase(
+                "wrapText on",
+                """<alignment wrapText="1"/>""",
+                CellAlignment.Default with { WrapText = true }),
+            new AlignmentCase("wrapText off", """<alignment wrapText="0"/>""", CellAlignment.Default),
+            new AlignmentCase(
+                "wrapText outside xsd:boolean's case-sensitive lexical space",
+                """<alignment wrapText="TRUE"/>""",
+                CellAlignment.Default,
+                "alignment/@wrapText"),
+            new AlignmentCase(
+                "shrinkToFit on",
+                """<alignment shrinkToFit="true"/>""",
+                CellAlignment.Default with { ShrinkToFit = true }),
+            new AlignmentCase("indent 0", """<alignment indent="0"/>""", CellAlignment.Default),
+            new AlignmentCase(
+                "indent 1",
+                """<alignment indent="1"/>""",
+                CellAlignment.Default with { Indent = 1 }),
+            new AlignmentCase(
+                "indent 15",
+                """<alignment indent="15"/>""",
+                CellAlignment.Default with { Indent = 15 }),
+            new AlignmentCase(
+                "an indent that is not an unsigned integer",
+                """<alignment indent="-1"/>""",
+                CellAlignment.Default,
+                "alignment/@indent"),
+            new AlignmentCase(
+                "readingOrder 0 — context",
+                """<alignment readingOrder="0"/>""",
+                CellAlignment.Default),
+            new AlignmentCase(
+                "readingOrder 1 — left to right",
+                """<alignment readingOrder="1"/>""",
+                CellAlignment.Default with { ReadingOrder = TextReadingOrder.LeftToRight }),
+            new AlignmentCase(
+                "readingOrder 2 — right to left",
+                """<alignment readingOrder="2"/>""",
+                CellAlignment.Default with { ReadingOrder = TextReadingOrder.RightToLeft }),
+            new AlignmentCase(
+                "a readingOrder outside the three §6.8 declares",
+                """<alignment readingOrder="3"/>""",
+                CellAlignment.Default,
+                "alignment/@readingOrder"),
+        ]);
+
+        foreach ((int rotation, int? angle) in RotationAngles)
+        {
+            cases.Add(new AlignmentCase(
+                angle is int degrees
+                    ? FormattableString.Invariant($"textRotation {rotation} — {degrees}°")
+                    : FormattableString.Invariant($"textRotation {rotation} — vertically stacked"),
+                FormattableString.Invariant($"""<alignment textRotation="{rotation}"/>"""),
+                CellAlignment.Default with { TextRotation = rotation }));
+        }
+
+        cases.AddRange(
+        [
+            new AlignmentCase(
+                "textRotation 181 — past §6.8's 0–180 and short of 255",
+                """<alignment textRotation="181"/>""",
+                CellAlignment.Default,
+                "alignment/@textRotation"),
+            new AlignmentCase(
+                "textRotation 254 — one below the stacked value",
+                """<alignment textRotation="254"/>""",
+                CellAlignment.Default,
+                "alignment/@textRotation"),
+            new AlignmentCase(
+                "every attribute at once",
+                """<alignment horizontal="centerContinuous" vertical="distributed" wrapText="1" """
+                    + """shrinkToFit="1" indent="3" readingOrder="2" textRotation="135"/>""",
+                new CellAlignment(
+                    HorizontalAlignment.CenterContinuous,
+                    VerticalAlignment.Distributed,
+                    WrapText: true,
+                    ShrinkToFit: true,
+                    Indent: 3,
+                    TextReadingOrder.RightToLeft,
+                    TextRotation: 135)),
+        ]);
+
+        return cases;
+    }
+
+    /// <summary>A <see cref="FontRecord"/> written the way a case table reads best.</summary>
+    private static FontRecord Font(
+        string? name = null,
+        double? sizePt = null,
+        bool bold = false,
+        bool italic = false,
+        UnderlineKind underline = UnderlineKind.None,
+        bool strike = false,
+        VertAlignKind vertAlign = VertAlignKind.Baseline,
+        Rgba? color = null,
+        int? family = null,
+        int? charset = null,
+        FontScheme? scheme = null) =>
+        new(name, sizePt, bold, italic, underline, strike, vertAlign, color, family, charset, scheme);
+
+    /// <summary>
+    /// <see cref="FontsThemeScheme"/>: <see cref="FontCases"/> as the <c>fonts</c> table, one
+    /// <c>cellXfs</c> entry naming each, and the theme §6.4's <c>scheme</c> resolves against.
+    /// </summary>
+    private static byte[] BuildFontsThemeScheme()
+    {
+        var styles = new StringBuilder();
+        styles.Append(CultureInfo.InvariantCulture, $"""<fonts count="{FontCases.Count}">""");
+        foreach (FontCase one in FontCases)
+        {
+            styles.Append(one.Markup);
+        }
+
+        styles.Append("</fonts>");
+
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, 2);
+        AppendBorders(styles);
+        AppendCellStyleXfs(styles);
+        styles.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{FontCases.Count}">""");
+        for (int index = 0; index < FontCases.Count; index++)
+        {
+            styles.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xf numFmtId="0" fontId="{index}" fillId="0" borderId="0" xfId="0" applyFont="1"/>""");
+        }
+
+        styles.Append("</cellXfs>");
+        AppendCellStyles(styles);
+
+        return Package(StyleSheet(styles.ToString()), Sheet(FontCases.Count), RecordsTheme());
+    }
+
+    /// <summary>
+    /// <see cref="BordersAllStyles"/>: <see cref="BorderCases"/> as the <c>borders</c> table, one
+    /// <c>cellXfs</c> entry naming each. The same theme as the fonts fixture, because one side
+    /// states a <c>@theme</c> colour and §6.7's third rung has to be reachable from a border too.
+    /// </summary>
+    private static byte[] BuildBordersAllStyles()
+    {
+        var styles = new StringBuilder();
+        AppendFonts(styles, []);
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, 2);
+        styles.Append(CultureInfo.InvariantCulture, $"""<borders count="{BorderCases.Count}">""");
+        foreach (BorderCase one in BorderCases)
+        {
+            styles.Append(one.Markup);
+        }
+
+        styles.Append("</borders>");
+        AppendCellStyleXfs(styles);
+        styles.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{BorderCases.Count}">""");
+        for (int index = 0; index < BorderCases.Count; index++)
+        {
+            styles.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xf numFmtId="0" fontId="0" fillId="0" borderId="{index}" xfId="0" applyBorder="1"/>""");
+        }
+
+        styles.Append("</cellXfs>");
+        AppendCellStyles(styles);
+
+        return Package(StyleSheet(styles.ToString()), Sheet(BorderCases.Count), RecordsTheme());
+    }
+
+    /// <summary>
+    /// <see cref="AlignmentModel"/>: one <c>cellXfs</c> entry per <see cref="AlignmentCases"/> row,
+    /// each carrying that row's <c>alignment</c> child — or none, for the row that pins §6.2's
+    /// "no <c>alignment</c>" default.
+    /// </summary>
+    private static byte[] BuildAlignmentModel()
+    {
+        var styles = new StringBuilder();
+        AppendFonts(styles, []);
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, 2);
+        AppendBorders(styles);
+        AppendCellStyleXfs(styles);
+        styles.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{AlignmentCases.Count}">""");
+        foreach (AlignmentCase one in AlignmentCases)
+        {
+            const string attributes = """numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" """;
+            styles.Append(one.Markup.Length == 0
+                ? FormattableString.Invariant($"<xf {attributes}/>")
+                : FormattableString.Invariant($"""<xf {attributes}applyAlignment="1">{one.Markup}</xf>"""));
+        }
+
+        styles.Append("</cellXfs>");
+        AppendCellStyles(styles);
+
+        return Package(StyleSheet(styles.ToString()), Sheet(AlignmentCases.Count), theme: null);
+    }
+
+    /// <summary>
+    /// The theme <see cref="FontsThemeScheme"/> and <see cref="BordersAllStyles"/> share: §6.7.2's
+    /// twelve slots, and an <c>a:fontScheme</c> whose east-asian and complex-script faces are
+    /// tripwires — §6.4 selects the <b>latin</b> face and leaves those two to the text module.
+    /// </summary>
+    private static string RecordsTheme()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<a:theme xmlns:a="{DrawingMl}" name="RendlioRecordsFixture">""");
+        xml.Append("<a:themeElements>");
+        xml.Append("""<a:clrScheme name="RendlioRecordsFixture">""");
+        foreach ((string slot, string rgb) in ThemeTintSlots)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<a:{slot}><a:srgbClr val="{rgb}"/></a:{slot}>""");
+        }
+
+        xml.Append("</a:clrScheme>");
+        xml.Append("""<a:fontScheme name="RendlioRecordsFixture">""");
+        foreach ((string element, string latin) in
+            (ReadOnlySpan<(string, string)>)[("majorFont", SchemeMajorLatin), ("minorFont", SchemeMinorLatin)])
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<a:{element}><a:latin typeface="{latin}"/><a:ea typeface="{SchemeScriptDecoy}"/>"""
+                    + $"""<a:cs typeface="{SchemeScriptDecoy}"/></a:{element}>""");
+        }
+
+        xml.Append("</a:fontScheme>");
+        xml.Append("""<a:fmtScheme name="RendlioRecordsFixture">""");
+        xml.Append("<a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/>");
+        xml.Append("</a:fmtScheme>");
+        xml.Append("</a:themeElements>");
+        xml.Append("<a:objectDefaults/><a:extraClrSchemeLst/>");
         xml.Append("</a:theme>");
         return xml.ToString();
     }

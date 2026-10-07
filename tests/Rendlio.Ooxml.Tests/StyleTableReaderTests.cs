@@ -845,6 +845,202 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
+    public void Only_an_alignment_a_cell_can_reach_is_a_feature_occurrence()
+    {
+        // §6.2 makes cellStyleXfs unreachable from cell formatting, so an alignment stated there
+        // renders in no cell at all and a `rendered` F-STY-alignment occurrence for it would put a
+        // claim in the compat report that the output does not bear out. The record is still parsed —
+        // §6.1 reads cellStyleXfs for the default font and for reporting style usage.
+        string body = MinimalTables
+            + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0">"""
+            + """<alignment horizontal="center"/></xf></cellStyleXfs>"""
+            + StylePackage.CellFormats(
+                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0">"""
+                + """<alignment vertical="top"/></xf>""",
+                """<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.NamedFormats.ShouldHaveSingleItem().Alignment.Horizontal
+            .ShouldBe(HorizontalAlignment.Center);
+        run.Table.Resolve(0).Alignment.Vertical.ShouldBe(VerticalAlignment.Top);
+        run.Table.Resolve(1).Alignment.ShouldBe(CellAlignment.Default);
+
+        // One occurrence: the cellXfs entry that states one. Not the named record above it, and not
+        // the cellXfs entry that states none.
+        run.Feature(Features.F_STY_Alignment, FeatureStatus.Rendered).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_font_child_stated_twice_takes_its_first_value()
+    {
+        // §6.4 declares each child of a `font` at most once, so a repeat is malformed markup that
+        // needs a rule rather than an accident. First wins — the reading RichTextReader already
+        // takes for the same properties on an `rPr` (FS-01 OPEN-30).
+        string body =
+            """<fonts count="1"><font><name val="First"/><name val="Second"/><sz val="8"/><sz val="9"/>"""
+            + """<u val="double"/><u val="none"/><color rgb="FF102030"/><color rgb="FF405060"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border/></borders>"""
+            + StylePackage.CellFormats(1);
+
+        FontRecord font = StyleRun.Build(StylePackage.With(body)).Table.ResolveFont(0);
+
+        font.Name.ShouldBe("First");
+        font.SizePt.ShouldBe(8);
+        font.Underline.ShouldBe(UnderlineKind.Double);
+        font.Color.ShouldBe(Rgba.FromRgb(0x102030u));
+    }
+
+    [Fact]
+    public void A_border_side_stated_twice_takes_its_first_element()
+    {
+        string body =
+            """<fonts count="1"><font/></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border><left style="thick"/><left style="hair"/></border></borders>"""
+            + StylePackage.CellFormats(1);
+
+        BorderRecord border = StyleRun.Build(StylePackage.With(body)).Table.ResolveBorder(0);
+
+        border.Left.Style.ShouldBe(BorderStyle.Thick);
+    }
+
+    [Fact]
+    public void A_font_or_border_outside_its_own_table_is_not_a_record()
+    {
+        // The walk is depth-keyed and table-keyed for the reason the class remark gives: `font` and
+        // `border` mean something inside `fonts`/`borders` and nothing at all elsewhere. A `dxf`
+        // carries both names and its records are the CF front's (§6.2), never the tables'.
+        string body =
+            """<fonts count="1"><font><name val="Real"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/><font><name val="Ghost"/></font></fill></fills>"""
+            + """<borders count="1"><border><left style="thin"/></border></borders>"""
+            + StylePackage.CellFormats(1)
+            + """<dxfs count="1"><dxf><font><name val="Ghost"/><b/></font>"""
+            + """<border><left style="thick"/><right style="thick"/></border></dxf></dxfs>"""
+            + """<foo:ext><fonts count="1"><font><name val="Ghost"/></font></fonts></foo:ext>""";
+
+        StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
+
+        table.Fonts.ShouldHaveSingleItem().Name.ShouldBe("Real");
+        table.Borders.ShouldHaveSingleItem().ShouldBe(
+            BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, null) });
+        table.DifferentialFormatCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_font_child_in_a_namespace_this_module_does_not_read_is_not_a_font_child()
+    {
+        // §2.3 again, one level down: a producer's own element inside a `font` is consumed whole,
+        // so the `name` it wraps is not the font's own.
+        string body =
+            """<fonts count="1"><font><foo:ext><name val="Ghost"/></foo:ext><name val="Real"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border><foo:ext><left style="thick"/></foo:ext></border></borders>"""
+            + StylePackage.CellFormats(1);
+
+        StyleTable table = StyleRun.Build(StylePackage.With(body)).Table;
+
+        table.ResolveFont(0).Name.ShouldBe("Real");
+        table.ResolveBorder(0).ShouldBe(BorderRecord.None);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_record_colour_resolves_against_the_palette_whichever_order_the_part_states_it(
+        bool colorsLast)
+    {
+        // §6.7.1's override is the last child of `styleSheet` in CT_Stylesheet's sequence and every
+        // font and border precedes it, so a reader that resolved a colour where it read it would
+        // resolve it against the DEFAULT palette in exactly the workbooks that replace it — and
+        // silently, because the substitution is a colour rather than an error. This reader defers
+        // instead, which also makes it order-agnostic: a producer that wrote `colors` first gets
+        // the same answer, the same way §6.3's id check does not care where `numFmts` sits.
+        const string colors = """<colors><indexedColors><rgbColor rgb="FF102030"/></indexedColors></colors>""";
+        string tables =
+            """<fonts count="1"><font><color indexed="0"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border><left style="thin"><color indexed="0"/></left></border></borders>"""
+            + StylePackage.CellFormats(1);
+
+        StyleTable table = StyleRun.Build(StylePackage.With(colorsLast ? tables + colors : colors + tables)).Table;
+
+        // Index 0 is black in §6.7.1's default palette, so a reader that ignored the override
+        // cannot pass this by accident.
+        Rgba.TryParseArgb("FF102030", out Rgba overridden).ShouldBeTrue();
+        IndexedPalette.Default.Table[0].ShouldBe(Rgba.Black);
+        table.ResolveFont(0).Color.ShouldBe(overridden);
+        table.ResolveBorder(0).Left.Color.ShouldBe(overridden);
+    }
+
+    [Fact]
+    public void A_record_that_states_no_colour_states_no_colour()
+    {
+        // §6.7 rule 5 answers "this *element* named no colour"; a record that writes no `color`
+        // element named nothing to begin with, and the model keeps the difference. Nothing is
+        // reported either way — an absent element is not a deviation.
+        string body =
+            """<fonts count="1"><font><name val="Real"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border><left style="thin"/></border></borders>"""
+            + StylePackage.CellFormats(1);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.ResolveFont(0).Color.ShouldBeNull();
+        run.Table.ResolveBorder(0).Left.Color.ShouldBeNull();
+
+        // The package's own `xfId="0"` against no cellStyleXfs is W2007 and is not this test's
+        // subject; what matters is that an absent colour element raised nothing of its own.
+        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
+        run.Has(ParseWarnings.IndexedColourOutOfPalette).ShouldBeFalse();
+        run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_scheme_in_a_workbook_with_no_theme_leaves_the_typeface_alone()
+    {
+        // §6.4 says a `scheme` value "replaces the typeface", and a workbook with no theme part
+        // offers nothing to replace it with. The record's own `name` stands and the scheme is still
+        // recorded, so reporting and the text module's fallback both know a theme face was asked
+        // for — OPEN-24 (d)'s reading for the same element on an `rPr`, and OPEN-30 here. Silent:
+        // §6.4 gives the case no code, and StylePackage builds no theme part.
+        string body =
+            """<fonts count="1"><font><name val="Stated"/><scheme val="major"/></font></fonts>"""
+            + """<fills count="1"><fill><patternFill patternType="none"/></fill></fills>"""
+            + """<borders count="1"><border/></borders>"""
+            + StylePackage.CellFormats(1);
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.ResolveFont(0).ShouldBe(FontRecord.Default with
+        {
+            Name = "Stated",
+            Scheme = FontScheme.Major,
+        });
+        run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
+        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_part_that_declares_no_fonts_or_borders_has_no_records_to_resolve()
+    {
+        // §6.1's synthetic xf 0 stands in for an absent `cellXfs`, but nothing stands in for an
+        // absent `fonts` or `borders`: the part declared no record, so there is none, and an id
+        // that addresses nothing is signalled rather than silently defaulted (FS-01 OPEN-30).
+        StyleTable table = StyleRun.Build(StylePackage.With(StylePackage.CellFormats(1))).Table;
+
+        table.Fonts.ShouldBeEmpty();
+        table.Borders.ShouldBeEmpty();
+        table.TryResolveFont(0, out FontRecord font).ShouldBeFalse();
+        font.ShouldBe(FontRecord.Default);
+        table.TryResolveBorder(0, out BorderRecord border).ShouldBeFalse();
+        border.ShouldBe(BorderRecord.None);
+    }
+
+    [Fact]
     public void A_cancelled_host_stops_the_style_read()
     {
         // FS-12 §9 through §6's cadence: the read observes the token rather than finishing and
