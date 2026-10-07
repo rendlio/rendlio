@@ -311,6 +311,65 @@ public sealed class Fs02SeamContractTests
             + "let the conversion proceed and change what is rendered.");
     }
 
+    [Fact]
+    public void FS12s_named_exception_to_the_override_argument_is_the_only_one_its_table_has()
+    {
+        // The refuted universal was replaced by a claim that names its counterexample instead of
+        // quantifying over the table: "There is exactly one exception ... RENDLIO_MAX_IMAGE_PIXELS".
+        // That is the better claim and the easier one to falsify — but the test above can no
+        // longer defend it, because it fires only while the universal is present and now returns
+        // early. This is the inverse check that replaces it: the override rows that let the
+        // conversion proceed must be exactly the ones the ruling names.
+        //
+        // It breaks in both directions that matter. A second warn-and-continue override would
+        // make "exactly one" false and re-open the hole the universal left — the next module with
+        // a limit reads this paragraph and rules the same way. And the named row's own
+        // consequence is unsettled: the ruling itself cites OPEN-3 on skip-vs-abort, so if that
+        // lands on abort the exception disappears and the paragraph describes a table it no
+        // longer has.
+        string ruling = Section(
+            RepoPaths.Text(Fs12),
+            "Neither row takes a `RENDLIO_MAX_*` override",
+            "Both are one-way ratchets");
+
+        List<string> proceed =
+        [
+            .. LimitRows().Values
+                .Where(static row => OverrideName.IsMatch(row.Groups["env"].Value))
+                .Where(static row => !row.Groups["breach"].Value.Contains("exit 4", StringComparison.Ordinal))
+                .Select(static row => OverrideName.Match(row.Groups["env"].Value).Value)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        string listed = proceed.Count == 0 ? "(none)" : string.Join(", ", proceed);
+
+        ruling.ShouldContain(
+            "There is exactly",
+            customMessage: "FS-12 §5's no-override ruling no longer names how many of its "
+                + "override rows let the conversion proceed. It argued from a universal once "
+                + "and its own table refuted it; a count that is not written down cannot be "
+                + $"checked at all. Rows that proceed today: {listed}.");
+
+        int claimed = CountedWord(ruling, @"There is exactly (?<count>[a-z]+) exception");
+        proceed.Count.ShouldBe(
+            claimed,
+            customMessage: $"FS-12 §5 declines a `RENDLIO_MAX_*` override for the 255-unit limit "
+                + $"on the ground that exactly {NumberWord(claimed)} override in its table lets "
+                + $"the conversion proceed and change what is rendered, but {proceed.Count} do: "
+                + $"{listed}. Either a new row broke the argument, or the named row's "
+                + "breach changed (OPEN-3) and the exception it describes is gone.");
+
+        foreach (string name in proceed)
+        {
+            ruling.ShouldContain(
+                name,
+                customMessage: $"`{name}` lets the conversion proceed and change what is drawn, "
+                    + "but FS-12 §5's ruling never names it. The ruling's whole method is to "
+                    + "name its exceptions rather than quantify over the table, so an unnamed "
+                    + "one is the universal's failure returning by the back door.");
+        }
+    }
+
     // ---- Seam 3: the module returns diagnostics, it does not hold a ReportBuilder ----
 
     [Fact]
