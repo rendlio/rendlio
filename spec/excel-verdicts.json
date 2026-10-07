@@ -246,6 +246,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/STY/numfmt-builtin-ids/input.xlsx",
+      "sha256": "24cfeb8a80d8cdd37408fb43377cc99215fd9057cceb4928797598c24b87b2ee",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/numfmt-builtin-ids/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.3 numFmt id plumbing; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/rowcol-precedence/input.xlsx",
+      "sha256": "ef16a7b0b04c85a538b930781c2ccaeb96db84420593f4fba89dac5588915a37",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/rowcol-precedence/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.2 row/col style-index precedence; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx",
       "sha256": "9796f6bd996736716c493956e837d8baf805003850c959588a36f063143bd952",
       "verdict": "refuses-by-design",

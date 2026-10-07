@@ -109,9 +109,11 @@ PID. **That PID, and no other, is ever reaped.** A "which `EXCEL.EXE` processes 
 diff would answer a different question — an Excel the developer opens *during* the run is new too,
 and a full sweep of the tree is a long window in which to open a spreadsheet. The pre-run PIDs are
 still snapshotted and kept as a second condition, so a COM attach to an Excel that was already
-running reaps nothing. If Excel will not name its own window, nothing is reaped at all. `Quit()`
-always runs first; only a process that has not exited within 15 s is killed. The asymmetry is
-deliberate: leaking one hidden Excel is an annoyance, killing somebody's open spreadsheet is not.
+running reaps nothing. A third condition is checked at the kill site: the process must still call
+itself `EXCEL`, because a PID names a process only while that process lives and Windows may reissue
+it the instant `Quit()` succeeds. If Excel will not name its own window, nothing is reaped at all.
+`Quit()` always runs first; only a process that has not exited within 15 s is killed. The asymmetry
+is deliberate: leaking one hidden Excel is an annoyance, killing somebody's open spreadsheet is not.
 
 ## 3. Exit codes
 

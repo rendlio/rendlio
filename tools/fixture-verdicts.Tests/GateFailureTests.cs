@@ -121,7 +121,11 @@ public sealed class GateFailureTests
         ToolRun run = repo.Run("check");
 
         run.ExitCode.ShouldBe(0);
-        run.Stdout.ShouldContain("0 committed workbooks");
+
+        // Anchored on the separator, not on the bare digit: "0 committed workbooks" is also a
+        // substring of "40 committed workbooks", which is how the mirror image of this assertion
+        // went wrong in RealRepositoryTests.
+        run.Stdout.ShouldContain("— 0 committed workbooks");
     }
 
     [Fact]
