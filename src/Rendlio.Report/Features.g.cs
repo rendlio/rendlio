@@ -335,6 +335,9 @@ public static class Features
     /// <summary>##### too-narrow fill for numerics (FS-02, milestone M1).</summary>
     public const string F_NUM_HashFill = "F-NUM-hash-fill";
 
+    /// <summary>[ENG]-style and other unrecognised bracketed modifiers (detected, dropped) (FS-02, milestone OUT).</summary>
+    public const string F_NUM_LangModifier = "F-NUM-lang-modifier";
+
     /// <summary>[$cur-LCID] culture + currency literal (FS-02, milestone M1).</summary>
     public const string F_NUM_Locale = "F-NUM-locale";
 
@@ -771,6 +774,7 @@ public static class Features
         F_NUM_General,
         F_NUM_Grouping,
         F_NUM_HashFill,
+        F_NUM_LangModifier,
         F_NUM_Locale,
         F_NUM_Percent,
         F_NUM_Placeholders,
@@ -990,6 +994,7 @@ public static class Features
         new(F_NUM_General, "M1"),
         new(F_NUM_Grouping, "M1"),
         new(F_NUM_HashFill, "M1"),
+        new(F_NUM_LangModifier, "OUT"),
         new(F_NUM_Locale, "M1"),
         new(F_NUM_Percent, "M1"),
         new(F_NUM_Placeholders, "M1"),
