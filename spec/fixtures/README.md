@@ -101,33 +101,43 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Six rows carry it today, and each names the work item that owns the fix, by
-id:
+the tree says it should. Six rows have carried it; **four still do**, and each names the work item
+that owns the fix, by id:
 
-| row | how it was found |
-|---|---|
-| `PARSE/defined-names-print` | the operator's 2026-10-07 report |
-| `PARSE/workbook-sheets` | the same report |
-| `STY/theme-tints` | the same report |
-| `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing |
-| `PARSE/detect-only-parts` | **this gate**, the day the fixture landed |
-| `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed |
+| row | how it was found | now |
+|---|---|---|
+| `PARSE/defined-names-print` | the operator's 2026-10-07 report | open, `8dea97f7…` |
+| `PARSE/workbook-sheets` | the same report | open, `8dea97f7…` |
+| `STY/theme-tints` | the same report | open, `8dea97f7…` |
+| `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing | open, `8dea97f7…` |
+| `PARSE/detect-only-parts` | **this gate**, the day the fixture landed | closed by RE-155 → `refuses-by-design` |
+| `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed | closed by RE-155 → `opens` |
 
 A row can only leave that verdict by the fixture being fixed, or by its README being amended to
-declare the refusal on purpose — the probe driver cannot promote one on its own.
+declare the refusal on purpose — the probe driver cannot promote one on its own. RE-155 took one of
+each: `rich-text-escapes`' theme part was schema-incomplete by accident and its bytes were fixed;
+`detect-only-parts` turned out to be refused by five constructs it deliberately carries, so its
+README now declares the refusal and the row was promoted by hand.
 
 The bottom three rows are the mechanism paying for itself: each is a hand-authored package whose own
 README calls it an ordinary workbook and claims no refusal, each landed on `main` while this ledger
 was being built, and each reddened the gate the same day. Without it the next worker would have built
 on them for weeks — which is the failure this whole file exists to prevent.
 
-**What the six have in common, and what they do not.** All six are generator-produced packages, none
+**What the six had in common, and what they did not.** All six are generator-produced packages, none
 of them written by Excel — so a shared-scaffolding bug is the obvious first suspicion. It does not
 survive a look at the tree: `PARSE/mc-alternatecontent` and `PARSE/strict-namespace` come out of the
 same `tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` over the same `ZipBuilder.cs`, and desktop Excel
-opens both. Whatever is wrong is therefore in the per-fixture package content or in an individual
-builder path, not in the scaffolding they all share. Worth establishing that before six packages are
-fixed by hand.
+opens both. The two RE-155 closed confirm it from the other side: their causes had nothing in common
+with each other, let alone with a shared builder.
+
+**What RE-155 measured, for whoever takes the remaining four.** Excel refuses a theme part that is
+not schema-complete, and it refuses it for each omission independently: no `a:ea`/`a:cs` beside
+`a:latin` in a font collection, and no `a:fmtScheme` after the two schemes. That was the whole of
+`rich-text-escapes`. `PARSE/cf-blocks-parse` has a theme with the same two omissions — but supplying
+both is **not** sufficient there, measured on 16.0.20326: that package is refused by something else
+as well, still to be found. Bisect against Excel one construct at a time; a package can hold several
+independent refusals at once, and `detect-only-parts` held five.
 
 ---
 

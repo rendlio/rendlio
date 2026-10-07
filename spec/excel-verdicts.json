@@ -46,11 +46,10 @@
     {
       "path": "spec/fixtures/PARSE/detect-only-parts/input.xlsx",
       "sha256": "15048afc66683af439570d90e42eed3fb46aafbe3ed9ae8cd5f0a37a579ba505",
-      "verdict": "refuses-undeclared",
+      "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/detect-only-parts/README.md §Provenance describes a hand-authored fifteen-part OPC package whose §Intent is to look like a real macro-enabled workbook, and declares only \"No Excel ground truth is claimed\" — never a refusal — so this refusal is accidental, not intended. Excel's own words: \"the file format or file extension is not valid\".",
-      "excelBuild": "16.0.20326",
-      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: 2 more fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 by this ledger's own gate, the day RE-24 landed the fixture; sibling of 8dea97f773c14662bcfc5429bdbdb873, which owns the other four, and depends on this ledger). Lead for whoever takes it, and the suspicion it rules out: all six undeclared refusers are generator-produced rather than Excel-produced, but so are PARSE/mc-alternatecontent and PARSE/strict-namespace, which come out of the same tests/Rendlio.Ooxml.Tests/ParseFixtures.cs over the same ZipBuilder.cs and open cleanly — so the shared scaffolding is not the discriminator. See spec/fixtures/README.md §3."
+      "evidence": "spec/fixtures/PARSE/detect-only-parts/README.md §\"Ground truth\" declares the refusal and bisects it: five constructs each refuse on their own — the §Intent macro-enabled main content type under the fixture-tree's \"input.xlsx\" input contract, the eight-byte vbaProject.bin FS-01 §1.2 rule 3 requires, the §2.2 connections and calcChain stubs, and the §Content dataValidation that omits @sqref on purpose. Excel's own words: \"the file format or file extension is not valid\".",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/encrypted-cfb/input.xlsx",
@@ -94,12 +93,11 @@
     },
     {
       "path": "spec/fixtures/PARSE/rich-text-escapes/input.xlsx",
-      "sha256": "017dffe5e1e6ba69dcfbde2957a604670693d4661c75552dae682c30fb0699ae",
-      "verdict": "refuses-undeclared",
+      "sha256": "b5071793ee48c536c5c0c65695ce7af207e51ff43243c97ce2b4029c7a4ae773",
+      "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/rich-text-escapes/README.md §Provenance describes a hand-authored seven-part OPC package whose expectations are derived from ECMA-376 §22.9.2.19 and FS-01 §5, and declares only that \"no Excel ground truth is claimed for this fixture at all\" — never a refusal — so this refusal is accidental, not intended.",
-      "excelBuild": "16.0.20326",
-      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: 2 more fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 by this ledger's own gate, the day RE-24 landed the fixture; sibling of 8dea97f773c14662bcfc5429bdbdb873, which owns the other four, and depends on this ledger). Carries the same lead as the PARSE/detect-only-parts row."
+      "evidence": "spec/fixtures/PARSE/rich-text-escapes/README.md §\"Ground truth\" declares this an ordinary readable workbook and records the observation, with the bisect behind it: the first cut of xl/theme/theme1.xml omitted a:ea/a:cs and a:fmtScheme, each of which Excel refuses on its own. No expectation in the fixture is measured from Excel — §Provenance derives them all from ECMA-376 §22.9.2.19 and FS-01 §5.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/sheetdata-unordered/input-cells-unordered.xlsx",
