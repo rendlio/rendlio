@@ -700,6 +700,98 @@ public sealed class ConditionalFormattingReaderTests
         rule.DataBar.ShouldNotBeNull().Min.Type.ShouldBe(CfvoType.Min);
     }
 
+    [Fact]
+    public void An_id_the_twin_ext_states_outside_the_x14_namespace_leaves_TwinId_null()
+    {
+        // The namespace half of §1's read list: it names `x14:id`, and the `ext` itself is in the
+        // spreadsheetml namespace the worksheet root declares as the default — so an unprefixed
+        // `<id>` under it is a *different* element that a namespace-blind local-name match would
+        // read as the key. Written the way a producer's own extension would arrive, which is the
+        // only way this decoy occurs.
+        WorksheetRunResult run = Run(ClassicTwin(
+            ConditionalFormattingReader.ClassicTwinIdUri,
+            "<id>{Z}</id>"));
+
+        Rule(run).TwinId.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_x14_id_below_a_child_of_the_twin_ext_is_not_read_as_the_exts()
+    {
+        // The depth guard one level up from An_x14_id_below_a_dataBars_own_extLst_…: §1 puts the
+        // key at `ext/x14:id`, so an `x14:id` under some other child of that same `ext` is that
+        // child's, not the key. A walk that recursed instead of stepping one level would take it.
+        WorksheetRunResult run = Run(ClassicTwin(
+            ConditionalFormattingReader.ClassicTwinIdUri,
+            "<x14:sparklineGroups><x14:id>{Z}</x14:id></x14:sparklineGroups>"));
+
+        Rule(run).TwinId.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_twin_ext_is_found_among_the_other_exts_a_producer_writes_under_one_extLst()
+    {
+        // The shape ordinary producer output has: one `extLst` holding several `ext` children,
+        // §1's among them rather than first. A_second_twin_ext_under_one_cfRule_… covers two
+        // *lists*; this covers one list, which is where a reader that stopped at the first
+        // unclaimed child — or that never resumed after skipping one — would lose the key.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula><extLst><ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{DECOY}</x14:id></ext><ext uri="{{ConditionalFormattingReader.ClassicTwinIdUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{REAL}</x14:id></ext><ext uri="{FC87AEE6-9EDD-4A0A-B7FB-166176984837}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{AFTER}</x14:id></ext></extLst></cfRule></conditionalFormatting>"""));
+
+        Rule(run).TwinId.ShouldBe("{REAL}");
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_x14_id_reaches_TwinId_as_the_empty_string_the_rule_states()
+    {
+        // The other side of An_ext_holding_no_x14_id_leaves_TwinId_null_rather_than_empty: a rule
+        // that *states* the element states a key, and §1 has this reader keep it "exactly as
+        // written". Stated-and-empty is therefore "" where not-stated-at-all is null, and the two
+        // stay distinguishable — which is what lets §1's match treat them differently if it must.
+        // Neither can match an x14 twin that omits `@id`, because that side comes back null too.
+        WorksheetRunResult run = Run(ClassicTwin(ConditionalFormattingReader.ClassicTwinIdUri, "<x14:id/>"));
+
+        Rule(run).TwinId.ShouldBe(string.Empty);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_twin_ext_on_one_rule_does_not_reach_the_sibling_rules_of_its_block()
+    {
+        // §1 hangs the key on the `cfRule`, not the block, and every rule of a block shares that
+        // block's `@sqref` — which is the whole reason the key has an id half. A slot held across
+        // the block's rules, or filled from the rule the reader happened to be on, would give the
+        // GUID to more than one and make §1's "several matches → W2514" fire on faithful markup.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula><extLst><ext uri="{{ConditionalFormattingReader.ClassicTwinIdUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{Z}</x14:id></ext></extLst></cfRule><cfRule type="cellIs" priority="2" operator="equal"><formula>2</formula></cfRule></conditionalFormatting>"""));
+
+        Blocks(run).ShouldHaveSingleItem().Rules.Select(static rule => rule.TwinId).ShouldBe(["{Z}", null]);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_cfRule_extLst_stating_nothing_leaves_TwinId_null_and_the_rest_of_the_rule_read()
+    {
+        // A self-closing `extLst` is claimed like any other — it has no end tag to leave the
+        // reader on, so a visitor that assumed one would resume the walk in the wrong place and
+        // read the `dataBar` after it as something else. The bar is asserted for that reason, not
+        // for its own sake.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><extLst/><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/></dataBar></cfRule></conditionalFormatting>"""));
+
+        CfRule rule = Rule(run);
+
+        rule.TwinId.ShouldBeNull();
+        rule.DataBar.ShouldNotBeNull().Max.Type.ShouldBe(CfvoType.Max);
+        run.Warnings.ShouldBeEmpty();
+    }
+
     [Theory]
 
     // A decimal comma: the de-DE spelling of 1.5, which §5.1's production does not admit and an
