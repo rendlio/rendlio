@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -11,6 +13,9 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class CfBlocksFixtureTests
 {
+    private static readonly XNamespace S = OoxmlNamespaces.SpreadsheetMl;
+    private static readonly XNamespace X14 = OoxmlNamespaces.SpreadsheetMlX14;
+
     private static readonly CellRange A1B10 = Range(1, 1, 10, 2);
     private static readonly CellRange D2D20 = Range(2, 4, 20, 4);
     private static readonly CellRange C1C10 = Range(1, 3, 10, 3);
@@ -380,6 +385,56 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
+    public void The_classic_half_of_FS_04_1s_twin_key_agrees_with_the_x14_half_in_the_committed_bytes()
+    {
+        // §1's twin key has two halves and only one of them is in the model: the x14 side's @id
+        // reaches CfRuleExtension.Id, while the classic side's extLst/ext{B025F937-…}/x14:id
+        // reaches nothing until Open 10 (c)'s follow-up gives CfRule its TwinId. So no assertion
+        // in this class notices if that ext leaves the fixture — the test above counts the carrier
+        // entries the reader *does* build, and passes just as happily with the decoy deleted —
+        // and Open 10's "the fixture already holds every shape it needs" would stop being true
+        // with the suite green. The half no record holds is read straight off the bytes instead.
+        List<(string Sqref, string TwinId)> halves = ClassicTwinIds();
+
+        // One classic rule carries it, and it is the dataBar rule in the block the x14 dataBar
+        // twin's xm:sqref names. A second would make the GUID select two rules — §1's W2514.
+        halves.Select(static half => half.Sqref).ShouldBe(["C1:C10"]);
+
+        // The relation the key needs, in one assertion: same GUID on both sides, compared the way
+        // §1 says to compare it — "ASCII case-insensitive, a GUID's hex digits are
+        // case-insensitive (RFC 4122 §3)".
+        halves[0].TwinId.ShouldBe(Extensions()[0].Id, StringCompareShould.IgnoreCase);
+
+        // And the range half agrees on the same pair, which is what makes this twin the matchable
+        // one: both halves select block 2 and nothing else.
+        Extensions()[0].Ranges.ShouldBe([C1C10]);
+        Block(1).Ranges.ShouldBe([C1C10]);
+    }
+
+    [Fact]
+    public void The_second_x14_twin_misses_on_both_halves_of_the_key()
+    {
+        // The shape §1's unmatchable-twin case — its W2514 — is read against, and the second
+        // fixture fact Open 10 (c)'s resolution rests on. Both halves have to miss for the twin
+        // to be unmatchable rather than merely mis-keyed, and neither miss is asserted anywhere
+        // else: the id half cannot be, because no record holds the classic side of it yet.
+        CfRuleExtension twin = Extensions()[1];
+
+        twin.Id.ShouldBe(ParseFixtures.CfIconSetTwinId);
+        twin.Ranges.ShouldBe([E1E5]);
+
+        // The id half: no classic rule in the sheet keeps this GUID under its own ext.
+        ClassicTwinIds().ShouldNotContain(
+            half => string.Equals(half.TwinId, twin.Id, StringComparison.OrdinalIgnoreCase));
+
+        // The range half, as the cell set §1 compares: no classic block's sqref reaches E1:E5 at
+        // all, so the twin is unmatchable however the two sides are spelt. Asserted as overlap
+        // rather than range equality — a block on E1:E10 would cover these cells while comparing
+        // unequal, and would quietly make this fixture's twin matchable again.
+        Blocks().SelectMany(static block => block.Ranges).ShouldNotContain(range => Overlaps(range, E1E5));
+    }
+
+    [Fact]
     public void A_faithful_CF_parse_reports_nothing()
     {
         // "Faithful model building is not a deviation": every rule in this fixture is
@@ -464,6 +519,60 @@ public sealed class CfBlocksFixtureTests
     private static CfBlock Block(int index) => Blocks()[index];
 
     private static CfRule Rule(int block, CfRuleType type) => Block(block).Rules.Single(rule => rule.Type == type);
+
+    /// <summary>Whether two ranges share a cell — §1 compares the twin key's range half as a set.</summary>
+    private static bool Overlaps(CellRange range, CellRange other) =>
+        range.From.Row1 <= other.To.Row1
+        && other.From.Row1 <= range.To.Row1
+        && range.From.Col1 <= other.To.Col1
+        && other.From.Col1 <= range.To.Col1;
+
+    /// <summary>
+    /// The classic half of FS-04 §1's twin key, read off the committed bytes: for every classic
+    /// <c>cfRule</c> carrying one, its block's <c>@sqref</c> and the
+    /// <c>extLst/ext{B025F937-…}/x14:id</c> under it. §2's <c>CfRule</c> has no member for it
+    /// until Open 10 (c)'s follow-up, so the fixture's own markup is the only place to assert it.
+    /// </summary>
+    private static List<(string Sqref, string TwinId)> ClassicTwinIds()
+    {
+        List<(string Sqref, string TwinId)> halves = [];
+        foreach (XElement block in SheetPart().Root!.Elements(S + "conditionalFormatting"))
+        {
+            string sqref = (string?)block.Attribute("sqref") ?? string.Empty;
+            IEnumerable<XElement> exts = block.Elements(S + "cfRule")
+                .Elements(S + "extLst")
+                .Elements(S + "ext")
+                .Where(static ext =>
+                    string.Equals(
+                        (string?)ext.Attribute("uri"),
+                        ParseFixtures.CfClassicTwinExtUri,
+                        StringComparison.Ordinal));
+
+            halves.AddRange(exts.Select(ext => (sqref, ext.Element(X14 + "id")?.Value ?? string.Empty)));
+        }
+
+        return halves;
+    }
+
+    /// <summary>
+    /// The fixture's worksheet part, opened the way the engine opens one — the guarded package and
+    /// the guarded reader, so this never becomes the one test that reads a fixture unguarded.
+    /// </summary>
+    private static XDocument SheetPart()
+    {
+        using ResourceGovernor governor = GuardedRun.Governor();
+        using var package = GuardedPackage.Open(
+            RepoPaths.FixtureInput(ParseFixtures.ConditionalFormattingBlocks),
+            governor);
+        if (!package.TryGetPart(ParseFixtures.CfPart, out OpcPart? part))
+        {
+            throw new InvalidOperationException($"The CF fixture has no '{ParseFixtures.CfPart}'.");
+        }
+
+        using MemoryStream bytes = package.OpenPart(part);
+        using XmlReader reader = GuardedXml.CreateReader(bytes, governor, ParseFixtures.CfPart);
+        return XDocument.Load(reader);
+    }
 
     /// <summary>Every colour the fixture's CF markup resolves, classic and x14 alike.</summary>
     private static List<Rgba> Colors()
