@@ -914,6 +914,17 @@ internal static class ParseFixtures
     /// eleven slots are declared because <c>CT_ColorScheme</c> requires all twelve, and their
     /// values are distinct so a wrong-slot read is visible rather than a coincidence.
     /// </summary>
+    /// <remarks>
+    /// Minimal but <b>schema-complete</b>, which the first cut of this part was not:
+    /// <c>CT_FontCollection</c> requires <c>a:ea</c> and <c>a:cs</c> beside <c>a:latin</c>, and
+    /// <c>CT_BaseStyles</c> requires an <c>a:fmtScheme</c> after the two schemes. Nothing here
+    /// reads either — <c>ThemeReader</c> takes the latin faces only, and
+    /// <c>a:fmtScheme</c> is FS-01 <b>OPEN-21</b> territory — but desktop Excel 16.0.20326 refuses
+    /// to load the workbook when <em>either</em> is absent, each independently of the other, and
+    /// that is what put this fixture's <c>spec/excel-verdicts.json</c> row on
+    /// <c>refuses-undeclared</c> the day it landed. Both omissions were bisected against Excel one
+    /// at a time; see the fixture's README §"Ground truth".
+    /// </remarks>
     private static string RichTextTheme()
     {
         var xml = new StringBuilder();
@@ -927,15 +938,39 @@ internal static class ParseFixtures
 
         xml.Append("</a:clrScheme>");
         xml.Append("""<a:fontScheme name="RendlioRichTextFixture">""");
+
+        // typeface="" is what markup uses for "no face here" (§6.4), so the two faces this fixture
+        // does assert on stay the only ones the part names.
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<a:majorFont><a:latin typeface="{RichTextMajorLatin}"/></a:majorFont>""");
+            $"""<a:majorFont><a:latin typeface="{RichTextMajorLatin}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>""");
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<a:minorFont><a:latin typeface="{RichTextMinorLatin}"/></a:minorFont>""");
+            $"""<a:minorFont><a:latin typeface="{RichTextMinorLatin}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>""");
         xml.Append("</a:fontScheme>");
+        xml.Append(RichTextFormatScheme());
         xml.Append("</a:themeElements></a:theme>");
         return xml.ToString();
+    }
+
+    /// <summary>
+    /// The <c>a:fmtScheme</c> <c>CT_BaseStyles</c> requires: four style lists, each with the three
+    /// entries <c>CT_StyleMatrix</c>'s minimum states, every one of them the same placeholder
+    /// (<c>phClr</c>) fill. The fixture reads none of it and the values carry no meaning — the
+    /// element is here because the workbook does not load without it.
+    /// </summary>
+    private static string RichTextFormatScheme()
+    {
+        const string fill = """<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>""";
+        const string line = $"<a:ln>{fill}</a:ln>";
+        const string effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
+
+        return """<a:fmtScheme name="RendlioRichTextFixture">"""
+            + $"<a:fillStyleLst>{fill}{fill}{fill}</a:fillStyleLst>"
+            + $"<a:lnStyleLst>{line}{line}{line}</a:lnStyleLst>"
+            + $"<a:effectStyleLst>{effect}{effect}{effect}</a:effectStyleLst>"
+            + $"<a:bgFillStyleLst>{fill}{fill}{fill}</a:bgFillStyleLst>"
+            + "</a:fmtScheme>";
     }
 
     /// <summary>

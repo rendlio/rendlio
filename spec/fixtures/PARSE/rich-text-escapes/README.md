@@ -104,17 +104,44 @@ against the generator on every run.
 **The escape grammar is ECMA-376's, not an observation.** Part 1 §22.9.2.19 defines `ST_Xstring`
 as a string in which a character may be written `_xHHHH_` with four hex digits, and defines the
 literal underscore as `_x005F_`; FS-01 §5 restates it and pins the single-pass reading. Nothing in
-the escape table above is a claim about Excel's behaviour, and no Excel ground truth is claimed for
-this fixture at all — every expectation is derived from that grammar, from FS-01 §5's own
-sentences, or from the package's own markup. The decoded column was computed by hand from the
-grammar and is restated in the assertions, so the two are double entry rather than a tautology.
+the escape table above is a claim about Excel's behaviour, and **no expectation in this fixture is
+measured from Excel** — every one is derived from that grammar, from FS-01 §5's own sentences, or
+from the package's own markup. The decoded column was computed by hand from the grammar and is
+restated in the assertions, so the two are double entry rather than a tautology. The one thing
+Excel is consulted about is whether these bytes load at all, which is §"Ground truth" below.
 
 The theme part declares twelve `a:clrScheme` slots with twelve **distinct** values, so a reader
 that resolved `@theme="4"` to the wrong slot cannot pass by coincidence, and one
-`a:fontScheme` with `Cambria` / `Calibri` as the major / minor latin faces (§6.4).
+`a:fontScheme` with `Cambria` / `Calibri` as the major / minor latin faces (§6.4). Beside those
+two faces it carries an empty `a:ea` and `a:cs` in each font collection and a placeholder
+`a:fmtScheme`, none of which anything here reads — they are the rest of what `CT_FontCollection`
+and `CT_BaseStyles` require, and without them desktop Excel will not load the workbook at all
+(see §"Ground truth").
 
 No `styles.xml`: nothing in §5 resolves through the style table, and the run colours resolve
 through the theme and the default legacy palette instead.
+
+## Ground truth
+
+**Desktop Excel opens this file** (`opens` in [`spec/excel-verdicts.json`](../../../excel-verdicts.json),
+observed on 16.0.20326). Nothing about the *expectations* is measured from Excel — see the
+paragraph above: the escape grammar is ECMA-376's and the readings are FS-01 §5's. Excel is here
+only as the check that these bytes are a workbook and not an accident, which is the whole job of
+that ledger (`spec/fixtures/README.md` §1).
+
+It did not always. The first cut of this fixture was **refused** — the ledger caught it the day
+the fixture landed and carried it as `refuses-undeclared` until RE-155. The cause was entirely in
+`xl/theme/theme1.xml`, and it was two independent omissions rather than one:
+
+| omission | schema | Excel 16.0.20326, that omission alone |
+|---|---|---|
+| no `a:ea` / `a:cs` beside `a:latin` | `CT_FontCollection` requires all three | refuses |
+| no `a:fmtScheme` after the two schemes | `CT_BaseStyles` requires it | refuses |
+| both supplied | — | **opens** |
+
+Each row was probed on its own, so neither is inferred from the other. The shared-strings table
+still declares `count="3" uniqueCount="2"` over sixteen entries — deliberately wrong, per §3, and
+**not** part of the refusal: a build with honest counts and the old theme is still refused.
 
 ## Assertions
 

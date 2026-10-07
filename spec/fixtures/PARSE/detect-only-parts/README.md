@@ -95,11 +95,47 @@ The external hyperlink points at `https://example.invalid/handbook`. A `.invalid
 (RFC 2606 §2) is guaranteed never to resolve, so the fixture cannot become a network dependency
 even by accident; FS-01 §7 forbids the engine from dereferencing it in any case.
 
-**No Excel ground truth is claimed.** Every value asserted below is stated by FS-01 or by the
-package's own markup. The three readings FS-01 does not state are recorded as **OPEN-25**
+**No expectation here is measured from Excel.** Every value asserted below is stated by FS-01 or
+by the package's own markup. The three readings FS-01 does not state are recorded as **OPEN-25**
 (which feature id carries the comments row's status, and whether protection owes an occurrence),
 **OPEN-26** (the `{name}` and `{kind}` vocabularies) and **OPEN-27** (a `hyperlink/@ref` that
-names no rectangle).
+names no rectangle). What Excel *is* consulted about — whether these bytes load at all — is
+§"Ground truth" below.
+
+## Ground truth
+
+**Desktop Excel refuses this file, and that is by design.** `refuses-by-design` in
+[`spec/excel-verdicts.json`](../../../excel-verdicts.json), observed on 16.0.20326: *"Excel cannot
+open the file 'input.xlsx' because the file format or file extension is not valid."* Opening it by
+hand shows the repair prompt; that is the fixture working, not a broken package
+(`spec/fixtures/README.md` §1).
+
+**Five things independently make Excel refuse it, and every one of them is something this fixture
+is for.** Each was bisected on 16.0.20326 against a minimal `.xlsm` package that opens without it:
+
+| what | Excel, with that one alone | why it stays |
+|---|---|---|
+| an `input.xlsx` name over the `.xlsm` main content type | *"the file format or file extension is not valid"* | §Intent is a **macro-enabled** workbook, and `input.xlsx` is the fixture-tree input contract (`spec/fixtures/README.md` §1, `FEATURE-REGISTRY-TOOLING.md` §6.5, enforced as REG004). Excel keys that check on the extension, so inside the contract the two cannot both hold. Dropping the macro content instead would drop W1010 and `F-PARSE-macros`, which is the table's first row. |
+| `xl/vbaProject.bin` is the eight-byte CFB signature | refuses | §Parts: FS-01 §1.2 rule 3 keeps those bytes out of memory, so the part is present and empty on purpose. A project Excel would load is an opaque binary this tree's hand-authored generators cannot produce reproducibly. |
+| `xl/connections.xml` is `<connections/>` | refuses — `CT_Connections` requires a `connection` | §Parts: every detect-only part is a root element and nothing else, because §2.2 says they are never followed. A fixture asserting on their content would be asserting against a reader that must not exist. |
+| `xl/calcChain.xml` is `<calcChain/>` | refuses — `CT_CalcChain` requires a `c` | The same, and this is the part whose entire assertion is that it produces nothing at all. |
+| the third `dataValidation` omits `@sqref` | refuses — the schema requires it | §Content says so outright: the omission is what makes that rule's report location fall back to the sheet. |
+
+The extension row is pinned **both ways** on that minimal package: identical bytes open when the
+file is named `.xlsm` and produce the message above when it is named `.xlsx`.
+
+The rest of the package is **not** part of the refusal, which is worth recording so nobody re-opens
+it: `<comments/>`, `<ThreadedComments/>`, `<externalLink/>`, `<pivotCacheDefinition/>`, the VML
+shape and the package-level `customXml` item were each added back to that minimal package on their
+own and it still opened, schema-invalid stubs and all; so did `cols/@phonetic`, `sheetProtection`,
+the whole `autoFilter` subtree and each of the two well-formed `dataValidation` rules, and so did
+all three `hyperlink` elements together — including the one whose `@ref` is `1:3`.
+
+**If this fixture should ever open**, the route is a `.xlsm` carve-out in the fixture-input
+contract — one constant in `tools/gen-features` plus the two documents that state the rule — and
+then four package changes, each of which deletes a construct FS-01 §2.2 or §4.9 is being tested
+against here. That is a decision about the fixture tree's naming rule rather than about this
+fixture, and it is not taken here.
 
 ## Assertions
 
