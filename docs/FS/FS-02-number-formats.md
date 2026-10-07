@@ -9,7 +9,7 @@
 | M1 | Full four-section format grammar; all digit/date/text tokens; grouping and trailing-comma scaling; percent; scientific; fractions (variable + fixed denominator); colour modifiers (8 named + `[Color1..56]`); condition modifiers; locale modifiers `[$-LCID]` incl. currency literals; complete date/time tokens incl. elapsed `[h]/[mm]/[ss]` and fractional seconds; exact General algorithm; text `@` sections; boolean/error passthrough; `#####` fill rule; alignment classes; built-in numFmtId table 0–58; 1900/1904 date systems incl. leap bug; compiled-format caching; `--culture` engine culture | Recalculation (values always cached, URS M1) |
 | M4 | No change (recalculated values from Rendlio.Recalc flow through the same engine unchanged) | — |
 | M5 | CJK era tokens `g/gg/ggg/e/ee`, `[DBNum1..4]` numeral shaping; hardened non-Gregorian name data | — |
-| OUT | — | Thai/Buddhist calendar `B1`/`B2` (detected, reported `unsupported`); natural-language `[ENG]`-style modifiers, and any other unrecognised bracketed modifier (detected, token dropped, reported `unsupported` — §4) |
+| OUT | — | Thai/Buddhist calendar `B1`/`B2` (detected, reported `unsupported`); natural-language `[ENG]`-style modifiers, and any other **bracketed letters-only** modifier §4's grammar table does not recognise (detected, token dropped, reported `unsupported` — §4). Bracketed content that is *not* letters-only and matches no recognised form is a malformed code, not an unsupported modifier: W2101 → General (§4) |
 
 All M1 behaviour below is normative and complete enough to implement directly. Anything Excel-observable that is not fully pinned here is listed in Open decisions with a discovery task.
 
@@ -38,33 +38,43 @@ public sealed record FormatResult(
     IReadOnlyList<FormatDiagnostic> Diagnostics);   // this occurrence's decisions; see "Reporting" below
 
 // The module's report channel. Plain data only — no Rendlio.Report type crosses this boundary.
-// DiagnosticStatus and DiagnosticSeverity mirror FS-09's vocabularies rather than referencing
-// Rendlio.Report's FeatureStatus/WarningSeverity; the adapter maps them (see "Reporting" below).
+// DiagnosticStatus and DiagnosticSeverity are the subsets of FS-09's vocabularies this module can
+// produce, spelled locally rather than referencing Rendlio.Report's FeatureStatus/WarningSeverity;
+// the adapter maps each value 1:1 onto those (see "Reporting" below). The omissions are deliberate,
+// not gaps: FeatureStatus.Rendered and .Skipped — a faithful rendering emits no diagnostic at all,
+// and nothing this module does is outside conversion semantics — and WarningSeverity.Error, which
+// no row of the Warning codes table carries.
 public enum DiagnosticStatus { Approximated, Unsupported }
 public enum DiagnosticSeverity { Info, Warn }
 
 // One member per decision this FS names. Open for growth: a child landing a W21xx emitter adds the
 // member(s) its Warning-codes row needs, one per distinct feature the row reports against.
+// Every member states three things — its W21xx code, the Features.* id the adapter reports it
+// against (or "no id"), and the status that goes with it — so the adapter looks each up instead of
+// deriving it. This list is the exhaustive index; the § on each line is where the value was pinned.
 public enum DiagnosticKind {
-    InvalidFormatCode,              // W2101
-    CjkEraModifier,                 // W2102, F-NUM-cjk-era
-    ThaiCalendarModifier,           // W2102, F-NUM-thai-calendar
-    UnrecognisedBracketedModifier,  // W2102, §4's new NUM id (WI bdf52a17)
-    LocaleHighBitsStripped,         // W2103, §15 rule 1 (§16's reserved/unpinned-id half fires
-                                    //   upstream of Compile — see §5's carrier table)
-    UnknownLocaleId,                // W2104
-    NoConditionalSectionMatched,    // W2105
-    NegativeDateUnder1900,          // W2106
-    SubSecondPrecisionClamped,      // W2107
-    ExtraFillTokenIgnored,          // W2108
-    FormatCodeTooLong,              // W2109
-    SystemFormatExpanded }          // W2110
+    InvalidFormatCode,              // W2101 | no id                | Status = null | §5 step 6
+    CjkEraModifier,                 // W2102 | F-NUM-cjk-era        | Unsupported   | §4
+    ThaiCalendarModifier,           // W2102 | F-NUM-thai-calendar  | Unsupported   | §4
+    UnrecognisedBracketedModifier,  // W2102 | §4's new id (WI bdf52a17) | Unsupported | §4
+    LocaleHighBitsStripped,         // W2103 | F-NUM-locale         | Approximated  | §15 rule 1
+                                    //   (§16's reserved/unpinned-id half of W2103 is NOT a member
+                                    //    of this enum: it fires upstream of Compile — §5's
+                                    //    carrier table)
+    UnknownLocaleId,                // W2104 | no id                | Status = null | §15 rule 3
+    NoConditionalSectionMatched,    // W2105 | no id                | Status = null | §6 step 1.4
+    NegativeDateUnder1900,          // W2106 | no id                | Status = null | §10.1 / §10.5
+    SubSecondPrecisionClamped,      // W2107 | no id                | Status = null | §4 (`s.0` row)
+    ExtraFillTokenIgnored,          // W2108 | no id                | Status = null | §4 (`*x` row)
+    FormatCodeTooLong,              // W2109 | no id                | Status = null | §4 Hostile limits
+    SystemFormatExpanded }          // W2110 | F-NUM-locale         | Approximated  | §15 rule 2
 
 public sealed record FormatDiagnostic(
     DiagnosticKind Kind,                 // what was decided; maps to at most one feature id
     string Code,                         // the W21xx code from the §"Warning codes" table
     DiagnosticStatus? Status,            // null = warning only, no feature status to record
-    IReadOnlyList<string> MessageArgs);  // template holes, in the order the table prints them
+    IReadOnlyList<object?> MessageArgs); // template hole VALUES, in the order the table prints
+                                         // them, unformatted — see Reporting consequence 3
 
 public interface INumberFormatEngine
 {
@@ -81,11 +91,12 @@ Inputs fixed elsewhere: `date1904` from `xl/workbook.xml` `workbookPr/@date1904`
 
 **Colours cross this boundary as bare `uint`.** `Rendlio.NumberFormats` is a leaf library with no project references (FS-00 §4), so it may not name a colour type owned by `Rendlio.Ir` or `Rendlio.Model`; colours enter and leave it as FS-00 §6's sRGB RGBA `uint` `0xRRGGBBAA`, which is exactly the hand-off shape FS-01 §6.7.1 publishes as `IndexedPalette.LegacyValues`. The module references no other Rendlio project.
 
-**Reporting — the module returns diagnostics, it does not hold a `ReportBuilder`.** Every decision this module makes that FS-09 must publish travels out in the return value, as `FormatDiagnostic` on `CompiledFormat` (compile-time) or `FormatResult` (per-occurrence). The caller — FS-03 layout / `Rendlio.Engine`, which does reference `Rendlio.Report` — maps each diagnostic onto `ReportBuilder.Warn(code, severity, messageArgs, location)` and, when `Status` is non-null, `ReportBuilder.Add(featureId, status, location)`. Three consequences, all normative:
+**Reporting — the module returns diagnostics, it does not hold a `ReportBuilder`.** Every decision this module makes that FS-09 must publish travels out in the return value, as `FormatDiagnostic` on `CompiledFormat` (compile-time) or `FormatResult` (per-occurrence). The caller — FS-03 layout / `Rendlio.Engine`, which does reference `Rendlio.Report` — maps each diagnostic onto `ReportBuilder.Warn(code, severity, messageArgs, location)` and, when `Status` is non-null, `ReportBuilder.Add(featureId, status, location)`. This does not contradict FS-09 §6's "thread-safe accumulator **passed through all stages**": `Rendlio.NumberFormats` is a leaf *library called by* a stage, not a pipeline stage of its own, and the accumulator still reaches every stage — including the FS-03 layout stage that calls this module and performs the mapping. Four consequences, all normative:
 
-1. **The feature-id mapping lives in the caller, not here.** `DiagnosticKind` is split finely enough that each member maps to **at most one** `Features.*` constant — one member per distinct feature a code reports against, which is why the single code W2102 has three members — because RENDLIO003 requires the id to be a generated `Features.*` reference *at the call site*, and a module-local table forwarding an id as a string is the indirection that rule exists to refuse. A member whose row records no feature status maps to none and carries `Status = null`; which value a row carries is pinned by the § that defines it (§4's modifier rows `unsupported`, §15 rule 1 `approximated`, and so on), never by the adapter. This is the merged `ColorDeviations` shape: `ColorResolver.Resolve` returns deviation flags from reference-free `Rendlio.Model` and `ColorReader` maps each to its `Features.*` constant where the markup was read (`src/Rendlio.Ooxml/ColorReader.cs`). Each child that lands a W21xx emitter adds its own `DiagnosticKind` member alongside its row in the Warning codes table; the enum grows with the front rather than being frozen here.
+1. **The feature-id mapping lives in the caller, not here.** `DiagnosticKind` is split finely enough that each member maps to **at most one** `Features.*` constant — one member per distinct feature a code reports against, which is why the single code W2102 has three members — because RENDLIO003 requires the id to be a generated `Features.*` reference *at the call site*, and a module-local table forwarding an id as a string is the indirection that rule exists to refuse. A member whose row records no feature status maps to none and carries `Status = null`. **Which id and which status each member carries is pinned by the § that defines it and restated exhaustively, one line per member, in the `DiagnosticKind` comments above** — the adapter looks it up, it never derives it. Five of the twelve members carry an id and a status, across four ids (`F-NUM-cjk-era`, `F-NUM-thai-calendar`, §4's new id, and `F-NUM-locale` for both §15 rules 1 and 2); the other seven carry `Status = null`, and for those the W21xx warning *is* the report entry for that path — which satisfies FS-00's no-silent-approximation rule, a `Warn` being a `ReportBuilder` entry like any other. That reading is what settles the two code-rejection paths, W2101 and W2109: an unusable format code is not an occurrence of any NUM feature, so there is nothing to grade `approximated`, and grading the substituted `General` program — whose own rendering is faithful — would be false. This is the merged `ColorDeviations` shape: `ColorResolver.Resolve` returns deviation flags from reference-free `Rendlio.Model` and `ColorReader` maps each to its `Features.*` constant where the markup was read (`src/Rendlio.Ooxml/ColorReader.cs`). Each child that lands a W21xx emitter adds its own `DiagnosticKind` member alongside its row in the Warning codes table; the enum grows with the front rather than being frozen here.
 2. **Warning templates stay in this module, the `WarningMessageTable` does not.** FS-09 §6 requires a code → template table whose wording lives beside the owning module's code table. `WarningMessageDefinition`/`WarningMessageTable` are `Rendlio.Report` types, so `Rendlio.NumberFormats` publishes the W2100–W2199 rows as plain `(string Code, DiagnosticSeverity Severity, string Template)` triples next to the `DiagnosticKind` declaration, verbatim from the Warning codes table below — severity rides in the triple because `ReportBuilder.Warn` takes it and that table is where it is decided — and the same thin adapter in the referencing project builds the `WarningMessageTable` from them. The wording is still owned and versioned here; only the table's construction moves. `Rendlio.Ooxml`'s `ParseWarnings` is the in-module form of the same table and is not a counter-example — that project references `Rendlio.Report` and is not a leaf.
-3. **A diagnostic in a return value cannot be dropped**, which is the reason this shape was chosen over the alternative below; `Diagnostics` is never null and is empty when the module rendered the occurrence faithfully.
+3. **Message arguments travel unformatted.** `MessageArgs` is `IReadOnlyList<object?>` — verbatim the parameter type of `ReportBuilder.Warn` — and each element is the hole's *value*, not a string this module rendered: W2104's `{lcid}` is the `int`, W2105's `{value}` the `double`. Two reasons, both binding. `WarningMessageTable.Format` applies `string.Format` under `CultureInfo.InvariantCulture` on purpose, because "a warning that reads differently on a German host would break golden fixtures" (`src/Rendlio.Report/WarningMessageTable.cs`); pre-stringifying here would move that conversion inside the one module in the pipeline that holds a `--culture` `CultureSpec`, putting it on the wrong side of a deliberate determinism chokepoint (FS-00 §3 R4). And a pre-stringified argument silently disables the format specifiers the Warning codes table below uses — `string` is not `IFormattable`, so W2104's `0x{lcid:X4}` prints `0x409` rather than `0x0409` the moment the argument arrives as `"409"`, making the documented wording unreachable. Pass the value; the table formats it.
+4. **A diagnostic in a return value cannot be dropped**, which is the reason this shape was chosen over the alternative below; `Diagnostics` is never null and is empty when the module rendered the occurrence faithfully.
 
 *Rejected alternative, recorded so it is not re-litigated.* The other candidate was to amend FS-00 §4 to name `Rendlio.Report` as the one reference a leaf engine module may take, and give the engine a `NumberFormatEngine(ReportBuilder)` constructor. It creates no cycle (`Rendlio.Report` is itself reference-free) and it satisfies FS-09 §6 literally, but it was rejected on three grounds: FS-00 governs and its leaf sentence is demonstrably satisfiable as written, so the bar for editing the governing architecture doc — that the constraint is *wrong* — is not met; the repo's practice is already more conservative than FS-00's text, in that `Rendlio.Model` is not even in the leaf list yet was deliberately kept reference-free for this exact problem ("a design goal, not a happy accident", an internal design note); and a `ReportBuilder` field would give the engine mutable shared state and bind an engine instance to one conversion, contradicting "the engine is pure" above and making the §5 cache something other than a pure memo.
 
@@ -161,12 +172,13 @@ Tokens are recognised per section, longest-match, left to right. Everything not 
 | `AM/PM` (any letter case), `A/P`, `a/p` | 12-hour switch + designator (§10.4) |
 | `g gg ggg e ee`, `[DBNum1..4]` | CJK era / numeral shaping — M5. In M1: detected, section renders with these tokens dropped, feature `F-NUM-cjk-era` reported `unsupported`, W2102 |
 | `B1 B2` | Thai/Buddhist calendar — OUT. Detected, dropped, reported `unsupported`, W2102 |
-| `[` letters `]` not matching any bracketed form above | Unrecognised bracketed modifier — the `[ENG]`-style natural-language family and anything else in brackets this table does not name — OUT. Detected, token dropped, the section otherwise renders, reported `unsupported` against a new NUM feature id, W2102. See the note below |
+| `[` letters `]` not matching any bracketed form above | Unrecognised bracketed modifier — the `[ENG]`-style natural-language family and anything else in **letters-only** brackets this table does not name — OUT. Detected, token dropped, the section otherwise renders, reported `unsupported` against a new NUM feature id, W2102. See the note below |
 
-**Unrecognised bracketed modifiers (the `[ENG]` rule), stated by exclusion.** FS-02's Scope lists `[ENG]`-style natural-language modifiers as OUT but *detected and reported*, and that is only reachable if the grammar can match them. Their full set is not pinned anywhere this FS can cite, and enumerating it from memory would be a guess — so the row is defined by what this table **does** recognise: a bracketed token whose content is letters and which matches none of the bracketed forms above (colour name, `[ColorN]`, condition, `[$…-LCID]`, elapsed `[h]/[mm]/[ss]`, `[DBNumN]`) is an unrecognised modifier and takes the `B1`/`B2` treatment. Two boundaries this deliberately does not cross:
+**Unrecognised bracketed modifiers (the `[ENG]` rule), stated by exclusion.** FS-02's Scope lists `[ENG]`-style natural-language modifiers as OUT but *detected and reported*, and that is only reachable if the grammar can match them. Their full set is not pinned anywhere this FS can cite, and enumerating it from memory would be a guess — so the row is defined by what this table **does** recognise: a bracketed token whose content is letters and which matches none of the bracketed forms above (colour name, `[ColorN]`, condition, `[$…-LCID]`, elapsed `[h]/[mm]/[ss]`, `[DBNumN]`) is an unrecognised modifier and takes the `B1`/`B2` treatment. Three boundaries this deliberately does not cross:
 
 - **A recognised form with a bad operand stays W2101 → General.** `[Color99]` (§14, N outside 1–56), a malformed condition, a malformed `[$…]`: the grammar matched, the operand did not. Those are invalid codes, not unsupported modifiers, and the distinction is what keeps W2101 meaningful.
 - **The widening is intentional and is the decision, not a slip.** By exclusion this row also catches a bracketed token that is simply a typo. Dropping one token and rendering the rest of the section, with an `unsupported` status naming it, is a smaller fidelity loss and a more informative report than discarding a 95 %-renderable code for `General` — and it is the treatment `B1`/`B2` already get for the same reason. What Excel actually *prints* for such a code is **OPEN-11**; until that is measured this is the documented fallback, not a claim about Excel.
+- **Bracketed content that is not letters-only stays W2101 → General.** `[ENG2]`, `[??]`, `[123]`. The exclusion is scoped to letters because the `[ENG]` family is a natural-language *name* family; widening the row to arbitrary bracketed bytes would swallow codes that are merely malformed, which is the same line the `[Color99]` boundary draws. The **Scope OUT row is quantified identically**, so the two statements say one thing and neither promises a treatment this grammar cannot reach. If OPEN-11 finds that Excel accepts non-letter spellings in this family, its measured grammar replaces this row and the Scope row together.
 
 This row reports against a **new** NUM feature id rather than an existing one: `F-NUM-thai-calendar` is the wrong name for it, and `F-NUM-locale` is the `[$cur-LCID]` syntax, whose `supported` occurrences must not be diluted by `unsupported` ones from a different syntax. The id is **not named here on purpose.** The repo's registry gate (REG001/REG007, `tools/gen-features`) fails the build on an FS reference to an id absent from `spec/features.yaml`, so the name and the registry row have to land in the same commit — and this reconciliation was scoped Docs-only, without the registry. **WI `bdf52a17`** lands both, plus the four references in this document that then become spellable (this note, the row above, the Feature registry entries table, and the Fixtures table). Nothing on the tokenizer's critical path waits for it: under §1's reporting contract the module emits `DiagnosticKind.UnrecognisedBracketedModifier` and never names a `Features.*` constant, which the report adapter on the FS-03 side does.
 
@@ -204,7 +216,7 @@ public sealed record NumberSpec(int IntPlaceholders, int FracPlaceholders, bool 
 public sealed record FractionSpec(int NumDigits, int DenDigits, int? FixedDenominator, bool HasIntegerPart, bool ZeroForced /* '0' placeholders present */);
 ```
 
-Compilation steps: (1) split sections honouring quotes/escapes; (2) tokenize each section per §4; (3) classify `SectionKind` — Date/Elapsed if any DateToken, Text if `@`, Fraction if FractionSlashToken, Scientific if ExponentToken, LiteralOnly if no placeholders at all, else Number; (4) run the m/mm disambiguation pass (§10.3); (5) pre-compute `NumberSpec` (placeholder counts, grouping flag, trailing-scale commas, percent count); (6) validate; on any violation record a W2101 `FormatDiagnostic` on `CompiledFormat.Diagnostics` and substitute the compiled `General` program (status `approximated`). The module records; the caller reports, once per distinct format code per conversion (see Caching).
+Compilation steps: (1) split sections honouring quotes/escapes; (2) tokenize each section per §4; (3) classify `SectionKind` — Date/Elapsed if any DateToken, Text if `@`, Fraction if FractionSlashToken, Scientific if ExponentToken, LiteralOnly if no placeholders at all, else Number; (4) run the m/mm disambiguation pass (§10.3); (5) pre-compute `NumberSpec` (placeholder counts, grouping flag, trailing-scale commas, percent count); (6) validate; on any violation record a W2101 `FormatDiagnostic` on `CompiledFormat.Diagnostics` and substitute the compiled `General` program. That diagnostic carries **`Status = null`**: an invalid format code is not an occurrence of any NUM feature, so there is nothing to grade `approximated`, and grading the substituted `General` program — which renders faithfully on its own terms — would be false. The W2101 warning is this path's whole report entry (§1 consequence 1; §4's W2109 rejection is the same shape). The module records; the caller reports, once per distinct format code per conversion (see Caching).
 
 **Caching.** `Compile` memoises in a `ConcurrentDictionary` keyed by `(formatCode, culture.Bcp47, date1904)` — the palette is workbook-constant, so it does not enter the key (the cache lives per conversion) — capacity **10 000 entries** with LRU eviction (hostile files can carry thousands of distinct custom formats; eviction is silent). Compiled programs are immutable and shared across threads. The capacity is registered in FS-12 §5's limit registry as an FS-02-owned row and takes **no `RENDLIO_MAX_*` override** — the ruling and its reasoning are in §4's Hostile limits paragraph.
 
@@ -219,7 +231,7 @@ Which code rides where, exhaustively over the Warning codes table:
 |---|---|---|
 | W2101, W2102, W2107, W2108, W2109 | `CompiledFormat.Diagnostics` | once per distinct cache key per conversion |
 | W2104, W2110, and W2103's LCID-high-bits half (§15 rules 1–3) | `CompiledFormat.Diagnostics` | once per distinct cache key per conversion |
-| W2103's reserved-built-in-id half (§16) | neither — it fires at **id → code** resolution, which is upstream of `Compile` | once per distinct `numFmtId` per conversion, by the resolver |
+| W2103's reserved-built-in-id half (§16) | neither — it fires at **id → code** resolution, which is upstream of `Compile` | once per distinct `numFmtId` per conversion, by **FS-01 §6.3**'s id → code resolution in `Rendlio.Ooxml` — which references `Rendlio.Report` and is not a leaf. Nothing in `Rendlio.NumberFormats` emits it, and it has no `DiagnosticKind` member |
 | W2105, W2106 | `FormatResult.Diagnostics` | every occurrence; FS-09 §6's aggregation collapses them, and each carries its own cell location |
 
 ## 6. Section selection algorithm (numbered, normative)
@@ -380,9 +392,9 @@ Named colours map to fixed sRGB (these are the classic palette values, not theme
 
 Syntax: `[$` currency-literal `-` LCID-hex `]`. The currency literal (possibly empty, possibly multi-char, e.g. `USD `) is emitted verbatim at the modifier's position. The LCID selects the **section culture**: when present, that LCID's `CultureSpec` (decimal separator, group separator, group sizes, month/day names, AM/PM designators) is used for the section; otherwise the engine culture (default `en-US`; CLI `--culture`) applies. A bare `$` outside a modifier is always a literal dollar sign.
 
-1. Parse LCID as hex. If value > 0xFFFF, the high bits encode calendar/numeral-system variants: strip to the low 16 bits, emit W2103, report the occurrence `approximated`.
-2. Special LCIDs: `[$-F800]` (system long date) → expand to `dddd, mmmm dd, yyyy`; `[$-F400]` (system time) → `h:mm:ss AM/PM`; both in the engine culture, W2110, status `approximated` (exact per-culture expansion: OPEN-9).
-3. Unknown/unsupported LCID → engine culture, W2104.
+1. Parse LCID as hex. If value > 0xFFFF, the high bits encode calendar/numeral-system variants: strip to the low 16 bits, emit W2103, and report the occurrence against **`F-NUM-locale`** as `approximated` (§1's `DiagnosticKind.LocaleHighBitsStripped`).
+2. Special LCIDs: `[$-F800]` (system long date) → expand to `dddd, mmmm dd, yyyy`; `[$-F400]` (system time) → `h:mm:ss AM/PM`; both in the engine culture, W2110, and **`F-NUM-locale`** `approximated` (§1's `DiagnosticKind.SystemFormatExpanded`; exact per-culture expansion: OPEN-9).
+3. Unknown/unsupported LCID → engine culture, W2104 — **no feature status**: `DiagnosticKind.UnknownLocaleId` carries `Status = null` (§1 consequence 1), so the warning is this path's whole report entry.
 4. Snapshot coverage (M1): 0409 en-US, 0809 en-GB, 0C09 en-AU, 1009 en-CA, 0407 de-DE, 0807 de-CH, 040C fr-FR, 100C fr-CH, 0410 it-IT, 0810 it-CH, 0C0A es-ES, 0416 pt-BR, 0413 nl-NL, 0419 ru-RU, 0415 pl-PL, 041D sv-SE, 0406 da-DK, 0414 nb-NO, 040B fi-FI, 0411 ja-JP, 0412 ko-KR, 0804 zh-CN, 0404 zh-TW, 0439 hi-IN, 0401 ar-SA (numerals kept Latin in M1), 041F tr-TR. Others fall to rule 3.
 
 ## 16. Built-in numFmtId table (ECMA-376 §18.8.30)
@@ -565,7 +577,7 @@ All under `spec/fixtures/NUM/<id>/` (input.xlsx + expected.ir.json and/or expect
 | NUM/fill-skip | F-NUM-fill-skip | row 50; accounting `_($* #,##0.00_)` produces Fill+Skip segments; second `*` ignored (W2108) |
 | NUM/builtins | F-NUM-builtin | every id 0–49 renders per §16, partitioned as §16 partitions them: the **32 printed ids** against their code strings (id 47 = `mmss.0`), and the **18 fallback ids** against §16's fallbacks — 23–26 → `General`, 27–36 → `m/d/yyyy` (reserved id 30 asserts W2103), 41–44 → `General` + W2103 + `approximated`. Ids 41–44 must **not** be asserted against a code string (OPEN-12) |
 | NUM/date1904 | F-NUM-date1904 | same serials under both systems differ by 1462 days; negative serials |
-| NUM/cjk-era-detect | F-NUM-cjk-era, F-NUM-thai-calendar, + §4's unregistered modifier id (WI `bdf52a17`) | `ggge"年"` and `B2` detected → status unsupported + W2102, rendering drops tokens; `[ENG]` and one non-`[ENG]` unrecognised bracketed modifier take the same path (§4), while `[Color99]` stays W2101 → General |
+| NUM/cjk-era-detect | F-NUM-cjk-era, F-NUM-thai-calendar, + §4's unregistered modifier id (WI `bdf52a17`) | `ggge"年"` and `B2` detected → status unsupported + W2102, rendering drops tokens; `[ENG]` and one non-`[ENG]` letters-only bracketed modifier take the same path (§4), while `[Color99]` and a non-letters-only bracket (`[123]`) both stay W2101 → General — the two boundaries §4's note draws |
 | NUM/invalid-formats | grammar | 5-section code, unterminated quote, 300-char code → W2101/W2109, General output |
 | NUM/cache-determinism | caching | 10 001 distinct codes: output stable, memory bounded, byte-identical PDF across two runs with `--deterministic` |
 
@@ -578,7 +590,7 @@ All under `spec/fixtures/NUM/<id>/` (input.xlsx + expected.ir.json and/or expect
 | M1 committed: "cell styles" interplay | §14 `[ColorN]` via FS-01 palette; §17 alignment classes |
 | M1 committed: "hostile-file limits" | §4's 255-UTF-16-unit code limit, §5's 10 000-entry cache cap, W2109 — both registered as FS-02-owned rows in **FS-12 §5**'s canonical limit registry, both ruled **no `RENDLIO_MAX_*` override** (reasoning there and in §4) |
 | "deterministic output mode" | §1 culture snapshot; no clock/randomness; NUM/cache-determinism |
-| Differentiator 2: "machine-readable compatibility report … no silent approximation" | Every fallback path emits a W21xx warning and an `approximated`/`unsupported` feature status (§15, §16, §4 era rows), carried out of the module as `FormatDiagnostic` on `CompiledFormat`/`FormatResult` — §1's reporting contract, which keeps the module a leaf (FS-00 §4) while making a dropped diagnostic impossible |
+| Differentiator 2: "machine-readable compatibility report … no silent approximation" | Every fallback path emits a W21xx warning. The paths that grade a named feature carry its status too — `approximated` (§15 rules 1–2, §16) or `unsupported` (§4's modifier rows); the paths that grade none carry `Status = null` and the warning alone, which is still a `ReportBuilder` entry at the decision point. §1's `DiagnosticKind` is the exhaustive per-member index of which is which, so nothing is silent and nothing is derived. All of it leaves the module as `FormatDiagnostic` on `CompiledFormat`/`FormatResult` — §1's reporting contract, which keeps the module a leaf (FS-00 §4) while making a dropped diagnostic impossible |
 | CLI `--culture` (FS-10) | §1, §15 engine-culture rule |
 
 ## Open decisions
@@ -595,5 +607,5 @@ All under `spec/fixtures/NUM/<id>/` (input.xlsx + expected.ir.json and/or expect
 | OPEN-8 | Excel behaviour for 2+ `*` fills in one section | Fixture with `*x0*y`; observe which fill wins on print |
 | OPEN-9 | Exact expansion of `[$-F800]`/`[$-F400]` per culture | Print fixtures on en-US and de-DE Excel installs; record patterns; extend §15 rule 2 table |
 | OPEN-10 | Lakh grouping (`hi-IN`, `[$-439]`) digit grouping in Excel print vs `#,##0` code | Fixture with hi-IN LCID formats; record separator positions |
-| OPEN-11 | What Excel prints for an `[ENG]`-style natural-language modifier, and which bracketed spellings it accepts at all. §4 ships the documented fallback (token dropped, W2102, `unsupported`) meanwhile | Probe workbook carrying `[ENG]` and neighbouring bracketed spellings against a numeric and a date section; print to PDF from Excel via the oracle rig; record the printed strings and which spellings Excel rejects outright; replace §4's by-exclusion row with the measured grammar |
+| OPEN-11 | What Excel prints for an `[ENG]`-style natural-language modifier, and which bracketed spellings it accepts at all. §4 ships the documented fallback (token dropped, W2102, `unsupported`) meanwhile | Probe workbook carrying `[ENG]` and neighbouring bracketed spellings against a numeric and a date section; print to PDF from Excel via the oracle rig; record the printed strings and which spellings Excel rejects outright; replace §4's by-exclusion row — and the Scope OUT row quantified against it — with the measured grammar |
 | OPEN-12 | The ECMA-376 §18.8.30 code strings for built-in numFmtIds **41–44**. §16 ships `General` + W2103 + `approximated` meanwhile; the four codes are the only ids in 0–58 with no pinned code | Transcribe the four rows from ECMA-376 §18.8.30 (the source the other 32 rows cite) or read them out of the oracle rig, cite the source inline as the table does, and flip `NUM/builtins` + `STY/numfmt-builtin-ids` from the fallback assertion to the code assertion. Clean room: never from a competitor's source, never from memory |
