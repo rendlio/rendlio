@@ -11,6 +11,14 @@ One workbook, one sheet, **19 `fills/fill` records — one per `ST_PatternType` 
 `cellXfs` entry and one cell each**, so no cell shares a fill record with another and a wrong
 blend is attributable to exactly one patternType.
 
+The one `cellXfs` entry per fill is load-bearing, not tidiness. FS-01 **OPEN-29 (k)** raises
+W2003 only for a fill some `cellXfs`/`cellStyleXfs` entry names, because a `fills` slot nothing
+can select paints nothing — and Excel writes a bare unreferenced `gray125` at `fillId` 1 into
+every workbook it authors. Giving all nineteen fills an `xf` and a cell (`A1:A19`) is what makes
+the count below **17 under either reading** of what an occurrence is, which is why it is a safe
+number for the WI to state as an acceptance criterion. `FillFixtureTests` asserts the
+`cellXfs` → `fillId` mapping so the count cannot silently drop to zero if that ever changes.
+
 Two things are being pinned at once:
 
 1. **The blend bytes.** §6.5's rule is `out = fg×c + bg×(1−c)` per sRGB channel, rounded half
@@ -88,7 +96,8 @@ B = round(  0×7/16 + 255×9/16) = round(143.4375) = 143 = 0x8F
 5. Fill 2 (`solid`) resolves to its `fgColor`, and its parsed `Background` is still the declared
    `0040FF` — §6.5 ignores it when painting, it is not discarded from the model.
 6. `W2003` fires exactly **17** times, once per non-`none`/non-`solid` fill, each quoting its own
-   patternType verbatim.
+   patternType verbatim — and every one of the 19 fills is named by a `cellXfs` entry, so
+   OPEN-29 (k) suppresses none of them.
 7. `F-STY-fills-pattern` records 17 `approximated` occurrences and 2 `rendered` ones.
 8. No `W2002` and no `W2010`: every colour is a literal `@rgb` and every `@patternType` is one of
    §6.5's 19 spellings.
@@ -105,7 +114,7 @@ Six parts: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`,
 written in a fixed order with every entry timestamped 1980-01-01, so repacking twice yields an
 identical SHA-256. The committed bytes hash to
 `b35fa102316baaf9e9b35f26e8a074cf93451a2b1657396e1caa0b16c50ada46`, and
-`PatternFillsFixtureTests` asserts both that hash and that the committed bytes are byte-identical
+`FillFixtureTests` asserts both that hash and that the committed bytes are byte-identical
 to what the generator produces — so the fixture cannot drift away from this README while the
 tests stay green.
 

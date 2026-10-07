@@ -287,6 +287,33 @@ public sealed class FillsTests
         GradientFills.Interpolate(Rgba.Black, Rgba.White, 0.0).ShouldBe(Rgba.Black);
         GradientFills.Interpolate(Rgba.Black, Rgba.White, 1.0).ShouldBe(Rgba.White);
         GradientFills.Interpolate(Rgba.Black, Rgba.White, 0.5).IsOpaque.ShouldBeTrue();
+
+        // 127.5 is an EVEN x.5, so the two rows above cannot tell "half away from zero" from
+        // banker's rounding. The odd-x.5 theory below is what does that.
+    }
+
+    [Theory]
+    [InlineData(0, 5, 3)]       // 2.5 -> 3 away from zero, 2 to even
+    [InlineData(0, 3, 2)]       // 1.5 -> 2 away from zero, 2 to even (the control)
+    [InlineData(2, 9, 6)]       // 5.5 -> 6 away from zero, 6 to even (the control)
+    [InlineData(0, 7, 4)]       // 3.5 -> 4 away from zero, 4 to even (the control)
+    [InlineData(4, 9, 7)]       // 6.5 -> 7 away from zero, 6 to even
+    [InlineData(0, 1, 1)]       // 0.5 -> 1 away from zero, 0 to even
+    public void The_interpolation_rounds_half_away_from_zero_where_the_modes_disagree(
+        byte from,
+        byte to,
+        byte expected)
+    {
+        // The gradient's rounding mode is FS-01 OPEN-29 (j) — §6.5 states "rounded half away from
+        // zero" for the pattern blend and only "sRGB linear interpolation" for the gradient, so the
+        // mode is a reading and has to be falsifiable. Three of these rows land on an ODD x.5,
+        // where MidpointRounding.ToEven gives a different byte; the three even-x.5 controls are
+        // here so a reader can see which rows are doing the work.
+        GradientFills.Interpolate(
+                Rgba.FromRgb(from, from, from),
+                Rgba.FromRgb(to, to, to),
+                0.5)
+            .ShouldBe(Rgba.FromRgb(expected, expected, expected));
     }
 
     [Fact]

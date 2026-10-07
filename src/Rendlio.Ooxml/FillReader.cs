@@ -188,11 +188,11 @@ internal static class FillReader
     private static FillDraft.Gradient ReadGradient(XmlReader reader, ReportBuilder report, ReportLocation location)
     {
         GradientType type = GradientTypeOf(reader.GetAttribute(TypeAttribute), report, location);
-        double degree = Inset(reader, "degree", report, location);
-        double left = Inset(reader, "left", report, location);
-        double right = Inset(reader, "right", report, location);
-        double top = Inset(reader, "top", report, location);
-        double bottom = Inset(reader, "bottom", report, location);
+        double degree = Numeric(reader, "degree", report, location);
+        double left = Numeric(reader, "left", report, location);
+        double right = Numeric(reader, "right", report, location);
+        double top = Numeric(reader, "top", report, location);
+        double bottom = Numeric(reader, "bottom", report, location);
 
         List<StopDraft> stops = [];
 
@@ -307,8 +307,9 @@ internal static class FillReader
     }
 
     /// <summary>
-    /// One of <c>gradientFill</c>'s five numeric attributes: the value, or <c>0</c> when it is
-    /// absent or outside <c>xsd:double</c>.
+    /// One of <c>gradientFill</c>'s five numeric attributes — the four insets and <c>@degree</c>,
+    /// which is an angle rather than an inset: the value, or <c>0</c> when it is absent or outside
+    /// <c>xsd:double</c>.
     /// </summary>
     /// <remarks>
     /// §6.5 lists the attributes and states no defaults, so <c>0</c> is a reading rather than a
@@ -318,7 +319,7 @@ internal static class FillReader
     /// established reading. None of the five is read at M1 — the midpoint solid does not need
     /// geometry — so nothing renders differently either way; they are parsed for the M4 bands.
     /// </remarks>
-    private static double Inset(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location) =>
+    private static double Numeric(XmlReader reader, string attribute, ReportBuilder report, ReportLocation location) =>
         XmlAttributes.ReadDouble(
             reader.GetAttribute(attribute),
             "gradientFill/@" + attribute,
@@ -470,13 +471,35 @@ internal abstract record FillDraft
     /// <param name="palette">The workbook's legacy palette, override already applied (§6.7.1).</param>
     /// <param name="report">The run accumulator; W2003 and W2004 land here.</param>
     /// <param name="location">Where the record was.</param>
+    /// <param name="selectable">
+    /// Whether some <c>cellXfs</c> or <c>cellStyleXfs</c> entry names this fill's slot — that is,
+    /// whether any format the workbook declares can select it. <see langword="false"/> builds the
+    /// model record and reports <b>nothing</b> about how M1 paints it (FS-01 <b>OPEN-29 (k)</b>).
+    /// </param>
     /// <returns>The model record.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="palette"/> or <paramref name="report"/> is null.</exception>
+    /// <remarks>
+    /// <para><b>An unselectable slot reports nothing, and that is the whole of what
+    /// <paramref name="selectable"/> decides.</b> Excel writes a bare, unreferenced
+    /// <c>&lt;patternFill patternType="gray125"/&gt;</c> at <c>fillId</c> 1 into every workbook it
+    /// authors — 15 of the 16 workbooks in <c>spec/fixtures</c> carry exactly that — and §6.5
+    /// approximates <c>gray125</c>. Reporting per <em>slot</em> would therefore put an
+    /// <c>approximated</c> occurrence, a W2003 and <c>ReportStatus.Warnings</c> (exit 1) on every
+    /// faithful conversion of a real workbook. FS-00 §3 asks for every <em>deviation from faithful
+    /// rendering</em> to be recorded, and a slot nothing can select renders nothing, so there is no
+    /// deviation to record.</para>
+    /// <para><b>The colours are resolved either way</b>, and their own W2002/W2010 still fire:
+    /// §6.7's opening sentence is unconditional ("every <c>color</c> element … resolves at model
+    /// build to opaque sRGB"), and a malformed <c>@rgb</c> on an unselectable fill is still a true
+    /// statement about the file. What is suppressed is only the claim about how the fill is
+    /// <em>painted</em>, which is the claim that would be false.</para>
+    /// </remarks>
     internal abstract Fill Resolve(
         ResolvedTheme? theme,
         IndexedPalette palette,
         ReportBuilder report,
-        ReportLocation location);
+        ReportLocation location,
+        bool selectable);
 
     /// <summary>A <c>patternFill</c> as read.</summary>
     /// <param name="Type"><c>@patternType</c>.</param>
@@ -495,17 +518,19 @@ internal abstract record FillDraft
         /// <c>bgColor</c> is reported wherever it is written, and the model records what the file
         /// said rather than what §6.5 then paints. Which of the two paints is
         /// <see cref="PatternFills.Blend"/>'s answer, not this method's.</para>
-        /// <para><b>W2003 fires once per record, not once per patternType.</b> Two fills naming the
-        /// same pattern produce two byte-identical warnings, which is what §6.5's own fixtures
-        /// count (<c>STY/pattern-fills-all</c> expects 17 for 19 records;
-        /// <c>STY/fill-color-defaults</c> expects 24 for its 32). The occurrence count on
-        /// <c>F-STY-fills-pattern</c> is the number a reader wants, and it is the same number.</para>
+        /// <para><b>W2003 fires once per selectable record, not once per patternType.</b> Two
+        /// fills naming the same pattern produce two byte-identical warnings, which is what §6.5's
+        /// own fixtures count (<c>STY/pattern-fills-all</c> expects 17 for its 19 records, all of
+        /// them selectable; <c>STY/fill-color-defaults</c> expects 24 for its 32 cells). The
+        /// occurrence count on <c>F-STY-fills-pattern</c> is the number a reader wants, and it is
+        /// the same number.</para>
         /// </remarks>
         internal override Fill Resolve(
             ResolvedTheme? theme,
             IndexedPalette palette,
             ReportBuilder report,
-            ReportLocation location)
+            ReportLocation location,
+            bool selectable)
         {
             ArgumentNullException.ThrowIfNull(palette);
             ArgumentNullException.ThrowIfNull(report);
@@ -527,6 +552,13 @@ internal abstract record FillDraft
                 report,
                 FillReader.BackgroundColorPath,
                 location);
+
+            if (!selectable)
+            {
+                // No format names this slot, so nothing paints it and there is nothing to say about
+                // how M1 paints it — not even `rendered` (OPEN-29 (k)).
+                return new Fill.Pattern(Type, foreground, background);
+            }
 
             if (PatternFills.IsApproximated(Type))
             {
@@ -576,12 +608,15 @@ internal abstract record FillDraft
         /// feature is registered M4 (banded rendering); reporting the M1 midpoint under it is what
         /// keeps one construct on one id, told apart from M4 by status. <c>F-STY-fills-gradient</c>
         /// being an M4 id is also why a gradient never reports <c>rendered</c>: at M1 it never is.
+        /// A gradient in a slot no format can select reports nothing at all, for the reason
+        /// <see cref="FillDraft.Resolve"/> gives.
         /// </remarks>
         internal override Fill Resolve(
             ResolvedTheme? theme,
             IndexedPalette palette,
             ReportBuilder report,
-            ReportLocation location)
+            ReportLocation location,
+            bool selectable)
         {
             ArgumentNullException.ThrowIfNull(palette);
             ArgumentNullException.ThrowIfNull(report);
@@ -601,12 +636,15 @@ internal abstract record FillDraft
                         location)));
             }
 
-            report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], location);
-            report.Add(
-                Features.F_STY_FillsGradient,
-                FeatureStatus.Approximated,
-                location,
-                FillReader.GradientMidpointDetail);
+            if (selectable)
+            {
+                report.Warn(ParseWarnings.GradientFillApproximated, WarningSeverity.Info, [], location);
+                report.Add(
+                    Features.F_STY_FillsGradient,
+                    FeatureStatus.Approximated,
+                    location,
+                    FillReader.GradientMidpointDetail);
+            }
 
             return new Fill.Gradient(Type, Degree, Left, Right, Top, Bottom, stops);
         }

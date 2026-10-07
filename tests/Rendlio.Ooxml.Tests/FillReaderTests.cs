@@ -124,7 +124,7 @@ public sealed class FillReaderTests
     {
         // An element present but empty equalling the default is the reading §6.2 already takes for
         // `alignment` and `protection`, so there is nothing to report (OPEN-29).
-        StyleRunResult run = Read("<fill/><fill></fill>");
+        StyleRunResult run = Read("<fill/>", "<fill></fill>");
 
         run.Table.Fills.Count.ShouldBe(2);
         foreach (int index in (int[])[0, 1])
@@ -184,9 +184,9 @@ public sealed class FillReaderTests
         // §6.5's two defaults, on a pattern where both are visible in the blend rather than one
         // being ignored (OPEN-7). mediumGray is c = 0.5, so each channel is the mean.
         StyleRunResult run = Read(
-            """<fill><patternFill patternType="mediumGray"><fgColor rgb="FF00FF00"/></patternFill></fill>"""
-            + """<fill><patternFill patternType="mediumGray"><bgColor rgb="FFFF0000"/></patternFill></fill>"""
-            + """<fill><patternFill patternType="mediumGray"/></fill>""");
+            """<fill><patternFill patternType="mediumGray"><fgColor rgb="FF00FF00"/></patternFill></fill>""",
+            """<fill><patternFill patternType="mediumGray"><bgColor rgb="FFFF0000"/></patternFill></fill>""",
+            """<fill><patternFill patternType="mediumGray"/></fill>""");
 
         // fg green over the white default: (0+255)/2, (255+255)/2, (0+255)/2.
         Pattern(run, 0).Background.ShouldBe(Rgba.White);
@@ -260,8 +260,11 @@ public sealed class FillReaderTests
     {
         // The count STY/pattern-fills-all exists to pin, asserted here on a part that writes every
         // spelling exactly once: 19 records, 17 W2003, 17 approximated occurrences and 2 rendered.
-        string fills = string.Concat(Spellings.Select(row =>
-            $"""<fill><patternFill patternType="{(string)row[0]!}">{Colors}</patternFill></fill>"""));
+        string[] fills =
+        [
+            .. Spellings.Select(row =>
+                $"""<fill><patternFill patternType="{(string)row[0]!}">{Colors}</patternFill></fill>"""),
+        ];
 
         StyleRunResult run = Read(fills);
 
@@ -299,8 +302,8 @@ public sealed class FillReaderTests
         // never reports `rendered` at this milestone, not even the empty one.
         StyleRunResult run = Read(
             """<fill><gradientFill><stop position="0"><color rgb="FF000000"/></stop>"""
-            + """<stop position="1"><color rgb="FFFFFFFF"/></stop></gradientFill></fill>"""
-            + """<fill><gradientFill type="path"/></fill>""");
+            + """<stop position="1"><color rgb="FFFFFFFF"/></stop></gradientFill></fill>""",
+            """<fill><gradientFill type="path"/></fill>""");
 
         // Two identical warnings, deliberately: §6.5's own fixtures count occurrences, not
         // distinct sentences, and W2004's template carries no argument to tell them apart. The
@@ -430,6 +433,81 @@ public sealed class FillReaderTests
     }
 
     [Fact]
+    public void A_fill_no_format_can_select_is_parsed_and_reports_nothing()
+    {
+        // OPEN-29 (k). Fill 1 of every workbook Excel authors is a bare
+        // `<patternFill patternType="gray125"/>` that no `xf` names — 15 of the 16 workbooks under
+        // spec/fixtures carry exactly that — and §6.5 approximates `gray125`. Reporting per table
+        // SLOT would therefore put an `approximated` occurrence, a W2003 and exit 1 on every
+        // faithful conversion of a real workbook. A slot nothing can select paints nothing, so
+        // FS-00 §3 has no deviation to record.
+        //
+        // Written as its own part rather than through Read(), because Read() gives every fill an xf
+        // on purpose and the subject here is the fill that has none.
+        string body =
+            """<fills><fill><patternFill patternType="solid"><fgColor rgb="FFFF8000"/></patternFill></fill>"""
+            + """<fill><patternFill patternType="gray125"/></fill>"""
+            + """<fill><gradientFill><stop position="0.5"><color rgb="FF102030"/></stop></gradientFill></fill>"""
+            + "</fills>"
+            + NamedFormats
+            + StylePackage.CellFormats("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        // All three slots are in the model — `fillId` has to index the table the part declared.
+        run.Table.Fills.Count.ShouldBe(3);
+        Pattern(run, 1).Type.ShouldBe(PatternType.Gray125);
+        Gradient(run, 2).M1Solid.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
+
+        // Only fill 0 is selectable, and only fill 0 is reported. Fill 0 is `solid`, so what it
+        // reports is `rendered` and no warning at all.
+        run.Warnings.ShouldBeEmpty();
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Report.Features.ShouldNotContain(entry =>
+            string.Equals(entry.Id, Features.F_STY_FillsGradient, StringComparison.Ordinal));
+
+        // And the whole point: a faithful conversion stays at exit 0.
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_cellStyleXfs_reference_is_enough_to_make_a_fill_selectable()
+    {
+        // The conservative half of OPEN-29 (k). §6.2 says `cellStyleXfs` content "can never change
+        // a cell's appearance", which argues for the narrower `cellXfs`-only set — but a slot the
+        // file did name is the safer half to over-report, so a named-style reference counts. No
+        // fixture distinguishes the two readings; this test is what makes the choice visible.
+        string body =
+            """<fills><fill><patternFill patternType="none"/></fill>"""
+            + """<fill><patternFill patternType="darkTrellis"><fgColor rgb="FFFF8000"/></patternFill></fill>"""
+            + "</fills>"
+            + """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="1" borderId="0"/></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(1);
+        run.Warning(ParseWarnings.PatternFillApproximated).Message.ShouldBe(
+            "Pattern fill 'darkTrellis' approximated as coverage blend.");
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_part_declaring_no_cellXfs_still_counts_its_own_fill_zero()
+    {
+        // §6.1's synthetic xf 0 names fill 0, so the selectable set is built from the effective
+        // cellXfs list rather than from the raw one — otherwise a part with no cellXfs would report
+        // nothing about a fill every cell in it resolves to.
+        StyleRunResult run = StyleRun.Build(StylePackage.With(
+            """<fills><fill><patternFill patternType="darkGrid"><fgColor rgb="FFFF8000"/></patternFill></fill></fills>"""));
+
+        run.Table.CellFormats.ShouldHaveSingleItem().ShouldBe(CellFormat.Default);
+        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(1);
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void A_second_colour_element_states_nothing_and_the_first_wins()
     {
         // CT_PatternFill declares fgColor and bgColor once each, and CT_GradientStop declares one
@@ -438,8 +516,8 @@ public sealed class FillReaderTests
         StyleRunResult run = Read(
             """<fill><patternFill patternType="mediumGray"><fgColor rgb="FF00FF00"/>"""
             + """<fgColor rgb="FF0000FF"/><bgColor rgb="FFFFFFFF"/><bgColor rgb="FF000000"/>"""
-            + """</patternFill></fill>"""
-            + """<fill><gradientFill><stop position="0.5"><color rgb="FF102030"/>"""
+            + """</patternFill></fill>""",
+            """<fill><gradientFill><stop position="0.5"><color rgb="FF102030"/>"""
             + """<color rgb="FFFFFFFF"/></stop></gradientFill></fill>""");
 
         Pattern(run, 0).Foreground.ShouldBe(Rgba.FromRgb(0x00, 0xFF, 0x00));
@@ -447,7 +525,9 @@ public sealed class FillReaderTests
         Gradient(run, 1).Stops.ShouldHaveSingleItem().Color.ShouldBe(Rgba.FromRgb(0x10, 0x20, 0x30));
 
         // The losers are consumed rather than resolved: a second colour element that reached §6.7's
-        // ladder would show up as an extra F-STY-colors-* occurrence even when it resolved cleanly.
+        // ladder would show up as an extra F-STY-colors-indexed or F-STY-colors-theme occurrence
+        // even when it resolved cleanly. Both ids are spelled in full deliberately — gen-features'
+        // REG001 scanner reads a glob as a reference to a feature id that does not exist.
         run.Report.Features.ShouldNotContain(entry =>
             string.Equals(entry.Id, Features.F_STY_ColorsIndexed, StringComparison.Ordinal));
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
@@ -460,8 +540,8 @@ public sealed class FillReaderTests
         // consumed WHOLE, so a patternFill one level inside a foreign wrapper is not a child of
         // `fill`, and a fgColor inside one is not a child of `patternFill`.
         StyleRunResult run = Read(
-            """<fill><foo:ext><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></foo:ext></fill>"""
-            + """<fill><patternFill patternType="solid"><foo:ext><fgColor rgb="FF00FF00"/></foo:ext></patternFill></fill>""");
+            """<fill><foo:ext><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></foo:ext></fill>""",
+            """<fill><patternFill patternType="solid"><foo:ext><fgColor rgb="FF00FF00"/></foo:ext></patternFill></fill>""");
 
         // First fill: nothing was declared at all, so it is the `none` default.
         Pattern(run, 0).Type.ShouldBe(PatternType.None);
@@ -494,21 +574,35 @@ public sealed class FillReaderTests
         run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
     }
 
-    /// <summary>Reads a style part whose <c>fills</c> table is the caller's fill elements.</summary>
+    /// <summary>
+    /// Reads a style part whose <c>fills</c> table is the caller's fill elements, with <b>one
+    /// <c>cellXfs</c> entry per fill</b> so every fill under test is one a declared format can
+    /// select.
+    /// </summary>
     /// <remarks>
-    /// <para>The <c>@count</c> is deliberately absent: §6.1 takes the slot count from the elements,
-    /// so a helper that computed one would be asserting a number the reader must not read.</para>
+    /// <para>The per-fill <c>xf</c> is not decoration. §6.5's W2003/W2004 are raised only for a
+    /// fill some <c>cellXfs</c> or <c>cellStyleXfs</c> entry names (FS-01 <b>OPEN-29 (k)</b>), so a
+    /// helper that wrote one <c>xf</c> for a table of nineteen would silence eighteen of them and
+    /// every warning assertion below would pass vacuously. The one test whose subject <em>is</em>
+    /// the unselectable slot writes its own part.</para>
+    /// <para>The <c>fills/@count</c> is deliberately absent: §6.1 takes the slot count from the
+    /// elements, so a helper that computed one would be asserting a number the reader must not
+    /// read.</para>
     /// <para><see cref="NamedFormats"/> is written because <see cref="StylePackage.CellFormats(int)"/>
     /// writes <c>xfId="0"</c>: with no <c>cellStyleXfs</c> table that back-pointer addresses nothing
     /// and takes a W2007 (§6.2), which would then be noise in every warning assertion here.</para>
     /// </remarks>
-    /// <param name="fillElements">The <c>fill</c> elements, already serialised.</param>
+    /// <param name="fillElements">The <c>fill</c> elements, one per argument, already serialised.</param>
     /// <returns>The outcome of the read.</returns>
-    private static StyleRunResult Read(string fillElements) =>
+    private static StyleRunResult Read(params string[] fillElements) =>
         StyleRun.Build(StylePackage.With(
-            $"<fills>{fillElements}</fills>"
+            $"<fills>{string.Concat(fillElements)}</fills>"
             + NamedFormats
-            + StylePackage.CellFormats(1)));
+            + StylePackage.CellFormats([
+                .. Enumerable.Range(0, fillElements.Length).Select(static fillId =>
+                    FormattableString.Invariant(
+                        $"""<xf numFmtId="0" fontId="0" fillId="{fillId}" borderId="0" xfId="0"/>""")),
+            ])));
 
     private static Fill.Pattern Pattern(StyleRunResult run, int index) =>
         run.Table.Fills[index].ShouldBeOfType<Fill.Pattern>();

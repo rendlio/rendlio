@@ -22,9 +22,17 @@ one `cellXfs` entry and one cell each. Two claims are being pinned:
 
 ## Layout and expectations (independently computed)
 
-Fills 0 and 1 are the bare `none` and `gray125` every Excel-written workbook opens with, so the
-part also raises exactly **one** `W2003` (fill 1) — that is not a gradient claim, it is what a
-realistic `fills` table costs, and asserting it keeps the count honest.
+Fills 0 and 1 are the bare `none` and `gray125` every Excel-written workbook opens with, and
+**no `cellXfs` entry names either of them** — the seven cells name fills 2–8. That makes this
+fixture the end-to-end pin for FS-01 **OPEN-29 (k)**: a `fills` slot no format can select paints
+nothing, so it is not an occurrence, and the `gray125` at `fillId` 1 — a pattern §6.5 *does*
+approximate — raises **no `W2003` at all**. Reporting per table slot instead would put an
+`approximated` deviation and exit 1 on every faithful conversion of a real workbook, since 15 of
+the 16 workbooks under `spec/fixtures` carry exactly this shape.
+
+Fill 0 is the other half of (k), visible side by side: `cellStyleXfs[0]` names it and nothing
+else does, and a named-style reference *is* enough to make a slot selectable — so fill 0 reports
+`rendered` and is the only `F-STY-fills-pattern` entry in the whole part.
 
 | fillId | cell | `gradientFill` | stops (document order) | expected M1 colour | why |
 |---|---|---|---|---|---|
@@ -65,8 +73,9 @@ exactly that: they distinguish "half away from zero" from truncation.
 5. `W2004` fires exactly **7** times — once per `gradientFill`, including the one with no stops,
    because the file asked for a gradient and M1 renders none either way.
 6. `F-STY-fills-gradient` records 7 `approximated` occurrences and **no** `rendered` one.
-7. `W2003` fires exactly **once** (fill 1's bare `gray125`), and `F-STY-fills-pattern` records
-   1 `rendered` (fill 0, `none`) and 1 `approximated` (fill 1).
+7. `W2003` fires **not at all**, and `F-STY-fills-pattern` records exactly one `rendered`
+   occurrence (fill 0, `none`, reachable through `cellStyleXfs[0]`) and no `approximated` one —
+   fill 1's `gray125` is a slot nothing can select (**OPEN-29 (k)**).
 8. No `W2002` and no `W2010`: every stop colour is a literal `@rgb`, every `@type` is one of the
    two spellings, and every numeric attribute is a readable `xsd:double`.
 
@@ -79,7 +88,7 @@ Six parts: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`,
 `xl/_rels/workbook.xml.rels`, `xl/styles.xml`, `xl/worksheets/sheet1.xml`. Zip entries are
 written in a fixed order with every entry timestamped 1980-01-01, so repacking twice yields an
 identical SHA-256. The committed bytes hash to
-`6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f`, and `GradientM1FixtureTests`
+`6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f`, and `FillFixtureTests`
 asserts both that hash and that the committed bytes are byte-identical to what the generator
 produces.
 

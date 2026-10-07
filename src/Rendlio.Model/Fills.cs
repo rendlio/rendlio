@@ -406,9 +406,10 @@ public static class GradientFills
 
         if (upper == 0)
         {
-            // No stop is below 0.5, so the first is the nearest — and this is the arm a stop written
-            // exactly on 0.5 takes, returning that stop's own colour rather than an interpolation of
-            // it with itself.
+            // No stop is below 0.5, so the first is the nearest. A stop written exactly on 0.5
+            // reaches this arm only when nothing sits below it; with a lower stop present it takes
+            // the interpolation below instead, where `fraction` comes out exactly 1.0 and yields the
+            // same colour. Either way the stop on 0.5 wins outright.
             return ordered[0].Color;
         }
 
@@ -425,6 +426,16 @@ public static class GradientFills
     /// §6.5's "band colours = per-channel sRGB interpolation between stops", of which the M1
     /// midpoint is the single-band case.
     /// </summary>
+    /// <remarks>
+    /// <b>The rounding mode is a documented reading, not a quotation.</b> §6.5 states "rounded half
+    /// away from zero" for the <em>pattern</em> blend and says only "sRGB linear interpolation" for
+    /// the gradient, so the mode here was chosen rather than read off the section — and it is
+    /// byte-visible, since a channel landing on an odd <c>x.5</c> differs from
+    /// <see cref="MidpointRounding.ToEven"/> by one. Matching the blend is the reading implemented,
+    /// because two rounding modes for the same kind of arithmetic in the same section would be the
+    /// stranger answer; it is recorded as FS-01 <b>OPEN-29 (j)</b> and pinned by a test whose
+    /// expected byte the two modes disagree about.
+    /// </remarks>
     /// <param name="from">The colour at <paramref name="fraction"/> 0.</param>
     /// <param name="to">The colour at <paramref name="fraction"/> 1.</param>
     /// <param name="fraction">Where between them, in <c>[0, 1]</c>.</param>
