@@ -40,6 +40,12 @@ public sealed class Fs02SeamContractTests
     private const string OverrideUniversal = "Every override in the rows above decides";
 
     /// <summary>
+    /// The work-item marker RE-124 stamped on every site that deferred §4's feature id, so that
+    /// grepping for it was the registering WI's completion check.
+    /// </summary>
+    private const string RetiredMarker = "bdf52a17";
+
+    /// <summary>
     /// A row of FS-02's §Warning codes table: <c>| code | severity | template | when |</c>. FS-02
     /// prints the template unquoted, unlike FS-12's, so the cell boundaries are all there is.
     /// </summary>
@@ -664,6 +670,54 @@ public sealed class Fs02SeamContractTests
                 .Select(static entry => $"{Fs02}:{entry.Index + 1}"),
         ];
         deferring.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void S4s_id_is_reachable_as_the_generated_constant_the_adapter_must_reference()
+    {
+        // The registry gates chain FS-02 → spec/features.yaml (REG001/REG007/REG009) →
+        // Features.g.cs (`gen-features check`), which pins the id STRING at every hop and the C#
+        // constant NAME at none — yet the name is what the FS-03 report adapter has to type,
+        // because §1 consequence 1 makes RENDLIO003 refuse a string literal at the call site.
+        // Renaming the yaml id regenerates cleanly and leaves every gate green while
+        // F_NUM_LangModifier ceases to exist and the shipped compatibility report starts
+        // publishing a different id under the same §4 rule. Naming the constant here is the
+        // compile-time half of that guard; reading the id back out of §1's index — the surface
+        // "the adapter looks up, it never derives" — is the other half.
+        const string id = Features.F_NUM_LangModifier;
+
+        id.ShouldBe("F-NUM-lang-modifier");
+        Features.IsRegistered(id).ShouldBeTrue();
+
+        // OUT, not a milestone that renders: §4 detects and reports the token, never draws it.
+        Features.MilestoneOf(id).ShouldBe("OUT");
+
+        DiagnosticKindMember.Matches(RepoPaths.Text(Fs02))
+            .Single(static member => string.Equals(
+                member.Groups["member"].Value, "UnrecognisedBracketedModifier", StringComparison.Ordinal))
+            .Groups["id"].Value.Trim()
+            .ShouldBe(id);
+    }
+
+    [Fact]
+    public void No_FS_module_still_carries_this_reconciliations_deferral_marker()
+    {
+        // RE-124 stamped the registering WI's marker on all six sites that deferred §4's id and
+        // verified the marked set and the deferring set were the same six, which is what made
+        // `grep -rn bdf52a17 docs/FS/` a complete completion check rather than an approximate
+        // one. Registering the id retired all six. The marker is a deliberate in-flight
+        // mechanism a later reconciliation may reuse for its own deferral, so this pins the one
+        // that is finished rather than banning the convention — and it guards a direction the
+        // prose check above cannot see, an FS-02 restored wholesale by a bad merge.
+        List<string> marked =
+        [
+            .. Directory.EnumerateFiles(RepoPaths.File(FsDirectory), "*.md")
+                .Where(static path => File.ReadAllText(path).Contains(RetiredMarker, StringComparison.Ordinal))
+                .Select(static path => Path.GetFileName(path))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        marked.ShouldBeEmpty();
     }
 
     // ---- Seam 5: §16 accounts for every id in 0–58 ----
