@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/zoo-sweep — robustness battery over large third-party workbook populations.
+    Contract: README.md. It produces a triage report; it never ships, and no gate depends on it.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. Two of the things it does
+    would be defects inside src/, and both are load-bearing here rather than incidental:
+
+      * It reads a wall clock (Stopwatch, Thread.Join with a deadline). Classifying a file as
+        TIMEOUT or HANG *is* a measurement of elapsed time, so a clock-free version of this tool
+        could not exist. Every other column it emits — the outcome kind, the warning code, the
+        exception signature, the OPEN-9 counters — is a pure function of the input bytes, and the
+        report separates the two: the timing table names its host, the rest does not.
+      * It enumerates and reads arbitrary files from a directory the operator names. The engine
+        reads exactly the one input it is given.
+
+    What still holds here exactly as in src/: no network, no randomness, no Process.Start.
+    File enumeration is sorted ordinally, so the same dataset yields the same run order on any
+    host.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.ZooSweep</RootNamespace>
+    <AssemblyName>zoo-sweep</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- A worker thread parks on the parse so the sweep can outlive a file that never returns
+         (README §4). Server GC keeps the 21 GiB FUSE walk from spending its life in Gen0. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The battery drives the SHIPPED guarded parse — the FS-12 §3 walk, the FS-01 §2 part
+         graph, and the FS-01 §3 streamed worksheet pass — rather than a copy of it. A crash
+         found here is a crash in the engine or it is nothing. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="zoo-sweep.Tests" />
+  </ItemGroup>
+
+</Project>
