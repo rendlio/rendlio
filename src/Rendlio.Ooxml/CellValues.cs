@@ -63,7 +63,7 @@ internal interface ICellValueReader
 /// <c>is</c> — is the only value source. §4.5 rule 3's report side is FS-11 §2.2's and is raised
 /// over the finished model by <c>Rendlio.Recalc</c>; what this reader owes it is an accurate
 /// <see cref="CellFormula.HasCachedValue"/>.</para>
-/// <para>The readings §4.3 does not state are recorded as FS-01 <b>OPEN-29</b>: a <c>t="b"</c>
+/// <para>The readings §4.3 does not state are recorded as FS-01 <b>OPEN-30</b>: a <c>t="b"</c>
 /// value outside {0,1}, a <c>t="d"</c> value that is not ISO 8601 at all, a <c>t="s"</c> index
 /// that is not a number, a <c>@t</c> outside the seven rows, the literal text of an unknown error
 /// literal — which <see cref="CellValue.Error"/> has nowhere to hold — and an <c>is</c> on a cell
@@ -206,7 +206,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
                     // §4.3: "`is` element, same structure as `si` (§5)". Read only for the type
                     // that spends it, so an `is` on a cell that declares another type cannot add
                     // an F-PARSE-inline-strings occurrence for a string nothing renders
-                    // (OPEN-29 (f)).
+                    // (OPEN-30 (f)).
                     case InlineStringElement when string.Equals(type, "inlineStr", StringComparison.Ordinal):
                         inline = _strings.Read(reader, () => location);
                         break;
@@ -298,7 +298,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // §4.3: "`v` = 0-based index; out of range → Blank + W1017". NumberStyles.None is the
         // lexical space of the unsigned integer an index is — no sign, no separators, no
         // whitespace — so a negative or non-numeric `v` addresses nothing and takes the same
-        // branch as an index past the end of the table (OPEN-29 (c)). The message quotes the raw
+        // branch as an index past the end of the table (OPEN-30 (c)). The message quotes the raw
         // text either way, which is what makes the two indistinguishable outcomes readable.
         if (int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
             && index < _sharedStrings.Count)
@@ -332,7 +332,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // Outside the set §4.3 declares, and FS-01 offers no W1xxx code for that. W2010 is the
         // module's own "Unknown enum value '{v}' on {attr}; default used." and is what
         // XmlAttributes already uses for the same question about an attribute (FS-01 OPEN-19); the
-        // extension to this element's text is recorded as OPEN-29 (a). FALSE is the default,
+        // extension to this element's text is recorded as OPEN-30 (a). FALSE is the default,
         // because it is the value `0` names and the one a missing flag means everywhere else in
         // the format.
         Warn(ParseWarnings.UnknownEnumValue, [raw, "c/v (@t=\"b\")"], location);
@@ -355,7 +355,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The kind is
         // recorded; the literal itself has nowhere to live — §4.1's CellValue.Error carries a
         // CellError and no text — so the characters survive only in the warning. Recorded as
-        // OPEN-29 (e), because FS-02 owns the display-text rules for error literals and has no
+        // OPEN-30 (e), because FS-02 owns the display-text rules for error literals and has no
         // entry to print for Unknown.
         Warn(ParseWarnings.UnknownErrorLiteral, [raw], location);
         _report.Add(Features.F_PARSE_CellValues, FeatureStatus.Approximated, location, ApproximatedDetail);
@@ -392,7 +392,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // §4.3's two named branches — "date before the system epoch or carrying a UTC offset" —
         // plus a third the FS does not name: a `v` that is not an ISO 8601 date-time at all. All
         // three are the same loss and §4.3 gives the first two the same treatment, so the third
-        // joins them rather than being read as something else (OPEN-29 (b)).
+        // joins them rather than being read as something else (OPEN-30 (b)).
         Warn(ParseWarnings.IsoDateOutOfRange, [raw], location);
         _report.Add(
             Features.F_PARSE_DateSystems,
@@ -408,7 +408,7 @@ internal sealed class TypedCellValueReader : ICellValueReader
         // reading is the one the table itself uses for a `v` that does not match its declared type
         // — render the characters the file carries — plus W2010 for the attribute that is outside
         // its declared set, the same code XmlAttributes raises for every other such attribute
-        // (OPEN-29 (d)).
+        // (OPEN-30 (d)).
         Warn(ParseWarnings.UnknownEnumValue, [type, "c/@t"], location);
 
         if (raw is null)

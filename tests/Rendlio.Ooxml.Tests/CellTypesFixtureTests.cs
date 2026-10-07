@@ -114,7 +114,7 @@ public sealed class CellTypesFixtureTests
     [Fact]
     public void A_type_outside_the_table_keeps_its_characters_and_is_W2010()
     {
-        // Not a row §4.3 has — FS-01 OPEN-29 (d). The reading is the table's own failure shape:
+        // Not a row §4.3 has — FS-01 OPEN-30 (d). The reading is the table's own failure shape:
         // render the characters, report the attribute that was outside its declared set.
         WorksheetRunResult run = Run();
 
@@ -168,7 +168,7 @@ public sealed class CellTypesFixtureTests
     {
         // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The literal
         // survives in the warning — CellValue.Error carries a CellError and no text, which is
-        // FS-01 OPEN-29 (e).
+        // FS-01 OPEN-30 (e).
         WorksheetRunResult run = Run();
 
         Cell(run, Reference(ValueFixtures.ErrorLiterals.Count + 1, 2))

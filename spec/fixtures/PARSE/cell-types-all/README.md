@@ -28,7 +28,7 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 | `I1` | `v=not-a-number` | "parse failure → `Text(raw)` + **W1019**" | `Text("not-a-number")`, W1019 |
 | `J1` | `t="d"` `v=2026-03-05T06:00:00` | "converted to a serial per §4.4 inverse" | `Number(46086.25)` — parts (2026, 3, 5) + ¼ day |
 | `K1` | `t="d"` `v=1899-12-31` | "date before the system epoch → `Text` + **W1022**" | `Text("1899-12-31")`, W1022 |
-| `L1` | `t="zzz"` `v=7` | *not in §4.3's table* — FS-01 **OPEN-29 (d)** | `Text("7")`, **W2010** naming `c/@t` |
+| `L1` | `t="zzz"` `v=7` | *not in §4.3's table* — FS-01 **OPEN-30 (d)** | `Text("7")`, **W2010** naming `c/@t` |
 
 ### Row 2 — the error literals
 

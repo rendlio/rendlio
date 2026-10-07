@@ -427,7 +427,7 @@ public static class WorkbookReader
     /// <param name="SheetId">
     /// The <c>@sheetId</c>, or null when the element declares none or an unreadable one — a
     /// W2010 has already been raised for the latter. Required by the schema; carried because
-    /// FS-11 §2.3's calc-chain check keys on it (FS-01 OPEN-30).
+    /// FS-11 §2.3's calc-chain check keys on it (FS-01 OPEN-31).
     /// </param>
     private sealed record SheetEntry(
         string Name,
