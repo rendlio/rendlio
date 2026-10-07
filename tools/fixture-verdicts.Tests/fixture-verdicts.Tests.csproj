@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Acceptance suite for tools/fixture-verdicts/README.md §7, and the way CI reaches the gate:
+    `dotnet test rendlio.sln` runs RealRepositoryTests, which invokes `check` against THIS
+    repository. No workflow step is needed and none is added — .github/workflows/ is a
+    maintainer-owned path, and a gate that lives in the test suite cannot be forgotten when a
+    workflow file is rewritten.
+
+    The tool is driven in-process (Program.Run) so assertions can see the exact stdout/stderr
+    text the contract pins down. Nothing here touches Excel: the probe verb's one decision that
+    is not COM — how an observation maps onto the verdict enum — is a pure function, and
+    ProbeResolutionTests drives it directly.
+
+    Every package here is already recorded in spec/dependency-policy.json, so adding this
+    project does not widen the dependency graph tools/licence-gate polices.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\fixture-verdicts\fixture-verdicts.csproj" />
+  </ItemGroup>
+
+</Project>

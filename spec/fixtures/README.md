@@ -1,0 +1,145 @@
+# `spec/fixtures/` — what a fixture input is, and what Excel does with it
+
+> **Opening a `SEC/` fixture in Excel WILL show the "We found a problem with some content in
+> 'input.xlsx'" repair prompt. That is the fixture working as designed.** Most of them are hostile
+> containers whose whole purpose is to be refused. Before concluding that a fixture is broken, look
+> it up in [`spec/excel-verdicts.json`](../excel-verdicts.json) — every committed workbook has a row
+> there saying what Excel is expected to do with it and where that expectation is written down.
+
+Layout, required files and the registry cross-checks are
+[`docs/FEATURE-REGISTRY-TOOLING.md` §6.5](../../docs/FEATURE-REGISTRY-TOOLING.md) and
+[FS-00 §11](../../docs/FS/FS-00-architecture.md). This file covers one thing those do not: whether a
+fixture input is supposed to be a workbook desktop Excel can open.
+
+---
+
+## 1. Excel-openability is not a requirement — it is a declaration
+
+A fixture input is **input**, not a specimen of good practice. Three kinds of fixture exist and only
+the first is a valid workbook:
+
+- **Excel-valid.** Ordinary well-formed workbooks. Most `PARSE/` and `STY/` fixtures.
+- **Excel-refused by design.** The bytes are out of contract *on purpose*, because the thing being
+  pinned is how a reader behaves when handed input Excel itself will not accept. `FS-01 OPEN-9`'s
+  unordered `sheetData` is the clean example: the probe run in
+  [`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md`](../../docs/internal/oracle-probes/FS-01-open-1-6-7-9.md)
+  §6 established that Excel refuses those files outright, and Rendlio's decision to tolerate-and-warn
+  (W1030) is only meaningful *because* it does.
+- **Hostile.** Deliberate attack payloads implementing FS-12 §2's threat table.
+
+Every one of them keeps the `input.xlsx` filename even when the content is deliberately malformed —
+the filename is the input contract, not a validity claim (`FEATURE-REGISTRY-TOOLING.md` §6.5).
+
+**So the rule is not "fixtures must open in Excel". The rule is:**
+
+> Every committed workbook's expected Excel verdict is **declared**, **pinned to its bytes**, and
+> **checked**, so an accidentally-invalid workbook cannot hide among the deliberately-invalid ones.
+
+That is what the ledger and its gate are for. The failure mode they exist to prevent is not a repair
+prompt — it is weeks of work built on a fixture nobody meant to author.
+
+---
+
+## 2. Hostile does **not** mean Excel refuses it
+
+This is the counter-intuitive part, and getting it wrong is what makes people distrust the tree.
+
+An FS-12 threat is aimed at a **reader's resource limits**, and a reader's limits are not a parser's
+rules. A decompression bomb and a deeply-nested part are both perfectly well-formed OOXML. Desktop
+Excel has no `RENDLIO_MAX_*` budget to breach, so it simply loads them:
+
+| fixture | threat | desktop Excel |
+|---|---|---|
+| `SEC/deep-xml` | T6 — 200 nested elements past the 128 depth cap | **opens** |
+| `SEC/ratio-bomb` | T2 — `sharedStrings.xml` at 1027:1, past the 1000:1 cap | **opens** |
+| `SEC/cancel` | none; the host cancels the run mid-layout | **opens** |
+| `SEC/sandbox-options` | T12, but in the *options*, not the bytes | **opens** |
+| `SEC/duplicate-part` | T3 — a duplicated part name | **refuses** |
+| `SEC/not-a-zip` | not a ZIP archive at all | **refuses** |
+
+Four of the thirteen `SEC/` fixtures open cleanly, and two of them say so in their own READMEs
+("The input carries no hostility at all, and that is the point"; "The other SEC fixtures are hostile
+files. This one is not"). The ledger therefore does **not** carry a rule that a hostile fixture must
+be refused, because that rule would reject the truth.
+
+What the ledger does carry is `unsafeToProbe`, which is a different question: *is handing these bytes
+to Office automation a hazard to the machine doing the probing?* Today exactly one workbook earns it
+— `SEC/billion-laughs`, whose nine nested entity declarations expand to ~3 GB. That row's verdict is
+declared from its README and it is never opened. Everything else in the tree, hostile or not, is
+handed to Excel on every probe run.
+
+---
+
+## 3. The ledger — `spec/excel-verdicts.json`
+
+One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-seeds/`. It lives at the
+`spec/` root rather than under `spec/fixtures/` because it covers both trees, beside
+`spec/fuzz-crashes.json` and `spec/dependency-policy.json`.
+
+```json
+{
+  "path": "spec/fixtures/SEC/duplicate-part/input.xlsx",
+  "sha256": "a9231c3f78952203893d9445de27a27ba2623e4fb16f0204144c1370e7235437",
+  "verdict": "refuses-by-design",
+  "unsafeToProbe": false,
+  "evidence": "spec/fixtures/SEC/duplicate-part/README.md §Intent — threat T3, expected W8006 / exit 3. ...",
+  "excelBuild": "16.0.20326"
+}
+```
+
+| field | meaning |
+|---|---|
+| `path` | Repo-relative, forward-slashed. The row's identity. Rows are in ordinal path order so a refresh is a one-line diff. |
+| `sha256` | Of the committed bytes. **This is what pins the verdict to a file rather than to a filename.** |
+| `verdict` | `opens`, `refuses-by-design`, or `refuses-undeclared`. |
+| `unsafeToProbe` | Opening it risks the probing machine, so the probe skips it. §2. |
+| `evidence` | The file *and section* a reviewer can read to see why this verdict is expected. Must contain a path; `"see README"` is rejected. |
+| `excelBuild` | The Excel that produced the verdict. Required for `opens` and `refuses-undeclared` — both are observations, and no README can make a file loadable. Absent on a `refuses-by-design` row declared from its README alone. |
+| `remediation` | Required on, and only on, `refuses-undeclared`: the open work item that owns the fix. |
+
+**`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
+the tree says it should. Three rows carry it today (`PARSE/defined-names-print`,
+`PARSE/workbook-sheets`, `STY/theme-tints`) and each names the bug work item that owns it. A row can
+only leave that verdict by the fixture being fixed, or by its README being amended to declare the
+refusal on purpose — the probe driver cannot promote one on its own.
+
+---
+
+## 4. Working with it
+
+```bash
+# The gate. Pure file checks, no Excel, any OS. CI runs this through `dotnet test rendlio.sln`.
+dotnet run --project tools/fixture-verdicts -- check
+
+# Refresh the ledger from local desktop Excel. Windows + a licensed Excel, dev/operator-run only.
+dotnet run --project tools/fixture-verdicts -- probe
+```
+
+Full contract: [`tools/fixture-verdicts/README.md`](../../tools/fixture-verdicts/README.md).
+
+### Landing a new workbook fixture
+
+**A new workbook lands with its ledger row in the same PR.** Without one, `check` fails `XLV030` and
+the build is red. The sequence:
+
+1. Author the fixture as usual (`FS-00 §11`, `FEATURE-REGISTRY-TOOLING.md` §6.5).
+2. Run `probe` on a Windows machine with Excel. It adds the row, records what Excel did, and writes a
+   `TODO` evidence placeholder.
+3. Replace that placeholder with a real pointer, and say in the fixture's own README what Excel is
+   expected to do with it and why. The gate rejects the placeholder (`XLV023`), so this step cannot
+   be skipped.
+4. If the verdict came out `refuses-undeclared` and that is *not* what you intended, the fixture is
+   broken — fix the bytes. If it is what you intended, declare it in the README and change the row to
+   `refuses-by-design`.
+
+### Regenerating an existing fixture
+
+Changing a workbook's bytes fails the gate with `XLV032`, naming both the recorded and the observed
+hash. Re-run `probe` and commit the refreshed row. Do not hand-edit the hash: the point of the failure
+is that a human confirms the verdict still holds, and on a `refuses-by-design` row only a human can.
+
+### If you have no Windows machine with Excel
+
+Say so in the PR and leave the row to the reviewer or the operator. `check` runs everywhere and will
+keep the branch honest in the meantime. What must not happen is a hand-written verdict: a row nobody
+observed is exactly the thing this mechanism exists to make impossible.

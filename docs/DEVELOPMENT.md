@@ -13,7 +13,7 @@ Rendering fidelity is thousands of small rules. A change that "fills in" an unsp
 ## 2. The work loop (per task)
 
 1. **Slice:** one FS section (or sub-section) per task. The task description names the FS anchor (e.g., "FS-02 §5 fraction formats") and the feature IDs.
-2. **Fixtures first:** create/extend `spec/fixtures/...` including the golden `expected.ir.json` where applicable. For Excel-truth questions, the fixture's `README.md` records how ground truth was obtained (oracle rig run, ECMA-376 citation).
+2. **Fixtures first:** create/extend `spec/fixtures/...` including the golden `expected.ir.json` where applicable. For Excel-truth questions, the fixture's `README.md` records how ground truth was obtained (oracle rig run, ECMA-376 citation). **A new workbook fixture lands with its `spec/excel-verdicts.json` row in the same PR** — read `spec/fixtures/README.md` first: fixture inputs are *not* required to open in Excel (hostile and tolerance fixtures exist to be refused), but every one's expected verdict must be declared and byte-pinned so an accidental invalidity cannot hide among the deliberate ones. Opening a `SEC/` fixture in Excel showing a repair prompt is the fixture working as designed.
 3. **Implement** against FS + fixtures. Respect analyzer rules (no network/clock/random; feature-ID constants).
 4. **Self-review checklist** (run before opening a PR): FS anchor covered fully? every deviation reported? warning codes from the module's table? deterministic (run twice, diff IR)? docs touched?
 5. **PR:** description = FS anchor + feature IDs + fixture list + any OPEN items raised. A maintainer reviews and signs off; corpus CI must be green.
@@ -23,7 +23,7 @@ Rendering fidelity is thousands of small rules. A change that "fills in" an unsp
 When Excel's exact behavior is unknown:
 
 1. Build a minimal probe workbook exercising exactly the ambiguity.
-2. Run it through the **oracle rig** (FS-13) — real Excel exporting PDF on the licensed Windows VM.
+2. Run it through the **oracle rig** (FS-13) — real Excel exporting PDF on the licensed Windows VM. Commit the driver when you build it: `tools/fixture-verdicts probe` is the committed COM driver for the open-or-refuse question, and extending it beats writing a third one.
 3. Encode the observed rule into the FS module (PR to `docs/FS/`), cite the probe fixture as evidence.
 4. Only then implement.
 
@@ -35,6 +35,7 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
   (charset, EOL, final newline, trailing whitespace) that `EnforceCodeStyleInBuild` does not see.
   `*.sln` is the one documented charset exception (Visual Studio always writes it BOM-first).
 - `spec/features.yaml` ↔ code constants ↔ report output ↔ fixtures cross-validated.
+- Every committed workbook under `spec/` has exactly one `spec/excel-verdicts.json` row and its recorded SHA-256 matches the bytes (`tools/fixture-verdicts check`, run by `dotnet test`).
 - Warning-code uniqueness and range ownership (FS-00 §8).
 - Canonical IR serializer is the only serializer in tests.
 - `cli-spec.json` snapshot (FS-10 §8).

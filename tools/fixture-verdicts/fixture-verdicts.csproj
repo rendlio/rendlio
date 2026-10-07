@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/fixture-verdicts — the Excel-verdict ledger for every workbook committed under
+    spec/. Contract: tools/fixture-verdicts/README.md. Ledger: spec/excel-verdicts.json.
+    Taxonomy: spec/fixtures/README.md, FS-00 §11.
+
+    Two verbs with very different reach, deliberately in one assembly so both read the
+    ledger through the same loader:
+      check  — pure file checks (hash the bytes, validate the rows). Runs in CI, on any
+               OS, with no Excel anywhere near it. This is the gate.
+      probe  — opens each workbook in local desktop Excel over COM to REFRESH those rows.
+               Windows + a licensed Excel only; dev/operator-run, never CI.
+
+    ZERO PackageReferences. The gate polices committed bytes and must be able to run before
+    anything else is restored; System.Text.Json and System.Security.Cryptography ship in the
+    framework. COM late binding needs no interop assembly either — Excel is reached through
+    IDispatch (see ExcelProbe.cs), so this project adds nothing to the graph
+    tools/licence-gate polices.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it — and for `probe` that is
+    load-bearing rather than incidental: it creates an out-of-process COM server and reaps it
+    through System.Diagnostics.Process, both of which RENDLIO001 forbids the engine. The rules
+    that still hold verbatim: no network, no clock, no randomness. `check` is a pure function
+    of the committed bytes, and `probe` writes only what it observed.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.FixtureVerdicts</RootNamespace>
+    <AssemblyName>fixture-verdicts</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="fixture-verdicts.Tests" />
+  </ItemGroup>
+
+</Project>
