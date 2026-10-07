@@ -230,6 +230,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/STY/gradient-m1/input.xlsx",
+      "sha256": "6f462b90594cb9365924cac3a0877da17ce9530b6df71c56bc0583ef5b4f9a5f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/gradient-m1/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildGradientM1 exercising FS-01 §6.5's gradientFill parse and its M1 midpoint solid; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/STY/indexed-palette/input-override.xlsx",
       "sha256": "a227d99690b37e7158ef082c1aca8a91d5d3aee757e612426c2579b1e718ed9e",
       "verdict": "opens",
@@ -251,6 +259,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/numfmt-builtin-ids/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.3 numFmt id plumbing; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/pattern-fills-all/input.xlsx",
+      "sha256": "b35fa102316baaf9e9b35f26e8a074cf93451a2b1657396e1caa0b16c50ada46",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/pattern-fills-all/README.md §Provenance declares \"Desktop Excel opens it\" — a valid hand-authored six-part package from StyleFixtures.BuildPatternFillsAll exercising FS-01 §6.5's nineteen ST_PatternType values and the M1 coverage blend; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
     },
     {
