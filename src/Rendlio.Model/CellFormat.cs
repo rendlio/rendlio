@@ -29,7 +29,7 @@ namespace Rendlio.Model;
 /// <c>@fontId</c>, an index into the <c>fonts</c> table (<see cref="StyleTable.FontCount"/>).
 /// </param>
 /// <param name="FillId">
-/// <c>@fillId</c>, an index into the <c>fills</c> table (<see cref="StyleTable.FillCount"/>).
+/// <c>@fillId</c>, an index into the <c>fills</c> table (<see cref="StyleTable.Fills"/>).
 /// </param>
 /// <param name="BorderId">
 /// <c>@borderId</c>, an index into the <c>borders</c> table (<see cref="StyleTable.BorderCount"/>).

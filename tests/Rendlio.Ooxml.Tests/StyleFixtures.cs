@@ -1,20 +1,23 @@
 using System.Globalization;
 using System.Text;
+using Rendlio.Model;
 
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
 /// The generator behind the hand-authored FS-01 §6 style fixtures — <c>STY/theme-tints</c> and
-/// <c>STY/indexed-palette</c> (§6.7), <c>STY/rowcol-precedence</c> (§6.2) and
-/// <c>STY/numfmt-builtin-ids</c> (§6.3). Same contract as <see cref="ParseFixtures"/>: the
+/// <c>STY/indexed-palette</c> (§6.7), <c>STY/rowcol-precedence</c> (§6.2),
+/// <c>STY/numfmt-builtin-ids</c> (§6.3), <c>STY/pattern-fills-all</c> and
+/// <c>STY/gradient-m1</c> (§6.5). Same contract as <see cref="ParseFixtures"/>: the
 /// committed bytes are what the tests read, and this type exists so they can be rebuilt and
 /// inspected rather than excavated.
 /// </summary>
 /// <remarks>
-/// The expected colours in <see cref="ThemeTintCases"/> are <b>not</b> read back from Rendlio. They
-/// were computed from FS-01 §6.7.2's four steps by an independent implementation and are recorded in
-/// the fixture's <c>README.md</c>, so a test comparing the engine against them is double entry
-/// rather than a tautology.
+/// The expected colours in <see cref="ThemeTintCases"/>, <see cref="PatternFillCases"/> and
+/// <see cref="GradientCases"/> are <b>not</b> read back from Rendlio. They were computed from
+/// FS-01 §6.7.2's four steps and from §6.5's blend and interpolation rules by an independent
+/// implementation, and are recorded in each fixture's <c>README.md</c> — so a test comparing the
+/// engine against them is double entry rather than a tautology.
 /// </remarks>
 internal static class StyleFixtures
 {
@@ -29,6 +32,12 @@ internal static class StyleFixtures
 
     /// <summary>FS-01 §6.3 — built-in ids 0–49 and a custom override of one of them.</summary>
     internal const string NumFmtBuiltInIds = "STY/numfmt-builtin-ids";
+
+    /// <summary>FS-01 §6.5 — all 19 <c>ST_PatternType</c> values and the M1 coverage blend.</summary>
+    internal const string PatternFillsAll = "STY/pattern-fills-all";
+
+    /// <summary>FS-01 §6.5 — <c>gradientFill</c> parsed in full and painted as its M1 midpoint.</summary>
+    internal const string GradientM1 = "STY/gradient-m1";
 
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string PrimaryInput = "input.xlsx";
@@ -63,6 +72,12 @@ internal static class StyleFixtures
     /// <summary>The <c>@indexed</c> value <see cref="IndexedPalette"/> uses to reach W2005.</summary>
     internal const int OutOfPaletteIndex = 66;
 
+    /// <summary>
+    /// How many fills <see cref="AppendBaseFills"/> writes — and therefore the <c>fillId</c> of the
+    /// first fill after them.
+    /// </summary>
+    internal const int BaseFillCount = 2;
+
     private const string StylesContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 
@@ -72,8 +87,132 @@ internal static class StyleFixtures
 
     private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
+    /// <summary>
+    /// The <c>fgColor</c> every colour-stating fill of <see cref="PatternFillsAll"/> declares
+    /// (255, 128, 0).
+    /// </summary>
+    /// <remarks>
+    /// Chosen with <see cref="PatternBackground"/> so the pair is far apart in every channel — a
+    /// reader that swapped foreground for background would produce a wildly different colour rather
+    /// than a nearly identical one — and so that the <c>c = 0.5</c> patterns land on an exact
+    /// <c>x.5</c> in the red and blue channels, which is what makes §6.5's "rounded half away from
+    /// zero" falsifiable from a fixture at all.
+    /// </remarks>
+    internal const string PatternForeground = "FFFF8000";
+
+    /// <summary>The <c>bgColor</c> those fills declare (0, 64, 255).</summary>
+    internal const string PatternBackground = "FF0040FF";
+
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [ThemeTints, IndexedPalette, RowColPrecedence, NumFmtBuiltInIds];
+    internal static IReadOnlyList<string> All =>
+        [ThemeTints, IndexedPalette, RowColPrecedence, NumFmtBuiltInIds, PatternFillsAll, GradientM1];
+
+    /// <summary>
+    /// <see cref="PatternFillsAll"/>'s nineteen fills, in the order the part writes them: FS-01
+    /// §6.5's coverage table with the M1 blend each one is expected to produce, one
+    /// <c>fills/fill</c> and one <c>cellXfs</c> entry each.
+    /// </summary>
+    /// <remarks>
+    /// <para>The first two entries are <c>none</c> and <c>gray125</c> carrying <b>no colour
+    /// elements</b>, which is what fills 0 and 1 of an Excel-written workbook are. That is not
+    /// decoration: bare <c>gray125</c> is this fixture's <b>OPEN-7</b> case — its blend can only
+    /// come from §6.5's omitted-colour defaults (opaque black over opaque white), and
+    /// <c>#DFDFDF</c> is the only value those produce.</para>
+    /// <para>The remaining seventeen follow §6.5's table order and each declares
+    /// <see cref="PatternForeground"/> and <see cref="PatternBackground"/>. All nineteen
+    /// <c>ST_PatternType</c> values appear exactly once, so <c>W2003</c> over the whole part is
+    /// 19 minus the two §6.5 renders faithfully — <b>17</b>.</para>
+    /// </remarks>
+    internal static IReadOnlyList<PatternFillCase> PatternFillCases { get; } =
+    [
+        new("none", PatternType.None, 0, null) { StatesColors = false },
+        new("gray125", PatternType.Gray125, 0.125, "DFDFDF") { StatesColors = false },
+        new("solid", PatternType.Solid, 1, "FF8000"),
+        new("gray0625", PatternType.Gray0625, 0.0625, "1044EF"),
+        new("lightGray", PatternType.LightGray, 0.25, "4050BF"),
+        new("mediumGray", PatternType.MediumGray, 0.5, "806080"),
+        new("darkGray", PatternType.DarkGray, 0.75, "BF7040"),
+        new("lightHorizontal", PatternType.LightHorizontal, 0.25, "4050BF"),
+        new("lightVertical", PatternType.LightVertical, 0.25, "4050BF"),
+        new("lightDown", PatternType.LightDown, 0.25, "4050BF"),
+        new("lightUp", PatternType.LightUp, 0.25, "4050BF"),
+        new("lightGrid", PatternType.LightGrid, 0.4375, "705C8F"),
+        new("lightTrellis", PatternType.LightTrellis, 0.4375, "705C8F"),
+        new("darkHorizontal", PatternType.DarkHorizontal, 0.5, "806080"),
+        new("darkVertical", PatternType.DarkVertical, 0.5, "806080"),
+        new("darkDown", PatternType.DarkDown, 0.5, "806080"),
+        new("darkUp", PatternType.DarkUp, 0.5, "806080"),
+        new("darkGrid", PatternType.DarkGrid, 0.75, "BF7040"),
+        new("darkTrellis", PatternType.DarkTrellis, 0.75, "BF7040"),
+    ];
+
+    /// <summary>
+    /// <see cref="GradientM1"/>'s seven <c>gradientFill</c> records: the geometry §6.5 says to keep
+    /// for M4, and the midpoint solid §6.5 says to paint now.
+    /// </summary>
+    /// <remarks>
+    /// <para>Every stop position is a multiple of <c>1/8</c>, deliberately. A position like
+    /// <c>0.1</c> is not exactly representable, so <c>(0.5 - 0.1) / (0.9 - 0.1)</c> evaluates to
+    /// <c>0.49999999999999994</c> and a channel that should land on <c>127.5</c> lands just below
+    /// it — the fixture would then pin a rounding artefact of its own positions instead of §6.5's
+    /// rule. With dyadic positions the interpolation fraction is exact and a tie is a real tie.</para>
+    /// <para>The seven cover: an absent <c>@type</c> (§6.5's <c>linear</c> default); a stop written
+    /// exactly on 0.5; a <c>path</c> gradient with all four insets; every stop below 0.5; every stop
+    /// at or above 0.5; stops written in descending order, which must give the same colour as
+    /// ascending; and no stops at all, which paints nothing (FS-01 <b>OPEN-29</b>). All seven are
+    /// <c>approximated</c> occurrences carrying one <c>W2004</c> each.</para>
+    /// </remarks>
+    internal static IReadOnlyList<GradientCase> GradientCases { get; } =
+    [
+        new(
+            "no @type at all, two stops at 0 and 1",
+            string.Empty,
+            [(0.0, "FF0000FF"), (1.0, "FFFFFF00")],
+            GradientType.Linear,
+            "808080"),
+        new(
+            "linear @degree=90, three stops with the middle one exactly on 0.5",
+            @"type=""linear"" degree=""90""",
+            [(0.0, "FF112233"), (0.5, "FF44AA66"), (1.0, "FF998877")],
+            GradientType.Linear,
+            "44AA66") { ExpectedDegree = 90 },
+        new(
+            "path with all four insets, stops at 0.25 and 0.75",
+            @"type=""path"" left=""0.25"" right=""0.5"" top=""0.75"" bottom=""0.125""",
+            [(0.25, "FF102030"), (0.75, "FF90B0D0")],
+            GradientType.Path,
+            "506880")
+        {
+            ExpectedLeft = 0.25,
+            ExpectedRight = 0.5,
+            ExpectedTop = 0.75,
+            ExpectedBottom = 0.125,
+        },
+        new(
+            "every stop strictly below 0.5",
+            @"type=""linear""",
+            [(0.0, "FFFF0000"), (0.25, "FF00FF00")],
+            GradientType.Linear,
+            "00FF00"),
+        new(
+            "every stop at or above 0.5",
+            @"type=""linear""",
+            [(0.625, "FF0000FF"), (1.0, "FFFFFFFF")],
+            GradientType.Linear,
+            "0000FF"),
+        new(
+            "stops written in descending position order",
+            @"type=""linear""",
+            [(0.875, "FFFF00FF"), (0.125, "FF00FFFF")],
+            GradientType.Linear,
+            "8080FF"),
+        new(
+            "no stops at all",
+            @"type=""linear""",
+            [],
+            GradientType.Linear,
+            null),
+    ];
 
     /// <summary>
     /// <see cref="RowColPrecedence"/>'s four <c>cellXfs</c> entries. Each marker carries its own
@@ -202,8 +341,70 @@ internal static class StyleFixtures
         ],
         RowColPrecedence => [(PrimaryInput, BuildRowColPrecedence())],
         NumFmtBuiltInIds => [(PrimaryInput, BuildNumFmtBuiltInIds())],
+        PatternFillsAll => [(PrimaryInput, BuildPatternFillsAll())],
+        GradientM1 => [(PrimaryInput, BuildGradientM1())],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown STY fixture."),
     };
+
+    /// <summary>One row of <see cref="PatternFillCases"/> — one <c>fills/fill</c> record.</summary>
+    /// <param name="Spelling">The <c>@patternType</c> value the file writes.</param>
+    /// <param name="Pattern">The <see cref="PatternType"/> §6.5 maps that spelling to.</param>
+    /// <param name="Coverage">§6.5's foreground coverage <c>c</c> for the pattern.</param>
+    /// <param name="ExpectedRgb">
+    /// The six-hex-digit colour §6.5's M1 blend produces, computed independently of Rendlio, or
+    /// <see langword="null"/> for <c>none</c>, which paints nothing.
+    /// </param>
+    internal sealed record PatternFillCase(
+        string Spelling,
+        PatternType Pattern,
+        double Coverage,
+        string? ExpectedRgb)
+    {
+        /// <summary>
+        /// Whether the record writes <see cref="PatternForeground"/> and
+        /// <see cref="PatternBackground"/>. <see langword="false"/> for fills 0 and 1, whose bare
+        /// form is what makes them §6.5's omitted-colour (OPEN-7) case.
+        /// </summary>
+        internal bool StatesColors { get; init; } = true;
+    }
+
+    /// <summary>One row of <see cref="GradientCases"/> — one <c>fills/fill</c> record.</summary>
+    /// <param name="Label">What the case is about, for the README table and a test message.</param>
+    /// <param name="Attributes">
+    /// The <c>gradientFill</c> element's own attributes, verbatim as the file writes them — empty
+    /// for the case that states none.
+    /// </param>
+    /// <param name="Stops">
+    /// The <c>stop</c> children in <b>document</b> order: position, and the 8-hex-digit ARGB its
+    /// <c>color</c> child declares.
+    /// </param>
+    /// <param name="ExpectedType">The <see cref="GradientType"/> §6.5 resolves <c>@type</c> to.</param>
+    /// <param name="ExpectedMidpointRgb">
+    /// The six-hex-digit colour §6.5's M1 midpoint rule produces, computed independently of Rendlio,
+    /// or <see langword="null"/> when the record declares no stop and so names no colour.
+    /// </param>
+    internal sealed record GradientCase(
+        string Label,
+        string Attributes,
+        IReadOnlyList<(double Position, string Rgb)> Stops,
+        GradientType ExpectedType,
+        string? ExpectedMidpointRgb)
+    {
+        /// <summary><c>@degree</c>, or 0 when the element states none.</summary>
+        internal double ExpectedDegree { get; init; }
+
+        /// <summary><c>@left</c>, or 0 when the element states none.</summary>
+        internal double ExpectedLeft { get; init; }
+
+        /// <summary><c>@right</c>, or 0 when the element states none.</summary>
+        internal double ExpectedRight { get; init; }
+
+        /// <summary><c>@top</c>, or 0 when the element states none.</summary>
+        internal double ExpectedTop { get; init; }
+
+        /// <summary><c>@bottom</c>, or 0 when the element states none.</summary>
+        internal double ExpectedBottom { get; init; }
+    }
 
     /// <summary>One row of <see cref="PrecedenceCases"/>.</summary>
     /// <param name="Reference">The cell, in A1 notation.</param>
@@ -410,6 +611,95 @@ internal static class StyleFixtures
 
     private static string Escape(string text) => text.Replace("\"", "&quot;", StringComparison.Ordinal);
 
+    /// <summary>
+    /// <see cref="PatternFillsAll"/>: one <c>fills/fill</c> and one <c>cellXfs</c> entry per row of
+    /// <see cref="PatternFillCases"/>, so no cell shares a fill record with another.
+    /// </summary>
+    private static byte[] BuildPatternFillsAll()
+    {
+        // Font 0 only: the subject is fills, and a coloured font would put a second colour element
+        // on the same cell for a reader to confuse one with the other.
+        var styles = new StringBuilder();
+        AppendFonts(styles, []);
+
+        var fills = new StringBuilder();
+        foreach (PatternFillCase one in PatternFillCases)
+        {
+            fills.Append(one.StatesColors
+                ? FormattableString.Invariant(
+                    $"""<fill><patternFill patternType="{one.Spelling}"><fgColor rgb="{PatternForeground}"/><bgColor rgb="{PatternBackground}"/></patternFill></fill>""")
+                : FormattableString.Invariant($"""<fill><patternFill patternType="{one.Spelling}"/></fill>"""));
+        }
+
+        AppendFills(styles, fills, PatternFillCases.Count);
+
+        List<(int FontId, int FillId)> formats =
+            [.. Enumerable.Range(0, PatternFillCases.Count).Select(static fill => (0, fill))];
+
+        return Package(
+            styles: Styles(styles.ToString(), colors: null, formats),
+            sheet: Sheet(formats.Count),
+            theme: null);
+    }
+
+    /// <summary>
+    /// <see cref="GradientM1"/>: the two conventional pattern fills, then one <c>gradientFill</c>
+    /// per row of <see cref="GradientCases"/>, each named by one cell.
+    /// </summary>
+    private static byte[] BuildGradientM1()
+    {
+        var styles = new StringBuilder();
+        AppendFonts(styles, []);
+
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        foreach (GradientCase one in GradientCases)
+        {
+            fills.Append(GradientFill(one));
+        }
+
+        AppendFills(styles, fills, GradientCases.Count + BaseFillCount);
+
+        List<(int FontId, int FillId)> formats =
+            [.. Enumerable.Range(0, GradientCases.Count).Select(static index => (0, index + BaseFillCount))];
+
+        return Package(
+            styles: Styles(styles.ToString(), colors: null, formats),
+            sheet: Sheet(formats.Count),
+            theme: null);
+    }
+
+    /// <summary>One <c>fill</c> holding the <c>gradientFill</c> a case describes.</summary>
+    /// <remarks>
+    /// Positions are written with <c>"0.####"</c> in the invariant culture: a comma decimal
+    /// separator would not be an <c>xsd:double</c>, and every position in
+    /// <see cref="GradientCases"/> is a multiple of <c>1/8</c>, so four decimals is exact.
+    /// </remarks>
+    private static string GradientFill(GradientCase one)
+    {
+        var xml = new StringBuilder("<fill><gradientFill");
+        if (one.Attributes.Length > 0)
+        {
+            xml.Append(' ').Append(one.Attributes);
+        }
+
+        if (one.Stops.Count == 0)
+        {
+            // The one case that has to be written as an empty element, because it declares nothing.
+            return xml.Append("/></fill>").ToString();
+        }
+
+        xml.Append('>');
+        foreach ((double position, string rgb) in one.Stops)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<stop position="{position.ToString("0.####", CultureInfo.InvariantCulture)}"><color rgb="{rgb}"/></stop>""");
+        }
+
+        return xml.Append("</gradientFill></fill>").ToString();
+    }
+
     private static byte[] BuildIndexedPalette(bool withOverride)
     {
         IReadOnlyList<int> indices = IndexedFontCases;
@@ -488,7 +778,8 @@ internal static class StyleFixtures
     }
 
     // Fills 0 and 1 are the two every Excel workbook opens with; a producer that omits them shifts
-    // every later fillId, so they are written.
+    // every later fillId, so they are written. Both are bare, which makes fill 1 an OPEN-7 case
+    // wherever it appears: its M1 blend can only come from §6.5's omitted-colour defaults.
     private static void AppendBaseFills(StringBuilder fills) => fills.Append(
         """<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>""");
 

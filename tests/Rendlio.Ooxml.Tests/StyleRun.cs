@@ -10,10 +10,15 @@ namespace Rendlio.Ooxml.Tests;
 /// style part yields <see cref="StyleTable.Synthetic"/> rather than null (FS-01 §6.1).
 /// </param>
 /// <param name="Fault">The guard exception, or <see langword="null"/> when the read completed.</param>
+/// <param name="Theme">
+/// The theme the run resolved, or <see langword="null"/> when the package declares none — which is
+/// every package but the ones whose subject is a themed fill colour (FS-01 §6.5, §6.7.2).
+/// </param>
 internal sealed record StyleRunResult(
     CompatibilityReport Report,
     StyleTable? Styles,
-    ContainerGuardException? Fault)
+    ContainerGuardException? Fault,
+    ResolvedTheme? Theme = null)
 {
     internal int ExitCode => Report.Result.ExitCode;
 
@@ -50,8 +55,9 @@ internal sealed record StyleRunResult(
 }
 
 /// <summary>
-/// Walks the container, builds the FS-01 §2 part graph, and reads <c>xl/styles.xml</c> — the three
-/// stages an engine runs back to back before the model is assembled, accumulating into one report.
+/// Walks the container, builds the FS-01 §2 part graph, reads the theme, and reads
+/// <c>xl/styles.xml</c> — the stages an engine runs back to back before the model is assembled,
+/// accumulating into one report.
 /// </summary>
 /// <remarks>
 /// A <see cref="ReportMode.Diagnose"/> envelope, like <see cref="ThemeRun"/>'s and for the same
@@ -105,13 +111,20 @@ internal static class StyleRun
         {
             var builder = new ReportBuilder(GuardedRun.Messages);
             StyleTable? styles = null;
+            ResolvedTheme? theme = null;
             ContainerGuardException? fault = null;
 
             try
             {
                 using GuardedPackage package = open(governor);
                 var graph = OpcPartGraph.Build(package, governor, builder);
-                styles = StyleTableReader.Read(package, graph, governor, builder);
+
+                // Before the styles, and unconditionally: §6.5's fills carry `color` elements and
+                // §6.7's @theme rung resolves against the theme, so an engine has to have read it
+                // by the time it reads styles.xml. A package with no theme part yields null, which
+                // is the argument every other style test passes without saying so.
+                theme = ThemeReader.Read(package, graph, governor, builder);
+                styles = StyleTableReader.Read(package, graph, governor, builder, theme);
             }
             catch (ContainerGuardException exception)
             {
@@ -122,7 +135,7 @@ internal static class StyleRun
             TerminalCondition terminal = fault?.Fault.Terminal ?? TerminalCondition.None;
             ReportEnvelope envelope = GuardedRun.Envelope(container, terminal) with { Mode = ReportMode.Diagnose };
 
-            return new StyleRunResult(builder.Build(envelope), styles, fault);
+            return new StyleRunResult(builder.Build(envelope), styles, fault, theme);
         }
     }
 }

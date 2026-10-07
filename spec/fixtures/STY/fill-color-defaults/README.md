@@ -60,7 +60,8 @@ Rendlio matches:
    render red and must not render white.
 6. `none` (`B3:E3`) → no fill emitted, gridlines show through, both colours ignored.
 7. The 24 non-solid cells each emit **W2003** once (M1 coverage-blend approximation); the
-   `solid` and `none` rows emit no W2003.
+   `solid` and `none` rows emit no W2003. Over the whole part that is **25**: the 24 cells plus
+   `fills[1]`, the bare `gray125` every Excel-written workbook carries and no cell here names.
 
 Assertion 5 is the one worth a regression test on its own.
 
@@ -77,15 +78,22 @@ were re-run against exactly those bytes.
 
 ## Expectation at this milestone
 
-`Rendlio.Model` does not exist yet, so assertions 1–7 are the contract rather than running
-tests; they land in `tests/Rendlio.Model.Tests` when fill parsing does. Assertion 5
-additionally wants an end-to-end check once PDF output exists, because it is a rendered-colour
-claim, not just a model claim.
+**Assertions 1–7 run.** FS-01 §6.5's fill parse landed, so
+`tests/Rendlio.Ooxml.Tests/FillFixtureTests.cs` reads these committed bytes end to end — through
+the real container guards, the real part graph and the real `StyleTableReader` — and checks every
+resolved `fgColor`/`bgColor` pair, the M1 blend each of the 32 matrix fills paints, and the W2003
+count. The blend colours it compares against were computed from §6.5's rule independently of
+Rendlio; they are tabulated in that file rather than here, because this README's subject is the
+*resolved pair* and the blend is `STY/pattern-fills-all`'s.
 
-What *is* executable today is package integrity, in
+Assertion 5 still wants an end-to-end check once PDF output exists, because "prints black" is a
+rendered-colour claim and the model can only carry it as far as `Fill.M1Solid`.
+
+Package integrity stays where it is, in
 `tests/Rendlio.Ooxml.Tests/Fs01ProbeFixturePackageTests.cs`: that the `solid`-with-only-`bgColor`
 and `solid`-with-neither fills are still present alongside their controls, and that all four
-omission variants of each probed patternType are still there.
+omission variants of each probed patternType are still there. That half is what keeps the truth
+table the FS cites honest about these bytes, which an end-to-end assertion cannot do.
 
 ## Note — not resolved here
 
@@ -93,3 +101,8 @@ Decoding the tiles also measures the M1 blend coverage `c`, and four of the six 
 §6.5's table disagree with the measurement (`gray125`, `lightGray`, `mediumGray`, `darkGrid`).
 That belongs to **OPEN-2**, which owns the canonical bitmaps and constants, and only 6 of 19
 patternTypes were measured here. See §5 of the probe record; a follow-up work item carries it.
+
+The blend now **ships** against §6.5's table as written, which means those four values are live
+in `PatternFills.Coverage` and in the expectations of this fixture and of
+`STY/pattern-fills-all`. Closing OPEN-2 changes all three in one PR — see that fixture's README
+for the full note.

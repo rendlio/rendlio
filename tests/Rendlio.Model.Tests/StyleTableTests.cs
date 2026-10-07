@@ -141,6 +141,7 @@ public sealed class StyleTableTests
         // xf 0 names font 0, fill 0 and border 0, so each table has to have that slot.
         table.FontCount.ShouldBe(1);
         table.FillCount.ShouldBe(1);
+        table.Fills.ShouldHaveSingleItem().ShouldBeSameAs(Fill.None);
         table.BorderCount.ShouldBe(1);
         table.DifferentialFormatCount.ShouldBe(0);
         table.TableStyleCount.ShouldBe(0);
@@ -300,29 +301,31 @@ public sealed class StyleTableTests
     public void Building_a_table_needs_every_list_and_a_palette()
     {
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            null!, [], [], ImmutableDictionary<int, string>.Empty, 1, 1, 1, 0, 0, IndexedPalette.Default));
+            null!, [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], null!, [], ImmutableDictionary<int, string>.Empty, 1, 1, 1, 0, 0, IndexedPalette.Default));
+            [], null!, [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], null!, ImmutableDictionary<int, string>.Empty, 1, 1, 1, 0, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentNullException>(() => new StyleTable([], [], [], null!, 1, 1, 1, 0, 0, IndexedPalette.Default));
+            [], [], null!, ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable([], [], [], null!, 1, [], 1, 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, 1, 1, 0, 0, null!));
+            [], [], [], ImmutableDictionary<int, string>.Empty, 1, null!, 1, 0, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable(
+            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, 0, null!));
     }
 
     [Fact]
     public void A_negative_slot_count_is_not_a_table()
     {
+        // The fills table has no arm here: since §6.5 landed it is a list of records rather than a
+        // count, and a list cannot be negative.
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, -1, 1, 1, 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, -1, [], 1, 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, -1, 1, 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], -1, 0, 0, IndexedPalette.Default));
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, 1, -1, 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, -1, 0, IndexedPalette.Default));
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, 1, 1, -1, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, 1, 1, 1, 0, -1, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, 1, [], 1, 0, -1, IndexedPalette.Default));
     }
 
     [Fact]
@@ -387,7 +390,7 @@ public sealed class StyleTableTests
             namedStyles ?? [],
             numberFormats ?? ImmutableDictionary<int, string>.Empty,
             fontCount: 1,
-            fillCount: 1,
+            fills: [Fill.None],
             borderCount: 1,
             differentialFormatCount: 0,
             tableStyleCount: 0,
