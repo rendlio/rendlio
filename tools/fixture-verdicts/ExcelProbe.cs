@@ -24,11 +24,15 @@ internal sealed record OpenOutcome(bool Opened, string Detail);
 /// project needs no <c>Microsoft.Office.Interop.Excel</c> reference and adds nothing to the
 /// dependency graph <c>tools/licence-gate</c> polices. It also means the tool compiles and its
 /// <c>check</c> verb runs on a machine that has never had Office installed.</para>
-/// <para><strong>Why it can be trusted to clean up.</strong> The PIDs of every running
-/// <c>EXCEL.EXE</c> are snapshotted BEFORE the instance is created, and only a PID absent from that
-/// snapshot is ever killed. So if COM attaches to an Excel the developer already had open — with
-/// their unsaved work in it — this class quits its automation session and kills nothing. That
-/// asymmetry is deliberate: leaking one hidden Excel is an annoyance, killing somebody's open
+/// <para><strong>Why it can be trusted to clean up.</strong> The session asks Excel which process
+/// it is: <c>Application.Hwnd</c> is the automation instance's own top-level window, and
+/// <c>GetWindowThreadProcessId</c> maps that to exactly one PID. That PID — and no other — is what
+/// gets reaped. A "which <c>EXCEL.EXE</c> processes are new?" snapshot diff would answer a
+/// different question, because an Excel the developer opens DURING the run is also new, and a run
+/// over 35 workbooks is a long window in which to open a spreadsheet. The PIDs running before the
+/// instance was created are still snapshotted, and kept as a second condition: a PID is reaped only
+/// if it is both ours and one this run brought into being. If Excel will not say which process it
+/// is, nothing is reaped at all — leaking one hidden Excel is an annoyance, killing somebody's open
 /// spreadsheet is not.</para>
 /// <para><strong>No clock, no randomness.</strong> The one wall-clock read is the bounded wait for
 /// a quitting process to exit, which affects nothing this tool writes.</para>
@@ -46,13 +50,13 @@ internal sealed class ExcelSession : IDisposable
     private static readonly TimeSpan QuitGrace = TimeSpan.FromSeconds(15);
 
     private readonly object _application;
-    private readonly HashSet<int> _preExistingPids;
+    private readonly int? _reapablePid;
     private bool _disposed;
 
-    private ExcelSession(object application, HashSet<int> preExistingPids, string build)
+    private ExcelSession(object application, int? reapablePid, string build)
     {
         _application = application;
-        _preExistingPids = preExistingPids;
+        _reapablePid = reapablePid;
         Build = build;
     }
 
@@ -101,6 +105,11 @@ internal sealed class ExcelSession : IDisposable
             return null;
         }
 
+        // Asked before anything is opened, so every exit path below knows which process to reap.
+        // Both conditions have to hold: it is the process this session drives (Excel said so), and
+        // it was not already running (so an attach to the developer's own Excel reaps nothing).
+        int? reapable = OwnProcessId(application) is int pid && !before.Contains(pid) ? pid : null;
+
         try
         {
             // FS-13 §2.2, verbatim. AutomationSecurity first: it must be in force before any file
@@ -115,17 +124,17 @@ internal sealed class ExcelSession : IDisposable
             string version = Convert.ToString(Get(application, "Version"), CultureInfo.InvariantCulture) ?? "";
             string build = Convert.ToString(Get(application, "Build"), CultureInfo.InvariantCulture) ?? "";
             failure = null;
-            return new ExcelSession(application, before, $"{version}.{build}");
+            return new ExcelSession(application, reapable, $"{version}.{build}");
         }
         catch (TargetInvocationException ex)
         {
-            Abandon(application, before);
+            Abandon(application, reapable);
             failure = Message.Xlv041NoExcel(OneLine((ex.InnerException ?? ex).Message));
             return null;
         }
         catch (COMException ex)
         {
-            Abandon(application, before);
+            Abandon(application, reapable);
             failure = Message.Xlv041NoExcel(OneLine(ex.Message));
             return null;
         }
@@ -219,14 +228,11 @@ internal sealed class ExcelSession : IDisposable
         }
 
         _disposed = true;
-        Abandon(_application, _preExistingPids);
+        Abandon(_application, _reapablePid);
     }
 
-    private static void Abandon(object application, HashSet<int> preExistingPids)
+    private static void Abandon(object application, int? reapablePid)
     {
-        // Which PIDs are ours has to be decided while Excel is still alive, or the diff is empty.
-        int[] ours = [.. RunningExcelPids().Where(pid => !preExistingPids.Contains(pid))];
-
         try
         {
             Invoke(application, "Quit");
@@ -240,11 +246,63 @@ internal sealed class ExcelSession : IDisposable
 
         Release(application);
 
-        foreach (int pid in ours)
+        if (reapablePid is int pid)
         {
             Reap(pid);
         }
     }
+
+    /// <summary>
+    /// The PID of the Excel this session drives, or null when Excel would not say.
+    /// <c>Application.Hwnd</c> is the instance's own top-level window — it exists even with
+    /// <c>Visible = false</c>, which is why <see cref="Process.MainWindowHandle"/> (visible windows
+    /// only) cannot answer this. Null means nothing is reaped: a process this tool cannot PROVE is
+    /// its own must not be killed.
+    /// </summary>
+    private static int? OwnProcessId(object application)
+    {
+        try
+        {
+            object? hwnd = Get(application, "Hwnd");
+            if (hwnd is null)
+            {
+                return null;
+            }
+
+            nint handle = (nint)Convert.ToInt64(hwnd, CultureInfo.InvariantCulture);
+            if (handle == 0 || GetWindowThreadProcessId(handle, out uint pid) == 0 || pid == 0)
+            {
+                return null;
+            }
+
+            return (int)pid;
+        }
+        catch (Exception ex) when (ex is TargetInvocationException
+            or COMException
+            or MissingMemberException
+            or InvalidCastException
+            or FormatException
+            or OverflowException)
+        {
+            // An Excel that will not name its own window is not a reason to fail a probe run; it is
+            // a reason to leave the process alone.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Maps a window handle to the process that owns it — how this session identifies its own
+    /// <c>EXCEL.EXE</c> instead of guessing from a snapshot diff. <c>DllImport</c> rather than the
+    /// <c>LibraryImport</c> source generator: the generated marshalling stub requires
+    /// <c>AllowUnsafeBlocks</c>, and one blittable signature is not worth turning that on for a
+    /// tools project. <c>SearchPath.System32</c> pins the resolution of a Windows API to Windows.
+    /// </summary>
+    /// <param name="hWnd">The window handle.</param>
+    /// <param name="processId">The owning process id.</param>
+    /// <returns>The owning thread id, or 0 when the handle is not a window.</returns>
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out uint processId);
 
     private static void Reap(int pid)
     {

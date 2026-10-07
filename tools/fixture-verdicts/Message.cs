@@ -235,6 +235,16 @@ internal static class Message
     internal static string ProbeAdded(string path) =>
         $"  ADDED              {path} — fill in its evidence pointer before committing";
 
+    /// <summary>
+    /// A row an EARLIER run added and nobody has declared yet. Reported so a probe run that changed
+    /// nothing else still says why it is not exiting 0.
+    /// </summary>
+    /// <param name="path">Repo-relative path.</param>
+    /// <returns>The stdout line.</returns>
+    internal static string ProbeNeedsEvidence(string path) =>
+        $"  TODO evidence      {path} — still the placeholder an earlier probe run wrote; the gate "
+        + $"rejects it (XLV023, {TaxonomyPath})";
+
     /// <summary>A row whose workbook is gone.</summary>
     /// <param name="path">Repo-relative path.</param>
     /// <returns>The stdout line.</returns>
@@ -252,15 +262,24 @@ internal static class Message
         $"XLV100: {path}: recorded verdict was {from}, desktop Excel now says {to} — the fixture's "
         + $"declared intent and its behaviour have diverged; revisit its README ({TaxonomyPath})";
 
-    /// <summary>The probe run summary.</summary>
+    /// <summary>
+    /// The probe run summary. The <paramref name="notSelected"/> clause appears only when a
+    /// <c>--path</c> filter actually held rows back: on a full sweep it is always zero, and a
+    /// standing "0 row(s) not selected" would be noise on the line an operator reads every time.
+    /// </summary>
     /// <param name="probed">Workbooks handed to Excel.</param>
     /// <param name="skipped">Unsafe-to-probe rows declined.</param>
+    /// <param name="notSelected">Rows the <c>--path</c> filter left alone.</param>
     /// <param name="changed">Verdicts this run moved.</param>
     /// <param name="build">The Excel that produced the verdicts.</param>
     /// <returns>The stdout line.</returns>
-    internal static string ProbeSummary(int probed, int skipped, int changed, string build) =>
-        $"fixture-verdicts: probe complete — {N(probed)} workbook(s) opened in Excel {build}, "
-        + $"{N(skipped)} unsafe-to-probe row(s) skipped, {N(changed)} verdict(s) changed";
+    internal static string ProbeSummary(int probed, int skipped, int notSelected, int changed, string build)
+    {
+        string filtered = notSelected == 0 ? "" : $"{N(notSelected)} row(s) not selected by --path, ";
+
+        return $"fixture-verdicts: probe complete — {N(probed)} workbook(s) opened in Excel {build}, "
+            + $"{N(skipped)} unsafe-to-probe row(s) skipped, {filtered}{N(changed)} verdict(s) changed";
+    }
 
     /// <summary>The idempotent outcome: the ledger already said what this run observed.</summary>
     /// <returns>The stdout line.</returns>
@@ -299,11 +318,14 @@ internal static class Message
     /// <returns>The stderr line.</returns>
     internal static string UsageMissingValue(string option) => $"usage: {option} requires a value";
 
-    /// <summary>The repo root could not be found.</summary>
-    /// <param name="cwd">Where the walk started.</param>
+    /// <summary>
+    /// The repo root could not be found, or the value given was not a path at all. Quoted, because
+    /// the reachable values include the empty string and one with trailing spaces.
+    /// </summary>
+    /// <param name="cwd">Where the walk started, or the value that was rejected.</param>
     /// <returns>The stderr line.</returns>
     internal static string UsageNoRepoRoot(string cwd) =>
-        $"usage: could not locate repo root (no {LedgerRelativePath} above {cwd}) — pass --repo-root";
+        $"usage: could not locate repo root (no {LedgerRelativePath} above '{cwd}') — pass --repo-root";
 
     /// <summary>A probe-only option passed to the gate.</summary>
     /// <param name="option">The option.</param>

@@ -55,9 +55,15 @@ internal static class Program
             return ExitCode.Usage;
         }
 
-        string? repoRoot = command.RepoRoot is null
-            ? RepoLocator.Locate(currentDirectory)
-            : Path.GetFullPath(command.RepoRoot);
+        if (!TryResolveRepoRoot(command.RepoRoot, currentDirectory, out string? repoRoot))
+        {
+            // GetFullPath rejected the value outright ('', an embedded NUL, too long). That is a
+            // typo, and the exit-4 catch-all would answer it with a stack trace carrying absolute
+            // paths — the one thing README §5 promises this tool's output never leaks.
+            stderr.WriteLine(Message.UsageNoRepoRoot(command.RepoRoot ?? currentDirectory));
+            return ExitCode.Usage;
+        }
+
         if (repoRoot is null || !File.Exists(RepoLocator.Absolute(repoRoot, Message.LedgerRelativePath)))
         {
             stderr.WriteLine(Message.UsageNoRepoRoot(command.RepoRoot ?? currentDirectory));
@@ -97,6 +103,40 @@ internal static class Program
                 stderr),
             _ => Check(loaded.Rows, census.Workbooks, stdout, stderr),
         };
+    }
+
+    /// <summary>
+    /// Resolves the repo root, absolutely, without letting a malformed <c>--repo-root</c> value
+    /// escape as an exception. A null <paramref name="root"/> with a true return is "no repo root
+    /// found by walking up", which the caller reports the same way.
+    /// </summary>
+    /// <param name="root">The <c>--repo-root</c> value, or null to walk up.</param>
+    /// <param name="currentDirectory">Where the walk starts.</param>
+    /// <param name="resolved">The absolute root, or null when the walk found none.</param>
+    /// <returns>False when the given value is not a path at all.</returns>
+    private static bool TryResolveRepoRoot(string? root, string currentDirectory, out string? resolved)
+    {
+        if (root is null)
+        {
+            resolved = RepoLocator.Locate(currentDirectory);
+            return true;
+        }
+
+        try
+        {
+            resolved = Path.GetFullPath(root);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            resolved = null;
+            return false;
+        }
+        catch (PathTooLongException)
+        {
+            resolved = null;
+            return false;
+        }
     }
 
     private static int Check(

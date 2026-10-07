@@ -2,13 +2,22 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx",
+      "sha256": "b2131d88e56c35dc4621582414e1db4729296927a14cc7870211a2c9811a774f",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance describes a hand-authored six-part OPC package meant to be an ordinary readable workbook, and §\"Ground truth\" declares no refusal at all (\"Not an oracle fixture, and it does not need to be\") — so this refusal is accidental, not intended.",
+      "excelBuild": "16.0.20326",
+      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it). This is a FOURTH, found by this gate on 2026-10-07 the day RE-28 landed the fixture: that work item's scope has to grow to four, or a sibling be filed for this row."
+    },
+    {
       "path": "spec/fixtures/PARSE/defined-names-print/input.xlsx",
       "sha256": "3b3158b52373fb0660ea4bc66efc918df4c60e3a5779f7e424473de40b581c75",
       "verdict": "refuses-undeclared",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance claims no Excel ground truth but declares no refusal either, and the package is meant to be an ordinary valid workbook — so this refusal is accidental, not intended.",
       "excelBuild": "16.0.20326",
-      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
     },
     {
       "path": "spec/fixtures/PARSE/encrypted-cfb/input.xlsx",
@@ -81,7 +90,7 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §Provenance claims no Excel ground truth but declares no refusal either, and describes an ordinary valid workbook with stub sheet parts — so this refusal is accidental, not intended.",
       "excelBuild": "16.0.20326",
-      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
     },
     {
       "path": "spec/fixtures/PARSE/worksheet-stream/input.xlsx",
@@ -249,7 +258,7 @@
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/STY/theme-tints/README.md §\"Ground truth\" corroborates its palette against Excel's own colour picker and declares no refusal, so the workbook is meant to be Excel-valid — yet Excel refuses these bytes. Accidental, not intended.",
       "excelBuild": "16.0.20326",
-      "remediation": "Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
     },
     {
       "path": "spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx",
