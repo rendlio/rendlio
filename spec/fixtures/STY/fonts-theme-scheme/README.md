@@ -104,6 +104,22 @@ Rebuild with:
 RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FixtureRegeneration
 ```
 
+**Desktop Excel refuses these bytes, and that is a defect rather than the point.** Every fixture
+`StyleFixtures` writes *without* a theme part opens in Excel; all three it writes *with* one — this
+fixture, `STY/borders-all-styles` and `STY/theme-tints` — are refused, so the cause is the theme
+part the shared scaffolding emits and not anything this fixture states about §6.4. The ledger
+row in `spec/excel-verdicts.json` therefore records `refuses-undeclared` with its `remediation`
+pointing at the bug that owns the scaffolding
+(`1d630c8208c840d7a20906b6c48da931`); two candidate causes were ruled out while landing this
+fixture — filling `a:fmtScheme`'s four style lists to `CT_StyleMatrix`'s `minOccurs`-3 changed
+nothing, and the content-type overrides, workbook relationships and part names are byte-identical to
+`STY/theme-sysclr-no-lastclr`, which opens.
+
+None of this weakens the assertions above: they run against **Rendlio's** parse of these bytes, and
+the markup they read is valid SpreadsheetML that FS-01 §6.4 is normative about. What the
+refusal does cost is the oracle route — this workbook cannot be handed to Excel to corroborate a
+reading — which is why nothing here claims an Excel measurement.
+
 ## Expectation at this milestone
 
 Every assertion runs today. There is no `expected.ir.json`: nothing downstream of the model

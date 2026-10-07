@@ -318,12 +318,38 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/STY/alignment-model/input.xlsx",
+      "sha256": "2b60c7027dfb1c2ba1a84680ef4e16abf34a7dd1808d7af021d28e3d9b74abbb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/alignment-model/README.md §Provenance — a valid hand-authored six-part package from StyleFixtures exercising FS-01 §6.8's alignment model; nothing in it is meant to be refused, and `fixture-verdicts probe` observed it open. It is the control for the two sibling rows below: the only structural difference is that it carries no theme part.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/borders-all-styles/input.xlsx",
+      "sha256": "cff341a014e5f5721c7b2da580e798a5ccff0e2e73d7028f6794e041e65bbc9d",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/borders-all-styles/README.md §Provenance declares a valid hand-authored package and no refusal, so these bytes are meant to be Excel-valid — yet `fixture-verdicts probe` observed Excel refuse them. Accidental, not intended; see remediation.",
+      "excelBuild": "16.0.20326",
+      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: [discovered:RE-140] fixture inputs refuse to open in desktop Excel with no declared intent. Same root cause as STY/theme-tints: the theme part StyleFixtures writes. Narrowed on RE-30 by two decisive negatives — filling a:fmtScheme's four style lists to CT_StyleMatrix's minOccurs=3 did NOT change the verdict, and the content-type overrides, workbook relationships and part names are byte-identical to STY/theme-sysclr-no-lastclr, which opens. Every StyleFixtures package WITHOUT a theme part opens; all three WITH one refuse."
+    },
+    {
       "path": "spec/fixtures/STY/fill-color-defaults/input.xlsx",
       "sha256": "d28a86f128342ec85986ba38e0e29e5f8556fe41a088bba3e466ba658d5c7858",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §2 (OPEN-7 fill colour defaults) recorded \"opens\", and §5 reads its rendered output out of the PDF Excel printed from it.",
       "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/fonts-theme-scheme/input.xlsx",
+      "sha256": "eee474f2bda80884e67e7e6eae7e0f89e7971110d3a69918fab096b5b15d54c9",
+      "verdict": "refuses-undeclared",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/fonts-theme-scheme/README.md §Provenance declares a valid hand-authored package and no refusal, so these bytes are meant to be Excel-valid — yet `fixture-verdicts probe` observed Excel refuse them. Accidental, not intended; see remediation.",
+      "excelBuild": "16.0.20326",
+      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: [discovered:RE-140] fixture inputs refuse to open in desktop Excel with no declared intent. Same root cause as STY/theme-tints: the theme part StyleFixtures writes. Narrowed on RE-30 by two decisive negatives — filling a:fmtScheme's four style lists to CT_StyleMatrix's minOccurs=3 did NOT change the verdict, and the content-type overrides, workbook relationships and part names are byte-identical to STY/theme-sysclr-no-lastclr, which opens. Every StyleFixtures package WITHOUT a theme part opens; all three WITH one refuse."
     },
     {
       "path": "spec/fixtures/STY/gradient-m1/input.xlsx",
