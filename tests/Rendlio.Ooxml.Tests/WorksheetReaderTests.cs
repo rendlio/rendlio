@@ -665,6 +665,50 @@ public sealed class WorksheetReaderTests
 
     [Theory]
 
+    // xsd:boolean admits `true` and `false`; §4.3's `b` row deliberately does not. Its text is
+    // "v ∈ {0,1}", so the set is the FS's and the two words the schema type would accept are
+    // outside it — which is the discriminating half of this case, because an implementation that
+    // reached for bool.TryParse would read them and say nothing.
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("TRUE")]
+
+    // Outside the set numerically, on either side of it.
+    [InlineData("2")]
+    [InlineData("-1")]
+    public void A_boolean_outside_zero_one_is_false_and_reported(string raw)
+    {
+        // §4.3 gives the `b` row no W1xxx code for a value outside its set, so the reading is the
+        // module's own W2010 — "unknown enum value, default used" — plus one approximated
+        // occurrence, recorded as FS-01 OPEN-29 (a). FALSE is the default because it is the value
+        // `0` names and the one a missing flag means everywhere else in the format: a cell that
+        // rendered TRUE here would be inventing a value the file does not carry, and FS-00 §3's R2
+        // wants the entry at the decision point rather than a silent guess.
+        WorksheetRunResult run = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<sheetData><row r="1"><c r="A1" t="b"><v>{raw}</v></c></row></sheetData>"""));
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Boolean(false));
+
+        // One warning, naming both the value and the place it was read — the same shape every
+        // other out-of-set value in the parser reports with.
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
+        ReportWarning warning = run.Warning(ParseWarnings.UnknownEnumValue);
+        warning.Message.ShouldContain(raw);
+        warning.Message.ShouldContain("""c/v (@t="b")""");
+
+        run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Approximated)
+            .Locations.Select(static location => location.Ref).ShouldContain("A1");
+
+        // Approximated, not unsupported: something rendered, so exit stays at 1 like every other
+        // §4.3 failure branch.
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Theory]
+
     // The attribute half of the same defect. A non-finite row height or column width names no
     // measurable geometry, and FS-03 consumes both — so it is reported and defaulted with every
     // other value outside an attribute's declared set (W2010, FS-01 OPEN-19).

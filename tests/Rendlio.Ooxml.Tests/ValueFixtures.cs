@@ -442,6 +442,20 @@ internal static class ValueFixtures
         calcProperties: """<calcPr calcId="191029"/>""",
         calcChain: chain);
 
+    /// <summary>
+    /// The calc-chain fixture's package with a caller-supplied chain part, for the FS-11 §2.3
+    /// cases no committed fixture can carry. A fixture directory is an oracle for a file a
+    /// producer could write; markup that is not XML at all is not that, so it is synthesized at
+    /// the point of use instead — but through this builder, so the sheet, the three formula cells
+    /// and the <c>@sheetId</c> the check keys on are the same ones the committed variants use.
+    /// </summary>
+    /// <param name="chain">
+    /// The chain part's children, verbatim and unescaped, or <see langword="null"/> to omit the
+    /// part. Passing markup that does not close leaves the part malformed, which is the point.
+    /// </param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] ChainPackage(string? chain) => StaleChain(chain);
+
     /// <summary>The chain entries naming <c>A{row}</c> on the fixture's one sheet.</summary>
     private static string Chain(params int[] rows) => Entries(
         [.. rows.Select(static row => Entry(
