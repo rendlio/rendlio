@@ -1,0 +1,725 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Rendlio.Report;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// FS-02's five reconciliation seams, pinned against the repo that has to honour them.
+/// <para>
+/// Five FS-vs-FS disagreements were settled in FS-02's text rather than by inference: colours
+/// cross the module boundary as bare <c>uint</c>; the two hostile limits are registered in
+/// FS-12 §5 with an explicit no-override ruling; the module reports by <b>returning</b>
+/// diagnostics instead of holding a <see cref="ReportBuilder"/>; unrecognised bracketed
+/// modifiers take the <c>B1</c>/<c>B2</c> treatment; and §16 accounts for every built-in
+/// <c>numFmtId</c> in 0–58. Every one of those answers lives in Markdown, and nothing in the
+/// build stops it drifting from the other modules or from the code it describes.
+/// </para>
+/// <para>
+/// That matters more here than for a settled module. §1 is the surface the number-format engine
+/// gets implemented from verbatim, and <c>src/Rendlio.NumberFormats</c> is still empty: a seam
+/// that drifts before the code lands is not a documentation nit, it is a wrong implementation.
+/// These tests are FS-02's counterpart of <c>Fs12OpenDecisionTests</c> and
+/// <c>Fs01ColorTableTests</c> — the document is the oracle, and the repo has to match it.
+/// </para>
+/// </summary>
+public sealed class Fs02SeamContractTests
+{
+    private const string Fs02 = "docs/FS/FS-02-number-formats.md";
+    private const string Fs12 = "docs/FS/FS-12-security-hostile-files.md";
+    private const string FsDirectory = "docs/FS";
+    private const string Registry = "spec/features.yaml";
+    private const string PaletteSource = "src/Rendlio.Model/IndexedPalette.cs";
+    private const string LimitsSource = "src/Rendlio.Ooxml/ResourceLimits.cs";
+    private const string NumberFormatsProject = "src/Rendlio.NumberFormats/Rendlio.NumberFormats.csproj";
+    private const string ReportProject = "src/Rendlio.Report/Rendlio.Report.csproj";
+    private const string NumberFormatsSources = "src/Rendlio.NumberFormats";
+
+    /// <summary>The sentence FS-12 §5 rests its no-override ruling on.</summary>
+    private const string OverrideUniversal = "Every override in the rows above decides";
+
+    /// <summary>
+    /// A row of FS-02's §Warning codes table: <c>| code | severity | template | when |</c>. FS-02
+    /// prints the template unquoted, unlike FS-12's, so the cell boundaries are all there is.
+    /// </summary>
+    private static readonly Regex WarningRow = new(
+        @"^\|\s*(?<code>W2[0-9]{3})\s*\|\s*(?<severity>[a-z]+)\s*\|(?<template>(?:\\.|[^|\\])*)\|(?<when>(?:\\.|[^|\\])*)\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>One <c>id</c> + <c>`code`</c> pair of §16's table; each row prints two.</summary>
+    private static readonly Regex BuiltInPair = new(
+        @"\|\s*(?<id>[0-9]{1,2})\s*\|\s*`(?<code>[^`]+)`",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>§16's reserved-block sentence, where the reserved ranges are declared.</summary>
+    private static readonly Regex ReservedBlocks = new(
+        @"^Ids (?<a1>[0-9]+)–(?<a2>[0-9]+) and (?<b1>[0-9]+)–(?<b2>[0-9]+) are reserved",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>§16's unpinned-block sentence — the Seam 5 answer.</summary>
+    private static readonly Regex UnpinnedBlock = new(
+        @"\*\*Ids (?<a>[0-9]+)–(?<b>[0-9]+) have no pinned code in this FS",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status.</summary>
+    private static readonly Regex DiagnosticKindMember = new(
+        @"^\s{4}(?<member>[A-Za-z][A-Za-z0-9]*)[,\s}]+//\s*(?<code>W2[0-9]{3})\s*\|(?<id>[^|]*)\|(?<status>[^|]*)\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>An <c>Open decisions</c> row: <c>| OPEN-n | question | discovery task |</c>.</summary>
+    private static readonly Regex OpenRow = new(
+        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>A row of FS-12 §5's registry: <c>| limit | env | cli | default | on breach |</c>.</summary>
+    private static readonly Regex LimitRow = new(
+        @"^\|\s*(?<limit>[^|]+)\|(?<env>[^|]*)\|(?<cli>[^|]*)\|(?<fallback>[^|]*)\|(?<breach>[^|]*)\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>Any <c>RENDLIO_*</c> override name, wherever it is mentioned.</summary>
+    private static readonly Regex OverrideName = new(
+        @"RENDLIO_[A-Z0-9_]+",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// A <c>{name}</c> or <c>{name:spec}</c> hole as an FS module writes it, against the code's
+    /// <c>{0}</c>. The format specifier is captured separately because it has to survive the
+    /// conversion: dropping <c>:X4</c> is exactly the bug §1 consequence 3 is about.
+    /// </summary>
+    private static readonly Regex NamedPlaceholder = new(
+        @"\{[A-Za-z][A-Za-z0-9]*(?<spec>:[^}]+)?\}",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>A registry feature id, as the FS modules and the registry both spell them.</summary>
+    private static readonly Regex FeatureIdReference = new(
+        @"(?<![A-Za-z0-9-])F-[A-Z]{2,4}-[a-z0-9]+(?:-[a-z0-9]+)*",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// Every place FS-02 refers to §4's unrecognised-bracketed-modifier feature id without naming
+    /// it. The id cannot be spelled until it is registered — REG001 scans <c>docs/**/*.md</c> and
+    /// fails the build on an unregistered id — so each of these is a site that has to be respelled
+    /// when it lands.
+    /// </summary>
+    private static readonly Regex DeferredIdSite = new(
+        @"§4's new id|new\*{0,2} ?\*{0,2}NUM feature id|against a new id|unregistered modifier id",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// The one published template that is not a valid composite format string. W2110 prints
+    /// <c>[$-{F800\|F400}]</c> — an either/or written for a human reader, which
+    /// <see cref="string.Format(IFormatProvider, string, object?[])"/> parses as a malformed hole
+    /// and rejects. The wording predates this seam (byte-identical on <c>main</c>), but §1
+    /// consequence 2 newly rules that the module publishes these rows <i>verbatim</i>, so
+    /// transcribing it as printed ships a template that throws the first time it fires. Excluded
+    /// here rather than silently weakening the check: every other row is formatted, and a NEW
+    /// unformattable template still fails.
+    /// </summary>
+    private static readonly string[] Unformattable = ["W2110"];
+
+    /// <summary>The number words FS-02's notes count their own cross-references with.</summary>
+    private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
+    {
+        ["one"] = 1,
+        ["two"] = 2,
+        ["three"] = 3,
+        ["four"] = 4,
+        ["five"] = 5,
+        ["six"] = 6,
+        ["seven"] = 7,
+        ["eight"] = 8,
+        ["nine"] = 9,
+        ["ten"] = 10,
+        ["eleven"] = 11,
+        ["twelve"] = 12,
+    };
+
+    // ---- Seam 1: colours cross the boundary as bare uint ----
+
+    [Fact]
+    public void No_FS_module_names_a_colour_type_no_FS_defines()
+    {
+        // RgbaColor was FS-02's own invention: FS-00 §6 fixes colours as sRGB RGBA uint
+        // 0xRRGGBBAA and no FS declares a type by that name, so §1 could not be implemented as
+        // printed. The sweep is over the whole FS tree because the next module wanting a colour
+        // across a leaf boundary is the one that would reintroduce it.
+        List<string> offenders =
+        [
+            .. Directory.EnumerateFiles(RepoPaths.File(FsDirectory), "*.md")
+                .Where(static path => File.ReadAllText(path).Contains("RgbaColor", StringComparison.Ordinal))
+                .Select(static path => Path.GetFileName(path))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        offenders.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FS02s_module_boundary_carries_colours_as_bare_uint()
+    {
+        // The three declaration sites, and the sentence that says why they are what they are.
+        // FS-00 §4 makes Rendlio.NumberFormats a leaf, so naming Rgba or IrColor here would be
+        // unbuildable — which is how the invented type name survived unnoticed for so long.
+        string fs02 = RepoPaths.Text(Fs02);
+
+        fs02.ShouldContain("uint? ColorOverride");
+        fs02.ShouldContain("IReadOnlyList<uint> palette");
+        fs02.ShouldContain("uint? Color, bool TwelveHour");
+        fs02.ShouldContain("0xRRGGBBAA");
+        fs02.ShouldContain("IndexedPalette.LegacyValues");
+    }
+
+    [Fact]
+    public void The_IndexedPalette_remark_names_the_type_FS02_now_declares()
+    {
+        // A public member's <remarks> is consumer-facing IntelliSense text, and this one quotes
+        // FS-02 §1's parameter type. It was true while FS-02 said RgbaColor and false the moment
+        // FS-02 stopped — a false fact shipped in the package. The leaf-library rationale around
+        // it is still correct and has to survive the correction.
+        string palette = RepoPaths.Text(PaletteSource);
+
+        palette.ShouldNotContain("RgbaColor");
+        palette.ShouldContain("IReadOnlyList&lt;uint&gt;");
+        palette.ShouldContain("leaf library and must never reference");
+    }
+
+    // ---- Seam 2: the two limits, registered centrally, deliberately untunable ----
+
+    [Fact]
+    public void FS12s_registry_owns_both_FS02_limits_with_FS02s_numbers()
+    {
+        // FS-12 §5 calls itself the single source of truth for every quantitative limit, so an
+        // FS-02 limit that lives only in FS-02 is a limit no operator can look up. Both numbers
+        // are asserted from both sides: a row registered with a rounded-off default would
+        // otherwise publish a different limit from the one the module enforces.
+        Dictionary<string, Match> rows = LimitRows();
+
+        Match length = rows.Values.Single(static row =>
+            row.Groups["limit"].Value.Contains("Number-format code length", StringComparison.Ordinal));
+        Match cache = rows.Values.Single(static row =>
+            row.Groups["limit"].Value.Contains("Compiled-format cache entries", StringComparison.Ordinal));
+
+        length.Groups["fallback"].Value.ShouldContain("255 UTF-16 units");
+        length.Groups["breach"].Value.ShouldContain("W2109");
+        length.Groups["breach"].Value.ShouldContain("FS-02 §4");
+        cache.Groups["fallback"].Value.ShouldContain("10,000");
+        cache.Groups["breach"].Value.ShouldContain("FS-02 §5");
+
+        // …and FS-02's two defining sites plus its Traceability row cite the registry back, so
+        // neither document can be read without finding the other.
+        string fs02 = RepoPaths.Text(Fs02);
+        fs02.ShouldContain("255 UTF-16 units");
+        fs02.ShouldContain("10 000-entry cache capacity");
+        Regex.Count(fs02, "FS-12 §5", RegexOptions.None, TimeSpan.FromSeconds(5))
+            .ShouldBeGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public void The_no_override_ruling_is_stated_and_no_such_override_exists()
+    {
+        // The ruling has to be legible in both documents, because the fuzz front is told to
+        // honour whatever this seam decided. And it has to stay true of the code: FS-12 states
+        // these are not ResourceLimits fields and carry no environment knob, so an env read
+        // appearing inside the module later is exactly the drift worth catching.
+        RepoPaths.Text(Fs12).ShouldContain("Neither row takes a `RENDLIO_MAX_*` override");
+        RepoPaths.Text(Fs02).ShouldContain("neither takes a `RENDLIO_MAX_*` override");
+
+        string[] forbidden = ["MaxFormatCode", "MaxNumberFormat", "MaxFormatCache", "MaxCompiledFormat"];
+        string limits = RepoPaths.Text(LimitsSource);
+        foreach (string field in forbidden)
+        {
+            limits.ShouldNotContain(
+                field,
+                customMessage: $"'{LimitsSource}' gained a '{field}' member. FS-12 §5 states the "
+                    + "two FS-02 limits are not ResourceLimits fields and carry no override; "
+                    + "wiring one is a Feature WI and an FS-12 edit, not a silent addition.");
+        }
+
+        foreach (string source in RepoPaths.Sources(NumberFormatsSources))
+        {
+            File.ReadAllText(source).ShouldNotContain(
+                "GetEnvironmentVariable",
+                customMessage: $"'{RepoPaths.Relative(source)}' reads the environment. FS-12 §5 "
+                    + "ruled both FS-02 limits deliberately untunable because a per-environment "
+                    + "cap changes rendered output (FS-00 §3 R4).");
+        }
+    }
+
+    [Fact]
+    public void FS12s_reason_for_declining_the_override_holds_against_its_own_table()
+    {
+        // The ruling rests on a universally quantified claim about the rows above it. A universal
+        // claim its own table refutes is worse than no reason at all: the next module with a
+        // limit reads it, believes overrides are always conversion-refusing, and rules the same
+        // way where the argument does not hold. So if the paragraph quantifies over every
+        // override, every override row must in fact refuse the conversion (exit 4).
+        if (!RepoPaths.Text(Fs12).Contains(OverrideUniversal, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        List<string> counterexamples =
+        [
+            .. LimitRows().Values
+                .Where(static row => OverrideName.IsMatch(row.Groups["env"].Value))
+                .Where(static row => !row.Groups["breach"].Value.Contains("exit 4", StringComparison.Ordinal))
+                .Select(static row => OverrideName.Match(row.Groups["env"].Value).Value
+                    + " → " + row.Groups["breach"].Value.Trim())
+                .Order(StringComparer.Ordinal),
+        ];
+
+        counterexamples.ShouldBeEmpty(
+            $"FS-12 §5 states \"{OverrideUniversal} whether the conversion proceeds at all "
+            + "(exit 4) and so cannot change a rendered document\", and rules out an override for "
+            + "the 255-unit limit on that ground. Its own table already carries override(s) that "
+            + "let the conversion proceed and change what is rendered.");
+    }
+
+    // ---- Seam 3: the module returns diagnostics, it does not hold a ReportBuilder ----
+
+    [Fact]
+    public void NumberFormats_and_Report_are_still_the_leaf_projects_the_ruling_assumes()
+    {
+        // Both halves of the Seam 3 reasoning are facts about these two project files. FS-02
+        // rejected giving the engine a ReportBuilder *because* FS-00 §4 makes NumberFormats a
+        // leaf, and recorded that the rejected candidate would not have cycled *because* Report
+        // is itself reference-free. Either project gaining a reference retires an argument FS-02
+        // is still printing as its reason.
+        RepoPaths.Text(NumberFormatsProject).ShouldNotContain("ProjectReference");
+        RepoPaths.Text(ReportProject).ShouldNotContain("ProjectReference");
+
+        foreach (string source in RepoPaths.Sources(NumberFormatsSources))
+        {
+            File.ReadAllText(source).ShouldNotContain(
+                "using Rendlio.Report",
+                customMessage: $"'{RepoPaths.Relative(source)}' reaches into Rendlio.Report. "
+                    + "FS-02 §1 rules that diagnostics travel out in the return value precisely "
+                    + "so this module never does.");
+        }
+    }
+
+    [Fact]
+    public void FS02s_diagnostic_index_covers_its_warning_table_exactly_once()
+    {
+        // §1 calls the DiagnosticKind comments "the exhaustive index" the report adapter looks up
+        // rather than derives, and §5's carrier table says which code rides on which return
+        // value. Three tables, one fact: a code in one and missing from another is either a
+        // decision that cannot be reported or a report entry nothing raises.
+        string fs02 = RepoPaths.Text(Fs02);
+        string[] published =
+        [
+            .. WarningRow.Matches(fs02).Select(static row => row.Groups["code"].Value).Order(StringComparer.Ordinal),
+        ];
+        published.Distinct(StringComparer.Ordinal).Count().ShouldBe(published.Length);
+
+        MatchCollection members = DiagnosticKindMember.Matches(fs02);
+        string[] indexed =
+        [
+            .. members.Select(static member => member.Groups["code"].Value)
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+        indexed.ShouldBe(published);
+
+        // W2103 is the one code the carrier table splits, because §15 rule 1 raises it inside
+        // Compile while §16 raises it upstream at id → code resolution. Every other code rides on
+        // exactly one carrier, or the caching rule cannot say how often it is reported.
+        List<string> carried =
+        [
+            .. CarrierRows().SelectMany(static row =>
+                Regex.Matches(row, "W2[0-9]{3}", RegexOptions.None, TimeSpan.FromSeconds(5))
+                    .Select(static match => match.Value)),
+        ];
+        carried.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ShouldBe(published);
+        carried.Count(static code => string.Equals(code, "W2103", StringComparison.Ordinal)).ShouldBe(2);
+        carried.Where(static code => !string.Equals(code, "W2103", StringComparison.Ordinal))
+            .GroupBy(static code => code, StringComparer.Ordinal)
+            .ShouldAllBe(group => group.Count() == 1);
+
+        // §1 prints the arithmetic over its own members, so it goes stale the moment a child adds
+        // one — and the count is what tells the adapter author how many ids to wire.
+        int withId = members.Count(static member =>
+            !member.Groups["id"].Value.Contains("no id", StringComparison.Ordinal));
+        string arithmetic = $"{NumberWord(withId)} of the {NumberWord(members.Count)} members carry an id and a status";
+        fs02.Contains(arithmetic, StringComparison.OrdinalIgnoreCase).ShouldBeTrue(
+            customMessage: $"§1's DiagnosticKind index has {members.Count} members, {withId} of "
+                + $"them carrying a feature id, so its prose should read \"{arithmetic}\".");
+
+        // A member either grades a feature or it does not; a half-filled row is unimplementable.
+        foreach (Match member in members)
+        {
+            bool hasId = !member.Groups["id"].Value.Contains("no id", StringComparison.Ordinal);
+            bool hasStatus = !member.Groups["status"].Value.Contains("Status = null", StringComparison.Ordinal);
+            hasStatus.ShouldBe(hasId, member.Groups["member"].Value);
+        }
+    }
+
+    [Fact]
+    public void FS02s_diagnostic_vocabularies_are_the_FS09_subsets_it_claims()
+    {
+        // §1 spells DiagnosticStatus and DiagnosticSeverity locally rather than referencing
+        // Rendlio.Report's enums — being a leaf, it has to — and states that each value maps 1:1
+        // onto FS-09's and that the omissions are deliberate. Both halves are checkable, and a
+        // new FeatureStatus member would silently turn "deliberate omission" into "stale list".
+        string fs02 = RepoPaths.Text(Fs02);
+        string[] status = [.. EnumMembers(fs02, "DiagnosticStatus")];
+        string[] severity = [.. EnumMembers(fs02, "DiagnosticSeverity")];
+
+        status.Except(Enum.GetNames<FeatureStatus>(), StringComparer.Ordinal).ShouldBeEmpty();
+        severity.Except(Enum.GetNames<WarningSeverity>(), StringComparer.Ordinal).ShouldBeEmpty();
+
+        foreach (string omitted in Enum.GetNames<FeatureStatus>().Except(status, StringComparer.Ordinal))
+        {
+            fs02.ShouldContain(
+                "." + omitted,
+                customMessage: $"FeatureStatus.{omitted} is absent from §1's DiagnosticStatus and "
+                    + "unmentioned in the paragraph that lists the deliberate omissions.");
+        }
+
+        foreach (string omitted in Enum.GetNames<WarningSeverity>().Except(severity, StringComparer.Ordinal))
+        {
+            fs02.ShouldContain(
+                "." + omitted,
+                customMessage: $"WarningSeverity.{omitted} is absent from §1's DiagnosticSeverity "
+                    + "and unmentioned in the paragraph that lists the deliberate omissions.");
+        }
+
+        // Omitting a severity is only defensible while no row of the table carries it.
+        WarningRow.Matches(fs02)
+            .Select(static row => row.Groups["severity"].Value)
+            .Distinct(StringComparer.Ordinal)
+            .Except(severity.Select(static name => name.ToLowerInvariant()), StringComparer.Ordinal)
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void FS02s_warning_templates_render_through_the_shipped_message_table()
+    {
+        // §1 consequence 2 rules that this module publishes these rows verbatim and a thin
+        // adapter feeds them to Rendlio.Report's table. So the wording FS-02 prints has to be
+        // wording that table can format: an unescaped brace is a FormatException at the decision
+        // point, found by the operator rather than by CI.
+        MatchCollection rows = WarningRow.Matches(RepoPaths.Text(Fs02));
+        rows.Count.ShouldBe(10);
+
+        List<WarningMessageDefinition> definitions = [];
+        Dictionary<string, int> holes = new(StringComparer.Ordinal);
+        foreach (Match row in rows)
+        {
+            string code = row.Groups["code"].Value;
+            int number = int.Parse(code[1..], CultureInfo.InvariantCulture);
+            (number is >= 2100 and <= 2199).ShouldBeTrue(code);
+
+            definitions.Add(new WarningMessageDefinition(
+                code,
+                Positional(row.Groups["template"].Value, out int count)));
+            holes[code] = count;
+        }
+
+        // Create throws on a duplicate or malformed code, so the range and uniqueness of FS-02's
+        // sub-range are proved by construction.
+        var table = WarningMessageTable.Create(definitions);
+
+        foreach (Match row in rows)
+        {
+            string code = row.Groups["code"].Value;
+            if (Unformattable.Contains(code, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            object?[] sentinels = [.. Enumerable.Range(0, holes[code]).Select(Sentinel)];
+            int index = 0;
+            string expected = NamedPlaceholder.Replace(
+                Unescape(row.Groups["template"].Value.Trim()),
+                _ => Sentinel(index++));
+
+            Should.NotThrow(() => table.Format(code, sentinels), code).ShouldBe(expected, code);
+        }
+    }
+
+    [Fact]
+    public void A_prestringified_argument_would_lose_the_specifier_FS02_publishes()
+    {
+        // §1 consequence 3 rules that MessageArgs carries values, not strings, and gives a
+        // concrete reason: string is not IFormattable, so W2104's 0x{lcid:X4} silently stops
+        // zero-padding. It is the one argument in the seam that is a claim about runtime
+        // behaviour rather than about a document, so it is worth executing rather than reading.
+        string template = WarningRow.Matches(RepoPaths.Text(Fs02))
+            .Single(static row => string.Equals(row.Groups["code"].Value, "W2104", StringComparison.Ordinal))
+            .Groups["template"].Value.Trim();
+        template.ShouldContain("0x{lcid:X4}");
+
+        var table = WarningMessageTable.Create(
+            [new WarningMessageDefinition("W2104", Positional(template, out _))]);
+
+        table.Format("W2104", [0x0409, "en-US"]).ShouldContain("0x0409");
+        table.Format("W2104", ["409", "en-US"]).ShouldContain("0x409");
+    }
+
+    [Fact]
+    public void The_caching_rule_rests_on_FS09s_aggregation_still_capping_at_twenty()
+    {
+        // §5's caching-vs-diagnostics rule justifies report-once-per-cache-key by naming the
+        // concrete harm of re-reporting: FS-09 aggregates (featureId, status) into a count with
+        // up to 20 locations, so a per-cell re-report inflates a published number. The 20 is a
+        // shipped constant, quoted in the FS.
+        string fs02 = RepoPaths.Text(Fs02);
+
+        fs02.ShouldContain($"count` with up to {ReportBuilder.MaxLocations} locations");
+        fs02.ShouldContain("A cache **hit** re-reports nothing");
+        fs02.ShouldContain("A cache **eviction** followed by a recompile re-reports nothing");
+    }
+
+    // ---- Seam 4: the [ENG] family, stated by exclusion ----
+
+    [Fact]
+    public void The_Scope_OUT_row_and_S4s_grammar_row_are_quantified_identically()
+    {
+        // The Scope row promised "detected, reported" for a family §4's grammar could not match,
+        // so the catch-all sent it to W2101 → General instead. Both halves now have to say one
+        // thing — same quantifier, same treatment, same boundary for what stays merely malformed
+        // — or it is back on the tokenizer author to guess which statement wins.
+        string scope = Line(Fs02, static line => line.StartsWith("| OUT |", StringComparison.Ordinal));
+        string grammar = Line(Fs02, static line =>
+            line.Contains("not matching any bracketed form above", StringComparison.Ordinal));
+
+        string[] agreed = ["letters-only", "token dropped", "unsupported"];
+        foreach (string term in agreed)
+        {
+            scope.ShouldContain(term);
+            grammar.ShouldContain(term);
+        }
+
+        // Scope is a milestone summary and defers the code to §4, which has to actually name it.
+        scope.ShouldContain("§4");
+        grammar.ShouldContain("W2102");
+
+        // The other half of the boundary: bracketed content that is not letters-only is merely
+        // malformed. Both statements have to draw the line in the same place, or the tokenizer
+        // author has to pick which document wins.
+        scope.ShouldContain("malformed code");
+        scope.ShouldContain("W2101 → General");
+        RepoPaths.Text(Fs02).ShouldContain("Bracketed content that is not letters-only stays W2101 → General");
+    }
+
+    [Fact]
+    public void FS02_names_no_feature_id_the_registry_does_not_carry()
+    {
+        // §4's row reports against an id that is decided but not registered, and FS-02 leaves it
+        // unnamed on purpose: REG001 scans docs/**/*.md and fails the build on an id
+        // spec/features.yaml does not carry. This is that rule scoped to the one document
+        // deliberately living with the gap, so the failure names FS-02 rather than the whole tree.
+        string registry = RepoPaths.Text(Registry);
+        List<string> unregistered =
+        [
+            .. FeatureIdReference.Matches(RepoPaths.Text(Fs02))
+                .Select(static match => match.Value)
+                .Distinct(StringComparer.Ordinal)
+                .Where(id => !registry.Contains(id + ",", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        unregistered.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void S4s_list_of_sites_to_respell_covers_every_site_that_defers_the_id()
+    {
+        // §4's note hands the registering WI an explicit list of the references that "then become
+        // spellable", and §Feature-registry-entries restates the count. That list is the WI's
+        // whole instruction set: a site it omits keeps a placeholder where §1 promises "the
+        // adapter looks it up, it never derives it" — the exact kind of hole this reconciliation
+        // exists to close.
+        string fs02 = RepoPaths.Text(Fs02);
+        List<string> sites =
+        [
+            .. RepoPaths.Lines(Fs02).Index()
+                .Where(static entry => DeferredIdSite.IsMatch(entry.Item))
+                .Select(static entry => $"{Fs02}:{entry.Index + 1}"),
+        ];
+
+        int claimed = CountedWord(fs02, @"the (?<count>[a-z]+) references in this document that then become spellable");
+        sites.Count.ShouldBe(
+            claimed,
+            customMessage: $"§4's note tells the registering WI to respell {claimed} references, "
+                + $"but FS-02 defers the id at {sites.Count} sites: {string.Join(", ", sites)}");
+
+        // §Feature-registry-entries counts the same set as "the row above and the N other
+        // references §4's note lists", so the two statements have to add up to one number.
+        int restated = 1 + CountedWord(fs02, @"the row above and the (?<count>[a-z]+) other references");
+        restated.ShouldBe(claimed);
+    }
+
+    // ---- Seam 5: §16 accounts for every id in 0–58 ----
+
+    [Fact]
+    public void S16_accounts_for_every_built_in_id_in_0_to_58_exactly_once()
+    {
+        // §16 calls itself "the complete index for the id space 0–58" and says no other document
+        // enumerates the set. Two fixtures assert "every id 0–49 renders per §16" and could not
+        // be written while 41–44 had neither a code nor a fallback. What makes them writable is
+        // that this is a partition, so it has to be one: no gaps, no id in two buckets.
+        string fs02 = RepoPaths.Text(Fs02);
+        string section = Section(fs02, "## 16. ", "## 17. ");
+
+        int[] printed =
+        [
+            .. BuiltInPair.Matches(section)
+                .Select(static match => int.Parse(match.Groups["id"].Value, CultureInfo.InvariantCulture)),
+        ];
+        printed.Distinct().Count().ShouldBe(printed.Length);
+        section.ShouldContain($"**{printed.Length.ToString(CultureInfo.InvariantCulture)} ids printed below**");
+
+        Match reserved = ReservedBlocks.Match(section);
+        reserved.Success.ShouldBeTrue();
+        Match unpinned = UnpinnedBlock.Match(section);
+        unpinned.Success.ShouldBeTrue();
+
+        int[] unpinnedIds = [.. Range(unpinned, "a", "b")];
+        List<int> accounted = [.. printed, .. Range(reserved, "a1", "a2"), .. Range(reserved, "b1", "b2"), .. unpinnedIds];
+
+        accounted.Distinct().Count().ShouldBe(accounted.Count);
+        accounted.Order().ShouldBe(Enumerable.Range(0, 59));
+
+        // The unpinned block ships the reserved block's fallback rather than an invented code,
+        // and OPEN-12 keeps the transcription visible instead of settled by default.
+        section.ShouldContain("map to `General`, emit W2103 once per id, report `approximated`");
+        section.ShouldContain("OPEN-12");
+        printed.Intersect(unpinnedIds).ShouldBeEmpty();
+
+        // W2103's row has to admit the second trigger, or those ids report a code no table
+        // documents.
+        WarningRow.Matches(fs02)
+            .Single(static row => string.Equals(row.Groups["code"].Value, "W2103", StringComparison.Ordinal))
+            .Groups["when"].Value.ShouldContain("41–44");
+    }
+
+    [Fact]
+    public void S16_quotes_the_registry_title_for_F_NUM_builtin_verbatim()
+    {
+        // §16's first consequence rests on the registry title still covering 0–58, and it quotes
+        // the title to make that checkable. A retitled row would leave §16 arguing from wording
+        // that no longer exists anywhere.
+        string title = Regex.Match(
+            RepoPaths.Text(Registry),
+            @"id: F-NUM-builtin,\s*area: NUM,\s*title: ""(?<title>[^""]+)""",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(5)).Groups["title"].Value;
+
+        title.ShouldNotBeEmpty();
+        RepoPaths.Text(Fs02).ShouldContain($"(\"{title}\")");
+    }
+
+    [Fact]
+    public void The_two_new_open_rows_carry_a_discovery_task_and_the_register_is_contiguous()
+    {
+        // Anything genuinely unpinned becomes an OPEN-n row with a discovery task and a shipping
+        // fallback, never an inference. A row with an empty task cell is a decision quietly
+        // parked; contiguity is what stops the next writer reusing a number.
+        MatchCollection rows = OpenRow.Matches(RepoPaths.Text(Fs02));
+        int[] numbers =
+        [
+            .. rows.Select(static row => int.Parse(row.Groups["number"].Value, CultureInfo.InvariantCulture)).Order(),
+        ];
+
+        numbers.ShouldBe(Enumerable.Range(1, numbers.Length));
+        numbers.ShouldContain(11);
+        numbers.ShouldContain(12);
+
+        foreach (Match row in rows)
+        {
+            row.Groups["question"].Value.Trim().ShouldNotBeEmpty();
+            row.Groups["task"].Value.Trim().ShouldNotBeEmpty();
+        }
+
+        // Both new rows name the fallback that ships meanwhile, which is what keeps the gap from
+        // reading as a blocked feature.
+        Row(rows, "11").ShouldContain("documented fallback");
+        Row(rows, "12").ShouldContain("approximated");
+    }
+
+    // ---- helpers ----
+
+    private static Dictionary<string, Match> LimitRows()
+    {
+        string section = Section(RepoPaths.Text(Fs12), "| Limit | Env override |", "## 6. ");
+        return LimitRow.Matches(section)
+            .Where(static row => !row.Groups["limit"].Value.Contains("---", StringComparison.Ordinal))
+            .ToDictionary(static row => row.Groups["limit"].Value.Trim(), static row => row, StringComparer.Ordinal);
+    }
+
+    private static IEnumerable<string> CarrierRows() =>
+        Section(RepoPaths.Text(Fs02), "| Diagnostic | Carrier | Reported |", "## 6. ")
+            .Split('\n')
+            .Where(static line => line.StartsWith("| W2", StringComparison.Ordinal));
+
+    private static string[] EnumMembers(string document, string name) =>
+        Regex.Match(
+                document,
+                "public enum " + name + @" \{(?<members>[^}]*)\}",
+                RegexOptions.None,
+                TimeSpan.FromSeconds(5))
+            .Groups["members"].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static IEnumerable<int> Range(Match match, string from, string to)
+    {
+        int first = int.Parse(match.Groups[from].Value, CultureInfo.InvariantCulture);
+        int last = int.Parse(match.Groups[to].Value, CultureInfo.InvariantCulture);
+        return Enumerable.Range(first, last - first + 1);
+    }
+
+    private static string Section(string document, string from, string to)
+    {
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+        int end = document.IndexOf(to, start, StringComparison.Ordinal);
+        return end < 0 ? document[start..] : document[start..end];
+    }
+
+    private static string Line(string relative, Func<string, bool> predicate) =>
+        RepoPaths.Lines(relative).Single(predicate);
+
+    private static string Row(MatchCollection rows, string number) =>
+        rows.Single(row => string.Equals(row.Groups["number"].Value, number, StringComparison.Ordinal)).Value;
+
+    private static int CountedWord(string document, string pattern) =>
+        NumberWords[Regex.Match(document, pattern, RegexOptions.None, TimeSpan.FromSeconds(5))
+            .Groups["count"].Value];
+
+    private static string NumberWord(int value) =>
+        NumberWords.Single(pair => pair.Value == value).Key;
+
+    /// <summary>
+    /// A published template as a composite format string: markdown's escaped pipes unescaped,
+    /// named holes numbered left to right, format specifiers preserved. Dropping the specifier is
+    /// the very bug §1 consequence 3 rules against, so the conversion must not commit it.
+    /// </summary>
+    private static string Positional(string template, out int holes)
+    {
+        int count = 0;
+        string rendered = NamedPlaceholder.Replace(
+            Unescape(template.Trim()),
+            match => "{" + count++ + match.Groups["spec"].Value + "}");
+        holes = count;
+        return rendered;
+    }
+
+    /// <summary>Markdown cell escaping removed: <c>\|</c> is a literal pipe, not a cell break.</summary>
+    private static string Unescape(string cell) => cell.Replace("\\|", "|", StringComparison.Ordinal);
+
+    private static string Sentinel(int index) =>
+        "<<" + index.ToString(CultureInfo.InvariantCulture) + ">>";
+}
