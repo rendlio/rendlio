@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -23,6 +24,15 @@ public sealed class FillReaderTests
     /// </summary>
     private const string NamedFormats =
         """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""";
+
+    /// <summary>
+    /// One <c>fill</c> exercising every number §6.5 reads: <c>@degree</c>, the four insets and two
+    /// stop positions, each written with a fraction no locale-sensitive parse survives.
+    /// </summary>
+    private const string CultureGradient =
+        """<fill><gradientFill type="linear" degree="45.5" left="0.125" right="0.25" top="0.375" bottom="0.625">"""
+        + """<stop position="0.25"><color rgb="FF000000"/></stop>"""
+        + """<stop position="0.75"><color rgb="FFFFFFFF"/></stop></gradientFill></fill>""";
 
     private static readonly Rgba Orange = Rgba.FromRgb(0xFF, 0x80, 0x00);
     private static readonly Rgba Azure = Rgba.FromRgb(0x00, 0x40, 0xFF);
@@ -572,6 +582,103 @@ public sealed class FillReaderTests
 
         // And the dxf's own pattern raised nothing: the CF front owns dxf contents (§6.2).
         run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void Every_number_section_6_5_reads_is_read_invariantly(string culture)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)". §6.5's numeric surface is six
+        // attributes wide — @degree, the four insets and every stop's @position — and none of them
+        // is reached by StyleTableReaderTests' culture probe, whose fills table is a bare
+        // `patternType="none"`. Under de-DE and tr-TR alike `0.25` is not a number at all
+        // (NumberStyles.Float admits no group separator), so an ambient-culture parse would drop
+        // both stops with a W2010 and paint nothing, and `45.5` would become 0. Compared against
+        // the invariant run and then stated outright, so a run agreeing with a silently-broken
+        // baseline still fails.
+        StyleRunResult invariant = Read(CultureGradient);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The culture has to be live for any of this to mean anything: this project sets
+            // InvariantGlobalization=false, and under the repo-wide default every CultureInfo here
+            // would collapse to the invariant one and the theory would pass vacuously.
+            CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+            CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator
+                .ShouldNotBe(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator, culture);
+
+            StyleRunResult run = Read(CultureGradient);
+            Fill.Gradient fill = Gradient(run, 0);
+
+            fill.Degree.ShouldBe(45.5);
+            fill.Left.ShouldBe(0.125);
+            fill.Right.ShouldBe(0.25);
+            fill.Top.ShouldBe(0.375);
+            fill.Bottom.ShouldBe(0.625);
+            fill.Stops.Select(static stop => stop.Position).ShouldBe([0.25, 0.75]);
+
+            // (0.5 − 0.25) / (0.75 − 0.25) = 0.5, so each channel is round(255 × 0.5) = 128.
+            fill.M1Solid.ShouldBe(Rgba.FromRgb(0x80, 0x80, 0x80));
+
+            // Nothing was unreadable, and the report reads exactly as the invariant run's does.
+            run.Has(ParseWarnings.UnknownEnumValue).ShouldBeFalse();
+            run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(1);
+            run.Warnings.Select(static warning => (warning.Code, warning.Message))
+                .ShouldBe(invariant.Warnings.Select(static warning => (warning.Code, warning.Message)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_decimal_comma_is_not_a_number_in_section_6_5_even_under_its_own_culture(string culture)
+    {
+        // The other half of the reading above. `0,5` is the de-DE spelling of a half and is outside
+        // xsd:double's lexical space, so §6.5 has no point on the axis to place the stop at: it is
+        // dropped with a W2010 and the gradient paints nothing, on every machine (FS-00 §3 R4). A
+        // reader that accepted it would make the same file render differently per host locale.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+
+            StyleRunResult run = Read(
+                """<fill><gradientFill degree="45,5"><stop position="0,5">"""
+                + """<color rgb="FF00FF00"/></stop></gradientFill></fill>""");
+
+            Fill.Gradient fill = Gradient(run, 0);
+            fill.Degree.ShouldBe(0.0);
+            fill.Stops.ShouldBeEmpty();
+            fill.M1Solid.ShouldBeNull();
+
+            // One W2010 per attribute, each quoting the value verbatim and in the order the reader
+            // met them — @degree is an attribute of the element, the stop is a child of it. Both
+            // tie on severity, code and location, and FS-09 §6's sort is stable.
+            run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(2);
+            run.Warnings
+                .Where(warning => string.Equals(
+                    warning.Code,
+                    ParseWarnings.UnknownEnumValue,
+                    StringComparison.Ordinal))
+                .Select(static warning => warning.Message)
+                .ShouldBe([
+                    "Unknown enum value '45,5' on gradientFill/@degree; default used.",
+                    "Unknown enum value '0,5' on gradientFill/stop/@position; default used.",
+                ]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>

@@ -376,6 +376,34 @@ public sealed class StyleTableTests
         alignment.AngleDegrees.ShouldBeNull();
     }
 
+    [Fact]
+    public void The_fills_table_is_a_snapshot_of_the_list_it_was_built_from()
+    {
+        // §6.5 turned `fills` from a slot count into a public list of records, so the copy the
+        // constructor takes is now part of the contract: a caller that kept its builder list must
+        // not be able to reach into a built table, which every stage downstream of parsing shares.
+        // The four sibling tables are still ints and cannot be reached into at all.
+        List<Fill> supplied = [Fill.None];
+
+        StyleTable table = new(
+            [CellFormat.Default],
+            [],
+            [],
+            ImmutableDictionary<int, string>.Empty,
+            fontCount: 1,
+            fills: supplied,
+            borderCount: 1,
+            differentialFormatCount: 0,
+            tableStyleCount: 0,
+            IndexedPalette.Default);
+
+        supplied[0] = new Fill.Pattern(PatternType.DarkGrid, Rgba.Black, Rgba.White);
+        supplied.Add(new Fill.Pattern(PatternType.Solid, Rgba.Black, Rgba.White));
+
+        table.Fills.ShouldHaveSingleItem().ShouldBeSameAs(Fill.None);
+        table.FillCount.ShouldBe(1);
+    }
+
     private static CellFormat Format(int numberFormatId = 0, int fontId = 0, int? styleXfId = null) =>
         CellFormat.Default with { NumberFormatId = numberFormatId, FontId = fontId, StyleXfId = styleXfId };
 
