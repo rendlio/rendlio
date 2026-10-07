@@ -70,7 +70,7 @@ occurrence. That is the reading §5's `F-PARSE-rich-text` already takes for the 
 algorithm for the one tinted case. No oracle reading is involved and none is claimed: this fixture
 pins what the FS *says*. The readings §6.4 does not state — an unknown `scheme`/`vertAlign` value,
 a `scheme` whose theme declares no face for the slot, a non-positive `sz`, a repeated child — are
-**OPEN-30**, and the fixture records the implemented answer rather than an Excel measurement.
+**OPEN-32**, and the fixture records the implemented answer rather than an Excel measurement.
 
 ## Assertions
 

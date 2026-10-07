@@ -69,7 +69,7 @@ dash arrays a style prints as are the layout module's, so nothing is approximate
 oracle reading is involved. In particular this fixture makes **no claim about how any of the
 fourteen styles prints** — the stroke widths and dash arrays are **OPEN-11**, owned by the layout
 FS and measured by a fixture shared with it. The readings §6.6 does not state — an unknown style
-token, a repeated side, a colour on a `none` side — are **OPEN-30**.
+token, a repeated side, a colour on a `none` side — are **OPEN-32**.
 
 ## Assertions
 

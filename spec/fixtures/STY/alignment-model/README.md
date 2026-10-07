@@ -82,7 +82,7 @@ nothing because it renders nothing.
 **FS-01 §6.8's own text, which is normative.** No oracle reading is involved and none is claimed.
 What Excel *does* with a rotated or distributed cell is FS-03 §8's subject and is not litigated
 here; what §6.8 leaves unstated — `readingOrder` values outside 0–2, a malformed `@indent`, a
-`@textRotation` in neither range — is FS-01 **OPEN-19** and **OPEN-30**, and this fixture records
+`@textRotation` in neither range — is FS-01 **OPEN-19** and **OPEN-32**, and this fixture records
 the implemented reading rather than a measurement.
 
 ## Assertions

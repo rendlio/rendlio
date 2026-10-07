@@ -924,7 +924,7 @@ public sealed class StyleTableReaderTests
     {
         // §6.4 declares each child of a `font` at most once, so a repeat is malformed markup that
         // needs a rule rather than an accident. First wins — the reading RichTextReader already
-        // takes for the same properties on an `rPr` (FS-01 OPEN-30).
+        // takes for the same properties on an `rPr` (FS-01 OPEN-32).
         string body =
             """<fonts count="1"><font><name val="First"/><name val="Second"/><sz val="8"/><sz val="9"/>"""
             + """<u val="double"/><u val="none"/><color rgb="FF102030"/><color rgb="FF405060"/></font></fonts>"""
@@ -1053,7 +1053,7 @@ public sealed class StyleTableReaderTests
         // §6.4 says a `scheme` value "replaces the typeface", and a workbook with no theme part
         // offers nothing to replace it with. The record's own `name` stands and the scheme is still
         // recorded, so reporting and the text module's fallback both know a theme face was asked
-        // for — OPEN-24 (d)'s reading for the same element on an `rPr`, and OPEN-30 here. Silent:
+        // for — OPEN-24 (d)'s reading for the same element on an `rPr`, and OPEN-32 here. Silent:
         // §6.4 gives the case no code, and StylePackage builds no theme part.
         string body =
             """<fonts count="1"><font><name val="Stated"/><scheme val="major"/></font></fonts>"""
@@ -1077,7 +1077,7 @@ public sealed class StyleTableReaderTests
     {
         // §6.1's synthetic xf 0 stands in for an absent `cellXfs`, but nothing stands in for an
         // absent `fonts` or `borders`: the part declared no record, so there is none, and an id
-        // that addresses nothing is signalled rather than silently defaulted (FS-01 OPEN-30).
+        // that addresses nothing is signalled rather than silently defaulted (FS-01 OPEN-32).
         StyleTable table = StyleRun.Build(StylePackage.With(StylePackage.CellFormats(1))).Table;
 
         table.Fonts.ShouldBeEmpty();

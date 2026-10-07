@@ -348,7 +348,7 @@ public sealed class StyleTable
     /// <returns>
     /// <see langword="false"/> when the id addresses no record. FS-01 assigns that case no warning
     /// code — the same silence §6.2 leaves for a style index past <c>cellXfs</c> — so the reading
-    /// is signalled here and the consumer owns the report entry (FS-01 OPEN-30).
+    /// is signalled here and the consumer owns the report entry (FS-01 OPEN-32).
     /// </returns>
     public bool TryResolveFont(int fontId, out FontRecord font)
     {
@@ -384,7 +384,7 @@ public sealed class StyleTable
     /// </param>
     /// <returns>
     /// <see langword="false"/> when the id addresses no record, for the reason
-    /// <see cref="TryResolveFont(int, out FontRecord)"/> gives (FS-01 OPEN-30).
+    /// <see cref="TryResolveFont(int, out FontRecord)"/> gives (FS-01 OPEN-32).
     /// </returns>
     public bool TryResolveBorder(int borderId, out BorderRecord border)
     {
