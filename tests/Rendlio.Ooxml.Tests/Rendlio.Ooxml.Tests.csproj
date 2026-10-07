@@ -43,6 +43,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+    <!-- FS-11 §2.2/§2.3/§2.6 run over the finished model, so the fixtures that assert W6001,
+         W6002 and the report's `formulas` block have to run the whole off-mode pipeline — parse
+         then report — exactly as the engine will. Rendlio.Recalc is stage 3 and this project is
+         where the stage-1 fixtures live, so the run helper reaches forward one stage rather than
+         a second copy of the off-mode rules living here. -->
+    <ProjectReference Include="..\..\src\Rendlio.Recalc\Rendlio.Recalc.csproj" />
   </ItemGroup>
 
 </Project>

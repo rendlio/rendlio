@@ -1,0 +1,219 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// <c>spec/fixtures/PARSE/cell-types-all</c> — FS-01 §4.3's whole <c>c/@t</c> table read out of
+/// the committed bytes: every type, all fourteen error literals, and each row's documented
+/// failure branch.
+/// </summary>
+public sealed class CellTypesFixtureTests
+{
+    [Fact]
+    public void A_shared_string_index_resolves_through_the_table()
+    {
+        // §4.3: "v = 0-based index". The text comes from the sst, not from the cell.
+        CellText.Of(Cell("A1")).ShouldBe([ValueFixtures.SharedText]);
+    }
+
+    [Fact]
+    public void A_shared_string_index_out_of_range_is_blank_and_W1017()
+    {
+        // §4.3: "out of range → Blank + W1017". The table holds one entry, so 99 addresses
+        // nothing.
+        WorksheetRunResult run = Run();
+
+        Cell(run, "B1").Value.ShouldBe(CellValue.Blank.Instance);
+        run.Warning(ParseWarnings.SharedStringIndexOutOfRange)
+            .Message.ShouldContain(ValueFixtures.OutOfRangeIndex);
+
+        // Status skipped, not unsupported: the string is missing from the input rather than
+        // beyond the engine, so it never pushes the exit code past 1 (FS-11 §2.2's distinction,
+        // applied to the same species of loss).
+        run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Skipped)
+            .Locations.Select(static location => location.Ref).ShouldContain("B1");
+    }
+
+    [Fact]
+    public void A_cached_formula_string_is_one_plain_run()
+    {
+        // §4.3's `str` row: "plain single-run Text" — no rich-run structure to read.
+        CellText.Of(Cell("C1")).ShouldBe([ValueFixtures.CachedText]);
+    }
+
+    [Fact]
+    public void An_inline_string_comes_from_the_is_element()
+    {
+        // §4.3's `inlineStr` row: "`is` element, same structure as `si` (§5)", read through the
+        // same RichTextReader — which is what records the F-PARSE-inline-strings occurrence.
+        WorksheetRunResult run = Run();
+
+        CellText.Of(Cell(run, "D1")).ShouldBe([ValueFixtures.InlineText]);
+        run.Feature(Features.F_PARSE_InlineStrings, FeatureStatus.Rendered)
+            .Locations.Select(static location => location.Ref).ShouldContain("D1");
+    }
+
+    [Theory]
+    [InlineData("E1", true)]
+    [InlineData("F1", false)]
+    public void A_boolean_is_v_in_zero_one(string reference, bool expected)
+    {
+        Cell(reference).Value.ShouldBe(new CellValue.Boolean(expected));
+    }
+
+    [Theory]
+
+    // §4.3's first row, both spellings: "absent or n".
+    [InlineData("G1", 42.5)]
+    [InlineData("H1", -125)]
+    public void A_number_round_trips_through_the_invariant_culture(string reference, double expected)
+    {
+        Cell(reference).Value.ShouldBe(new CellValue.Number(expected));
+    }
+
+    [Fact]
+    public void An_unparseable_number_is_text_and_W1019()
+    {
+        WorksheetRunResult run = Run();
+
+        CellText.Of(Cell(run, "I1")).ShouldBe([ValueFixtures.UnparseableNumber]);
+        run.Warning(ParseWarnings.UnparseableNumericValue)
+            .Message.ShouldContain(ValueFixtures.UnparseableNumber);
+    }
+
+    [Fact]
+    public void An_iso_date_becomes_a_serial_through_the_section_4_4_inverse()
+    {
+        // §4.3: "converted to a serial per §4.4 inverse mapping". The model holds the serial, and
+        // the parts it names are the ones §4.4 delivers — the assertion FS-02 §10 will build on.
+        WorksheetRunResult run = Run();
+
+        CellValue.Number value = Cell(run, "J1").Value.ShouldBeOfType<CellValue.Number>();
+        value.Value.ShouldBe(ValueFixtures.IsoDateSerial);
+        DateSerial.SerialToDateParts(value.Value, DateSystem.Date1900)
+            .ShouldBe(new DateParts(2026, 3, 5, 0.25));
+
+        run.Feature(Features.F_PARSE_DateSystems, FeatureStatus.Rendered)
+            .Locations.Select(static location => location.Ref).ShouldContain("J1");
+    }
+
+    [Fact]
+    public void An_iso_date_before_the_epoch_stays_text_and_is_W1022()
+    {
+        // §4.3: "date before the system epoch … kept as Text + W1022". 1899-12-31 precedes the
+        // 1900 system's first day by one.
+        WorksheetRunResult run = Run();
+
+        CellText.Of(Cell(run, "K1")).ShouldBe([ValueFixtures.IsoDateBeforeEpoch]);
+        run.Warning(ParseWarnings.IsoDateOutOfRange).Message.ShouldContain(ValueFixtures.IsoDateBeforeEpoch);
+        run.Feature(Features.F_PARSE_DateSystems, FeatureStatus.Approximated)
+            .Locations.Select(static location => location.Ref).ShouldContain("K1");
+    }
+
+    [Fact]
+    public void A_type_outside_the_table_keeps_its_characters_and_is_W2010()
+    {
+        // Not a row §4.3 has — FS-01 OPEN-29 (d). The reading is the table's own failure shape:
+        // render the characters, report the attribute that was outside its declared set.
+        WorksheetRunResult run = Run();
+
+        CellText.Of(Cell(run, "L1")).ShouldBe([ValueFixtures.UnknownTypeValue]);
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain(ValueFixtures.UnknownCellType);
+    }
+
+    [Fact]
+    public void All_fourteen_error_literals_map_to_their_own_member()
+    {
+        // §4.3's error row, walked in the order the FS spells it. Asserted as a whole sequence
+        // rather than case by case, so a literal mapped to its neighbour cannot pass.
+        WorksheetRunResult run = Run();
+
+        IEnumerable<CellError> read = Enumerable.Range(1, ValueFixtures.ErrorLiterals.Count)
+            .Select(column => Cell(run, Reference(column, 2)).Value.ShouldBeOfType<CellValue.Error>().Value);
+
+        read.ShouldBe(
+        [
+            CellError.Null,
+            CellError.Div0,
+            CellError.Value,
+            CellError.Ref,
+            CellError.Name,
+            CellError.Num,
+            CellError.NA,
+            CellError.GettingData,
+            CellError.Spill,
+            CellError.Calc,
+            CellError.Field,
+            CellError.Connect,
+            CellError.Blocked,
+            CellError.Python,
+        ]);
+    }
+
+    [Fact]
+    public void An_error_literal_outside_the_fourteen_is_Unknown_and_W1018()
+    {
+        // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The literal
+        // survives in the warning — CellValue.Error carries a CellError and no text, which is
+        // FS-01 OPEN-29 (e).
+        WorksheetRunResult run = Run();
+
+        Cell(run, Reference(ValueFixtures.ErrorLiterals.Count + 1, 2))
+            .Value.ShouldBe(new CellValue.Error(CellError.Unknown));
+        run.Warning(ParseWarnings.UnknownErrorLiteral).Message.ShouldContain(ValueFixtures.UnknownErrorLiteral);
+    }
+
+    [Fact]
+    public void The_phonetic_flag_is_recorded_on_the_sheet()
+    {
+        // §4.3: "@ph phonetic display flag is recorded (§4.9)". Recorded, not warned about —
+        // W1025's severity depends on §4.9's display rule, which is the detect-only child's.
+        WorksheetRunResult run = Run();
+
+        run.Only.Sheet.Detections.Phonetic.ShouldBeTrue();
+        run.Has(ParseWarnings.PhoneticGuidePresent).ShouldBeFalse();
+
+        // The flag changes nothing about the cell's own value.
+        CellText.Of(Cell(run, "A3")).ShouldBe([ValueFixtures.SharedText]);
+    }
+
+    [Fact]
+    public void Each_failure_branch_warns_exactly_once()
+    {
+        // One cell each, so a reader that reported per row, per sheet or twice per cell fails
+        // here rather than in a fixture that happens to have one of everything.
+        WorksheetRunResult run = Run();
+
+        run.Count(ParseWarnings.SharedStringIndexOutOfRange).ShouldBe(1);
+        run.Count(ParseWarnings.UnparseableNumericValue).ShouldBe(1);
+        run.Count(ParseWarnings.IsoDateOutOfRange).ShouldBe(1);
+        run.Count(ParseWarnings.UnknownErrorLiteral).ShouldBe(1);
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
+
+        // Nothing in this sheet is a formula, so FS-11's codes have nothing to say about it.
+        run.Has(Recalc.RecalcWarnings.MissingCachedResult).ShouldBeFalse();
+        run.Has(Recalc.RecalcWarnings.ValuesMayBeStale).ShouldBeFalse();
+        run.Formulas.ShouldBe(new FormulaReport(0, 0, RecalcMode.Off, null));
+    }
+
+    [Fact]
+    public void The_sheet_records_one_rendered_occurrence_for_its_values()
+    {
+        // FS-09 §3 shows `rendered` in diagnose mode only, and §4.3's faithful half is recorded
+        // once for the sheet rather than once per cell — a count of the workbook is not a fact
+        // about the feature.
+        Run().Feature(Features.F_PARSE_CellValues, FeatureStatus.Rendered).Count.ShouldBe(1);
+    }
+
+    private static WorksheetRunResult Run() =>
+        WorksheetRun.BuildFile(RepoPaths.FixtureInput(ValueFixtures.CellTypesAll));
+
+    private static Cell Cell(string reference) => Cell(Run(), reference);
+
+    private static Cell Cell(WorksheetRunResult run, string reference) =>
+        run.Only.Sheet.Rows.SelectMany(static row => row.Cells)
+            .Single(cell => string.Equals(cell.Ref.ToA1(), reference, StringComparison.Ordinal));
+
+    private static string Reference(int column, int row) => new CellRef(row, column).ToA1();
+}

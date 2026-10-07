@@ -93,6 +93,21 @@ public static class WorksheetReader
     /// <see cref="IndexedPalette.Default"/> — which is also what an <c>indexedColors</c>-free
     /// <c>styles.xml</c> yields.
     /// </param>
+    /// <param name="sharedStrings">
+    /// The workbook's shared-string table, from <see cref="SharedStringReader.Read"/>, for the
+    /// cells carrying <c>t="s"</c> (§4.3). Omit it only for a workbook that has no such part:
+    /// every <c>t="s"</c> index is then out of range and reported W1017, which is what §4.3 asks
+    /// for and not a silent blank.
+    /// </param>
+    /// <param name="strings">
+    /// The workbook's rich-text reader, for cells carrying <c>t="inlineStr"</c> (§4.3, §5). Pass
+    /// the same instance the shared-string pass used — W2009 is once per workbook. Omitted, one
+    /// is made from <paramref name="theme"/> and <paramref name="palette"/>.
+    /// </param>
+    /// <param name="dateSystem">
+    /// The workbook's date system (§4.4), for the <c>t="d"</c> inverse. The default is the one an
+    /// absent <c>workbookPr/@date1904</c> means.
+    /// </param>
     /// <returns>The same sheet with its format, columns, rows and RTL flag filled in.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
@@ -113,7 +128,10 @@ public static class WorksheetReader
         Sheet sheet,
         OpcPart part,
         ResolvedTheme? theme = null,
-        IndexedPalette? palette = null) =>
+        IndexedPalette? palette = null,
+        IReadOnlyList<RichText>? sharedStrings = null,
+        RichTextReader? strings = null,
+        DateSystem dateSystem = DateSystem.Date1900) =>
         ReadContent(
             package,
             graph,
@@ -125,7 +143,10 @@ public static class WorksheetReader
             valueReader: null,
             elements: null,
             theme,
-            palette).Sheet;
+            palette,
+            sharedStrings,
+            strings,
+            dateSystem).Sheet;
 
     /// <summary>
     /// The same read, returning the two facts FS-01 §3 asks to be recorded and §4.1 has nowhere to
@@ -141,7 +162,7 @@ public static class WorksheetReader
     /// <param name="part">The worksheet part.</param>
     /// <param name="valueReader">
     /// The §4.3–§4.5 seam, or <see langword="null"/> for the implementation this milestone ships
-    /// (<see cref="NumericCellValueReader"/>).
+    /// (<see cref="TypedCellValueReader"/>).
     /// </param>
     /// <param name="elements">
     /// The seam for the elements §3 assigns to sibling modules, or <see langword="null"/> for the
@@ -149,6 +170,9 @@ public static class WorksheetReader
     /// </param>
     /// <param name="theme">The workbook's theme, or <see langword="null"/>; see <see cref="Read"/>.</param>
     /// <param name="palette">The workbook's legacy palette, or <see langword="null"/>; see <see cref="Read"/>.</param>
+    /// <param name="sharedStrings">The workbook's string table, or <see langword="null"/>; see <see cref="Read"/>.</param>
+    /// <param name="strings">The workbook's rich-text reader, or <see langword="null"/>; see <see cref="Read"/>.</param>
+    /// <param name="dateSystem">The workbook's date system; see <see cref="Read"/>.</param>
     /// <returns>Everything one pass over the part found.</returns>
     internal static WorksheetContent ReadContent(
         GuardedPackage package,
@@ -161,7 +185,10 @@ public static class WorksheetReader
         ICellValueReader? valueReader,
         IWorksheetElementHandler? elements = null,
         ResolvedTheme? theme = null,
-        IndexedPalette? palette = null)
+        IndexedPalette? palette = null,
+        IReadOnlyList<RichText>? sharedStrings = null,
+        RichTextReader? strings = null,
+        DateSystem dateSystem = DateSystem.Date1900)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(graph);
@@ -171,6 +198,7 @@ public static class WorksheetReader
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(part);
 
+        IndexedPalette colours = palette ?? IndexedPalette.Default;
         var pass = new WorksheetPass(
             sheet.Name,
             graph,
@@ -178,10 +206,14 @@ public static class WorksheetReader
             governor,
             report,
             budget,
-            valueReader ?? new NumericCellValueReader(report),
+            valueReader ?? new TypedCellValueReader(
+                report,
+                sharedStrings ?? [],
+                strings ?? new RichTextReader(report, theme, colours),
+                dateSystem),
             elements ?? DeferredWorksheetElements.Instance,
             theme,
-            palette ?? IndexedPalette.Default);
+            colours);
 
         _ = PartReader.Read(
                 package,
@@ -243,6 +275,11 @@ public static class WorksheetReader
         private bool? _fitToPage;
         private string? _drawingRelationshipId;
         private string? _legacyDrawingRelationshipId;
+
+        // §4.3: "@ph phonetic display flag is recorded (§4.9)". ORed over the sheet's cells,
+        // because §4.9's rule — and the severity of the W1025 the detect-only child raises — is
+        // about whether the *sheet* displays phonetics, not about which cell did.
+        private bool _phonetic;
 
         // §3's "accepted and normalised by a stable sort, and emit W1030 once per affected sheet".
         private bool _orderDisturbed;
@@ -332,9 +369,35 @@ public static class WorksheetReader
             }
 
             var rows = new List<Row>(_rows.Count);
+            bool values = false;
+            bool formulas = false;
             foreach (RowDraft draft in _rows)
             {
-                rows.Add(draft.ToRow());
+                var row = draft.ToRow();
+                rows.Add(row);
+                foreach (Cell cell in row.Cells)
+                {
+                    values |= cell.Value is not CellValue.Blank;
+                    formulas |= cell.Formula is not null;
+                }
+            }
+
+            // §4.3 and §4.5 read faithfully, recorded once for the sheet rather than once per
+            // cell: FS-09 §3 shows `rendered` entries in diagnose mode only, where the question is
+            // "what did you find in this file", and a per-cell answer to it would be a count of
+            // the workbook rather than a fact about the feature. The deviating cells recorded
+            // their own occurrences at their own locations as they were read.
+            if (values)
+            {
+                report.Add(Features.F_PARSE_CellValues, FeatureStatus.Rendered, ReportLocation.ForSheet(sheetName));
+            }
+
+            if (formulas)
+            {
+                report.Add(
+                    Features.F_PARSE_FormulaCached,
+                    FeatureStatus.Rendered,
+                    ReportLocation.ForSheet(sheetName));
             }
 
             long used = UsedRange();
@@ -378,7 +441,15 @@ public static class WorksheetReader
                     ConditionalFormatting = _conditionalFormatting.Blocks,
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
                     Hyperlinks = _detections.Hyperlinks,
-                    Detections = detections,
+
+                    // ORed into what the detect-only pass completed rather than assigned: §4.9
+                    // counts `rPh`/`phoneticPr` in the strings and `col/@phonetic` too, and those
+                    // belong to the detect-only child. This pass contributes the one flag §4.3
+                    // gives it, `c/@ph`.
+                    Detections = detections with
+                    {
+                        Phonetic = detections.Phonetic || _phonetic,
+                    },
                 },
                 _fitToPage,
                 _drawingRelationshipId,
@@ -1012,6 +1083,7 @@ public static class WorksheetReader
             }
 
             CellContent content = valueReader.Read(reader, cellLocation);
+            _phonetic |= content.Phonetic;
             var cell = new Cell(cellRef, content.Value, xf, content.Formula);
 
             if (column == lastColumn && draft.Cells.Count > 0)
@@ -1167,24 +1239,15 @@ public static class WorksheetReader
             sheetName,
             string.Format(CultureInfo.InvariantCulture, "{0}:{0}", index1));
 
-        private static string Reference(CellRef cell) => Reference(cell.Row1, cell.Col1);
+        private static string Reference(CellRef cell) => cell.ToA1();
 
         /// <summary>
-        /// An A1 reference, for a report location or a W1016 message about a cell the file never
-        /// spelled. The inverse of §4.2's algorithm, so <c>value(A) = 1</c> makes the arithmetic
-        /// bijective rather than positional.
+        /// An A1 reference for a row/column pair, including the pair §4.2 cannot address — the
+        /// W1016 that reports such a cell has to name it. <see cref="CellRef.ToA1"/> is §4.2's
+        /// inverse and lives on the model, so FS-11's own report entries spell a cell the same way
+        /// this pass does.
         /// </summary>
-        private static string Reference(int row, int column)
-        {
-            Span<char> letters = stackalloc char[A1Reference.MaxColumnLetters + 1];
-            int at = letters.Length;
-            for (int remaining = column; remaining > 0; remaining = (remaining - 1) / 26)
-            {
-                letters[--at] = (char)('A' + ((remaining - 1) % 26));
-            }
-
-            return string.Concat(letters[at..], row.ToString(CultureInfo.InvariantCulture));
-        }
+        private static string Reference(int row, int column) => new CellRef(row, column).ToA1();
 
         /// <summary>
         /// The one wording for every <c>skipped</c> occurrence this reader records:

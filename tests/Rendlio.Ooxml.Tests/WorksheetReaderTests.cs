@@ -599,13 +599,8 @@ public sealed class WorksheetReaderTests
 
     [Theory]
 
-    // Everything outside §4.3's first table row: this milestone's seam reports rather than guesses.
-    [InlineData("""t="s"><v>0</v>""")]
-    [InlineData("""t="inlineStr"><is><t>x</t></is>""")]
-    [InlineData("""t="b"><v>1</v>""")]
-    [InlineData("""t="e"><v>#REF!</v>""")]
-    [InlineData("""t="d"><v>2026-01-01</v>""")]
-    [InlineData("""><v>not-a-number</v>""")]
+    // §4.3's failure branches: "value becomes Text(raw)", never a guess and never a silent blank.
+    [InlineData("""><v>not-a-number</v>""", "not-a-number", ParseWarnings.UnparseableNumericValue)]
 
     // Non-finite. `double.TryParse` matches NumberFormatInfo.InvariantInfo's NaNSymbol and
     // PositiveInfinitySymbol regardless of the NumberStyles flags, and since .NET Core 3.0 an
@@ -615,22 +610,37 @@ public sealed class WorksheetReaderTests
     // silent approximation. Rendlio.Ir also treats non-finite as a hard error
     // (CanonicalJsonBuilder.FormatPt throws), so letting one through converts a reportable
     // warning into an exit-5 crash on a ~1 KB file.
-    [InlineData("""><v>NaN</v>""")]
-    [InlineData("""><v>Infinity</v>""")]
-    [InlineData("""><v>-Infinity</v>""")]
-    [InlineData("""><v>1e309</v>""")]
-    public void A_value_this_milestone_cannot_read_is_reported_rather_than_guessed(string cell)
+    [InlineData("""><v>NaN</v>""", "NaN", ParseWarnings.UnparseableNumericValue)]
+    [InlineData("""><v>Infinity</v>""", "Infinity", ParseWarnings.UnparseableNumericValue)]
+    [InlineData("""><v>-Infinity</v>""", "-Infinity", ParseWarnings.UnparseableNumericValue)]
+    [InlineData("""><v>1e309</v>""", "1e309", ParseWarnings.UnparseableNumericValue)]
+
+    // §4.3's t="d" row: "date before the system epoch or carrying a UTC offset → kept as Text +
+    // W1022". 1899 precedes the 1900 epoch; the Z form carries an offset; the third is not an
+    // ISO 8601 date-time at all (FS-01 OPEN-29 (b)).
+    [InlineData("""t="d"><v>1899-12-31</v>""", "1899-12-31", ParseWarnings.IsoDateOutOfRange)]
+    [InlineData("""t="d"><v>2026-01-01T00:00:00Z</v>""", "2026-01-01T00:00:00Z", ParseWarnings.IsoDateOutOfRange)]
+    [InlineData("""t="d"><v>01/01/2026</v>""", "01/01/2026", ParseWarnings.IsoDateOutOfRange)]
+
+    // A @t outside ST_CellType — W2010 quoting the attribute value rather than the cell's, then
+    // the same literal-text reading §4.3's own failure branches use (OPEN-29 (d)).
+    [InlineData("""t="zzz"><v>7</v>""", "7", ParseWarnings.UnknownEnumValue, "zzz")]
+    public void A_value_that_is_not_what_its_type_declares_is_kept_as_text_and_reported(
+        string cell,
+        string expected,
+        string code,
+        string? quoted = null)
     {
-        // FS-00 §3: no silent approximation. The cell is blank and the report says why, so the run
-        // exits 2 rather than quietly printing an empty cell.
+        // FS-00 §3: no silent approximation. The characters the file carries are what renders, and
+        // the report says the cell was not read as the type it declared — one warning naming the
+        // value, one approximated occurrence. Exit 1, not 2: something was rendered.
         WorksheetRunResult run = Run(
             string.Create(CultureInfo.InvariantCulture, $"""<sheetData><row r="1"><c r="A1" {cell}</c></row></sheetData>"""));
 
-        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
-            .Value.ShouldBe(CellValue.Blank.Instance);
-        run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Unsupported)
-            .Detail.ShouldBe(NumericCellValueReader.OutOfScopeDetail);
-        run.ExitCode.ShouldBe(2);
+        CellText.Of(run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem())
+            .ShouldBe([expected]);
+        run.Warning(code).Message.ShouldContain(quoted ?? expected);
+        run.ExitCode.ShouldBe(1);
     }
 
     [Theory]
@@ -682,7 +692,8 @@ public sealed class WorksheetReaderTests
 
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
             .Value.ShouldBe(CellValue.Blank.Instance);
-        run.HasFeature(Features.F_PARSE_CellValues, FeatureStatus.Unsupported).ShouldBeFalse();
+        run.HasFeature(Features.F_PARSE_CellValues, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_PARSE_CellValues, FeatureStatus.Skipped).ShouldBeFalse();
         run.ExitCode.ShouldBe(0);
     }
 
@@ -1138,7 +1149,7 @@ public sealed class WorksheetReaderTests
         {
             Locations.Add(location.Ref);
             XmlSubtree.Skip(reader);
-            return new CellContent(CellValue.Blank.Instance, null);
+            return new CellContent(CellValue.Blank.Instance, null, Phonetic: false);
         }
     }
 

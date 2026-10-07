@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Xml;
+using Rendlio.Recalc;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -31,9 +32,14 @@ internal sealed record GuardedRunResult(
 /// </summary>
 internal static class GuardedRun
 {
-    /// <summary>The FS-12 and FS-01 tables an engine composes before any guard can warn.</summary>
-    internal static WarningMessageTable Messages { get; } =
-        SecurityWarnings.Messages.Combine(ParseWarnings.Messages);
+    /// <summary>
+    /// The FS-12, FS-01 and FS-11 tables an engine composes before any guard can warn. FS-11's
+    /// is here because off mode is part of every run (FS-11 §2): W6001 and W6002 fire on ordinary
+    /// input, so a table without them would turn a reportable finding into an exception.
+    /// </summary>
+    internal static WarningMessageTable Messages { get; } = SecurityWarnings.Messages
+        .Combine(ParseWarnings.Messages)
+        .Combine(RecalcWarnings.Messages);
 
     /// <summary>Walks a container from bytes.</summary>
     /// <param name="container">The container bytes.</param>

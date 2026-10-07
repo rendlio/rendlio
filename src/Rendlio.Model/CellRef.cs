@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Model;
 
 /// <summary>
@@ -20,6 +22,33 @@ public readonly record struct CellRef(int Row1, int Col1)
     /// it names no cell in any workbook, whatever the markup says.
     /// </summary>
     public bool IsAddressable => Row1 is >= 1 and <= MaxRow && Col1 is >= 1 and <= MaxColumn;
+
+    /// <summary>
+    /// The address as an A1 reference — <c>A1</c>, <c>XFD1048576</c> — for a report location or a
+    /// warning message.
+    /// </summary>
+    /// <returns>The reference, with no <c>$</c> markers.</returns>
+    /// <remarks>
+    /// <para>The inverse of §4.2's algorithm, so that <c>value(A) = 1</c> makes the arithmetic
+    /// bijective rather than positional: the letters are a bijective base-26 numeral, which is why
+    /// the loop subtracts one before each division.</para>
+    /// <para>It formats an address <see cref="IsAddressable"/> rejects, deliberately — the
+    /// W1016 that reports such a cell has to name it, and a formatter that refused would leave
+    /// the message with nothing to quote.</para>
+    /// </remarks>
+    public string ToA1()
+    {
+        // Four, not three: XFD is the last addressable column, but §4.2's W1016 path formats the
+        // column past it and a fourth letter has to fit.
+        Span<char> letters = stackalloc char[4];
+        int at = letters.Length;
+        for (int remaining = Col1; remaining > 0 && at > 0; remaining = (remaining - 1) / 26)
+        {
+            letters[--at] = (char)('A' + ((remaining - 1) % 26));
+        }
+
+        return string.Concat(letters[at..], Row1.ToString(CultureInfo.InvariantCulture));
+    }
 }
 
 /// <summary>A rectangular block of cells (FS-01 §4.1), inclusive at both corners.</summary>

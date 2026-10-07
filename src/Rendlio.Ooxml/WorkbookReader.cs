@@ -205,7 +205,12 @@ public static class WorkbookReader
                             name,
                             ReadVisibility(reader.GetAttribute("state"), name, report),
                             reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships),
-                            position));
+                            position,
+                            XmlAttributes.ReadIndex(
+                                reader.GetAttribute("sheetId"),
+                                "sheet/@sheetId",
+                                report,
+                                ReportLocation.ForSheet(name))));
                     }
 
                     break;
@@ -305,6 +310,7 @@ public static class WorkbookReader
 
             sheets.Add(new Sheet(
                 entry.Index,
+                entry.SheetId,
                 entry.Name,
                 SheetPartContentTypes.KindOf(graph.ContentTypes.For(target.Part.Name)),
                 entry.Visibility,
@@ -418,11 +424,17 @@ public static class WorkbookReader
     /// <see cref="Sheet.Index"/> and what <c>@localSheetId</c> addresses. Not the position in this
     /// list: a dropped entry leaves a gap (OPEN-20).
     /// </param>
+    /// <param name="SheetId">
+    /// The <c>@sheetId</c>, or null when the element declares none or an unreadable one — a
+    /// W2010 has already been raised for the latter. Required by the schema; carried because
+    /// FS-11 §2.3's calc-chain check keys on it (FS-01 OPEN-30).
+    /// </param>
     private sealed record SheetEntry(
         string Name,
         SheetVisibility Visibility,
         string? RelationshipId,
-        int Index);
+        int Index,
+        int? SheetId);
 
     /// <summary>One <c>definedNames/definedName</c> element, before its text has been parsed.</summary>
     private sealed record DefinedNameEntry(string Name, int? LocalSheetId, string Text);

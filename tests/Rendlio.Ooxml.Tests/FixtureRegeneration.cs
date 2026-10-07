@@ -55,6 +55,25 @@ public sealed class FixtureRegeneration
             });
 
     /// <summary>
+    /// The same opt-in for the FS-01 §4.3–§4.5 and FS-11 §2.2–§2.3 fixtures. Like the STY ones,
+    /// a directory here may hold more than one workbook — the calc-chain fixture needs a
+    /// consistent and an absent control beside the inconsistent case — so the writer walks the
+    /// generator's file list.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_value_fixtures_only_when_asked() =>
+        Rewrite(
+            ValueFixtures.All,
+            ValueFixtures.All,
+            static fixture =>
+            {
+                foreach ((string fileName, byte[] bytes) in ValueFixtures.Files(fixture))
+                {
+                    File.WriteAllBytes(Path.Combine(RepoPaths.Fixture(fixture), fileName), bytes);
+                }
+            });
+
+    /// <summary>
     /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
     /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
     /// </summary>
