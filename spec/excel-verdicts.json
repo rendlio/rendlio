@@ -2,6 +2,14 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/PARSE/cell-types-all/input.xlsx",
+      "sha256": "10a9e8a4c0dfe767e14d78daf953d47d1955ed03d26e045ed9980ed8d55e84b5",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/cell-types-all/README.md §\"Excel ground truth\" declares the refusal and names the two cells that cause it, each isolated by probing a variant that keeps that one cell and nothing else: B1 (t=\"s\" v=99 against a one-entry sst) and I1 (a numeric cell whose v is not-a-number). Both are FS-01 §4.3's own failure branches — W1017 and W1019 — so a workbook that exercises them is a workbook Excel cannot open, and no Excel parity is claimed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx",
       "sha256": "b2131d88e56c35dc4621582414e1db4729296927a14cc7870211a2c9811a774f",
       "verdict": "refuses-undeclared",
@@ -9,6 +17,22 @@
       "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance describes a hand-authored six-part OPC package meant to be an ordinary readable workbook, and §\"Ground truth\" declares no refusal at all (\"Not an oracle fixture, and it does not need to be\") — so this refusal is accidental, not intended.",
       "excelBuild": "16.0.20326",
       "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it). This is a FOURTH, found by this gate on 2026-10-07 the day RE-28 landed the fixture: that work item's scope has to grow to four, or a sibling be filed for this row."
+    },
+    {
+      "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",
+      "sha256": "41c231920b8f482e00380d790daac90a96763c0c1c9b63550e4b40c645620c76",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/date-1900-serial60/README.md §\"Excel ground truth\" — an ordinary readable workbook: bare numeric serials plus two well-formed t=\"d\" cells, nothing outside the schema. The fixture asserts FS-01 §4.4's date parts, not Excel's rendering.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/date-1904/input.xlsx",
+      "sha256": "c4e0974c0e818be4b944b437b0474b97448ca5156040f2db088650aaec5db494",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/date-1904/README.md §\"Excel ground truth\" — the 1900 twin's shape plus workbookPr/@date1904=\"1\", an ordinary workbook attribute. The fixture asserts FS-01 §4.4's date parts and the 1 462-day offset, not Excel's rendering.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/defined-names-print/input.xlsx",
@@ -34,6 +58,14 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/encrypted-cfb/README.md §Intent — a W1002 refusal fixture whose bytes are an OLE compound file with an EncryptedPackage stream, i.e. deliberately not a ZIP. Excel refuses it for the same reason Rendlio must.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/formula-cached/input.xlsx",
+      "sha256": "ab13ce51c523f638b5a2b411f264a4be2d921b559db528a74206b3c1022ee6d2",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/formula-cached/README.md §\"Excel ground truth\" declares the refusal and names C1, the t=\"dataTable\" formula, as the cause: removing C1 alone makes the workbook open, removing the out-of-enum F1 alone does not, and four alternative data-table shapes were probed and all refuse. FS-01 §4.5 rule 1 requires a dataTable formula in this fixture and claims no Excel parity for it.",
       "excelBuild": "16.0.20326"
     },
     {
@@ -116,6 +148,70 @@
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/PARSE/worksheet-stream/README.md §\"Ground truth\" — \"Two of the shapes are out-of-contract bytes Excel refuses to open at all\" (the §3 out-of-order row and cell cases), inheriting the OPEN-9 decision from docs/internal/oracle-probes/FS-01-open-1-6-7-9.md §6.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
+      "sha256": "be5ddb7e4dd452f93076332d36f7c9379eb33bb22be0449b6a60a50715c18edd",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — no calcChain part at all, which is the shape Excel itself writes for a workbook it has not calculated; FS-11 §2.3 skips the check for it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-bad-sheet-id.xlsx",
+      "sha256": "2c7f8bd3578581e956096bbcdfad25eee3efa35be3919909c987c0b8fdd08f24",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the first chain entry carries i=\"seven\", outside the lexical space of the integer ECMA-376 Part 1 §18.6.2 declares, so the part is deliberately schema-invalid. Rendlio reports it W2010 and treats the entry as naming no sheet (FS-01 OPEN-19's reading).",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-consistent.xlsx",
+      "sha256": "31e02d9c147bf89d84ffdbc17c07f3fc8c1b4dd4687617c8b5ff57fcc20e9a8f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — the control whose chain agrees with the sheet cell for cell, so it is an ordinary readable workbook. It is what makes \"a calc chain is present\" distinguishable from \"a calc chain disagrees\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-extra-cell.xlsx",
+      "sha256": "523126fcd28448c0237f612c4b245bedf64266982fabb558241e787c613eca4c",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the chain names B9, a cell carrying no formula — FS-11 §2.3's \"or a cell that is not a formula cell\", reached with B∖A deliberately empty so the count-based half of the check cannot supply the verdict.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-foreign-sheet.xlsx",
+      "sha256": "3673aa1d7af23308e7e072e966315e22d61b8dbc6235bf3eebf53f819ff07612",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: the chain names sheetId 1 and the only sheet declares 7, which is FS-11 §2.3's \"any member of A that names a nonexistent sheet\". Excel will not persist a calc chain it considers broken, so the state has to be authored; the sibling input.xlsx, whose chain merely under-names, opens.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input-no-ref.xlsx",
+      "sha256": "3038d149aea90299e232d819ff64c3b023c016b70ecdfc23fd614ad34f20c1a4",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" declares it: one chain entry carries no @r, which ECMA-376 Part 1 §18.6.2 makes required, so the part is deliberately schema-invalid and Excel refuses the file for the same reason Rendlio calls the chain inconsistent.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-calcchain/input.xlsx",
+      "sha256": "814c6b77870f04f3a37702b3c999f74d327a0d8ed06dcd9a6cd3f8e1e1b94587",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-calcchain/README.md §\"Excel ground truth\" — Excel tolerates a calc chain that under-names, which is why this variant (chain omits A3) opens while the four that name something absent or malformed do not. The fixture asserts FS-11 §2.3's first clause.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/REC/stale-fullcalc/input.xlsx",
+      "sha256": "1c696615ba80b2a53b76bcf004138f633292252d75dfac2ab88c182d06ceef8f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/REC/stale-fullcalc/README.md §\"Excel ground truth\" — an ordinary readable workbook: one formula cell with its cached value and calcPr/@fullCalcOnLoad=\"1\", which is a flag Excel itself writes. The fixture asserts FS-11 §2.3 condition 1.",
       "excelBuild": "16.0.20326"
     },
     {
