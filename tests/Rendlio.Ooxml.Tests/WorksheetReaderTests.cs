@@ -617,13 +617,13 @@ public sealed class WorksheetReaderTests
 
     // §4.3's t="d" row: "date before the system epoch or carrying a UTC offset → kept as Text +
     // W1022". 1899 precedes the 1900 epoch; the Z form carries an offset; the third is not an
-    // ISO 8601 date-time at all (FS-01 OPEN-29 (b)).
+    // ISO 8601 date-time at all (FS-01 OPEN-30 (b)).
     [InlineData("""t="d"><v>1899-12-31</v>""", "1899-12-31", ParseWarnings.IsoDateOutOfRange)]
     [InlineData("""t="d"><v>2026-01-01T00:00:00Z</v>""", "2026-01-01T00:00:00Z", ParseWarnings.IsoDateOutOfRange)]
     [InlineData("""t="d"><v>01/01/2026</v>""", "01/01/2026", ParseWarnings.IsoDateOutOfRange)]
 
     // A @t outside ST_CellType — W2010 quoting the attribute value rather than the cell's, then
-    // the same literal-text reading §4.3's own failure branches use (OPEN-29 (d)).
+    // the same literal-text reading §4.3's own failure branches use (OPEN-30 (d)).
     [InlineData("""t="zzz"><v>7</v>""", "7", ParseWarnings.UnknownEnumValue, "zzz")]
     public void A_value_that_is_not_what_its_type_declares_is_kept_as_text_and_reported(
         string cell,
@@ -680,7 +680,7 @@ public sealed class WorksheetReaderTests
     {
         // §4.3 gives the `b` row no W1xxx code for a value outside its set, so the reading is the
         // module's own W2010 — "unknown enum value, default used" — plus one approximated
-        // occurrence, recorded as FS-01 OPEN-29 (a). FALSE is the default because it is the value
+        // occurrence, recorded as FS-01 OPEN-30 (a). FALSE is the default because it is the value
         // `0` names and the one a missing flag means everywhere else in the format: a cell that
         // rendered TRUE here would be inventing a value the file does not carry, and FS-00 §3's R2
         // wants the entry at the decision point rather than a silent guess.

@@ -205,7 +205,7 @@ public sealed class StalenessFixtureTests
     [Fact]
     public void The_chain_is_matched_against_the_sheet_id_the_workbook_declares()
     {
-        // §2.3 keys both sets on (sheetId, ref), and FS-01 OPEN-30 names this test as what pins
+        // §2.3 keys both sets on (sheetId, ref), and FS-01 OPEN-31 names this test as what pins
         // the reading — so it asserts the *match*, not just that the model carries the member.
         //
         // Two workbooks, byte-identical but for the chain's @i: one writes the id the sheet

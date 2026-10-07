@@ -144,7 +144,7 @@ public sealed record SheetDetections(
 /// FS-11 §2.3's calc-chain consistency check keys both of its sets on <c>(sheetId, ref)</c> and
 /// nothing else in the model can answer it. <see langword="null"/> when the element declared no
 /// <c>@sheetId</c> or an unreadable one — schema-invalid markup, already reported as W2010 where
-/// it was read (FS-01 OPEN-30).
+/// it was read (FS-01 OPEN-31).
 /// </param>
 /// <param name="Name">The sheet name as written in <c>workbook.xml</c>, unescaped.</param>
 /// <param name="Kind">Worksheet, chartsheet, dialog sheet or macro sheet.</param>
