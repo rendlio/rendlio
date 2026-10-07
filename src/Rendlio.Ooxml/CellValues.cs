@@ -380,6 +380,11 @@ internal sealed class TypedCellValueReader : ICellValueReader
             // §4.3: "converted to a serial per §4.4 inverse mapping". The model holds the serial,
             // not the DateTime: every other numeric cell that displays as a date holds one too, so
             // FS-02 has a single input.
+            //
+            // Recorded per *cell* — the unit the location states — because a t="d" cell is rare
+            // and where it is is the actionable half, the same reason F-PARSE-inline-strings is
+            // per-cell. Its neighbours F-PARSE-cell-values and F-PARSE-formula-cached count sheets
+            // instead; see the note in WorksheetReader.Complete for why the units differ.
             _report.Add(Features.F_PARSE_DateSystems, FeatureStatus.Rendered, location);
             return new CellValue.Number(serial);
         }
@@ -430,33 +435,46 @@ internal sealed class TypedCellValueReader : ICellValueReader
 /// FS-01 §4.3's error-literal table: the fourteen literals the format spells, and nothing else.
 /// </summary>
 /// <remarks>
-/// A lookup rather than a <c>switch</c> chain so the fourteen sit in one list that can be read
-/// against the FS at a glance, and ordinal comparison because an error literal is not a word in
-/// any culture — <c>#N/A</c> lower-cased or Turkish-I-folded is a different string and must not
-/// match.
+/// <para>A lookup rather than a <c>switch</c> chain so the fourteen sit in one list that can be
+/// read against the FS at a glance, and ordinal comparison because an error literal is not a word
+/// in any culture — <c>#N/A</c> lower-cased or Turkish-I-folded is a different string and must
+/// not match.</para>
+/// <para>The pairs are the single source: <see cref="Literals"/> and the lookup are both derived
+/// from <c>Rows</c>, so the order is the array's rather than <see cref="Dictionary{TKey,TValue}"/>
+/// enumeration order — an implementation detail this type should not publish — and a literal
+/// cannot be added to one and forgotten in the other.</para>
 /// </remarks>
 internal static class Errors
 {
-    private static readonly Dictionary<string, CellError> Table = new(StringComparer.Ordinal)
-    {
-        ["#NULL!"] = CellError.Null,
-        ["#DIV/0!"] = CellError.Div0,
-        ["#VALUE!"] = CellError.Value,
-        ["#REF!"] = CellError.Ref,
-        ["#NAME?"] = CellError.Name,
-        ["#NUM!"] = CellError.Num,
-        ["#N/A"] = CellError.NA,
-        ["#GETTING_DATA"] = CellError.GettingData,
-        ["#SPILL!"] = CellError.Spill,
-        ["#CALC!"] = CellError.Calc,
-        ["#FIELD!"] = CellError.Field,
-        ["#CONNECT!"] = CellError.Connect,
-        ["#BLOCKED!"] = CellError.Blocked,
-        ["#PYTHON!"] = CellError.Python,
-    };
+    /// <summary>§4.3's error row, in the order the FS table spells it.</summary>
+    private static readonly (string Literal, CellError Error)[] Rows =
+    [
+        ("#NULL!", CellError.Null),
+        ("#DIV/0!", CellError.Div0),
+        ("#VALUE!", CellError.Value),
+        ("#REF!", CellError.Ref),
+        ("#NAME?", CellError.Name),
+        ("#NUM!", CellError.Num),
+        ("#N/A", CellError.NA),
+        ("#GETTING_DATA", CellError.GettingData),
+        ("#SPILL!", CellError.Spill),
+        ("#CALC!", CellError.Calc),
+        ("#FIELD!", CellError.Field),
+        ("#CONNECT!", CellError.Connect),
+        ("#BLOCKED!", CellError.Blocked),
+        ("#PYTHON!", CellError.Python),
+    ];
 
-    /// <summary>The literals §4.3 names, in the table's order — for the fixture that walks them.</summary>
-    internal static IReadOnlyList<string> Literals { get; } = [.. Table.Keys];
+    private static readonly Dictionary<string, CellError> Table =
+        Rows.ToDictionary(static row => row.Literal, static row => row.Error, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The literals §4.3 names, in its order. Read by the fixture that writes one cell per
+    /// literal, so the two lists cannot drift: a literal added here and nowhere else fails
+    /// <c>CellTypesFixtureTests.The_fixture_walks_the_same_literals_the_reader_knows</c> rather
+    /// than going silently untested.
+    /// </summary>
+    internal static IReadOnlyList<string> Literals { get; } = [.. Rows.Select(static row => row.Literal)];
 
     /// <summary>
     /// The error a literal names.

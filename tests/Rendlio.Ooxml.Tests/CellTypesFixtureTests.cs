@@ -152,6 +152,18 @@ public sealed class CellTypesFixtureTests
     }
 
     [Fact]
+    public void The_fixture_walks_the_same_literals_the_reader_knows()
+    {
+        // The fixture's own claim — "a literal added to §4.3 shows up as a missing cell rather
+        // than as a silently untested row" — only holds if the two lists are tied together. They
+        // are two independent transcriptions of §4.3's table on purpose (a fixture generated from
+        // the reader could not catch the reader being wrong), so this is what makes the pair a
+        // pair: add a literal to Errors.Rows alone, or to the fixture alone, and this goes red.
+        ValueFixtures.ErrorLiterals.ShouldBe(Errors.Literals);
+        Errors.Literals.Count.ShouldBe(14);
+    }
+
+    [Fact]
     public void An_error_literal_outside_the_fourteen_is_Unknown_and_W1018()
     {
         // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The literal

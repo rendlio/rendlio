@@ -112,7 +112,7 @@ public static class Staleness
                 report,
                 chain,
                 PartRequirement.Optional,
-                reader => new ChainVerdict(Disagrees(reader, formulaCells, governor)));
+                reader => new ChainVerdict(Disagrees(reader, formulaCells, governor, report, chain.Name)));
 
             // Null means the part was malformed and skipped (W1005). §2.3 has no rule for a chain
             // that cannot be read; the one it does give — "if calcChain.xml is absent the check is
@@ -193,7 +193,12 @@ public static class Staleness
     /// members of B the chain did name answers the first: fewer than all of them means B∖A is
     /// non-empty.
     /// </remarks>
-    private static bool Disagrees(XmlReader reader, HashSet<ChainCell> formulaCells, ResourceGovernor governor)
+    private static bool Disagrees(
+        XmlReader reader,
+        HashSet<ChainCell> formulaCells,
+        ResourceGovernor governor,
+        ReportBuilder report,
+        string partName)
     {
         var named = new HashSet<ChainCell>();
 
@@ -220,13 +225,31 @@ public static class Staleness
                 governor.Checkpoint(PipelineStage.Recalc);
             }
 
-            if (int.TryParse(
-                    reader.GetAttribute(SheetIdAttribute),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int declared))
+            if (reader.GetAttribute(SheetIdAttribute) is { } id)
             {
-                sheetId = declared;
+                // Present. NumberStyles.None is the lexical space of the unsigned integer @i is —
+                // no sign, no separators, no whitespace — read in the invariant culture.
+                //
+                // A value outside it does NOT inherit the previous entry's id. "Unreadable
+                // explicit value == absent" is the one reading FS-01 OPEN-19 rejects, and it is
+                // the dangerous one here: inheriting would silently move the entry onto whatever
+                // sheet the chain named last, which is how a disagreement disappears. It names no
+                // sheet instead, so it matches nothing and §2.3's second clause catches it — and
+                // it earns the same W2010 every other out-of-lexical-space attribute in the parser
+                // earns.
+                if (int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out int declared))
+                {
+                    sheetId = declared;
+                }
+                else
+                {
+                    report.Warn(
+                        ParseWarnings.UnknownEnumValue,
+                        WarningSeverity.Warn,
+                        [id, "calcChain/c/@i"],
+                        ReportLocation.ForObject(null, partName));
+                    sheetId = null;
+                }
             }
 
             if (reader.GetAttribute(ReferenceAttribute) is not { Length: > 0 } cell)

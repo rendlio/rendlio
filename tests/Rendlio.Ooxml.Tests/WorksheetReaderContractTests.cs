@@ -264,14 +264,15 @@ public sealed class WorksheetReaderContractTests
     /// </summary>
     /// <remarks>
     /// The decimals are what make the culture pass a trap rather than a net. Both double parses
-    /// this WI adds — <c>XmlAttributes.ReadDouble</c> for <c>@ht</c> / <c>@width</c> /
-    /// <c>@defaultRowHeight</c>, and <c>NumericCellValueReader.ValueOf</c> for <c>v</c> — ask for
+    /// on this path — <c>XmlAttributes.ReadDouble</c> for <c>@ht</c> / <c>@width</c> /
+    /// <c>@defaultRowHeight</c>, and <c>TypedCellValueReader.Numeric</c> for <c>v</c> — ask for
     /// <see cref="System.Globalization.NumberStyles.Float"/>, which admits no group separator; so
     /// on a host whose decimal separator is a comma, one reading the ambient culture does not
     /// merely mis-scale <c>15.75</c>, it fails to parse it — and the failure is visible in the
-    /// report as a W2010 and an <c>F-PARSE-cell-values unsupported</c> occurrence that the
-    /// invariant read does not produce. Verified by mutation: pointing either parse at
-    /// <c>CultureInfo.CurrentCulture</c> turns this theory red on de-DE.
+    /// report as a W2010 for the attributes and, for the cell value, a W1019 with the number
+    /// rendered as text (§4.3's failure branch), neither of which the invariant read produces.
+    /// Verified by mutation: pointing either parse at <c>CultureInfo.CurrentCulture</c> turns
+    /// this theory red on de-DE.
     /// </remarks>
     private const string HostileBody =
         """<sheetFormatPr defaultRowHeight="15.75"/><cols><col min="1" max="2" width="20.25"/><col min="9" max="3"/></cols><sheetData><row r="1048577"><c><v>1</v></c></row><row r="5" ht="30.5"><c r="A5"><v>1.25</v></c></row><row r="2"><c r="B2"><v>2</v></c><c r="A2"><v>3</v></c></row><row r="5" ht="99"><c r="A5"><v>4</v></c></row></sheetData>""";
