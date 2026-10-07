@@ -2,7 +2,7 @@
 
 **Status:** normative specification for the registry tooling. Complements FS-00 §7 (registry definition), FS-00 §9 (analyzers), FS-09 §6 (report accumulator), FS-00 §11 (fixtures). Where this document and FS-00 disagree, FS-00 wins; raise a PR to reconcile.
 **Applies to:** the `Rendlio/rendlio` engine repo, and lives here now: the tool was implemented in PR-2 (Rendlio.Report + tools/gen-features) and this document moved out of `Rendlio/ops` with it. The build contract for the tool itself is `tools/gen-features/README.md`; where the two disagree, this document wins.
-**Registry as of 2026-10-01:** 215 entries across 13 areas in `spec/features.yaml`.
+**Registry as of 2026-10-07:** 216 entries across 13 areas in `spec/features.yaml`.
 
 In this document MUST/MUST NOT are binding on the implementation; `{braces}` in message templates are placeholders, everything else is literal output.
 

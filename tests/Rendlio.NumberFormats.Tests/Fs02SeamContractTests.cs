@@ -107,10 +107,10 @@ public sealed class Fs02SeamContractTests
         TimeSpan.FromSeconds(5));
 
     /// <summary>
-    /// Every place FS-02 refers to §4's unrecognised-bracketed-modifier feature id without naming
-    /// it. The id cannot be spelled until it is registered — REG001 scans <c>docs/**/*.md</c> and
-    /// fails the build on an unregistered id — so each of these is a site that has to be respelled
-    /// when it lands.
+    /// Every way FS-02 used to refer to §4's unrecognised-bracketed-modifier feature id without
+    /// naming it, kept as a regression guard now that the id is registered and spelled. A
+    /// placeholder here is a reference §1's index cannot answer, and REG001 cannot catch it: the
+    /// gate only sees ids that ARE spelled, so an id demoted back to prose passes the build.
     /// </summary>
     private static readonly Regex DeferredIdSite = new(
         @"§4's new id|new\*{0,2} ?\*{0,2}NUM feature id|against a new id|unregistered modifier id",
@@ -601,10 +601,10 @@ public sealed class Fs02SeamContractTests
     [Fact]
     public void FS02_names_no_feature_id_the_registry_does_not_carry()
     {
-        // §4's row reports against an id that is decided but not registered, and FS-02 leaves it
-        // unnamed on purpose: REG001 scans docs/**/*.md and fails the build on an id
-        // spec/features.yaml does not carry. This is that rule scoped to the one document
-        // deliberately living with the gap, so the failure names FS-02 rather than the whole tree.
+        // REG001 scans docs/**/*.md and fails the build on an id spec/features.yaml does not
+        // carry. This is that rule scoped to the one document that lived with the gap longest —
+        // §4's row named no id at all until it was registered — so a reintroduced dangling
+        // reference fails naming FS-02 rather than the whole tree.
         string registry = RepoPaths.Text(Registry);
         List<string> unregistered =
         [
@@ -619,31 +619,51 @@ public sealed class Fs02SeamContractTests
     }
 
     [Fact]
-    public void S4s_list_of_sites_to_respell_covers_every_site_that_defers_the_id()
+    public void S4s_row_reports_against_one_registered_id_named_at_every_site()
     {
-        // §4's note hands the registering WI an explicit list of the references that "then become
-        // spellable", and §Feature-registry-entries restates the count. That list is the WI's
-        // whole instruction set: a site it omits keeps a placeholder where §1 promises "the
-        // adapter looks it up, it never derives it" — the exact kind of hole this reconciliation
-        // exists to close.
+        // The row's id was decided by this reconciliation but could not be spelled until it was
+        // registered, so §4, §1's index, §1 consequence 1, §Feature-registry-entries and the
+        // Fixtures table each deferred it behind a placeholder. Registering it retired the
+        // placeholders; what has to hold now is that those sites name ONE id and the registry
+        // carries it. §1's index is the authority — it is what "the adapter looks up, it never
+        // derives" — so the other four are read against it, and a rename that misses one site
+        // leaves a reference §1 cannot answer.
         string fs02 = RepoPaths.Text(Fs02);
-        List<string> sites =
+        string id = DiagnosticKindMember.Matches(fs02)
+            .Single(static member => string.Equals(
+                member.Groups["member"].Value, "UnrecognisedBracketedModifier", StringComparison.Ordinal))
+            .Groups["id"].Value.Trim();
+
+        FeatureIdReference.Match(id).Value.ShouldBe(
+            id,
+            customMessage: $"§1's index carries '{id}' in the id column of "
+                + "DiagnosticKind.UnrecognisedBracketedModifier, which is not a bare feature id.");
+        RepoPaths.Text(Registry).ShouldContain(id + ",");
+
+        Line(Fs02, line => line.Contains("not matching any bracketed form above", StringComparison.Ordinal))
+            .ShouldContain(id);
+        Line(Fs02, line => line.StartsWith("This row reports against", StringComparison.Ordinal))
+            .ShouldContain(id);
+        Line(Fs02, line => line.Contains("across four ids (", StringComparison.Ordinal))
+            .ShouldContain(id);
+        Line(Fs02, line => line.StartsWith("| NUM/cjk-era-detect |", StringComparison.Ordinal))
+            .ShouldContain(id);
+
+        // The registry table's row for it, milestone-annotated exactly as F-NUM-thai-calendar is:
+        // detected and reported from M1, never rendered (REG009 reads the leading token).
+        Line(Fs02, line => line.StartsWith($"| {id} |", StringComparison.Ordinal))
+            .ShouldContain("OUT (detected+reported)");
+
+        // And nowhere still defers it. This is the check the retired count facts approximated:
+        // they compared FS-02's own tally of deferral sites against the sites themselves, which
+        // only had to agree while the deferral existed.
+        List<string> deferring =
         [
             .. RepoPaths.Lines(Fs02).Index()
                 .Where(static entry => DeferredIdSite.IsMatch(entry.Item))
                 .Select(static entry => $"{Fs02}:{entry.Index + 1}"),
         ];
-
-        int claimed = CountedWord(fs02, @"the (?<count>[a-z]+) references in this document that then become spellable");
-        sites.Count.ShouldBe(
-            claimed,
-            customMessage: $"§4's note tells the registering WI to respell {claimed} references, "
-                + $"but FS-02 defers the id at {sites.Count} sites: {string.Join(", ", sites)}");
-
-        // §Feature-registry-entries counts the same set as "the row above and the N other
-        // references §4's note lists", so the two statements have to add up to one number.
-        int restated = 1 + CountedWord(fs02, @"the row above and the (?<count>[a-z]+) other references");
-        restated.ShouldBe(claimed);
+        deferring.ShouldBeEmpty();
     }
 
     // ---- Seam 5: §16 accounts for every id in 0–58 ----
