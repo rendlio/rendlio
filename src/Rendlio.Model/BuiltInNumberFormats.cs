@@ -9,13 +9,17 @@ namespace Rendlio.Model;
 /// which is what decides <b>W2001</b>, and it carries no format codes, because a second copy of
 /// FS-02's table living in the model would be a copy that can drift from the one that renders.</para>
 /// <para><b>Where the range comes from.</b> FS-02 §16 opens "Ids 0–49 are implicit (no
-/// <c>numFmt</c> element)" and closes "Ids 23–36 and 50–58 are reserved/locale-specific", and its
-/// feature row is titled "Built-in numFmtId <b>0–58</b> table incl. reserved fallback". The set is
-/// therefore 0–58 with no holes — the reserved ids are built-ins that render through a documented
-/// fallback (FS-02 W2103), not ids that name nothing. §16's printed table has no rows for 41–44,
-/// but its own prose puts them inside 0–49 and FS-01 §6.3 lists "37–44" among the locale-affected
-/// built-ins, so the missing rows are a gap in FS-02's table rather than a gap in the set. Nothing
-/// here depends on their codes.</para>
+/// <c>numFmt</c> element)", declares itself "the complete index for the id space 0–58", and closes
+/// "Ids 23–36 and 50–58 are reserved/locale-specific"; its feature row is titled "Built-in
+/// numFmtId <b>0–58</b> table incl. reserved fallback". The set is therefore 0–58 with no holes —
+/// the reserved ids are built-ins that render through a documented fallback (FS-02 W2103), not ids
+/// that name nothing.</para>
+/// <para><b>Ids 41–44 print no code, and that is decided rather than missing.</b> §16 gives them
+/// the reserved block's fallback — <c>General</c> + W2103 + <c>approximated</c> — and tracks the
+/// ECMA-376 §18.8.30 transcription as <b>FS-02 OPEN-12</b>. They are inside the set on §16's own
+/// authority as the complete 0–58 index, so no inference from FS-01 §6.3's "37–44" is needed to
+/// place them. Do not fill the four codes in from memory: that is the error OPEN-12 and the
+/// clean-room rule exist to prevent. Nothing here depends on their codes.</para>
 /// </remarks>
 public static class BuiltInNumberFormats
 {

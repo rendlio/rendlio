@@ -30,6 +30,7 @@ public sealed class Fs02SeamContractTests
     private const string FsDirectory = "docs/FS";
     private const string Registry = "spec/features.yaml";
     private const string PaletteSource = "src/Rendlio.Model/IndexedPalette.cs";
+    private const string BuiltInsSource = "src/Rendlio.Model/BuiltInNumberFormats.cs";
     private const string LimitsSource = "src/Rendlio.Ooxml/ResourceLimits.cs";
     private const string NumberFormatsProject = "src/Rendlio.NumberFormats/Rendlio.NumberFormats.csproj";
     private const string ReportProject = "src/Rendlio.Report/Rendlio.Report.csproj";
@@ -192,6 +193,30 @@ public sealed class Fs02SeamContractTests
         palette.ShouldNotContain("RgbaColor");
         palette.ShouldContain("IReadOnlyList&lt;uint&gt;");
         palette.ShouldContain("leaf library and must never reference");
+    }
+
+    [Fact]
+    public void The_BuiltInNumberFormats_remark_matches_the_section_16_this_WI_landed()
+    {
+        // The same defect class as the remark above, on a second public type, and the reason this
+        // fact exists at all: the old wording ("the missing rows are a gap in FS-02's table rather
+        // than a gap in the set") was true while §16 printed nothing for 41–44 and false the moment
+        // §16 declared itself the complete 0–58 index and gave those four a fallback. Stale here is
+        // worse than merely wrong — it tells a reader FS-02 has a hole to fill, which is the one
+        // action OPEN-12 and the clean-room rule forbid. Nothing guarded it, so it went stale
+        // unnoticed when the file arrived from main mid-WI; this is that guard.
+        string builtIns = RepoPaths.Text(BuiltInsSource);
+
+        builtIns.ShouldNotContain("gap in FS-02's table");
+        builtIns.ShouldContain("OPEN-12");
+
+        // The conclusions the correction had to preserve, not just the clause it replaced.
+        builtIns.ShouldContain("0–58 with no holes");
+        builtIns.ShouldContain("MaxId = 58");
+        builtIns.ShouldContain("Nothing here depends on their codes");
+
+        // And the basis, so the remark cannot quote a §16 that no longer says this.
+        RepoPaths.Text(Fs02).ShouldContain("complete index for the id space 0–58");
     }
 
     // ---- Seam 2: the two limits, registered centrally, deliberately untunable ----
