@@ -686,6 +686,26 @@ public sealed class WorksheetReaderTests
     }
 
     [Fact]
+    public void A_malformed_cell_ph_is_read_once_and_reported_once()
+    {
+        // `c/@ph` has exactly one reader. §4.3 routes the attribute to §4.9's detect-only channel
+        // and the streamed pass reads it there; a second read in the value seam — which is what
+        // this front originally shipped, before the FS-01 §4.3 c/@ph ruling collapsed the two —
+        // parsed the same attribute twice and produced two byte-identical W2010 for one malformed
+        // value. Pinned as a count, because that is the only shape the defect had.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1" ph="maybe"><v>1</v></c></row></sheetData>""");
+
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("c/@ph");
+
+        // xsd:boolean's fallback is false, so a value outside the lexical space does not make the
+        // sheet display phonetics — §4.9's escalation needs a flag that actually read true.
+        run.Has(ParseWarnings.PhoneticGuidePresent).ShouldBeFalse();
+        run.Only.Sheet.Detections.Phonetic.ShouldBeFalse();
+    }
+
+    [Fact]
     public void A_cell_with_no_v_is_blank_and_not_a_deviation()
     {
         WorksheetRunResult run = Run("""<sheetData><row r="1"><c r="A1"/></row></sheetData>""");
@@ -1149,7 +1169,7 @@ public sealed class WorksheetReaderTests
         {
             Locations.Add(location.Ref);
             XmlSubtree.Skip(reader);
-            return new CellContent(CellValue.Blank.Instance, null, Phonetic: false);
+            return new CellContent(CellValue.Blank.Instance, null);
         }
     }
 

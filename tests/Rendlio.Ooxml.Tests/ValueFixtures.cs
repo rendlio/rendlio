@@ -221,10 +221,9 @@ internal static class ValueFixtures
     /// </summary>
     /// <remarks>
     /// Row 1 walks the table top to bottom; row 2 is the error literals, the fourteen followed by
-    /// one outside them; row 3 carries the <c>@ph</c> flag §4.3 says is recorded. Every failing
-    /// case sits beside a succeeding one of the same type — <c>t="s"</c> in range and out of it,
-    /// <c>t="d"</c> convertible and not — so an implementation that reported the failure by
-    /// failing everything would not pass.
+    /// one outside them. Every failing case sits beside a succeeding one of the same type —
+    /// <c>t="s"</c> in range and out of it, <c>t="d"</c> convertible and not — so an
+    /// implementation that reported the failure by failing everything would not pass.
     /// </remarks>
     private static byte[] BuildCellTypes()
     {
@@ -262,9 +261,11 @@ internal static class ValueFixtures
             $"""<c r="{Column(ErrorLiterals.Count + 1)}2" t="e"><v>{UnknownErrorLiteral}</v></c>""");
         sheet.Append("</row>");
 
-        // §4.3: "@ph phonetic display flag is recorded (§4.9)". The cell is otherwise ordinary, so
-        // the flag is the only thing that can make the sheet's detection true.
-        sheet.Append("""<row r="3"><c r="A3" t="s" ph="1"><v>0</v></c></row>""");
+        // No `c/@ph` here, deliberately. §4.3 routes it to §4.9's detect-only channel, where the
+        // flag on a rendered cell is "displayed" — W1025 at warn, F-PARSE-phonetic `unsupported`,
+        // exit 2. FS-01's own test plan keeps that construct out of fixtures whose subject is
+        // something else, and `DetectOnlyContentTests` already pins it; one `@ph` cell here would
+        // flip this fixture's whole verdict to unsupported and say nothing about §4.3.
         sheet.Append("</sheetData>");
 
         return Package(

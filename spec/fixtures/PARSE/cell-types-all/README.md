@@ -37,11 +37,15 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 `#CONNECT!`, `#BLOCKED!`, `#PYTHON!`) and must map to the fourteen `CellError` members exactly.
 `O2` carries `#WHAT!`: "anything else → Unknown, rendered as the literal text, **W1018**".
 
-### Row 3 — the recorded flag
+### What this fixture deliberately does not carry
 
-`A3` is an ordinary shared-string cell carrying `@ph="1"`. §4.3 says the flag is *recorded*
-(§4.9 decides what it costs), so the sheet's `Detections.Phonetic` must come back true and the
-cell must otherwise read exactly like `A1`.
+No `c/@ph`. §4.3 routes that flag to §4.9's detect-only channel, and §4.9's rule is that the flag
+**on a rendered cell** is "displayed": W1025 escalated to warn, `F-PARSE-phonetic` `unsupported`,
+exit 2. Every branch this fixture *is* about is `approximated` or `skipped` (exit 1), so one `@ph`
+cell would flip the whole workbook's verdict and say nothing about §4.3. FS-01's own test plan
+keeps the `unsupported`-class constructs out of fixtures whose subject is something else, and
+`tests/Rendlio.Ooxml.Tests/DetectOnlyContentTests.cs` already pins `c/@ph`. The assertion here is
+the negative one: nothing in this workbook is `unsupported`.
 
 ## Provenance
 
@@ -56,6 +60,7 @@ inferred from Excel behaviour. Regenerate with
 ## Assertions
 
 `tests/Rendlio.Ooxml.Tests/CellTypesFixtureTests.cs` — model-level (the typed `CellValue` of
-every cell above) and report-level (W1017, W1018, W1019, W1022, W2010 each exactly once, and the
-occurrence statuses). The eventual corpus-level assertion — the same values as IR text through
-FS-02 — is the fixture table's "IR text via FS-02" wording and lands with that module.
+every cell above) and report-level (W1017, W1018, W1019, W1022, W2010 each exactly once, the
+occurrence statuses, and exit 1 with no `unsupported` entry). The eventual corpus-level assertion
+— the same values as IR text through FS-02 — is the fixture table's "IR text via FS-02" wording
+and lands with that module.

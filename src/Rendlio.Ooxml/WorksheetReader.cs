@@ -276,11 +276,6 @@ public static class WorksheetReader
         private string? _drawingRelationshipId;
         private string? _legacyDrawingRelationshipId;
 
-        // §4.3: "@ph phonetic display flag is recorded (§4.9)". ORed over the sheet's cells,
-        // because §4.9's rule — and the severity of the W1025 the detect-only child raises — is
-        // about whether the *sheet* displays phonetics, not about which cell did.
-        private bool _phonetic;
-
         // §3's "accepted and normalised by a stable sort, and emit W1030 once per affected sheet".
         private bool _orderDisturbed;
 
@@ -441,15 +436,7 @@ public static class WorksheetReader
                     ConditionalFormatting = _conditionalFormatting.Blocks,
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
                     Hyperlinks = _detections.Hyperlinks,
-
-                    // ORed into what the detect-only pass completed rather than assigned: §4.9
-                    // counts `rPh`/`phoneticPr` in the strings and `col/@phonetic` too, and those
-                    // belong to the detect-only child. This pass contributes the one flag §4.3
-                    // gives it, `c/@ph`.
-                    Detections = detections with
-                    {
-                        Phonetic = detections.Phonetic || _phonetic,
-                    },
+                    Detections = detections,
                 },
                 _fitToPage,
                 _drawingRelationshipId,
@@ -1083,7 +1070,6 @@ public static class WorksheetReader
             }
 
             CellContent content = valueReader.Read(reader, cellLocation);
-            _phonetic |= content.Phonetic;
             var cell = new Cell(cellRef, content.Value, xf, content.Formula);
 
             if (column == lastColumn && draft.Cells.Count > 0)
