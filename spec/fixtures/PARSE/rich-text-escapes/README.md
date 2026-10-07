@@ -164,6 +164,13 @@ still declares `count="3" uniqueCount="2"` over sixteen entries — deliberately
 and the FS-12 §6 checkpoint cadence; `tests/Rendlio.Ooxml.Tests/XStringEscapesTests.cs` covers the
 decoder as a unit, including the shapes it would be uneconomical to put in a workbook.
 
+`tests/Rendlio.Ooxml.Tests/ExcelVerdictFixturePackageTests.cs` pins §"Ground truth" instead: that
+the committed `xl/theme/theme1.xml` still carries the two constructs whose absence was measured to
+make Excel refuse this package — `a:ea`/`a:cs` beside `a:latin` in both font collections, and an
+`a:fmtScheme` after the two schemes with its four style lists filled — and that the ledger still
+records `opens`. Nothing in Rendlio reads any of it, so no other test in this tree goes red if it
+disappears.
+
 ## Expectation at this milestone
 
 No `expected.ir.json`. §5 produces a `RichText`, and nothing puts one into a cell yet — §4.3's
