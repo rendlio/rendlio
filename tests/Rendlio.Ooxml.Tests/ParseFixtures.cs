@@ -127,12 +127,12 @@ internal static class ParseFixtures
     internal const string CfIconSetTwinId = "{01234567-89AB-4CDE-8F01-23456789ABCD}";
 
     /// <summary>
-    /// The <c>ext/@uri</c> a producer hangs the classic side's twin GUID under. Present in the
-    /// fixture and modelled by nothing yet: FS-04 Open 10 (c) is resolved by naming it in §1's
-    /// read list and giving §2's <c>CfRule</c> a <c>TwinId</c>, and the parse front takes it with
-    /// <c>wi-447e9256</c>.
+    /// The <c>ext/@uri</c> a producer hangs the classic side's twin GUID under — FS-04 §1's
+    /// <c>cfRule/extLst/ext[@uri=…]/x14:id</c>, which the fixture states and the reader reads into
+    /// <see cref="Rendlio.Model.CfRule.TwinId"/>. Taken from the reader's own constant so the
+    /// two spellings cannot drift.
     /// </summary>
-    internal const string CfClassicTwinExtUri = "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
+    internal const string CfClassicTwinExtUri = ConditionalFormattingReader.ClassicTwinIdUri;
 
     /// <summary>
     /// The theme slot <see cref="ConditionalFormattingBlocks"/> reaches with <c>@theme="4"</c> —

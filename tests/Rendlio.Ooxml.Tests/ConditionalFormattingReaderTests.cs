@@ -623,6 +623,83 @@ public sealed class ConditionalFormattingReaderTests
         run.Warnings.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void The_classic_twin_ext_uri_matches_whatever_case_the_producer_wrote_the_GUID_in()
+    {
+        // The same RFC 4122 §3 rule the x14 CF uri is matched under, on the other half of §1's
+        // twin key: registry-format GUIDs have case-insensitive hex digits, so an ordinal-exact
+        // test against §1's one spelling would leave the rule with no TwinId — after which §1's
+        // match would silently fall back on `xm:sqref` alone, which "cannot choose between rules
+        // that all share their block's @sqref".
+        WorksheetRunResult run = Run(ClassicTwin(
+            ConditionalFormattingReader.ClassicTwinIdUri.ToLowerInvariant(),
+            "<x14:id>{Z}</x14:id>"));
+
+        Rule(run).TwinId.ShouldBe("{Z}");
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_ext_under_a_cfRule_that_is_not_FS_04_1s_twin_key_leaves_TwinId_null()
+    {
+        // The decoy a uri-blind reader would claim. §1 names one uri on the classic side, and an
+        // `x14:id` under any other ext is a producer's own business — reading it would key the
+        // twin match on a GUID that means something else entirely.
+        WorksheetRunResult run = Run(ClassicTwin("{05C60535-1F16-4fd2-B633-F4F36F0B64E0}", "<x14:id>{Z}</x14:id>"));
+
+        Rule(run).TwinId.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_ext_holding_no_x14_id_leaves_TwinId_null_rather_than_empty()
+    {
+        // §1: "null when the rule states no such ext" — and an ext that states no id states no
+        // key either. The distinction matters downstream: §1 makes an x14 twin with no `@id`
+        // unmatchable, so a "" here would be a key that could match one.
+        WorksheetRunResult run = Run(ClassicTwin(
+            ConditionalFormattingReader.ClassicTwinIdUri,
+            "<x14:sparklineGroups/>"));
+
+        Rule(run).TwinId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_second_twin_ext_under_one_cfRule_does_not_displace_the_first()
+    {
+        // §2's CfRule holds one TwinId and §1 states one ext, so a rule stating two is markup the
+        // record cannot hold whole. Document order decides — the tie-break §1 already applies to
+        // a duplicate @priority — and, more importantly, the second `extLst` is *consumed*: a
+        // reader that claimed it without reading it would leave the walk inside it and read its
+        // children as the rule's own.
+        WorksheetRunResult run = Run(ClassicTwin(
+            ConditionalFormattingReader.ClassicTwinIdUri,
+            "<x14:id>{FIRST}</x14:id>",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $$"""<extLst><ext uri="{{ConditionalFormattingReader.ClassicTwinIdUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{SECOND}</x14:id></ext></extLst>""")));
+
+        Rule(run).TwinId.ShouldBe("{FIRST}");
+        Rule(run).Type.ShouldBe(CfRuleType.CellIs);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_x14_id_below_a_dataBars_own_extLst_is_not_read_as_the_rules()
+    {
+        // The depth guard again (see A_cfvo_nested_below_a_dataBars_own_children_is_not_read_as
+        // _the_bars): §1 puts the twin key on `cfRule/extLst`, and `dataBar` has an `extLst` of
+        // its own. A walk that stepped into it would key the twin match on a GUID one level down.
+        WorksheetRunResult run = Run(string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""<conditionalFormatting sqref="A1:A2"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF000000"/><extLst><ext uri="{{ConditionalFormattingReader.ClassicTwinIdUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}"><x14:id>{Z}</x14:id></ext></extLst></dataBar></cfRule></conditionalFormatting>"""));
+
+        CfRule rule = Rule(run);
+
+        rule.TwinId.ShouldBeNull();
+        rule.DataBar.ShouldNotBeNull().Min.Type.ShouldBe(CfvoType.Min);
+    }
+
     [Theory]
 
     // A decimal comma: the de-DE spelling of 1.5, which §5.1's production does not admit and an
@@ -684,8 +761,29 @@ public sealed class ConditionalFormattingReaderTests
 
     private static IReadOnlyList<CfBlock> Blocks(WorksheetRunResult run) => run.Only.Sheet.ConditionalFormatting;
 
+    private static CfRule Rule(WorksheetRunResult run) =>
+        Blocks(run).ShouldHaveSingleItem().Rules.ShouldHaveSingleItem();
+
     private static IReadOnlyList<CfRuleExtension> Extensions(WorksheetRunResult run) =>
         run.Only.Sheet.ConditionalFormattingExtensions;
+
+    /// <summary>
+    /// One block holding one <c>cellIs</c> rule whose own <c>extLst</c> carries a single
+    /// <c>ext</c> — the placement FS-04 §1 puts the classic half of its twin key in.
+    /// </summary>
+    /// <param name="uri">The <c>ext/@uri</c>.</param>
+    /// <param name="content">The <c>ext</c>'s children.</param>
+    /// <param name="tail">
+    /// Optional further children of the <c>cfRule</c>, after that <c>extLst</c>.
+    /// </param>
+    /// <remarks>
+    /// The x14 namespace is declared on the <c>ext</c> itself, because the worksheet root
+    /// <see cref="TestPackage.WithWorksheetBody"/> writes declares none — the same reason
+    /// <see cref="Ext"/> declares its two there.
+    /// </remarks>
+    private static string ClassicTwin(string uri, string content, string tail = "") => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<conditionalFormatting sqref="A1:A2"><cfRule type="cellIs" priority="1" operator="equal"><formula>1</formula><extLst><ext uri="{uri}" xmlns:x14="{OoxmlNamespaces.SpreadsheetMlX14}">{content}</ext></extLst>{tail}</cfRule></conditionalFormatting>""");
 
     /// <summary>
     /// A sheet-level <c>extLst</c> holding one <c>ext</c>. The two extension namespaces are
