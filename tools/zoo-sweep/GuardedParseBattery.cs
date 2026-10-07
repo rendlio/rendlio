@@ -41,7 +41,7 @@ internal static class GuardedParseBattery
         ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(limits);
 
-        var elapsed = Stopwatch.StartNew();
+        var parseTime = Stopwatch.StartNew();
         var builder = new ReportBuilder(Messages);
         List<string> worksheetParts = [];
         OutcomeKind kind;
@@ -78,9 +78,15 @@ internal static class GuardedParseBattery
             detail = ExceptionSignature.Unwrap(crash).Message;
         }
 
+        parseTime.Stop();
+
+        // Timed apart from the parse, not folded into it: the census costs another inflate per
+        // worksheet, and the slowest-file table exists to find a slow *parse*.
+        var censusTime = new Stopwatch();
         OrderCensus census = OrderCensus.Empty;
         if (kind == OutcomeKind.ParseOk)
         {
+            censusTime.Start();
             try
             {
                 census = Census(bytes, limits, worksheetParts);
@@ -97,6 +103,8 @@ internal static class GuardedParseBattery
                 signature = ExceptionSignature.Of(crash);
                 detail = "OPEN-9 census: " + ExceptionSignature.Unwrap(crash).Message;
             }
+
+            censusTime.Stop();
         }
 
         return new FileOutcome(
@@ -106,7 +114,8 @@ internal static class GuardedParseBattery
             detail,
             WarningCodes(builder, bytes.LongLength),
             census,
-            elapsed.Elapsed.TotalMilliseconds);
+            parseTime.Elapsed.TotalMilliseconds,
+            censusTime.Elapsed.TotalMilliseconds);
     }
 
     /// <summary>

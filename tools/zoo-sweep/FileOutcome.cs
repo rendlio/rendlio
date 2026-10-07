@@ -51,7 +51,7 @@ internal enum OutcomeKind
 
 /// <summary>
 /// Everything the sweep learned about one file. <see cref="Key"/> is the part that must repeat
-/// across two runs of the same bytes; <see cref="ElapsedMs"/> deliberately is not.
+/// across two runs of the same bytes; the timings deliberately are not.
 /// </summary>
 /// <param name="Kind">The triage bucket.</param>
 /// <param name="Code">
@@ -68,7 +68,16 @@ internal enum OutcomeKind
 /// distribution the aggregate reports.
 /// </param>
 /// <param name="Order">The FS-01 OPEN-9 row/cell-order census for this file.</param>
-/// <param name="ElapsedMs">Wall-clock milliseconds the parse took on the measuring host.</param>
+/// <param name="ParseMs">
+/// Wall-clock milliseconds the guarded parse took on the measuring host. Only the parse: the
+/// OPEN-9 census runs afterwards and costs another inflate per worksheet, so folding the two
+/// together would make a census-heavy file read as a slow parse — which is the opposite of what
+/// the slowest-file table is for.
+/// </param>
+/// <param name="CensusMs">
+/// Wall-clock milliseconds the OPEN-9 census took, or 0 when it did not run (it runs only for a
+/// file that parsed).
+/// </param>
 internal sealed record FileOutcome(
     OutcomeKind Kind,
     string? Code,
@@ -76,11 +85,12 @@ internal sealed record FileOutcome(
     string? Detail,
     IReadOnlyDictionary<string, int> WarningCodes,
     OrderCensus Order,
-    double ElapsedMs)
+    double ParseMs,
+    double CensusMs)
 {
     /// <summary>An outcome carrying nothing — the starting value of a parse that has not run.</summary>
     internal static FileOutcome None { get; } = new(
-        OutcomeKind.ParseOk, null, null, null, new Dictionary<string, int>(StringComparer.Ordinal), OrderCensus.Empty, 0);
+        OutcomeKind.ParseOk, null, null, null, new Dictionary<string, int>(StringComparer.Ordinal), OrderCensus.Empty, 0, 0);
 
     /// <summary>
     /// The part of the outcome that is a function of the input bytes alone. Two runs of one file
@@ -89,6 +99,12 @@ internal sealed record FileOutcome(
     internal string Key => string.Create(
         CultureInfo.InvariantCulture,
         $"{Kind}|{Code ?? "-"}|{Signature ?? "-"}");
+
+    /// <summary>
+    /// What the battery spent on this file altogether — the quantity the outer watchdog bounds,
+    /// and therefore the one a <see cref="OutcomeKind.Hang"/> is measured against.
+    /// </summary>
+    internal double ElapsedMs => ParseMs + CensusMs;
 
     /// <summary>Whether this outcome is one the FS-12 contract permits.</summary>
     internal bool IsConformant => Kind is OutcomeKind.ParseOk

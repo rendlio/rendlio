@@ -1,9 +1,10 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace ZooSweep.Tests;
 
 /// <summary>
-/// AT-25..AT-31 — the split between the two artefacts. The aggregate is committed and the map is
+/// AT-25..AT-31 and AT-43 — the split between the two artefacts. The aggregate is committed and the map is
 /// not, so everything that could identify a third-party file has to be on one side of that line
 /// and nothing may cross it.
 /// </summary>
@@ -133,6 +134,35 @@ public sealed partial class ReportTests
         string population = Hash(one.Sweep());
         population.ShouldBe(Hash(renamed.Sweep()));
         population.ShouldNotBe(Hash(different.Sweep()));
+    }
+
+    [Fact]
+    public void AT43_Parse_time_and_census_time_are_reported_apart()
+    {
+        // The census is a second pass costing another inflate per worksheet, and it runs only for
+        // a file that parsed. Charging it to the parse would make a census-heavy file read as a
+        // slow parse, which is the opposite of what the slowest-file table is for.
+        using TestDataset dataset = TestDataset.Empty()
+            .WithFixture("PARSE/worksheet-stream", "input.xlsx", "ok.xlsx")
+            .WithFixture("PARSE/legacy-xls-cfb", "input.xlsx", "refused.xlsx");
+
+        SweepRun run = dataset.Sweep();
+
+        run.Aggregate.ShouldContain("| Parse time | |");
+        run.Aggregate.ShouldContain("| Total OPEN-9 census, all files |");
+        run.Aggregate.ShouldContain("| File | Outcome | Bytes | Parse | Census |");
+
+        // A refused file never reaches the census, so its census column has to be exactly zero
+        // — the case that would silently pick up the previous file's time if the two shared a
+        // stopwatch.
+        run.Field("refused.xlsx", "kind").ShouldBe("Refused");
+        run.Field("refused.xlsx", "census_ms").ShouldBe("0.0");
+
+        // The parsed file did reach it, and both readings are the map's own columns rather than
+        // one number the report splits after the fact.
+        run.Field("ok.xlsx", "kind").ShouldBe("ParseOk");
+        double.Parse(run.Field("ok.xlsx", "parse_ms"), CultureInfo.InvariantCulture)
+            .ShouldBeGreaterThan(0);
     }
 
     private static string Hash(SweepRun run)

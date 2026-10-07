@@ -3,7 +3,7 @@ using Rendlio.Tools.ZooSweep;
 namespace ZooSweep.Tests;
 
 /// <summary>
-/// AT-32..AT-40 — the command line and the two pieces of run state that survive a process:
+/// AT-32..AT-42 — the command line and the two pieces of run state that survive a process:
 /// the detailed map a <c>--resume</c> reads back, and the in-flight marker that is the only way a
 /// process-fatal crash reaches the report.
 /// </summary>

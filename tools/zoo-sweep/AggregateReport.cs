@@ -263,8 +263,15 @@ internal static class AggregateReport
         text.Append("## 7. Slowest files\n\n");
         text.Append(
             "**This is the one section that does not reproduce.** Elapsed time is a property of the\n"
-            + "host in §1, not of the bytes. It is here because a file that takes seconds where its\n"
-            + "neighbours take milliseconds is where the next `Hang` will come from.\n\n");
+            + "host and build configuration in §1, not of the bytes. It is here because a file that\n"
+            + "takes seconds where its neighbours take milliseconds is where the next `Hang` will come\n"
+            + "from.\n\n");
+        text.Append(
+            "**Parse and census are timed apart.** The OPEN-9 census of §8 is a second pass costing\n"
+            + "another inflate per worksheet, and it runs only for a file that parsed — so folding it\n"
+            + "into the parse would make a census-heavy file read as a slow parse, which is the\n"
+            + "opposite of what this table is for. A `Hang` charges the whole watchdog to the parse\n"
+            + "column, because a hang gives no way to tell which stage stopped checkpointing.\n\n");
 
         if (confirmed.Count == 0)
         {
@@ -272,25 +279,30 @@ internal static class AggregateReport
             return;
         }
 
-        double[] ordered = [.. confirmed.Select(static file => file.Confirmed.ElapsedMs).Order()];
-        text.Append("| | |\n| --- | ---: |\n");
+        double[] ordered = [.. confirmed.Select(static file => file.Confirmed.ParseMs).Order()];
+        text.Append("| Parse time | |\n| --- | ---: |\n");
         Row(text, "Median", Milliseconds(Percentile(ordered, 0.50)));
         Row(text, "p95", Milliseconds(Percentile(ordered, 0.95)));
         Row(text, "p99", Milliseconds(Percentile(ordered, 0.99)));
         Row(text, "Max", Milliseconds(ordered[^1]));
-        Row(text, "Total parse time", Milliseconds(ordered.Sum()));
+        Row(text, "Total, all files", Milliseconds(ordered.Sum()));
+        Row(
+            text,
+            "Total OPEN-9 census, all files",
+            Milliseconds(confirmed.Sum(static file => file.Confirmed.CensusMs)));
         text.Append('\n');
 
-        text.Append("| File | Outcome | Bytes | Elapsed |\n| --- | --- | ---: | ---: |\n");
+        text.Append("| File | Outcome | Bytes | Parse | Census |\n| --- | --- | ---: | ---: | ---: |\n");
         foreach (SweptFile file in confirmed
-            .OrderByDescending(static f => f.Confirmed.ElapsedMs)
+            .OrderByDescending(static f => f.Confirmed.ParseMs)
             .ThenBy(static f => f.Sha256, StringComparer.Ordinal)
             .Take(TopRows))
         {
             text.Append("| `").Append(file.ShortId)
                 .Append("` | `").Append(file.Confirmed.Kind)
                 .Append("` | ").Append(Count(file.SizeBytes))
-                .Append(" | ").Append(Milliseconds(file.Confirmed.ElapsedMs)).Append(" |\n");
+                .Append(" | ").Append(Milliseconds(file.Confirmed.ParseMs))
+                .Append(" | ").Append(Milliseconds(file.Confirmed.CensusMs)).Append(" |\n");
         }
 
         text.Append('\n');

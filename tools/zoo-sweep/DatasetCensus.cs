@@ -44,6 +44,22 @@ internal static class DatasetCensus
     private static readonly string[] InScopeExtensions = [".xlsx", ".xlsm"];
 
     /// <summary>
+    /// How the roots are walked. <c>IgnoreInaccessible</c> is the whole reason this is spelled out
+    /// rather than left to <see cref="SearchOption.AllDirectories"/>, whose compatibility default
+    /// is <see langword="false"/>: one subdirectory the process cannot list would otherwise throw
+    /// out of the enumeration, out of the sweep, and out of the process — before the outcome map
+    /// even has a header row, so a 55-minute walk would lose everything to a single ACL. The
+    /// per-file case is already survivable (the <see cref="FileClass.Unreadable"/> bucket), and
+    /// this makes the per-directory case survivable the same way: those files were not seen,
+    /// rather than the run did not happen.
+    /// </summary>
+    private static readonly EnumerationOptions Walk = new()
+    {
+        RecurseSubdirectories = true,
+        IgnoreInaccessible = true,
+    };
+
+    /// <summary>
     /// Every file under the roots, in a run order that does not depend on the file system's
     /// enumeration order.
     /// </summary>
@@ -57,7 +73,7 @@ internal static class DatasetCensus
         var paths = new List<string>();
         foreach (string root in roots)
         {
-            paths.AddRange(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+            paths.AddRange(Directory.EnumerateFiles(root, "*", Walk));
         }
 
         // Ordinal, not the OS collation: the sweep's run order, its resume point and its

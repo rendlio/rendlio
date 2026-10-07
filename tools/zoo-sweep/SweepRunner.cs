@@ -222,7 +222,11 @@ internal sealed class SweepRunner
                     $"{limits.Timeout.TotalSeconds:F0}s deadline (W8109) was not observed either"),
                 new Dictionary<string, int>(StringComparer.Ordinal),
                 OrderCensus.Empty,
-                _options.Watchdog.TotalMilliseconds),
+
+                // The whole watchdog, charged to the parse: a hang gives no way to tell which of
+                // the two stages stopped checkpointing, and inventing a split would be a guess.
+                _options.Watchdog.TotalMilliseconds,
+                CensusMs: 0),
             true);
     }
 
@@ -248,7 +252,8 @@ internal sealed class SweepRunner
                 Detail: ExceptionSignature.Unwrap(crash).Message,
                 new Dictionary<string, int>(StringComparer.Ordinal),
                 OrderCensus.Empty,
-                ElapsedMs: 0);
+                ParseMs: 0,
+                CensusMs: 0);
         }
     }
 
@@ -259,7 +264,8 @@ internal sealed class SweepRunner
         Detail: "a previous run's in-flight marker named this file: the process did not survive it",
         new Dictionary<string, int>(StringComparer.Ordinal),
         OrderCensus.Empty,
-        ElapsedMs: 0);
+        ParseMs: 0,
+        CensusMs: 0);
 
     private static SweptFile Unreadable(string path, Exception exception)
     {
@@ -271,7 +277,8 @@ internal sealed class SweepRunner
             Detail: exception.Message,
             new Dictionary<string, int>(StringComparer.Ordinal),
             OrderCensus.Empty,
-            ElapsedMs: 0);
+            ParseMs: 0,
+            CensusMs: 0);
 
         // No bytes, so no SHA-256. The zero hash is the map's spelling of "this file was never
         // read", and it never reaches the aggregate: Unreadable rows are counted, not identified.
