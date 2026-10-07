@@ -68,6 +68,9 @@ to Office automation a hazard to the machine doing the probing?* Today exactly o
 declared from its README and it is never opened. Everything else in the tree, hostile or not, is
 handed to Excel on every probe run.
 
+The flag protects a **row**, so it cannot protect a workbook that does not have one yet. Authoring a
+new fixture of that class is the one case where the row comes before the probe run — see §4.
+
 ---
 
 ## 3. The ledger — `spec/excel-verdicts.json`
@@ -98,15 +101,33 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Four rows carry it today — `PARSE/defined-names-print`,
-`PARSE/workbook-sheets`, `STY/theme-tints`, and `PARSE/cf-blocks-parse`, which the gate caught on
-2026-10-07 within hours of the fixture landing — and each names the work item that owns the fix, by
-id. A row can only leave that verdict by the fixture being fixed, or by its README being amended to
+the tree says it should. Six rows carry it today, and each names the work item that owns the fix, by
+id:
+
+| row | how it was found |
+|---|---|
+| `PARSE/defined-names-print` | the operator's 2026-10-07 report |
+| `PARSE/workbook-sheets` | the same report |
+| `STY/theme-tints` | the same report |
+| `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing |
+| `PARSE/detect-only-parts` | **this gate**, the day the fixture landed |
+| `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed |
+
+A row can only leave that verdict by the fixture being fixed, or by its README being amended to
 declare the refusal on purpose — the probe driver cannot promote one on its own.
 
-That fourth row is the mechanism paying for itself: `PARSE/cf-blocks-parse` is a hand-authored
-package whose own README calls it an ordinary readable workbook, and without the gate the next
-worker would have built on it for weeks — which is the failure this whole file exists to prevent.
+The bottom three rows are the mechanism paying for itself: each is a hand-authored package whose own
+README calls it an ordinary workbook and claims no refusal, each landed on `main` while this ledger
+was being built, and each reddened the gate the same day. Without it the next worker would have built
+on them for weeks — which is the failure this whole file exists to prevent.
+
+**What the six have in common, and what they do not.** All six are generator-produced packages, none
+of them written by Excel — so a shared-scaffolding bug is the obvious first suspicion. It does not
+survive a look at the tree: `PARSE/mc-alternatecontent` and `PARSE/strict-namespace` come out of the
+same `tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` over the same `ZipBuilder.cs`, and desktop Excel
+opens both. Whatever is wrong is therefore in the per-fixture package content or in an individual
+builder path, not in the scaffolding they all share. Worth establishing that before six packages are
+fixed by hand.
 
 ---
 
@@ -130,12 +151,22 @@ the build is red. The sequence:
 1. Author the fixture as usual (`FS-00 §11`, `FEATURE-REGISTRY-TOOLING.md` §6.5).
 2. Run `probe` on a Windows machine with Excel. It adds the row, records what Excel did, and writes a
    `TODO` evidence placeholder.
+
+   > **If the fixture is a resource-exhaustion payload — a `SEC/` bomb of the `billion-laughs`
+   > class — do not start with a plain sweep.** `unsafeToProbe` can only protect a row that already
+   > exists, so a brand-new hazardous workbook is the one case the flag cannot guard: the sweep finds
+   > it, has no row to consult, and hands it to Excel. Either write its row by hand with
+   > `unsafeToProbe: true` before the first sweep, or probe it alone with
+   > `--path spec/fixtures/SEC/…` and watch it.
+
 3. Replace that placeholder with a real pointer, and say in the fixture's own README what Excel is
    expected to do with it and why. The gate rejects the placeholder (`XLV023`), so this step cannot
    be skipped.
 4. If the verdict came out `refuses-undeclared` and that is *not* what you intended, the fixture is
    broken — fix the bytes. If it is what you intended, declare it in the README and change the row to
-   `refuses-by-design`.
+   `refuses-by-design`. Until one of those happens the gate also fails `XLV017`, because an
+   undeclared refusal has to name the work item that owns fixing it — so if the fixture is staying
+   broken for now, file that work item and put its id in `remediation`.
 
 ### Regenerating an existing fixture
 

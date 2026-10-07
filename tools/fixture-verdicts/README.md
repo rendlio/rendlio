@@ -39,11 +39,13 @@ Pure file checks. No Excel, no network, no clock, any OS. Five rules:
    committed workbook and is skipped, so opening a fixture in Excel cannot red the gate.
 2. Every ledger row names a file that is **there** (`XLV031`).
 3. Every row's recorded `sha256` equals the hash of the bytes on disk (`XLV032`).
-4. No row still carries the probe's `TODO` evidence placeholder (`XLV023`) — a shippability rule,
-   which is why it is here and not in the loader; see the `probe` bullet below.
+4. No row may ship carrying the probe's own output: not the `TODO` evidence placeholder
+   (`XLV023`), and not a `refuses-undeclared` verdict with no `remediation` naming the work item
+   that owns the fix (`XLV017`). Both are shippability rules rather than well-formedness ones,
+   which is why they are here and not in the loader; see the `probe` bullet below.
 5. Every row is internally coherent — verdict in the enum, hash canonical, evidence pointing at a
-   real path, `refuses-undeclared` naming an owner, an observed verdict naming the Excel that
-   observed it (`XLV010`–`XLV022`).
+   real path, an observed verdict naming the Excel that observed it, `remediation` only on a row
+   that does *not* behave as declared (`XLV010`–`XLV022`).
 
 Rule 3 is the one that matters: it is what makes the ledger a check rather than a comment. Regenerate
 a fixture and its recorded verdict stops describing it, so the gate stops the commit until somebody
@@ -76,11 +78,12 @@ What it refreshes, and what it refuses to decide:
   **The driver can never promote a refusal to `refuses-by-design`.** That takes a human editing the
   ledger, because only a README declares intent. Any verdict it moves is logged as `XLV100` on stderr.
 - **New workbooks** get a row with the observed verdict and a `TODO` evidence placeholder, which the
-  gate rejects (`XLV023`) until a human replaces it. The placeholder is a string rather than an empty
-  field so a *second* probe run is not blocked by the first one's output — which is why the gate and
-  not the **loader** is what refuses it: a run that discovered two fixtures has to be repeatable
-  without hand-editing both placeholders first. A run that leaves one behind still reports it and
-  still exits 1.
+  gate rejects (`XLV023`) until a human replaces it. A new workbook Excel *refuses* also lands as
+  `refuses-undeclared` with no `remediation`, which the gate rejects too (`XLV017`). **Neither
+  rejection is the loader's**, and that is the whole reason they sit in the gate: the probe verb has
+  to be able to read back what it just wrote, or the run that FOUND the bad fixture could not be
+  repeated until somebody hand-edited the file it had written. A run that leaves either shape behind
+  still reports it and still exits 1.
 - **Rows whose workbook is gone** are dropped and reported.
 
 `--include-unsafe` also probes rows flagged `unsafeToProbe`. Read `spec/fixtures/README.md` §2 before
@@ -90,7 +93,7 @@ There is no watchdog on an individual `Open`; if Excel hangs, kill it and re-run
 `--path spec/…` probes one workbook and leaves every other row alone. It overrides `unsafeToProbe`
 for that one row — naming a file explicitly *is* the opt-in. Rows the filter passed over are counted
 in the summary and **not** called "skipped (unsafe)": they were not declined as a hazard, and saying
-so of 35 rows because you asked about the 36th would be a false statement about a hazard. A committed
+so of every row but the one you asked about would be a false statement about a hazard. A committed
 workbook with no row at all is left out of the rewrite rather than invented, so the next `check`
 reports it (`XLV030`).
 
@@ -104,7 +107,7 @@ The session asks Excel which process it is, rather than inferring it: `Applicati
 automation instance's own top-level window, and `GetWindowThreadProcessId` maps that to exactly one
 PID. **That PID, and no other, is ever reaped.** A "which `EXCEL.EXE` processes are new?" snapshot
 diff would answer a different question — an Excel the developer opens *during* the run is new too,
-and a sweep of 36 workbooks is a long window in which to open a spreadsheet. The pre-run PIDs are
+and a full sweep of the tree is a long window in which to open a spreadsheet. The pre-run PIDs are
 still snapshotted and kept as a second condition, so a COM attach to an Excel that was already
 running reaps nothing. If Excel will not name its own window, nothing is reaped at all. `Quit()`
 always runs first; only a process that has not exited within 15 s is killed. The asymmetry is
@@ -148,7 +151,7 @@ output never leaks a machine or user name.
 | `XLV014` | A `verdict` outside the enum. |
 | `XLV015` | A `sha256` that is not 64 lower-case hex digits. |
 | `XLV016` | No usable `evidence` pointer (absent, too short, or naming no path). |
-| `XLV017` | `refuses-undeclared` with no `remediation`. |
+| `XLV017` | `refuses-undeclared` with no `remediation`. Raised by the gate, not the loader, for the same reason as `XLV023`: this is exactly the row the probe writes when it discovers a workbook Excel refuses. |
 | `XLV018` | `remediation` on a row that behaves as declared. |
 | `XLV019` | A malformed `excelBuild`. |
 | `XLV021` | An observed verdict with no `excelBuild`. |
@@ -181,10 +184,10 @@ exact stdout/stderr the contract pins down.
 
 | file | covers |
 |---|---|
-| `GateFailureTests` | The four gate rules, each broken one way from a clean tree, plus that the stale-hash and missing-row messages name the command to run. |
+| `GateFailureTests` | Each gate rule broken one way from a clean tree — including both halves of `XLV017`, the unowned undeclared refusal and the owned one that passes — plus that the stale-hash and missing-row messages name the command to run. |
 | `LedgerTests` | Every row-level rejection, one theory case per malformed shape, plus a known-answer SHA-256 so a digest swap cannot pass by agreeing with itself. |
 | `ProbeResolutionTests` | The observation-to-verdict mapping — all four transitions, no Excel needed. |
-| `ProbeRunTests` | The census walk itself, through `ProbeRun.Refresh` with a stub opener: selection under `--path` and `unsafeToProbe`, discovered/dropped rows, the placeholder round trip, and that a workbook which stopped opening lands on a verdict the gate will not pass. |
+| `ProbeRunTests` | The census walk itself, through `ProbeRun.Refresh` with a stub opener: selection under `--path` and `unsafeToProbe`, discovered/dropped rows, the summary's opened/refused split, that a second run over *either* shape the probe writes still reaches Excel, and that a workbook which stopped opening lands on a verdict the gate will not pass. |
 | `DeterminismTests` | Rendering is pure, sorted, LF-terminated, null-omitting, unescaped-prose-preserving, and equal to the committed file. |
 | `RealRepositoryTests` | The gate against this repo; the census is not vacuous; the ledger agrees with all nine verdicts recorded in `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §2; the two fuzz seeds still share their source fixtures' bytes. |
 | `UsageTests` | The command line, including that `--include-unsafe` and `--path` are *refused* on `check` rather than ignored. |

@@ -263,21 +263,27 @@ internal static class Message
         + $"declared intent and its behaviour have diverged; revisit its README ({TaxonomyPath})";
 
     /// <summary>
-    /// The probe run summary. The <paramref name="notSelected"/> clause appears only when a
-    /// <c>--path</c> filter actually held rows back: on a full sweep it is always zero, and a
-    /// standing "0 row(s) not selected" would be noise on the line an operator reads every time.
+    /// The probe run summary. "Probed" is split into <paramref name="opened"/> and
+    /// <paramref name="refused"/> rather than reported as one count called "opened": most of the
+    /// tree refuses on purpose, so a single number would make the one line an operator reads a false
+    /// claim on every sweep. The total is computed here so it cannot disagree with its own parts.
+    /// The <paramref name="notSelected"/> clause appears only when a <c>--path</c> filter actually
+    /// held rows back: on a full sweep it is always zero, and a standing "0 row(s) not selected"
+    /// would be noise on that same line.
     /// </summary>
-    /// <param name="probed">Workbooks handed to Excel.</param>
+    /// <param name="opened">Workbooks Excel loaded.</param>
+    /// <param name="refused">Workbooks Excel would not load.</param>
     /// <param name="skipped">Unsafe-to-probe rows declined.</param>
     /// <param name="notSelected">Rows the <c>--path</c> filter left alone.</param>
     /// <param name="changed">Verdicts this run moved.</param>
     /// <param name="build">The Excel that produced the verdicts.</param>
     /// <returns>The stdout line.</returns>
-    internal static string ProbeSummary(int probed, int skipped, int notSelected, int changed, string build)
+    internal static string ProbeSummary(int opened, int refused, int skipped, int notSelected, int changed, string build)
     {
         string filtered = notSelected == 0 ? "" : $"{N(notSelected)} row(s) not selected by --path, ";
 
-        return $"fixture-verdicts: probe complete — {N(probed)} workbook(s) opened in Excel {build}, "
+        return $"fixture-verdicts: probe complete — {N(opened + refused)} workbook(s) probed in Excel "
+            + $"{build} ({N(opened)} opened, {N(refused)} refused), "
             + $"{N(skipped)} unsafe-to-probe row(s) skipped, {filtered}{N(changed)} verdict(s) changed";
     }
 

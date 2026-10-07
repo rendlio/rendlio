@@ -33,7 +33,7 @@ public sealed class ProbeRunTests
         Probe run = Probed(repo, pathFilter: TestRepo.DefaultWorkbook);
 
         run.ExitCode.ShouldBe(0);
-        run.Opened.ShouldBe([TestRepo.DefaultWorkbook]);
+        run.HandedOver.ShouldBe([TestRepo.DefaultWorkbook]);
 
         // The unrowed sibling is left out rather than invented: nothing declared it, so the gate is
         // where it surfaces, with the message that tells a developer to record it.
@@ -47,7 +47,7 @@ public sealed class ProbeRunTests
     public void A_row_the_path_filter_passed_over_is_not_reported_as_unsafe()
     {
         // Saying "skipped (unsafe)" about a row the operator simply did not ask about is a false
-        // statement about a hazard — and on the real tree's 36 rows it is 35 of them.
+        // statement about a hazard — and on the real tree that is every row but the one named.
         using var repo = TestRepo.Clean();
         string sibling = repo.WriteWorkbook(Sibling, "workbook-b");
         string thing = WorkbookCensus.HashFile(repo.Absolute(TestRepo.DefaultWorkbook));
@@ -56,7 +56,7 @@ public sealed class ProbeRunTests
         Probe run = Probed(repo, pathFilter: TestRepo.DefaultWorkbook);
 
         run.ExitCode.ShouldBe(0);
-        run.Opened.ShouldBe([TestRepo.DefaultWorkbook]);
+        run.HandedOver.ShouldBe([TestRepo.DefaultWorkbook]);
         run.Stdout.ShouldNotContain("skipped (unsafe)");
         run.Stdout.ShouldContain("1 row(s) not selected by --path");
         run.Stdout.ShouldContain("0 unsafe-to-probe row(s) skipped");
@@ -73,8 +73,28 @@ public sealed class ProbeRunTests
 
         Probe run = Probed(repo);
 
-        run.Stdout.ShouldContain("1 workbook(s) opened in Excel 16.0.20326");
+        run.Stdout.ShouldContain("1 workbook(s) probed in Excel 16.0.20326 (1 opened, 0 refused)");
         run.Stdout.ShouldNotContain("not selected");
+    }
+
+    [Fact]
+    public void The_summary_counts_a_refusal_as_a_refusal_rather_than_as_an_opening()
+    {
+        // Round-2 finding 9. The stub opens one workbook and refuses the other, so a summary that
+        // reported the total as "opened" — as it did — is caught by the numbers rather than by the
+        // wording alone. Every earlier assertion on this line stubbed an opener, so it passed for
+        // the wrong reason.
+        using var repo = TestRepo.Clean();
+        string sibling = repo.WriteWorkbook(Sibling, "workbook-b");
+        string thing = WorkbookCensus.HashFile(repo.Absolute(TestRepo.DefaultWorkbook));
+        repo.WriteLedger(Ledger(
+            TestRepo.Row(Sibling, sibling, Verdict.RefusesByDesign),
+            TestRepo.Row(TestRepo.DefaultWorkbook, thing)));
+
+        Probe run = Probed(repo, opens: path => !string.Equals(path, Sibling, StringComparison.Ordinal));
+
+        run.Stdout.ShouldContain("2 workbook(s) probed in Excel 16.0.20326 (1 opened, 1 refused)");
+        run.Stdout.ShouldNotContain("workbook(s) opened in Excel");
     }
 
     [Fact]
@@ -89,7 +109,7 @@ public sealed class ProbeRunTests
         Probe run = Probed(repo);
 
         run.ExitCode.ShouldBe(0);
-        run.Opened.ShouldBeEmpty();
+        run.HandedOver.ShouldBeEmpty();
         run.Stdout.ShouldContain("skipped (unsafe)   " + TestRepo.DefaultWorkbook);
         run.Stdout.ShouldContain("1 unsafe-to-probe row(s) skipped");
 
@@ -107,7 +127,7 @@ public sealed class ProbeRunTests
 
         Probe run = Probed(repo, includeUnsafe: true);
 
-        run.Opened.ShouldBe([TestRepo.DefaultWorkbook]);
+        run.HandedOver.ShouldBe([TestRepo.DefaultWorkbook]);
         run.Stdout.ShouldContain("0 unsafe-to-probe row(s) skipped");
     }
 
@@ -120,7 +140,7 @@ public sealed class ProbeRunTests
         using var repo = TestRepo.Clean();
         DeclareUnsafe(repo, content: "workbook-a");
 
-        Probed(repo, pathFilter: TestRepo.DefaultWorkbook).Opened.ShouldBe([TestRepo.DefaultWorkbook]);
+        Probed(repo, pathFilter: TestRepo.DefaultWorkbook).HandedOver.ShouldBe([TestRepo.DefaultWorkbook]);
     }
 
     [Fact]
@@ -182,6 +202,49 @@ public sealed class ProbeRunTests
     }
 
     [Fact]
+    public void A_second_run_over_the_undeclared_refusal_it_wrote_still_reaches_excel()
+    {
+        // Round-2 finding 8, the second instance of the same defect: a workbook Excel refuses and
+        // nothing declares gets a row with no remediation — the probe writes exactly that — and the
+        // loader used to reject it, so the run that FOUND the bad fixture could not be repeated
+        // until somebody hand-edited the file it had just written.
+        using var repo = TestRepo.Create();
+        repo.WriteWorkbook(TestRepo.DefaultWorkbook, "workbook-a");
+        Probed(repo, opens: _ => false).ExitCode.ShouldBe(1);
+        Rows(repo).ShouldHaveSingleItem().Verdict.ShouldBe(Verdict.RefusesUndeclared);
+        Rows(repo).ShouldHaveSingleItem().Remediation.ShouldBeNull();
+
+        Probe again = Probed(repo, opens: _ => false);
+
+        // Handed to Excel, not merely loaded: the whole failure was that the second run never got
+        // this far.
+        again.HandedOver.ShouldBe([TestRepo.DefaultWorkbook]);
+        again.Stdout.ShouldContain("spec/excel-verdicts.json unchanged");
+        again.ExitCode.ShouldBe(1, "the row still has no owner, so the run is still not finished");
+    }
+
+    [Fact]
+    public void The_probe_verb_reaches_its_work_with_an_unowned_refusal_in_the_ledger()
+    {
+        // The same finding through the real entry point: reaching the --path usage refusal, which
+        // lives INSIDE the probe verb, proves Program.Dispatch got past the load.
+        using var repo = TestRepo.Create();
+        string sha = repo.WriteWorkbook(TestRepo.DefaultWorkbook, "workbook-a");
+        repo.WriteLedger(TestRepo.Row(TestRepo.DefaultWorkbook, sha, Verdict.RefusesUndeclared));
+
+        ToolRun run = repo.Run("probe", "--path", "spec/fixtures/PARSE/nope/input.xlsx");
+
+        run.ExitCode.ShouldBe(3);
+        run.Stderr.ShouldContain("is not a committed workbook under spec/");
+        run.Codes.ShouldBeEmpty("the load must not have stopped at XLV017");
+
+        // And the gate still refuses to ship it.
+        ToolRun gate = repo.Run("check");
+        gate.Codes.ShouldBe(["XLV017"]);
+        gate.Stderr.ShouldContain("must name the open work item that owns fixing it");
+    }
+
+    [Fact]
     public void A_row_whose_workbook_is_gone_is_dropped_and_reported()
     {
         using var repo = TestRepo.Clean();
@@ -190,7 +253,7 @@ public sealed class ProbeRunTests
         Probe run = Probed(repo);
 
         run.ExitCode.ShouldBe(1);
-        run.Opened.ShouldBeEmpty();
+        run.HandedOver.ShouldBeEmpty();
         run.Stdout.ShouldContain("DROPPED            " + TestRepo.DefaultWorkbook);
         Rows(repo).ShouldBeEmpty();
     }
@@ -203,7 +266,7 @@ public sealed class ProbeRunTests
         // gate until somebody owns it.
         using var repo = TestRepo.Clean();
 
-        Probe run = Probed(repo, opens: false);
+        Probe run = Probed(repo, opens: _ => false);
 
         run.ExitCode.ShouldBe(1);
         run.Stderr.ShouldContain("XLV100: " + TestRepo.DefaultWorkbook);
@@ -220,7 +283,7 @@ public sealed class ProbeRunTests
     {
         using var repo = TestRepo.Clean(Verdict.RefusesByDesign);
 
-        Probe run = Probed(repo, opens: false);
+        Probe run = Probed(repo, opens: _ => false);
 
         run.ExitCode.ShouldBe(0);
         run.Stderr.ShouldBeEmpty("a refusal that was declared is not news");
@@ -228,7 +291,7 @@ public sealed class ProbeRunTests
 
         // And again, now that the file on disk is the renderer's own output: no diff at all. That is
         // the idempotence the contract promises, minus the Excel half.
-        Probed(repo, opens: false).Stdout.ShouldContain("spec/excel-verdicts.json unchanged");
+        Probed(repo, opens: _ => false).Stdout.ShouldContain("spec/excel-verdicts.json unchanged");
     }
 
     [Fact]
@@ -255,8 +318,8 @@ public sealed class ProbeRunTests
     /// <param name="ExitCode">The tool exit code.</param>
     /// <param name="Stdout">The per-workbook log, LF-normalised.</param>
     /// <param name="Stderr">The divergence notices, LF-normalised.</param>
-    /// <param name="Opened">Repo-relative paths handed to the opener, in order.</param>
-    private sealed record Probe(int ExitCode, string Stdout, string Stderr, IReadOnlyList<string> Opened);
+    /// <param name="HandedOver">Repo-relative paths handed to the opener, in order — NOT the ones that opened.</param>
+    private sealed record Probe(int ExitCode, string Stdout, string Stderr, IReadOnlyList<string> HandedOver);
 
     /// <summary>
     /// Runs the census walk against a temp repo with a stub opener in place of Excel.
@@ -264,20 +327,24 @@ public sealed class ProbeRunTests
     /// <param name="repo">The tree to walk.</param>
     /// <param name="pathFilter">The <c>--path</c> value, or null for a full sweep.</param>
     /// <param name="includeUnsafe">Whether hazardous rows are handed over.</param>
-    /// <param name="opens">What the stub Excel says about every workbook it is given.</param>
+    /// <param name="opens">
+    /// What the stub Excel says about each workbook, by repo-relative path; null means every one of
+    /// them loads. A predicate rather than one flag so a run can mix outcomes, which is what the
+    /// summary counts have to be asserted against.
+    /// </param>
     /// <returns>The run.</returns>
     private static Probe Probed(
         TestRepo repo,
         string? pathFilter = null,
         bool includeUnsafe = false,
-        bool opens = true)
+        Func<string, bool>? opens = null)
     {
         VerdictLedger.Result loaded = VerdictLedger.Load(repo.Root);
         IReadOnlyList<VerdictRow> rows = loaded.Rows.ShouldNotBeNull(string.Join('\n', loaded.Findings));
         WorkbookCensus.Result census = WorkbookCensus.Walk(repo.Root);
         census.Findings.ShouldBeEmpty();
 
-        var opened = new List<string>();
+        var handedOver = new List<string>();
         using var stdout = new StringWriter();
         using var stderr = new StringWriter();
 
@@ -290,13 +357,15 @@ public sealed class ProbeRunTests
             Build,
             absolute =>
             {
-                opened.Add(RepoLocator.Relative(repo.Root, absolute));
-                return new OpenOutcome(opens, opens ? "" : "Open method of Workbooks class failed");
+                string relative = RepoLocator.Relative(repo.Root, absolute);
+                handedOver.Add(relative);
+                bool loads = opens is null || opens(relative);
+                return new OpenOutcome(loads, loads ? "" : "Open method of Workbooks class failed");
             },
             stdout,
             stderr);
 
-        return new Probe(exit, Normalise(stdout.ToString()), Normalise(stderr.ToString()), opened);
+        return new Probe(exit, Normalise(stdout.ToString()), Normalise(stderr.ToString()), handedOver);
     }
 
     /// <summary>The ledger as it stands on disk after a run.</summary>

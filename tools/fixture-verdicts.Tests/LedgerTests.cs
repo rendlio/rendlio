@@ -143,17 +143,10 @@ public sealed class LedgerTests
         repo.Run("check").Codes.ShouldBe(["XLV016"]);
     }
 
-    [Fact]
-    public void An_undeclared_refusal_must_name_the_work_item_that_owns_the_fix()
-    {
-        using var repo = TestRepo.Create();
-        repo.WriteLedger(TestRepo.Row(TestRepo.DefaultWorkbook, Sha("x"), Verdict.RefusesUndeclared));
-
-        ToolRun run = repo.Run("check");
-
-        run.Codes.ShouldBe(["XLV017"]);
-        run.Stderr.ShouldContain("must name the open work item that owns fixing it");
-    }
+    // "refuses-undeclared with no remediation" is deliberately NOT here: it is a shippability rule
+    // rather than a well-formedness one, because the probe verb writes exactly that row when it
+    // discovers a bad fixture and has to be able to read its own output back. It is a gate rule —
+    // GateFailureTests.An_undeclared_refusal_with_no_owner_fails_the_gate.
 
     [Fact]
     public void A_remediation_pointer_on_a_row_that_behaves_as_declared_is_rejected()

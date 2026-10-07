@@ -3,9 +3,9 @@ using Rendlio.Tools.FixtureVerdicts;
 namespace FixtureVerdicts.Tests;
 
 /// <summary>
-/// The four gate rules, each broken in exactly one way from a clean tree. These are the failures
-/// the whole mechanism exists to produce, so the assertions cover the finding code, the exit code,
-/// and — for the two a developer will actually hit — that the message tells them what to do.
+/// The gate rules, each broken in exactly one way from a clean tree. These are the failures the
+/// whole mechanism exists to produce, so the assertions cover the finding code, the exit code, and —
+/// for the two a developer will actually hit — that the message tells them what to do.
 /// </summary>
 public sealed class GateFailureTests
 {
@@ -122,6 +122,38 @@ public sealed class GateFailureTests
 
         run.ExitCode.ShouldBe(0);
         run.Stdout.ShouldContain("0 committed workbooks");
+    }
+
+    [Fact]
+    public void An_undeclared_refusal_with_no_owner_fails_the_gate()
+    {
+        // A shippability rule, not a well-formedness one (round-2 finding 8): the row LOADS, because
+        // the probe verb writes exactly this shape when it discovers a workbook Excel refuses and has
+        // to be able to read its own output back. What it may not do is ship.
+        using var repo = TestRepo.Clean(Verdict.RefusesUndeclared);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["XLV017"]);
+        run.Stderr.ShouldContain("must name the open work item that owns fixing it");
+    }
+
+    [Fact]
+    public void An_undeclared_refusal_that_names_its_owner_passes()
+    {
+        // The other half: naming the work item is all it takes. Without this the rule above could be
+        // satisfied by rejecting every undeclared refusal, which would make the ledger unable to
+        // record the four the operator's report is about.
+        using var repo = TestRepo.Create();
+        string sha = repo.WriteWorkbook(TestRepo.DefaultWorkbook, "workbook-a");
+        repo.WriteLedger(TestRepo.Row(
+            TestRepo.DefaultWorkbook,
+            sha,
+            Verdict.RefusesUndeclared,
+            remediation: "8dea97f773c14662bcfc5429bdbdb873 — Bug: something owns this"));
+
+        repo.Run("check").ExitCode.ShouldBe(0);
     }
 
     [Fact]

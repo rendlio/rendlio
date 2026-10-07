@@ -62,9 +62,9 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_census_is_not_vacuous()
     {
-        // A clean run over zero workbooks would prove nothing. 36 is what the tree holds today; the
-        // assertion is a floor rather than an equality so landing a fixture does not fail here — the
-        // per-row checks above are what catch an unrecorded one.
+        // A clean run over zero workbooks would prove nothing. The assertion is a floor rather than
+        // an equality — deliberately not the tree's current count, which moves every time a fixture
+        // lands — because the per-row checks above are what catch an unrecorded workbook.
         ToolRun run = Run("check");
 
         run.ExitCode.ShouldBe(0, run.Stderr);

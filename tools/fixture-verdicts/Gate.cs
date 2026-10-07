@@ -24,9 +24,9 @@ internal static class Gate
     /// <summary>
     /// Cross-checks the ledger against the committed bytes. Five rules, all of them cheap:
     /// every committed workbook has exactly one row; every row names a committed file; every row's
-    /// recorded hash equals the bytes' hash; no row still carries the probe's TODO evidence
-    /// placeholder; and each row is internally coherent (the loader's job, already done by the time
-    /// this is called).
+    /// recorded hash equals the bytes' hash; no row may ship carrying the probe's own output (a TODO
+    /// evidence placeholder, or an undeclared refusal with no owner); and each row is internally
+    /// coherent (the loader's job, already done by the time this is called).
     /// </summary>
     /// <param name="rows">The validated ledger rows.</param>
     /// <param name="census">Every workbook committed under <c>spec/</c>, hashed.</param>
@@ -64,14 +64,28 @@ internal static class Gate
             findings.Add(Message.Xlv031NoFile(row.Path));
         }
 
-        // The probe's own TODO placeholder — a row it discovered and nobody has declared yet. This
-        // is a shippability rule, which is why it lives with the gate and not with the loader: the
-        // row is well-formed, it just has no human's judgement against it. The loader rejecting it
-        // would take the probe verb down with it (see VerdictLedger.Validate), and "the tool filled
-        // the field in" must never read as "somebody declared it".
-        foreach (VerdictRow row in rows.Where(row => ProbeRun.IsPlaceholderEvidence(row.Evidence)))
+        // The two rows the probe verb authors for itself, and the two rules that keep them from
+        // shipping. Both are shippability questions rather than well-formedness ones, which is why
+        // they live with the gate and not with the loader: the rows parse, they just have no human's
+        // judgement against them. The loader rejecting either would take the probe verb down with it
+        // (see VerdictLedger.Validate) — the run that discovered the bad fixture could not be
+        // repeated until somebody hand-edited the file it had just written.
+        foreach (VerdictRow row in rows)
         {
-            findings.Add(Message.Xlv023Placeholder(row.Path));
+            // A row the probe discovered and nobody has declared yet. "The tool filled the field in"
+            // must never read as "somebody declared it".
+            if (ProbeRun.IsPlaceholderEvidence(row.Evidence))
+            {
+                findings.Add(Message.Xlv023Placeholder(row.Path));
+            }
+
+            // An accidentally-invalid workbook is a bug, so the row has to name the work item that
+            // owns fixing it. The probe writes the verdict; only a human can write the owner.
+            if (string.Equals(row.Verdict, Verdict.RefusesUndeclared, StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(row.Remediation))
+            {
+                findings.Add(Message.Xlv017NoRemediation(row.Path));
+            }
         }
 
         findings.Sort(StringComparer.Ordinal);
