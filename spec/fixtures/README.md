@@ -119,8 +119,8 @@ work item that owns the fix, by id:
 life on `refuses-undeclared` naming RE-155 in `remediation` — a work item that was closed — because
 the gate only checks that the field is non-empty. So CI stayed green while the contract stated in
 the `remediation` row above, *the id of the **open** work item that owns the fix*, was false. Both
-rows left the verdict rather than being repointed, so neither carries the field now. The four rows
-that still carry it — three `PARSE/` and `STY/theme-tints` — all name
+rows left the verdict rather than being repointed, so neither carries the field now. The three rows
+that still carry it — two `PARSE/` and `STY/theme-tints` — all name
 `8dea97f773c14662bcfc5429bdbdb873`, which is open, so no pointer is dead today. What survives is the
 hole itself: `XLV017` has no access to the work-item store and cannot check liveness at all. That is
 tracked in `b065614826b44d89be2f55e28537a5bb`, which proposes the one thing the gate *can* check —
