@@ -194,13 +194,20 @@ public sealed class Fs04Open9ProbeEvidenceTests
     }
 
     [Fact]
-    public void The_three_x14_colours_are_declared_unset_by_the_FS_and_left_null_by_the_reader()
+    public void The_four_x14_colours_are_declared_unset_by_the_FS_and_left_null_by_the_reader()
     {
         // Same double entry for the members the table deliberately does not carry a value for.
+        // FOUR, not three: RE-151 added `NegativeBorderColor` to the no-classic-source class after
+        // this probe ran. Round 5 review caught the count going stale in two prose sites while this
+        // loop — the thing that could have failed on it — still enumerated three, so §1's table
+        // could have dropped the fourth name with nothing noticing.
         DataBarSpec bar = Bar();
         string table = ClassicDefaultTable(Doc(Fs04));
 
-        foreach (string colour in new[] { "x14:borderColor", "x14:negativeFillColor", "x14:axisColor" })
+        foreach (string colour in new[]
+        {
+            "x14:borderColor", "x14:negativeFillColor", "x14:negativeBorderColor", "x14:axisColor",
+        })
         {
             table.ShouldContain(colour, Case.Sensitive);
         }
@@ -208,6 +215,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         table.ShouldContain("**unset**", Case.Sensitive);
         bar.BorderColor.ShouldBeNull();
         bar.NegativeFill.ShouldBeNull();
+        bar.NegativeBorderColor.ShouldBeNull();
         bar.AxisColor.ShouldBeNull();
     }
 
