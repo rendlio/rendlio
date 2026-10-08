@@ -224,7 +224,7 @@ public sealed class StyleRecordTests
             fonts,
             fills: [Fill.None],
             borders,
-            differentialFormatCount: 0,
+            differentialFormats: [],
             tableStyleCount: 0,
             IndexedPalette.Default);
 }

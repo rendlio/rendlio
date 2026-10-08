@@ -476,8 +476,18 @@ internal abstract record FillDraft
     /// whether any format the workbook declares can select it. <see langword="false"/> builds the
     /// model record and reports <b>nothing</b> about how M1 paints it (FS-01 <b>OPEN-29 (k)</b>).
     /// </param>
+    /// <param name="colorPathPrefix">
+    /// What to put in front of this record's colour paths in a W2002/W2010 message — empty for a
+    /// <c>fills</c> entry, whose colours report under the constants below, and
+    /// <c>dxfs/dxf[n]/fill/</c> for the <c>fill</c> child of a differential format. FS-09 §5 asks
+    /// the message to name the place, and a dxf's fill is a different place from the fill table's
+    /// (FS-01 §6.2).
+    /// </param>
     /// <returns>The model record.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="palette"/> or <paramref name="report"/> is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="palette"/>, <paramref name="report"/> or <paramref name="colorPathPrefix"/>
+    /// is null.
+    /// </exception>
     /// <remarks>
     /// <para><b>An unselectable slot reports nothing, and that is the whole of what
     /// <paramref name="selectable"/> decides.</b> Excel writes a bare, unreferenced
@@ -499,6 +509,7 @@ internal abstract record FillDraft
         IndexedPalette palette,
         ReportBuilder report,
         ReportLocation location,
+        string colorPathPrefix,
         bool selectable);
 
     /// <summary>A <c>patternFill</c> as read.</summary>
@@ -530,10 +541,12 @@ internal abstract record FillDraft
             IndexedPalette palette,
             ReportBuilder report,
             ReportLocation location,
+            string colorPathPrefix,
             bool selectable)
         {
             ArgumentNullException.ThrowIfNull(palette);
             ArgumentNullException.ThrowIfNull(report);
+            ArgumentNullException.ThrowIfNull(colorPathPrefix);
 
             Rgba foreground = ColorReader.Read(
                 Foreground,
@@ -541,7 +554,7 @@ internal abstract record FillDraft
                 theme,
                 palette,
                 report,
-                FillReader.ForegroundColorPath,
+                colorPathPrefix + FillReader.ForegroundColorPath,
                 location);
 
             Rgba background = ColorReader.Read(
@@ -550,7 +563,7 @@ internal abstract record FillDraft
                 theme,
                 palette,
                 report,
-                FillReader.BackgroundColorPath,
+                colorPathPrefix + FillReader.BackgroundColorPath,
                 location);
 
             if (!selectable)
@@ -616,10 +629,12 @@ internal abstract record FillDraft
             IndexedPalette palette,
             ReportBuilder report,
             ReportLocation location,
+            string colorPathPrefix,
             bool selectable)
         {
             ArgumentNullException.ThrowIfNull(palette);
             ArgumentNullException.ThrowIfNull(report);
+            ArgumentNullException.ThrowIfNull(colorPathPrefix);
 
             List<GradientStop> stops = [];
             foreach (StopDraft stop in Stops)
@@ -632,7 +647,7 @@ internal abstract record FillDraft
                         theme,
                         palette,
                         report,
-                        FillReader.StopColorPath,
+                        colorPathPrefix + FillReader.StopColorPath,
                         location)));
             }
 

@@ -10,11 +10,10 @@ namespace Rendlio.Model;
 /// <remarks>
 /// <para><b>What is here and what is not.</b> §6.1's tables are all represented. All four an
 /// <c>xf</c> indexes carry parsed records — <c>cellXfs</c> and <c>cellStyleXfs</c>, which resolve a
-/// cell's format (§6.2), <c>fonts</c> (§6.4), <c>fills</c> (§6.5) and <c>borders</c> (§6.6).
-/// <c>dxfs</c> still carries only its <em>slot count</em>
-/// (<see cref="DifferentialFormatCount"/>), which is what an <c>xf</c>'s id can be range-checked
-/// against; its record contents land with the dxf front (§6.2), which extends this type rather
-/// than replacing it.</para>
+/// cell's format (§6.2), <c>fonts</c> (§6.4), <c>fills</c> (§6.5) and <c>borders</c> (§6.6) — and
+/// so does <c>dxfs</c> (<see cref="DifferentialFormats"/>), whose records are the per-property
+/// overrides §6.2's tail declares. <c>tableStyles</c> is still a count, which §6.1 asks for
+/// ("recorded only").</para>
 /// <para><b>Resolution is a lookup.</b> §6.2 asks for a resolved xf "cached per <c>cellXfs</c>
 /// index (pure function)", and after OPEN-1 the function is the identity on the table:
 /// <see cref="Resolve(int)"/> hands back the very <see cref="CellFormat"/> instance the parse
@@ -41,6 +40,7 @@ public sealed class StyleTable
     private readonly ImmutableArray<BorderRecord> _borders;
     private readonly ImmutableDictionary<int, string> _numberFormats;
     private readonly ImmutableArray<Fill> _fills;
+    private readonly ImmutableArray<DxfRecord> _differentialFormats;
 
     /// <summary>Creates a style table from the tables one <c>styles.xml</c> declared.</summary>
     /// <param name="cellFormats"><c>cellXfs</c>, in document order.</param>
@@ -56,7 +56,12 @@ public sealed class StyleTable
     /// §6.7 (§6.5). An <c>xf</c>'s <c>@fillId</c> indexes this list.
     /// </param>
     /// <param name="borders"><c>borders</c>, in document order — the records of §6.6.</param>
-    /// <param name="differentialFormatCount">How many <c>dxfs/dxf</c> slots the part declares.</param>
+    /// <param name="differentialFormats">
+    /// <c>dxfs</c>, in document order — §6.2's per-property overrides, colours already resolved
+    /// through §6.7. A <c>cfRule</c>'s <c>@dxfId</c> indexes this list; use
+    /// <see cref="TryResolveDifferentialFormat(int, out DxfRecord)"/> rather than indexing it
+    /// directly.
+    /// </param>
     /// <param name="tableStyleCount">How many <c>tableStyles/tableStyle</c> entries the part declares.</param>
     /// <param name="palette">
     /// The legacy indexed palette, with any <c>colors/indexedColors</c> override already applied
@@ -72,7 +77,7 @@ public sealed class StyleTable
         IReadOnlyList<FontRecord> fonts,
         IReadOnlyList<Fill> fills,
         IReadOnlyList<BorderRecord> borders,
-        int differentialFormatCount,
+        IReadOnlyList<DxfRecord> differentialFormats,
         int tableStyleCount,
         IndexedPalette palette)
     {
@@ -83,8 +88,8 @@ public sealed class StyleTable
         ArgumentNullException.ThrowIfNull(fonts);
         ArgumentNullException.ThrowIfNull(fills);
         ArgumentNullException.ThrowIfNull(borders);
+        ArgumentNullException.ThrowIfNull(differentialFormats);
         ArgumentNullException.ThrowIfNull(palette);
-        ArgumentOutOfRangeException.ThrowIfNegative(differentialFormatCount);
         ArgumentOutOfRangeException.ThrowIfNegative(tableStyleCount);
 
         // Copied rather than aliased: a caller keeping its builder alive could otherwise mutate a
@@ -96,8 +101,8 @@ public sealed class StyleTable
         _borders = [.. borders];
         _numberFormats = numberFormats.ToImmutableDictionary();
         _fills = [.. fills];
+        _differentialFormats = [.. differentialFormats];
 
-        DifferentialFormatCount = differentialFormatCount;
         TableStyleCount = tableStyleCount;
         Palette = palette;
 
@@ -125,7 +130,7 @@ public sealed class StyleTable
         fonts: [FontRecord.Default],
         fills: [Fill.None],
         borders: [BorderRecord.None],
-        differentialFormatCount: 0,
+        differentialFormats: [],
         tableStyleCount: 0,
         IndexedPalette.Default);
 
@@ -187,10 +192,18 @@ public sealed class StyleTable
     public int BorderCount => _borders.Length;
 
     /// <summary>
-    /// How many <c>dxfs/dxf</c> slots the part declares. An index past this is <b>W2006</b>, which
-    /// the conditional-formatting front raises where it reads the index (§6.2).
+    /// <c>dxfs</c>, in document order — the differential formats of §6.2's tail. A <c>cfRule</c>'s
+    /// <c>@dxfId</c> and a table style's indexes address this list; use
+    /// <see cref="TryResolveDifferentialFormat(int, out DxfRecord)"/> rather than indexing it
+    /// directly.
     /// </summary>
-    public int DifferentialFormatCount { get; }
+    public IReadOnlyList<DxfRecord> DifferentialFormats => _differentialFormats;
+
+    /// <summary>
+    /// How many <c>dxfs/dxf</c> slots the part declares. An index past this is <b>W2006</b>, which
+    /// the consumer that read the index raises (§6.2).
+    /// </summary>
+    public int DifferentialFormatCount => _differentialFormats.Length;
 
     /// <summary>
     /// How many <c>tableStyles/tableStyle</c> entries the part declares. Recorded only (§6.1);
@@ -395,6 +408,46 @@ public sealed class StyleTable
         }
 
         border = BorderRecord.None;
+        return false;
+    }
+
+    /// <summary>
+    /// The differential format a <c>dxf</c> index names (§6.2), and whether the index addressed a
+    /// record at all.
+    /// </summary>
+    /// <param name="index">A <c>dxfs</c> index — a <c>cfRule</c>'s <c>@dxfId</c>, or a table style's.</param>
+    /// <param name="dxf">
+    /// The record, or <see cref="DxfRecord.None"/> — which overrides nothing — when
+    /// <paramref name="index"/> addresses no <c>dxfs/dxf</c> record.
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the index addresses no record. That is §6.2's <b>W2006</b>
+    /// path — "dxf index out of range; differential format ignored" — and the substitution is
+    /// already made: <see cref="DxfRecord.None"/> claims no facet, so composing it changes nothing.
+    /// </returns>
+    /// <remarks>
+    /// <para><b>There is no silent overload</b>, unlike <see cref="Resolve(int)"/>,
+    /// <see cref="ResolveFont(int)"/> and <see cref="ResolveBorder(int)"/>. Those three answer
+    /// cases FS-01 gives no warning code (OPEN-28, OPEN-32), so a caller that cannot report is not
+    /// hiding anything. This one has a code, and FS-00 §3's rule is that a deviation is recorded at
+    /// the moment of decision — an overload that dropped a differential format without saying so
+    /// would be a silent approximation with a documented code sitting unused.</para>
+    /// <para><b>The check is here so both consumers share it.</b> A <c>cfRule/@dxfId</c> is read
+    /// while a worksheet is parsed and FS-04 §6's composition runs long afterwards, and a range
+    /// check written twice is a range check that can disagree with itself. The <em>code</em> is the
+    /// caller's: FS-01 §6.2 gives this shape W2006 while FS-04 §3 step 6 gives a CF rule's
+    /// unresolvable <c>@dxfId</c> its own W2504, and which of the two a call site owes is a
+    /// question for those two sections rather than for this method (FS-01 <b>OPEN-33</b>).</para>
+    /// </remarks>
+    public bool TryResolveDifferentialFormat(int index, out DxfRecord dxf)
+    {
+        if (index >= 0 && index < _differentialFormats.Length)
+        {
+            dxf = _differentialFormats[index];
+            return true;
+        }
+
+        dxf = DxfRecord.None;
         return false;
     }
 

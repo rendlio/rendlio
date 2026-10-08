@@ -110,7 +110,12 @@ public sealed class StyleTableReaderTests
         table.NumberFormats.Keys.ShouldBe([164]);
         table.CellFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(2);
         table.NamedFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(1);
+
+        // The dxf's own numFmt is the differential format's (§6.2), never the workbook's (§6.3):
+        // one is a per-property override and the other maps an id for every cell that names it.
         table.DifferentialFormatCount.ShouldBe(1);
+        table.DifferentialFormats.ShouldHaveSingleItem().NumberFormat
+            .ShouldBe(new DxfNumberFormat(165, "\"NOPE\"0"));
     }
 
     [Fact]
@@ -959,7 +964,7 @@ public sealed class StyleTableReaderTests
     {
         // The walk is depth-keyed and table-keyed for the reason the class remark gives: `font` and
         // `border` mean something inside `fonts`/`borders` and nothing at all elsewhere. A `dxf`
-        // carries both names and its records are the CF front's (§6.2), never the tables'.
+        // carries both names and its records are §6.2's differential formats, never the tables'.
         string body =
             """<fonts count="1"><font><name val="Real"/></font></fonts>"""
             + """<fills count="1"><fill><patternFill patternType="none"/><font><name val="Ghost"/></font></fill></fills>"""
@@ -974,7 +979,15 @@ public sealed class StyleTableReaderTests
         table.Fonts.ShouldHaveSingleItem().Name.ShouldBe("Real");
         table.Borders.ShouldHaveSingleItem().ShouldBe(
             BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, null) });
+
+        // The dxf's font and border are read, and read as the differential format's own: the
+        // "Ghost" face is a record of the dxfs table and of no other (§6.2).
         table.DifferentialFormatCount.ShouldBe(1);
+        DxfRecord dxf = table.DifferentialFormats.ShouldHaveSingleItem();
+        dxf.Font.ShouldNotBeNull().Name.ShouldBe("Ghost");
+        dxf.Font.Bold.ShouldBe(true);
+        dxf.Border.ShouldNotBeNull().Left.ShouldBe(new BorderEdge(BorderStyle.Thick, null));
+        dxf.Border.Top.ShouldBeNull();
     }
 
     [Fact]
