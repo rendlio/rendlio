@@ -129,11 +129,12 @@ Treat the table as a record of how each row was found, not as a running total: `
 --project tools/fixture-verdicts -- check` prints the live count, and that is the number to trust
 if the two disagree.
 
-**The count was expected to reach zero here and did not.** RE-168 was filed as the work item that
+**The count reaches zero here, later than planned.** RE-168 was filed as the work item that
 would clear the last `refuses-undeclared` row, and against the tree it was filed on it would have:
 the three `8dea97f7…` rows were expected to have merged first, and the two RE-30 rows were not yet
-on `main`. Both assumptions moved — RE-30's ledger rows landed in `dc58b96` and `8dea97f7…` has not
-merged — so clearing `cf-blocks-parse` left **five**. The two assertions that would have reddened on
+on `main`. Both assumptions moved — RE-30's ledger rows landed in `dc58b96` and `8dea97f7…` did not
+merge before RE-173 — so clearing `cf-blocks-parse` left **five**: RE-173 then closed the two `STY/`
+rows, and this work item closes the remaining three. The two assertions that would have reddened on
 a zero count were retired anyway: `Every_undeclared_refusal_names_an_owner_and_is_probed` no longer
 requires the set to be non-empty, and `Every_verdict_the_committed_ledger_records_is_still_reachable`
 no longer requires this verdict to be reachable. Whoever does clear the last row should not have to
