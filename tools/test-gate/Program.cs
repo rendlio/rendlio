@@ -1,0 +1,316 @@
+using System.Text;
+
+namespace Rendlio.Tools.TestGate;
+
+/// <summary>
+/// Entry point for the test-run gate. Contract: <c>tools/test-gate/README.md</c>.
+/// </summary>
+/// <remarks>
+/// <para><strong>Why this exists.</strong> `dotnet test rendlio.sln` cannot be read off its own
+/// summary. When a test host crashes mid-run, the affected project still prints
+/// <c>Passed!  - Failed: 0, Passed: N, Skipped: 0</c> for the batches that had already reported,
+/// and the abort line lands dozens of lines away in a twenty-four-assembly log. Measured, not
+/// inferred: the README records the probe. Every other assembly prints <c>Passed!</c> too, so a run
+/// that lost hundreds of tests reads as green to anything that greps the summary lines. This tool
+/// reads the TRX set instead, where the same crash is a plain
+/// <c>ResultSummary/@outcome="Failed"</c> under clean counters, and cross-checks the assemblies
+/// that reported against the committed manifest, where one that reported nothing is simply
+/// absent.</para>
+/// <para><strong>It does not run the tests.</strong> No <c>Process.Start</c>, no network, no clock,
+/// no randomness — the discipline <c>src/Rendlio.*</c> is held to by RENDLIO001/002 and the other
+/// tools keep voluntarily. It reads what a run left behind, which is what lets the same verdict be
+/// re-derived from an archived results directory and lets the suite drive it in-process.</para>
+/// </remarks>
+internal static class Program
+{
+    /// <summary>The run covered the suite.</summary>
+    internal const int ExitSuccess = 0;
+
+    /// <summary>The run did not — see stderr.</summary>
+    internal const int ExitFindings = 1;
+
+    /// <summary>The manifest or a results file could not be read at all.</summary>
+    internal const int ExitUnreadable = 2;
+
+    /// <summary>The command line is wrong.</summary>
+    internal const int ExitUsage = 3;
+
+    /// <summary>Anything unforeseen; the stack trace goes to stderr.</summary>
+    internal const int ExitInternalError = 4;
+
+    /// <summary>Where CI and the documented local invocation put the results.</summary>
+    internal const string DefaultResultsDirectory = "artifacts/test-results";
+
+    private static int Main(string[] args)
+    {
+        try
+        {
+            // Findings carry em dashes; without this a Windows console transliterates them and the
+            // log stops matching the text the README documents.
+            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // Redirected or closed stream — the bytes we write are still UTF-8.
+        }
+
+        return Run(args, Console.Out, Console.Error, Directory.GetCurrentDirectory());
+    }
+
+    /// <summary>
+    /// Runs one invocation. Exposed so the tests can drive it in-process and see the exact bytes,
+    /// the same arrangement <c>tools/sec-status</c> and <c>tools/gen-features</c> use.
+    /// </summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="stdout">Where the verdict goes.</param>
+    /// <param name="stderr">Where findings and usage errors go.</param>
+    /// <param name="currentDirectory">Starting point for the repo-root walk.</param>
+    /// <returns>The process exit code.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static int Run(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        ArgumentNullException.ThrowIfNull(currentDirectory);
+
+        try
+        {
+            return Dispatch(args, stdout, stderr, currentDirectory);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
+        {
+            stderr.WriteLine(ex.ToString());
+            return ExitInternalError;
+        }
+    }
+
+    private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
+    {
+        if (args is [] or ["--help" or "-h"])
+        {
+            WriteUsage(args is [] ? stderr : stdout);
+            return args is [] ? ExitUsage : ExitSuccess;
+        }
+
+        if (!TryParse(args, out string command, out string? results, out string? repoRootArgument, out string? usageError))
+        {
+            stderr.WriteLine(usageError);
+            WriteUsage(stderr);
+            return ExitUsage;
+        }
+
+        string? repoRoot = repoRootArgument is null
+            ? RepoLocator.Locate(currentDirectory)
+            : Path.GetFullPath(repoRootArgument);
+        if (repoRoot is null || !Directory.Exists(repoRoot))
+        {
+            stderr.WriteLine(
+                "usage: could not locate repo root (no " + RepoLocator.Marker + " above "
+                    + (repoRootArgument ?? currentDirectory) + ") — pass --repo-root");
+            return ExitUsage;
+        }
+
+        string resultsDirectory = Path.GetFullPath(
+            results is null ? RepoLocator.Absolute(repoRoot, DefaultResultsDirectory) : results);
+
+        (IReadOnlyList<TrxReport> reports, IReadOnlyList<string> unreadable) = ReadAll(repoRoot, resultsDirectory);
+        if (unreadable.Count > 0)
+        {
+            foreach (string finding in unreadable)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return ExitUnreadable;
+        }
+
+        if (reports.Count == 0)
+        {
+            // Not "nothing was wrong": nothing was looked at. A gate that passes on an empty
+            // directory is worse than no gate, because it produces a green line saying so.
+            stderr.WriteLine(Message.NoResults(RepoLocator.Display(repoRoot, resultsDirectory)));
+            return ExitFindings;
+        }
+
+        return command is "update"
+            ? Update(repoRoot, reports, stdout, stderr)
+            : CheckCommand(repoRoot, reports, stdout, stderr);
+    }
+
+    private static int CheckCommand(
+        string repoRoot,
+        IReadOnlyList<TrxReport> reports,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        TestAssemblyManifest.Result manifest = TestAssemblyManifest.Load(repoRoot);
+        if (manifest.Manifest is null)
+        {
+            foreach (string finding in manifest.Findings)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return manifest.Unreadable ? ExitUnreadable : ExitFindings;
+        }
+
+        Gate.Result verdict = Gate.Check(manifest.Manifest, reports);
+        if (verdict.Findings.Count > 0)
+        {
+            foreach (string finding in verdict.Findings)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            return ExitFindings;
+        }
+
+        stdout.WriteLine(Message.Verdict(verdict.Assemblies, verdict.Executed));
+        return ExitSuccess;
+    }
+
+    private static int Update(
+        string repoRoot,
+        IReadOnlyList<TrxReport> reports,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        // A floor recorded from a run that lost assemblies would bless the loss forever, which is
+        // the one way this tool could make things worse than no tool. So `update` refuses anything
+        // it would not itself pass — bar the manifest disagreements it exists to fix.
+        string[] blocking =
+        [
+            .. reports.Where(report => report.AbortedWithCleanCounters)
+                .Select(report => Message.DidNotComplete(report.Subject, report.Outcome, report.Executed)),
+            .. reports.Where(report => report.Assembly is null).Select(report => Message.Unattributed(report.File)),
+            .. reports.Where(report => report.Failed > 0)
+                .Select(report => Message.Failures(report.Subject, report.Failed)),
+        ];
+
+        if (blocking.Length > 0)
+        {
+            foreach (string finding in blocking)
+            {
+                stderr.WriteLine(finding);
+            }
+
+            stderr.WriteLine("update: refusing to record floors from a run that did not come back clean.");
+            return ExitFindings;
+        }
+
+        IReadOnlyList<TestAssemblyRow> rows = Gate.Derive(reports);
+        string path = RepoLocator.Absolute(repoRoot, TestAssemblyManifest.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+            .GetBytes(TestAssemblyManifest.Render(rows)));
+
+        stdout.WriteLine(
+            TestAssemblyManifest.RelativePath + ": " + rows.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " assemblies recorded.");
+        return ExitSuccess;
+    }
+
+    /// <summary>Reads every <c>.trx</c> under a directory, in file-name order.</summary>
+    /// <param name="repoRoot">Absolute repo root, for naming files in findings.</param>
+    /// <param name="resultsDirectory">The directory to search, recursively.</param>
+    /// <returns>The reports, and the findings for files that would not read.</returns>
+    private static (IReadOnlyList<TrxReport> Reports, IReadOnlyList<string> Unreadable) ReadAll(
+        string repoRoot,
+        string resultsDirectory)
+    {
+        if (!Directory.Exists(resultsDirectory))
+        {
+            return ([], []);
+        }
+
+        var reports = new List<TrxReport>();
+        var unreadable = new List<string>();
+
+        // Ordinal, so two hosts reading the same directory produce findings in the same order.
+        foreach (string file in Directory
+            .EnumerateFiles(resultsDirectory, "*.trx", SearchOption.AllDirectories)
+            .OrderBy(path => path, StringComparer.Ordinal))
+        {
+            TrxReader.Result result = TrxReader.Read(file, RepoLocator.Display(repoRoot, file));
+            if (result.Report is null)
+            {
+                unreadable.Add(result.Error!);
+            }
+            else
+            {
+                reports.Add(result.Report);
+            }
+        }
+
+        return (reports, unreadable);
+    }
+
+    private static bool TryParse(
+        string[] args,
+        out string command,
+        out string? results,
+        out string? repoRoot,
+        out string? usageError)
+    {
+        command = args[0];
+        results = null;
+        repoRoot = null;
+        usageError = null;
+
+        if (command is not ("check" or "update"))
+        {
+            usageError = "usage: unknown command '" + command + "'";
+            return false;
+        }
+
+        for (int index = 1; index < args.Length; index++)
+        {
+            string option = args[index];
+            if (option is not ("--results" or "--repo-root"))
+            {
+                usageError = "usage: unknown option '" + option + "'";
+                return false;
+            }
+
+            if (index + 1 >= args.Length)
+            {
+                usageError = "usage: " + option + " requires a value";
+                return false;
+            }
+
+            string value = args[++index];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                // A usage error, not an internal one: an empty value would otherwise reach
+                // Path.GetFullPath and come back as a stack trace under exit 4, which in CI reads
+                // as "the tool broke" rather than "the invocation is wrong".
+                usageError = "usage: " + option + " was given an empty value";
+                return false;
+            }
+
+            if (option is "--results")
+            {
+                results = value;
+            }
+            else
+            {
+                repoRoot = value;
+            }
+        }
+
+        return true;
+    }
+
+    private static void WriteUsage(TextWriter writer)
+    {
+        writer.WriteLine("usage: test-gate <check|update> [--results <dir>] [--repo-root <dir>]");
+        writer.WriteLine();
+        writer.WriteLine("check   Fails when a run aborted, when an assembly " + TestAssemblyManifest.RelativePath);
+        writer.WriteLine("        declares produced no results, or when one executed fewer tests than recorded.");
+        writer.WriteLine("update  Rewrites the manifest from a run that came back clean.");
+        writer.WriteLine();
+        writer.WriteLine("--results defaults to " + DefaultResultsDirectory + " under the repo root.");
+        writer.WriteLine("Contract: tools/test-gate/README.md.");
+    }
+}

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Suite for tools/test-gate. The tool is driven in-process (Program.Run) so assertions can see the
+    exact bytes it writes, and temp trees holding synthetic TRX files stand in for a real run — the
+    same arrangement tools/sec-status.Tests and tools/gen-features.Tests use.
+
+    The synthetic files are not invented shapes. Every one of them is a reduction of a TRX this
+    repo's own runner produced, including the crashed ones: tools/test-gate/README.md records how
+    they were obtained. RealRepositoryTests is the deliberate exception to the temp-tree rule; it
+    holds the committed manifest against the solution it is supposed to describe.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\test-gate\test-gate.csproj" />
+  </ItemGroup>
+
+</Project>

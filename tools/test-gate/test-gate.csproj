@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/test-gate — decides whether a `dotnet test rendlio.sln` run actually covered the suite.
+    Contract: README.md.
+
+    The console summary cannot answer that question. A project whose test host crashes mid-run
+    still prints `Passed!  - Failed: 0, Passed: N, Skipped: 0` for the batches that did report,
+    and the abort line lands dozens of lines away in a 24-assembly log. The TRX does record it —
+    `ResultSummary/@outcome` is `Failed` while every counter reads clean — so this tool reads the
+    TRX set and the committed manifest instead of the summary.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
+    no network, no randomness, no clock — and, unlike a wrapper script, no Process.Start either.
+    It does not run the tests; it reads what a run left behind, which is what makes it testable
+    and what keeps the same verdict derivable from an archived results directory.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.TestGate</RootNamespace>
+    <AssemblyName>test-gate</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="test-gate.Tests" />
+  </ItemGroup>
+
+</Project>
