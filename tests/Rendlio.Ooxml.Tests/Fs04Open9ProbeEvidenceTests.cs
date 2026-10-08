@@ -207,6 +207,39 @@ public sealed class Fs04Open9ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_trail_claims_exactly_the_two_read_out_paths_the_probe_actually_has()
+    {
+        // Review round 1 caught the trail claiming THREE read-out paths when the third — a raster
+        // of Excel's screen render — produced blank images: the driver reported success by byte
+        // count, and a blank export is a valid PNG of the right size. The count is normative (FS-04
+        // §1's evidence line and Open-9 row both state it) and the artefacts it describes live under
+        // gitignored `oracle-output/`, so no gate could ever see them. Pinning the number is what
+        // can be gated: the FS and the record cannot drift apart, and re-inflating the claim without
+        // a path to back it fails here.
+        string record = Doc(ProbeRecord);
+        string fs04 = Doc(Fs04);
+
+        record.ShouldContain("## 3. Two read-out paths", Case.Sensitive);
+        record.ShouldNotContain("Three read-out paths", Case.Insensitive);
+        fs04.ShouldNotContain("Three independent read-out paths", Case.Insensitive);
+
+        // Both places FS-04 states the count, and both must agree with the record.
+        fs04.Split('\n')
+            .Where(static line => line.Contains("independent read-out paths", StringComparison.Ordinal))
+            .ShouldAllBe(line => line.Contains("Two", StringComparison.Ordinal));
+
+        // Section 3's numbered list IS the enumeration of paths, so it has to be exactly as long as
+        // the count claims.
+        string paths = Section(record, "## 3. Two read-out paths", "### 3.1");
+        NumberedPath.Count(paths).ShouldBe(2, "§3 must enumerate exactly the paths it claims.");
+
+        // The concrete regression: §5's evidence column cited `raster` on four of the five rows.
+        // Scoped to that table, because §3.5 legitimately discusses the raster at length.
+        Section(record, "## 5. The five readings", "## 6.")
+            .ShouldNotContain("raster", Case.Insensitive);
+    }
+
+    [Fact]
     public void Every_document_in_the_trail_states_the_same_observed_build()
     {
         // No pinned-channel re-baseline has been run (FS-13 §2.4), so every claim here is
@@ -297,6 +330,24 @@ public sealed class Fs04Open9ProbeEvidenceTests
     }
 
     private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None, TimeSpan.FromSeconds(5));
+
+    /// <summary>A top-level numbered list item — one read-out path in the record's §3.</summary>
+    private static readonly Regex NumberedPath = new(
+        @"^\d+\. \*\*", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// The slice of a document between two markers. Both must be present and in order, so a
+    /// renamed heading fails loudly instead of silently matching an empty span — which would make
+    /// every "does not contain" assertion over it vacuous.
+    /// </summary>
+    private static string Section(string document, string from, string to)
+    {
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, $"marker not found: {from}");
+        int end = document.IndexOf(to, start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, $"marker not found after '{from}': {to}");
+        return document[start..end];
+    }
 
     private static DataBarSpec Bar() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults))

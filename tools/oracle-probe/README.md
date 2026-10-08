@@ -61,6 +61,19 @@ from a remembered constant table.
 - **Prefer the print over the object model.** Rendlio matches Excel's PDF, not its UI — the FS-01
   probe found a case where the two disagree (`FS-01-open-1-6-7-9.md` §5). Where a reading exists on
   only one path, the record says so.
+- **Never report an image by its byte count.** A blank export is a structurally valid PNG of the
+  right dimensions, so `(Get-Item $png).Length` prints a success line for an empty image. Count
+  pixels that can only be the thing you are looking for (`Measure-BarPixels` in `fs04-open-9.ps1`)
+  and print that. This is not hypothetical: the FS-04 OPEN-9 record described bars in a file that
+  contained none, for exactly this reason, and no test could catch it because `oracle-output/` is
+  gitignored and outside every gate.
+- **Do not build a read-out path on `Range.CopyPicture` → `Chart.Paste`.** `Paste` takes whatever is
+  on the Windows clipboard, not the result of the preceding `CopyPicture`, so a non-blank export is
+  not attributable to the range it is named after — measured on OPEN-9, two consecutive attempts on
+  *different* ranges produced byte-identical images. It also succeeded once in 21 attempts. Use it
+  for a convenience render if you like; do not let a record cite it.
+- **Delete last run's artefacts before writing this run's**, so a stale file from a luckier run
+  cannot be mistaken for current evidence.
 - **Record the build and channel, not just the version.** No oracle VM exists yet, so no run here
   is pinned; the record states the build it observed and claims nothing about any other.
 
