@@ -118,6 +118,14 @@ internal static class ParseFixtures
     internal const string CfThemePart = "xl/theme/theme1.xml";
 
     /// <summary>
+    /// The styles part of <see cref="ConditionalFormattingBlocks"/>. It exists for one reason: two
+    /// of the fixture's rules state <c>@dxfId</c>, and a <c>@dxfId</c> naming a <c>dxf</c> no part
+    /// supplies is one of the four constructs desktop Excel refuses to load the package over
+    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.2).
+    /// </summary>
+    internal const string CfStylesPart = "xl/styles.xml";
+
+    /// <summary>
     /// The <c>x14:cfRule/@id</c> of the data-bar twin — FS-04 §1's twin key, which must survive
     /// the parse intact and unmerged.
     /// </summary>
@@ -1026,10 +1034,12 @@ internal static class ParseFixtures
     private static byte[] BuildConditionalFormatting()
     {
         const string themeContentType = "application/vnd.openxmlformats-officedocument.theme+xml";
+        const string stylesContentType =
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 
         string contentTypes = string.Create(
             CultureInfo.InvariantCulture,
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/{CfPart}" ContentType="{WorksheetContentType}"/><Override PartName="/{CfThemePart}" ContentType="{themeContentType}"/></Types>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/{CfPart}" ContentType="{WorksheetContentType}"/><Override PartName="/{CfStylesPart}" ContentType="{stylesContentType}"/><Override PartName="/{CfThemePart}" ContentType="{themeContentType}"/></Types>""");
 
         string workbook = string.Create(
             CultureInfo.InvariantCulture,
@@ -1037,7 +1047,7 @@ internal static class ParseFixtures
 
         string workbookRels = string.Create(
             CultureInfo.InvariantCulture,
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/theme" Target="theme/theme1.xml"/></Relationships>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{OfficeDocumentRelationships}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="{OfficeDocumentRelationships}/theme" Target="theme/theme1.xml"/></Relationships>""");
 
         return ZipBuilder.Build(
         [
@@ -1046,6 +1056,7 @@ internal static class ParseFixtures
             ZipEntrySpec.Text("xl/workbook.xml", workbook),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", workbookRels),
             ZipEntrySpec.Text(CfPart, ConditionalFormattingSheetXml()),
+            ZipEntrySpec.Text(CfStylesPart, ConditionalFormattingStylesXml()),
             ZipEntrySpec.Text(CfThemePart, ConditionalFormattingThemeXml()),
         ]);
     }
@@ -1113,9 +1124,23 @@ internal static class ParseFixtures
         xml.Append("""<conditionalFormatting sqref="F1:F18">""");
         for (int index = 0; index < CfRuleTypeNames.Count; index++)
         {
+            string type = CfRuleTypeNames[index];
+
+            // @type and @priority and nothing else — with one measured exception. A cellIs rule
+            // stating no @operator is a construct desktop Excel refuses to load the package over,
+            // and it is the only one of these eighteen it objects to: the childless colorScale,
+            // dataBar and iconSet rules and the top10 with no @rank all load
+            // (docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.3). @operator costs this
+            // block nothing — block 1 asserts the attribute and block 4's aboveAverage rule
+            // asserts §1's default column — so stating it here is cheaper than a fixture Excel
+            // cannot open.
+            string statedOperator = string.Equals(type, "cellIs", StringComparison.Ordinal)
+                ? " operator=\"equal\""
+                : "";
+
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<cfRule type="{CfRuleTypeNames[index]}" priority="{101 + index}"/>""");
+                $"""<cfRule type="{type}" priority="{101 + index}"{statedOperator}/>""");
         }
 
         xml.Append("</conditionalFormatting>");
@@ -1136,8 +1161,17 @@ internal static class ParseFixtures
 
         // --- The sheet's extLst: FS-04 §1's x14 carrier, plus one ext this module does not read.
         xml.Append("<extLst>");
+
+        // The decoy: an ext whose uri FS-04 §1 does not name, so a uri-blind reader claims it and
+        // a correct one leaves it alone. The uri is the decoy's whole job — the group inside it is
+        // there because an EMPTY x14:sparklineGroups is a construct desktop Excel refuses to load
+        // the package over (docs/internal/oracle-probes/cf-blocks-parse-refusal.md §4.4). D1 is
+        // outside every conditionalFormatting sqref of this sheet, so the sparkline cannot be
+        // mistaken for CF content.
         xml.Append(
-            """<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups/></ext>""");
+            """<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}"><x14:sparklineGroups><x14:sparklineGroup><x14:sparklines><x14:sparkline>""");
+        xml.Append(CultureInfo.InvariantCulture, $"<xm:f>{CfSheet}!A1:A3</xm:f><xm:sqref>D1</xm:sqref>");
+        xml.Append("""</x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<ext uri="{ConditionalFormattingReader.X14ConditionalFormattingUri}">""");
         xml.Append("<x14:conditionalFormattings>");
         xml.Append("<x14:conditionalFormatting>");
@@ -1167,10 +1201,57 @@ internal static class ParseFixtures
     }
 
     /// <summary>
+    /// The styles part: the <c>dxfs</c> collection the fixture's two <c>@dxfId</c> attributes name,
+    /// and the minimum <c>CT_Stylesheet</c> content around it.
+    /// </summary>
+    /// <remarks>
+    /// Nothing here is read. FS-01's front does not parse styles and FS-04 §3 step 6 — where a
+    /// <c>@dxfId</c> that resolves to nothing becomes W2504 — is the evaluation module's, so the
+    /// only assertion this part touches is the one it makes possible:
+    /// <c>A_cellIs_rule_records_every_attribute_it_states_and_defaults_the_rest</c> pins
+    /// <c>DxfId: 0</c>, and a <c>@dxfId</c> naming a <c>dxf</c> no part supplies is a construct
+    /// desktop Excel refuses to load the package over
+    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.2). Two <c>dxf</c>s
+    /// because the fixture states <c>dxfId="0"</c> and <c>dxfId="1"</c>; their content is arbitrary
+    /// and no assertion looks at it.
+    /// </remarks>
+    private static string ConditionalFormattingStylesXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<styleSheet xmlns="{TransitionalMain}">""");
+
+        // CT_Stylesheet makes every child optional, but the cellXfs chain is what a producer
+        // writes and what keeps this a plausible document rather than a dxfs container.
+        xml.Append("""<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>""");
+        xml.Append(
+            """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append("""<borders count="1"><border/></borders>""");
+        xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+        xml.Append("""<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>""");
+        xml.Append("""<dxfs count="2">""");
+        xml.Append(
+            """<dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>""");
+        xml.Append(
+            """<dxf><font><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>""");
+        xml.Append("</dxfs>");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
     /// The theme part: the twelve <c>a:clrScheme</c> slots, so <c>@theme="4"</c> and
     /// <c>@theme="1"</c> resolve through FS-01 §6.7.2's swap table rather than through its
     /// no-theme substitution.
     /// </summary>
+    /// <remarks>
+    /// Minimal but <b>schema-complete</b>, which the first cut of this part was not — the same two
+    /// omissions <see cref="RichTextTheme"/> carried and for the same reason:
+    /// <c>CT_FontCollection</c> requires <c>a:ea</c> and <c>a:cs</c> beside <c>a:latin</c>, and
+    /// <c>CT_StyleMatrix</c> gives each of <c>a:fmtScheme</c>'s four style lists a minimum of three
+    /// entries. Each omission was measured to refuse the package on its own
+    /// (<c>docs/internal/oracle-probes/cf-blocks-parse-refusal.md</c> §4.1).
+    /// </remarks>
     private static string ConditionalFormattingThemeXml()
     {
         (string Slot, string Rgb)[] slots =
@@ -1199,11 +1280,39 @@ internal static class ParseFixtures
         }
 
         xml.Append("</a:clrScheme>");
+
+        // ST_TextTypeface is an xsd:string, so typeface="" is legal markup for "no face here".
+        // FS-01 §6.4 states no reading for the east-asian and complex-script faces, so leaving
+        // both empty adds nothing this fixture could read while satisfying CT_FontCollection.
+        xml.Append("""<a:fontScheme name="RendlioCfFixture">""");
         xml.Append(
-            """<a:fontScheme name="RendlioCfFixture"><a:majorFont><a:latin typeface="Cambria"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>""");
-        xml.Append("<a:fmtScheme name=\"RendlioCfFixture\"/>");
+            """<a:majorFont><a:latin typeface="Cambria"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>""");
+        xml.Append(
+            """<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>""");
+        xml.Append("</a:fontScheme>");
+        xml.Append(ConditionalFormattingFormatScheme());
         xml.Append("</a:themeElements></a:theme>");
         return xml.ToString();
+    }
+
+    /// <summary>
+    /// The <c>a:fmtScheme</c> <c>CT_BaseStyles</c> requires: four style lists, each with the three
+    /// entries <c>CT_StyleMatrix</c>'s minimum states, every one of them the same placeholder
+    /// (<c>phClr</c>) fill. The fixture reads none of it and the values carry no meaning — the
+    /// element is filled because the workbook does not load otherwise.
+    /// </summary>
+    private static string ConditionalFormattingFormatScheme()
+    {
+        const string fill = """<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>""";
+        const string line = $"<a:ln>{fill}</a:ln>";
+        const string effect = "<a:effectStyle><a:effectLst/></a:effectStyle>";
+
+        return """<a:fmtScheme name="RendlioCfFixture">"""
+            + $"<a:fillStyleLst>{fill}{fill}{fill}</a:fillStyleLst>"
+            + $"<a:lnStyleLst>{line}{line}{line}</a:lnStyleLst>"
+            + $"<a:effectStyleLst>{effect}{effect}{effect}</a:effectStyleLst>"
+            + $"<a:bgFillStyleLst>{fill}{fill}{fill}</a:bgFillStyleLst>"
+            + "</a:fmtScheme>";
     }
 
     /// <summary>

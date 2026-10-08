@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -5,9 +6,10 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The two <c>spec/excel-verdicts.json</c> rows RE-155 settled — <c>PARSE/rich-text-escapes</c>
-/// (<c>opens</c>) and <c>PARSE/detect-only-parts</c> (<c>refuses-by-design</c>) — pinned at the
-/// level a verdict is actually about: the committed bytes Excel was pointed at.
+/// The <c>spec/excel-verdicts.json</c> rows a probe record settled — <c>PARSE/rich-text-escapes</c>
+/// (<c>opens</c>) and <c>PARSE/detect-only-parts</c> (<c>refuses-by-design</c>) from RE-155, and
+/// <c>PARSE/cf-blocks-parse</c> (<c>opens</c>) from RE-168 — pinned at the level a verdict is
+/// actually about: the committed bytes Excel was pointed at.
 /// <para>
 /// Neither verdict is re-measurable here. The probe needs desktop Excel 16.0.20326, so each row is
 /// a recorded observation about one package, and the observation stays true only while the package
@@ -31,6 +33,7 @@ public sealed class ExcelVerdictFixturePackageTests
 {
     private const string RichText = "PARSE/rich-text-escapes";
     private const string DetectOnly = "PARSE/detect-only-parts";
+    private const string CfBlocks = ParseFixtures.ConditionalFormattingBlocks;
     private const string ThemePart = "xl/theme/theme1.xml";
 
     // ---- PARSE/rich-text-escapes: the two omissions that had it on `refuses-undeclared` ----
@@ -89,11 +92,13 @@ public sealed class ExcelVerdictFixturePackageTests
     {
         string styleList = Between(Part(RichText, ThemePart), $"<a:{list}>", $"</a:{list}>");
 
-        // CT_StyleMatrix gives all four lists minOccurs 3. Three empty lists is what
-        // StyleFixtures.Theme() writes and what the RE-30 probe ruled OUT as the cause there
-        // (docs/internal/oracle-probes/excel-refusals-style-fixtures.md §4.1), so arity is not
-        // load-bearing on its own — but this fixture was measured as it stands, with the lists
-        // full, and an empty-list variant of it has never been put to Excel.
+        // CT_StyleMatrix gives all four lists minOccurs 3, and arity IS load-bearing on its own:
+        // docs/internal/oracle-probes/excel-refusals-style-fixtures.md §4.1 measured under-filled
+        // lists as the single cause of STY/theme-tints' refusal, and §4.4 as a cause in all three
+        // theme-bearing packages — its own filing had recorded that as "ruled out", which is how
+        // the claim got here. cf-blocks-parse-refusal.md §4.1 then measured it independently of
+        // the a:ea/a:cs omission: filling these lists while leaving those faces out still refuses,
+        // and leaving these lists empty while adding the faces still refuses.
         Regex.Count(styleList, Regex.Escape(entry)).ShouldBe(3, list);
     }
 
@@ -156,11 +161,100 @@ public sealed class ExcelVerdictFixturePackageTests
         Regex.Count(validations, "sqref=\"").ShouldBe(2);
     }
 
+    // ---- PARSE/cf-blocks-parse: the four constructs it was refused over until RE-168 ----
+
+    [Theory]
+    [InlineData("majorFont")]
+    [InlineData("minorFont")]
+    public void The_cf_blocks_theme_gives_both_font_collections_all_three_faces(string collection)
+    {
+        string faces = Between(Part(CfBlocks, ThemePart), $"<a:{collection}>", $"</a:{collection}>");
+
+        // Cause 1 of four (cf-blocks-parse-refusal.md §4.1) — the same CT_FontCollection omission
+        // rich-text-escapes carried, in a second hand-written theme. Measured independently of the
+        // a:fmtScheme arity below: supplying only the arity still refuses.
+        faces.ShouldContain("<a:latin typeface=\"", customMessage: collection);
+        faces.ShouldContain("<a:ea typeface=\"", customMessage: collection);
+        faces.ShouldContain("<a:cs typeface=\"", customMessage: collection);
+    }
+
+    [Theory]
+    [InlineData("fillStyleLst", "<a:solidFill>")]
+    [InlineData("lnStyleLst", "<a:ln>")]
+    [InlineData("effectStyleLst", "<a:effectStyle>")]
+    [InlineData("bgFillStyleLst", "<a:solidFill>")]
+    public void The_cf_blocks_format_scheme_fills_every_style_list_to_its_minimum(string list, string entry)
+    {
+        string styleList = Between(Part(CfBlocks, ThemePart), $"<a:{list}>", $"</a:{list}>");
+
+        // Cause 2 (§4.1): this part shipped `<a:fmtScheme name="RendlioCfFixture"/>`, empty, and
+        // CT_StyleMatrix gives each list minOccurs 3. Measured on its own — supplying only a:ea and
+        // a:cs and leaving these lists empty still refuses.
+        Regex.Count(styleList, Regex.Escape(entry)).ShouldBe(3, list);
+    }
+
+    [Fact]
+    public void The_cf_blocks_package_supplies_the_dxfs_its_rules_name()
+    {
+        string sheet = Part(CfBlocks, "xl/worksheets/sheet1.xml");
+        string styles = Part(CfBlocks, ParseFixtures.CfStylesPart);
+
+        // Cause 3 (§4.2). The fixture states dxfId="0" and dxfId="1" and had no styles part at all,
+        // so both named a dxf nothing supplied — measured in three directions: the attribute alone
+        // refuses, adding it to a clean rule refuses, and supplying the dxfs opens. A missing
+        // styles part is not itself a cause; the dangling reference is. Asserted as "as many dxfs
+        // as the highest @dxfId needs" so deleting one cannot pass.
+        int stated = Regex.Matches(sheet, "dxfId=\"(?<id>[0-9]+)\"")
+            .Select(match => int.Parse(match.Groups["id"].Value, CultureInfo.InvariantCulture))
+            .Max();
+
+        stated.ShouldBe(1);
+        Regex.Count(Between(styles, "<dxfs ", "</dxfs>"), "<dxf>").ShouldBeGreaterThan(stated);
+        Part(CfBlocks, "[Content_Types].xml").ShouldContain($"PartName=\"/{ParseFixtures.CfStylesPart}\"");
+    }
+
+    [Fact]
+    public void The_cf_blocks_minimal_cellIs_rule_still_states_an_operator()
+    {
+        // Sliced to the third block first: Between searches for its end token from the start of the
+        // string, and </conditionalFormatting> closes block 1 long before F1:F18 opens.
+        string sheet = Part(CfBlocks, "xl/worksheets/sheet1.xml");
+        string block = Between(
+            sheet[At(sheet, "<conditionalFormatting sqref=\"F1:F18\">")..],
+            "<cfRule ",
+            "</conditionalFormatting>");
+
+        // Cause 4 (§4.3), and the narrowest of the four: one of the eighteen minimal rules in this
+        // block is refused, and only because @operator is absent — a <formula> without it still
+        // refuses, @operator without a formula opens. The other seventeen load as written,
+        // including the childless colorScale, dataBar and iconSet, so this is the only rule of the
+        // block that may not be reduced to @type and @priority.
+        block.ShouldContain("<cfRule type=\"cellIs\" priority=\"101\" operator=\"");
+        Regex.Count(block, "<cfRule ").ShouldBe(ParseFixtures.CfRuleTypeNames.Count);
+    }
+
+    [Fact]
+    public void The_cf_blocks_sparkline_decoy_is_not_empty()
+    {
+        string sheet = Part(CfBlocks, "xl/worksheets/sheet1.xml");
+
+        // Cause 5 (§4.4) — five constructs over four causes, because §4.1 is one part with two
+        // omissions. An empty x14:sparklineGroups refuses (both spellings, self-closed and
+        // open/close); one x14:sparklineGroup inside it opens. The decoy's job is its uri, which is
+        // what An_ext_the_CF_module_does_not_own_yields_no_carrier_entry reads it for, so filling it
+        // costs that assertion nothing.
+        sheet.ShouldNotContain("<x14:sparklineGroups/>");
+        sheet.ShouldNotContain("<x14:sparklineGroups></x14:sparklineGroups>");
+        Between(sheet, "<x14:sparklineGroups>", "</x14:sparklineGroups>")
+            .ShouldContain("<x14:sparklineGroup>");
+    }
+
     // ---- and the rows those constructs are the cause of ----
 
     [Theory]
     [InlineData(RichText, "opens")]
     [InlineData(DetectOnly, "refuses-by-design")]
+    [InlineData(CfBlocks, "opens")]
     public void The_ledger_still_records_the_verdict_these_constructs_produced(string fixture, string verdict)
     {
         // The premise of everything above. A verdict can only legitimately change by re-probing on

@@ -191,7 +191,7 @@ exact stdout/stderr the contract pins down.
 | `ProbeResolutionTests` | The observation-to-verdict mapping — all four transitions, no Excel needed. |
 | `ProbeRunTests` | The census walk itself, through `ProbeRun.Refresh` with a stub opener: selection under `--path` and `unsafeToProbe`, discovered/dropped rows, the summary's opened/refused split, that a second run over *either* shape the probe writes still reaches Excel, and that a workbook which stopped opening lands on a verdict the gate will not pass. |
 | `DeterminismTests` | Rendering is pure, sorted, LF-terminated, null-omitting, unescaped-prose-preserving, and equal to the committed file. |
-| `RealRepositoryTests` | The gate against this repo; the census is not vacuous; the ledger agrees with all nine verdicts recorded in `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §2; the two fuzz seeds still share their source fixtures' bytes. |
+| `RealRepositoryTests` | The gate against this repo; the census is not vacuous; the ledger agrees with all nine verdicts recorded in `docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §2 and with the one in `cf-blocks-parse-refusal.md` §5; the two fuzz seeds still share their source fixtures' bytes. **Not** asserted: that any `refuses-undeclared` row exists. That verdict is a defect whose target count is zero (`spec/fixtures/README.md` §3), so a tree that stops reaching it is the goal state — the loader branch is covered against synthetic ledgers by `LedgerTests`, `ProbeResolutionTests` and `GateFailureTests` instead. |
 | `UsageTests` | The command line, including that `--include-unsafe` and `--path` are *refused* on `check` rather than ignored. |
 
 Nothing here touches Excel. The COM call is the only thing `ProbeRunTests` substitutes — everything
