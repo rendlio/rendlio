@@ -431,6 +431,23 @@ public sealed class StyleRecordFixtureTests
         Run(StyleFixtures.DxfRecords).Feature(Features.F_STY_Dxf, FeatureStatus.Rendered)
             .Count.ShouldBe(StyleFixtures.DxfCases.Count);
 
+        // And the dxfs contribute to no other feature's tally, over a fixture whose twenty-two
+        // records write ten fonts, five borders and two alignments between them. `ReadFont`,
+        // `ReadBorder` and `ReadAlignment` are each called from two places now and only one of
+        // them may count — a reuse that filed a dxf's font under F-STY-fonts would publish ten
+        // font records for a part declaring one, and nothing else in this suite would notice.
+        StyleRunResult dxfs = Run(StyleFixtures.DxfRecords);
+
+        dxfs.Feature(Features.F_STY_Fonts, FeatureStatus.Rendered).Count.ShouldBe(1);
+        dxfs.Feature(Features.F_STY_Borders, FeatureStatus.Rendered).Count.ShouldBe(1);
+        dxfs.HasFeature(Features.F_STY_Alignment, FeatureStatus.Rendered).ShouldBeFalse();
+
+        // The falsifier: the records really do state that content, so a reader that had filed any
+        // of it under a table's feature would have had something to file.
+        dxfs.Table.DifferentialFormats.Count(static dxf => dxf.Font is not null).ShouldBe(10);
+        dxfs.Table.DifferentialFormats.Count(static dxf => dxf.Border is not null).ShouldBe(5);
+        dxfs.Table.DifferentialFormats.Count(static dxf => dxf.Alignment is not null).ShouldBe(2);
+
         // None of the three is ever approximated: the deviation a W2010 records is the value, not
         // the rendering, and claiming otherwise would put a false sentence in the report.
         Run(StyleFixtures.FontsThemeScheme)

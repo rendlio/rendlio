@@ -23,6 +23,22 @@ public sealed class DifferentialFormatTests
     /// <summary>The FS-01 §6.2 sentence <b>W2006</b> is, with the index it names.</summary>
     private const string DxfIndexOutOfRangeMessage = "dxf index 7 out of range; differential format ignored.";
 
+    /// <summary>
+    /// A <c>dxfs</c> table driving every reading of §6.2's tail that touches a number or a token,
+    /// for <see cref="Every_number_and_token_a_dxf_states_is_read_invariantly"/>.
+    /// </summary>
+    /// <remarks>
+    /// The second record exists for its schema path alone: its colour is unreadable, so the W2002
+    /// it takes prints the 1-based record index <c>DifferentialFormatPath</c> formats.
+    /// </remarks>
+    private const string CultureProbe =
+        """<dxfs count="2"><dxf><numFmt numFmtId="1234567" formatCode="0.0"/>"""
+        + """<font><sz val="14.5"/><family val="3"/><charset val="1"/><color rgb="FF102030"/></font>"""
+        + """<border diagonalUp="TRUE"><diagonal style="thick"><color indexed="10"/></diagonal></border>"""
+        + """<alignment horizontal="fill" vertical="justify" wrapText="true" shrinkToFit="TRUE" """
+        + """indent="3" readingOrder="2" textRotation="135"/></dxf>"""
+        + """<dxf><font><color rgb="nope"/></font></dxf></dxfs>""";
+
     [Fact]
     public void An_index_that_addresses_no_dxf_is_the_W2006_path()
     {
@@ -253,6 +269,191 @@ public sealed class DifferentialFormatTests
             .Font.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x040506u));
         plain.DifferentialFormats.ShouldHaveSingleItem()
             .Font.ShouldNotBeNull().Color.ShouldBe(IndexedPalette.Default.Table[1]);
+    }
+
+    [Fact]
+    public void A_dxfs_numFmtId_outside_an_unsigned_integer_states_no_id_and_says_so()
+    {
+        // The arm `ReadDifferentialNumberFormat` has and §6.2 does not describe. A dxf's `numFmt`
+        // is carried verbatim — "the half that is there is kept and the other is null" (OPEN-33
+        // (f)) — but a half the file DID write and wrote unreadably is not the same as one it never
+        // wrote, and the record cannot tell the two apart: both come back with a null `Id`. The
+        // W2010 is therefore the only place the difference survives, which is what makes emitting
+        // it the whole of FS-00 §3's "no silent approximation" here.
+        StyleRunResult run = Run(
+            """<dxfs count="3">"""
+            + """<dxf><numFmt numFmtId="not-a-number" formatCode="0.00"/></dxf>"""
+            + """<dxf><numFmt numFmtId="-1" formatCode="0.00"/></dxf>"""
+            + """<dxf><numFmt formatCode="0.00"/></dxf></dxfs>""");
+
+        // `-1` is refused with `not-a-number`: XmlAttributes.ReadIndex reads the lexical space of
+        // an UNSIGNED integer, and a negative id addresses no slot of anything.
+        run.Table.DifferentialFormats.Select(static dxf => dxf.NumberFormat).ShouldBe(
+            [
+                new DxfNumberFormat(null, "0.00"),
+                new DxfNumberFormat(null, "0.00"),
+                new DxfNumberFormat(null, "0.00"),
+            ]);
+
+        // Two of the three wrote something unreadable; the third wrote nothing and owes no warning
+        // (a W2010 quotes the value, and there is none). Both name the attribute and quote what
+        // they refused, which is the whole of what a reader has to go on.
+        IReadOnlyList<string> refused =
+        [
+            .. run.Warnings
+                .Where(static warning =>
+                    string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal))
+                .Select(static warning => warning.Message),
+        ];
+
+        refused.Count.ShouldBe(2);
+        refused.ShouldAllBe(static message => message.Contains("dxf/numFmt/@numFmtId", StringComparison.Ordinal));
+        refused.ShouldContain(static message => message.Contains("not-a-number", StringComparison.Ordinal));
+        refused.ShouldContain(static message => message.Contains("-1", StringComparison.Ordinal));
+
+        // And none of the three reached §6.3's table, which is the confusion the two readers exist
+        // to prevent: a dxf's numFmt defines nothing workbook-wide, so no cell's id resolves
+        // through it and nothing is missing from the table when it does not.
+        run.Table.NumberFormats.ShouldBeEmpty();
+        run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_malformed_diagonal_flag_in_a_dxf_is_a_claim_and_not_an_absence()
+    {
+        // The `Flag` helper's other arm, which is the reason it exists: it lifts ABSENCE out of
+        // XmlAttributes.ReadBoolean and nothing else. A value the file wrote and wrote wrongly
+        // still takes the schema default and its W2010 (OPEN-19) — and it has still claimed the
+        // attribute. A helper that had returned null for the malformed case too would look
+        // identical in every other test and would quietly turn a claim into "leave it alone".
+        StyleRunResult run = Run(
+            """<dxfs count="2"><dxf><border diagonalUp="yes" diagonalDown="0"/></dxf>"""
+            + """<dxf><border/></dxf></dxfs>""");
+
+        DxfBorder claimed = run.Table.DifferentialFormats[0].Border.ShouldNotBeNull();
+        claimed.DiagonalUp.ShouldBe(false);
+        claimed.DiagonalDown.ShouldBe(false);
+        claimed.ClaimsNothing.ShouldBeFalse();
+
+        // Exactly one W2010, for the one attribute that was unreadable: `diagonalDown="0"` is a
+        // perfectly good `xsd:boolean` and owes nothing.
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("border/@diagonalUp");
+
+        // The other border wrote neither flag, and neither is claimed.
+        DxfBorder silent = run.Table.DifferentialFormats[1].Border.ShouldNotBeNull();
+        silent.DiagonalUp.ShouldBeNull();
+        silent.DiagonalDown.ShouldBeNull();
+        silent.ClaimsNothing.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_dxfs_children_are_not_occurrences_of_the_features_that_share_their_readers()
+    {
+        // The cost of reusing the table readers, and the one a later refactor is most likely to
+        // pay by accident: `ReadFont`, `ReadBorder` and `ReadAlignment` are now called from two
+        // places, and only one of them may count. FS-09's occurrence answers "what did this file
+        // declare" per FEATURE — a dxf's font is an F-STY-dxf occurrence and not an F-STY-fonts
+        // one, and `_fonts.Count` driving the fonts tally is the only thing keeping that true.
+        //
+        // The tables assert the same claim about the model; this asserts it about the report,
+        // which is the half a published warning count is read out of.
+        StyleRunResult run = Run(
+            """<dxfs count="3">"""
+            + """<dxf><font><b/></font><border><left style="thin"/></border>"""
+            + """<alignment horizontal="center"/></dxf>"""
+            + """<dxf><font><i/></font><alignment vertical="top"/></dxf>"""
+            + """<dxf><border><top style="thick"/></border></dxf></dxfs>""");
+
+        // One font, one border and one fill — the tables `MinimalTables` declares, and no more.
+        run.Feature(Features.F_STY_Fonts, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.Feature(Features.F_STY_Borders, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.Feature(Features.F_STY_Dxf, FeatureStatus.Rendered).Count.ShouldBe(3);
+
+        // No alignment occurrence at all: §6.8's feature is "an alignment element a CELL can
+        // reach" (§6 fixtures table), the xf of this part writes none, and a dxf's alignment is
+        // reached through a CF rule rather than through an xf.
+        run.HasFeature(Features.F_STY_Alignment, FeatureStatus.Rendered).ShouldBeFalse();
+
+        // The falsifier for all four counts: the dxfs really did state the content, so a reader
+        // that had filed any of it under the table's feature would have had something to file.
+        run.Table.DifferentialFormats[0].Font.ShouldNotBeNull().Bold.ShouldBe(true);
+        run.Table.DifferentialFormats[0].Alignment.ShouldNotBeNull()
+            .Horizontal.ShouldBe(HorizontalAlignment.Center);
+        run.Table.DifferentialFormats[2].Border.ShouldNotBeNull()
+            .Top.ShouldBe(new BorderEdge(BorderStyle.Thick, null));
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void Every_number_and_token_a_dxf_states_is_read_invariantly(string culture)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)". StyleTableReaderTests' own
+        // culture probe declares no `dxfs` at all, so none of §6.2's tail is reached by it — and
+        // the tail brings numeric surface of its own: a `numFmt`'s id, a font's `sz`, `family` and
+        // `charset`, a border's flags, an alignment's `indent` and `textRotation`, and the 1-based
+        // record index every one of its colour paths is built from.
+        //
+        // Compared against the invariant run AND stated outright, the way the other two culture
+        // theories in this project are: a run that merely agreed with a silently-broken baseline
+        // would still fail below.
+        StyleRunResult invariant = Run(CultureProbe);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The culture has to be live for any of this to mean anything: this project sets
+            // InvariantGlobalization=false, and under the repo-wide default every CultureInfo here
+            // would collapse to the invariant one and the theory would pass vacuously.
+            CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+            CultureInfo.CurrentCulture.NumberFormat.NumberGroupSeparator
+                .ShouldNotBe(CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator, culture);
+
+            StyleRunResult run = Run(CultureProbe);
+
+            run.Table.DifferentialFormats.ShouldBe(invariant.Table.DifferentialFormats);
+            run.Warnings.Select(static warning => (warning.Code, warning.Message))
+                .ShouldBe(invariant.Warnings.Select(static warning => (warning.Code, warning.Message)));
+
+            DxfRecord dxf = run.Table.DifferentialFormats[0];
+
+            // A seven-digit id, so a group separator anywhere in the read or in the message shows.
+            dxf.NumberFormat.ShouldBe(new DxfNumberFormat(1234567, "0.0"));
+
+            // `14.5` under de-DE is not 145: the decimal point is xsd:double's and not the host's.
+            DxfFont font = dxf.Font.ShouldNotBeNull();
+            font.SizePt.ShouldBe(14.5);
+            font.Family.ShouldBe(3);
+            font.Charset.ShouldBe(1);
+            font.Color.ShouldBe(Rgba.FromRgb(0x102030u));
+
+            // xsd:boolean is case-sensitive, so `TRUE` is outside the set and takes the schema
+            // default — which for `@diagonalUp` is false, and is a CLAIM of false either way.
+            DxfBorder border = dxf.Border.ShouldNotBeNull();
+            border.DiagonalUp.ShouldBe(false);
+            border.Diagonal.ShouldBe(new BorderEdge(BorderStyle.Thick, Rgba.FromRgb(0xFF0000u)));
+
+            CellAlignment alignment = dxf.Alignment.ShouldNotBeNull();
+            alignment.Horizontal.ShouldBe(HorizontalAlignment.Fill);
+            alignment.Vertical.ShouldBe(VerticalAlignment.Justify);
+            alignment.Indent.ShouldBe(3);
+            alignment.ReadingOrder.ShouldBe(TextReadingOrder.RightToLeft);
+            alignment.TextRotation.ShouldBe(135);
+            alignment.WrapText.ShouldBeTrue();
+            alignment.ShrinkToFit.ShouldBeFalse();
+
+            // And the record index inside the W2002 path, which this front introduced: `[2]` is
+            // formatted from an int on every host, in ASCII digits and with no separator.
+            Paths(run).ShouldBe(["dxfs/dxf[2]/font/color"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     private static StyleTable Read(string body) => Run(body).Table;
