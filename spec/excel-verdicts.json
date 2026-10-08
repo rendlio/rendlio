@@ -2,6 +2,14 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx",
+      "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-04-open-9.md — the OPEN-9 probe opened this workbook in desktop Excel and exported it to PDF, then read the same five classic dataBar defaults off the PDF content stream and off Excel's resolved object model; §3.2's 10/90 tripwire is the observation that Excel resolved the file on the classic element rather than injecting an x14 twin, which is only possible on a workbook it loaded. Hand-authored rather than Excel-written, because Excel writes the x14 twin by default and the twinless case is otherwise unreachable; driver tools/oracle-probe/fs04-open-9.ps1.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
       "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
       "verdict": "refuses-by-design",

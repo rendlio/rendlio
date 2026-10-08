@@ -184,8 +184,13 @@ public sealed class Fs04Open9ProbeEvidenceTests
         remarks.ShouldContain("resolved", Case.Insensitive);
         remarks.ShouldNotContain("Until that is settled", Case.Insensitive);
 
-        // The count moved with §1: five x14-only attributes, not six.
-        remarks.ShouldContain("Five of these members", Case.Sensitive);
+        // The count moved twice. §1's classic default column supplies five of the class, and
+        // RE-151 then grew the class itself to ten: NegativeBorderSameAsPositive and
+        // NegativeBorderColor joined it after this probe ran, on the x14 reading the probe did not
+        // measure. Both halves are pinned, so the paragraph cannot drift back to describing the
+        // whole class as probed.
+        remarks.ShouldContain("Ten of these members", Case.Sensitive);
+        remarks.ShouldContain("For five of them", Case.Sensitive);
     }
 
     [Fact]
