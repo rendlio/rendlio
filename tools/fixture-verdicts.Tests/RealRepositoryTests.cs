@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Rendlio.Tools.FixtureVerdicts;
 
 namespace FixtureVerdicts.Tests;
@@ -241,6 +242,49 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
+    public void The_RE_141_probe_record_names_the_rows_that_still_carry_the_undeclared_verdict()
+    {
+        // The Fact above pins §5's TABLE — the three rows that work item remediated. This pins §5's
+        // closing paragraph, which accounts for the rows it did not: "The other three
+        // refuses-undeclared rows … were not touched and keep their rows", each named with its owner.
+        //
+        // That paragraph is an ownership site rather than commentary, and this repository already
+        // treats it as one: RE-141's round-1 review closed its first Medium only once "all three
+        // prose sites agree — probe record §5, spec/fixtures/README.md, and the row itself", and its
+        // round-4 review reopened the same class in the sibling record
+        // (docs/internal/oracle-probes/excel-refusals-style-fixtures.md, four stale sites) after a
+        // rebase moved the cohort out from under it. Nothing gated §5 through that same rebase.
+        //
+        // Both directions, as Fs01ProbeEvidenceTests does for its own record: a row §5 names that no
+        // longer carries the verdict is a dead ownership pointer, and a row carrying the verdict that
+        // §5 never names is a refusal the record silently stopped accounting for.
+        string section = Section(
+            "docs/internal/oracle-probes/RE-141-fixture-refusals.md",
+            "## 5. ",
+            "## 6. ");
+
+        // Bare `AREA/name` in backticks — the spelling the paragraph names owned fixtures with. The
+        // §5 table's own rows are `spec/fixtures/…/input.xlsx` and do not match, nor does the bare
+        // `SEC/` the last sentence uses to say no threat fixture was altered.
+        IEnumerable<string> named = Regex.Matches(section, "`([A-Z]+/[a-z0-9-]+)`")
+            .Select(match => $"spec/fixtures/{match.Groups[1].Value}/input.xlsx");
+
+        IEnumerable<string> undeclared = LoadLedger()
+            .Where(row => row.Verdict == Verdict.RefusesUndeclared)
+            .Select(row => row.Path);
+
+        // The two differences separately rather than one set equality, so a failure says which
+        // direction broke — the two need different fixes.
+        named.Except(undeclared, StringComparer.Ordinal).ShouldBeEmpty(
+            "RE-141-fixture-refusals.md §5 names these as rows that still carry refuses-undeclared, "
+                + "but the ledger does not — dead ownership pointers, repoint §5 at the live rows");
+
+        undeclared.Except(named, StringComparer.Ordinal).ShouldBeEmpty(
+            "the ledger carries these as refuses-undeclared and §5's ownership paragraph never "
+                + "accounts for them");
+    }
+
+    [Fact]
     public void The_two_fuzz_seeds_still_share_their_source_fixtures_bytes()
     {
         // spec/fuzz-seeds/README.md claims both seeds are byte-for-byte copies of a fixture. If that
@@ -271,6 +315,23 @@ public sealed class RealRepositoryTests
         // Several messages tell a developer to read spec/fixtures/README.md. A dangling pointer in a
         // failure message is worse than no pointer.
         File.Exists(RepoLocator.Absolute(RepoRoot.Path, Message.TaxonomyPath)).ShouldBeTrue();
+    }
+
+    /// <summary>
+    /// The text of a repository markdown file between two headings, <paramref name="start"/>
+    /// included and <paramref name="end"/> excluded.
+    /// </summary>
+    private static string Section(string path, string start, string end)
+    {
+        string text = File.ReadAllText(RepoLocator.Absolute(RepoRoot.Path, path));
+
+        int from = text.IndexOf(start, StringComparison.Ordinal);
+        from.ShouldBeGreaterThanOrEqualTo(0, $"{path} has no '{start}' heading");
+
+        int to = text.IndexOf(end, from, StringComparison.Ordinal);
+        to.ShouldBeGreaterThan(from, $"{path} has no '{end}' heading after '{start}'");
+
+        return text[from..to];
     }
 
     private static IReadOnlyList<VerdictRow> LoadLedger()

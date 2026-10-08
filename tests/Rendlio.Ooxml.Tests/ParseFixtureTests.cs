@@ -141,6 +141,55 @@ public sealed class ParseFixtureTests
     }
 
     [Theory]
+    [MemberData(nameof(ZipPackagedFixtures))]
+    public void Every_committed_worksheet_part_carries_the_one_sheetData_desktop_Excel_requires(
+        string fixture)
+    {
+        // The other half of the same root cause, and the half the fix actually ADDED. RE-141 §3
+        // measured both: `<sheetViews/>` alone refuses, and so does
+        // `<sheetViews><sheetView …/></sheetViews>` with no sheetData — the stub only opens once it
+        // carries a sheetData, which is why SheetStub now writes `<worksheet><sheetData/></worksheet>`.
+        //
+        // The test above pins the half that was REMOVED, so an edit that regressed SheetStub to a
+        // bare `<worksheet/>` would leave every assertion in this file green while handing Excel a
+        // package it refuses again for the reason §3 names second. Only the ledger's sha256 would
+        // notice, and on a checkout with no desktop Excel the plausible response to a moved hash is
+        // to refresh it.
+        //
+        // Scoped to worksheet roots because it is CT_Worksheet that requires the child: measured
+        // over the committed tree, all 54 worksheet parts carry exactly one, while CT_Chartsheet
+        // and CT_DialogSheet have no sheetData at all and PARSE/workbook-sheets' stubs of those two
+        // kinds must stay as they are (§4).
+        using ZipArchive package = ZipFile.OpenRead(RepoPaths.FixtureInput(fixture));
+
+        foreach (ZipArchiveEntry entry in package.Entries)
+        {
+            if (!entry.FullName.EndsWith(".xml", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            using Stream part = entry.Open();
+            XElement root = XDocument.Load(part).Root!;
+
+            if (root.Name.LocalName != "worksheet")
+            {
+                continue;
+            }
+
+            // By local name for the same reason as above — PARSE/strict-namespace puts these
+            // elements in the Strict namespace on purpose — and as a direct child, because that is
+            // where the CT_Worksheet sequence puts it.
+            root.Elements()
+                .Count(static child => child.Name.LocalName == "sheetData")
+                .ShouldBe(
+                    1,
+                    $"{fixture}!{entry.FullName} — CT_Worksheet requires exactly one sheetData, and "
+                        + "desktop Excel refuses the workbook without it (RE-141 §3)");
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(CompoundFiles))]
     public void The_compound_file_fixture_is_refused_with_its_message(
         string fixture,
