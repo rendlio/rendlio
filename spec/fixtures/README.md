@@ -125,6 +125,10 @@ cannot check liveness at all. That is tracked in `b065614826b44d89be2f55e28537a5
 the one thing the gate *can* check — that `remediation` starts with a 32-hex-digit id, catching the
 title-only pointer the table above warns about.
 
+Treat the table as a record of how each row was found, not as a running total: `dotnet run
+--project tools/fixture-verdicts -- check` prints the live count, and that is the number to trust
+if the two disagree.
+
 **The count was expected to reach zero here and did not.** RE-168 was filed as the work item that
 would clear the last `refuses-undeclared` row, and against the tree it was filed on it would have:
 the three `8dea97f7…` rows were expected to have merged first, and the two RE-30 rows were not yet
