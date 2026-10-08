@@ -88,6 +88,11 @@ internal sealed class TestRepo : IDisposable
     /// </param>
     /// <param name="failed">How many of the executed tests failed.</param>
     /// <param name="fileName">The results file's name; defaults to one per assembly and TFM.</param>
+    /// <param name="outputDirectory">
+    /// What sits between <c>bin/Debug/</c> and the dll, when it is not just the TFM. Pass
+    /// <c>net10.0/win-x64</c> for the shape a RID-scoped <c>dotnet test -r &lt;rid&gt;</c> leaves,
+    /// where the directory beside the assembly is the RID and no manifest row can match it.
+    /// </param>
     /// <returns>The file name written, relative to the results directory.</returns>
     internal string WriteTrx(
         string assembly,
@@ -95,7 +100,8 @@ internal sealed class TestRepo : IDisposable
         int executed,
         string? outcome = null,
         int failed = 0,
-        string? fileName = null)
+        string? fileName = null,
+        string? outputDirectory = null)
     {
         string name = fileName ?? assembly + "_" + framework + ".trx";
         Write(
@@ -104,7 +110,8 @@ internal sealed class TestRepo : IDisposable
                 outcome ?? (failed > 0 ? "Failed" : TrxReport.CompletedOutcome),
                 executed,
                 failed,
-                Root.Replace('\\', '/') + "/tests/" + assembly + "/bin/Debug/" + framework + "/" + assembly + ".dll"));
+                Root.Replace('\\', '/') + "/tests/" + assembly + "/bin/Debug/"
+                    + (outputDirectory ?? framework) + "/" + assembly + ".dll"));
         return name;
     }
 

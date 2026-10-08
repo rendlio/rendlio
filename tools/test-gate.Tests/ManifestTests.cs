@@ -104,6 +104,82 @@ public class ManifestTests
     }
 
     [Fact]
+    public void Two_malformed_rows_are_numbered_by_where_they_sit_not_by_how_many_survived()
+    {
+        // Numbering by accepted rows made every index after the first rejection too low, so two
+        // different rows could both be reported as "row 1" and one of them was always wrong.
+        using var repo = TestRepo.Create();
+        repo.WriteManifestText(
+            """
+            {
+              "schemaVersion": 1,
+              "assemblies": [
+                { "assembly": "A.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+                { "assembly": "B.Tests", "framework": "net10.0" },
+                { "assembly": "C.Tests", "framework": "net10.0", "minimumExecuted": -1 }
+              ]
+            }
+
+            """);
+        repo.WriteTrx("A.Tests", "net10.0", executed: 1);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Stderr.ShouldContain("row 1 needs a non-empty");
+        run.Stderr.ShouldContain("row 2 has a negative");
+    }
+
+    [Fact]
+    public void A_schema_version_that_is_not_an_integer_is_a_finding_not_a_stack_trace()
+    {
+        // `1.5` is a JSON number that is not an Int32. A bare GetInt32 threw FormatException out to
+        // Program's catch-all and exited 4, which README.md documents as "unforeseen" — so CI read
+        // "the tool broke" rather than "the manifest is wrong".
+        using var repo = TestRepo.Create();
+        repo.WriteManifestText(
+            """
+            {
+              "schemaVersion": 1.5,
+              "assemblies": [
+                { "assembly": "A.Tests", "framework": "net10.0", "minimumExecuted": 1 }
+              ]
+            }
+
+            """);
+        repo.WriteTrx("A.Tests", "net10.0", executed: 1);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN010"]);
+        run.Stderr.ShouldContain("schemaVersion must be 1");
+        run.Stderr.ShouldNotContain("System.FormatException");
+    }
+
+    [Fact]
+    public void A_schema_version_too_large_for_an_int_is_a_finding_too()
+    {
+        using var repo = TestRepo.Create();
+        repo.WriteManifestText(
+            """
+            {
+              "schemaVersion": 99999999999999,
+              "assemblies": [
+                { "assembly": "A.Tests", "framework": "net10.0", "minimumExecuted": 1 }
+              ]
+            }
+
+            """);
+        repo.WriteTrx("A.Tests", "net10.0", executed: 1);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN010"]);
+    }
+
+    [Fact]
     public void A_future_schema_version_is_refused()
     {
         using var repo = TestRepo.Create();

@@ -117,6 +117,26 @@ public class GateTests
     }
 
     [Fact]
+    public void An_assembly_that_did_not_run_out_of_a_framework_directory_is_a_finding()
+    {
+        // A RID-scoped `dotnet test -r win-x64` writes bin/<Config>/<TFM>/<rid>/, so the directory
+        // beside the dll is the RID. There is no row such a run can honestly be matched to.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Cli.Tests", "net10.0", 31));
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 31, outputDirectory: "net10.0/win-x64");
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+
+        // TRN011 rather than TRN007, whose text tells the reader to run `update` — advice that for
+        // this shape would have silently done nothing. TRN005 too: the declared row really did get
+        // no usable result.
+        run.Codes.ShouldBe(["TRN011", "TRN005"]);
+        run.Stderr.ShouldContain("running out of 'win-x64', which is not a target framework directory");
+    }
+
+    [Fact]
     public void An_assembly_the_manifest_does_not_declare_is_a_finding()
     {
         // Otherwise a new test project would be unfloored and unnoticed the day it stopped

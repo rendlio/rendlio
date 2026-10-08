@@ -104,6 +104,39 @@ public class UpdateTests
     }
 
     [Fact]
+    public void A_run_no_row_can_be_derived_from_is_refused_rather_than_written_as_an_empty_manifest()
+    {
+        // The erasure this pins: `update` screened a null assembly while the row-builder also
+        // dropped a null framework, so a directory of RID-scoped results blocked on nothing, derived
+        // nothing, wrote `"assemblies": []` over the committed file, and exited 0.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Cli.Tests", "net10.0", 31));
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 31, outputDirectory: "net10.0/win-x64");
+
+        ToolRun run = repo.Run("update");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN011"]);
+        repo.Read(TestAssemblyManifest.RelativePath).ShouldContain("\"minimumExecuted\": 31");
+    }
+
+    [Fact]
+    public void One_underivable_report_among_good_ones_still_refuses_the_whole_run()
+    {
+        // Recording the rest and dropping the odd one out is the same silent omission in a smaller
+        // form: a manifest that looks complete and is short by a row nobody will miss.
+        using var repo = TestRepo.Create();
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 31);
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net10.0", executed: 2251, outputDirectory: "net10.0/win-x64");
+
+        ToolRun run = repo.Run("update");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN011"]);
+        File.Exists(repo.Absolute(TestAssemblyManifest.RelativePath)).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Update_on_an_empty_directory_refuses_rather_than_erasing_the_manifest()
     {
         // Otherwise a mistyped --results would replace the whole manifest with an empty list and

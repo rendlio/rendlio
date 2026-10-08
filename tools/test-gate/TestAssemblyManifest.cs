@@ -103,9 +103,13 @@ internal sealed class TestAssemblyManifest
             return new Result(null, [Message.InvalidManifest("the document is not a JSON object")], Unreadable: true);
         }
 
+        // TryGetInt32, not GetInt32: a schemaVersion that is a JSON number but not an Int32 — `1.5`
+        // is the obvious hand edit — would throw FormatException out into Program's catch-all and
+        // exit 4, which the README documents as "unforeseen". A bad manifest is very much foreseen.
         if (!root.TryGetProperty("schemaVersion", out JsonElement version)
             || version.ValueKind is not JsonValueKind.Number
-            || version.GetInt32() != SchemaVersion)
+            || !version.TryGetInt32(out int declared)
+            || declared != SchemaVersion)
         {
             findings.Add(Message.InvalidManifest(
                 "schemaVersion must be " + SchemaVersion.ToString(CultureInfo.InvariantCulture)));
@@ -119,9 +123,13 @@ internal sealed class TestAssemblyManifest
         }
 
         var rows = new List<TestAssemblyRow>();
+        int position = -1;
         foreach (JsonElement element in assemblies.EnumerateArray())
         {
-            string index = rows.Count.ToString(CultureInfo.InvariantCulture);
+            // The array position, not rows.Count. Counting accepted rows made every index after the
+            // first rejection too low, and two bad rows could be reported as the same "row 1".
+            position++;
+            string index = position.ToString(CultureInfo.InvariantCulture);
             string? assembly = Text(element, "assembly");
             string? framework = Text(element, "framework");
             int? minimum = Number(element, "minimumExecuted");

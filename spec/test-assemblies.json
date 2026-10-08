@@ -24,7 +24,7 @@
     { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 101 },
     { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 124 },
     { "assembly": "sec-status.Tests", "framework": "net10.0", "minimumExecuted": 64 },
-    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 45 },
+    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 51 },
     { "assembly": "zoo-sweep.Tests", "framework": "net10.0", "minimumExecuted": 49 }
   ]
 }
