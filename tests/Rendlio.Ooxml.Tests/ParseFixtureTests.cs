@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Xml;
 using Rendlio.Report;
 
@@ -25,6 +26,27 @@ public sealed class ParseFixtureTests
             foreach (string fixture in ParseFixtures.All)
             {
                 data.Add(fixture);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>
+    /// Every fixture in <see cref="AllFixtures"/> that is an OPC (ZIP) package. The two compound-file
+    /// fixtures are OLE containers on purpose and have no parts to read.
+    /// </summary>
+    public static TheoryData<string> ZipPackagedFixtures
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (string fixture in ParseFixtures.All)
+            {
+                if (fixture is not (ParseFixtures.EncryptedCfb or ParseFixtures.LegacyXlsCfb))
+                {
+                    data.Add(fixture);
+                }
             }
 
             return data;
@@ -76,6 +98,36 @@ public sealed class ParseFixtureTests
     {
         // CONTRIBUTING.md: fixtures are under 200 KB.
         new FileInfo(RepoPaths.FixtureInput(fixture)).Length.ShouldBeLessThan(200 * 1024, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(ZipPackagedFixtures))]
+    public void No_committed_part_carries_the_empty_sheetViews_desktop_Excel_refuses(string fixture)
+    {
+        // RE-141 §§3-4. The stub sheets here used to be <worksheet><sheetViews/></worksheet>, which
+        // is invalid twice over — CT_SheetViews requires at least one sheetView, CT_Worksheet
+        // requires a sheetData — and desktop Excel refused two committed fixtures over it, each
+        // half measured to be enough on its own.
+        //
+        // Over every ZIP-packaged fixture in this set rather than only the two that were fixed,
+        // because SheetStub is shared: the next sheet kind added to any of them would inherit the
+        // defect. Read out of the committed bytes, which is what Excel is handed.
+        using ZipArchive package = ZipFile.OpenRead(RepoPaths.FixtureInput(fixture));
+
+        foreach (ZipArchiveEntry entry in package.Entries)
+        {
+            if (!entry.FullName.EndsWith(".xml", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            using var reader = new StreamReader(entry.Open());
+            string part = reader.ReadToEnd();
+            string where = $"{fixture}!{entry.FullName}";
+
+            part.ShouldNotContain("<sheetViews/>", customMessage: where);
+            part.ShouldNotContain("<sheetViews></sheetViews>", customMessage: where);
+        }
     }
 
     [Theory]

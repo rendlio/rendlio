@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -25,6 +26,15 @@ public sealed class StyleFixtureTests
     /// <summary>The counts a README may spell in words rather than digits, indexed by their value.</summary>
     private static readonly string[] NumberWords =
         ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+    /// <summary>The four <c>a:fmtScheme</c> style lists ECMA-376 <c>CT_StyleMatrix</c> governs.</summary>
+    private static readonly string[] StyleMatrixLists =
+        ["fillStyleLst", "lnStyleLst", "effectStyleLst", "bgFillStyleLst"];
+
+    private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    /// <summary>Children <c>CT_StyleMatrix</c> requires in each of its four lists.</summary>
+    private const int StyleMatrixMinimum = 3;
 
     /// <summary>Every <c>(@theme, @tint)</c> pair the fixture declares, with its expected colour.</summary>
     public static TheoryData<int, string?, string> TintCases
@@ -350,6 +360,36 @@ public sealed class StyleFixtureTests
                     committed[part].ShouldBe(content, $"{path}!{part}");
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void The_tint_fixtures_theme_keeps_the_style_matrix_entries_desktop_Excel_requires()
+    {
+        // RE-141's root cause for this fixture, kept as an invariant rather than only as a hash.
+        // These four lists held one fill and three empties; CT_StyleMatrix requires three children
+        // in each, and desktop Excel enforces all four independently — shortening any single one
+        // brings the refusal back, bisected per list in
+        // docs/internal/oracle-probes/RE-141-fixture-refusals.md §2.
+        //
+        // spec/excel-verdicts.json's sha256 already notices if these bytes move, but all it can say
+        // is "the hash differs". On a checkout with no desktop Excel — CI, and everything that is
+        // not Windows — the plausible answer to that is to refresh the hash, which would quietly
+        // re-ship a workbook Excel cannot open. This names the construct instead.
+        var theme = new XmlDocument();
+        theme.LoadXml(Part(StyleFixtures.ThemeTints, StyleFixtures.PrimaryInput, "xl/theme/theme1.xml"));
+
+        var namespaces = new XmlNamespaceManager(theme.NameTable);
+        namespaces.AddNamespace("a", DrawingMl);
+
+        foreach (string list in StyleMatrixLists)
+        {
+            XmlNodeList? entries = theme.SelectNodes($"//a:fmtScheme/a:{list}/*", namespaces);
+
+            entries.ShouldNotBeNull(list);
+            entries.Count.ShouldBeGreaterThanOrEqualTo(
+                StyleMatrixMinimum,
+                $"a:{list} is short — desktop Excel refuses the whole workbook for it (RE-141 §2)");
         }
     }
 
