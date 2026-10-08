@@ -66,8 +66,8 @@ public enum DiagnosticKind
     ThaiCalendarModifier,
 
     /// <summary>
-    /// W2102 | §4's new id (WI <c>bdf52a17</c>) | Unsupported | §4 — a letters-only bracketed
-    /// modifier §4's grammar table does not name, the <c>[ENG]</c> family included; token dropped.
+    /// W2102 | <c>F-NUM-lang-modifier</c> | Unsupported | §4 — a letters-only bracketed modifier
+    /// §4's grammar table does not name, the <c>[ENG]</c> family included; token dropped.
     /// </summary>
     UnrecognisedBracketedModifier,
 

@@ -75,9 +75,14 @@ Then review the diff, re-probe the workbook and refresh `spec/excel-verdicts.jso
 ## Excel verdict: refuses, by design
 
 **Desktop Excel does not open this workbook, and that is what a fixture full of rejected format
-codes looks like.** Eight of the twelve codes are codes Excel itself refuses to load — the six
-`A1`–`A5`/`A11`/`A12` grammar violations, plus `[ENG]0` and `s.0000` — so a version of this fixture
+codes looks like.** Eight of the twelve codes are codes Excel itself refuses to load: the six
+grammar violations at `A1`, `A2`, `A4`, `A5`, `A11` and `A12`, plus `[ENG]0` (`A10`) and `s.0000`
+(`A6`) — two codes this engine keeps and reports rather than rejects. So a version of this fixture
 that Excel accepted could only be one with the grammar violations taken out, i.e. not this fixture.
+
+`A3` is deliberately not in that list. Its 300-character code is the one rejection that is
+**Rendlio's alone** — §4's own 255-UTF-16-unit hostile limit, registered in FS-12 §5 — and Excel
+loads it. The probe record's §6 item 3 is the row that says so.
 
 The refusal is *measured and attributed*, not assumed:
 `docs/internal/oracle-probes/FS-02-num-fixture-load.md` opens the same package shape carrying an
@@ -98,7 +103,15 @@ exact multiset of W21xx codes the code produces, and — for the rejecting ones 
 program is §5 step 6's substitute and carries only the rejection. `A8` is **render tier** and asserts
 the segments, the value class, the colour override and the hash eligibility as well.
 
-What is still owed is the rendered *General* output for the ten rejecting cases: §11's algorithm
-lands with the General child of the FS-02 front, and that child extends the cases here with their
-`segments` rather than creating a second directory. The JSON format does not change when it does —
-a compile-tier case becomes a render-tier one by gaining one key.
+What is still owed is the rendering of the eleven compile-tier cases, and it is owed to four
+different children of the FS-02 front — each of which extends the cases here with their `segments`
+rather than creating a second directory:
+
+| cases | compiled kind | whose rendering |
+|---|---|---|
+| `A1`, `A2`, `A3`, `A4`, `A5`, `A11`, `A12` — the seven rejections | `General` (§5 step 6's substitute) | §11, the General child |
+| `A7`, `A10` | `Number` | §7 |
+| `A6`, `A9` | `Date` | §10 |
+
+The JSON format does not change when they land: a compile-tier case becomes a render-tier one by
+gaining one key.

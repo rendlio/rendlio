@@ -44,9 +44,17 @@ public sealed record CultureSpec(
     /// The engine's default culture: <c>en-US</c>, LCID <c>0409</c> (§1, §15 rule 4).
     /// </summary>
     /// <remarks>
-    /// Hard-coded rather than read from <c>CultureInfo.GetCultureInfo("en-US")</c>: the whole point
-    /// of the snapshot is that the values do not come from the host. Sunday-first day order and
-    /// January-first month order match the <c>ddd</c>/<c>mmm</c> indexing §10 uses.
+    /// <para>Hard-coded rather than read from <c>CultureInfo.GetCultureInfo("en-US")</c>: the whole
+    /// point of the snapshot is that the values do not come from the host. Sunday-first day order
+    /// and January-first month order match the <c>ddd</c>/<c>mmm</c> indexing §10 uses.</para>
+    /// <para><b>Do not mutate the arrays this instance holds.</b> It is one shared instance for the
+    /// whole process, so writing through <see cref="MonthNames"/>, <see cref="DayNames"/>,
+    /// <see cref="GroupSizes"/> or their siblings would move the engine culture underneath every
+    /// render in flight — in the one module whose premise is that culture data cannot move. The
+    /// member types are arrays because FS-02 §1 declares them that way and this surface is a
+    /// published contract; defensive copies are not an option either, because a record compares
+    /// array members by reference and per-call copies would make two instances of the same culture
+    /// unequal. A caller needing a variant constructs its own <see cref="CultureSpec"/>.</para>
     /// </remarks>
     public static CultureSpec EnUs { get; } = new(
         Bcp47: "en-US",

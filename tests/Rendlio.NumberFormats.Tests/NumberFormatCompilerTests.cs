@@ -34,7 +34,15 @@ public sealed class NumberFormatCompilerTests
     [InlineData("[>1]0;0;0;[<0]0", "condition on section 4")]
     [InlineData("0@", "@ mixed with digit")]
     [InlineData("@yyyy", "@ mixed with digit")]
-    [InlineData("0General", "General mixed with digit")]
+    [InlineData("0General", "General mixed with a digit")]
+    [InlineData("yyyyGeneral", "General mixed with a digit")]
+    // A `%` is a value-scaling token (§7 step 3) and a General section carries no NumberSpec for its
+    // count to live in, so the mixing rule reaches it too. OPEN-15.
+    [InlineData("General%", "General mixed with a digit")]
+    // §8 step 3 divides by the mantissa's integer-placeholder count, so a scientific section with
+    // none is a program §8 cannot execute rather than one it renders oddly. OPEN-15.
+    [InlineData("E+0", "no mantissa integer placeholder")]
+    [InlineData(".0E+0", "no mantissa integer placeholder")]
     [InlineData("[Color0]0", "outside 1–56")]
     [InlineData("[Color57]0", "outside 1–56")]
     [InlineData("[Color99]0", "outside 1–56")]
@@ -325,7 +333,10 @@ public sealed class NumberFormatCompilerTests
     {
         CompiledFormat compiled = Compile(code);
 
+        // Every row here carries a mantissa integer placeholder, which is what keeps §8 step 3's
+        // divisor non-zero — the control for the two rejections OPEN-15 covers.
         compiled.Diagnostics.ShouldBeEmpty(code);
+        compiled.Sections[0].Number!.IntPlaceholders.ShouldBeGreaterThan(0, code);
         compiled.Sections[0].Kind.ShouldBe(SectionKind.Scientific);
         compiled.Sections[0].Tokens.OfType<ExponentToken>().Single()
             .ShouldBe(new ExponentToken(alwaysSign, marker, minDigits));
@@ -818,29 +829,38 @@ public sealed class NumberFormatCompilerTests
 
     // ---- Totality ----
 
+    /// <param name="label">
+    /// A name for the case. Every row carries one because xUnit derives a test-case ID from the
+    /// display name and a lone surrogate serialises to U+FFFD: without a discriminator the two
+    /// surrogate rows collapse to a single ID, the runner <em>skips</em> the second, and the suite
+    /// still reports green — the silent-skip failure mode the rest of this file guards against.
+    /// Every non-printing character is written as an escape for the same reason: a raw control
+    /// character in the source is invisible to a reader and survives the format gate.
+    /// </param>
     /// <param name="code">A hostile format code.</param>
     [Theory]
-    [InlineData("\ud800")]
-    [InlineData("\udc00")]
-    [InlineData("0𐀀0")]
-    [InlineData("\0")]
-    [InlineData("")]
-    [InlineData("[")]
-    [InlineData("]")]
-    [InlineData("\"")]
-    [InlineData("\\")]
-    [InlineData("*")]
-    [InlineData("_")]
-    [InlineData(";;;;;;;;;;")]
-    [InlineData("[$")]
-    [InlineData("[Color")]
-    [InlineData("0.0.0.0.0")]
-    public void Compilation_is_total_over_arbitrary_UTF_16(string code)
+    [InlineData("lone high surrogate", "\ud800")]
+    [InlineData("lone low surrogate", "\udc00")]
+    [InlineData("surrogate pair between placeholders", "0\ud800\udc000")]
+    [InlineData("NUL", "\0")]
+    [InlineData("C0 control characters", "\u0001\u0002")]
+    [InlineData("empty code", "")]
+    [InlineData("unterminated bracket", "[")]
+    [InlineData("stray close bracket", "]")]
+    [InlineData("unterminated quote", "\"")]
+    [InlineData("dangling escape", "\\")]
+    [InlineData("dangling fill", "*")]
+    [InlineData("dangling skip", "_")]
+    [InlineData("ten empty sections", ";;;;;;;;;;")]
+    [InlineData("truncated locale modifier", "[$")]
+    [InlineData("truncated colour modifier", "[Color")]
+    [InlineData("five decimal points", "0.0.0.0.0")]
+    public void Compilation_is_total_over_arbitrary_UTF_16(string label, string code)
     {
         CompiledFormat compiled = Compile(code);
 
-        compiled.Sections.Length.ShouldBeGreaterThan(0, code);
-        compiled.Diagnostics.ShouldNotBeNull(code);
+        compiled.Sections.Length.ShouldBeGreaterThan(0, label);
+        compiled.Diagnostics.ShouldNotBeNull(label);
     }
 
     [Fact]

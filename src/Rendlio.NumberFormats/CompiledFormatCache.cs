@@ -128,7 +128,17 @@ internal sealed class CompiledFormatCache
                 return;
             }
 
-            Array.Sort(snapshot, static (left, right) => left.Value.Stamp.CompareTo(right.Value.Stamp));
+            // The stamps are frozen into their own key array BEFORE ordering, and that is not a
+            // micro-optimisation. The hit path is deliberately lock-free, so `Touch` writes
+            // `Entry.Stamp` from other threads while this pass runs; a comparison that read the
+            // live field would be inconsistent between calls — including `compare(x, x) != 0`,
+            // which introsort performs after swapping the pivot to `hi - 1`. `Array.Sort` treats
+            // that as a bad comparer, walks its partition loop past the end of the span, and
+            // surfaces it as `ArgumentException`: one cache hit landing inside one eviction pass
+            // would abort the conversion. One read per entry removes the window entirely, and the
+            // LRU order is the same order those reads describe.
+            long[] stamps = Array.ConvertAll(snapshot, static entry => entry.Value.Stamp);
+            Array.Sort(stamps, snapshot);
             for (int index = 0; index < target; index++)
             {
                 if (_entries.TryRemove(snapshot[index].Key, out _))

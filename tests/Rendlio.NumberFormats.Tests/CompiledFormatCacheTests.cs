@@ -179,6 +179,71 @@ public sealed class CompiledFormatCacheTests
         engine.CacheCount.ShouldBeGreaterThan(0);
     }
 
+    /// <summary>
+    /// An eviction pass orders the live set by recency while the hit path — lock-free by design —
+    /// keeps rewriting those very stamps. Reading them <em>inside</em> the comparison made the
+    /// comparison inconsistent between calls, including <c>compare(x, x) != 0</c> once introsort
+    /// swaps the pivot next to itself; <see cref="Array.Sort(Array, Array)"/> detects that as a bad
+    /// comparer and throws <see cref="ArgumentException"/>, so a single cache hit landing inside a
+    /// single eviction pass aborted the conversion.
+    /// </summary>
+    /// <remarks>
+    /// <para>None of the other concurrency tests here can reach it: their keys are all distinct, so
+    /// every call is a miss and nothing is ever touched, and the same-key one runs at the default
+    /// capacity where no eviction happens at all. This one needs both halves at once — a large live
+    /// set under continuous hits across all of it, and insertions past a cap small enough that a
+    /// pass runs every few of them.</para>
+    /// <para>The touchers work a sliding window near the insertion frontier because that is where
+    /// the live entries are: touching one fixed key is not enough, since the failure needs the
+    /// element introsort picks as its pivot to be one whose stamp is moving. Verified to fail
+    /// against the pre-fix comparison — see the design notes.</para>
+    /// </remarks>
+    [Fact]
+    public async Task An_eviction_pass_survives_concurrent_hits_on_the_entries_it_is_ordering()
+    {
+        const int Capacity = 512;
+        const int Insertions = 40_000;
+        const int Touchers = 4;
+
+        var cache = new CompiledFormatCache(Capacity);
+        int frontier = 0;
+
+        using var stop = new CancellationTokenSource();
+        Task[] touchers =
+        [
+            .. Enumerable.Range(0, Touchers).Select(worker => Task.Run(() =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    int top = Volatile.Read(ref frontier);
+                    for (int index = Math.Max(0, top - Capacity + 1); index <= top; index++)
+                    {
+                        cache.TryGet(Key(index), out _);
+                    }
+                }
+            })),
+        ];
+
+        try
+        {
+            for (int index = 0; index < Insertions; index++)
+            {
+                cache.Add(Key(index), Compile(Code(index)));
+                Volatile.Write(ref frontier, index);
+            }
+        }
+        finally
+        {
+            stop.Cancel();
+
+            // Awaited rather than abandoned, so anything a toucher threw fails this test instead of
+            // being swallowed on a background thread.
+            await Task.WhenAll(touchers);
+        }
+
+        cache.Count.ShouldBeLessThanOrEqualTo(Capacity);
+    }
+
     [Fact]
     public void The_capacity_defaults_to_the_number_FS_02_publishes()
     {
