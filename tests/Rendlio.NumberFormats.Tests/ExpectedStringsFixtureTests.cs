@@ -1,0 +1,266 @@
+using System.Globalization;
+using Rendlio.Model;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// The shared driver for every <c>spec/fixtures/NUM/*/expected-strings.json</c> — one theory case
+/// per entry. A later child of the FS-02 front adds a fixture directory and its JSON; this file does
+/// not change.
+/// </summary>
+/// <remarks>
+/// The default palette is FS-01 §6.7.1's legacy 56, taken from the real hand-off
+/// (<c>IndexedPalette.LegacyValues</c>) rather than transcribed, because it is an input to these
+/// tests and never an expectation. A fixture that needs a workbook override states its own.
+/// </remarks>
+public sealed class ExpectedStringsFixtureTests
+{
+    private const string Area = "NUM";
+
+    /// <summary>Every case of every NUM fixture, as (fixture id, case index, label).</summary>
+    public static TheoryData<string, int, string> Cases
+    {
+        get
+        {
+            var data = new TheoryData<string, int, string>();
+            foreach (string fixture in RepoPaths.FixturesIn(Area))
+            {
+                if (!File.Exists(Path.Combine(RepoPaths.Fixture(fixture), ExpectedStrings.FileName)))
+                {
+                    continue;
+                }
+
+                ExpectedStringsFile file = ExpectedStrings.Load(fixture);
+                for (int index = 0; index < file.Cases.Length; index++)
+                {
+                    data.Add(fixture, index, Label(file.Cases[index]));
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void The_case_produces_what_its_fixture_states(string fixture, int index, string label)
+    {
+        ExpectedStringsFile file = ExpectedStrings.Load(fixture);
+        ExpectedStringsCase item = file.Cases[index];
+        ExpectedStringsExpectation expect = item.Expect;
+        label.ShouldBe(Label(item));
+
+        CultureSpec culture = ExpectedStrings.Culture(item.Culture ?? file.EngineCulture);
+        IReadOnlyList<uint> palette = Palette(file);
+
+        // A fresh engine per case: the §5 memo dedupes a compile-time diagnostic to one occurrence
+        // per distinct key per conversion, so a shared engine would make a case's warnings depend on
+        // which cases ran before it.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(
+            item.FormatCode,
+            culture,
+            item.Date1904 ?? file.Date1904,
+            palette);
+
+        var produced = new List<string>(compiled.Diagnostics.Select(static entry => entry.Code));
+
+        // §5 step 6, asserted for every rejecting case in every fixture rather than case by case:
+        // a rejected code compiles to the substitute program and nothing else.
+        if (produced.Contains(NumberFormatWarnings.InvalidFormatCode)
+            || produced.Contains(NumberFormatWarnings.FormatCodeTooLong))
+        {
+            ShouldBeTheGeneralSubstitute(compiled, item.FormatCode);
+        }
+
+        if (expect.Segments is not null)
+        {
+            FormatResult result = engine.Format(ExpectedStrings.Cell(item.Value), compiled);
+            produced.AddRange(result.Diagnostics.Select(static entry => entry.Code));
+            AssertRendering(expect, result);
+        }
+        else
+        {
+            AssertCompileTierIsWellFormed(expect);
+        }
+
+        produced.Order(StringComparer.Ordinal).ShouldBe(
+            expect.Warnings.Order(StringComparer.Ordinal),
+            customMessage: $"{fixture} case {index.ToString(CultureInfo.InvariantCulture)} "
+                + $"('{item.FormatCode}') produced [{string.Join(", ", produced)}] and the fixture "
+                + $"states [{string.Join(", ", expect.Warnings)}]. `warnings` is the exact multiset "
+                + "the case must produce; an empty array means the case must be silent.");
+    }
+
+    /// <summary>
+    /// The <c>cell</c> binding is only worth carrying if it names the code it claims to. The
+    /// workbook writer and the JSON are two hand-maintained lists, so this is the double entry that
+    /// keeps them from drifting before the end-to-end tier that will read the workbook exists.
+    /// </summary>
+    /// <param name="fixture">The fixture id.</param>
+    [Theory]
+    [InlineData(NumFixtures.InvalidFormats)]
+    [InlineData(NumFixtures.CacheDeterminism)]
+    public void Every_cell_binding_names_the_workbook_cell_carrying_that_code(string fixture)
+    {
+        IReadOnlyList<string> codes = Codes(fixture);
+        int bound = 0;
+        foreach (ExpectedStringsCase item in ExpectedStrings.Load(fixture).Cases)
+        {
+            if (item.Cell is null)
+            {
+                continue;
+            }
+
+            string[] parts = item.Cell.Split('!');
+            parts.Length.ShouldBe(2, item.Cell);
+            parts[0].ShouldBe("Sheet1", item.Cell);
+
+            int index = Row(parts[1]) - 1;
+            (index >= 0 && index < codes.Count).ShouldBeTrue(
+                $"{item.Cell} is not a cell {fixture}'s generator writes.");
+            NumFixtures.CellReference(index).ShouldBe(parts[1], item.Cell);
+            codes[index].ShouldBe(
+                item.FormatCode,
+                customMessage: $"{item.Cell} carries '{codes[index]}' in NumFixtures but the case "
+                    + $"states '{item.FormatCode}'.");
+            bound++;
+        }
+
+        bound.ShouldBeGreaterThan(0, fixture);
+    }
+
+    /// <summary>
+    /// <see cref="NumFixtures.InvalidFormats"/> is the grammar fixture, so a code in its workbook
+    /// that no case asserts is a cell nothing is about. (<see cref="NumFixtures.CacheDeterminism"/>
+    /// is deliberately the other way round: ten thousand codes, a handful of them spot-checked
+    /// here and all of them swept by <see cref="CacheDeterminismFixtureTests"/>.)
+    /// </summary>
+    [Fact]
+    public void Every_code_the_grammar_fixture_carries_is_asserted_by_a_case()
+    {
+        ExpectedStrings.Load(NumFixtures.InvalidFormats).Cases
+            .Select(static item => item.Cell)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(
+                Enumerable.Range(0, NumFixtures.InvalidFormatCodes.Count)
+                    .Select(static index => "Sheet1!" + NumFixtures.CellReference(index))
+                    .Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// A guard on the driver itself: a <see cref="Cases"/> that silently found nothing would make
+    /// every theory above vacuous and the suite would still be green.
+    /// </summary>
+    [Fact]
+    public void The_driver_finds_the_fixtures_this_work_item_authored()
+    {
+        var fixtures = RepoPaths.FixturesIn(Area).ToList();
+
+        fixtures.ShouldContain(NumFixtures.InvalidFormats);
+        fixtures.ShouldContain(NumFixtures.CacheDeterminism);
+        Cases.Count.ShouldBeGreaterThanOrEqualTo(NumFixtures.InvalidFormatCodes.Count);
+    }
+
+    private static void AssertRendering(ExpectedStringsExpectation expect, FormatResult result)
+    {
+        ExpectedStringsSegment[] segments = expect.Segments!;
+        ExpectedStrings.Describe(result.Segments).ShouldBe(ExpectedStrings.Describe(segments));
+        result.Segments.Count.ShouldBe(segments.Length);
+        for (int index = 0; index < segments.Length; index++)
+        {
+            switch (segments[index])
+            {
+                case { Text: string text }:
+                    result.Segments[index].ShouldBe(new OutText(text));
+                    break;
+
+                case { Fill: string fill }:
+                    fill.Length.ShouldBe(1, fill);
+                    result.Segments[index].ShouldBe(new OutFill(fill[0]));
+                    break;
+
+                case { Skip: string skip }:
+                    skip.Length.ShouldBe(1, skip);
+                    result.Segments[index].ShouldBe(new OutSkip(skip[0]));
+                    break;
+
+                default:
+                    throw new InvalidOperationException(
+                        "A segment names exactly one of text, fill or skip.");
+            }
+        }
+
+        if (expect.Class is string valueClass)
+        {
+            result.Class.ShouldBe(Enum.Parse<ValueClass>(valueClass, ignoreCase: false));
+        }
+
+        if (expect.NumericHashEligible is bool eligible)
+        {
+            result.NumericHashEligible.ShouldBe(eligible);
+        }
+
+        if (expect.ColorOverrideStated)
+        {
+            result.ColorOverride.ShouldBe(
+                expect.ColorOverride is null ? null : ExpectedStrings.Color(expect.ColorOverride));
+        }
+    }
+
+    /// <summary>
+    /// A compile-tier case states no rendering, so stating half of one is a case whose author meant
+    /// to assert something the driver never checks.
+    /// </summary>
+    private static void AssertCompileTierIsWellFormed(ExpectedStringsExpectation expect)
+    {
+        expect.Class.ShouldBeNull(
+            "A case with no `segments` is compile tier and asserts no rendering; drop `class` or add `segments`.");
+        expect.NumericHashEligible.ShouldBeNull(
+            "A case with no `segments` is compile tier; drop `numericHashEligible` or add `segments`.");
+        expect.ColorOverrideStated.ShouldBeFalse(
+            "A case with no `segments` is compile tier; drop `colorOverride` or add `segments`.");
+    }
+
+    private static void ShouldBeTheGeneralSubstitute(CompiledFormat compiled, string formatCode)
+    {
+        compiled.Sections.Length.ShouldBe(1, formatCode);
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.General, formatCode);
+        compiled.Sections[0].Tokens.ShouldBe([GeneralToken.Instance], formatCode);
+        compiled.Sections[0].Condition.ShouldBeNull(formatCode);
+        compiled.Sections[0].Number.ShouldBeNull(formatCode);
+        compiled.Sections[0].Color.ShouldBeNull(formatCode);
+        compiled.HasConditions.ShouldBeFalse(formatCode);
+        compiled.TextSectionIndex.ShouldBe(CompiledFormat.NoTextSection, formatCode);
+        compiled.Diagnostics.Count.ShouldBe(
+            1,
+            customMessage: $"'{formatCode}' was rejected, and §5 step 6's substitute carries only "
+                + "the rejection: the decisions the tokenizer recorded describe sections the "
+                + "program does not have.");
+    }
+
+    private static IReadOnlyList<uint> Palette(ExpectedStringsFile file) =>
+        file.Palette is null
+            ? IndexedPalette.Default.LegacyValues
+            : [.. file.Palette.Select(ExpectedStrings.Color)];
+
+    private static IReadOnlyList<string> Codes(string fixture) =>
+        string.Equals(fixture, NumFixtures.InvalidFormats, StringComparison.Ordinal)
+            ? NumFixtures.InvalidFormatCodes
+            : NumFixtures.CacheDeterminismCodes;
+
+    private static int Row(string reference)
+    {
+        reference[0].ShouldBe('A', reference);
+        return int.Parse(reference[1..], CultureInfo.InvariantCulture);
+    }
+
+    private static string Label(ExpectedStringsCase item)
+    {
+        string row = item.Row is int number
+            ? "§18 row " + number.ToString(CultureInfo.InvariantCulture) + ": "
+            : string.Empty;
+        string code = item.FormatCode.Length <= 40 ? item.FormatCode : item.FormatCode[..40] + "…";
+        return row + "'" + code + "'";
+    }
+}

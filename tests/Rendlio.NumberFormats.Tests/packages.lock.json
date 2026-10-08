@@ -130,6 +130,9 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "rendlio.model": {
+        "type": "Project"
+      },
       "rendlio.numberformats": {
         "type": "Project"
       },

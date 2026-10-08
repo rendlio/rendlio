@@ -21,6 +21,24 @@ internal static class RepoPaths
     /// <summary>Lines of a repo-relative file.</summary>
     internal static string[] Lines(string relative) => System.IO.File.ReadAllLines(File(relative));
 
+    /// <summary>A fixture directory under <c>spec/fixtures/</c>, e.g. <c>NUM/invalid-formats</c>.</summary>
+    internal static string Fixture(string areaAndName) => File("spec/fixtures/" + areaAndName);
+
+    /// <summary>A fixture's <c>input.xlsx</c>.</summary>
+    internal static string FixtureInput(string areaAndName) =>
+        Path.Combine(Fixture(areaAndName), NumFixtures.InputFileName);
+
+    /// <summary>Every fixture directory under one area, repo-relative and ordinal-sorted.</summary>
+    internal static IEnumerable<string> FixturesIn(string area)
+    {
+        string directory = File("spec/fixtures/" + area);
+        return Directory.Exists(directory)
+            ? Directory.EnumerateDirectories(directory)
+                .Select(path => area + "/" + Path.GetFileName(path))
+                .Order(StringComparer.Ordinal)
+            : [];
+    }
+
     /// <summary>An absolute path back as a repo-relative one, for failure messages.</summary>
     internal static string Relative(string absolute) =>
         Path.GetRelativePath(Root, absolute).Replace(Path.DirectorySeparatorChar, '/');

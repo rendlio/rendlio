@@ -1,0 +1,183 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "0;0;0;0;0",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "0\"abc",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "expect": {
+        "warnings": [
+          "W2109"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[>1]0;0;[<0]0",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "0@",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "s.0000",
+      "expect": {
+        "warnings": [
+          "W2107"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "*x0*y",
+      "expect": {
+        "warnings": [
+          "W2108"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "ggge\"年\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "B2mm/dd/yyyy",
+      "expect": {
+        "warnings": [
+          "W2102"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[ENG]0",
+      "expect": {
+        "warnings": [
+          "W2102"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[123]0",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[Color99]0",
+      "expect": {
+        "warnings": [
+          "W2101"
+        ]
+      }
+    }
+  ]
+}
