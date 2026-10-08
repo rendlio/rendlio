@@ -702,7 +702,8 @@ internal static class ParseFixtures
         .Replace("\"", "&quot;", StringComparison.Ordinal);
 
     /// <summary>
-    /// The smallest body ECMA-376 lets each sheet root carry. Not one template for all three:
+    /// The smallest body ECMA-376 lets each sheet root carry, plus the one element the chart sheet
+    /// keeps for shape (remarks). Not one template for all three:
     /// <c>CT_Worksheet</c> requires a <c>sheetData</c>, <c>CT_DialogSheet</c> requires nothing, and
     /// <c>CT_SheetViews</c> requires at least one <c>sheetView</c> — so the
     /// <c>&lt;sheetViews/&gt;</c> these stubs used to share was invalid in every one of them and
@@ -712,9 +713,10 @@ internal static class ParseFixtures
     /// <remarks>
     /// A chart sheet is the one root whose minimum a stub cannot meet: <c>CT_Chartsheet</c> requires
     /// a <c>drawing</c>, which means a drawing part and a chart part, which is a chart — the thing a
-    /// stub is not. So the chartsheet stub carries everything the type requires except that, and
-    /// <c>PARSE/workbook-sheets</c> declares the resulting refusal in its README rather than
-    /// growing a chart it never reads.
+    /// stub is not. So <c>PARSE/workbook-sheets</c> declares the resulting refusal in its README
+    /// rather than growing a chart it never reads. The <c>sheetViews</c> the chartsheet stub still
+    /// carries is shape, not verdict: measured, a bare <c>&lt;chartsheet/&gt;</c> refuses identically
+    /// (same §4).
     /// </remarks>
     private static string SheetStub(SheetSpec sheet)
     {

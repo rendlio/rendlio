@@ -211,6 +211,36 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
+    public void The_committed_ledger_agrees_with_the_RE_141_probe_record()
+    {
+        // Same contract as the Fact above, for the second probe record in the tree.
+        // docs/internal/oracle-probes/RE-141-fixture-refusals.md calls itself a companion to
+        // FS-01-open-1-6-7-9.md, its §5 records three (path, sha256, verdict) triples after
+        // remediation, and its §6 invites the next reader to re-run the driver against them — so it
+        // needs the same pin, or a byte change plus a `probe` refresh would leave §5 holding three
+        // dead hashes with nothing failing. These literals ARE §5's table: change one, change both.
+        Dictionary<string, (string Sha, string Verdict)> recorded = new(StringComparer.Ordinal)
+        {
+            ["spec/fixtures/STY/theme-tints/input.xlsx"] =
+                ("c2a32ff4d5052e2a6ef4713056262eb87bb7080213c3801025f9d45e8231a718", Verdict.Opens),
+            ["spec/fixtures/PARSE/defined-names-print/input.xlsx"] =
+                ("b231a0e0b3551ad8a8e676af674be89d3f29bab11937afc0bcb1b0c58ae7b0b6", Verdict.Opens),
+            ["spec/fixtures/PARSE/workbook-sheets/input.xlsx"] =
+                ("fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7", Verdict.RefusesByDesign),
+        };
+
+        var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
+
+        foreach ((string path, (string sha, string verdict)) in recorded)
+        {
+            ledger.ShouldContainKey(path);
+            VerdictRow row = ledger[path];
+            row.Sha256.ShouldBe(sha, path);
+            row.Verdict.ShouldBe(verdict, path);
+        }
+    }
+
+    [Fact]
     public void The_two_fuzz_seeds_still_share_their_source_fixtures_bytes()
     {
         // spec/fuzz-seeds/README.md claims both seeds are byte-for-byte copies of a fixture. If that

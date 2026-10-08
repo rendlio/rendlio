@@ -38,12 +38,13 @@ order with every entry timestamped 1980-01-01, so repacking twice yields identic
 `ParseFixtureTests.The_committed_fixture_still_matches_its_generator` compares the committed
 bytes against the generator on every run.
 
-The sheet parts are **stubs**, each the smallest body its root type admits:
-`<worksheet><sheetData/></worksheet>` for the three worksheets and the macro sheet,
-`<dialogsheet/>` for the dialog sheet, and a chart sheet carrying everything `CT_Chartsheet`
-requires except the one thing a stub cannot have (below). This fixture is about `workbook.xml`:
-a sheet's kind comes from the part's declared content type, and none of these parts is followed
-at M1.
+The sheet parts are **stubs**: `<worksheet><sheetData/></worksheet>` for the three worksheets
+and the macro sheet and `<dialogsheet/>` for the dialog sheet, each the smallest body its root
+type admits, and for the chart sheet a `<chartsheet>` holding one `sheetView`. That `sheetViews`
+is there for shape rather than for the verdict — a bare `<chartsheet/>` was measured to refuse
+identically, because what Excel objects to is the missing `drawing` (below). This fixture is
+about `workbook.xml`: a sheet's kind comes from the part's declared content type, and none of
+these parts is followed at M1.
 
 No Excel ground truth is claimed. Every value asserted below is stated by FS-01 or by the
 package's own markup — except the content-type-to-`SheetKind` mapping, which FS-01 does not
