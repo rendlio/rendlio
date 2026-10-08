@@ -40,6 +40,16 @@ public sealed class Fs04Open9ProbeEvidenceTests
     /// Probe record §2's input row: the relative path and the SHA-256 the document says the
     /// observations were made against. Same shape as the FS-01 record's, deliberately.
     /// </summary>
+    /// <summary>
+    /// Any SHA-256-shaped literal, wherever a document in the trail writes one — table cell or
+    /// running prose. Lower-case only, which is the form <see cref="Sha256"/> produces and every
+    /// document currently states.
+    /// </summary>
+    private static readonly Regex Sha256Literal = new(
+        @"\b[0-9a-f]{64}\b",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
     private static readonly Regex HashRow = new(
         @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
         RegexOptions.Multiline,
@@ -78,6 +88,32 @@ public sealed class Fs04Open9ProbeEvidenceTests
         {
             Sha256(RepoFile(relative)).ShouldBe(expected, relative);
         }
+    }
+
+    [Fact]
+    public void No_document_in_the_trail_carries_a_stale_hash()
+    {
+        // The record's table is not the only place the hash is written down: the fixture README
+        // states it too, in prose, so `HashRow` never sees it. Regenerate the fixture, update the
+        // record, and the README keeps vouching for bytes that no longer exist — with every other
+        // test in this class green. So every SHA-256-shaped literal anywhere in the trail is held
+        // to the committed input, and a second hash added to any of these documents is caught by
+        // the same rule rather than needing a new one.
+        string committed = Sha256(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults));
+        int seen = 0;
+
+        foreach (string document in new[] { ProbeRecord, Fs04, FixtureReadme, "tools/oracle-probe/README.md" })
+        {
+            foreach (Match literal in Sha256Literal.Matches(Doc(document)))
+            {
+                literal.Value.ShouldBe(committed, $"{document} states a hash that is not the input's");
+                seen++;
+            }
+        }
+
+        // Non-vacuity: the loop above passes trivially if the documents stopped stating a hash at
+        // all, which is itself the evidence trail coming apart.
+        seen.ShouldBeGreaterThanOrEqualTo(2);
     }
 
     [Fact]
