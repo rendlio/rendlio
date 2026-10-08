@@ -16,12 +16,16 @@ namespace Rendlio.Ooxml;
 /// Its <em>absence</em> is not an error — §6.1 gives a workbook without one the synthetic defaults
 /// of <see cref="StyleTable.Synthetic"/>, with no warning, because a file that declares no styles
 /// renders every cell in the default format faithfully.</para>
-/// <para><b>What this reader does not read.</b> The contents of a <c>dxf</c> record — the dxf half
-/// of §6.2 — belong to the front that owns that section. It is counted and consumed, which is what
-/// gives an <c>xf</c>'s id something to be range-checked against, and the element seam below is
-/// where that front attaches. §6.4's <c>font</c>, §6.5's <c>fill</c> and §6.6's <c>border</c>
-/// records have all taken that seam already: each is read as a record here, and its <em>count</em>
-/// is now just how many there are.</para>
+/// <para><b>What this reader does not read.</b> A <c>tableStyle</c>'s content: §6.1 makes that
+/// table "recorded only" and the count is the whole of it. Everything else §6 declares is read as
+/// records — §6.3's ids, §6.4's fonts, §6.5's fills, §6.6's borders, §6.2's <c>xf</c>s and, with
+/// them, §6.2's <c>dxf</c> differential formats.</para>
+/// <para><b>A <c>dxf</c>'s children are read by the readers that own their grammars.</b> The
+/// <c>font</c>, <c>fill</c>, <c>border</c>, <c>alignment</c> and <c>protection</c> a dxf may carry
+/// are the very types the tables are made of, so <see cref="StylesPass.ReadDifferentialFormat"/>
+/// calls the same methods rather than restating them. What a dxf does differently is keep the
+/// members its markup did not state as <em>absent</em> — §6.2's per-property override — where a
+/// table record collapses them onto the schema defaults it inherits from nothing.</para>
 /// <para><b>Colours resolve after the walk, not during it.</b> A font's, a border side's or a
 /// fill's <c>color</c> may be <c>@indexed</c>, and §6.7.1's palette override lives in
 /// <c>colors/indexedColors</c> — the <em>last</em> child of <c>styleSheet</c> in
@@ -196,6 +200,7 @@ public static class StyleTableReader
         private readonly Dictionary<int, string> _numberFormats = [];
         private readonly List<Rgba> _paletteOverride = [];
         private readonly List<FillDraft> _fills = [];
+        private readonly List<DxfDraft> _differentialFormats = [];
         private readonly SortedSet<int> _referencedNumberFormatIds = [];
         private readonly SortedSet<int> _outOfRangeStyleXfIds = [];
 
@@ -206,7 +211,6 @@ public static class StyleTableReader
         private readonly ReportLocation _location = ReportLocation.ForObject(null, partName);
 
         private string? _openChild;
-        private int _differentialFormatCount;
         private int _tableStyleCount;
         private int _alignmentCount;
         private bool _indexedColorsTaken;
@@ -323,15 +327,23 @@ public static class StyleTableReader
             List<Fill> fills = [];
             for (int fillId = 0; fillId < _fills.Count; fillId++)
             {
+                // No path prefix: a `fills` entry's colours report under FillReader's own paths,
+                // which is what they have always done and what this pass's fixtures quote.
                 fills.Add(_fills[fillId].Resolve(
                     theme,
                     palette,
                     report,
                     _location,
+                    colorPathPrefix: string.Empty,
                     selectable.Contains(fillId)));
             }
 
             List<BorderRecord> borders = ResolveBorders(palette);
+
+            // Last of the four, which is where CT_Stylesheet's sequence puts `dxfs`: the records
+            // resolve colours and so can report, and the order three stages write to the report is
+            // a determinism claim (FS-00 §3 R4) rather than an accident of evaluation order.
+            List<DxfRecord> differentialFormats = ResolveDifferentialFormats(palette);
 
             var table = new StyleTable(
                 cellFormats,
@@ -341,7 +353,7 @@ public static class StyleTableReader
                 fonts,
                 fills,
                 borders,
-                _differentialFormatCount,
+                differentialFormats,
                 _tableStyleCount,
                 palette);
 
@@ -403,6 +415,18 @@ public static class StyleTableReader
                 report.Add(Features.F_STY_Alignment, FeatureStatus.Rendered, _location);
             }
 
+            // §6.2's dxf tail is a model contract too, and `rendered` for the same reason: the
+            // record carries what the file stated, and every question of what a differential format
+            // then does to a cell — which facets it may claim, what its alignment and protection
+            // content cost (W2510), what its gradient paints (W2511) — is FS-04 §6's, under FS-04's
+            // own codes. A dxf slot no rule reaches is still an occurrence: unlike a `fills` entry,
+            // whose occurrence is a claim about paint (OPEN-29 (k)), this one is the compat
+            // report's answer to "what does this file declare", and nothing here claims a paint.
+            for (int occurrence = 0; occurrence < differentialFormats.Count; occurrence++)
+            {
+                report.Add(Features.F_STY_Dxf, FeatureStatus.Rendered, _location);
+            }
+
             return table;
         }
 
@@ -410,6 +434,20 @@ public static class StyleTableReader
         /// §6.4's records with §6.7's ladder run over each <c>color</c> the walk buffered, against
         /// the palette the whole part decided.
         /// </summary>
+        /// <remarks>
+        /// <para>The members a <c>font</c> element does not state take §6.4's schema defaults here
+        /// rather than in the walk, because the walk is shared: a <c>dxf</c>'s <c>font</c> child is
+        /// the same grammar and must keep "not stated" as itself (§6.2's per-property override).
+        /// A <c>fonts/font</c> inherits from nothing, so collapsing them is right for this table
+        /// and only for this table.</para>
+        /// <para>§6.4's <c>scheme</c> substitution — "a <c>scheme</c> value replaces the typeface
+        /// with the theme <c>fontScheme</c> major/minor <b>latin</b> typeface at model build" — is
+        /// applied here for the same reason. It is a rule about the records a cell is drawn from;
+        /// a differential font that states a scheme and no <c>name</c> must not come back holding
+        /// one (FS-01 OPEN-33). East-asian and complex-script faces stay the text module's at M5,
+        /// and a workbook with no theme, or a theme naming no face for the slot, leaves the
+        /// record's own <c>name</c> standing (FS-01 OPEN-32).</para>
+        /// </remarks>
         private List<FontRecord> ResolveFonts(IndexedPalette palette)
         {
             var fonts = new List<FontRecord>(_fonts.Count);
@@ -417,13 +455,13 @@ public static class StyleTableReader
             {
                 FontDraft draft = _fonts[index];
                 fonts.Add(new FontRecord(
-                    draft.Name,
+                    SchemeTypeface(draft) ?? draft.Name,
                     draft.SizePt,
-                    draft.Bold,
-                    draft.Italic,
-                    draft.Underline,
-                    draft.Strike,
-                    draft.VertAlign,
+                    draft.Bold ?? FontRecord.Default.Bold,
+                    draft.Italic ?? FontRecord.Default.Italic,
+                    draft.Underline ?? FontRecord.Default.Underline,
+                    draft.Strike ?? FontRecord.Default.Strike,
+                    draft.VertAlign ?? FontRecord.Default.VertAlign,
                     Color(draft.Color, ColorContext.TextOrBorder, FontColorPath(index), palette),
                     draft.Family,
                     draft.Charset,
@@ -434,30 +472,48 @@ public static class StyleTableReader
             return fonts;
         }
 
+        /// <summary>
+        /// The theme typeface a <c>fonts/font</c>'s <c>scheme</c> selects, or <see langword="null"/>
+        /// when the record states no scheme or the workbook offers no face for it.
+        /// </summary>
+        private string? SchemeTypeface(FontDraft draft) => draft.Scheme switch
+        {
+            FontScheme.Major => theme?.MajorLatinTypeface,
+            FontScheme.Minor => theme?.MinorLatinTypeface,
+            _ => null,
+        };
+
         /// <summary>§6.6's records, with the same deferred colour resolution.</summary>
+        /// <remarks>
+        /// A side the <c>border</c> element omits is <see cref="EdgeDraft.None"/> here, not in the
+        /// walk, for the reason <see cref="ResolveFonts"/> gives: a <c>dxf</c>'s <c>border</c> child
+        /// is the same grammar and an absent side there means "leave that edge alone" rather than
+        /// "draw no edge". The two diagonal flags collapse onto their schema default the same way.
+        /// </remarks>
         private List<BorderRecord> ResolveBorders(IndexedPalette palette)
         {
             var borders = new List<BorderRecord>(_borders.Count);
             for (int index = 0; index < _borders.Count; index++)
             {
                 BorderDraft draft = _borders[index];
+                string record = BorderRecordPath(index);
                 borders.Add(new BorderRecord(
-                    Edge(draft.Left, index, LeftElement, palette),
-                    Edge(draft.Right, index, RightElement, palette),
-                    Edge(draft.Top, index, TopElement, palette),
-                    Edge(draft.Bottom, index, BottomElement, palette),
-                    Edge(draft.Diagonal, index, DiagonalElement, palette),
-                    draft.DiagonalUp,
-                    draft.DiagonalDown));
+                    Edge(draft.Left ?? EdgeDraft.None, record, LeftElement, palette),
+                    Edge(draft.Right ?? EdgeDraft.None, record, RightElement, palette),
+                    Edge(draft.Top ?? EdgeDraft.None, record, TopElement, palette),
+                    Edge(draft.Bottom ?? EdgeDraft.None, record, BottomElement, palette),
+                    Edge(draft.Diagonal ?? EdgeDraft.None, record, DiagonalElement, palette),
+                    draft.DiagonalUp ?? false,
+                    draft.DiagonalDown ?? false));
                 _entries.Advance();
             }
 
             return borders;
         }
 
-        private BorderEdge Edge(EdgeDraft draft, int index, string side, IndexedPalette palette) => new(
+        private BorderEdge Edge(EdgeDraft draft, string record, string side, IndexedPalette palette) => new(
             draft.Style,
-            Color(draft.Color, ColorContext.TextOrBorder, BorderColorPath(index, side), palette));
+            Color(draft.Color, ColorContext.TextOrBorder, BorderColorPath(record, side), palette));
 
         /// <summary>
         /// The schema path a font's or a border side's <c>color</c> is reported under (FS-09 §5:
@@ -480,8 +536,23 @@ public static class StyleTableReader
             FormattableString.Invariant($"fonts/font[{index + 1}]/color");
 
         /// <inheritdoc cref="FontColorPath"/>
-        private static string BorderColorPath(int index, string side) =>
-            FormattableString.Invariant($"borders/border[{index + 1}]/{side}/color");
+        private static string BorderColorPath(string record, string side) =>
+            FormattableString.Invariant($"{record}/{side}/color");
+
+        /// <summary>The path of one <c>borders/border</c> record, for the colours its sides state.</summary>
+        private static string BorderRecordPath(int index) =>
+            FormattableString.Invariant($"borders/border[{index + 1}]");
+
+        /// <summary>
+        /// The path of one <c>dxfs/dxf</c> record, which its font, border and fill colours extend.
+        /// </summary>
+        /// <remarks>
+        /// A dxf's colours must not report under the paths the <c>fonts</c> and <c>borders</c>
+        /// tables use: the two are different places in the file, and FS-09 §5 asks the message to
+        /// name the place. <see cref="FontColorPath"/>'s remark is the whole argument.
+        /// </remarks>
+        private static string DifferentialFormatPath(int index) =>
+            FormattableString.Invariant($"dxfs/dxf[{index + 1}]");
 
         /// <summary>
         /// §6.7's ladder over one buffered <c>color</c> element, or <see langword="null"/> when the
@@ -558,11 +629,11 @@ public static class StyleTableReader
                     _borders.Add(ReadBorder(reader));
                     return;
 
-                // W2006 and the per-property overlay belong to the CF front (§6.2); §6.1 records
-                // the slot count so an index can be checked against it.
+                // §6.2's tail. Returns rather than breaks because the record is consumed whole by
+                // the walk below, which leaves the reader on the `dxf` end tag.
                 case DifferentialFormatElement when Inside(DifferentialFormatsElement):
-                    _differentialFormatCount++;
-                    break;
+                    _differentialFormats.Add(ReadDifferentialFormat(reader));
+                    return;
 
                 // §6.1: "tableStyles (recorded only)". Table-style banding is not applied at M1
                 // (W1026, OPEN-8), and the warning belongs to the reader that finds the table part.
@@ -619,6 +690,179 @@ public static class StyleTableReader
             _fills.Add(FillReader.Read(reader, report, _location));
             _entries.Advance();
         }
+
+        /// <summary>
+        /// One <c>dxfs/dxf</c> record (FS-01 §6.2's tail), left on its end tag.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>Every child is read by the reader that owns its grammar</b>, which is the whole
+        /// shape of this method: a dxf's <c>font</c>, <c>fill</c>, <c>border</c>, <c>alignment</c>
+        /// and <c>protection</c> are <c>CT_Font</c>, <c>CT_Fill</c>, <c>CT_Border</c>,
+        /// <c>CT_CellAlignment</c> and <c>CT_CellProtection</c> — the same types §6.4, §6.5, §6.6
+        /// and §6.2 already read for the tables. A second grammar here could disagree with the
+        /// first about an enum token or a colour rung, and the two would have to be kept in step by
+        /// hand.</para>
+        /// <para><b>What differs is not the reading but the collapsing.</b> Those readers hand back
+        /// drafts whose unstated members are null, and only the tables turn null into a schema
+        /// default (<see cref="ResolveFonts"/>, <see cref="ResolveBorders"/>). A dxf keeps the
+        /// nulls: they are §6.2's "no override for this property".</para>
+        /// <para><b>The first of each child wins</b>, the convention the records already use for a
+        /// slot the schema admits once. <c>CT_Dxf</c> declares each of the six exactly once, so a
+        /// second states nothing §6.2 defines.</para>
+        /// <para>No cap of its own, for the reason <see cref="ReadFill"/> gives: FS-12 §5's
+        /// <c>RENDLIO_MAX_STYLES</c> is the ceiling on <c>cellXfs</c> and gives the <c>dxfs</c>
+        /// table none.</para>
+        /// </remarks>
+        private DxfDraft ReadDifferentialFormat(XmlReader reader)
+        {
+            FontDraft? font = null;
+            DxfNumberFormat? numberFormat = null;
+            FillDraft? fill = null;
+            BorderDraft? border = null;
+            CellAlignment? alignment = null;
+            CellProtection? protection = null;
+
+            foreach (string child in Children(reader))
+            {
+                switch (child)
+                {
+                    case FontElement:
+                        font ??= ReadFont(reader);
+                        break;
+
+                    case NumberFormatElement:
+                        numberFormat ??= ReadDifferentialNumberFormat(reader);
+                        break;
+
+                    case FillElement:
+                        fill ??= FillReader.Read(reader, report, _location);
+                        break;
+
+                    case BorderElement:
+                        border ??= ReadBorder(reader);
+                        break;
+
+                    case AlignmentElement:
+                        alignment ??= ReadAlignment(reader);
+                        break;
+
+                    case ProtectionElement:
+                        protection ??= ReadProtection(reader);
+                        break;
+
+                    // `extLst`, and any element CT_Dxf does not declare. Consumed with every other
+                    // unrecognised child.
+                    default:
+                        break;
+                }
+            }
+
+            _entries.Advance();
+            return new DxfDraft(font, numberFormat, fill, border, alignment, protection);
+        }
+
+        /// <summary>
+        /// The <c>numFmt</c> child of a <c>dxf</c> — the <c>(@numFmtId, @formatCode)</c> pair,
+        /// carried verbatim.
+        /// </summary>
+        /// <remarks>
+        /// <b>Not <see cref="ReadNumberFormat"/>.</b> That method reads a <c>numFmts/numFmt</c>
+        /// entry, which maps an id to a code for the whole workbook and is dropped when it states
+        /// no <c>@formatCode</c> (§6.3). A dxf's <c>numFmt</c> defines nothing workbook-wide: it is
+        /// one differential format's own claim, FS-04 §6's <c>numFmt</c> facet, and it is carried
+        /// whichever halves the element states. Reading it into the workbook table instead would
+        /// let a differential format silently redefine a number format for every cell that names
+        /// its id — which is exactly the confusion the depth-keyed walk exists to prevent.
+        /// </remarks>
+        private DxfNumberFormat ReadDifferentialNumberFormat(XmlReader reader) => new(
+            XmlAttributes.ReadIndex(
+                reader.GetAttribute("numFmtId"),
+                "dxf/numFmt/@numFmtId",
+                report,
+                _location),
+            reader.GetAttribute("formatCode"));
+
+        /// <summary>
+        /// §6.2's differential formats, with §6.7's ladder run over every <c>color</c> the walk
+        /// buffered — the fonts', the border sides' and the fill's — against the palette the whole
+        /// part decided.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>A dxf's fill reports nothing about how M1 paints it</b> (the
+        /// <c>selectable: false</c> below). §6.5's W2003 and W2004 are claims about a fill the
+        /// <em>cell format table</em> can select, and no <c>xf</c> can select a dxf: a differential
+        /// fill is reached through a CF rule's <c>@dxfId</c>, and whether one reaches it, and what
+        /// it then paints, are FS-04 §6's — which gives a dxf gradient its own <b>W2511</b>
+        /// ("approximated as solid (first stop)") rather than §6.5's midpoint rule. Reporting here
+        /// would put FS-01's answer in the report for a decision FS-04 makes differently (FS-01
+        /// <b>OPEN-33</b>). The colours still resolve, and their own W2002/W2010 still fire, for the
+        /// reason <see cref="FillDraft.Resolve"/> gives about an unselectable slot.</para>
+        /// </remarks>
+        private List<DxfRecord> ResolveDifferentialFormats(IndexedPalette palette)
+        {
+            var records = new List<DxfRecord>(_differentialFormats.Count);
+            for (int index = 0; index < _differentialFormats.Count; index++)
+            {
+                DxfDraft draft = _differentialFormats[index];
+                string record = DifferentialFormatPath(index);
+
+                records.Add(new DxfRecord(
+                    draft.Font is FontDraft font ? DifferentialFont(font, record, palette) : null,
+                    draft.NumberFormat,
+                    draft.Fill?.Resolve(
+                        theme,
+                        palette,
+                        report,
+                        _location,
+                        FormattableString.Invariant($"{record}/fill/"),
+                        selectable: false),
+                    draft.Border is BorderDraft border ? DifferentialBorder(border, record, palette) : null,
+                    draft.Alignment,
+                    draft.Protection));
+                _entries.Advance();
+            }
+
+            return records;
+        }
+
+        /// <summary>One <c>dxf</c>'s <c>font</c> child, with its colour resolved (§6.2, §6.7).</summary>
+        private DxfFont DifferentialFont(FontDraft draft, string record, IndexedPalette palette) => new(
+            draft.Name,
+            draft.SizePt,
+            draft.Bold,
+            draft.Italic,
+            draft.Underline,
+            draft.Strike,
+            draft.VertAlign,
+            Color(draft.Color, ColorContext.TextOrBorder, record + "/font/color", palette),
+            draft.Family,
+            draft.Charset,
+            draft.Scheme);
+
+        /// <summary>One <c>dxf</c>'s <c>border</c> child, with each stated side's colour resolved.</summary>
+        private DxfBorder DifferentialBorder(BorderDraft draft, string record, IndexedPalette palette)
+        {
+            string border = record + "/border";
+            return new DxfBorder(
+                DifferentialEdge(draft.Left, border, LeftElement, palette),
+                DifferentialEdge(draft.Right, border, RightElement, palette),
+                DifferentialEdge(draft.Top, border, TopElement, palette),
+                DifferentialEdge(draft.Bottom, border, BottomElement, palette),
+                DifferentialEdge(draft.Diagonal, border, DiagonalElement, palette),
+                draft.DiagonalUp,
+                draft.DiagonalDown);
+        }
+
+        /// <summary>
+        /// One side of a <c>dxf</c>'s <c>border</c>, or <see langword="null"/> when the element
+        /// states no such side — which is §6.2's "no override" and not
+        /// <see cref="BorderEdge.None"/>'s "draw no edge".
+        /// </summary>
+        private BorderEdge? DifferentialEdge(
+            EdgeDraft? draft,
+            string border,
+            string side,
+            IndexedPalette palette) => draft is EdgeDraft stated ? Edge(stated, border, side, palette) : null;
 
         /// <summary>
         /// One <c>cellXfs/xf</c>, against the FS-12 §5 style cap.
@@ -762,7 +1006,8 @@ public static class StyleTableReader
                 CellProtection.Default.Hidden));
 
         /// <summary>
-        /// One <c>fonts/font</c> record (FS-01 §6.4), left on its end tag.
+        /// One <c>font</c> element (FS-01 §6.4), left on its end tag — a <c>fonts/font</c> record
+        /// or the <c>font</c> child of a <c>dxf</c>, which are the same grammar.
         /// </summary>
         /// <remarks>
         /// <para>Each member takes its <b>first</b> stated value, the rule
@@ -774,6 +1019,11 @@ public static class StyleTableReader
         /// the last child of <c>styleSheet</c>, so resolving an <c>@indexed</c> font colour here
         /// would resolve it against the default palette in precisely the workbooks that replace it;
         /// <see cref="Complete"/> runs the ladder once the palette is known.</para>
+        /// <para><b>A member the element does not state stays null</b>, and neither the schema
+        /// defaults nor §6.4's <c>scheme</c> substitution are applied here. Both are properties of
+        /// the <em>font table</em>, whose records inherit from nothing, and this walk also reads
+        /// §6.2's differential fonts, where "not stated" is the whole content of a per-property
+        /// override. <see cref="ResolveFonts"/> collapses them for the table.</para>
         /// </remarks>
         private FontDraft ReadFont(XmlReader reader)
         {
@@ -855,50 +1105,36 @@ public static class StyleTableReader
                 }
             }
 
-            // §6.4: "a scheme value replaces the typeface with the theme fontScheme major/minor
-            // LATIN typeface at model build". East-asian and complex-script faces are the text
-            // module's at M5 and are deliberately not selected. When the workbook declares no
-            // theme, or its theme names no face for the slot, there is nothing to replace the
-            // typeface with and the record's own `name` stands (FS-01 OPEN-32).
-            if (scheme is FontScheme selected)
-            {
-                name = (selected == FontScheme.Major ? theme?.MajorLatinTypeface : theme?.MinorLatinTypeface)
-                    ?? name;
-            }
-
             _entries.Advance();
             return new FontDraft(
                 name,
                 sizePt,
-                bold ?? FontRecord.Default.Bold,
-                italic ?? FontRecord.Default.Italic,
-                underline ?? FontRecord.Default.Underline,
-                strike ?? FontRecord.Default.Strike,
-                vertAlign ?? FontRecord.Default.VertAlign,
+                bold,
+                italic,
+                underline,
+                strike,
+                vertAlign,
                 color,
                 family,
                 charset,
                 scheme);
         }
 
-        /// <summary>One <c>borders/border</c> record (FS-01 §6.6), left on its end tag.</summary>
+        /// <summary>
+        /// One <c>border</c> element (FS-01 §6.6), left on its end tag — a <c>borders/border</c>
+        /// record or the <c>border</c> child of a <c>dxf</c>, which are the same grammar.
+        /// </summary>
         /// <remarks>
         /// The two flags are read before the walk because they are attributes of <c>border</c>
         /// itself; the five sides are children, and each takes its first stated element for the
-        /// reason <see cref="ReadFont"/> gives.
+        /// reason <see cref="ReadFont"/> gives. A side the element omits, and an absent flag, stay
+        /// null here and are collapsed onto their schema defaults by <see cref="ResolveBorders"/>
+        /// — again for the reason <see cref="ReadFont"/> gives.
         /// </remarks>
         private BorderDraft ReadBorder(XmlReader reader)
         {
-            bool diagonalUp = XmlAttributes.ReadBoolean(
-                reader.GetAttribute("diagonalUp"),
-                "border/@diagonalUp",
-                report,
-                _location);
-            bool diagonalDown = XmlAttributes.ReadBoolean(
-                reader.GetAttribute("diagonalDown"),
-                "border/@diagonalDown",
-                report,
-                _location);
+            bool? diagonalUp = Flag(reader, "diagonalUp", "border/@diagonalUp");
+            bool? diagonalDown = Flag(reader, "diagonalDown", "border/@diagonalDown");
 
             EdgeDraft? left = null;
             EdgeDraft? right = null;
@@ -939,15 +1175,22 @@ public static class StyleTableReader
             }
 
             _entries.Advance();
-            return new BorderDraft(
-                left ?? EdgeDraft.None,
-                right ?? EdgeDraft.None,
-                top ?? EdgeDraft.None,
-                bottom ?? EdgeDraft.None,
-                diagonal ?? EdgeDraft.None,
-                diagonalUp,
-                diagonalDown);
+            return new BorderDraft(left, right, top, bottom, diagonal, diagonalUp, diagonalDown);
         }
+
+        /// <summary>
+        /// An <c>xsd:boolean</c> attribute that a caller must tell apart from an absent one.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="XmlAttributes.ReadBoolean"/> answers "absent" and "malformed" with the same
+        /// schema default, which is what a <c>borders/border</c> wants and what a <c>dxf</c>'s
+        /// cannot use. Only absence is lifted: a malformed value still takes the default and its
+        /// W2010 (OPEN-19), and it has still claimed the attribute — the file wrote it.
+        /// </remarks>
+        private bool? Flag(XmlReader reader, string attribute, string path) =>
+            reader.GetAttribute(attribute) is string value
+                ? XmlAttributes.ReadBoolean(value, path, report, _location)
+                : null;
 
         /// <summary>
         /// One side of a <c>border</c> — its <c>@style</c> and its buffered <c>color</c> child.
@@ -1154,18 +1397,23 @@ public static class StyleTableReader
         }
 
         /// <summary>
-        /// One <c>fonts/font</c> as the walk read it — §6.4's members with the <c>color</c>
+        /// One <c>font</c> element as the walk read it — §6.4's members with the <c>color</c>
         /// element's attributes still unresolved, because the palette they may index is declared
         /// after every font in the part.
         /// </summary>
+        /// <remarks>
+        /// Every member is nullable and null means "the element did not state it", which is what
+        /// §6.2's differential fonts need and what <see cref="ResolveFonts"/> collapses for the
+        /// <c>fonts</c> table.
+        /// </remarks>
         private sealed record FontDraft(
             string? Name,
             double? SizePt,
-            bool Bold,
-            bool Italic,
-            UnderlineKind Underline,
-            bool Strike,
-            VertAlignKind VertAlign,
+            bool? Bold,
+            bool? Italic,
+            UnderlineKind? Underline,
+            bool? Strike,
+            VertAlignKind? VertAlign,
             ColorAttributes? Color,
             int? Family,
             int? Charset,
@@ -1182,15 +1430,31 @@ public static class StyleTableReader
             internal static EdgeDraft None { get; } = new(BorderStyle.None, Color: null);
         }
 
-        /// <summary>One <c>borders/border</c> as the walk read it.</summary>
+        /// <summary>
+        /// One <c>border</c> element as the walk read it: a side the element omits is null, and so
+        /// is a flag it does not write.
+        /// </summary>
         private sealed record BorderDraft(
-            EdgeDraft Left,
-            EdgeDraft Right,
-            EdgeDraft Top,
-            EdgeDraft Bottom,
-            EdgeDraft Diagonal,
-            bool DiagonalUp,
-            bool DiagonalDown);
+            EdgeDraft? Left,
+            EdgeDraft? Right,
+            EdgeDraft? Top,
+            EdgeDraft? Bottom,
+            EdgeDraft? Diagonal,
+            bool? DiagonalUp,
+            bool? DiagonalDown);
+
+        /// <summary>
+        /// One <c>dxfs/dxf</c> as the walk read it — §6.2's five properties plus
+        /// <c>protection</c>, with the colours of its font, border and fill still unresolved for
+        /// the reason <see cref="FontDraft"/> gives.
+        /// </summary>
+        private sealed record DxfDraft(
+            FontDraft? Font,
+            DxfNumberFormat? NumberFormat,
+            FillDraft? Fill,
+            BorderDraft? Border,
+            CellAlignment? Alignment,
+            CellProtection? Protection);
 
         /// <summary>One <c>numFmts/numFmt</c> entry (FS-01 §6.3).</summary>
         /// <remarks>

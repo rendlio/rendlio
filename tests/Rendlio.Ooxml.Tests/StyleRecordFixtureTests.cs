@@ -5,11 +5,12 @@ using Rendlio.Report;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The three FS-01 §6 record fixtures: <c>STY/fonts-theme-scheme</c> (§6.4),
-/// <c>STY/borders-all-styles</c> (§6.6) and <c>STY/alignment-model</c> (§6.8).
+/// The four FS-01 §6 record fixtures: <c>STY/fonts-theme-scheme</c> (§6.4),
+/// <c>STY/borders-all-styles</c> (§6.6), <c>STY/alignment-model</c> (§6.8) and
+/// <c>STY/dxf-records</c> (§6.2's dxf tail).
 /// </summary>
 /// <remarks>
-/// <para>All three run end to end: the committed workbook goes through the real container guards,
+/// <para>All four run end to end: the committed workbook goes through the real container guards,
 /// the real part graph, the real <see cref="ThemeReader"/> and the real
 /// <see cref="StyleTableReader"/>, and every record its <c>styles.xml</c> declares is compared to
 /// the record the FS makes of it. The expectations are hand-authored in
@@ -17,7 +18,7 @@ namespace Rendlio.Ooxml.Tests;
 /// comparison is double entry.</para>
 /// <para>Fixture hygiene — size, README part counts, and the committed bytes matching the
 /// generator — is <see cref="StyleFixtureTests"/>'s, which loops over
-/// <see cref="StyleFixtures.All"/> and therefore covers these three the moment they are listed
+/// <see cref="StyleFixtures.All"/> and therefore covers these four the moment they are listed
 /// there.</para>
 /// </remarks>
 public sealed class StyleRecordFixtureTests
@@ -30,6 +31,12 @@ public sealed class StyleRecordFixtureTests
 
     /// <summary>Every <c>xf</c> the §6.8 fixture declares, by index.</summary>
     public static TheoryData<int> AlignmentCases => Indices(StyleFixtures.AlignmentCases.Count);
+
+    /// <summary>Every <c>dxfs/dxf</c> the §6.2 fixture's main workbook declares, by index.</summary>
+    public static TheoryData<int> DxfCases => Indices(StyleFixtures.DxfCases.Count);
+
+    /// <summary>Every <c>dxfs/dxf</c> its schema-invalid workbook declares, by index.</summary>
+    public static TheoryData<int> SchemaInvalidDxfCases => Indices(StyleFixtures.SchemaInvalidDxfCases.Count);
 
     [Theory]
     [MemberData(nameof(FontCases))]
@@ -166,6 +173,210 @@ public sealed class StyleRecordFixtureTests
     }
 
     [Theory]
+    [MemberData(nameof(DxfCases))]
+    public void Every_dxf_case_parses_to_the_record_section_6_2_states(int index)
+    {
+        StyleFixtures.DxfCase one = StyleFixtures.DxfCases[index];
+        StyleTable table = Run(StyleFixtures.DxfRecords).Table;
+
+        table.DifferentialFormats.Count.ShouldBe(StyleFixtures.DxfCases.Count);
+        table.TryResolveDifferentialFormat(index, out DxfRecord dxf).ShouldBeTrue();
+        dxf.ShouldBe(one.Expected, one.Description);
+    }
+
+    [Theory]
+    [MemberData(nameof(SchemaInvalidDxfCases))]
+    public void Every_schema_invalid_dxf_case_parses_to_the_record_section_6_2_states(int index)
+    {
+        // The second workbook: three `dxf` shapes CT_Dxf and CT_NumFmt forbid, which desktop Excel
+        // refuses to open — each isolated by probing a variant that keeps that one dxf and nothing
+        // else (see the fixture's README). They are pinned all the same, because a producer can
+        // write them and FS-01 states no rule for any of the three.
+        StyleFixtures.DxfCase one = StyleFixtures.SchemaInvalidDxfCases[index];
+        StyleRunResult run = SchemaInvalidRun();
+
+        run.Table.DifferentialFormats.Count.ShouldBe(StyleFixtures.SchemaInvalidDxfCases.Count);
+        run.Table.TryResolveDifferentialFormat(index, out DxfRecord dxf).ShouldBeTrue();
+        dxf.ShouldBe(one.Expected, one.Description);
+    }
+
+    [Fact]
+    public void The_schema_invalid_dxfs_are_carried_verbatim_and_report_nothing()
+    {
+        // Each reading is the markup as written — a numFmt with one half missing keeps the half it
+        // has, a child written twice takes the first — so nothing is approximated and there is
+        // nothing to report. FS-00 §3's rule is that a *deviation* is recorded; a record that says
+        // exactly what the element said is not one.
+        StyleRunResult run = SchemaInvalidRun();
+
+        run.Fault.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        run.Feature(Features.F_STY_Dxf, FeatureStatus.Rendered)
+            .Count.ShouldBe(StyleFixtures.SchemaInvalidDxfCases.Count);
+    }
+
+    [Fact]
+    public void A_dxf_claims_the_properties_its_markup_states_and_no_others()
+    {
+        // §6.2's tail, stated as the section states it: "per-property nullable overrides … null =
+        // no override for this property". A dxf whose font writes `<b/>` claims bold, and says
+        // nothing whatever about italic, about the other four properties, or about the six members
+        // of the font it did not write. This is the claim the whole type exists for, and the one a
+        // reader gets wrong by reusing FontRecord — whose Italic is a bool that would come back
+        // false and clear an italic the cell's own xf set.
+        StyleTable table = Run(StyleFixtures.DxfRecords).Table;
+        DxfRecord bold = Claiming("""<dxf><font><b/></font></dxf>""", table);
+
+        bold.Font.ShouldNotBeNull().Bold.ShouldBe(true);
+        bold.Font.Italic.ShouldBeNull();
+        bold.Font.Strike.ShouldBeNull();
+        bold.Font.Underline.ShouldBeNull();
+        bold.Font.Color.ShouldBeNull();
+        bold.Font.Name.ShouldBeNull();
+        bold.Font.SizePt.ShouldBeNull();
+        bold.NumberFormat.ShouldBeNull();
+        bold.Fill.ShouldBeNull();
+        bold.Border.ShouldBeNull();
+        bold.Alignment.ShouldBeNull();
+        bold.Protection.ShouldBeNull();
+
+        // The other half, which is what makes the first half a distinction rather than a default:
+        // `<b val="0"/>` claims *not* bold, and false is not null.
+        DxfRecord off = Claiming("""<dxf><font><b val="0"/><i val="1"/></font></dxf>""", table);
+
+        off.Font.ShouldNotBeNull().Bold.ShouldBe(false);
+        off.Font.Italic.ShouldBe(true);
+        off.Font.Strike.ShouldBeNull();
+
+        // And a border, where the same distinction is per edge: FS-04 §6 claims border.left,
+        // border.right, border.top and border.bottom one at a time. A side present and stating no
+        // style claims BorderEdge.None — "draw no edge" — which an absent side does not.
+        DxfRecord edge = Claiming("""<dxf><border><right/></border></dxf>""", table);
+
+        edge.Border.ShouldNotBeNull().Right.ShouldBe(BorderEdge.None);
+        edge.Border.Left.ShouldBeNull();
+        edge.Border.Top.ShouldBeNull();
+        edge.Border.Bottom.ShouldBeNull();
+        edge.Border.Diagonal.ShouldBeNull();
+        edge.Border.DiagonalUp.ShouldBeNull();
+        edge.Border.DiagonalDown.ShouldBeNull();
+
+        // A child element present and claiming nothing is still not an absent child.
+        DxfRecord empty = Claiming("<dxf><font/></dxf>", table);
+
+        empty.Font.ShouldBe(DxfFont.None);
+        empty.Font!.ClaimsNothing.ShouldBeTrue();
+        empty.ClaimsNothing.ShouldBeFalse();
+        Claiming("<dxf/>", table).ClaimsNothing.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_dxfs_children_are_not_records_of_the_tables_that_share_their_names()
+    {
+        // The tripwire the depth-keyed walk exists for. `numFmt` is a child of `numFmts` AND of
+        // every dxf; `font`, `fill` and `border` name a table each. The fixture's dxfs write all
+        // four, and none of them may reach a table: a dxf's numFmt that landed in the workbook
+        // table would silently redefine a format code for every cell naming that id.
+        StyleRunResult run = Run(StyleFixtures.DxfRecords);
+        StyleTable table = run.Table;
+
+        table.NumberFormats.Keys.ShouldBe([StyleFixtures.WorkbookNumberFormatId]);
+        table.Fonts.ShouldHaveSingleItem().Name.ShouldBe("Calibri");
+        table.Borders.ShouldHaveSingleItem().ShouldBe(BorderRecord.None);
+        table.FillCount.ShouldBe(StyleFixtures.BaseFillCount);
+        table.CellFormats.ShouldHaveSingleItem().NumberFormatId.ShouldBe(StyleFixtures.WorkbookNumberFormatId);
+
+        // The falsifier: a dxf really does claim a numFmt, and it is a different id from the one
+        // the workbook table declares.
+        table.DifferentialFormats
+            .Select(static dxf => dxf.NumberFormat?.Id)
+            .ShouldContain(StyleFixtures.DxfNumberFormatId);
+        run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_dxf_colour_resolves_through_the_same_section_6_7_ladder()
+    {
+        // §6.7's opening sentence names dxf colours among the ones that resolve at model build,
+        // and the rungs are the ladder's, not a copy: @rgb literal, @indexed through the palette,
+        // @auto through the text/border context default. The indexed case is the falsifier — a
+        // reader that carried the attribute through would come back with 10, not with FF0000.
+        StyleTable table = Run(StyleFixtures.DxfRecords).Table;
+
+        Claiming("""<dxf><font><i/><strike/><u val="double"/><color rgb="FF7030A0"/></font></dxf>""", table)
+            .Font.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0x7030A0u));
+        Claiming("""<dxf><font><color indexed="10"/></font></dxf>""", table)
+            .Font.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xFF0000u));
+        Claiming("""<dxf><font><color auto="1"/></font></dxf>""", table)
+            .Font.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
+
+        // A border side inside a dxf reaches the same ladder.
+        Claiming(
+                """<dxf><border diagonalUp="1"><diagonal style="thick"><color indexed="10"/></diagonal></border></dxf>""",
+                table)
+            .Border.ShouldNotBeNull().Diagonal.ShouldNotBeNull().Color.ShouldBe(Rgba.FromRgb(0xFF0000u));
+    }
+
+    [Fact]
+    public void A_dxfs_fill_makes_no_claim_about_how_M1_paints_it()
+    {
+        // §6.5's W2003/W2004 are claims about a fill a *cell format* selects, and no xf can select
+        // a dxf. What a differential fill paints is FS-04 §6's — down to its own W2511 for a
+        // gradient — so a `darkGrid` dxf reports nothing here, while the same patternType in the
+        // `fills` table would take a W2003 (STY/pattern-fills-all pins that side).
+        StyleRunResult run = Run(StyleFixtures.DxfRecords);
+
+        run.Table.DifferentialFormats
+            .Select(static dxf => dxf.Fill)
+            .OfType<Fill.Pattern>()
+            .Select(static pattern => pattern.Type)
+            .ShouldContain(PatternType.DarkGrid);
+        run.Count(ParseWarnings.PatternFillApproximated).ShouldBe(0);
+        run.Count(ParseWarnings.GradientFillApproximated).ShouldBe(0);
+        run.HasFeature(Features.F_STY_FillsPattern, FeatureStatus.Approximated).ShouldBeFalse();
+
+        // One `rendered` occurrence, and it is the `fills` table's slot 0 — the only fill an xf of
+        // this workbook names. The dxfs contribute none.
+        run.Feature(Features.F_STY_FillsPattern, FeatureStatus.Rendered).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_malformed_colour_in_a_dxf_names_the_dxf_and_not_a_table_record()
+    {
+        // FS-09 §5: name the place, never the value. A dxf is a different place from the `fonts`
+        // table, so a reader that reported a dxf's colour under `fonts/font[n]/color` would send a
+        // user to a record that is not the one carrying the bad @rgb.
+        (int index, StyleFixtures.DxfCase one) = OnlyCase(static one => one.InvalidColorPath is not null);
+        StyleRunResult run = Run(StyleFixtures.DxfRecords);
+
+        run.Warning(ParseWarnings.InvalidColour).Message.ShouldBe(FormattableString.Invariant(
+            $"Invalid colour on dxfs/dxf[{index + 1}]/{one.InvalidColorPath}; default substituted."));
+
+        // §6.7 rule 2's other half: the malformed value takes the context default rather than
+        // leaving the property unclaimed, because the element did claim it.
+        run.Table.DifferentialFormats[index].Font.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
+    }
+
+    [Fact]
+    public void An_out_of_set_enum_in_a_dxf_takes_the_readers_own_W2010()
+    {
+        // The point is that there is no second grammar: a dxf's `font` is read by the method the
+        // `fonts` table is read by, so `u/@val="wavy"` decides exactly as §6.4 decides — Single,
+        // and one W2010 naming the attribute.
+        (int index, StyleFixtures.DxfCase one) = OnlyCase(static one => one.UnknownEnumAttribute is not null);
+        StyleRunResult run = Run(StyleFixtures.DxfRecords);
+
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain(one.UnknownEnumAttribute!);
+        run.Table.DifferentialFormats[index].Font.ShouldNotBeNull().Underline.ShouldBe(UnderlineKind.Single);
+
+        // The whole fixture warns twice and no more: this W2010 and the W2002 above. One more
+        // would be a reading this suite does not describe, one fewer a substitution made silently.
+        run.Warnings.Count.ShouldBe(2);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Theory]
     [InlineData(StyleFixtures.FontsThemeScheme)]
     [InlineData(StyleFixtures.BordersAllStyles)]
     [InlineData(StyleFixtures.AlignmentModel)]
@@ -214,6 +425,12 @@ public sealed class StyleRecordFixtureTests
         Run(StyleFixtures.AlignmentModel).Feature(Features.F_STY_Alignment, FeatureStatus.Rendered)
             .Count.ShouldBe(stated);
 
+        // Every dxf slot counts, including the one that claims nothing: unlike a `fills` entry,
+        // whose occurrence is a claim about paint (OPEN-29 (k)), this one answers "what does this
+        // file declare" — and `<dxf/>` is a differential format the file declared.
+        Run(StyleFixtures.DxfRecords).Feature(Features.F_STY_Dxf, FeatureStatus.Rendered)
+            .Count.ShouldBe(StyleFixtures.DxfCases.Count);
+
         // None of the three is ever approximated: the deviation a W2010 records is the value, not
         // the rendering, and claiming otherwise would put a false sentence in the report.
         Run(StyleFixtures.FontsThemeScheme)
@@ -222,6 +439,8 @@ public sealed class StyleRecordFixtureTests
             .HasFeature(Features.F_STY_Borders, FeatureStatus.Approximated).ShouldBeFalse();
         Run(StyleFixtures.AlignmentModel)
             .HasFeature(Features.F_STY_Alignment, FeatureStatus.Approximated).ShouldBeFalse();
+        Run(StyleFixtures.DxfRecords)
+            .HasFeature(Features.F_STY_Dxf, FeatureStatus.Approximated).ShouldBeFalse();
     }
 
     [Fact]
@@ -257,9 +476,10 @@ public sealed class StyleRecordFixtureTests
     [InlineData(StyleFixtures.FontsThemeScheme)]
     [InlineData(StyleFixtures.BordersAllStyles)]
     [InlineData(StyleFixtures.AlignmentModel)]
+    [InlineData(StyleFixtures.DxfRecords)]
     public void Each_record_fixture_reads_the_same_twice(string fixture)
     {
-        // FS-00 §3 R4, over the committed bytes. Worth stating for these three in particular:
+        // FS-00 §3 R4, over the committed bytes. Worth stating for these four in particular:
         // the colours resolve in a second pass over buffered attributes, so a reading that depended
         // on dictionary or hash order would show up here.
         StyleRunResult first = Run(fixture);
@@ -268,6 +488,7 @@ public sealed class StyleRecordFixtureTests
         second.Table.Fonts.ShouldBe(first.Table.Fonts);
         second.Table.Borders.ShouldBe(first.Table.Borders);
         second.Table.CellFormats.ShouldBe(first.Table.CellFormats);
+        second.Table.DifferentialFormats.ShouldBe(first.Table.DifferentialFormats);
         second.Warnings.Select(static warning => warning.Message)
             .ShouldBe(first.Warnings.Select(static warning => warning.Message));
     }
@@ -301,8 +522,30 @@ public sealed class StyleRecordFixtureTests
             [.. StyleFixtures.BorderCases.Select(static one => one.UnknownEnumAttribute).OfType<string>()],
         StyleFixtures.AlignmentModel =>
             [.. StyleFixtures.AlignmentCases.Select(static one => one.UnknownEnumAttribute).OfType<string>()],
+        StyleFixtures.DxfRecords =>
+            [.. StyleFixtures.DxfCases.Select(static one => one.UnknownEnumAttribute).OfType<string>()],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Not a record fixture."),
     };
+
+    /// <summary>
+    /// The record the §6.2 fixture parsed for the one case writing <paramref name="markup"/>,
+    /// which is how these tests name a case: by what the file says, not by its position.
+    /// </summary>
+    private static DxfRecord Claiming(string markup, StyleTable table)
+    {
+        (int index, StyleFixtures.DxfCase _) = OnlyCase(one =>
+            string.Equals(one.Markup, markup, StringComparison.Ordinal));
+
+        return table.DifferentialFormats[index];
+    }
+
+    /// <summary>The one §6.2 case matching <paramref name="match"/>, and where it is in the table.</summary>
+    private static (int Index, StyleFixtures.DxfCase Case) OnlyCase(Func<StyleFixtures.DxfCase, bool> match) =>
+        StyleFixtures.DxfCases
+            .Select(static (one, index) => (Index: index, Case: one))
+            .Where(pair => match(pair.Case))
+            .ToList()
+            .ShouldHaveSingleItem();
 
     private static IReadOnlyList<BorderEdge> Edges(BorderRecord border) =>
         [border.Left, border.Right, border.Top, border.Bottom, border.Diagonal];
@@ -319,6 +562,11 @@ public sealed class StyleRecordFixtureTests
     }
 
     private static StyleRunResult Run(string fixture) => StyleRun.BuildFile(RepoPaths.FixtureInput(fixture));
+
+    /// <summary>The §6.2 fixture's second workbook — the shapes the schema forbids.</summary>
+    private static StyleRunResult SchemaInvalidRun() => StyleRun.BuildFile(Path.Combine(
+        RepoPaths.Fixture(StyleFixtures.DxfRecords),
+        StyleFixtures.SchemaInvalidInput));
 
     private static string Part(string fixture, string partName)
     {

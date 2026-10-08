@@ -9,7 +9,8 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>STY/indexed-palette</c> (§6.7), <c>STY/rowcol-precedence</c> (§6.2),
 /// <c>STY/numfmt-builtin-ids</c> (§6.3), <c>STY/fonts-theme-scheme</c> (§6.4),
 /// <c>STY/pattern-fills-all</c> and <c>STY/gradient-m1</c> (§6.5),
-/// <c>STY/borders-all-styles</c> (§6.6) and <c>STY/alignment-model</c> (§6.8). Same contract as
+/// <c>STY/borders-all-styles</c> (§6.6), <c>STY/alignment-model</c> (§6.8) and
+/// <c>STY/dxf-records</c> (§6.2's dxf tail). Same contract as
 /// <see cref="ParseFixtures"/>: the committed bytes are what the tests read, and this type exists
 /// so they can be rebuilt and inspected rather than excavated.
 /// </summary>
@@ -49,6 +50,9 @@ internal static class StyleFixtures
     /// <summary>FS-01 §6.8 — the alignment model contract, every enum and the rotation model.</summary>
     internal const string AlignmentModel = "STY/alignment-model";
 
+    /// <summary>FS-01 §6.2's tail — <c>dxf</c> records as per-property nullable overrides.</summary>
+    internal const string DxfRecords = "STY/dxf-records";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string PrimaryInput = "input.xlsx";
 
@@ -58,6 +62,14 @@ internal static class StyleFixtures
     /// defaults" is falsifiable against the first.
     /// </summary>
     internal const string OverrideInput = "input-override.xlsx";
+
+    /// <summary>
+    /// <see cref="DxfRecords"/>' second workbook: the three <c>dxf</c> shapes <c>CT_Dxf</c> and
+    /// <c>CT_NumFmt</c> forbid, which desktop Excel refuses to open. They are a workbook of their
+    /// own so the fixture's main input stays an ordinary readable file — the split
+    /// <c>STY/theme-sysclr-no-lastclr</c> already makes for the same reason.
+    /// </summary>
+    internal const string SchemaInvalidInput = "input-schema-invalid.xlsx";
 
     /// <summary>
     /// The colour buried in the theme's <c>a:fmtScheme</c>. It is a <b>tripwire</b>: a reader that
@@ -149,6 +161,7 @@ internal static class StyleFixtures
         GradientM1,
         BordersAllStyles,
         AlignmentModel,
+        DxfRecords,
     ];
 
     /// <summary>
@@ -390,6 +403,11 @@ internal static class StyleFixtures
         GradientM1 => [(PrimaryInput, BuildGradientM1())],
         BordersAllStyles => [(PrimaryInput, BuildBordersAllStyles())],
         AlignmentModel => [(PrimaryInput, BuildAlignmentModel())],
+        DxfRecords =>
+        [
+            (PrimaryInput, BuildDxfRecords(DxfCases)),
+            (SchemaInvalidInput, BuildDxfRecords(SchemaInvalidDxfCases)),
+        ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown STY fixture."),
     };
 
@@ -959,6 +977,24 @@ internal static class StyleFixtures
         BorderRecord Expected,
         string? UnknownEnumAttribute = null);
 
+    /// <summary>One <c>dxfs/dxf</c> <see cref="DxfRecords"/> writes.</summary>
+    /// <param name="Description">What the case is for.</param>
+    /// <param name="Markup">The <c>dxf</c> element, verbatim.</param>
+    /// <param name="Expected">The record FS-01 §6.2's tail makes of it.</param>
+    /// <param name="UnknownEnumAttribute">The schema path the case's <b>W2010</b> names, if any.</param>
+    /// <param name="InvalidColorPath">
+    /// The part of the schema path the case's <b>W2002</b> names that follows the record — e.g.
+    /// <c>font/color</c>, which the reader reports as <c>dxfs/dxf[n]/font/color</c> — or
+    /// <see langword="null"/> when the case states no malformed colour. Relative, so the case table
+    /// does not have to restate its own position.
+    /// </param>
+    internal sealed record DxfCase(
+        string Description,
+        string Markup,
+        DxfRecord Expected,
+        string? UnknownEnumAttribute = null,
+        string? InvalidColorPath = null);
+
     /// <summary>One <c>xf</c> of <see cref="AlignmentModel"/>.</summary>
     /// <param name="Description">What the case is for.</param>
     /// <param name="Markup">
@@ -1006,6 +1042,31 @@ internal static class StyleFixtures
 
     /// <summary>The alignment cases <see cref="AlignmentModel"/> declares, one per <c>cellXfs</c> entry.</summary>
     internal static IReadOnlyList<AlignmentCase> AlignmentCases { get; } = BuildAlignmentCases();
+
+    /// <summary>
+    /// The differential formats <see cref="DxfRecords"/>' <see cref="PrimaryInput"/> declares, in
+    /// document order. Every one of them is markup <c>CT_Dxf</c> admits.
+    /// </summary>
+    internal static IReadOnlyList<DxfCase> DxfCases { get; } = BuildDxfCases();
+
+    /// <summary>
+    /// The differential formats <see cref="DxfRecords"/>' <see cref="SchemaInvalidInput"/>
+    /// declares — the three shapes the schema forbids and FS-01 states no rule for.
+    /// </summary>
+    internal static IReadOnlyList<DxfCase> SchemaInvalidDxfCases { get; } = BuildSchemaInvalidDxfCases();
+
+    /// <summary>
+    /// The one <c>numFmts/numFmt</c> id <see cref="DxfRecords"/>' workbook table declares — and
+    /// which its <c>cellXfs</c> entry names, so the table is exercised rather than merely present.
+    /// </summary>
+    internal const int WorkbookNumberFormatId = 170;
+
+    /// <summary>
+    /// The <c>@numFmtId</c> one of <see cref="DxfRecords"/>' dxfs claims. Deliberately <em>not</em>
+    /// <see cref="WorkbookNumberFormatId"/>: a reader that read a dxf's <c>numFmt</c> into the
+    /// workbook table would come back with two ids where §6.3 declares one.
+    /// </summary>
+    internal const int DxfNumberFormatId = 164;
 
     /// <summary>
     /// §6.8's <c>@textRotation</c> → signed angle mapping, hand-computed from the section's own
@@ -1238,6 +1299,190 @@ internal static class StyleFixtures
 
         return cases;
     }
+
+    /// <summary>
+    /// <see cref="DxfRecords"/>' differential formats: FS-01 §6.2's tail case by case, with the
+    /// record each one is expected to parse to hand-authored from the section.
+    /// </summary>
+    /// <remarks>
+    /// The expectations are written from §6.2's own words — "per-property nullable overrides …
+    /// null = no override for this property" — and from the child grammars §6.4, §6.5, §6.6 and
+    /// §6.2 already state, never read back from Rendlio.
+    /// </remarks>
+    private static List<DxfCase> BuildDxfCases() =>
+    [
+        new("a dxf that states nothing", "<dxf/>", DxfRecord.None),
+        new(
+            "a font element claiming no member — present, and still claiming nothing",
+            "<dxf><font/></dxf>",
+            DxfRecord.None with { Font = DxfFont.None }),
+        new(
+            "a font claiming bold and nothing else",
+            "<dxf><font><b/></font></dxf>",
+            Dxf(DxfFont.None with { Bold = true })),
+        new(
+            "bold switched off beside italic on — false is a claim, null is not",
+            """<dxf><font><b val="0"/><i val="1"/></font></dxf>""",
+            Dxf(DxfFont.None with { Bold = false, Italic = true })),
+        new(
+            "the other three font facets FS-04 §6 names, with a literal colour",
+            """<dxf><font><i/><strike/><u val="double"/><color rgb="FF7030A0"/></font></dxf>""",
+            Dxf(DxfFont.None with
+            {
+                Italic = true,
+                Strike = true,
+                Underline = UnderlineKind.Double,
+                Color = Rgba.FromRgb(0x7030A0u),
+            })),
+        new(
+            "a font colour through §6.7's indexed rung",
+            """<dxf><font><color indexed="10"/></font></dxf>""",
+            Dxf(DxfFont.None with { Color = Rgba.FromRgb(0xFF0000u) })),
+        new(
+            "a font colour through §6.7's automatic rung (text default)",
+            """<dxf><font><color auto="1"/></font></dxf>""",
+            Dxf(DxfFont.None with { Color = Rgba.Black })),
+        new(
+            "the font content FS-04 §6 ignores with W2510 is carried all the same",
+            """<dxf><font><name val="Consolas"/><sz val="14"/><family val="3"/><charset val="1"/>"""
+                + """<vertAlign val="superscript"/><scheme val="major"/></font></dxf>""",
+            Dxf(DxfFont.None with
+            {
+                Name = "Consolas",
+                SizePt = 14,
+                VertAlign = VertAlignKind.Superscript,
+                Family = 3,
+                Charset = 1,
+                Scheme = FontScheme.Major,
+            })),
+        new(
+            "a numFmt claiming both halves of the pair",
+            FormattableString.Invariant(
+                $"""<dxf><numFmt numFmtId="{DxfNumberFormatId}" formatCode="0.00%"/></dxf>"""),
+            DxfRecord.None with { NumberFormat = new DxfNumberFormat(DxfNumberFormatId, "0.00%") }),
+        new(
+            "a solid fill",
+            """<dxf><fill><patternFill patternType="solid"><fgColor rgb="FF00B050"/></patternFill></fill></dxf>""",
+            DxfRecord.None with
+            {
+                Fill = new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0x00B050u), Rgba.White),
+            }),
+        new(
+            "the shape a CF highlight is written as: a patternFill stating only a bgColor",
+            """<dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>""",
+            DxfRecord.None with
+            {
+                Fill = new Fill.Pattern(PatternType.None, Rgba.Black, Rgba.FromRgb(0xFFC7CEu)),
+            }),
+        new(
+            "a non-solid pattern, which reports no M1 paint claim from here",
+            """<dxf><fill><patternFill patternType="darkGrid"><fgColor rgb="FFFF8000"/>"""
+                + """<bgColor rgb="FF0040FF"/></patternFill></fill></dxf>""",
+            DxfRecord.None with
+            {
+                Fill = new Fill.Pattern(PatternType.DarkGrid, Rgba.FromRgb(0xFF8000u), Rgba.FromRgb(0x0040FFu)),
+            }),
+        new(
+            "one border edge claimed, the other four left alone",
+            """<dxf><border><left style="thin"><color rgb="FF0000FF"/></left></border></dxf>""",
+            DxfRecord.None with
+            {
+                Border = DxfBorder.None with { Left = new BorderEdge(BorderStyle.Thin, Rgba.FromRgb(0x0000FFu)) },
+            }),
+        new(
+            "an edge present and claiming that no edge is drawn",
+            "<dxf><border><right/></border></dxf>",
+            DxfRecord.None with { Border = DxfBorder.None with { Right = BorderEdge.None } }),
+        new(
+            "the diagonal content FS-04 §6 ignores with W2510, and one of its flags",
+            """<dxf><border diagonalUp="1"><diagonal style="thick"><color indexed="10"/></diagonal></border></dxf>""",
+            DxfRecord.None with
+            {
+                Border = DxfBorder.None with
+                {
+                    Diagonal = new BorderEdge(BorderStyle.Thick, Rgba.FromRgb(0xFF0000u)),
+                    DiagonalUp = true,
+                },
+            }),
+        new(
+            "a border element claiming no side",
+            "<dxf><border/></dxf>",
+            DxfRecord.None with { Border = DxfBorder.None }),
+        new(
+            "an alignment override — one property, as §6.2 lists it",
+            """<dxf><alignment horizontal="center" vertical="top" wrapText="1" textRotation="45"/></dxf>""",
+            DxfRecord.None with
+            {
+                Alignment = CellAlignment.Default with
+                {
+                    Horizontal = HorizontalAlignment.Center,
+                    Vertical = VerticalAlignment.Top,
+                    WrapText = true,
+                    TextRotation = 45,
+                },
+            }),
+        new(
+            "a protection override — the child §6.2's list does not name and FS-04 §6 does",
+            """<dxf><protection locked="0" hidden="1"/></dxf>""",
+            DxfRecord.None with { Protection = new CellProtection(Locked: false, Hidden: true) }),
+        new(
+            "all six properties claimed by one dxf",
+            """<dxf><font><b/><color rgb="FF9C0006"/></font><numFmt numFmtId="9" formatCode="0%"/>"""
+                + """<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill>"""
+                + """<alignment horizontal="right"/><border><bottom style="double"/></border>"""
+                + """<protection hidden="1"/></dxf>""",
+            new DxfRecord(
+                DxfFont.None with { Bold = true, Color = Rgba.FromRgb(0x9C0006u) },
+                new DxfNumberFormat(9, "0%"),
+                new Fill.Pattern(PatternType.Solid, Rgba.FromRgb(0xFFC7CEu), Rgba.White),
+                DxfBorder.None with { Bottom = new BorderEdge(BorderStyle.Double, null) },
+                CellAlignment.Default with { Horizontal = HorizontalAlignment.Right },
+                new CellProtection(Locked: true, Hidden: true))),
+        new(
+            "a child CT_Dxf does not declare is consumed whole, font and all",
+            """<dxf><extLst><ext uri="{9260A510-F301-46a8-8635-F512D64BE5F5}"><font><b/></font></ext></extLst></dxf>""",
+            DxfRecord.None),
+        new(
+            "an enum value outside its declared set takes the same W2010 the tables take",
+            """<dxf><font><u val="wavy"/></font></dxf>""",
+            Dxf(DxfFont.None with { Underline = UnderlineKind.Single }),
+            UnknownEnumAttribute: "font/u/@val"),
+        new(
+            "a malformed colour reports under the dxf's own schema path",
+            """<dxf><font><color rgb="not-a-colour"/></font></dxf>""",
+            Dxf(DxfFont.None with { Color = Rgba.Black }),
+            InvalidColorPath: "font/color"),
+    ];
+
+    /// <summary>A <see cref="DxfRecord"/> claiming a font and nothing else.</summary>
+    private static DxfRecord Dxf(DxfFont font) => DxfRecord.None with { Font = font };
+
+    /// <summary>
+    /// <see cref="SchemaInvalidInput"/>'s three <c>dxf</c>s: markup <c>CT_Dxf</c> and
+    /// <c>CT_NumFmt</c> forbid, for which FS-01 §6.2 states no rule (FS-01 <b>OPEN-33</b>).
+    /// </summary>
+    /// <remarks>
+    /// These are the whole reason the fixture has a second workbook: each one was probed alone and
+    /// desktop Excel refuses each alone, so they cannot share an input with the twenty-two shapes
+    /// the schema admits without making that input unopenable too. Every reading below is
+    /// <em>verbatim</em> — the record states what the element stated and nothing is invented —
+    /// which is why none of the three warns.
+    /// </remarks>
+    private static List<DxfCase> BuildSchemaInvalidDxfCases() =>
+    [
+        new(
+            "a numFmt claiming a code and no id (@numFmtId is schema-required)",
+            """<dxf><numFmt formatCode="[Red]0.0"/></dxf>""",
+            DxfRecord.None with { NumberFormat = new DxfNumberFormat(null, "[Red]0.0") }),
+        new(
+            "a numFmt claiming an id and no code (@formatCode is schema-required)",
+            """<dxf><numFmt numFmtId="14"/></dxf>""",
+            DxfRecord.None with { NumberFormat = new DxfNumberFormat(14, null) }),
+        new(
+            "a child written twice, which CT_Dxf declares once: the first wins",
+            "<dxf><font><b/></font><font><i/></font></dxf>",
+            Dxf(DxfFont.None with { Bold = true })),
+    ];
 
     private static List<AlignmentCase> BuildAlignmentCases()
     {
@@ -1494,6 +1739,60 @@ internal static class StyleFixtures
         AppendCellStyles(styles);
 
         return Package(StyleSheet(styles.ToString()), Sheet(AlignmentCases.Count), theme: null);
+    }
+
+    /// <summary>
+    /// One of <see cref="DxfRecords"/>' two workbooks: <paramref name="cases"/> as the <c>dxfs</c>
+    /// table, over a workbook whose other tables are minimal and whose <c>numFmts</c> declares one
+    /// id of its own.
+    /// </summary>
+    /// <param name="cases">
+    /// <see cref="DxfCases"/> for <see cref="PrimaryInput"/>, or
+    /// <see cref="SchemaInvalidDxfCases"/> for <see cref="SchemaInvalidInput"/>. The two differ
+    /// only in their <c>dxfs</c> table, so anything the readings turn on is the dxfs and not the
+    /// workbook around them.
+    /// </param>
+    /// <remarks>
+    /// <para>No <c>cellXfs</c> entry per dxf, unlike the font, border and alignment fixtures: a
+    /// <c>dxf</c> is not addressed by an <c>xf</c>. What addresses one is a <c>cfRule/@dxfId</c>,
+    /// which lives in a worksheet and is FS-04's; this fixture's subject is the style part, so it
+    /// declares one ordinary cell and leaves the rules to the CF fixtures.</para>
+    /// <para><b>The workbook <c>numFmts</c> entry is a tripwire.</b> <c>numFmt</c> is a child of
+    /// <c>numFmts</c> <em>and</em> of every <c>dxf</c>, and the two mean different things (§6.3 vs
+    /// §6.2). The table declares <see cref="WorkbookNumberFormatId"/> and a dxf claims
+    /// <see cref="DxfNumberFormatId"/>, so a reader that confused them comes back with two ids in a
+    /// table §6.3 says holds one.</para>
+    /// <para><b>No theme part.</b> The <c>@theme</c> rung of §6.7 is already reachable from a font
+    /// and a border side in <see cref="FontsThemeScheme"/> and <see cref="BordersAllStyles"/>, and
+    /// it is the theme part those two carry that desktop Excel refuses (see their READMEs). What
+    /// this fixture needs from §6.7 — that a dxf's colours go through the same ladder — is proved
+    /// by its <c>@rgb</c>, <c>@indexed</c> and <c>@auto</c> cases.</para>
+    /// </remarks>
+    private static byte[] BuildDxfRecords(IReadOnlyList<DxfCase> cases)
+    {
+        var styles = new StringBuilder();
+        styles.Append(
+            CultureInfo.InvariantCulture,
+            $"""<numFmts count="1"><numFmt numFmtId="{WorkbookNumberFormatId}" formatCode="0.000"/></numFmts>""");
+        AppendFonts(styles, []);
+        var fills = new StringBuilder();
+        AppendBaseFills(fills);
+        AppendFills(styles, fills, BaseFillCount);
+        AppendBorders(styles);
+        AppendCellStyleXfs(styles);
+        styles.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="1"><xf numFmtId="{WorkbookNumberFormatId}" """);
+        styles.Append("""fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>""");
+        styles.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+
+        styles.Append(CultureInfo.InvariantCulture, $"""<dxfs count="{cases.Count}">""");
+        foreach (DxfCase one in cases)
+        {
+            styles.Append(one.Markup);
+        }
+
+        styles.Append("</dxfs>");
+
+        return Package(StyleSheet(styles.ToString()), Sheet(1), theme: null);
     }
 
     /// <summary>

@@ -332,6 +332,22 @@
       "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: [discovered:RE-140] fixture inputs refuse to open in desktop Excel with no declared intent. Same root cause as STY/theme-tints: the theme part StyleFixtures writes. Narrowed on RE-30 by two decisive negatives — filling a:fmtScheme's four style lists to CT_StyleMatrix's minOccurs=3 did NOT change the verdict, and the content-type overrides, workbook relationships and part names are byte-identical to STY/theme-sysclr-no-lastclr, which opens. Every StyleFixtures package WITHOUT a theme part opens; all three WITH one refuse."
     },
     {
+      "path": "spec/fixtures/STY/dxf-records/input-schema-invalid.xlsx",
+      "sha256": "c82edcc57bea537772f76bbb2a5b5f4c472e851ac68edf61836e758dbc0f690e",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/dxf-records/README.md §\"The second workbook\" and §\"Excel ground truth\" declare the refusal and name the three records that cause it, each isolated by probing a variant that keeps that one dxf and nothing else: a dxf numFmt with no @numFmtId, one with no @formatCode (both are schema-required on CT_NumFmt), and a dxf writing font twice (CT_Dxf declares it once). All three are markup FS-01 §6.2 states no rule for — OPEN-33 — and a workbook exercising them is one Excel cannot open, so no Excel parity is claimed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/STY/dxf-records/input.xlsx",
+      "sha256": "028bd7922618afb896650b541d8400a18200ea944014a93912f4324e3c31b903",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/STY/dxf-records/README.md §\"Excel ground truth\" — an ordinary readable workbook: a minimal styles part whose dxfs table writes twenty-two records CT_Dxf admits. The three shapes the schema forbids live in this fixture's second workbook precisely so this one stays openable; each of the twenty-two was also probed alone and opens.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/STY/fill-color-defaults/input.xlsx",
       "sha256": "d28a86f128342ec85986ba38e0e29e5f8556fe41a088bba3e466ba658d5c7858",
       "verdict": "opens",

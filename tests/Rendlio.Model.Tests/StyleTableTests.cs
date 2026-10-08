@@ -301,32 +301,33 @@ public sealed class StyleTableTests
     public void Building_a_table_needs_every_list_and_a_palette()
     {
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            null!, [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
+            null!, [], [], ImmutableDictionary<int, string>.Empty, [], [], [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], null!, [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
+            [], null!, [], ImmutableDictionary<int, string>.Empty, [], [], [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], null!, ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, IndexedPalette.Default));
+            [], [], null!, ImmutableDictionary<int, string>.Empty, [], [], [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], null!, [], [], [], 0, 0, IndexedPalette.Default));
+            [], [], [], null!, [], [], [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, null!, [], [], 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, null!, [], [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, [], null!, [], 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], null!, [], [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], null!, 0, 0, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], null!, [], 0, IndexedPalette.Default));
         Should.Throw<ArgumentNullException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, 0, null!));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], null!, 0, IndexedPalette.Default));
+        Should.Throw<ArgumentNullException>(() => new StyleTable(
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], [], 0, null!));
     }
 
     [Fact]
     public void A_negative_slot_count_is_not_a_table()
     {
-        // The fonts, fills and borders tables have no arm here: since §6.4, §6.5 and §6.6 landed
-        // each is a list of records rather than a count, and a list cannot be negative.
+        // `tableStyleCount` is the only count left: since §6.4, §6.5, §6.6 and §6.2's dxf tail
+        // landed, the fonts, fills, borders and dxfs tables are each a list of records rather than
+        // a count, and a list cannot be negative. §6.1 keeps `tableStyles` "recorded only".
         Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], -1, 0, IndexedPalette.Default));
-        Should.Throw<ArgumentOutOfRangeException>(() => new StyleTable(
-            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], 0, -1, IndexedPalette.Default));
+            [], [], [], ImmutableDictionary<int, string>.Empty, [], [], [], [], -1, IndexedPalette.Default));
     }
 
     [Fact]
@@ -395,7 +396,7 @@ public sealed class StyleTableTests
             fonts: [FontRecord.Default],
             fills: supplied,
             borders: [BorderRecord.None],
-            differentialFormatCount: 0,
+            differentialFormats: [],
             tableStyleCount: 0,
             IndexedPalette.Default);
 
@@ -422,7 +423,7 @@ public sealed class StyleTableTests
             fonts: [FontRecord.Default],
             fills: [Fill.None],
             borders: [BorderRecord.None],
-            differentialFormatCount: 0,
+            differentialFormats: [],
             tableStyleCount: 0,
             IndexedPalette.Default);
 }
