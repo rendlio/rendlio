@@ -38,13 +38,35 @@ order with every entry timestamped 1980-01-01, so repacking twice yields identic
 `ParseFixtureTests.The_committed_fixture_still_matches_its_generator` compares the committed
 bytes against the generator on every run.
 
-The sheet parts are **stubs** (`<worksheet><sheetViews/></worksheet>` and the chartsheet /
-dialogsheet equivalents). This fixture is about `workbook.xml`: a sheet's kind comes from the
-part's declared content type, and none of these parts is followed at M1.
+The sheet parts are **stubs**, each the smallest body its root type admits:
+`<worksheet><sheetData/></worksheet>` for the three worksheets and the macro sheet,
+`<dialogsheet/>` for the dialog sheet, and a chart sheet carrying everything `CT_Chartsheet`
+requires except the one thing a stub cannot have (below). This fixture is about `workbook.xml`:
+a sheet's kind comes from the part's declared content type, and none of these parts is followed
+at M1.
 
 No Excel ground truth is claimed. Every value asserted below is stated by FS-01 or by the
 package's own markup — except the content-type-to-`SheetKind` mapping, which FS-01 does not
 state at all. That gap, its fallback and its discovery task are **FS-01 OPEN-17**.
+
+### Desktop Excel refuses this workbook, by design
+
+`spec/excel-verdicts.json` records `refuses-by-design` at Excel 16.0.20326. Two of the four sheet
+kinds this fixture exists to pin cannot appear here as stubs in a macro-free `.xlsx`, and each is
+independently enough for Excel to refuse the file. Both were bisected against the committed bytes
+in [`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+§4:
+
+| construct | why Excel will not load it |
+|---|---|
+| `xl/chartsheets/sheet1.xml` with no `<drawing>` | `CT_Chartsheet` requires one, and a `drawing` means a drawing part pointing at a chart part — a chart. A chart-sheet *stub* is a chart sheet with no chart. Adding the chart makes Excel open the package; it also makes the part stop being the stub this fixture is built from, and the file would still refuse for the row below. |
+| `xl/macrosheets/sheet1.xml`, content type `application/vnd.ms-excel.macrosheet+xml`, in a macro-free package | Excel's own words: *"The file 'input.xlsx' is a macro-free file, but contains macro-enabled content."* Clearing it needs the workbook part's content type to become `…macroEnabled.main+xml` **and** the file to be named `input.xlsm` — measured: either alone still refuses. `input.xlsx` is the fixture input contract (`FEATURE-REGISTRY-TOOLING.md` §6.5, `gen-features` REG004). |
+
+Everything **else** about the package is Excel-clean, and that is checked rather than asserted:
+remove those two sheets from the committed bytes and Excel opens what is left. Until 2026-10-07 it
+was not — the stub sheets carried an empty `<sheetViews/>`, which `CT_SheetViews` forbids and which
+refused on its own. That accidental cause is gone, so the two constructs above are the whole of the
+declaration. `PARSE/worksheet-stream` is the precedent for the shape of this section.
 
 ## Assertions
 

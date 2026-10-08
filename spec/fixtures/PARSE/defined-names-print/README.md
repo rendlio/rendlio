@@ -46,7 +46,17 @@ repacking twice yields identical bytes;
 `ParseFixtureTests.The_committed_fixture_still_matches_its_generator` compares the committed
 bytes against the generator on every run.
 
-No Excel ground truth is claimed and none is needed: **§4.6 states the grammar in full**, and
+**Desktop Excel opens it** — 16.0.20326, `spec/excel-verdicts.json`, obtained by handing the
+committed bytes to `tools/fixture-verdicts -- probe`. It did **not** until 2026-10-07: the three
+stub sheets were `<worksheet><sheetViews/></worksheet>`, which is invalid twice over —
+`CT_SheetViews` requires at least one `sheetView` and `CT_Worksheet` requires a `sheetData` — and
+each half was on its own enough for Excel to refuse the file
+([`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+§3). The stubs are now `<worksheet><sheetData/></worksheet>`, the smallest body the type admits.
+Nothing this fixture asserts reaches a sheet part, so no pinned value moved.
+
+No Excel ground truth is claimed for the assertions and none is needed: **§4.6 states the grammar
+in full**, and
 every assertion below is that grammar applied to this text. The three places §4.6 and §4.2 are
 silent — how `unquoted-name` is bounded, whether column letters may be lowercase, and whether
 *every* defined name is grammar-checked or only the print built-ins — are recorded as **FS-01

@@ -156,6 +156,29 @@ internal static class StyleFixtures
     /// </summary>
     internal const string SchemeOverriddenFace = "RendlioStatedFace";
 
+    /// <summary>
+    /// How many children ECMA-376 <c>CT_StyleMatrix</c> requires in each of <c>a:fmtScheme</c>'s
+    /// four style lists, and — measured, not assumed — how many desktop Excel requires before it
+    /// will open the workbook at all. See
+    /// <c>docs/internal/oracle-probes/RE-141-fixture-refusals.md</c> §2: shortening any one of the
+    /// four brings the refusal back on its own.
+    /// </summary>
+    private const int StyleMatrixEntries = 3;
+
+    /// <summary>
+    /// A style-matrix fill. <c>a:schemeClr</c> rather than <c>a:srgbClr</c> deliberately: these are
+    /// padding, and a literal here would be a second thing in the part that looks like a colour
+    /// slot without being the tripwire <see cref="FormatSchemeDecoy"/> exists to be.
+    /// </summary>
+    private const string StyleMatrixFill = """<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>""";
+
+    /// <summary>A style-matrix line, in the shape <c>STY/theme-sysclr-no-lastclr</c> carries.</summary>
+    private const string StyleMatrixLine =
+        """<a:ln w="6350" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln>""";
+
+    /// <summary>A style-matrix effect style, carrying the empty effect list.</summary>
+    private const string StyleMatrixEffect = """<a:effectStyle><a:effectLst/></a:effectStyle>""";
+
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -938,10 +961,24 @@ internal static class StyleFixtures
             $"""<a:minorFont><a:latin typeface="{MinorLatinTypeface}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>""");
         xml.Append("</a:fontScheme>");
         xml.Append("""<a:fmtScheme name="RendlioTintFixture">""");
+
+        // The tripwire is the FIRST fill, because first is where a reader that matched a:srgbClr by
+        // name would land. The rest of each list is padding to StyleMatrixEntries — without it
+        // Excel refuses the whole workbook, which is what these bytes did until RE-141 measured why.
         xml.Append(
             CultureInfo.InvariantCulture,
-            $"""<a:fillStyleLst><a:solidFill><a:srgbClr val="{FormatSchemeDecoy}"/></a:solidFill></a:fillStyleLst>""");
-        xml.Append("<a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/>");
+            $"""<a:fillStyleLst><a:solidFill><a:srgbClr val="{FormatSchemeDecoy}"/></a:solidFill>""");
+        Repeat(xml, StyleMatrixFill, StyleMatrixEntries - 1);
+        xml.Append("</a:fillStyleLst>");
+        xml.Append("<a:lnStyleLst>");
+        Repeat(xml, StyleMatrixLine, StyleMatrixEntries);
+        xml.Append("</a:lnStyleLst>");
+        xml.Append("<a:effectStyleLst>");
+        Repeat(xml, StyleMatrixEffect, StyleMatrixEntries);
+        xml.Append("</a:effectStyleLst>");
+        xml.Append("<a:bgFillStyleLst>");
+        Repeat(xml, StyleMatrixFill, StyleMatrixEntries);
+        xml.Append("</a:bgFillStyleLst>");
         xml.Append("</a:fmtScheme>");
         xml.Append("</a:themeElements>");
         xml.Append("<a:objectDefaults/>");
@@ -1880,6 +1917,15 @@ internal static class StyleFixtures
             }
 
             xml.Append(CultureInfo.InvariantCulture, $"</a:{list}>");
+        }
+    }
+
+    /// <summary>Appends <paramref name="fragment"/> <paramref name="count"/> times.</summary>
+    private static void Repeat(StringBuilder xml, string fragment, int count)
+    {
+        for (int index = 0; index < count; index++)
+        {
+            xml.Append(fragment);
         }
     }
 
