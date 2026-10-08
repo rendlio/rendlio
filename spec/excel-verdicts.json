@@ -10,6 +10,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/general-11char/input.xlsx",
+      "sha256": "17132f5879608979aaf9e4706b92476ecaa0aa212eab86091e3429a1562a3620",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §8 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. It opens where the other two NUM/* inputs are refused because it carries no format code at all: FS-02 §16 makes numFmtId 0 implicit, so the styles part declares no numFmt and what varies between cells is the value. Declared in spec/fixtures/NUM/general-11char/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-4 and RE-34's probe.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/invalid-formats/input.xlsx",
       "sha256": "64046b2029a345de7248f81b93b64a154a58f1e8691ad9d16c60fa5c75a789ab",
       "verdict": "refuses-by-design",

@@ -44,6 +44,24 @@ public static class NumberFormatLimits
     public const int SubSecondDigitLimit = 3;
 
     /// <summary>
+    /// How many characters §11's <c>General</c> algorithm may spend on the value: digits plus the
+    /// decimal point, with the exponent part counted in on the scientific branch.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The minus sign of a negative value sits outside this budget, and that exclusion is
+    /// an assumption rather than a measurement.</b> §11's opening sentence states it and FS-02
+    /// <b>OPEN-4</b> is the open decision that owns it — together with the behaviour at boundary
+    /// values such as <c>99999999999.5</c>. The oracle probe belongs to <b>RE-34</b>
+    /// (<c>NUM/general-edge</c>); until it lands, this module ships §11's text verbatim, which is
+    /// the documented fallback and not a claim about Excel. <c>NUM/general-11char</c>'s README
+    /// carries the same citation against the fixture case that observes the exclusion.</para>
+    /// <para>Unlike the two hostile limits above this is an algorithm parameter, not an operator
+    /// limit: it has no FS-12 §5 row, because changing it would change what a faithful conversion
+    /// prints rather than what a hostile file may cost.</para>
+    /// </remarks>
+    public const int GeneralCharacterBudget = 11;
+
+    /// <summary>
     /// How many entries the legacy indexed palette handed to
     /// <see cref="INumberFormatEngine.Compile"/> holds — indices 0–55, the range a
     /// <c>[ColorN]</c> modifier can name (§14). FS-01 §6.7.1 publishes exactly this many.

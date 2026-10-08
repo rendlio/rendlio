@@ -149,17 +149,55 @@ public sealed class ExpectedStringsFixtureTests
     }
 
     /// <summary>
-    /// A guard on the driver itself: a <see cref="Cases"/> that silently found nothing would make
-    /// every theory above vacuous and the suite would still be green.
+    /// <see cref="NumFixtures.General11Char"/> is the mirror image of the grammar fixture: one code
+    /// — numFmtId 0, which FS-02 §16 pins to <c>General</c> — over many values, rather than one
+    /// value over many codes. So the double entry that keeps its JSON and its workbook from drifting
+    /// is over the <em>values</em>, and it runs in both directions: every cell the generator writes
+    /// is asserted by the case bound to it, and no case claims a cell or a value the workbook does
+    /// not carry.
     /// </summary>
     [Fact]
-    public void The_driver_finds_the_fixtures_this_work_item_authored()
+    public void Every_cell_of_the_General_fixture_is_asserted_against_the_value_it_carries()
+    {
+        IReadOnlyList<double> values = NumFixtures.General11CharValues;
+        ExpectedStringsCase[] cases = ExpectedStrings.Load(NumFixtures.General11Char).Cases;
+
+        cases.Length.ShouldBe(
+            values.Count,
+            customMessage: "Every cell NumFixtures writes for this fixture is one case, in order.");
+
+        for (int index = 0; index < cases.Length; index++)
+        {
+            ExpectedStringsCase item = cases[index];
+            item.Cell.ShouldBe("Sheet1!" + NumFixtures.CellReference(index));
+
+            // §16: the workbook declares no numFmt at all, so the code the cell carries is the one
+            // the built-in table resolves id 0 to. That resolution is FS-01 §6.3's, which is why the
+            // case states the code rather than the id.
+            item.FormatCode.ShouldBe("General", item.Cell);
+            item.Value.Kind.ShouldBe("number", item.Cell);
+            item.Value.Number.ShouldBe(values[index], item.Cell);
+        }
+    }
+
+    /// <summary>
+    /// A guard on the driver itself: a <see cref="Cases"/> that silently found nothing would make
+    /// every theory above vacuous and the suite would still be green. Driven off
+    /// <see cref="NumFixtures.All"/> so a fixture the generator gains is covered without an edit
+    /// here.
+    /// </summary>
+    [Fact]
+    public void The_driver_finds_every_fixture_the_generator_owns()
     {
         var fixtures = RepoPaths.FixturesIn(Area).ToList();
 
-        fixtures.ShouldContain(NumFixtures.InvalidFormats);
-        fixtures.ShouldContain(NumFixtures.CacheDeterminism);
-        Cases.Count.ShouldBeGreaterThanOrEqualTo(NumFixtures.InvalidFormatCodes.Count);
+        foreach (string fixture in NumFixtures.All)
+        {
+            fixtures.ShouldContain(fixture);
+        }
+
+        Cases.Count.ShouldBeGreaterThanOrEqualTo(
+            NumFixtures.InvalidFormatCodes.Count + NumFixtures.General11CharValues.Count);
     }
 
     private static void AssertRendering(ExpectedStringsExpectation expect, FormatResult result)

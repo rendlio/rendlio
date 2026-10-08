@@ -50,9 +50,17 @@ public interface INumberFormatEngine
         IReadOnlyList<uint> palette);
 
     /// <summary>Formats one cell value with a compiled program (§6–§13).</summary>
-    /// <param name="value">The cell's cached value.</param>
+    /// <param name="value">
+    /// The cell's cached value. A <see cref="CellValueKind.Number"/> must be finite: FS-01 §4.3
+    /// rejects a <c>&lt;v&gt;</c> that parses to NaN or ±∞ before it reaches this module, and §7's
+    /// <c>decimal15</c> — which every numeric rendering in §7–§11 runs on — is defined for finite
+    /// values only.
+    /// </param>
     /// <param name="format">A program from <see cref="Compile"/>.</param>
     /// <returns>The display, its alignment class, and this occurrence's diagnostics.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="value"/> is a <see cref="CellValueKind.Number"/> that is not finite.
+    /// </exception>
     public FormatResult Format(in CellValue value, CompiledFormat format);
 }

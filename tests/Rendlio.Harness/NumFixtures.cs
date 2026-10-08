@@ -26,6 +26,9 @@ internal static class NumFixtures
     /// <summary>FS-02 §5 — the compiled-format memo at and past its 10 000-entry capacity.</summary>
     internal const string CacheDeterminism = "NUM/cache-determinism";
 
+    /// <summary>FS-02 §11/§16 — the General algorithm's 11-character budget over numFmtId 0.</summary>
+    internal const string General11Char = "NUM/general-11char";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -35,6 +38,13 @@ internal static class NumFixtures
     /// <c>numFmt</c> starts here — the convention every Excel-written styles part follows.
     /// </remarks>
     internal const int FirstCustomNumberFormatId = 164;
+
+    /// <summary>
+    /// The built-in id FS-02 §16 pins to <c>General</c>. Ids 0–49 are implicit, so a workbook uses
+    /// this one without declaring a <c>numFmt</c> for it — which is why
+    /// <see cref="General11Char"/>'s styles part carries no <c>numFmts</c> element at all.
+    /// </summary>
+    internal const int GeneralNumberFormatId = 0;
 
     /// <summary>How many distinct format codes <see cref="CacheDeterminism"/> carries.</summary>
     /// <remarks>
@@ -58,7 +68,40 @@ internal static class NumFixtures
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [InvalidFormats, CacheDeterminism];
+    internal static IReadOnlyList<string> All => [InvalidFormats, CacheDeterminism, General11Char];
+
+    /// <summary>
+    /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
+    /// the same format — numFmtId 0, which FS-02 §16 pins to <c>General</c> — so a difference
+    /// between two cells is attributable to the value and nothing else, the mirror image of
+    /// <see cref="InvalidFormatCodes"/>.
+    /// </summary>
+    /// <remarks>
+    /// The order is the fixture's contract: <c>expected-strings.json</c> binds a case to a cell and
+    /// <c>ExpectedStringsFixtureTests</c> cross-checks the two lists, so neither can drift. The
+    /// first six are FS-02 §18 rows 1–6 in order; the rest are §11's own example and one value per
+    /// branch boundary the numbered algorithm has (see the fixture README's table).
+    /// </remarks>
+    internal static IReadOnlyList<double> General11CharValues { get; } =
+    [
+        0,
+        1234.567,
+        1234567890123,
+        123456789.123456,
+        0.000123456789,
+        0.000012345,
+        0.00001,
+        1,
+        99999999999,
+        100000000000,
+        0.0001,
+        0.00009999,
+        0.5,
+        1.0000000001,
+        12345678901.6,
+        -123456789.123456,
+        -1234567890123,
+    ];
 
     /// <summary>
     /// <see cref="InvalidFormats"/>'s format codes, one per cell from <c>A1</c> down. The order is
@@ -108,6 +151,7 @@ internal static class NumFixtures
     {
         InvalidFormats => Package(InvalidFormatCodes),
         CacheDeterminism => Package(CacheDeterminismCodes),
+        General11Char => GeneralPackage(General11CharValues),
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -133,6 +177,21 @@ internal static class NumFixtures
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(codes.Count)));
+
+    /// <summary>
+    /// The same six-part package with the two lists swapped: one <c>cellXfs</c> entry naming
+    /// numFmtId 0 and one cell per value, all sharing it. FS-02 §16 makes ids 0–49 implicit, so
+    /// there is no <c>numFmts</c> element to write — asserting §11 through the id a workbook uses
+    /// without declaring anything, which is how General reaches almost every real cell.
+    /// </summary>
+    private static byte[] GeneralPackage(IReadOnlyList<double> values) =>
+        ZipBuilder.Build(
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text("xl/styles.xml", GeneralStyles()),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(values)));
 
     private static string ContentTypes()
     {
@@ -194,6 +253,30 @@ internal static class NumFixtures
     }
 
     /// <summary>
+    /// The same styles part with the <c>numFmts</c> element dropped and one <c>cellXfs</c> entry
+    /// naming <see cref="GeneralNumberFormatId"/>. Everything else — element order, the single font,
+    /// the two fills — is byte-identical to <see cref="Styles"/>, so the two fixtures differ in the
+    /// number format and in nothing else that could explain a different Excel verdict.
+    /// </summary>
+    private static string GeneralStyles()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<styleSheet xmlns=\"").Append(Main).Append("\">");
+        xml.Append(
+            """<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>""");
+        xml.Append(
+            """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append("""<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+        xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="1"><xf numFmtId="{GeneralNumberFormatId}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>""");
+        xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        xml.Append("""<dxfs count="0"/>""");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
     /// One numeric cell per format code. The value is the same in every cell — the fixture is about
     /// the code, so a varying value would make a difference attributable to two things at once.
     /// </summary>
@@ -205,6 +288,31 @@ internal static class NumFixtures
         for (int index = 0; index < rows; index++)
         {
             xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{CellReference(index)}" s="{index}"><v>1234.5</v></c></row>""");
+        }
+
+        xml.Append("</sheetData></worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// One numeric cell per value, every one carrying the single <c>cellXfs</c> entry
+    /// <see cref="GeneralStyles"/> writes.
+    /// </summary>
+    /// <remarks>
+    /// The values are written with <c>"R"</c> under the invariant culture: it is the shortest form
+    /// that round-trips back to the same double, so the committed XML says exactly which double the
+    /// case asserts about — and FS-01 §4.3 parses <c>&lt;v&gt;</c> with the same culture, so nothing
+    /// is lost between the two. An exponent (<c>1E+11</c>) is inside <c>xsd:double</c>'s lexical
+    /// space and inside the <c>NumberStyles.Float</c> that reader accepts.
+    /// </remarks>
+    private static string Sheet(IReadOnlyList<double> values)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
+        for (int index = 0; index < values.Count; index++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{CellReference(index)}" s="0"><v>{values[index].ToString("R", CultureInfo.InvariantCulture)}</v></c></row>""");
         }
 
         xml.Append("</sheetData></worksheet>");
