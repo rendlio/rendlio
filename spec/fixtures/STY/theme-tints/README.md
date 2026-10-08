@@ -21,12 +21,20 @@ per pair. Two things follow from that shape:
 
 | tripwire | where | must never be read |
 |---|---|---|
-| `<a:srgbClr val="123456"/>` | inside `a:fmtScheme/a:fillStyleLst/a:solidFill` | a reader matching `a:srgbClr` by *name* would take a fill style as a colour-scheme slot |
+| `<a:srgbClr val="123456"/>` | the **first** `a:solidFill` of `a:fmtScheme/a:fillStyleLst` | a reader matching `a:srgbClr` by *name* would take a fill style as a colour-scheme slot |
 | a full spare `a:clrScheme`, every slot `FF00FF` | inside `a:extraClrSchemeLst/a:extraClrScheme` | a reader taking the *last* `a:clrScheme` in the part, rather than the one inside `a:themeElements`, would resolve every slot to magenta |
 
 The theme also carries `a:fontScheme` with `majorFont` latin `Cambria` and `minorFont` latin
 `Calibri`, which §6.4 consumes when a font declares `scheme/@val`, plus `a:ea`/`a:cs` faces that
 must **not** be read (they are the text module's at M5).
+
+The rest of `a:fmtScheme` — two more fills after the tripwire, and three entries each in
+`a:lnStyleLst`, `a:effectStyleLst` and `a:bgFillStyleLst`, all `a:schemeClr val="phClr"` — is
+there because ECMA-376 `CT_StyleMatrix` requires three children in each of the four lists and
+**desktop Excel enforces it**: with any one of them shortened, Excel refuses the workbook outright
+(measured per list in
+[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+§2). None of it is read by anything this fixture asserts.
 
 ## Ground truth
 
@@ -111,6 +119,16 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filt
 
 The slot values are the default Office theme's, which is input data rather than a claim about Excel
 behaviour: any twelve distinct colours would do, and these make the file plausible to a reader.
+
+**Desktop Excel opens it** — 16.0.20326, `spec/excel-verdicts.json`, obtained by handing the
+committed bytes to `tools/fixture-verdicts -- probe`. It did **not** until 2026-10-07: the
+`a:fmtScheme` style lists were short, which Excel refuses (see the Intent section above and
+[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../../../docs/internal/oracle-probes/RE-141-fixture-refusals.md)
+§2 for the per-list bisect). That mattered here more than anywhere else in the tree: the *Ground
+truth* section corroborates this palette against Excel's own colour picker, so a workbook Excel
+would not load was the one thing this fixture could not afford to be. The pinned values were
+unaffected — they are computed from §6.7.2, not read out of the file — and the fix changed no
+assertion.
 
 ## Expectation at this milestone
 

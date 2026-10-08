@@ -51,12 +51,11 @@
     },
     {
       "path": "spec/fixtures/PARSE/defined-names-print/input.xlsx",
-      "sha256": "3b3158b52373fb0660ea4bc66efc918df4c60e3a5779f7e424473de40b581c75",
-      "verdict": "refuses-undeclared",
+      "sha256": "b231a0e0b3551ad8a8e676af674be89d3f29bab11937afc0bcb1b0c58ae7b0b6",
+      "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance claims no Excel ground truth but declares no refusal either, and the package is meant to be an ordinary valid workbook — so this refusal is accidental, not intended.",
-      "excelBuild": "16.0.20326",
-      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "evidence": "spec/fixtures/PARSE/defined-names-print/README.md §Provenance — an ordinary valid workbook once its stub sheets stopped carrying the empty <sheetViews/> CT_SheetViews forbids; docs/internal/oracle-probes/RE-141-fixture-refusals.md §3.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/detect-only-parts/input.xlsx",
@@ -148,12 +147,11 @@
     },
     {
       "path": "spec/fixtures/PARSE/workbook-sheets/input.xlsx",
-      "sha256": "5d0f21f67f77668ed2604a47586ded4b0a6e2662c1570585eafdf85b1b4a4dea",
-      "verdict": "refuses-undeclared",
+      "sha256": "fc2c056f548f0c009983aa76f4b053917ddd9faab3e518a71f3019d530fc92a7",
+      "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §Provenance claims no Excel ground truth but declares no refusal either, and describes an ordinary valid workbook with stub sheet parts — so this refusal is accidental, not intended.",
-      "excelBuild": "16.0.20326",
-      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "evidence": "spec/fixtures/PARSE/workbook-sheets/README.md §\"Desktop Excel refuses this workbook, by design\" — a chart sheet with no drawing and a macro sheet in a macro-free package, the two of the four sheet kinds it pins that cannot be stubs in an .xlsx; bisected against these bytes in docs/internal/oracle-probes/RE-141-fixture-refusals.md §4.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/worksheet-stream/input.xlsx",
@@ -452,12 +450,11 @@
     },
     {
       "path": "spec/fixtures/STY/theme-tints/input.xlsx",
-      "sha256": "5a661cb745d993cad885620619f23eaa665ee9e240f98ef28e94042fc884ac9d",
-      "verdict": "refuses-undeclared",
+      "sha256": "c2a32ff4d5052e2a6ef4713056262eb87bb7080213c3801025f9d45e8231a718",
+      "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/theme-tints/README.md §\"Ground truth\" corroborates its palette against Excel's own colour picker and declares no refusal, so the workbook is meant to be Excel-valid — yet Excel refuses these bytes. Accidental, not intended.",
-      "excelBuild": "16.0.20326",
-      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it)"
+      "evidence": "spec/fixtures/STY/theme-tints/README.md §Provenance — a hand-authored package whose theme part was short of the three children ECMA-376 CT_StyleMatrix requires in each a:fmtScheme list; docs/internal/oracle-probes/RE-141-fixture-refusals.md §2 bisects that refusal per list and records the fix.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx",

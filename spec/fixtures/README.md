@@ -101,14 +101,14 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Eight rows have carried it and **three still do**. Each open one names the
-work item that owns the fix, by id:
+the tree says it should. **Eight** rows have carried it; **all eight are now closed and none still
+does.** Any row that carries it must name the work item that owns the fix, by id:
 
-| row | how it was found | now |
+| row | how it was found | outcome |
 |---|---|---|
-| `PARSE/defined-names-print` | the operator's 2026-10-07 report | open, `8dea97f7…` |
-| `PARSE/workbook-sheets` | the same report | open, `8dea97f7…` |
-| `STY/theme-tints` | the same report | open, `8dea97f7…` |
+| `PARSE/defined-names-print` | the operator's 2026-10-07 report | **fixed** by RE-141 → `opens` |
+| `PARSE/workbook-sheets` | the same report | **declared** by RE-141 → `refuses-by-design` |
+| `STY/theme-tints` | the same report | **fixed** by RE-141 → `opens` |
 | `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing | closed by RE-168 → `opens` |
 | `PARSE/detect-only-parts` | **this gate**, the day the fixture landed | closed by RE-155 → `refuses-by-design` |
 | `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed | closed by RE-155 → `opens` |
@@ -119,13 +119,11 @@ work item that owns the fix, by id:
 life on `refuses-undeclared` naming RE-155 in `remediation` — a work item that was closed — because
 the gate only checks that the field is non-empty. So CI stayed green while the contract stated in
 the `remediation` row above, *the id of the **open** work item that owns the fix*, was false. Both
-rows left the verdict rather than being repointed, so neither carries the field now. The three rows
-that still carry it — two `PARSE/` and `STY/theme-tints` — all name
-`8dea97f773c14662bcfc5429bdbdb873`, which is open, so no pointer is dead today. What survives is the
-hole itself: `XLV017` has no access to the work-item store and cannot check liveness at all. That is
-tracked in `b065614826b44d89be2f55e28537a5bb`, which proposes the one thing the gate *can* check —
-that `remediation` starts with a 32-hex-digit id, catching the title-only pointer the table above
-warns about.
+rows left the verdict rather than being repointed, and RE-141's three left it too, so no row carries
+the field today. What survives is the hole itself: `XLV017` has no access to the work-item store and
+cannot check liveness at all. That is tracked in `b065614826b44d89be2f55e28537a5bb`, which proposes
+the one thing the gate *can* check — that `remediation` starts with a 32-hex-digit id, catching the
+title-only pointer the table above warns about.
 
 **The count was expected to reach zero here and did not.** RE-168 was filed as the work item that
 would clear the last `refuses-undeclared` row, and against the tree it was filed on it would have:
@@ -157,7 +155,10 @@ reading as a pair because the same diagnosis sent them opposite ways:
 
 So the question a `refuses-undeclared` row asks is not "is this workbook valid" but **"is the
 invalid thing the point?"** — and it has to be asked construct by construct, because one package
-answered it both ways.
+answered it both ways. RE-141's three, reported by the operator rather than caught by the gate,
+split the same way: `theme-tints` and `defined-names-print` fixed, `workbook-sheets` declared. Its
+root causes are in
+[`docs/internal/oracle-probes/RE-141-fixture-refusals.md`](../../docs/internal/oracle-probes/RE-141-fixture-refusals.md).
 
 The five rows the gate found itself — `cf-blocks-parse`, `detect-only-parts`, `rich-text-escapes`
 and the two `STY/` rows — were the mechanism paying for itself: each was a hand-authored package
@@ -169,13 +170,14 @@ would have built on them for weeks — which is the failure this whole file exis
 written by Excel — so a shared-scaffolding bug is the obvious first suspicion. As a blanket
 explanation it does not survive a look at the tree: `PARSE/mc-alternatecontent` and
 `PARSE/strict-namespace` come out of the same `tests/Rendlio.Ooxml.Tests/ParseFixtures.cs` over the
-same `ZipBuilder.cs`, and desktop Excel opens both; the two RE-155 closed had causes with nothing in
-common with each other. But the suspicion is not wrong either — it is aimed one layer too high. The
-shared defect is **the theme helpers**, not the packaging: `ParseFixtures.RichTextTheme`,
-`StyleFixtures.Theme`, `StyleFixtures.RecordsTheme` and
-`ParseFixtures.ConditionalFormattingThemeXml` each emitted a theme part Excel will not load, and
-`RecordsTheme`'s output is shared byte-for-byte by two fixtures, so a single helper put two rows on
-the ledger — four helpers, five packages. Hand-written DrawingML is where to look first;
+same `ZipBuilder.cs`, and desktop Excel opens both. But the suspicion is not wrong either — it is
+aimed one layer too high, at the packaging rather than at the parts, and two *shared parts* each put
+two rows on this ledger. The first is **the theme helpers**: `ParseFixtures.RichTextTheme`,
+`StyleFixtures.Theme`, `StyleFixtures.RecordsTheme` and `ParseFixtures.ConditionalFormattingThemeXml`
+each emitted a theme part Excel will not load, and `RecordsTheme`'s output is shared byte-for-byte by
+two fixtures, so a single helper put two rows on the ledger — four helpers, five packages. The second
+is **`ParseFixtures`' stub sheet**, invalid twice over and shared by `defined-names-print` and
+`workbook-sheets`. Hand-written DrawingML and the shared part helpers are where to look first;
 `ZipBuilder` is not.
 
 **What RE-155 measured, for whoever takes the remaining rows.** Excel refuses a theme part that is
