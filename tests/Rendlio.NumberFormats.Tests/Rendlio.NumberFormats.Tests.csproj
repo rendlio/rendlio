@@ -5,6 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- NumberFormatCultureInvarianceTests forces tr-TR to prove that §14's case-insensitive
+         colour recognition is ordinal rather than ambient. That half cannot use the cloned
+         invariant culture the numeric half uses: under the repo-wide InvariantGlobalization a
+         clone still cases like the invariant culture, so a ToUpper() written where
+         ToUpperInvariant() belongs would be invisible. This test project opts out — the same
+         reason Rendlio.Ooxml.Tests and Rendlio.Report.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
