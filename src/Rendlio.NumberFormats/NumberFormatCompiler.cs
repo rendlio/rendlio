@@ -180,12 +180,15 @@ internal static class NumberFormatCompiler
         }
 
         if (hasGeneral && (hasDigit || hasDate || items.Exists(static item =>
-            item.Kind is ScanKind.Slash or ScanKind.Exponent)))
+            item.Kind is ScanKind.Slash or ScanKind.Exponent or ScanKind.Percent)))
         {
             // §4 gives General a position inside a section, so literals may surround it; mixing it
-            // with the value-rendering tokens is a code §11's algorithm has no reading of. Rejecting
-            // it reports the loss, which keeping one of the two readings silently would not.
-            build.Failure = "General mixed with digit or date tokens";
+            // with a token that renders or scales the value is a code §11's algorithm has no reading
+            // of. Rejecting it reports the loss, which keeping one of the two readings silently
+            // would not. `%` is on the list because §7 step 3 makes it a value-scaling token, and a
+            // General section carries no NumberSpec for a PercentCount to live in — which is what
+            // would leave §11 with a percent it cannot honour. OPEN-15 carries the probe.
+            build.Failure = "General mixed with a digit, date or percent token";
             return build;
         }
 
@@ -241,6 +244,16 @@ internal static class NumberFormatCompiler
         build.Number = build.Kind is SectionKind.Number or SectionKind.Scientific or SectionKind.Fraction
             ? Spec(items, zones, scaling, fractionSlash)
             : null;
+
+        if (build.Kind == SectionKind.Scientific && build.Number!.IntPlaceholders == 0)
+        {
+            // §8 step 3 is `exp = i × floor(e0 / i)` with `i = IntPlaceholders`, so a scientific
+            // section with no mantissa integer placeholder — `E+0`, `.0E+0` — is a program that
+            // algorithm cannot execute at all rather than one it renders oddly. Rejecting it here
+            // reports the code; leaving it compiled would hand §8 a zero divisor. OPEN-15 covers it.
+            build.Failure = "scientific section with no mantissa integer placeholder";
+        }
+
         return build;
     }
 
