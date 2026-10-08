@@ -50,7 +50,7 @@ Two things to know locally, neither of which can arise in CI's fresh workspace:
 | Exit | |
 |---|---|
 | 0 | Every declared assembly reported, none aborted, none short, none failed. |
-| 1 | A finding (`TRN001`, `TRN003`–`TRN009`, and an invalid `TRN010`). |
+| 1 | A finding (`TRN001`, `TRN003`–`TRN009`, `TRN011`, and an invalid `TRN010`). |
 | 2 | The manifest or a results file could not be read at all (`TRN002`, an unreadable `TRN010`). |
 | 3 | Usage error. |
 | 4 | Unforeseen; the stack trace goes to stderr. |
@@ -69,6 +69,7 @@ Two things to know locally, neither of which can arise in CI's fresh workspace:
 | `TRN008` | An assembly reported failing tests. Reported last, so one command is the whole verdict. |
 | `TRN009` | Two results files claim the same assembly, so the directory holds more than one run and no count in it belongs to a single one. |
 | `TRN010` | The manifest is missing, unparseable, empty, unsorted, or has a duplicate or malformed row. |
+| `TRN011` | An assembly that did not run out of a target framework directory — a RID-scoped or re-rooted run. There is no row it can be matched to, so neither command may quietly skip it. |
 
 Findings come in reading order: an abort explains a short count and a missing assembly explains
 both, so the cause is met before the symptom.
@@ -93,9 +94,16 @@ nobody was watching. Refresh it from a run that came back clean:
 dotnet run --project tools/test-gate -- update
 ```
 
-`update` refuses to record anything from a run that aborted, failed, carried an unattributable file,
-or read an empty directory. A floor taken from a run that had already lost an assembly would bless
-the loss permanently, which is the one way this tool could be worse than no tool.
+`update` refuses to record anything from a run that aborted, failed, read an empty directory, or
+carried a file it cannot turn into a row (`TRN004`, `TRN011`). A floor taken from a run that had
+already lost an assembly would bless the loss permanently, which is the one way this tool could be
+worse than no tool.
+
+The last of those was a real defect, found in review: the refusal list and the row-builder were two
+filters that had to agree and did not, so a report the builder dropped but the list did not block was
+recorded as nothing at all — and a directory of them wrote `"assemblies": []` over the committed file
+and exited 0. `Gate.Derive` now returns the rows *and* what it could not account for, so there is no
+second list to keep in sync.
 
 The row *set* is not maintained by hand either way:
 `tools/test-gate.Tests/RealRepositoryTests.cs` derives it from `rendlio.sln` on every test run — every

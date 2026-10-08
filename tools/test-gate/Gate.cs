@@ -37,15 +37,16 @@ internal static class Gate
             findings.Add(Message.DidNotComplete(report.Subject, report.Outcome, report.Executed));
         }
 
-        // 2. Files that name no assembly. They cannot be matched to a row either way, so they are
-        //    reported here rather than silently dropped before the set comparison below.
-        foreach (TrxReport report in reports.Where(candidate => candidate.Assembly is null))
+        // 2. Files that cannot become a manifest row — no assembly, or an output directory that is
+        //    not a target framework. Reported rather than dropped: silently dropping them is what
+        //    let `update` write an empty manifest and call it success.
+        foreach (TrxReport report in reports.Where(candidate => !candidate.NamesARow))
         {
-            findings.Add(Message.Unattributed(report.File));
+            findings.Add(Message.NamesNoRow(report));
         }
 
         var bySubject = reports
-            .Where(report => report.Assembly is not null)
+            .Where(report => report.NamesARow)
             .GroupBy(report => report.Subject, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
 
@@ -96,20 +97,28 @@ internal static class Gate
         return new Result(findings, bySubject.Count, reports.Sum(report => report.Executed));
     }
 
-    /// <summary>
-    /// The manifest a clean run implies: one row per assembly that reported, floored at what it
-    /// executed.
-    /// </summary>
+    /// <summary>What a run turns into when it is recorded as the manifest.</summary>
+    /// <param name="Rows">One row per assembly that reported, floored at what it executed.</param>
+    /// <param name="Unusable">
+    /// The reports that became no row. Returned rather than dropped so the caller cannot record a
+    /// manifest that quietly omits them — <c>Rows.Count + Unusable.Count</c> is every report, by
+    /// construction rather than by two filters agreeing.
+    /// </param>
+    internal sealed record Derivation(IReadOnlyList<TestAssemblyRow> Rows, IReadOnlyList<TrxReport> Unusable);
+
+    /// <summary>The manifest a run implies, and what it could not account for.</summary>
     /// <param name="reports">The reports of a run that completed everywhere.</param>
-    /// <returns>The rows, sorted as the file holds them.</returns>
+    /// <returns>The rows, sorted as the file holds them, plus the reports that produced none.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reports"/> is null.</exception>
-    internal static IReadOnlyList<TestAssemblyRow> Derive(IReadOnlyList<TrxReport> reports)
+    internal static Derivation Derive(IReadOnlyList<TrxReport> reports)
     {
         ArgumentNullException.ThrowIfNull(reports);
 
-        return TestAssemblyManifest.Sorted(
-            reports
-                .Where(report => report.Assembly is not null && report.Framework is not null)
-                .Select(report => new TestAssemblyRow(report.Assembly!, report.Framework!, report.Executed)));
+        return new Derivation(
+            TestAssemblyManifest.Sorted(
+                reports
+                    .Where(report => report.NamesARow)
+                    .Select(report => new TestAssemblyRow(report.Assembly!, report.Framework!, report.Executed))),
+            [.. reports.Where(report => !report.NamesARow)]);
     }
 }

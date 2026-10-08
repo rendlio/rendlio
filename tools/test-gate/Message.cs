@@ -43,6 +43,23 @@ internal static class Message
             + " 'Passed!' for the batches that reported before the host died; the tests that never"
             + " ran are in no count at all. Re-run this assembly on its own to see them.";
 
+    /// <summary>
+    /// The finding for a results file that cannot become a manifest row: <c>TRN004</c> when it
+    /// names no assembly, <c>TRN011</c> when it names one but did not run out of a target framework
+    /// directory. One method, because both <c>check</c> and <c>update</c> must say the same thing
+    /// about the same file.
+    /// </summary>
+    /// <param name="report">The file.</param>
+    /// <returns>The finding.</returns>
+    internal static string NamesNoRow(TrxReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        return report.Assembly is null
+            ? Unattributed(report.File)
+            : NotAFrameworkDirectory(report.File, report.Assembly, report.OutputDirectory ?? "?");
+    }
+
     /// <summary>TRN004 — a results file that attributes to no assembly.</summary>
     /// <param name="file">The file.</param>
     /// <returns>The finding.</returns>
@@ -105,6 +122,18 @@ internal static class Message
     /// <returns>The finding.</returns>
     internal static string UnreadableManifest(string reason) =>
         "TRN010: " + TestAssemblyManifest.RelativePath + " could not be read — " + reason;
+
+    /// <summary>TRN011 — an assembly that did not run out of a target framework directory.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="assembly">The assembly it names.</param>
+    /// <param name="directory">The directory it ran out of.</param>
+    /// <returns>The finding.</returns>
+    internal static string NotAFrameworkDirectory(string file, string assembly, string directory) =>
+        "TRN011: " + file + " records " + assembly + " running out of '" + directory
+            + "', which is not a target framework directory, so there is no row it can be matched"
+            + " to. Output is always bin/<Configuration>/<TFM>/ (Directory.Build.props, FS-00 §5);"
+            + " a RID-scoped or re-rooted run is not the run "
+            + TestAssemblyManifest.RelativePath + " describes.";
 
     /// <summary>The one line a green run prints, so a reader need not open anything.</summary>
     /// <param name="assemblies">How many assemblies reported.</param>

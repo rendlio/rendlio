@@ -15,7 +15,12 @@ namespace Rendlio.Tools.TestGate;
 /// The assembly the results came from, or <see langword="null"/> when the run reported no result at
 /// all and so attributes to nothing.
 /// </param>
-/// <param name="Framework">The target framework directory the assembly ran from, or null.</param>
+/// <param name="OutputDirectory">
+/// The directory the assembly ran out of, verbatim — normally the TFM, because output is always
+/// <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c> (pinned repo-wide by <c>Directory.Build.props</c>'s
+/// <c>Platform</c> assignment, FS-00 §5). Kept raw rather than validated away so a finding about a
+/// differently-shaped path can name what it actually saw.
+/// </param>
 /// <param name="Executed">
 /// <c>Counters/@executed</c> — how many tests actually ran. This, not <c>total</c>, is what the
 /// manifest floors: a test that stops running is a test that stopped covering something, whether it
@@ -26,7 +31,7 @@ internal sealed record TrxReport(
     string File,
     string Outcome,
     string? Assembly,
-    string? Framework,
+    string? OutputDirectory,
     int Executed,
     int Failed)
 {
@@ -48,8 +53,33 @@ internal sealed record TrxReport(
     /// </remarks>
     internal bool AbortedWithCleanCounters => !Completed && Failed == 0;
 
+    /// <summary>
+    /// The target framework the assembly ran under, or <see langword="null"/> when
+    /// <see cref="OutputDirectory"/> is not one.
+    /// </summary>
+    /// <remarks>
+    /// A run out of anything but a TFM directory — a RID-scoped <c>dotnet test -r &lt;rid&gt;</c>
+    /// leaves <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/&lt;rid&gt;/</c> — is not the run the manifest
+    /// describes, and there is no row it could honestly be matched to. Both commands treat that as a
+    /// finding rather than guessing (<c>TRN011</c>), instead of dropping it and calling the result
+    /// complete.
+    /// </remarks>
+    internal string? Framework =>
+        OutputDirectory is not null && OutputDirectory.StartsWith("net", StringComparison.Ordinal)
+            ? OutputDirectory
+            : null;
+
+    /// <summary>Whether this file can become a manifest row at all.</summary>
+    /// <remarks>
+    /// The single answer both <c>check</c> and <c>update</c> use. It was two filters that had to
+    /// agree and did not: <c>update</c> screened only a null assembly while the row-builder also
+    /// dropped a null framework, so a report in that shape was discarded in silence and the run
+    /// recorded as clean.
+    /// </remarks>
+    internal bool NamesARow => Assembly is not null && Framework is not null;
+
     /// <summary>How a finding names the assembly this file covers.</summary>
-    internal string Subject => Assembly is null ? File : Assembly + " (" + (Framework ?? "?") + ")";
+    internal string Subject => Assembly is null ? File : Assembly + " (" + (OutputDirectory ?? "?") + ")";
 }
 
 /// <summary>
@@ -146,7 +176,7 @@ internal static class TrxReader
         }
 
         return new Result(
-            new TrxReport(displayPath, outcome, AssemblyName(codeBase), Framework(codeBase), executed, failed),
+            new TrxReport(displayPath, outcome, AssemblyName(codeBase), OutputDirectory(codeBase), executed, failed),
             null);
     }
 
@@ -156,26 +186,15 @@ internal static class TrxReader
     private static string? AssemblyName(string? codeBase) =>
         codeBase is null ? null : Path.GetFileNameWithoutExtension(codeBase.Replace('\\', '/'));
 
-    /// <summary>The target framework an assembly ran under, taken from its output directory.</summary>
-    /// <remarks>
-    /// Output is always <c>bin/&lt;Configuration&gt;/&lt;TFM&gt;/</c> — pinned repo-wide by
-    /// <c>Directory.Build.props</c>'s <c>Platform</c> assignment (FS-00 §5), which is why the
-    /// directory can be trusted to be the TFM. The <c>net</c> test keeps a differently-shaped path
-    /// from producing a framework nothing in the manifest can match: an unrecognised layout reports
-    /// as <c>?</c> and lands as an undeclared row rather than as a false pass.
-    /// </remarks>
+    /// <summary>
+    /// The directory an assembly ran out of, verbatim. Whether that is a target framework is
+    /// <see cref="TrxReport.Framework"/>'s business — this keeps what the file said, so a finding
+    /// can name it.
+    /// </summary>
     /// <param name="codeBase">The recorded path, or null.</param>
-    /// <returns>The TFM, or null.</returns>
-    private static string? Framework(string? codeBase)
-    {
-        if (codeBase is null)
-        {
-            return null;
-        }
-
-        string? directory = Path.GetFileName(Path.GetDirectoryName(codeBase.Replace('\\', '/')));
-        return directory is not null && directory.StartsWith("net", StringComparison.Ordinal) ? directory : null;
-    }
+    /// <returns>The directory name, or null.</returns>
+    private static string? OutputDirectory(string? codeBase) =>
+        codeBase is null ? null : Path.GetFileName(Path.GetDirectoryName(codeBase.Replace('\\', '/')));
 
     /// <summary>A counter attribute, or zero when it is absent or not a number.</summary>
     /// <param name="value">The attribute text.</param>

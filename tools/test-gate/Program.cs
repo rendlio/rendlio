@@ -179,11 +179,18 @@ internal static class Program
         // A floor recorded from a run that lost assemblies would bless the loss forever, which is
         // the one way this tool could make things worse than no tool. So `update` refuses anything
         // it would not itself pass — bar the manifest disagreements it exists to fix.
+        //
+        // `Unusable` rather than a filter of its own: this list and the row-builder's used to be two
+        // filters that had to agree, and did not. A report the builder dropped but this list did not
+        // block was recorded as nothing at all, so a directory of them wrote an empty manifest over
+        // the committed one and exited 0. Derive now returns both halves, so there is nothing left
+        // to keep in sync.
+        Gate.Derivation derivation = Gate.Derive(reports);
         string[] blocking =
         [
             .. reports.Where(report => report.AbortedWithCleanCounters)
                 .Select(report => Message.DidNotComplete(report.Subject, report.Outcome, report.Executed)),
-            .. reports.Where(report => report.Assembly is null).Select(report => Message.Unattributed(report.File)),
+            .. derivation.Unusable.Select(Message.NamesNoRow),
             .. reports.Where(report => report.Failed > 0)
                 .Select(report => Message.Failures(report.Subject, report.Failed)),
         ];
@@ -199,7 +206,7 @@ internal static class Program
             return ExitFindings;
         }
 
-        IReadOnlyList<TestAssemblyRow> rows = Gate.Derive(reports);
+        IReadOnlyList<TestAssemblyRow> rows = derivation.Rows;
         string path = RepoLocator.Absolute(repoRoot, TestAssemblyManifest.RelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
