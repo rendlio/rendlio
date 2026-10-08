@@ -84,15 +84,20 @@ public sealed class DataBarClassicDefaultsFixtureTests
     }
 
     [Fact]
-    public void The_three_x14_colours_stay_unset_rather_than_being_materialised()
+    public void The_four_x14_colours_stay_unset_rather_than_being_materialised()
     {
         // §1: they have no classic counterpart. §5.9 derives the effective colour from the flags
         // above, so filling these in would fabricate an authored value the file never stated —
         // and would make a later `negativeFillColor` indistinguishable from its absence.
+        //
+        // `NegativeBorderColor` joined the class with RE-151, after the probe ran, and is null by a
+        // different route: §1 states no x14 default for it either, which is Open 11. Same assertion,
+        // so a member added to the class cannot slip through untested.
         foreach ((string label, DataBarSpec bar) in Bars())
         {
             bar.BorderColor.ShouldBeNull(label);
             bar.NegativeFill.ShouldBeNull(label);
+            bar.NegativeBorderColor.ShouldBeNull(label);
             bar.AxisColor.ShouldBeNull(label);
         }
     }
