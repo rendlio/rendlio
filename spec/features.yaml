@@ -72,7 +72,7 @@ features:
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
   - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02 }
   - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02 }
+  - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/invalid-formats] }
   - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02 }
   - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02 }
   - { id: F-NUM-placeholders,   area: NUM, title: "0 # ? digit placeholders, decimal point",            milestone: M1,  fs: FS-02 }

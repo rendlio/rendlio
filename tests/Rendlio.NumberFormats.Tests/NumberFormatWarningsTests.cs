@@ -14,6 +14,7 @@ public sealed class NumberFormatWarningsTests
 {
     private const string Fs02 = "docs/FS/FS-02-number-formats.md";
     private const string WarningCodesHeading = "## Warning codes";
+    private const string DiagnosticSource = "src/Rendlio.NumberFormats/FormatDiagnostic.cs";
 
     /// <summary>
     /// A row of FS-02's Warning-codes table. The template cell admits an escaped pipe: W2110's
@@ -32,6 +33,41 @@ public sealed class NumberFormatWarningsTests
 
     private static readonly Regex NamedPlaceholder = new(
         @"\{[A-Za-z][A-Za-z0-9]*(?<spec>:[^}]+)?\}",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status, and the
+    /// § that pinned it. Mirrors <c>Fs02SeamContractTests.DiagnosticKindMember</c>, with the fourth
+    /// cell captured as well — a member pointing at the wrong § is the same drift as a wrong id.
+    /// </summary>
+    /// <remarks>
+    /// This pattern and the three below carry no backslash escape, and that is deliberate rather
+    /// than stylistic: <c>[ ]</c> for a space and <c>[|]</c> for a pipe read the same and cannot be
+    /// mangled in transit, which is how a raw control character reached an <c>InlineData</c> row on
+    /// this work item. The multi-line walk that would need a <c>newline</c> escape is done in C#
+    /// over <c>RepoPaths.Lines</c> instead.
+    /// </remarks>
+    private static readonly Regex FsIndexMember = new(
+        "^[ ]{4}(?<member>[A-Za-z][A-Za-z0-9]*)[, }]+//[ ]*(?<code>W2[0-9]{3})[ ]*[|](?<id>[^|]*)[|](?<status>[^|]*)[|](?<anchor>.*)$",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>The <c>W21xx | id | status | §</c> tuple inside one member's flattened comment.</summary>
+    private static readonly Regex IndexTuple = new(
+        "(?<code>W2[0-9]{3})[ ]*[|](?<id>[^|]*)[|](?<status>[^|]*)[|](?<anchor>.*)$",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>An enum member line — a bare identifier and its comma.</summary>
+    private static readonly Regex MemberLine = new(
+        "^(?<member>[A-Za-z][A-Za-z0-9]*),$",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>Any XML doc tag, so a <c>&lt;c&gt;</c>-wrapped id compares against a bare one.</summary>
+    private static readonly Regex Markup = new(
+        "</?[A-Za-z][^>]*>|///",
         RegexOptions.None,
         TimeSpan.FromSeconds(5));
 
@@ -270,6 +306,130 @@ public sealed class NumberFormatWarningsTests
             row.Groups["severity"].Value,
             row.Groups["template"].Value)),
     ];
+
+    /// <summary>
+    /// The C# <see cref="DiagnosticKind"/> index against §1's, member for member. FS-02 §1
+    /// consequence 1 makes those twelve comments <b>normative</b> — "restated exhaustively, one line
+    /// per member … the adapter looks it up, it never derives it" — so a wrong id in one is a wrong
+    /// <c>Features.*</c> constant at the FS-03 call site.
+    /// </summary>
+    /// <remarks>
+    /// This is the mirror the other guards were missing, and the gap was not hypothetical: the
+    /// <see cref="DiagnosticKind.UnrecognisedBracketedModifier"/> row named a work item instead of
+    /// <c>F-NUM-lang-modifier</c> for a whole review round after the id was registered, and nothing
+    /// caught it. <c>Every_diagnostic_kind_names_a_published_code_and_every_code_has_a_kind</c>
+    /// checks kind ↔ <em>code</em>, <c>Fs02SeamContractTests</c> compares FS-02's tables against
+    /// each other, and its deferral-marker scan reads <c>docs/FS/*.md</c> only — which is exactly
+    /// why a stale marker in <c>src/</c> survived a whole round. This reads both sides.
+    /// </remarks>
+    [Fact]
+    public void The_C_sharp_diagnostic_index_restates_S1s_index_member_for_member()
+    {
+        string[] published = SourceIndex();
+        string[] specified = FsIndex();
+
+        // Asserted before the comparison: a pattern that matched nothing on either side would make
+        // the comparison vacuous and pass.
+        specified.Length.ShouldBe(Enum.GetValues<DiagnosticKind>().Length);
+        published.Length.ShouldBe(Enum.GetValues<DiagnosticKind>().Length);
+
+        published.ShouldBe(
+            specified,
+            customMessage: "The DiagnosticKind doc comments in "
+                + DiagnosticSource
+                + " are FS-02 §1's index restated, and the two have drifted. §1 is the requirement: "
+                + "fix the C# side, or change §1 first and then the C# side.");
+    }
+
+    /// <summary>§1's index rows, as <c>member | code | id | status | §</c>.</summary>
+    private static string[] FsIndex() =>
+    [
+        .. FsIndexMember.Matches(RepoPaths.Text(Fs02)).Select(static row => Row(
+            row.Groups["member"].Value,
+            row.Groups["code"].Value,
+            row.Groups["id"].Value,
+            row.Groups["status"].Value,
+            row.Groups["anchor"].Value)),
+    ];
+
+    /// <summary>The same rows, read out of the enum's own doc comments.</summary>
+    private static string[] SourceIndex()
+    {
+        string[] lines = RepoPaths.Lines(DiagnosticSource);
+        int start = Array.FindIndex(
+            lines,
+            static line => line.StartsWith(
+                "public enum " + nameof(DiagnosticKind),
+                StringComparison.Ordinal));
+        start.ShouldBeGreaterThanOrEqualTo(0, DiagnosticSource);
+        int end = Array.FindIndex(
+            lines,
+            start,
+            static line => string.Equals(line, "}", StringComparison.Ordinal));
+        end.ShouldBeGreaterThan(start, DiagnosticSource);
+
+        var rows = new List<string>();
+        var documentation = new List<string>();
+        for (int index = start; index < end; index++)
+        {
+            string line = lines[index].Trim();
+            if (line.StartsWith("///", StringComparison.Ordinal))
+            {
+                documentation.Add(line);
+                continue;
+            }
+
+            Match member = MemberLine.Match(line);
+            if (member.Success && documentation.Count > 0)
+            {
+                string comment = Plain(string.Join(" ", documentation));
+                Match tuple = IndexTuple.Match(comment);
+                tuple.Success.ShouldBeTrue(
+                    customMessage: $"{member.Groups["member"].Value}'s doc comment does not restate "
+                        + $"§1's 'W21xx | id | status | §' index row. It reads: {comment}");
+
+                rows.Add(Row(
+                    member.Groups["member"].Value,
+                    tuple.Groups["code"].Value,
+                    tuple.Groups["id"].Value,
+                    tuple.Groups["status"].Value,
+                    tuple.Groups["anchor"].Value));
+            }
+
+            documentation.Clear();
+        }
+
+        return [.. rows];
+    }
+
+    /// <summary>
+    /// One index row, normalised so the two spellings of the same fact compare equal: the FS pads
+    /// its columns and quotes ids in backticks, while the C# side wraps them in <c>&lt;c&gt;</c> and
+    /// continues the § cell into prose after an em dash. Only that cell's <em>head</em> is compared,
+    /// because the head is all the FS row carries.
+    /// </summary>
+    private static string Row(string member, string code, string id, string status, string anchor) =>
+        string.Join(
+            " | ",
+            member.Trim(),
+            code.Trim(),
+            Plain(id),
+            Plain(status),
+            Plain(anchor).Split(" — ")[0].Trim());
+
+    /// <summary>Doc markup, backticks and column padding removed; whitespace runs collapsed.</summary>
+    /// <remarks>
+    /// A tag is deleted rather than replaced with a space, so <c>(&lt;c&gt;s.0&lt;/c&gt; row)</c> and
+    /// the FS's backticked <c>(`s.0` row)</c> normalise to the same <c>(s.0 row)</c>. Every tag in
+    /// these comments hugs the token it wraps, with the spaces outside it, so deleting cannot glue
+    /// two words together — and the line join has already put a space between lines.
+    /// </remarks>
+    private static string Plain(string text) =>
+        string.Join(
+            " ",
+            Markup.Replace(text, string.Empty)
+                .Replace("`", string.Empty, StringComparison.Ordinal)
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static string Section()
     {
