@@ -11,12 +11,11 @@
     },
     {
       "path": "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx",
-      "sha256": "b2131d88e56c35dc4621582414e1db4729296927a14cc7870211a2c9811a774f",
-      "verdict": "refuses-undeclared",
+      "sha256": "297ddf2b7838407bda37bf4e9b688d41806f9467b73a3ffa1e579c99f435ba48",
+      "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance describes a hand-authored six-part OPC package meant to be an ordinary readable workbook, and §\"Ground truth\" declares no refusal at all (\"Not an oracle fixture, and it does not need to be\") — so this refusal is accidental, not intended.",
-      "excelBuild": "16.0.20326",
-      "remediation": "8dea97f773c14662bcfc5429bdbdb873 — Bug: 3 fixture inputs refuse to open in desktop Excel with no declared intent (filed 2026-10-07 alongside this ledger; depends on it). This is a FOURTH, found by this gate on 2026-10-07 the day RE-28 landed the fixture: that work item's scope has to grow to four, or a sibling be filed for this row."
+      "evidence": "spec/fixtures/PARSE/cf-blocks-parse/README.md §Provenance records the observation and names the bisect behind it: the first cut of this package refused, over four independent constructs — xl/theme/theme1.xml omitting a:ea/a:cs and leaving a:fmtScheme empty, two cfRule/@dxfId naming dxfs no part supplied, a cellIs rule stating no @operator, and an empty x14:sparklineGroups — each of which Excel refuses on its own. Full per-construct tables in docs/internal/oracle-probes/cf-blocks-parse-refusal.md. No expectation in the fixture is measured from Excel; §\"Ground truth\" derives them all from FS-04 §1–§2 and FS-01 §3/§4.2/§6.7.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/PARSE/date-1900-serial60/input.xlsx",

@@ -101,29 +101,42 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. Six rows have carried it on this branch and **four still do**; two further
-rows are in flight elsewhere and are dealt with below the table. Each names the work item that owns
-the fix, by id:
+the tree says it should. **Eight** rows have carried it; **three are closed and five still do.** Every
+row that still carries it must name the work item that owns the fix, by id:
 
 | row | how it was found | now |
 |---|---|---|
 | `PARSE/defined-names-print` | the operator's 2026-10-07 report | open, `8dea97f7…` |
 | `PARSE/workbook-sheets` | the same report | open, `8dea97f7…` |
 | `STY/theme-tints` | the same report | open, `8dea97f7…` |
-| `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing | open, `8dea97f7…` |
+| `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing | closed by RE-168 → `opens` |
 | `PARSE/detect-only-parts` | **this gate**, the day the fixture landed | closed by RE-155 → `refuses-by-design` |
 | `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed | closed by RE-155 → `opens` |
+| `STY/fonts-theme-scheme` | arrived with RE-30 already refusing | open, `41a9d2ed…` — see below |
+| `STY/borders-all-styles` | the same | open, `41a9d2ed…` — see below |
 
-**Two more arrive with RE-30, and they name a work item that is closed.**
-`STY/fonts-theme-scheme` and `STY/borders-all-styles` are not on this branch — they are new paths on
-`wi/RE-30-cb54bcb6`, so they graft onto `main` with no conflict in the ledger and none in this file,
-and nothing makes anybody look at them. Both rows carry
-`remediation: 1d630c8208c840d7a20906b6c48da931`, which is RE-155 — **closed**. `XLV017` only checks
-that the field is non-empty, so CI stays green while the contract stated in §2's `remediation` row —
-*the id of the **open** work item that owns the fix* — is false.
-`41a9d2edb7754ab792c4ad302c85fc06` was filed to own them and depends on RE-30. Whichever of the two
-branches lands second repoints those rows at it and adds them to the table above; their causes are
-already measured, so it is a mechanical job, not another bisect.
+**The bottom two name a work item that is closed, and `XLV017` cannot see it.** Both rows still carry
+`remediation: 1d630c8208c840d7a20906b6c48da931`, which is RE-155 — **closed** since 2026-10-07.
+`XLV017` only checks that the field is non-empty, so CI stays green while the contract stated in §2's
+`remediation` row — *the id of the **open** work item that owns the fix* — is false.
+`41a9d2edb7754ab792c4ad302c85fc06` was filed to own them and depends on RE-30; their causes are
+already measured (§4.2–§4.4 of the style-fixtures probe record), so repointing the two rows is a
+mechanical job, not another bisect. RE-168 deliberately left them alone: the probe rig is one desktop
+Excel on one machine, and two work items rewriting the same rows concurrently is the conflict the
+sequencing exists to avoid.
+
+**The count was expected to reach zero here and did not.** RE-168 was filed as the work item that
+would clear the last `refuses-undeclared` row, and against the tree it was filed on it would have:
+the three `8dea97f7…` rows were expected to have merged first, and the two RE-30 rows were not yet
+on `main`. Both assumptions moved — RE-30's ledger rows landed in `dc58b96` and `8dea97f7…` has not
+merged — so clearing `cf-blocks-parse` left **five**. The two assertions that would have reddened on
+a zero count were retired anyway: `Every_undeclared_refusal_names_an_owner_and_is_probed` no longer
+requires the set to be non-empty, and `Every_verdict_the_committed_ledger_records_is_still_reachable`
+no longer requires this verdict to be reachable. Whoever does clear the last row should not have to
+debug a red they did not cause, and the loader branch stays covered against a synthetic ledger in
+`LedgerTests`, `ProbeResolutionTests` and `GateFailureTests`. **The count above is a hand-maintained
+census** — nothing in CI asserts it, so a row cleared without editing this table leaves the paragraph
+lying.
 
 A row can only leave that verdict by the fixture being fixed, or by its README being amended to
 declare the refusal on purpose — the probe driver cannot promote one on its own. RE-155 took one of
@@ -131,10 +144,10 @@ each: `rich-text-escapes`' theme part was schema-incomplete by accident and its 
 `detect-only-parts` turned out to be refused by five constructs it deliberately carries, so its
 README now declares the refusal and the row was promoted by hand.
 
-The bottom three rows were the mechanism paying for itself: each was a hand-authored package whose
-own README called it an ordinary workbook and claimed no refusal, each landed on `main` while this
-ledger was being built, and each reddened the gate the same day. Without it the next worker would
-have built on them for weeks — which is the failure this whole file exists to prevent.
+The three rows marked **this gate** were the mechanism paying for itself: each was a hand-authored
+package whose own README called it an ordinary workbook and claimed no refusal, each landed on `main`
+while this ledger was being built, and each reddened the gate the same day. Without it the next
+worker would have built on them for weeks — which is the failure this whole file exists to prevent.
 
 **What they had in common, and what they did not.** Every one is a generator-produced package, none
 written by Excel — so a shared-scaffolding bug is the obvious first suspicion. As a blanket
@@ -151,7 +164,9 @@ two rows on the ledger. Hand-written DrawingML is where to look first; `ZipBuild
 not schema-complete, and it refuses it for each omission independently: no `a:ea`/`a:cs` beside
 `a:latin` in a font collection, and an `a:fmtScheme` that is either absent or present with its four
 style lists under `CT_StyleMatrix`'s minimum of three entries each. The first two were the whole of
-`rich-text-escapes`; the arity is the whole of `STY/theme-tints`.
+`rich-text-escapes`; the arity is the whole of `STY/theme-tints`. RE-168 re-measured the pair on a
+**fourth** hand-written theme (`ParseFixtures.ConditionalFormattingThemeXml`) and got the same
+answer, one omission at a time — so this is a finding on four packages out of four, not a one-off.
 
 Two cautions, both of them mistakes this work item made before it stopped making them. **A package
 can hold several independent refusals at once** — `detect-only-parts` holds five,
@@ -163,13 +178,19 @@ where every other known cause is already neutralised, and confirm each fix in bo
 `STY/fonts-theme-scheme` still refuses. It correlates with the refusals because the newest fixtures
 happen to carry one.
 
-`PARSE/cf-blocks-parse` is the row still without a cause. Its theme has both omissions — but
-supplying both, arity included, is **not** sufficient, measured on 16.0.20326, so it is refused by
-something outside the theme part.
+`PARSE/cf-blocks-parse` was the row without a cause, and it turned out to be the worst case for the
+first caution: **four** independent ones. Its theme carried both omissions above — which is why
+supplying both and still being refused was, correctly, no evidence that the theme was innocent. The
+other three were `cfRule/@dxfId` naming `dxf`s no part supplied (the package had no `xl/styles.xml`
+at all), a `cellIs` rule stating no `@operator`, and an empty `x14:sparklineGroups`. Regenerated to
+open, with no assertion of the fixture moved.
 
 Full per-construct tables, the constructs that turned out **not** to be causes — the expensive half —
 and the probe driver, retained this time:
-[`docs/internal/oracle-probes/excel-refusals-style-fixtures.md`](../../docs/internal/oracle-probes/excel-refusals-style-fixtures.md).
+[`docs/internal/oracle-probes/excel-refusals-style-fixtures.md`](../../docs/internal/oracle-probes/excel-refusals-style-fixtures.md)
+for the four style-fixture rows, and
+[`docs/internal/oracle-probes/cf-blocks-parse-refusal.md`](../../docs/internal/oracle-probes/cf-blocks-parse-refusal.md)
+for `PARSE/cf-blocks-parse`, whose §5 also carries the leave-one-out that closes its count at four.
 
 ---
 

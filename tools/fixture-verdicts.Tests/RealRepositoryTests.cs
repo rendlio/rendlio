@@ -83,25 +83,32 @@ public sealed class RealRepositoryTests
     [Fact]
     public void Every_verdict_the_committed_ledger_records_is_still_reachable()
     {
-        // All three verdicts are exercised by the real tree, so none of the loader's three branches
-        // is dead code that could rot unnoticed.
+        // Both DECLARED verdicts are exercised by the real tree, so neither branch is dead code
+        // that could rot unnoticed. `refuses-undeclared` is deliberately not asserted here:
+        // spec/fixtures/README.md §3 makes it a defect whose target count is zero, so a tree that
+        // no longer reaches it is the goal state and not a regression. That branch of the loader is
+        // covered against a synthetic ledger instead — LedgerTests' verdict theory, all four of
+        // ProbeResolutionTests' transitions and both halves of GateFailureTests' XLV017 — so
+        // clearing the last row costs no coverage.
         IReadOnlyList<VerdictRow> rows = LoadLedger();
 
         rows.ShouldContain(row => row.Verdict == Verdict.Opens);
         rows.ShouldContain(row => row.Verdict == Verdict.RefusesByDesign);
-        rows.ShouldContain(row => row.Verdict == Verdict.RefusesUndeclared);
     }
 
     [Fact]
     public void Every_undeclared_refusal_names_an_owner_and_is_probed()
     {
-        // The rows the operator's 2026-10-07 report is about, plus the one this gate found for
-        // itself the same day. Each is a defect in the fixture, so each must carry both the
-        // observation that found it and the work item that will fix it.
+        // Each undeclared refusal is a defect in the fixture, so each must carry both the
+        // observation that found it and the work item that will fix it. An EMPTY set passes, on
+        // purpose: this used to assert ShouldNotBeEmpty and would then have reddened on whichever
+        // work item cleared the last row — turning the goal state into a failure. What keeps this
+        // honest instead is the census in spec/fixtures/README.md §3, which is a count somebody
+        // has to edit, plus XLV017 in the gate, which reddens the moment a NEW undeclared refusal
+        // lands without an owner.
         IReadOnlyList<VerdictRow> undeclared =
             [.. LoadLedger().Where(row => row.Verdict == Verdict.RefusesUndeclared)];
 
-        undeclared.ShouldNotBeEmpty();
         foreach (VerdictRow row in undeclared)
         {
             row.Remediation.ShouldNotBeNullOrWhiteSpace(row.Path);
@@ -147,6 +154,23 @@ public sealed class RealRepositoryTests
             row.Sha256.ShouldBe(sha, path);
             (row.Verdict == Verdict.Opens).ShouldBe(opens, path);
         }
+    }
+
+    [Fact]
+    public void The_committed_ledger_agrees_with_the_cf_blocks_parse_probe_record()
+    {
+        // docs/internal/oracle-probes/cf-blocks-parse-refusal.md bisected one package to four
+        // independent refusals, had it regenerated, and §5 records the verdict the committed driver
+        // then read off the new bytes. Pinned here for the same reason the nine above are: the
+        // record is prose, and prose does not fail when the bytes move under it. If this reddens,
+        // the bytes changed without a re-probe — go and re-probe, do not paste a new hash.
+        VerdictRow row = LoadLedger()
+            .Single(row => row.Path == "spec/fixtures/PARSE/cf-blocks-parse/input.xlsx");
+
+        row.Sha256.ShouldBe("297ddf2b7838407bda37bf4e9b688d41806f9467b73a3ffa1e579c99f435ba48");
+        row.Verdict.ShouldBe(Verdict.Opens);
+        row.ExcelBuild.ShouldBe("16.0.20326");
+        row.Remediation.ShouldBeNull("a row that behaves as declared owns no fix (XLV018)");
     }
 
     [Fact]
