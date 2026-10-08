@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
+using System.Xml.Linq;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -121,12 +122,21 @@ public sealed class ParseFixtureTests
                 continue;
             }
 
-            using var reader = new StreamReader(entry.Open());
-            string part = reader.ReadToEnd();
+            using Stream part = entry.Open();
             string where = $"{fixture}!{entry.FullName}";
 
-            part.ShouldNotContain("<sheetViews/>", customMessage: where);
-            part.ShouldNotContain("<sheetViews></sheetViews>", customMessage: where);
+            // Asserted on the parsed element rather than on the two literal spellings the fix
+            // happened to remove: `<sheetViews />` and an open/close pair split across lines are
+            // the same bytes to Excel, and whoever reintroduces this through SheetStub is as
+            // likely to write either. Matched by local name because PARSE/strict-namespace puts
+            // these elements in the Strict namespace on purpose.
+            foreach (XElement views in XDocument.Load(part).Descendants()
+                .Where(static element => element.Name.LocalName == "sheetViews"))
+            {
+                views.Elements()
+                    .Where(static child => child.Name.LocalName == "sheetView")
+                    .ShouldNotBeEmpty($"{where} — CT_SheetViews requires at least one sheetView");
+            }
         }
     }
 
