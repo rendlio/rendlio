@@ -183,7 +183,8 @@ public sealed class GeneralAlgorithmTests
         result.Class.ShouldBe(ValueClass.Number);
 
         // §11's closing note relies on this: Rendlio prints the full-width General string and lets
-        // §17's rule hash it downstream, rather than shrinking the decimals as Excel does on screen.
+        // §17's rule hash it downstream. Shrinking the decimals to fit the column is the on-screen
+        // behaviour that note puts out of scope.
         result.NumericHashEligible.ShouldBeTrue();
         result.ColorOverride.ShouldBeNull();
         result.Diagnostics.ShouldBeEmpty();
