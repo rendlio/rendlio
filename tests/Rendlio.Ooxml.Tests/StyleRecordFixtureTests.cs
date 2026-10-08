@@ -569,6 +569,28 @@ public sealed class StyleRecordFixtureTests
     }
 
     [Fact]
+    public void The_records_theme_format_scheme_decoy_is_present_and_never_read()
+    {
+        // Filling a:fmtScheme to CT_StyleMatrix's minimum put a colour into this theme that was not
+        // there before, so it is filled with the same decoy STY/theme-tints uses and carries the
+        // same tripwire: a reader that matched a:srgbClr by NAME across the part, rather than by
+        // its position inside a:clrScheme, comes back holding it. Live here because this fixture
+        // resolves @theme and @theme+@tint font colours, which is exactly the path that would.
+        // StyleFixtureTests.The_tint_fixtures_decoy_colours_are_present_and_not_read is the same
+        // pin over theme-tints' own copy.
+        string theme = Part(StyleFixtures.FontsThemeScheme, "xl/theme/theme1.xml");
+        theme.ShouldContain($"""<a:fmtScheme name="RendlioRecordsFixture"><a:fillStyleLst><a:solidFill><a:srgbClr val="{StyleFixtures.FormatSchemeDecoy}"/>""");
+
+        Rgba.TryParseRgb(StyleFixtures.FormatSchemeDecoy, out Rgba decoy).ShouldBeTrue();
+
+        StyleRunResult run = Run(StyleFixtures.FontsThemeScheme);
+
+        run.Table.Fonts.Select(static font => font.Color).ShouldNotContain(decoy);
+        run.Theme.ShouldNotBeNull();
+        run.Theme.Slots.ShouldNotContain(decoy);
+    }
+
+    [Fact]
     public void Every_border_states_its_children_in_CT_Border_s_sequence()
     {
         // The other cause §Provenance records for this package: `vertical, horizontal, left` —

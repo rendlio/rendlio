@@ -7,9 +7,10 @@ namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
 /// The <c>spec/excel-verdicts.json</c> rows a probe record settled — <c>PARSE/rich-text-escapes</c>
-/// (<c>opens</c>) and <c>PARSE/detect-only-parts</c> (<c>refuses-by-design</c>) from RE-155, and
-/// <c>PARSE/cf-blocks-parse</c> (<c>opens</c>) from RE-168 — pinned at the level a verdict is
-/// actually about: the committed bytes Excel was pointed at.
+/// (<c>opens</c>) and <c>PARSE/detect-only-parts</c> (<c>refuses-by-design</c>) from RE-155,
+/// <c>PARSE/cf-blocks-parse</c> (<c>opens</c>) from RE-168, and <c>STY/borders-all-styles</c>
+/// (<c>opens</c>) and <c>STY/fonts-theme-scheme</c> (<c>refuses-by-design</c>) from RE-173 — pinned
+/// at the level a verdict is actually about: the committed bytes Excel was pointed at.
 /// <para>
 /// Neither verdict is re-measurable here. The probe needs desktop Excel 16.0.20326, so each row is
 /// a recorded observation about one package, and the observation stays true only while the package
@@ -25,8 +26,17 @@ namespace Rendlio.Ooxml.Tests;
 /// Same discipline as <see cref="Fs01ProbeFixturePackageTests"/>, and for the same reason: every
 /// assertion reads the construct out of the package, so it is about the fixture rather than about
 /// this file. Nothing here asserts Rendlio behaviour — the readings these packages exercise are
-/// covered by <see cref="RichTextFixtureTests"/>, <see cref="ThemeReaderTests"/> and
-/// <c>DetectOnlyFixtureTests</c>. What is covered here is only what Excel was measured on.
+/// covered by <see cref="RichTextFixtureTests"/>, <see cref="ThemeReaderTests"/>,
+/// <see cref="StyleRecordFixtureTests"/> and <c>DetectOnlyFixtureTests</c>. What is covered here is
+/// only what Excel was measured on.
+/// </para>
+/// <para>
+/// A <c>refuses-by-design</c> row and an <c>opens</c> row need opposite pins, which is why the two
+/// STY fixtures are covered asymmetrically. A declared refusal rests on constructs being
+/// <em>present</em>, so <c>fonts-theme-scheme</c>' four are asserted below. An <c>opens</c> row
+/// rests on causes staying <em>absent</em>, so <c>borders-all-styles</c>' two live in
+/// <see cref="StyleRecordFixtureTests"/> beside the parts they are properties of; see the comment
+/// on that section.
 /// </para>
 /// </summary>
 public sealed class ExcelVerdictFixturePackageTests
@@ -99,6 +109,7 @@ public sealed class ExcelVerdictFixturePackageTests
         // the claim got here. cf-blocks-parse-refusal.md §4.1 then measured it independently of
         // the a:ea/a:cs omission: filling these lists while leaving those faces out still refuses,
         // and leaving these lists empty while adding the faces still refuses.
+        // This fixture was still measured as it stands, with the lists full.
         Regex.Count(styleList, Regex.Escape(entry)).ShouldBe(3, list);
     }
 
@@ -249,12 +260,48 @@ public sealed class ExcelVerdictFixturePackageTests
             .ShouldContain("<x14:sparklineGroup>");
     }
 
+    // ---- STY/fonts-theme-scheme: the four constructs `refuses-by-design` rests on ----
+
+    [Theory]
+    [InlineData("""<scheme val="middling"/>""", "font/scheme/@val, outside ST_FontScheme")]
+    [InlineData("""<vertAlign val="middling"/>""", "font/vertAlign/@val, outside ST_VerticalAlignRun")]
+    [InlineData("""<name val=""/>""", "font/name/@val, empty")]
+    [InlineData("""<sz val="0"/>""", "font/sz/@val, not a positive size")]
+    public void The_fonts_theme_scheme_declaration_still_rests_on_exactly_these_constructs(
+        string construct,
+        string cause)
+    {
+        string fonts = Between(Part(StyleFixtures.FontsThemeScheme, "xl/styles.xml"), "<fonts", "</fonts>");
+
+        // Each of the four is a FS-01 §6.4 reading the fixture exists to pin — three of them carry
+        // its W2010s — and each was measured, alone in an otherwise neutral `fonts` list, as enough
+        // on its own for Excel 16.0.20326 to refuse the package. Together they are the WHOLE of the
+        // refusal: with all four corrected and nothing else, the committed bytes open. That is what
+        // makes `refuses-by-design` an exhaustive declaration rather than a guess, and it is why the
+        // count matters as much as the presence — a second copy of one of these would be a cause
+        // the fixture README does not declare.
+        Regex.Count(fonts, Regex.Escape(construct)).ShouldBe(1, cause);
+    }
+
+    // ---- STY/borders-all-styles: the two causes that were REMOVED to reach `opens` ----
+    //
+    // Pinned in StyleRecordFixtureTests rather than here, because for an `opens` row what has to
+    // stay true is the absence of a cause rather than the presence of one, and both absences are
+    // properties of a part this repo regenerates: the theme's four a:fmtScheme lists at
+    // CT_StyleMatrix's minimum (The_shared_theme_fills_every_style_matrix_list_to_its_schema_minimum,
+    // which covers `fonts-theme-scheme`'s copy of the same theme as well) and every `border`'s
+    // children in CT_Border's sequence (Every_border_states_its_children_in_CT_Border_s_sequence).
+    // Both were confirmed to fail against the pre-fix bytes. The verdict row below is the layer
+    // above them.
+
     // ---- and the rows those constructs are the cause of ----
 
     [Theory]
     [InlineData(RichText, "opens")]
     [InlineData(DetectOnly, "refuses-by-design")]
     [InlineData(CfBlocks, "opens")]
+    [InlineData(StyleFixtures.FontsThemeScheme, "refuses-by-design")]
+    [InlineData(StyleFixtures.BordersAllStyles, "opens")]
     public void The_ledger_still_records_the_verdict_these_constructs_produced(string fixture, string verdict)
     {
         // The premise of everything above. A verdict can only legitimately change by re-probing on
