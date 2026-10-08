@@ -404,13 +404,17 @@ internal static class FormatSectionScanner
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = currency });
         }
 
-        if (CultureSnapshot.TryResolve(localeId, out CultureSpec culture))
+        if (CultureData.TryGet(localeId, out CultureSpec culture))
         {
             scan.Culture = culture;
             return;
         }
 
         // §15 rule 3: outside the snapshot, the engine culture applies and the miss is reported.
+        // Rules 1 (high-bit stripping, W2103) and 2 (F800/F400 system formats, W2110) are the §15
+        // child's and are reached here as rule-3 misses meanwhile — reported rather than expanded
+        // into a guess §15 leaves to OPEN-9. That is why the lookup above is on the LCID exactly as
+        // written, high bits included: stripping them here would silently implement half of rule 1.
         scan.Diagnostics.Add(new FormatDiagnostic(
             DiagnosticKind.UnknownLocaleId,
             NumberFormatWarnings.UnknownLocaleId,

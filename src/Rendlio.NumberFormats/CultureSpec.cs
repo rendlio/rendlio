@@ -9,10 +9,11 @@ namespace Rendlio.NumberFormats;
 /// <remarks>
 /// <para>The engine culture comes from the CLI's <c>--culture</c> (default <c>en-US</c>); a
 /// section's <c>[$…-LCID]</c> modifier can override it for that section (§15).</para>
-/// <para><b>One row of the snapshot ships today.</b> <see cref="EnUs"/> is the hard-coded en-US
-/// instance. §15 rule 4's full 26-LCID snapshot — and the build-time generator that produces it
-/// from .NET 10 into an embedded resource — is the §15 culture child's. Until it lands, every
-/// other LCID takes §15 rule 3's documented path: the engine culture, with
+/// <para><b>The instances live in a generated file.</b> <c>tools/gen-cultures</c> snapshots the
+/// ten fields below from .NET for §15 rule 4's 26 LCIDs and writes <c>CultureData.g.cs</c>, which
+/// is committed and is the source of truth — regenerating it is a manual maintenance step, never a
+/// build or CI step (docs/internal/culture-snapshot.md). An LCID outside those 26 still takes §15
+/// rule 3's documented path: the engine culture, with
 /// <see cref="NumberFormatWarnings.UnknownLocaleId"/>.</para>
 /// </remarks>
 /// <param name="Bcp47">The BCP-47 tag, e.g. <c>en-US</c>. Part of the compile cache key (§5).</param>
@@ -44,9 +45,11 @@ public sealed record CultureSpec(
     /// The engine's default culture: <c>en-US</c>, LCID <c>0409</c> (§1, §15 rule 4).
     /// </summary>
     /// <remarks>
-    /// <para>Hard-coded rather than read from <c>CultureInfo.GetCultureInfo("en-US")</c>: the whole
-    /// point of the snapshot is that the values do not come from the host. Sunday-first day order
-    /// and January-first month order match the <c>ddd</c>/<c>mmm</c> indexing §10 uses.</para>
+    /// <para>The generated snapshot's en-US row, not a second copy of it — one instance, reachable
+    /// under the name §1 published. The values still do not come from the host at run time: they
+    /// come from <c>CultureData.g.cs</c>, which <c>tools/gen-cultures</c> wrote on a maintainer's
+    /// machine and which is committed. Sunday-first day order and January-first month order match
+    /// the <c>ddd</c>/<c>mmm</c> indexing §10 uses.</para>
     /// <para><b>Do not mutate the arrays this instance holds.</b> It is one shared instance for the
     /// whole process, so writing through <see cref="MonthNames"/>, <see cref="DayNames"/>,
     /// <see cref="GroupSizes"/> or their siblings would move the engine culture underneath every
@@ -56,19 +59,5 @@ public sealed record CultureSpec(
     /// array members by reference and per-call copies would make two instances of the same culture
     /// unequal. A caller needing a variant constructs its own <see cref="CultureSpec"/>.</para>
     /// </remarks>
-    public static CultureSpec EnUs { get; } = new(
-        Bcp47: "en-US",
-        DecimalSep: ".",
-        GroupSep: ",",
-        GroupSizes: [3],
-        MonthNames:
-        [
-            "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December",
-        ],
-        MonthAbbr: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-        DayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-        DayAbbr: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        AmDesignator: "AM",
-        PmDesignator: "PM");
+    public static CultureSpec EnUs => CultureData.EngineDefault;
 }

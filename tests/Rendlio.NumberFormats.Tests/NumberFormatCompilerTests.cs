@@ -504,7 +504,7 @@ public sealed class NumberFormatCompilerTests
     public void A_locale_modifier_parses_its_currency_literal_and_selects_the_section_culture()
     {
         // §15: the currency literal is emitted verbatim at the modifier's position, and the LCID
-        // selects the section culture. 0409 is the one row of the snapshot this module ships.
+        // selects the section culture. 0409 is §15.4's first row — the engine default.
         CompiledFormat resolved = Compile("[$-409]#,##0.00");
 
         resolved.Diagnostics.ShouldBeEmpty();
@@ -517,15 +517,41 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <summary>
-    /// §15 rule 3: an LCID outside the snapshot falls back to the engine culture and says so. Every
-    /// LCID but <c>0409</c> is outside it until the culture child lands §15 rule 4's 26 rows — so
-    /// this is the documented fallback taking effect, not a gap.
+    /// §15 rule 4: a covered LCID selects that culture for the section, quietly — no diagnostic,
+    /// because resolving a snapshotted locale is not a deviation from anything.
+    /// </summary>
+    /// <param name="code">A locale modifier §15.4 covers.</param>
+    /// <param name="tag">The BCP-47 tag it must resolve to.</param>
+    [Theory]
+    [InlineData("[$-407]0", "de-DE")]
+    [InlineData("[$€-407]#,##0.00", "de-DE")]
+    [InlineData("[$-439]#,##0", "hi-IN")]
+    [InlineData("[$-411]yyyy/m/d", "ja-JP")]
+    public void An_LCID_inside_the_snapshot_selects_its_culture_without_a_diagnostic(
+        string code,
+        string tag)
+    {
+        CompiledFormat compiled = Compile(code);
+
+        compiled.Diagnostics.ShouldBeEmpty();
+        compiled.Sections[0].Culture.Bcp47.ShouldBe(tag);
+
+        // The section holds the snapshot's own instance, not a copy: §5's cache key is the tag, so
+        // two compilations of the same locale must not disagree about the culture behind it.
+        CultureData.TryGet(tag, out CultureSpec expected).ShouldBeTrue();
+        compiled.Sections[0].Culture.ShouldBeSameAs(expected);
+    }
+
+    /// <summary>
+    /// §15 rule 3: an LCID outside §15.4's 26 falls back to the engine culture and says so. Rules 1
+    /// (high-bit stripping) and 2 (<c>F800</c>/<c>F400</c>) are the §15 child's and are reached as
+    /// rule-3 misses meanwhile — the documented fallback taking effect, not a gap.
     /// </summary>
     /// <param name="code">A locale modifier the snapshot does not cover.</param>
     /// <param name="localeId">The LCID the warning must name.</param>
     [Theory]
-    [InlineData("[$-407]0", 0x0407)]
-    [InlineData("[$€-407]0", 0x0407)]
+    [InlineData("[$-405]0", 0x0405)]
+    [InlineData("[$€-40E]0", 0x040E)]
     [InlineData("[$-F800]0", 0xF800)]
     [InlineData("[$-F400]0", 0xF400)]
     [InlineData("[$-10407]0", 0x10407)]

@@ -199,10 +199,13 @@ public sealed class NumberFormatEngineTests
     }
 
     [Fact]
-    public void The_engine_culture_default_is_the_hard_coded_en_US_snapshot()
+    public void The_engine_culture_default_is_the_committed_en_US_snapshot()
     {
-        // §1: the engine never reads OS/ICU culture data at run time, so these are literals rather
-        // than a CultureInfo lookup — a host with a different ICU version must not move them.
+        // §1: the engine never reads OS/ICU culture data at run time. These values come from the
+        // committed CultureData.g.cs rather than from a CultureInfo lookup, so a host with a
+        // different ICU version cannot move them; CultureDataTests owns the rest of the snapshot,
+        // this pins the row the engine falls back to when no [$…-LCID] modifier is present.
+        CultureSpec.EnUs.ShouldBeSameAs(CultureData.EngineDefault);
         CultureSpec.EnUs.Bcp47.ShouldBe("en-US");
         CultureSpec.EnUs.DecimalSep.ShouldBe(".");
         CultureSpec.EnUs.GroupSep.ShouldBe(",");
