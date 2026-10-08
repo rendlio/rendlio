@@ -209,6 +209,9 @@ internal static class NumberFormatCompiler
 
             if (exponent >= 0)
             {
+                // §8 renders one mantissa and one exponent, and the §5 model has one slot for the
+                // marker, so a second is a code that algorithm has no reading of. OPEN-15 carries
+                // the probe for what Excel does with it.
                 build.Failure = "more than one exponent marker in a section";
                 return build;
             }
@@ -298,7 +301,7 @@ internal static class NumberFormatCompiler
             if (found >= 0)
             {
                 // §9 approximates one fraction per section; a second separator is a code its
-                // algorithm has no reading of.
+                // algorithm has no reading of. OPEN-15 carries the probe.
                 failure = "more than one fraction separator in a section";
                 return -1;
             }

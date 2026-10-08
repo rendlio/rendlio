@@ -240,6 +240,10 @@ internal static class FormatSectionScanner
         char marker = section[index];
         if (index + 1 >= section.Length)
         {
+            // §4's rows are `*x` and `_x`, so a marker with nothing after it matches no token and
+            // takes "everything not matching a token below is invalid". Note that §4 pins the other
+            // dangling case — a trailing `\` is *dropped* — and says nothing about these two, so
+            // this reading is a documented fallback rather than a measured one: OPEN-15's probe.
             scan.Failure = $"'{marker}' at section end has no character to apply to";
             return section.Length;
         }
@@ -350,7 +354,7 @@ internal static class FormatSectionScanner
         {
             // §14 gives the selected section one colour, so a second modifier is a code the
             // compiled model cannot represent. Rejecting the code reports the loss; keeping one of
-            // the two silently would not.
+            // the two silently would not. OPEN-15 carries the probe.
             scan.Failure = "more than one colour modifier in a section";
             return;
         }
