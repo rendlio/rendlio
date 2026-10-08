@@ -642,15 +642,26 @@ internal sealed class ConditionalFormattingReader
         incomplete = false;
 
         // The ten members below have no classic source: §1 states their defaults only on the x14
-        // element, so a classic dataBar with no twin has no stated rule (FS-04 Open 9). The x14
-        // defaults are the only values the spec states anywhere for them, and @border has none
-        // even there. One of them defaults to 1 rather than 0 — §1's twin-merge bullet makes
-        // NegativeBorderSameAsPositive "the twin's @negativeBarBorderColorSameAsPositive when
-        // there is a twin and that attribute's own default 1 when there is not" — so `default`
-        // would be wrong for it where it is right for the rest. Nothing is lost when a twin
-        // exists (the x14 side stays unmerged, so §1's override still runs), and the three
-        // classic values above are never touched by x14's own 0/100/1 defaults, which would
-        // destroy what this element states.
+        // element, so a classic dataBar with no twin has no stated rule there (FS-04 Open 9).
+        // Five of them — @gradient, @border, @direction, @axisPosition and
+        // @negativeBarColorSameAsPositive — now come from §1's *classic* default column, measured
+        // on the oracle rig (Open 9, resolved; docs/internal/oracle-probes/FS-04-open-9.md). Two
+        // of those five are NOT the x14 default: Excel applies neither `axisPosition=automatic`
+        // nor `negativeBarColorSameAsPositive=0` to a twinless element, and taking those would
+        // draw an axis line and paint negative bars sRGB(255,0,0) where Excel paints plain
+        // leading-edge bars in the positive colour.
+        //
+        // The other five — the four colours and NegativeBorderSameAsPositive — the probe did not
+        // measure (§5.9's negative outline is Open 10, which came after it), so for them the x14
+        // defaults remain the only values the spec states anywhere. One defaults to 1 rather than
+        // 0: §1's twin-merge bullet makes NegativeBorderSameAsPositive "the twin's
+        // @negativeBarBorderColorSameAsPositive when there is a twin and that attribute's own
+        // default 1 when there is not", so `default` would be wrong for it where it is right for
+        // the rest.
+        //
+        // Nothing is lost when a twin exists — the x14 side stays unmerged, so §1's override still
+        // runs — and the three classic values above are never touched by x14's own 0/100/1
+        // defaults, which would destroy what this element states.
         return new DataBarSpec(
             cfvos[0],
             cfvos[1],
@@ -660,13 +671,17 @@ internal sealed class ConditionalFormattingReader
             showValue,
             Gradient: true,
             Border: false,
+
+            // Unset, not materialised: the file states none of the three, and §5.9 derives the
+            // effective colour from the flags. Excel's object model does report a concrete colour
+            // for each, but only as an echo of the flag it resolved.
             BorderColor: null,
             NegativeFill: null,
             NegativeBorderColor: null,
             AxisColor: null,
             DataBarDirection.Context,
-            DataBarAxisPosition.Automatic,
-            NegativeSameAsPositive: false,
+            DataBarAxisPosition.None,
+            NegativeSameAsPositive: true,
             NegativeBorderSameAsPositive: true);
     }
 

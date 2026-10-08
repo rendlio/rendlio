@@ -1,0 +1,230 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Rendlio.Model;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// The evidence trail behind FS-04 §1's classic <c>dataBar</c> default column (open decision 9).
+/// <para>
+/// Those five values are normative FS text whose entire justification is one document —
+/// the unpublished oracle-probe record FS-04-open-9 — recording what licensed Excel did with one
+/// committed workbook. Unlike the FS-01 probe, the driver survives
+/// (<c>tools/oracle-probe/fs04-open-9.ps1</c>), so the observations CAN be re-derived; but they can
+/// only be re-derived against the bytes they were taken from. This class protects that pairing, on
+/// the same model as <see cref="Fs01ProbeEvidenceTests"/>.
+/// </para>
+/// <para>Three kinds of drift would each leave the FS citing evidence about something else:</para>
+/// <list type="bullet">
+/// <item>the fixture regenerated or edited, so the recorded SHA-256 describes other bytes;</item>
+/// <item>FS-04 §1's table edited without the reader, or the reader without the table, so the
+/// normative default and the shipped default diverge silently;</item>
+/// <item>the probe record's own summary table edited away from §1's, so the two documents disagree
+/// about what was measured.</item>
+/// </list>
+/// </summary>
+public sealed class Fs04Open9ProbeEvidenceTests
+{
+    private const string ProbeRecord = "docs/internal/oracle-probes/FS-04-open-9.md";
+
+    private const string Fs04 = "docs/FS/FS-04-conditional-formatting.md";
+
+    private const string FixtureReadme = "spec/fixtures/CF/data-bar-classic-defaults/README.md";
+
+    private const string Driver = "tools/oracle-probe/fs04-open-9.ps1";
+
+    /// <summary>The Excel build every reading in the probe record is stated against.</summary>
+    private const string ObservedBuild = "16.0.20326.20100";
+
+    /// <summary>
+    /// Probe record §2's input row: the relative path and the SHA-256 the document says the
+    /// observations were made against. Same shape as the FS-01 record's, deliberately.
+    /// </summary>
+    private static readonly Regex HashRow = new(
+        @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// The five attributes of FS-04 §1's classic default column, the token the FS must state for
+    /// each, and the value the reader must produce. This array IS the double entry: the FS cell and
+    /// the <see cref="DataBarSpec"/> member are asserted against one literal, so changing either
+    /// one alone fails.
+    /// </summary>
+    private static readonly (string Attribute, string Token, Func<DataBarSpec, bool> Holds)[] ClassicDefaults =
+    [
+        ("@gradient", "**1**", static bar => bar.Gradient),
+        ("@border", "**0**", static bar => !bar.Border),
+        ("@axisPosition", "**none**", static bar => bar.AxisPosition == DataBarAxisPosition.None),
+        ("@negativeBarColorSameAsPositive", "**1**", static bar => bar.NegativeSameAsPositive),
+        ("@direction", "**context**", static bar => bar.Direction == DataBarDirection.Context),
+    ];
+
+    [Fact]
+    public void The_probe_records_hash_is_the_committed_fixtures_hash()
+    {
+        // The one thing that makes a re-run meaningful. If the generator changes and this hash is
+        // not updated in the same commit, FS-04 §1 cites a measurement of bytes that no longer
+        // exist — and nothing else would notice, because the fixture-vs-generator test would still
+        // pass against the new bytes.
+        Dictionary<string, string> recorded = RecordedHashes();
+
+        recorded.ShouldNotBeEmpty();
+        foreach ((string relative, string expected) in recorded)
+        {
+            Sha256(RepoFile(relative)).ShouldBe(expected, relative);
+        }
+    }
+
+    [Fact]
+    public void The_probe_record_names_exactly_the_fixture_the_probe_ran_on()
+    {
+        // Guards the other direction: a second workbook added to the fixture directory and probed
+        // without being recorded, or a recorded path that no longer exists.
+        // Repo-relative, because that is the form the record's table states and HashRow captures.
+        string[] committed =
+        [
+            .. Directory
+                .EnumerateFiles(RepoPaths.Fixture(CfFixtures.DataBarClassicDefaults), "*.xlsx")
+                .Select(static path =>
+                    $"spec/fixtures/{CfFixtures.DataBarClassicDefaults}/{Path.GetFileName(path)}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        RecordedHashes().Keys.Order(StringComparer.Ordinal).ShouldBe(committed);
+    }
+
+    [Fact]
+    public void FS_04_1s_classic_default_column_states_what_the_reader_produces()
+    {
+        // The double entry. FS-04 §1's table is the normative statement; ReadDataBar is the
+        // implementation; the probe record is the evidence. All three have to agree, and the two
+        // that a future edit is most likely to separate are the first two.
+        string section = ClassicDefaultTable(Doc(Fs04));
+        DataBarSpec bar = Bar();
+
+        foreach ((string attribute, string token, Func<DataBarSpec, bool> holds) in ClassicDefaults)
+        {
+            string row = Array.Find(
+                    section.Split('\n'),
+                    line => line.TrimStart().StartsWith("| `" + attribute + "`", StringComparison.Ordinal))
+                ?? throw new InvalidOperationException($"FS-04 §1's classic table has no row for {attribute}.");
+
+            // The classic default is the row's second cell; the third is the x14 value, kept only
+            // for contrast, and matching against the whole row would let the two swap unnoticed.
+            string classic = row.Split('|')[2];
+            classic.ShouldContain(token, Case.Sensitive, attribute);
+            holds(bar).ShouldBeTrue($"{attribute}: FS-04 §1 states {token}, the reader disagrees.");
+        }
+    }
+
+    [Fact]
+    public void The_three_x14_colours_are_declared_unset_by_the_FS_and_left_null_by_the_reader()
+    {
+        // Same double entry for the members the table deliberately does not carry a value for.
+        DataBarSpec bar = Bar();
+        string table = ClassicDefaultTable(Doc(Fs04));
+
+        foreach (string colour in new[] { "x14:borderColor", "x14:negativeFillColor", "x14:axisColor" })
+        {
+            table.ShouldContain(colour, Case.Sensitive);
+        }
+
+        table.ShouldContain("**unset**", Case.Sensitive);
+        bar.BorderColor.ShouldBeNull();
+        bar.NegativeFill.ShouldBeNull();
+        bar.AxisColor.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Every_document_in_the_trail_states_the_same_observed_build()
+    {
+        // No pinned-channel re-baseline has been run (FS-13 §2.4), so every claim here is
+        // build-scoped. A document that dropped or changed the build would be over-claiming.
+        Doc(ProbeRecord).ShouldContain(ObservedBuild, Case.Sensitive);
+        Doc(Fs04).ShouldContain(ObservedBuild, Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_trail_cross_references_resolve_to_files_that_exist()
+    {
+        // A citation to a moved or renamed artefact is how an evidence trail rots quietly. The
+        // record, the FS, the fixture README and the driver all point at each other.
+        foreach (string document in new[] { ProbeRecord, Fs04, FixtureReadme })
+        {
+            string text = Doc(document);
+            foreach (Match citation in Citation.Matches(text))
+            {
+                File.Exists(RepoFile(citation.Value)).ShouldBeTrue($"{document} cites {citation.Value}");
+            }
+        }
+
+        // Named rather than pattern-matched: the whole point of committing the driver is that the
+        // record's "Reproducing" section is runnable, so its absence must fail loudly.
+        File.Exists(RepoFile(Driver)).ShouldBeTrue(Driver);
+        Doc(ProbeRecord).ShouldContain(Driver, Case.Sensitive);
+        Doc(Fs04).ShouldContain("oracle-probes/FS-04-open-9.md", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_9_is_marked_resolved_and_keeps_its_evidence()
+    {
+        // The row is struck through rather than deleted, so the reversal stays visible: two of the
+        // five values shipped wrong before the probe, and a reader of the FS should be able to see
+        // that without going through git history.
+        string row = Array.Find(
+                Doc(Fs04).Split('\n'),
+                static line => line.StartsWith("| 9 |", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException("FS-04 has no open-decision row 9.");
+
+        row.ShouldContain("~~", Case.Sensitive);
+        row.ShouldContain("**Resolved**", Case.Sensitive);
+        row.ShouldContain(ProbeRecord, Case.Sensitive);
+        row.ShouldContain(Driver, Case.Sensitive);
+    }
+
+    /// <summary>
+    /// Citations this trail makes to repo artefacts. Deliberately excludes <c>oracle-output/</c>,
+    /// which <c>.gitignore</c> keeps out of the tree (FS-13), so those paths are not assertable.
+    /// </summary>
+    private static readonly Regex Citation = new(
+        @"spec/fixtures/[A-Za-z0-9._/-]+\.(?:xlsx|md)|docs/internal/oracle-probes/[A-Za-z0-9._-]+\.md|tools/oracle-probe/[A-Za-z0-9._-]+\.(?:ps1|md)",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// FS-04 §1's classic-default block: the bullet that introduces it through the paragraph that
+    /// cites the probe. Sliced rather than regexed whole so a row added to the table is included.
+    /// </summary>
+    private static string ClassicDefaultTable(string fs04)
+    {
+        int start = fs04.IndexOf("**Classic `dataBar` defaults", StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, "FS-04 §1 has no classic dataBar default column.");
+        int end = fs04.IndexOf("- All `<color>` elements", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start);
+        return fs04[start..end];
+    }
+
+    private static DataBarSpec Bar() =>
+        WorksheetRun.BuildFile(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults))
+            .Only.Sheet.ConditionalFormatting[0].Rules[0].DataBar.ShouldNotBeNull();
+
+    private static Dictionary<string, string> RecordedHashes()
+    {
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (Match row in HashRow.Matches(Doc(ProbeRecord)))
+        {
+            hashes.Add(row.Groups["path"].Value, row.Groups["sha"].Value);
+        }
+
+        return hashes;
+    }
+
+    private static string RepoFile(string relative) =>
+        Path.Combine(RepoPaths.Root, relative.Replace('/', Path.DirectorySeparatorChar));
+
+    private static string Doc(string relative) => File.ReadAllText(RepoFile(relative));
+
+    private static string Sha256(string path) =>
+        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+}
