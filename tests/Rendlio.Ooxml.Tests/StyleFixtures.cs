@@ -95,6 +95,13 @@ internal static class StyleFixtures
     internal const int OutOfPaletteIndex = 66;
 
     /// <summary>
+    /// Entries per <c>a:fmtScheme</c> style list in <see cref="FontsThemeScheme"/>'s and
+    /// <see cref="BordersAllStyles"/>' theme — <c>CT_StyleMatrix</c>'s <c>minOccurs</c>
+    /// (ECMA-376 Part 1 §20.1.4.1.14), which desktop Excel enforces.
+    /// </summary>
+    internal const int StyleMatrixMinimum = 3;
+
+    /// <summary>
     /// How many fills <see cref="AppendBaseFills"/> writes — and therefore the <c>fillId</c> of the
     /// first fill after them.
     /// </summary>
@@ -1291,9 +1298,15 @@ internal static class StyleFixtures
             // CT_Border declares `vertical` and `horizontal` too (they style the inner edges of a
             // dxf's range). §6.6 names five sides and the model carries five; a reader that took
             // any element with a @style would come back with something here.
+            //
+            // Why the children are in this order: CT_Border sequences them `left, right, top,
+            // bottom, diagonal, vertical, horizontal`, and desktop Excel enforces the sequence —
+            // `vertical, horizontal, left` refuses the whole workbook on 16.0.20326, with nothing
+            // else changed. See the fixture README's §Provenance. The case is indifferent to the
+            // order: what it pins is which children are READ, and `left` is read from either.
             new BorderCase(
                 "sides §6.6 does not name are not read",
-                """<border><vertical style="thick"/><horizontal style="thick"/><left style="thin"/></border>""",
+                """<border><left style="thin"/><vertical style="thick"/><horizontal style="thick"/></border>""",
                 BorderRecord.None with { Left = new BorderEdge(BorderStyle.Thin, null) }),
         ]);
 
@@ -1825,12 +1838,47 @@ internal static class StyleFixtures
 
         xml.Append("</a:fontScheme>");
         xml.Append("""<a:fmtScheme name="RendlioRecordsFixture">""");
-        xml.Append("<a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/>");
+        AppendStyleMatrix(xml);
         xml.Append("</a:fmtScheme>");
         xml.Append("</a:themeElements>");
         xml.Append("<a:objectDefaults/><a:extraClrSchemeLst/>");
         xml.Append("</a:theme>");
         return xml.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="RecordsTheme"/>'s four <c>a:fmtScheme</c> style lists, each carrying
+    /// <see cref="StyleMatrixMinimum"/> entries.
+    /// </summary>
+    /// <remarks>
+    /// Nothing FS-01 §6.4 or §6.6 reads comes from here; the lists are scaffolding. They are filled
+    /// rather than left empty because <c>CT_StyleMatrix</c> (ECMA-376 Part 1 §20.1.4.1.14) gives
+    /// each a <c>minOccurs</c> of three, and desktop Excel enforces it: the empty form was a cause
+    /// of both fixtures being refused, measured one variable at a time on 16.0.20326 and recorded
+    /// in each fixture's own <c>README.md</c>. The fill colour is <see cref="FormatSchemeDecoy"/>,
+    /// so this theme now carries the same match-<c>a:srgbClr</c>-by-name tripwire
+    /// <see cref="Theme"/> does.
+    /// </remarks>
+    /// <param name="xml">The theme part being built.</param>
+    private static void AppendStyleMatrix(StringBuilder xml)
+    {
+        string fill = FormattableString.Invariant(
+            $"""<a:solidFill><a:srgbClr val="{FormatSchemeDecoy}"/></a:solidFill>""");
+
+        foreach ((string list, string entry) in (ReadOnlySpan<(string, string)>)[
+            ("fillStyleLst", fill),
+            ("lnStyleLst", FormattableString.Invariant($"<a:ln>{fill}</a:ln>")),
+            ("effectStyleLst", "<a:effectStyle><a:effectLst/></a:effectStyle>"),
+            ("bgFillStyleLst", fill)])
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<a:{list}>");
+            for (int index = 0; index < StyleMatrixMinimum; index++)
+            {
+                xml.Append(entry);
+            }
+
+            xml.Append(CultureInfo.InvariantCulture, $"</a:{list}>");
+        }
     }
 
     private static byte[] Package(string styles, string sheet, string? theme)

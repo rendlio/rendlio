@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml.Linq;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -23,6 +24,19 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 public sealed class StyleRecordFixtureTests
 {
+    private static readonly XNamespace Spreadsheet =
+        "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private static readonly XNamespace Drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    /// <summary>The four style lists <c>CT_StyleMatrix</c> declares, in its own order.</summary>
+    private static readonly string[] StyleMatrixLists =
+        ["fillStyleLst", "lnStyleLst", "effectStyleLst", "bgFillStyleLst"];
+
+    /// <summary>The order <c>CT_Border</c> sequences a <c>border</c>'s children in.</summary>
+    private static readonly string[] BorderChildSequence =
+        ["left", "right", "top", "bottom", "diagonal", "vertical", "horizontal"];
+
     /// <summary>Every <c>fonts/font</c> the §6.4 fixture declares, by index.</summary>
     public static TheoryData<int> FontCases => Indices(StyleFixtures.FontCases.Count);
 
@@ -528,6 +542,58 @@ public sealed class StyleRecordFixtureTests
         FontRecord.Default.Name.ShouldBeNull();
         FontRecord.Default.SizePt.ShouldBeNull();
         BorderRecord.None.IsDrawn.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(StyleFixtures.FontsThemeScheme)]
+    [InlineData(StyleFixtures.BordersAllStyles)]
+    public void The_shared_theme_fills_every_style_matrix_list_to_its_schema_minimum(string fixture)
+    {
+        // An empty a:fmtScheme style list is one of the causes each fixture's own README records for
+        // desktop Excel refusing the package: CT_StyleMatrix (ECMA-376 Part 1 §20.1.4.1.14) gives
+        // each of the four lists a minOccurs of three. Rendlio reads nothing out of them, so
+        // no other assertion in the tree would notice them going back to empty and only a probe run
+        // on a Windows box with Excel would — which is why this guard exists here instead.
+        XElement matrix = XDocument.Parse(Part(fixture, "xl/theme/theme1.xml"))
+            .Descendants(Drawing + "fmtScheme")
+            .ShouldHaveSingleItem();
+
+        foreach (string list in StyleMatrixLists)
+        {
+            matrix.Elements(Drawing + list)
+                .ShouldHaveSingleItem()
+                .Elements()
+                .Count()
+                .ShouldBe(StyleFixtures.StyleMatrixMinimum, list);
+        }
+    }
+
+    [Fact]
+    public void Every_border_states_its_children_in_CT_Border_s_sequence()
+    {
+        // The other cause §Provenance records for this package: `vertical, horizontal, left` —
+        // three children out of CT_Border's sequence, with nothing else wrong — and reordering them
+        // alone made Excel open the workbook. Rendlio resolves a border child by name, so document
+        // order is invisible to every other assertion in this class; a reorder would go green here
+        // and silently re-break the bytes. Pinned on all the records rather than the one that had
+        // it, and against the schema sequence rather than the literal markup.
+        XElement borders = XDocument.Parse(Part(StyleFixtures.BordersAllStyles, "xl/styles.xml"))
+            .Descendants(Spreadsheet + "borders")
+            .ShouldHaveSingleItem();
+
+        borders.Elements(Spreadsheet + "border").Count().ShouldBe(StyleFixtures.BorderCases.Count);
+
+        foreach (XElement border in borders.Elements(Spreadsheet + "border"))
+        {
+            int[] positions =
+            [
+                .. border.Elements()
+                    .Select(static child => Array.IndexOf(BorderChildSequence, child.Name.LocalName)),
+            ];
+
+            positions.ShouldNotContain(-1, border.ToString());
+            positions.ShouldBe([.. positions.Order()], border.ToString());
+        }
     }
 
     /// <summary>The attribute paths a fixture's <b>W2010</b>s name, from its own case table.</summary>

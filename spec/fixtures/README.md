@@ -144,6 +144,27 @@ each: `rich-text-escapes`' theme part was schema-incomplete by accident and its 
 `detect-only-parts` turned out to be refused by five constructs it deliberately carries, so its
 README now declares the refusal and the row was promoted by hand.
 
+**Two rows have now left it, one by each exit.** `STY/fonts-theme-scheme` and
+`STY/borders-all-styles` landed together, were caught by this gate the same day, and are worth
+reading as a pair because the same diagnosis sent them opposite ways:
+
+| row | exit | what it turned on |
+|---|---|---|
+| `STY/borders-all-styles` | **fixed** → `opens` | two accidents — an empty `a:fmtScheme` in the theme its generator writes, and one `border` stating its children out of `CT_Border`'s sequence. Neither was anything §6.6 asserts, so both could simply go. |
+| `STY/fonts-theme-scheme` | **declared** → `refuses-by-design` | four `fonts/font` constructs Excel will not load that FS-01 §6.4 (OPEN-32) is precisely about. Correcting them would have deleted the fixture's own subject matter, so the refusal is declared in its README instead. |
+
+So the question a `refuses-undeclared` row asks is not "is this workbook valid" but **"is the
+invalid thing the point?"** — and it has to be asked construct by construct, because one package
+answered it both ways.
+
+**The trap that cost the most, worth reading before touching another of these rows.** A package can
+hold several independent refusals at once. Correcting one suspect in a package that holds five and
+seeing it still refuse proves nothing about that suspect — so a fix that does not flip the verdict
+has **not** been disproved. Both fixtures above had the `a:fmtScheme` arity recorded as "ruled out"
+on exactly that mistake, and it was a real cause in both. Isolate one variable against a package
+where every other known cause is neutralised, and confirm each in both directions: the construct
+alone refuses, and correcting it alone opens.
+
 The three rows marked **this gate** were the mechanism paying for itself: each was a hand-authored
 package whose own README called it an ordinary workbook and claimed no refusal, each landed on `main`
 while this ledger was being built, and each reddened the gate the same day. Without it the next
@@ -203,6 +224,12 @@ and the probe driver, retained this time:
 for the four style-fixture rows, and
 [`docs/internal/oracle-probes/cf-blocks-parse-refusal.md`](../../docs/internal/oracle-probes/cf-blocks-parse-refusal.md)
 for `PARSE/cf-blocks-parse`, whose §5 also carries the leave-one-out that closes its count at four.
+
+The two rows resolved above are the first measurement of that claim, and it held: their one shared
+cause was `StyleFixtures.RecordsTheme()` — a single builder path that two fixtures call, not the
+`ZipBuilder` scaffolding every fixture calls — and everything else was per-fixture content. Which
+also means "they all carry a theme part" was a correlation, not the discriminator: a *known-good*
+theme grafted wholesale into `STY/fonts-theme-scheme` still refused.
 
 ---
 
