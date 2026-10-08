@@ -26,6 +26,24 @@ dotnet test rendlio.sln               # unit + fixture tests
 dotnet format rendlio.sln --verify-no-changes   # .editorconfig gate; CI blocks on it
 ```
 
+**Never claim "tests green" from a bare `dotnet test` alone.** A crashed test host still prints
+`Passed!  - Failed: 0, Passed: N, Skipped: 0` for the batches that reported before it died, and the
+abort line lands dozens of lines earlier in a twenty-five-assembly log — so a run that lost a whole
+assembly reads as green. The suite-wide verdict is two commands, and the second one is the one that
+counts:
+
+```bash
+rm -rf artifacts/test-results     # dotnet test adds to this directory, it does not clear it
+dotnet test rendlio.sln --no-build --logger trx --results-directory artifacts/test-results
+dotnet run --project tools/test-gate -- check        # nothing aborted, nothing missing, nothing short
+```
+
+Run the second **even when the first exits non-zero** — that is when it has the most to say, because
+it names the assembly that aborted or went missing. It cross-checks the run against
+`spec/test-assemblies.json`; `tools/test-gate/README.md` has the finding codes and the reproduction.
+Removing or skipping a test lowers a floor: refresh it with `test-gate update` from a clean run, in
+the same commit.
+
 `dotnet format rendlio.sln` (without `--verify-no-changes`) fixes what the gate reports.
 The build enforces the code-style analyzers; the format gate additionally enforces the
 file-level rules the compiler cannot see — charset (no UTF-8 BOM, `*.sln` excepted),

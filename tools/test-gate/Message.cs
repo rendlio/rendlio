@@ -1,0 +1,121 @@
+using System.Globalization;
+
+namespace Rendlio.Tools.TestGate;
+
+/// <summary>
+/// Every finding this tool can emit, with its code. One place, so the codes cannot collide and the
+/// README's table can be checked against the source.
+/// </summary>
+/// <remarks>
+/// A finding always names the assembly it is about. The whole point of the gate is that a
+/// solution-wide run's console output does not — the abort line and the affected assembly's
+/// misleading <c>Passed!</c> summary can be forty lines apart in a twenty-four-assembly log.
+/// </remarks>
+internal static class Message
+{
+    /// <summary>TRN001 — there is nothing to read, so nothing can be concluded.</summary>
+    /// <param name="results">The directory that was searched.</param>
+    /// <returns>The finding.</returns>
+    internal static string NoResults(string results) =>
+        "TRN001: no .trx file under '" + results
+            + "' — a gate with nothing to read cannot pass. Run dotnet test with"
+            + " --logger trx --results-directory <dir> first.";
+
+    /// <summary>TRN002 — a results file could not be read.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="reason">What stopped the read.</param>
+    /// <returns>The finding.</returns>
+    internal static string UnreadableTrx(string file, string reason) =>
+        "TRN002: " + file + " could not be read as a TRX — " + reason;
+
+    /// <summary>
+    /// TRN003 — the run did not complete and nothing in its counters says why. The crash detector,
+    /// and the reason this tool reads the TRX rather than the console: a host that dies mid-run
+    /// still prints <c>Passed!  - Failed: 0, …</c> for the batches that had already reported.
+    /// </summary>
+    /// <param name="subject">The assembly, or the file when it attributes to none.</param>
+    /// <param name="outcome">The outcome the file records.</param>
+    /// <param name="executed">How many tests had reported before it stopped.</param>
+    /// <returns>The finding.</returns>
+    internal static string DidNotComplete(string subject, string outcome, int executed) =>
+        "TRN003: " + subject + " did not complete — ResultSummary/@outcome is '" + outcome
+            + "' after " + Count(executed) + ", and no failing test explains it. The console prints"
+            + " 'Passed!' for the batches that reported before the host died; the tests that never"
+            + " ran are in no count at all. Re-run this assembly on its own to see them.";
+
+    /// <summary>TRN004 — a results file that attributes to no assembly.</summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The finding.</returns>
+    internal static string Unattributed(string file) =>
+        "TRN004: " + file + " reported no test result, so which assembly it covers is unknowable."
+            + " A run that dies before its first batch leaves exactly this.";
+
+    /// <summary>TRN005 — an expected assembly produced no results at all.</summary>
+    /// <param name="subject">The declared assembly.</param>
+    /// <returns>The finding.</returns>
+    internal static string NoResultsForAssembly(string subject) =>
+        "TRN005: " + subject + " is declared in " + TestAssemblyManifest.RelativePath
+            + " but produced no results. Nothing in the results directory can say so — an assembly"
+            + " that never reported leaves nothing behind — which is why the expected set is"
+            + " committed rather than inferred from the run.";
+
+    /// <summary>TRN006 — fewer tests ran than the manifest records.</summary>
+    /// <param name="subject">The assembly.</param>
+    /// <param name="executed">What ran.</param>
+    /// <param name="minimum">What the manifest records.</param>
+    /// <returns>The finding.</returns>
+    internal static string Short(string subject, int executed, int minimum) =>
+        "TRN006: " + subject + " executed " + Number(executed) + " tests, below the recorded "
+            + Number(minimum) + ". Either tests were lost, or the floor is stale — refresh it with"
+            + " `test-gate update` in the same commit that removes them.";
+
+    /// <summary>TRN007 — results for an assembly the manifest does not declare.</summary>
+    /// <param name="subject">The assembly.</param>
+    /// <returns>The finding.</returns>
+    internal static string Undeclared(string subject) =>
+        "TRN007: " + subject + " reported results but is not in " + TestAssemblyManifest.RelativePath
+            + ", so nothing floors it and its absence from a later run would go unnoticed."
+            + " Add it with `test-gate update`.";
+
+    /// <summary>TRN008 — an assembly reported failures.</summary>
+    /// <param name="subject">The assembly.</param>
+    /// <param name="failed">How many failed.</param>
+    /// <returns>The finding.</returns>
+    internal static string Failures(string subject, int failed) =>
+        "TRN008: " + subject + " reported " + Number(failed) + " failing test"
+            + (failed == 1 ? string.Empty : "s") + ".";
+
+    /// <summary>TRN009 — two results files claim the same assembly.</summary>
+    /// <param name="subject">The assembly.</param>
+    /// <param name="files">The files, in the order they were read.</param>
+    /// <returns>The finding.</returns>
+    internal static string Duplicate(string subject, IEnumerable<string> files) =>
+        "TRN009: " + subject + " has results in more than one file (" + string.Join(", ", files)
+            + "), so this directory holds more than one run and no count in it belongs to a single"
+            + " one. Give each run its own --results-directory.";
+
+    /// <summary>TRN010 — the manifest itself cannot be trusted.</summary>
+    /// <param name="reason">What is wrong with it.</param>
+    /// <returns>The finding.</returns>
+    internal static string InvalidManifest(string reason) =>
+        "TRN010: " + TestAssemblyManifest.RelativePath + " is invalid — " + reason;
+
+    /// <summary>TRN010 — the manifest could not be read at all.</summary>
+    /// <param name="reason">What stopped the read.</param>
+    /// <returns>The finding.</returns>
+    internal static string UnreadableManifest(string reason) =>
+        "TRN010: " + TestAssemblyManifest.RelativePath + " could not be read — " + reason;
+
+    /// <summary>The one line a green run prints, so a reader need not open anything.</summary>
+    /// <param name="assemblies">How many assemblies reported.</param>
+    /// <param name="executed">How many tests ran across all of them.</param>
+    /// <returns>The summary line.</returns>
+    internal static string Verdict(int assemblies, int executed) =>
+        "test-gate: " + Number(assemblies) + " assemblies reported, " + Number(executed)
+            + " tests executed, none aborted, none short.";
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Count(int executed) =>
+        Number(executed) + (executed == 1 ? " test had reported" : " tests had reported");
+}

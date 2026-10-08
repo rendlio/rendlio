@@ -1,0 +1,232 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Tools.TestGate;
+
+namespace TestGate.Tests;
+
+/// <summary>What one in-process tool invocation produced.</summary>
+/// <param name="ExitCode">The tool's exit code.</param>
+/// <param name="Stdout">Everything written to stdout, LF-normalised.</param>
+/// <param name="Stderr">Everything written to stderr, LF-normalised.</param>
+internal sealed record ToolRun(int ExitCode, string Stdout, string Stderr)
+{
+    /// <summary>Non-empty stderr lines, in the order the tool emitted them.</summary>
+    internal string[] Findings =>
+        Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>The finding codes (<c>TRN003</c>, …) stderr carried, in order.</summary>
+    internal string[] Codes =>
+        [.. Findings
+            .Where(line => line.Length > 6 && line[..3] == "TRN" && line[6] == ':')
+            .Select(line => line[..6])];
+}
+
+/// <summary>
+/// A throwaway repo tree: the <c>rendlio.sln</c> marker the root walk looks for, a manifest, and a
+/// results directory the test fills with synthetic TRX files.
+/// </summary>
+/// <remarks>
+/// The tool only ever reads files, so a temp directory holding the handful of paths a test cares
+/// about is a complete environment — and it keeps the suite from changing meaning every time a test
+/// lands anywhere else in the repo.
+/// </remarks>
+internal sealed class TestRepo : IDisposable
+{
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    private TestRepo(string root)
+    {
+        Root = root;
+    }
+
+    /// <summary>Absolute path of the temp repo root.</summary>
+    internal string Root { get; }
+
+    /// <summary>Where <see cref="WriteTrx"/> puts files, and what the tool reads by default.</summary>
+    internal string ResultsDirectory => Absolute(Program.DefaultResultsDirectory);
+
+    /// <summary>Creates an empty tree carrying only the root marker.</summary>
+    /// <returns>The tree.</returns>
+    internal static TestRepo Create()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "rendlio-testgate-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var repo = new TestRepo(root);
+
+        repo.Write(RepoLocator.Marker, string.Empty);
+        Directory.CreateDirectory(repo.ResultsDirectory);
+        return repo;
+    }
+
+    /// <summary>Writes a manifest declaring the given rows.</summary>
+    /// <param name="rows">The rows, in any order — they are written sorted.</param>
+    internal void WriteManifest(params (string Assembly, string Framework, int Minimum)[] rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        Write(
+            TestAssemblyManifest.RelativePath,
+            TestAssemblyManifest.Render(
+                rows.Select(row => new TestAssemblyRow(row.Assembly, row.Framework, row.Minimum))));
+    }
+
+    /// <summary>Writes a manifest verbatim, for the shapes <see cref="WriteManifest"/> cannot express.</summary>
+    /// <param name="json">The file's exact text.</param>
+    internal void WriteManifestText(string json) => Write(TestAssemblyManifest.RelativePath, json);
+
+    /// <summary>
+    /// Writes a TRX for one assembly, in the shape this repo's runner produces.
+    /// </summary>
+    /// <param name="assembly">The assembly the results came from.</param>
+    /// <param name="framework">The TFM directory it ran out of.</param>
+    /// <param name="executed">How many tests reported.</param>
+    /// <param name="outcome">
+    /// <c>ResultSummary/@outcome</c>. Defaults to what VSTest itself writes — <c>Failed</c> when a
+    /// test failed, <c>Completed</c> otherwise. Pass <c>Failed</c> with no failures to get the
+    /// crash signature: an outcome saying the run did not finish over counters saying nothing went
+    /// wrong.
+    /// </param>
+    /// <param name="failed">How many of the executed tests failed.</param>
+    /// <param name="fileName">The results file's name; defaults to one per assembly and TFM.</param>
+    /// <returns>The file name written, relative to the results directory.</returns>
+    internal string WriteTrx(
+        string assembly,
+        string framework,
+        int executed,
+        string? outcome = null,
+        int failed = 0,
+        string? fileName = null)
+    {
+        string name = fileName ?? assembly + "_" + framework + ".trx";
+        Write(
+            Program.DefaultResultsDirectory + "/" + name,
+            Trx(
+                outcome ?? (failed > 0 ? "Failed" : TrxReport.CompletedOutcome),
+                executed,
+                failed,
+                Root.Replace('\\', '/') + "/tests/" + assembly + "/bin/Debug/" + framework + "/" + assembly + ".dll"));
+        return name;
+    }
+
+    /// <summary>
+    /// Writes the TRX a host that died before its first batch leaves: a summary saying the run
+    /// failed, no counters worth anything, and no <c>TestDefinitions</c> — so nothing in the file
+    /// says which assembly it was.
+    /// </summary>
+    /// <param name="fileName">The results file's name.</param>
+    internal void WriteUnattributedTrx(string fileName = "aborted.trx") =>
+        Write(Program.DefaultResultsDirectory + "/" + fileName, Trx("Failed", executed: 0, failed: 0, codeBase: null));
+
+    /// <summary>Writes a file into the results directory verbatim.</summary>
+    /// <param name="fileName">The file's name.</param>
+    /// <param name="content">Its exact text.</param>
+    internal void WriteResultsFile(string fileName, string content) =>
+        Write(Program.DefaultResultsDirectory + "/" + fileName, content);
+
+    /// <summary>Reads a repo-relative file exactly as stored.</summary>
+    /// <param name="relativePath">Forward-slashed, relative to the root.</param>
+    /// <returns>The bytes as text.</returns>
+    internal string Read(string relativePath) => Utf8NoBom.GetString(File.ReadAllBytes(Absolute(relativePath)));
+
+    /// <summary>Writes a repo-relative file, creating parent directories.</summary>
+    /// <param name="relativePath">Forward-slashed, relative to the root.</param>
+    /// <param name="content">The text, written as UTF-8 without a BOM.</param>
+    internal void Write(string relativePath, string content)
+    {
+        string absolute = Absolute(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(absolute)!);
+        File.WriteAllBytes(absolute, Utf8NoBom.GetBytes(content));
+    }
+
+    /// <summary>Absolute path for a repo-relative, forward-slashed path.</summary>
+    /// <param name="relativePath">The relative path.</param>
+    /// <returns>The absolute path.</returns>
+    internal string Absolute(string relativePath) =>
+        Path.Combine(Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>Runs the tool against this repo with <c>--repo-root</c> already supplied.</summary>
+    /// <param name="args">The rest of the command line.</param>
+    /// <returns>The invocation result.</returns>
+    internal ToolRun Run(params string[] args) => RunRaw([.. args, "--repo-root", Root]);
+
+    /// <summary>Runs the tool with a verbatim argument list.</summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="currentDirectory">Where the repo-root walk starts; a temp directory by default.</param>
+    /// <returns>The invocation result.</returns>
+    internal static ToolRun RunRaw(string[] args, string? currentDirectory = null)
+    {
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+
+        int exit = Program.Run(args, stdout, stderr, currentDirectory ?? Path.GetTempPath());
+
+        return new ToolRun(exit, Normalise(stdout.ToString()), Normalise(stderr.ToString()));
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A locked temp directory must not fail a test that has already made its point.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// A TRX reduced to the elements the reader looks at, in the order VSTest writes them.
+    /// </summary>
+    /// <param name="outcome">The run's outcome.</param>
+    /// <param name="executed">The executed counter, and the number of results emitted.</param>
+    /// <param name="failed">The failed counter.</param>
+    /// <param name="codeBase">The assembly path, or null to omit <c>TestDefinitions</c> entirely.</param>
+    /// <returns>The file's text.</returns>
+    private static string Trx(string outcome, int executed, int failed, string? codeBase)
+    {
+        var builder = new StringBuilder();
+        builder.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+            .Append("<TestRun id=\"00000000-0000-0000-0000-000000000000\" name=\"probe\" ")
+            .Append("xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">\n")
+            .Append("  <Results>\n");
+
+        for (int index = 0; index < executed; index++)
+        {
+            builder.Append("    <UnitTestResult testName=\"T")
+                .Append(index.ToString(CultureInfo.InvariantCulture))
+                .Append("\" outcome=\"")
+                .Append(index < failed ? "Failed" : "Passed")
+                .Append("\" />\n");
+        }
+
+        builder.Append("  </Results>\n");
+
+        if (codeBase is not null)
+        {
+            builder.Append("  <TestDefinitions>\n    <UnitTest name=\"T0\">\n      <TestMethod codeBase=\"")
+                .Append(codeBase)
+                .Append("\" className=\"C\" name=\"T0\" />\n    </UnitTest>\n  </TestDefinitions>\n");
+        }
+
+        return builder.Append("  <ResultSummary outcome=\"")
+            .Append(outcome)
+            .Append("\">\n    <Counters total=\"")
+            .Append(executed.ToString(CultureInfo.InvariantCulture))
+            .Append("\" executed=\"")
+            .Append(executed.ToString(CultureInfo.InvariantCulture))
+            .Append("\" passed=\"")
+            .Append((executed - failed).ToString(CultureInfo.InvariantCulture))
+            .Append("\" failed=\"")
+            .Append(failed.ToString(CultureInfo.InvariantCulture))
+            .Append("\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\"")
+            .Append(" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\"")
+            .Append(" inProgress=\"0\" pending=\"0\" />\n  </ResultSummary>\n</TestRun>\n")
+            .ToString();
+    }
+
+    private static string Normalise(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+}

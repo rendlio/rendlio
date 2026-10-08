@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "assemblies": [
+    { "assembly": "Rendlio.Analyzers.Tests", "framework": "net10.0", "minimumExecuted": 152 },
+    { "assembly": "Rendlio.Charts.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+    { "assembly": "Rendlio.Cli.Tests", "framework": "net10.0", "minimumExecuted": 31 },
+    { "assembly": "Rendlio.Engine.Tests", "framework": "net10.0", "minimumExecuted": 130 },
+    { "assembly": "Rendlio.Fuzz.Tests", "framework": "net10.0", "minimumExecuted": 80 },
+    { "assembly": "Rendlio.Harness", "framework": "net10.0", "minimumExecuted": 93 },
+    { "assembly": "Rendlio.Ir.Tests", "framework": "net10.0", "minimumExecuted": 160 },
+    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+    { "assembly": "Rendlio.Licensing.Tests", "framework": "net10.0", "minimumExecuted": 8 },
+    { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 496 },
+    { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 468 },
+    { "assembly": "Rendlio.Ooxml.Tests", "framework": "net10.0", "minimumExecuted": 2251 },
+    { "assembly": "Rendlio.Ooxml.Tests", "framework": "net8.0", "minimumExecuted": 2251 },
+    { "assembly": "Rendlio.Recalc.Tests", "framework": "net10.0", "minimumExecuted": 25 },
+    { "assembly": "Rendlio.Render.Pdf.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+    { "assembly": "Rendlio.Render.Png.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+    { "assembly": "Rendlio.Report.Tests", "framework": "net10.0", "minimumExecuted": 116 },
+    { "assembly": "Rendlio.Report.Tests", "framework": "net8.0", "minimumExecuted": 116 },
+    { "assembly": "Rendlio.Text.Tests", "framework": "net10.0", "minimumExecuted": 1 },
+    { "assembly": "fixture-verdicts.Tests", "framework": "net10.0", "minimumExecuted": 107 },
+    { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 101 },
+    { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 124 },
+    { "assembly": "sec-status.Tests", "framework": "net10.0", "minimumExecuted": 64 },
+    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 45 },
+    { "assembly": "zoo-sweep.Tests", "framework": "net10.0", "minimumExecuted": 49 }
+  ]
+}

@@ -41,6 +41,12 @@ Never resolve an OPEN item by reading a competitor's source or docs (clean-room 
 - `cli-spec.json` snapshot (FS-10 §8).
 - Public API baseline (M4+), SBOM, licence-allowlist scan on every dependency change.
 - Nightly corpus non-regression: any file dropping a RUBRIC band blocks release.
+- **The test run itself covered the suite** — `tools/test-gate check`, run by `build.yml`
+  straight after `dotnet test` and with `if: always()`. A crashed test host prints
+  `Passed!  - Failed: 0, …` for the batches that reported before it died, so a run that lost a
+  whole assembly reads as green; the gate reads the TRX set against `spec/test-assemblies.json`
+  instead. **Never write "full suite N/0 green" from a bare `dotnet test`** — see CONTRIBUTING.md
+  §"Build & test" for the two-command form.
 
 ## 5. Legal & provenance rules
 

@@ -4,7 +4,8 @@
 #   1. Build with warnings-as-errors on Linux.
 #   2. Formatting: `dotnet format --verify-no-changes` — the file-level .editorconfig
 #      rules (charset, EOL, final newline, trailing whitespace) the build cannot see.
-#   3. Full test suite, results uploaded as artifacts.
+#   3. Full test suite, results uploaded as artifacts — plus the test gate that decides whether
+#      the run actually covered the suite, since a crashed test host reads as green (step 3b).
 #   4. Feature-registry check: spec/features.yaml is valid and Features.g.cs has no drift.
 #   5. CLI spec snapshot check: the CLI surface cannot change without a deliberate spec update.
 #   6. Dependency licence-policy gate: no dependency outside MIT/Apache-2.0/BSD/OFL, and the
@@ -120,11 +121,33 @@ jobs:
         continue-on-error: true
         run: dotnet run --project tools/gen-features -c Release -- validate --gate G1
 
+      # The TRX name is left at the VSTest default (`<user>_<machine>_<timestamp>_<tfm>.trx`)
+      # rather than pinned with LogFileName, and that is a fix, not a preference. Every project in
+      # a solution-wide run writes into one --results-directory, so a fixed name is one name for
+      # twenty-five assemblies: measured with a two-project probe, `LogFileName=fixed.trx` left
+      # exactly ONE file behind, whichever run finished last. This step used to pin
+      # `test-results.trx`, so the uploaded artifact has been a single assembly's results all
+      # along. The gate below identifies each file by the assembly recorded inside it, never by
+      # what it is called.
       - name: Test
         run: >
           dotnet test rendlio.sln -c Release --no-build
-          --logger "trx;LogFileName=test-results.trx"
+          --logger trx
           --results-directory artifacts/test-results
+
+      # The half of the test gate that `dotnet test` cannot be: it reports whether the tests that
+      # ran passed, not whether they ran. A crashed test host still prints
+      # `Passed!  - Failed: 0, Passed: N, Skipped: 0` for the batches that reported before it died,
+      # and the abort line lands dozens of lines earlier in a twenty-five-assembly log — so a run
+      # that lost a whole assembly reads as green. tools/test-gate/README.md records the
+      # reproduction. This step reads the TRX set instead and cross-checks it against
+      # spec/test-assemblies.json: nothing aborted, every declared assembly reported, none short.
+      #
+      # `if: always()` is deliberate. When the step above fails, this is the step that says WHICH
+      # assembly aborted or went missing, instead of leaving it forty lines up the log.
+      - name: Test gate — every assembly reported, nothing aborted, nothing short
+        if: always()
+        run: dotnet run --project tools/test-gate -c Release -- check --results artifacts/test-results
 
       # CLI spec snapshot gate: re-runs the SpecSnapshot test category as a separately
       # named check so a drift failure is visible at a glance in the PR checks list.
@@ -138,7 +161,7 @@ jobs:
           dotnet test tests/Rendlio.Cli.Tests -c Release --no-build
           --filter "Category=SpecSnapshot"
           --logger "trx;LogFileName=cli-spec-snapshot.trx"
-          --results-directory artifacts/test-results
+          --results-directory artifacts/cli-spec-snapshot
 
       # CycloneDX SBOM on every build (FS-12 §15.3). release.yml produces one per release, but
       # there is no M1 release, so nothing was producing an SBOM at all — this makes one
@@ -173,10 +196,16 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # A filtered re-run of one assembly, so it gets its own directory: dropped into
+      # artifacts/test-results it would be a second result for Rendlio.Cli.Tests, and the gate
+      # above refuses a directory holding two runs (TRN009) precisely because no count in such a
+      # directory belongs to a single one.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results-ubuntu-latest
-          path: artifacts/test-results
+          path: |
+            artifacts/test-results
+            artifacts/cli-spec-snapshot
           retention-days: 30
