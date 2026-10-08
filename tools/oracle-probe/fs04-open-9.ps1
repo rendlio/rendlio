@@ -119,10 +119,38 @@ function Read-Part([string] $path, [string] $part) {
     finally { $zip.Dispose(); $buffer.Dispose() }
 }
 
+# Counts pixels that can only be a data bar: the probe's fill is pure blue, so anything with a
+# strong blue channel and a much weaker red one is bar and nothing else is. Deliberately not a
+# byte-size or "is the file non-empty" check — a blank export is a valid PNG of the right size.
+function Measure-BarPixels([string] $png) {
+    if (-not (Test-Path $png)) { return -1 }
+    Add-Type -AssemblyName System.Drawing
+    $bitmap = New-Object System.Drawing.Bitmap $png
+    try {
+        $bars = 0
+        # Stride 2: an order of magnitude fewer GetPixel calls, and a real bar is thousands of
+        # pixels wide, so nothing detectable hides between samples.
+        for ($y = 0; $y -lt $bitmap.Height; $y += 2) {
+            for ($x = 0; $x -lt $bitmap.Width; $x += 2) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                if ($pixel.B -gt 120 -and $pixel.B -gt ($pixel.R + 30)) { $bars++ }
+            }
+        }
+
+        return $bars
+    }
+    finally { $bitmap.Dispose() }
+}
+
 function Invoke-Export {
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
     $pdf = Join-Path $OutDir 'data-bar-classic-defaults.pdf'
     if (Test-Path $pdf) { Remove-Item $pdf -Force }
+
+    # Clear last run's rasters. Without this a stale PNG — from a run where the clipboard happened
+    # to cooperate, or from an unrelated experiment — sits in the output directory looking like this
+    # run's evidence. That is precisely how the record's §3.5 went stale.
+    Get-ChildItem $OutDir -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force
 
     "input : $Fixture"
     "sha256: " + (Get-FileHash $Fixture -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -138,9 +166,16 @@ function Invoke-Export {
             [Type]::Missing, [Type]::Missing, $false)
         "pdf   : $((Get-Item $pdf).Length) bytes"
 
-        # A second, human-readable read-out of the same bars: Excel's own raster of the range.
-        # CopyPicture through a scratch chart is flaky under a hidden Excel — it is corroboration,
-        # so a miss is reported rather than fatal.
+        # A human-readable render of the same bars, ATTEMPTED ONLY. This is NOT a read-out path and
+        # nothing in the probe record rests on it: `Chart.Paste` takes whatever is on the Windows
+        # clipboard rather than the result of the preceding `CopyPicture`, so a non-blank export is
+        # not even attributable to the range it is named after — measured, two consecutive attempts
+        # on different ranges returned byte-identical images. See the record §3.5.
+        #
+        # Reported by PIXEL COUNT, never by byte count. A blank export is a structurally valid PNG
+        # of the right dimensions, so `Get-Item $png).Length` prints a success line for an empty
+        # image — which is exactly how the record once came to describe bars in a file that had
+        # none. Any probe borrowing this step must keep the pixel check.
         $sheet = $workbook.Worksheets.Item(1)
         foreach ($range in @('A1:B7', 'C8:D15')) {
             $png = Join-Path $OutDir "excel-screen-$($range -replace ':', '').png"
@@ -152,9 +187,20 @@ function Invoke-Export {
                 $chart.Chart.Paste()
                 $chart.Chart.Export($png, 'PNG') | Out-Null
                 $chart.Delete()
-                "raster: $range -> $((Get-Item $png).Length) bytes"
+
+                $bars = Measure-BarPixels $png
+                if ($bars -gt 100) {
+                    "raster: $range -> content ($bars bar pixels, $((Get-Item $png).Length) B) — corroboration only, not evidence"
+                }
+                else {
+                    # Deleted, not kept. A blank PNG sitting in the output directory is the trap
+                    # itself: it looks like this run's evidence to anyone who opens the folder
+                    # instead of reading the log. Absence is the honest artefact.
+                    Remove-Item $png -Force -ErrorAction SilentlyContinue
+                    "raster: $range -> BLANK ($bars bar pixels), export discarded — expected; see probe record §3.5, nothing rests on it"
+                }
             }
-            catch { "raster: $range -> FAILED ($($_.Exception.Message))" }
+            catch { "raster: $range -> FAILED ($($_.Exception.Message)) — expected; see probe record §3.5" }
         }
     }
     finally { Stop-Excel $workbook $excel }
