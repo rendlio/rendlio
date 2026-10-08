@@ -170,6 +170,72 @@ public sealed class DifferentialFormatTests
     }
 
     [Fact]
+    public void A_malformed_fill_colour_in_a_dxf_names_the_dxf_and_not_the_fills_table()
+    {
+        // The reason `FillDraft.Resolve` takes a `colorPathPrefix` at all. Its three colour paths
+        // are the constants `patternFill/fgColor`, `patternFill/bgColor` and
+        // `gradientFill/stop/color`, which name a place in the `fills` table — so a dxf that did
+        // not prefix them would send a reader to a `fills` record that does not contain the bad
+        // value. FS-09 §5 asks the message to name the place.
+        //
+        // The subjects are the SECOND and THIRD dxf, so the 1-based index is falsifiable too, and
+        // the fixture cannot reach any of this: every colour STY/dxf-records states is well-formed,
+        // and adding a malformed one would change input.xlsx's bytes and oblige a fresh
+        // desktop-Excel probe for a verdict already recorded.
+        StyleRunResult run = Run(
+            """<dxfs count="3"><dxf/>"""
+            + """<dxf><fill><patternFill patternType="solid"><fgColor rgb="not-a-colour"/>"""
+            + """<bgColor rgb="also-not-a-colour"/></patternFill></fill></dxf>"""
+            + """<dxf><fill><gradientFill><stop position="0"><color rgb="nor-is-this"/></stop>"""
+            + """<stop position="1"><color rgb="FF00FF00"/></stop></gradientFill></fill></dxf></dxfs>""");
+
+        Paths(run).ShouldBe(
+            [
+                "dxfs/dxf[2]/fill/patternFill/bgColor",
+                "dxfs/dxf[2]/fill/patternFill/fgColor",
+                "dxfs/dxf[3]/fill/gradientFill/stop/color",
+            ],
+            ignoreOrder: true);
+
+        // §6.7 rule 2's other half, per context: a malformed foreground takes the text/border
+        // default and a malformed background the fill default (§6.5's two omitted-colour values).
+        var pattern = (Fill.Pattern)run.Table.DifferentialFormats[1].Fill.ShouldNotBeNull();
+        pattern.Foreground.ShouldBe(Rgba.Black);
+        pattern.Background.ShouldBe(Rgba.White);
+        ((Fill.Gradient)run.Table.DifferentialFormats[2].Fill.ShouldNotBeNull())
+            .Stops[0].Color.ShouldBe(Rgba.Black);
+
+        // And the gradient arm of OPEN-33 (e): no `xf` can select a dxf, so §6.5's M1 midpoint
+        // warning does not fire here — FS-04 §6 owns what a differential gradient paints (W2511).
+        run.Has(ParseWarnings.GradientFillApproximated).ShouldBeFalse();
+        run.Has(ParseWarnings.PatternFillApproximated).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_malformed_border_colour_in_a_dxf_names_the_dxf_and_not_the_borders_table()
+    {
+        // The same claim for the third `colorPathPrefix` call site. Two sides, because the path is
+        // built per side and a reader that named one for the other would still look right in a
+        // one-side test — and the second dxf again, for the index.
+        StyleRunResult run = Run(
+            """<dxfs count="2"><dxf/>"""
+            + """<dxf><border><left><color rgb="not-a-colour"/></left>"""
+            + """<diagonal style="thin"><color rgb="also-not-a-colour"/></diagonal></border></dxf></dxfs>""");
+
+        Paths(run).ShouldBe(
+            ["dxfs/dxf[2]/border/diagonal/color", "dxfs/dxf[2]/border/left/color"],
+            ignoreOrder: true);
+
+        DxfBorder border = run.Table.DifferentialFormats[1].Border.ShouldNotBeNull();
+        border.Left.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
+        border.Diagonal.ShouldNotBeNull().Color.ShouldBe(Rgba.Black);
+
+        // The side that was never written is still unclaimed: a substituted colour is not a claim
+        // on an edge the dxf said nothing about.
+        border.Right.ShouldBeNull();
+    }
+
+    [Fact]
     public void A_dxf_record_is_read_whichever_order_the_part_states_its_tables()
     {
         // The palette a dxf's @indexed colour resolves against is `colors/indexedColors`, the last
@@ -189,8 +255,26 @@ public sealed class DifferentialFormatTests
             .Font.ShouldNotBeNull().Color.ShouldBe(IndexedPalette.Default.Table[1]);
     }
 
-    private static StyleTable Read(string body) =>
-        StyleRun.Build(StylePackage.With(MinimalTablesFor(body))).Table;
+    private static StyleTable Read(string body) => Run(body).Table;
+
+    private static StyleRunResult Run(string body) => StyleRun.Build(StylePackage.With(MinimalTablesFor(body)));
+
+    /// <summary>
+    /// The schema path every <b>W2002</b> of a run names, read back out of the message.
+    /// </summary>
+    /// <remarks>
+    /// Off the message rather than off a path the test also builds: W2002's whole content is
+    /// "invalid colour on <em>this</em> place", and a test that compared the reader's path to its
+    /// own copy of the same expression would pass however wrong both were. The wording is FS-01's
+    /// table verbatim (<c>Invalid colour on {0}; default substituted.</c>), which
+    /// <see cref="ParseWarningsTests"/> pins independently.
+    /// </remarks>
+    private static IReadOnlyList<string> Paths(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(warning.Code, ParseWarnings.InvalidColour, StringComparison.Ordinal))
+            .Select(static warning => warning.Message["Invalid colour on ".Length..^"; default substituted.".Length]),
+    ];
 
     /// <summary>
     /// The body with §6.1's other tables in front of it, unless the caller already wrote them.
