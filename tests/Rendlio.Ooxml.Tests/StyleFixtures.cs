@@ -1812,6 +1812,8 @@ internal static class StyleFixtures
     /// The theme <see cref="FontsThemeScheme"/> and <see cref="BordersAllStyles"/> share: §6.7.2's
     /// twelve slots, and an <c>a:fontScheme</c> whose east-asian and complex-script faces are
     /// tripwires — §6.4 selects the <b>latin</b> face and leaves those two to the text module.
+    /// <see cref="AppendStyleMatrix"/>'s filler colour is a third tripwire, for a reader that
+    /// matches <c>a:srgbClr</c> by name across the part.
     /// </summary>
     private static string RecordsTheme()
     {

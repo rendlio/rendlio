@@ -101,8 +101,8 @@ One row per committed workbook under `spec/` — fixtures **and** `spec/fuzz-see
 | `remediation` | Required on, and only on, `refuses-undeclared`: the **id** of the open work item that owns the fix (a title alone stops resolving the moment somebody edits it), and the title after it for a human. |
 
 **`refuses-undeclared` is a defect, not a category.** It means Excel refuses the file and nothing in
-the tree says it should. **Eight** rows have carried it; **three are closed and five still do.** Every
-row that still carries it must name the work item that owns the fix, by id:
+the tree says it should. Eight rows have carried it and **three still do**. Each open one names the
+work item that owns the fix, by id:
 
 | row | how it was found | now |
 |---|---|---|
@@ -112,18 +112,15 @@ row that still carries it must name the work item that owns the fix, by id:
 | `PARSE/cf-blocks-parse` | **this gate**, within hours of the fixture landing | closed by RE-168 → `opens` |
 | `PARSE/detect-only-parts` | **this gate**, the day the fixture landed | closed by RE-155 → `refuses-by-design` |
 | `PARSE/rich-text-escapes` | **this gate**, the day the fixture landed | closed by RE-155 → `opens` |
-| `STY/fonts-theme-scheme` | arrived with RE-30 already refusing | open, `41a9d2ed…` — see below |
-| `STY/borders-all-styles` | the same | open, `41a9d2ed…` — see below |
+| `STY/fonts-theme-scheme` | **this gate**, the day the fixture landed | closed by RE-173 → `refuses-by-design` |
+| `STY/borders-all-styles` | **this gate**, the day the fixture landed | closed by RE-173 → `opens` |
 
-**The bottom two name a work item that is closed, and `XLV017` cannot see it.** Both rows still carry
-`remediation: 1d630c8208c840d7a20906b6c48da931`, which is RE-155 — **closed** since 2026-10-07.
-`XLV017` only checks that the field is non-empty, so CI stays green while the contract stated in §2's
-`remediation` row — *the id of the **open** work item that owns the fix* — is false.
-`41a9d2edb7754ab792c4ad302c85fc06` was filed to own them and depends on RE-30; their causes are
-already measured (§4.2–§4.4 of the style-fixtures probe record), so repointing the two rows is a
-mechanical job, not another bisect. RE-168 deliberately left them alone: the probe rig is one desktop
-Excel on one machine, and two work items rewriting the same rows concurrently is the conflict the
-sequencing exists to avoid.
+**A closed pointer is the failure mode `XLV017` cannot see.** The two `STY/` rows spent their whole
+life on `refuses-undeclared` naming RE-155 in `remediation` — a work item that was closed — because
+the gate only checks that the field is non-empty. So CI stayed green while the contract stated in
+the `remediation` row above, *the id of the **open** work item that owns the fix*, was false. Both
+rows left the verdict rather than being repointed, so neither carries the field now; the same shape
+is still live on two `PARSE/` rows and is tracked in `b065614826b44d89be2f55e28537a5bb`.
 
 **The count was expected to reach zero here and did not.** RE-168 was filed as the work item that
 would clear the last `refuses-undeclared` row, and against the tree it was filed on it would have:
@@ -157,18 +154,11 @@ So the question a `refuses-undeclared` row asks is not "is this workbook valid" 
 invalid thing the point?"** — and it has to be asked construct by construct, because one package
 answered it both ways.
 
-**The trap that cost the most, worth reading before touching another of these rows.** A package can
-hold several independent refusals at once. Correcting one suspect in a package that holds five and
-seeing it still refuse proves nothing about that suspect — so a fix that does not flip the verdict
-has **not** been disproved. Both fixtures above had the `a:fmtScheme` arity recorded as "ruled out"
-on exactly that mistake, and it was a real cause in both. Isolate one variable against a package
-where every other known cause is neutralised, and confirm each in both directions: the construct
-alone refuses, and correcting it alone opens.
-
-The three rows marked **this gate** were the mechanism paying for itself: each was a hand-authored
-package whose own README called it an ordinary workbook and claimed no refusal, each landed on `main`
-while this ledger was being built, and each reddened the gate the same day. Without it the next
-worker would have built on them for weeks — which is the failure this whole file exists to prevent.
+The five rows the gate found itself — `cf-blocks-parse`, `detect-only-parts`, `rich-text-escapes`
+and the two `STY/` rows — were the mechanism paying for itself: each was a hand-authored package
+whose own README called it an ordinary workbook and claimed no refusal, each landed on `main` while
+this ledger was being built, and each reddened the gate the same day. Without it the next worker
+would have built on them for weeks — which is the failure this whole file exists to prevent.
 
 **What they had in common, and what they did not.** Every one is a generator-produced package, none
 written by Excel — so a shared-scaffolding bug is the obvious first suspicion. As a blanket
@@ -203,8 +193,9 @@ and the one that did not, did not refuse.
 
 Two cautions, both of them mistakes this work item made before it stopped making them. **A package
 can hold several independent refusals at once** — `detect-only-parts` holds five,
-`STY/fonts-theme-scheme` five, `STY/borders-all-styles` two — so correcting one suspect and seeing
-the workbook still refuse says nothing about that suspect, and reading it as a disproof is how the
+`STY/fonts-theme-scheme` held five and now declares the four that were its subject matter, and
+`STY/borders-all-styles` held two and opens — so correcting one suspect and seeing the
+workbook still refuse says nothing about that suspect, and reading it as a disproof is how the
 arity above spent a while recorded as "ruled out". Bisect one construct at a time, against a package
 where every other known cause is already neutralised, and confirm each fix in both directions. And
 **the theme part is not the discriminator it looks like**: grafting a known-good theme wholesale into
@@ -224,12 +215,8 @@ and the probe driver, retained this time:
 for the four style-fixture rows, and
 [`docs/internal/oracle-probes/cf-blocks-parse-refusal.md`](../../docs/internal/oracle-probes/cf-blocks-parse-refusal.md)
 for `PARSE/cf-blocks-parse`, whose §5 also carries the leave-one-out that closes its count at four.
-
-The two rows resolved above are the first measurement of that claim, and it held: their one shared
-cause was `StyleFixtures.RecordsTheme()` — a single builder path that two fixtures call, not the
-`ZipBuilder` scaffolding every fixture calls — and everything else was per-fixture content. Which
-also means "they all carry a theme part" was a correlation, not the discriminator: a *known-good*
-theme grafted wholesale into `STY/fonts-theme-scheme` still refused.
+The style-fixtures record's §7 owner table is a snapshot of the run, like §2's verdicts: the two
+RE-173 rows in it are resolved.
 
 ---
 

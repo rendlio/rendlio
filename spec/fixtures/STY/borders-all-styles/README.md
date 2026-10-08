@@ -116,7 +116,9 @@ assertion above and a future edit could reintroduce either.
 | one `border` record | `vertical, horizontal, left` — three children out of `CT_Border`'s sequence (`left, right, top, bottom, diagonal, vertical, horizontal`), nothing else wrong | reordered to `left, vertical, horizontal`; **no element or attribute was removed** |
 
 Each was confirmed in both directions — the construct alone refuses the workbook, and correcting it
-alone opens it. The second is the one worth being careful about: the record it sits in is the
+alone opens it; the per-construct tables are in
+`docs/internal/oracle-probes/excel-refusals-style-fixtures.md` §4.3 and §4.4. The second cause is
+the one worth being careful about: the record it sits in is the
 "sides §6.6 does not name are not read" case, and what that case pins is *which* children a reader
 takes, not what order they arrive in. Reordering therefore cost the fixture nothing, and the
 deliberately out-of-contract constructs §6.6 is about — all fourteen `ST_BorderStyle` tokens

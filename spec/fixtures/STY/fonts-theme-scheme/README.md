@@ -116,7 +116,9 @@ requires. It is the second kind of fixture §1 of that file names: bytes out of 
 what is being pinned is how a reader behaves when handed input Excel itself will not accept.
 
 Exactly four `fonts/font` constructs cause it, each isolated on a known-good control package by
-keeping that one record live and neutralising the other 27, on Excel 16.0.20326:
+keeping that one record live and neutralising the other 27, on Excel 16.0.20326. The per-construct
+tables, the driver, and the expensive half — every construct that turned out **not** to be a cause —
+are in `docs/internal/oracle-probes/excel-refusals-style-fixtures.md` §4.2 and §4.5:
 
 | # | the record | what §6.4 makes of it | why it stays |
 |---|---|---|---|
@@ -125,7 +127,7 @@ keeping that one record live and neutralising the other 27, on Excel 16.0.20326:
 | 26 | `<name val=""/>` | states no face | §6.4's empty-`@val` reading |
 | 27 | `<sz val="0"/>` | size dropped + **W2010** `font/sz/@val` | the non-positive-size reading |
 
-Three of the four are half of this fixture's **W2010 count of five**, and all four are readings
+Three of the four carry three of this fixture's **five W2010s**, and all four are readings
 §6.4 does not state and **OPEN-32** therefore owns. Correcting them would not "fix" the fixture; it
 would delete four of the things it exists to pin, and leave OPEN-32 with no fixture recording the
 implemented answer. Rendlio's tolerate-and-warn on each is only meaningful *because* Excel will not
