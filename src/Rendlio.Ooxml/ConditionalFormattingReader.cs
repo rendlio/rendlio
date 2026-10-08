@@ -672,7 +672,7 @@ internal sealed class ConditionalFormattingReader
             Gradient: true,
             Border: false,
 
-            // Unset, not materialised: the file states none of the three, and §5.9 derives the
+            // Unset, not materialised: the file states none of the four, and §5.9 derives the
             // effective colour from the flags. Excel's object model does report a concrete colour
             // for each, but only as an echo of the flag it resolved.
             BorderColor: null,
