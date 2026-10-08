@@ -196,11 +196,30 @@ internal static class CfFixtures
             .OrderBy(static group => group.Key)
             .Select(static group => (
                 Row: group.Key,
-                Height: group.Select(static entry => entry.Height).FirstOrDefault(static height => height is not null),
+                Height: SharedHeight(group.Key, group.Select(static entry => entry.Height)),
                 Cells: group
                     .Select(static entry => entry.Cell)
                     .OrderBy(static cell => cell.Column)
                     .ToArray()));
+
+    /// <summary>
+    /// The one height a shared row may state. Throws rather than picking a winner: <c>ht</c> is a
+    /// row attribute, so two blocks meeting on one row can only agree, and the probe's readings are
+    /// keyed to specific row heights (15/60/9 pt). Silently taking the first would let a later
+    /// fixture edit move a bar's band without any test noticing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Two blocks state different heights for the row.</exception>
+    private static double? SharedHeight(int row, IEnumerable<double?> heights)
+    {
+        double[] stated = [.. heights.OfType<double>().Distinct()];
+        return stated.Length switch
+        {
+            0 => null,
+            1 => stated[0],
+            _ => throw new InvalidOperationException(
+                $"Row {row} is shared by blocks stating different heights: {string.Join(", ", stated)}."),
+        };
+    }
 
     private static string ColumnName(int column)
     {

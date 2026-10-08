@@ -51,14 +51,18 @@ public sealed class Fs04Open9ProbeEvidenceTests
     /// the <see cref="DataBarSpec"/> member are asserted against one literal, so changing either
     /// one alone fails.
     /// </summary>
-    private static readonly (string Attribute, string Token, Func<DataBarSpec, bool> Holds)[] ClassicDefaults =
-    [
-        ("@gradient", "**1**", static bar => bar.Gradient),
-        ("@border", "**0**", static bar => !bar.Border),
-        ("@axisPosition", "**none**", static bar => bar.AxisPosition == DataBarAxisPosition.None),
-        ("@negativeBarColorSameAsPositive", "**1**", static bar => bar.NegativeSameAsPositive),
-        ("@direction", "**context**", static bar => bar.Direction == DataBarDirection.Context),
-    ];
+    private static readonly (string Attribute, string Token, string DocToken, Func<DataBarSpec, bool> Holds)[]
+        ClassicDefaults =
+        [
+            ("@gradient", "**1**", "<c>gradient</c> 1", static bar => bar.Gradient),
+            ("@border", "**0**", "<c>border</c> 0", static bar => !bar.Border),
+            ("@axisPosition", "**none**", "<c>axisPosition</c> <c>none</c>",
+                static bar => bar.AxisPosition == DataBarAxisPosition.None),
+            ("@negativeBarColorSameAsPositive", "**1**", "<c>negativeBarColorSameAsPositive</c> 1",
+                static bar => bar.NegativeSameAsPositive),
+            ("@direction", "**context**", "<c>direction</c> <c>context</c>",
+                static bar => bar.Direction == DataBarDirection.Context),
+        ];
 
     [Fact]
     public void The_probe_records_hash_is_the_committed_fixtures_hash()
@@ -103,7 +107,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
         string section = ClassicDefaultTable(Doc(Fs04));
         DataBarSpec bar = Bar();
 
-        foreach ((string attribute, string token, Func<DataBarSpec, bool> holds) in ClassicDefaults)
+        foreach ((string attribute, string token, string _, Func<DataBarSpec, bool> holds) in ClassicDefaults)
         {
             string row = Array.Find(
                     section.Split('\n'),
@@ -116,6 +120,36 @@ public sealed class Fs04Open9ProbeEvidenceTests
             classic.ShouldContain(token, Case.Sensitive, attribute);
             holds(bar).ShouldBeTrue($"{attribute}: FS-04 §1 states {token}, the reader disagrees.");
         }
+    }
+
+    [Fact]
+    public void DataBarSpecs_own_documentation_states_the_same_classic_defaults()
+    {
+        // The third leg. Round 1 review caught this type's <remarks> still describing the PRE-probe
+        // reading after ReadDataBar and FS-04 §1 had both been corrected — and nothing failed,
+        // because the double entry above binds only those two. DataBarSpec is public and
+        // GenerateDocumentationFile is on repo-wide, so that paragraph is the consumer-facing
+        // description of the type and the first place an implementer of §5.9 will look.
+        //
+        // Asserted by PRESENCE of the right values, not absence of the wrong ones: the same
+        // paragraph deliberately names `axisPosition automatic` and
+        // `negativeBarColorSameAsPositive 0` to say Excel does NOT apply them, so a
+        // ShouldNotContain would fire on correct prose.
+        string remarks = DataBarSpecRemarks();
+
+        foreach ((string attribute, string _, string docToken, Func<DataBarSpec, bool> holds) in ClassicDefaults)
+        {
+            remarks.ShouldContain(docToken, Case.Sensitive, attribute);
+            holds(Bar()).ShouldBeTrue($"{attribute}: DataBarSpec's docs state {docToken}, the reader disagrees.");
+        }
+
+        // Open 9 is settled, and the docs must not still be telling a reader to wait for it.
+        remarks.ShouldContain("FS-04 Open 9", Case.Sensitive);
+        remarks.ShouldContain("resolved", Case.Insensitive);
+        remarks.ShouldNotContain("Until that is settled", Case.Insensitive);
+
+        // The count moved with §1: five x14-only attributes, not six.
+        remarks.ShouldContain("Five of these members", Case.Sensitive);
     }
 
     [Fact]
@@ -204,6 +238,29 @@ public sealed class Fs04Open9ProbeEvidenceTests
         end.ShouldBeGreaterThan(start);
         return fs04[start..end];
     }
+
+    /// <summary>
+    /// <c>DataBarSpec</c>'s <c>&lt;remarks&gt;</c> block, with the <c>///</c> prefixes stripped and
+    /// whitespace collapsed. Normalised so the assertions survive a re-wrap of the comment: the
+    /// tokens they look for span a line break today, and a reflow must not read as a value change.
+    /// Scoped to the block immediately preceding the declaration, because
+    /// <c>CfDataBarExtension</c>'s docs in the same file legitimately describe the x14 defaults.
+    /// </summary>
+    private static string DataBarSpecRemarks()
+    {
+        string source = Doc("src/Rendlio.Model/ConditionalFormatting.cs");
+        int declaration = source.IndexOf("public sealed record DataBarSpec(", StringComparison.Ordinal);
+        declaration.ShouldBeGreaterThan(-1, "ConditionalFormatting.cs no longer declares DataBarSpec.");
+
+        int open = source.LastIndexOf("<remarks>", declaration, StringComparison.Ordinal);
+        open.ShouldBeGreaterThan(-1, "DataBarSpec has no <remarks> block.");
+        int close = source.IndexOf("</remarks>", open, StringComparison.Ordinal);
+        close.ShouldBeInRange(open, declaration);
+
+        return WhitespaceRun.Replace(source[open..close].Replace("///", " ", StringComparison.Ordinal), " ");
+    }
+
+    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None, TimeSpan.FromSeconds(5));
 
     private static DataBarSpec Bar() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults))

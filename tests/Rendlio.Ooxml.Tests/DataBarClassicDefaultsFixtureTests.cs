@@ -68,17 +68,17 @@ public sealed class DataBarClassicDefaultsFixtureTests
         // The probe's whole point. All four blocks are asserted, not just one: the readings were
         // taken at three row heights (15 pt, 60 pt, 9 pt) and across positive-only and
         // zero-spanning data, and Excel gave the same five values for every one of them.
-        foreach (DataBarSpec bar in Bars())
+        foreach ((string label, DataBarSpec bar) in Bars())
         {
-            bar.Gradient.ShouldBeTrue();
-            bar.Border.ShouldBeFalse();
-            bar.AxisPosition.ShouldBe(DataBarAxisPosition.None);
-            bar.NegativeSameAsPositive.ShouldBeTrue();
+            bar.Gradient.ShouldBeTrue(label);
+            bar.Border.ShouldBeFalse(label);
+            bar.AxisPosition.ShouldBe(DataBarAxisPosition.None, label);
+            bar.NegativeSameAsPositive.ShouldBeTrue(label);
 
             // Measured, not assumed to be indistinguishable from LeftToRight: Excel's object model
             // reported `context`, and `context` is also the value that stays correct when RTL
             // sheets land at M5 (§5.9).
-            bar.Direction.ShouldBe(DataBarDirection.Context);
+            bar.Direction.ShouldBe(DataBarDirection.Context, label);
         }
     }
 
@@ -88,11 +88,11 @@ public sealed class DataBarClassicDefaultsFixtureTests
         // §1: they have no classic counterpart. §5.9 derives the effective colour from the flags
         // above, so filling these in would fabricate an authored value the file never stated —
         // and would make a later `negativeFillColor` indistinguishable from its absence.
-        foreach (DataBarSpec bar in Bars())
+        foreach ((string label, DataBarSpec bar) in Bars())
         {
-            bar.BorderColor.ShouldBeNull();
-            bar.NegativeFill.ShouldBeNull();
-            bar.AxisColor.ShouldBeNull();
+            bar.BorderColor.ShouldBeNull(label);
+            bar.NegativeFill.ShouldBeNull(label);
+            bar.AxisColor.ShouldBeNull(label);
         }
     }
 
@@ -104,11 +104,11 @@ public sealed class DataBarClassicDefaultsFixtureTests
         // resolved this file at 10/90 while an Excel-authored data bar in the same session gave
         // 0/100, which is how "Excel injected a twin on load" was refuted. A reader that reached
         // for x14's defaults here would erase that evidence.
-        foreach (DataBarSpec bar in Bars())
+        foreach ((string label, DataBarSpec bar) in Bars())
         {
-            bar.MinLength.ShouldBe(10);
-            bar.MaxLength.ShouldBe(90);
-            bar.ShowValue.ShouldBeTrue();
+            bar.MinLength.ShouldBe(10, label);
+            bar.MaxLength.ShouldBe(90, label);
+            bar.ShowValue.ShouldBeTrue(label);
         }
     }
 
@@ -118,11 +118,11 @@ public sealed class DataBarClassicDefaultsFixtureTests
         // The fill is what the gradient's C0 was read as on the oracle's PDF, so it has to be the
         // same colour here for the probe's C1 measurement to describe these bytes. FS-01 §6.7: the
         // @rgb alpha nibble pair is honoured, and FF is opaque.
-        foreach (DataBarSpec bar in Bars())
+        foreach ((string label, DataBarSpec bar) in Bars())
         {
-            bar.Fill.ShouldBe(Rgba.FromRgb(0x0000FFu));
-            bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true));
-            bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true));
+            bar.Fill.ShouldBe(Rgba.FromRgb(0x0000FFu), label);
+            bar.Min.ShouldBe(new Cfvo(CfvoType.Min, Val: null, Gte: true), label);
+            bar.Max.ShouldBe(new Cfvo(CfvoType.Max, Val: null, Gte: true), label);
         }
     }
 
@@ -176,8 +176,13 @@ public sealed class DataBarClassicDefaultsFixtureTests
 
     private static IReadOnlyList<CfBlock> Blocks() => Run().Only.Sheet.ConditionalFormatting;
 
-    /// <summary>The four blocks' data bars, in document order. Fails loudly if any is missing.</summary>
-    private static List<DataBarSpec> Bars()
+    /// <summary>
+    /// The four blocks' data bars in document order, each paired with the generator's own label for
+    /// its block. The label is carried so a failure names the case that failed — "spans-zero" rather
+    /// than one of four indistinguishable bars — which matters here because the four differ only in
+    /// data sign and row height, and those are exactly the axes the probe varied.
+    /// </summary>
+    private static List<(string Label, DataBarSpec Bar)> Bars()
     {
         List<DataBarSpec> bars = [.. Blocks()
             .SelectMany(static block => block.Rules)
@@ -185,6 +190,7 @@ public sealed class DataBarClassicDefaultsFixtureTests
             .OfType<DataBarSpec>()];
 
         bars.Count.ShouldBe(BlockRanges.Length);
-        return bars;
+        CfFixtures.BlockLabels.Count.ShouldBe(bars.Count);
+        return [.. bars.Select((bar, index) => (CfFixtures.BlockLabels[index], bar))];
     }
 }

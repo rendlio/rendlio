@@ -51,8 +51,13 @@ from a remembered constant table.
   identify what was measured.
 - **Write only under `oracle-output/`**, which `.gitignore` keeps out of the tree: oracle output is
   never committed (FS-13; URS SEC-07). The committed evidence is the record plus the input.
-- **Kill every `EXCEL.EXE` you start**, in a `finally`. A leaked Excel holds a handle on the
-  worktree and blocks the workspace tooling from reusing it.
+- **Kill every `EXCEL.EXE` you start — and only those**, in a `finally`. A leaked Excel holds a
+  handle on the worktree and blocks the workspace tooling from reusing it, so a survivor of
+  `Quit()` has to go. But a blanket `Get-Process EXCEL | Stop-Process -Force` force-closes the
+  operator's own unsaved workbooks with no prompt and no recovery dialog, and these scripts exist to
+  be re-run. Snapshot the running PIDs before `New-Object -ComObject Excel.Application` and kill only
+  PIDs outside the snapshot. Warn when the snapshot is non-empty: the §2.2 settings are pinned per
+  `Application` instance, so a pre-existing instance is a hazard to the readings too.
 - **Prefer the print over the object model.** Rendlio matches Excel's PDF, not its UI — the FS-01
   probe found a case where the two disagree (`FS-01-open-1-6-7-9.md` §5). Where a reading exists on
   only one path, the record says so.

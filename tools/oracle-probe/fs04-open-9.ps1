@@ -52,7 +52,25 @@ $XlOpenXMLWorkbook = 51
 $XlScreen = 1
 $XlBitmap = 2
 
+# PIDs of every EXCEL.EXE that was already running when New-Excel last ran. Anything outside this
+# set is this driver's own and may be force-killed; anything inside it is the operator's and must
+# not be touched.
+$script:PreexistingExcel = @()
+
 function New-Excel {
+    $script:PreexistingExcel = @(
+        Get-Process EXCEL -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+
+    if ($script:PreexistingExcel.Count -gt 0) {
+        # Warned about rather than silently worked around: the FS-13 §2.2 settings below are pinned
+        # on the Application object, and CreateObject is not guaranteed on every configuration to
+        # hand back a process this driver alone owns. An Excel that was already open is therefore a
+        # hazard to the readings as well as to the operator's unsaved work.
+        Write-Warning ("EXCEL.EXE was already running (pid $($script:PreexistingExcel -join ', ')). " +
+            'Those processes will NOT be killed, but close them and re-run if the numbers matter — ' +
+            'the FS-13 §2.2 settings are pinned per Application instance.')
+    }
+
     $excel = New-Object -ComObject Excel.Application
     $excel.AutomationSecurity = $MsoAutomationSecurityForceDisable
     $excel.DisplayAlerts = $false
@@ -75,8 +93,14 @@ function Stop-Excel([object] $workbook, [object] $excel) {
     if ($excel) { try { $excel.Quit() } catch { Write-Verbose "quit: $_" } }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
     Start-Sleep -Milliseconds 400
-    # A leaked EXCEL.EXE holds a handle on the worktree and blocks the next run there.
-    Get-Process EXCEL -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+    # A leaked EXCEL.EXE holds a handle on the worktree and blocks the next run there, so a survivor of
+    # Quit() has to go. Scoped to the processes this driver created: killing every EXCEL.EXE would
+    # take the operator's unsaved workbooks with it, force-closed with no prompt and no recovery
+    # dialog — and re-running this probe is invited by both the record's §7 and the fixture README.
+    Get-Process EXCEL -ErrorAction SilentlyContinue |
+        Where-Object { $_.Id -notin $script:PreexistingExcel } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 # Reads a part out of a package Excel may still hold open (SaveAs keeps the lock).
@@ -231,11 +255,16 @@ function Invoke-Calibrate {
         "AddDatabar defaults: BarFillType=$($bar.BarFillType) Direction=$($bar.Direction) AxisPosition=$($bar.AxisPosition) NegColorType=$($bar.NegativeBarFormat.ColorType) BarBorderType=$($bar.BarBorder.Type) PercentMin=$($bar.PercentMin) PercentMax=$($bar.PercentMax)"
         ""
 
-        $snapshot = 0
+        # Script-scoped on purpose: `& $write` runs the block in a CHILD scope, so a bare
+        # `$snapshot++` would read the parent's value and write a copy that dies with the call —
+        # leaving every one of the twelve workbooks saved over c1.xlsx. The printed table would
+        # still be right (each Read-Part follows its own SaveAs), so only the artefacts kept for
+        # inspection would be lost, which is exactly what committing this driver is for.
+        $script:snapshot = 0
         $write = {
             param([string] $label)
-            $snapshot++
-            $path = Join-Path $calibDir "c$snapshot.xlsx"
+            $script:snapshot++
+            $path = Join-Path $calibDir "c$($script:snapshot).xlsx"
             $workbook.SaveAs($path, $XlOpenXMLWorkbook)
             $sheetXml = Read-Part $path 'xl/worksheets/sheet1.xml'
             $element = ([regex]::Match($sheetXml, '<x14:dataBar[^>]*>')).Value -replace '\s+xmlns:[^=]+="[^"]*"', ''

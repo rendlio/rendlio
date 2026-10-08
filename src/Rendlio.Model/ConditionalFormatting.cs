@@ -299,12 +299,22 @@ public sealed record ColorScaleSpec(IReadOnlyList<Cfvo> Cfvos, IReadOnlyList<Rgb
 /// <paramref name="AxisPosition"/>, <paramref name="NegativeSameAsPositive"/>,
 /// <paramref name="NegativeBorderSameAsPositive"/> and the four nullable colours — because FS-04
 /// §1 states them only on the x14 <c>x14:dataBar</c> element. A classic <c>dataBar</c> with no
-/// x14 twin therefore has no stated value for them, which is <b>FS-04 Open 9</b>. Until that is
-/// settled the parse constructs them from §1's x14 defaults (<c>gradient</c> 1,
-/// <c>direction</c> context, <c>axisPosition</c> automatic,
-/// <c>negativeBarColorSameAsPositive</c> 0, <c>negativeBarBorderColorSameAsPositive</c> 1),
-/// leaves the four colours null, and takes <paramref name="Border"/> as <see langword="false"/>
-/// because §1 states no default for <c>@border</c> even on the x14 element.</para>
+/// x14 twin therefore has no stated value for them. For five of them that was
+/// <b>FS-04 Open 9</b>, and it is <b>resolved</b>: §1 now carries a <i>classic</i> default column
+/// measured on the oracle rig, which the parse applies — <c>gradient</c> 1, <c>border</c> 0,
+/// <c>axisPosition</c> <c>none</c>, <c>negativeBarColorSameAsPositive</c> 1,
+/// <c>direction</c> <c>context</c>. The remaining five keep §1's x14 defaults, still the only
+/// values the spec states for them: <paramref name="NegativeBorderSameAsPositive"/>
+/// <see langword="true"/> — the one member of the class whose x14 default is 1, so
+/// <c>default</c> would be wrong for it where it is right for the rest — and the four colours
+/// <see langword="null"/>, because nothing in the file states them and §5.9 derives the effective
+/// colour from the flags.</para>
+/// <para><b>The probed five are deliberately not §1's x14 defaults.</b> Excel applies neither
+/// <c>axisPosition</c> automatic nor <c>negativeBarColorSameAsPositive</c> 0 to a twinless element,
+/// and taking those two — as this type's documentation and the parse both did before the probe —
+/// draws an axis line and paints negative bars sRGB(255,0,0) where Excel paints plain
+/// leading-edge bars in the positive colour. Evidence:
+/// <c>docs/internal/oracle-probes/FS-04-open-9.md</c>.</para>
 /// <para>Nothing is lost when a twin does exist: the x14 side is parsed into an unmerged
 /// <see cref="CfRuleExtension"/>, so FS-04 §1's twin merge — "the x14 attributes it
 /// <em>states</em> override the classic ones … an attribute the x14 element omits overrides
