@@ -51,6 +51,7 @@ public sealed class NumFixtureRegeneration
     [Theory]
     [InlineData(NumFixtures.InvalidFormats)]
     [InlineData(NumFixtures.CacheDeterminism)]
+    [InlineData(NumFixtures.General11Char)]
     public void The_committed_workbook_is_what_the_generator_writes(string fixture) =>
         File.ReadAllBytes(RepoPaths.FixtureInput(fixture)).ShouldBe(NumFixtures.Build(fixture));
 }

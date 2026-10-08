@@ -1,0 +1,346 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 1,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "0"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 2,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.567"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 3,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234567890123
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1.23457E+12"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 4,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 123456789.123456
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "123456789.1"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 5,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 0.000123456789
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "0.000123457"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 6,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 0.000012345
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1.2345E-05"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 0.00001
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1E-05"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 1
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 99999999999
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "99999999999"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 100000000000
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1E+11"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 0.0001
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "0.0001"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 0.00009999
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "9.999E-05"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": 0.5
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "0.5"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A14",
+      "value": {
+        "kind": "number",
+        "number": 1.0000000001
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "1"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A15",
+      "value": {
+        "kind": "number",
+        "number": 12345678901.6
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "12345678902"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A16",
+      "value": {
+        "kind": "number",
+        "number": -123456789.123456
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "-123456789.1"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A17",
+      "value": {
+        "kind": "number",
+        "number": -1234567890123
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "-1.23457E+12"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}

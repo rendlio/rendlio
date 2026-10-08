@@ -122,6 +122,11 @@ public sealed class NumberFormatEngineTests
     /// names the FS-02 section that lands it — a silently empty cell is the failure mode this
     /// staging exists to avoid.
     /// </summary>
+    /// <remarks>
+    /// <c>General</c> was on this list and is not any more: §11 landed, so a <c>General</c> section
+    /// renders. <see cref="GeneralAlgorithmTests"/> owns it, and the fact that no case here compiles
+    /// to <see cref="SectionKind.General"/> is what says the staged path is gone rather than moved.
+    /// </remarks>
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>
     [Theory]
@@ -130,7 +135,6 @@ public sealed class NumberFormatEngineTests
     [InlineData("# ?/?", "§9")]
     [InlineData("yyyy-mm-dd", "§10")]
     [InlineData("[h]:mm", "§10.5")]
-    [InlineData("General", "§11")]
     [InlineData("@", "§12")]
     [InlineData("0.0;-0.0", "§6")]
     [InlineData("[>=100]\"big\";0", "§6")]
@@ -170,20 +174,6 @@ public sealed class NumberFormatEngineTests
 
         Should.Throw<NotImplementedException>(() => engine.Format(cell, compiled))
             .Message.ShouldContain("FS-02 " + section);
-    }
-
-    [Fact]
-    public void The_rejected_code_path_compiles_and_only_its_rendering_is_staged()
-    {
-        // The fallback program is reachable and complete — what is missing is §11's General
-        // rendering, not the substitution itself.
-        var engine = new NumberFormatEngine();
-        CompiledFormat compiled = engine.Compile("0;0;0;0;0", CultureSpec.EnUs, date1904: false, Palette);
-
-        compiled.Sections[0].Kind.ShouldBe(SectionKind.General);
-        compiled.Diagnostics.Count.ShouldBe(1);
-        Should.Throw<NotImplementedException>(() => engine.Format(CellValue.ForNumber(1), compiled))
-            .Message.ShouldContain("FS-02 §11");
     }
 
     [Fact]

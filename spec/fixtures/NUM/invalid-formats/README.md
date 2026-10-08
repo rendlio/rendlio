@@ -98,20 +98,28 @@ of which carry codes Excel loads.
 ## Expectation at this milestone
 
 All twelve cases run through `ExpectedStringsFixtureTests`, the shared driver for every
-`spec/fixtures/NUM/*/expected-strings.json`. Eleven of them are **compile tier**: they assert the
-exact multiset of W21xx codes the code produces, and — for the rejecting ones — that the compiled
-program is §5 step 6's substitute and carries only the rejection. `A8` is **render tier** and asserts
-the segments, the value class, the colour override and the hash eligibility as well.
+`spec/fixtures/NUM/*/expected-strings.json`. A **compile-tier** case asserts the exact multiset of
+W21xx codes the code produces, and — for the rejecting ones — that the compiled program is §5 step 6's
+substitute and carries only the rejection. A **render-tier** case asserts the segments, the value
+class, the colour override and the hash eligibility as well.
 
-What is still owed is the rendering of the eleven compile-tier cases, and it is owed to four
-different children of the FS-02 front — each of which extends the cases here with their `segments`
-rather than creating a second directory:
+Eight of the twelve are render tier today. `A8` was the first, and the seven rejections joined it with
+§11: §5 step 6's substitute is a `General` program, so once §11 renders, "the code was rejected and
+General was used" is a rendered string (`1234.5`, the General form of this fixture's one value) rather
+than a claim about a compiled shape. What is still owed is the rendering of the remaining four, and it
+is owed to two children of the FS-02 front — each of which extends the cases here with their
+`segments` rather than creating a second directory:
 
 | cases | compiled kind | whose rendering |
 |---|---|---|
-| `A1`, `A2`, `A3`, `A4`, `A5`, `A11`, `A12` — the seven rejections | `General` (§5 step 6's substitute) | §11, the General child |
+| `A1`, `A2`, `A3`, `A4`, `A5`, `A11`, `A12` — the seven rejections | `General` (§5 step 6's substitute) | **landed** — §11 |
 | `A7`, `A10` | `Number` | §7 |
 | `A6`, `A9` | `Date` | §10 |
 
 The JSON format does not change when they land: a compile-tier case becomes a render-tier one by
 gaining one key.
+
+Note what the seven rejections do **not** assert: the eleven-character budget. Their value is `1234.5`,
+which spends eight of the eleven, so none of them is near a boundary. §11's budget, its branch
+switchovers and FS-02 OPEN-4's minus-sign assumption are `NUM/general-11char`'s subject; the cases here
+assert only that a rejected code renders through the substituted program at all.

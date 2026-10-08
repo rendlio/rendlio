@@ -12,9 +12,10 @@ namespace Rendlio.NumberFormats;
 /// render thread.</para>
 /// <para><b>Value rendering lands across the FS-02 front, and the unimplemented kinds throw.</b>
 /// This engine implements compilation in full — every section kind, every compile-time diagnostic —
-/// plus the rendering of literal-only sections. Each remaining <see cref="SectionKind"/> and value
-/// kind throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it, so a
-/// path that is not built yet fails loudly at the one place it is missing instead of silently
+/// plus the rendering of literal-only sections and of §11's <c>General</c>, which is also the
+/// program §5 step 6 substitutes for a rejected code. Each remaining <see cref="SectionKind"/> and
+/// value kind throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it,
+/// so a path that is not built yet fails loudly at the one place it is missing instead of silently
 /// producing an empty cell. This staging is deliberate and pre-approved: no
 /// production call site exists until FS-03 wires the engine, the tests here exercise only the
 /// implemented kinds, and the front's closing work item audits that none of these throws remain.</para>
@@ -75,8 +76,21 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 value.Kind == CellValueKind.Text ? "§12" : "§13");
         }
 
+        if (!double.IsFinite(value.Number))
+        {
+            // Not defensive scaffolding: §11's decimal15 has no expansion of NaN or ±∞, and neither
+            // will §7–§10's. FS-01 §4.3 already guarantees a finite Number — a `<v>` that parses to
+            // ±∞ takes that section's Text(raw) + W1019 path instead — so the guard belongs once, at
+            // this module's boundary, rather than five times inside the renderers.
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value.Number,
+                "A Number value must be finite: FS-01 §4.3 rejects a non-finite cached value before "
+                + "it reaches this module, and FS-02 §7's decimal15 is defined for finite values only.");
+        }
+
         FormatSection section = SingleNumericSection(format);
-        if (section.Kind != SectionKind.LiteralOnly)
+        if (section.Kind is not (SectionKind.LiteralOnly or SectionKind.General))
         {
             throw Staged(
                 FormattableString.Invariant($"Rendering a {section.Kind} section"),
@@ -84,11 +98,13 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         }
 
         return new FormatResult(
-            LiteralSegments(section),
+            Segments(section, value),
             section.Color,
             // §2's biconditional: a number is class Date exactly when the applied section is a date
-            // or elapsed section, so a literal-only section leaves it a Number — and §1 makes every
-            // Number rendering hash-eligible, literals included (§17 rule 1).
+            // or elapsed section, so a literal-only or General section leaves it a Number — and §1
+            // makes every Number rendering hash-eligible, literals included (§17 rule 1). For
+            // General that is also what §11's closing note relies on: the full-width string here,
+            // then §17's hash rule downstream if the column cannot hold it.
             ValueClass.Number,
             NumericHashEligible: true,
             Diagnostics: []);
@@ -127,14 +143,22 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     }
 
     /// <summary>
-    /// §7 step 11: a section with no digit placeholders emits only its literals — the value is not
-    /// shown. Adjacent literal runs are coalesced so the segment list is already in §18's canonical
-    /// form, and fills and skips break a run because layout resolves them by width (§17).
+    /// The two section kinds whose output is a walk of the token stream, with no digit placeholders
+    /// to assign to: §7 step 11's literal-only section, which shows no value at all, and §11's
+    /// <c>General</c>, whose one token renders the whole value at its position (§4's
+    /// <c>General</c> row).
     /// </summary>
-    private static List<OutSegment> LiteralSegments(FormatSection section)
+    /// <remarks>
+    /// Adjacent glyph runs are coalesced so the segment list is already in §18's canonical form —
+    /// the General string coalesces with the literals around it like any other run, so
+    /// <c>"["General"]"</c> is one segment. Fills and skips break a run because layout resolves them
+    /// by width (§17).
+    /// </remarks>
+    private static List<OutSegment> Segments(FormatSection section, in CellValue value)
     {
         var segments = new List<OutSegment>();
         var text = new StringBuilder();
+        string? general = null;
 
         void Flush()
         {
@@ -153,13 +177,21 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                     text.Append(literal.Text);
                     break;
 
+                case GeneralToken:
+                    // §4 gives `General` a position, and §12 rule 2's reading of a repeated `@` is
+                    // the same one here: a second occurrence emits the value again. Rendered once
+                    // per section because §11 is a pure function of the value and the culture.
+                    text.Append(general ??= GeneralString.Render(value.Number, section.Culture));
+                    break;
+
                 case DecimalPointToken:
                     text.Append(section.Culture.DecimalSep);
                     break;
 
                 case PercentToken:
                     // §4: a `%` emits the literal at its position. Its ×100 has nothing to scale
-                    // here, because a literal-only section shows no value at all.
+                    // here, because a literal-only section shows no value at all — and a General
+                    // section carrying one is rejected at compile time (§5 step 6).
                     text.Append('%');
                     break;
 
@@ -175,8 +207,9 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
                 default:
                     throw new InvalidOperationException(
-                        $"A {SectionKind.LiteralOnly} section cannot carry a {token.GetType().Name}; "
-                        + "FS-02 §5 step 3 classifies any value-rendering token into another kind.");
+                        $"A {section.Kind} section cannot carry a {token.GetType().Name}; "
+                        + "FS-02 §5 step 3 classifies any value-rendering token into another kind, "
+                        + "and step 6 rejects a General section mixed with one.");
             }
         }
 
