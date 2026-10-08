@@ -174,6 +174,43 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
+    public void The_two_STY_rows_still_carry_the_verdict_re_measured_on_exactly_these_bytes()
+    {
+        // The pair RE-173 settled, and the same cross-check as the nine inputs above, for the same
+        // reason: an Excel observation is only ever about the bytes it was made on. Both rows were
+        // re-measured on desktop Excel 16.0.20326 — the build they name — against the SHA-256s
+        // below. STY/borders-all-styles opened; STY/fonts-theme-scheme refused, and the boundedness
+        // its declaration rests on held too: correcting its four declared fonts/font constructs and
+        // nothing else opens the package, while restoring any single one of the four puts it back to
+        // refusing, so there is no fifth cause behind them.
+        //
+        // Why the SHA belongs in the pin rather than left to the gate. `check` compares each row's
+        // hash to the bytes on disk, so the two always agree — but the probe verb re-hashes EVERY
+        // row while opening only the ones --path selects. An unrelated StyleFixtures edit, then
+        // RENDLIO_WRITE_FIXTURES=1, then any probe run at all, moves these bytes and leaves both
+        // verdicts standing on a package Excel never saw, with the gate still clean. This failing
+        // means re-probe these two paths; it does not mean edit the expectation.
+        Dictionary<string, (string Sha, string Verdict)> recorded = new(StringComparer.Ordinal)
+        {
+            ["spec/fixtures/STY/fonts-theme-scheme/input.xlsx"] =
+                ("3f48c859a5778d8c26f8c7690622cf98ccdc85effa259d24c06642b073149481", Verdict.RefusesByDesign),
+            ["spec/fixtures/STY/borders-all-styles/input.xlsx"] =
+                ("2314c706c40e2c9d1cc4ece5fa446f039e6563197adf9064cf70bd2e52ea8013", Verdict.Opens),
+        };
+
+        var ledger = LoadLedger().ToDictionary(row => row.Path, StringComparer.Ordinal);
+
+        foreach ((string path, (string sha, string verdict)) in recorded)
+        {
+            ledger.ShouldContainKey(path);
+            VerdictRow row = ledger[path];
+            row.Sha256.ShouldBe(sha, path);
+            row.Verdict.ShouldBe(verdict, path);
+            row.ExcelBuild.ShouldBe("16.0.20326", path);
+        }
+    }
+
+    [Fact]
     public void The_two_fuzz_seeds_still_share_their_source_fixtures_bytes()
     {
         // spec/fuzz-seeds/README.md claims both seeds are byte-for-byte copies of a fixture. If that
