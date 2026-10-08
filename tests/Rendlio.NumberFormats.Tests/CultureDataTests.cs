@@ -65,6 +65,29 @@ public sealed class CultureDataTests
             byTag.ShouldBeSameAs(byId);
             CultureData.All.ShouldContain(byId, tag);
         }
+
+        // Order too, not just membership: `All` documents itself as holding §15.4's order, and that
+        // order is what a reviewer reads a regeneration diff in (docs/internal/culture-snapshot.md
+        // §4). Twenty-six of twenty-six present in a different sequence is a generator that stopped
+        // transcribing the FS and started sorting.
+        CultureData.All.Select(static culture => culture.Bcp47)
+            .ShouldBe(expected.Select(static pair => pair.Tag));
+    }
+
+    [Fact]
+    public void No_rows_group_sizes_can_stall_the_repeating_last_entry_1_declares()
+    {
+        // §1 declares GroupSizes "counted from the right; the last entry repeats". A zero has no
+        // reading under that sentence — repeating a group of width zero is not a rule §7 can
+        // execute — even though .NET's own NumberGroupSizes permits a trailing zero as a "stop
+        // grouping here" marker. None of the 26 carries one today; if a future ICU hands one over,
+        // that is a snapshot needing an FS decision rather than data to pass through, and this is
+        // where it has to stop. Distinct from the shape assertion above, which only asks for a
+        // non-empty list.
+        foreach (CultureSpec culture in CultureData.All)
+        {
+            culture.GroupSizes.ShouldAllBe(size => size >= 1, culture.Bcp47);
+        }
     }
 
     [Fact]
