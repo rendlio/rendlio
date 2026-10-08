@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
@@ -72,6 +73,21 @@ public sealed class Fs04Open9ProbeEvidenceTests
                 static bar => bar.NegativeSameAsPositive),
             ("@direction", "**context**", "<c>direction</c> <c>context</c>",
                 static bar => bar.Direction == DataBarDirection.Context),
+        ];
+
+    /// <summary>
+    /// The <b>third</b> column of the same table — "x14 default, for contrast" — and what
+    /// <c>ReadExtensionDataBar</c> produces for an <c>x14:dataBar</c> that states nothing, which is
+    /// the reading that column describes. <c>@border</c> is absent on purpose: §1 states no x14
+    /// default for it at all, so it has no value to compare and is asserted as that instead.
+    /// </summary>
+    private static readonly (string Attribute, string Cell, Func<CfDataBarExtension, bool> Holds)[] X14Defaults =
+        [
+            ("@gradient", "1", static bar => bar.Gradient),
+            ("@axisPosition", "automatic",
+                static bar => bar.AxisPosition == DataBarAxisPosition.Automatic),
+            ("@negativeBarColorSameAsPositive", "0", static bar => !bar.NegativeBarColorSameAsPositive),
+            ("@direction", "context", static bar => bar.Direction == DataBarDirection.Context),
         ];
 
     [Fact]
@@ -156,6 +172,68 @@ public sealed class Fs04Open9ProbeEvidenceTests
             classic.ShouldContain(token, Case.Sensitive, attribute);
             holds(bar).ShouldBeTrue($"{attribute}: FS-04 §1 states {token}, the reader disagrees.");
         }
+    }
+
+    [Fact]
+    public void FS_04_1s_x14_contrast_column_states_what_the_x14_reader_produces()
+    {
+        // The table's third column was the one leg of this trail nothing held. The double entry
+        // above reads the row's SECOND cell deliberately — matching the whole row would let the two
+        // columns swap unnoticed — so the x14 cells stayed free prose, and
+        // `An_x14_dataBar_stating_nothing_takes_FS_04_1s_x14_defaults` pins the reader without ever
+        // binding it to the FS. Either side could drift alone.
+        //
+        // It matters more since the probe than before it. Two of the table's five rows now DIFFER
+        // from the classic column (see the test below), and §1's twin merge turns on the difference:
+        // "an attribute the x14 element omits overrides nothing", so a twinned bar whose x14 half
+        // is silent has to resolve to the classic column, not to this one.
+        string section = ClassicDefaultTable(Doc(Fs04));
+        CfDataBarExtension x14 = X14BarStatingNothing();
+
+        foreach ((string attribute, string cell, Func<CfDataBarExtension, bool> holds) in X14Defaults)
+        {
+            // Exact, not `ShouldContain`: these cells are single tokens, and `0` is a substring of
+            // every other number the column could grow.
+            X14Cell(section, attribute).ShouldBe(cell, attribute);
+            holds(x14).ShouldBeTrue($"{attribute}: FS-04 §1 states x14 default {cell}, the reader disagrees.");
+        }
+
+        // §1 gives `@border` no x14 value to compare — that absence is itself the statement, and it
+        // is why the classic column's 0 is the only default the FS states for it anywhere.
+        X14Cell(section, "@border").ShouldContain("none stated", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Exactly_two_of_the_five_diverge_from_the_x14_default_and_FS_04_1_says_two()
+    {
+        // §1's lead-in states the count in prose — "not the x14 defaults, two of which Excel does
+        // not apply here" — and that number is the whole reason this WI changed code rather than
+        // only documentation. Computed from both readers rather than read off the table, so the
+        // prose, the two columns and the two parse paths cannot drift apart: this is the count
+        // pinned the way the read-out-path count and the colour count already are.
+        DataBarSpec classic = Bar();
+        CfDataBarExtension x14 = X14BarStatingNothing();
+
+        (string Attribute, bool Diverges)[] compared =
+        [
+            ("@gradient", classic.Gradient != x14.Gradient),
+            ("@border", classic.Border != x14.Border),
+            ("@axisPosition", classic.AxisPosition != x14.AxisPosition),
+            ("@negativeBarColorSameAsPositive",
+                classic.NegativeSameAsPositive != x14.NegativeBarColorSameAsPositive),
+            ("@direction", classic.Direction != x14.Direction),
+        ];
+
+        // Named, not counted: which two diverge is the fact a merge has to act on. `MinLength` and
+        // `MaxLength` are nullable on CfDataBarExtension precisely so an omitted x14 attribute
+        // cannot override the classic 10/90; these two joined that class when the probe reversed
+        // them, and they are not nullable. Filed separately — this test names the pair so that
+        // work has something to fail against.
+        compared.Where(static entry => entry.Diverges).Select(static entry => entry.Attribute)
+            .ShouldBe(["@axisPosition", "@negativeBarColorSameAsPositive"]);
+
+        ClassicDefaultTable(Doc(Fs04))
+            .ShouldContain("two of which Excel does not apply here", Case.Sensitive);
     }
 
     [Fact]
@@ -360,6 +438,42 @@ public sealed class Fs04Open9ProbeEvidenceTests
         int end = document.IndexOf(to, start, StringComparison.Ordinal);
         end.ShouldBeGreaterThan(start, $"marker not found after '{from}': {to}");
         return document[start..end];
+    }
+
+    /// <summary>
+    /// The classic-default table's third cell for an attribute, trimmed. Throws rather than
+    /// returning empty when the row is missing, so a renamed attribute fails loudly instead of
+    /// making the comparison vacuous.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The table has no row for the attribute.</exception>
+    private static string X14Cell(string section, string attribute)
+    {
+        string row = Array.Find(
+                section.Split('\n'),
+                line => line.TrimStart().StartsWith("| `" + attribute + "`", StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"FS-04 §1's classic table has no row for {attribute}.");
+
+        string[] cells = row.Split('|');
+        cells.Length.ShouldBeGreaterThan(3, attribute);
+        return cells[3].Trim();
+    }
+
+    /// <summary>
+    /// An <c>x14:dataBar</c> that states no attribute at all — the element §1's x14 default column
+    /// describes. Built here rather than shared with
+    /// <c>ConditionalFormattingReaderTests</c>: that class owns the x14 read's own contract, this
+    /// one owns the FS-to-reader pairing, and the markup is one line.
+    /// </summary>
+    private static CfDataBarExtension X14BarStatingNothing()
+    {
+        // `$$` so the twin id's own braces are content: raw strings do not escape a brace by
+        // doubling it, they change how many consecutive braces open a hole.
+        WorksheetRunResult run = WorksheetRun.Build(TestPackage.WithWorksheetBody(string.Create(
+            CultureInfo.InvariantCulture,
+            $$"""<sheetData/><extLst><ext uri="{{ConditionalFormattingReader.X14ConditionalFormattingUri}}" xmlns:x14="{{OoxmlNamespaces.SpreadsheetMlX14}}" xmlns:xm="{{OoxmlNamespaces.ExcelMonikers}}"><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>""")));
+
+        return run.Only.Sheet.ConditionalFormattingExtensions.ShouldHaveSingleItem()
+            .DataBar.ShouldNotBeNull();
     }
 
     private static DataBarSpec Bar() =>
