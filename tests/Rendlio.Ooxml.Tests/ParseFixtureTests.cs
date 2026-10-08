@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 using Rendlio.Report;
 
@@ -37,6 +38,36 @@ public sealed class ParseFixtureTests
         // The tests read the committed bytes, not freshly generated ones — a self-updating
         // oracle proves nothing. This is what keeps the two from drifting apart silently.
         File.ReadAllBytes(RepoPaths.FixtureInput(fixture)).ShouldBe(ParseFixtures.Build(fixture), fixture);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void Every_generator_reproduces_the_committed_bytes_under_any_current_culture(string culture)
+    {
+        // The test above is what keeps the committed bytes and their generator from drifting, but
+        // it only ever runs invariant. So a culture-sensitive format or comparison inside a
+        // generator reaches `main` green and then reds on the first machine that regenerates a
+        // fixture under another locale — a failure whose cause is nowhere in that machine's diff.
+        // tr-TR is load-bearing rather than decorative here: BuildConditionalFormatting picks the
+        // one rule that must state `@operator` by comparing a type name against "cellIs", and that
+        // capital I is the character tr-TR's casing rules move. Every fixture in one case rather
+        // than a case per fixture — the generators share their helpers, so the interesting axis is
+        // the culture.
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            foreach (string fixture in ParseFixtures.All)
+            {
+                File.ReadAllBytes(RepoPaths.FixtureInput(fixture))
+                    .ShouldBe(ParseFixtures.Build(fixture), $"{fixture} under {culture}");
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Theory]
