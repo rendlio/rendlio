@@ -179,21 +179,24 @@ public sealed class CfBlocksFixtureTests
     }
 
     [Fact]
-    public void A_classic_dataBar_takes_the_x14_defaults_for_the_members_with_no_classic_source()
+    public void A_classic_dataBar_takes_the_classic_defaults_for_the_members_with_no_classic_source()
     {
-        // FS-04 Open 9. §1 states these defaults only on the x14 element, so a classic dataBar
-        // with no twin has no stated rule — and the x14 defaults are the only values the spec
-        // states anywhere for them. @border has none even there, so it is false.
+        // FS-04 §1's *classic* default column — the five members §1 otherwise defaults only on the
+        // x14 element, measured on the oracle rig (Open 9, resolved). Two of them are NOT the x14
+        // default: `automatic` and `false` would draw an axis line and paint negative bars
+        // sRGB(255,0,0), and Excel paints plain leading-edge bars in the positive colour.
         DataBarSpec bar = Rule(1, CfRuleType.DataBar).DataBar.ShouldNotBeNull();
 
         bar.Gradient.ShouldBeTrue();
         bar.Border.ShouldBeFalse();
         bar.Direction.ShouldBe(DataBarDirection.Context);
-        bar.AxisPosition.ShouldBe(DataBarAxisPosition.Automatic);
-        bar.NegativeSameAsPositive.ShouldBeFalse();
+        bar.AxisPosition.ShouldBe(DataBarAxisPosition.None);
+        bar.NegativeSameAsPositive.ShouldBeTrue();
 
-        // The one member of the class whose x14 default is 1, so a fallback of `default(bool)`
-        // would look like every other flag here and be wrong (§1's twin-merge bullet).
+        // Open 9's probe did not measure this one — §5.9's negative outline came after it (Open
+        // 10), so it stays on the x14 reading. It is the one member of the class whose x14
+        // default is 1, so a fallback of `default(bool)` would look like every other flag §1
+        // defaults to 0 and be wrong (§1's twin-merge bullet).
         bar.NegativeBorderSameAsPositive.ShouldBeTrue();
 
         bar.BorderColor.ShouldBeNull();

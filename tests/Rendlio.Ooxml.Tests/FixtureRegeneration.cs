@@ -74,6 +74,17 @@ public sealed class FixtureRegeneration
             });
 
     /// <summary>
+    /// The same opt-in for the FS-04 CF fixtures. One workbook per directory, like the PARSE
+    /// generator.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_CF_fixtures_only_when_asked() =>
+        Rewrite(
+            CfFixtures.All,
+            CfFixtures.All,
+            static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), CfFixtures.Build(fixture)));
+
+    /// <summary>
     /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
     /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
     /// </summary>

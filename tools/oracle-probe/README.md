@@ -1,0 +1,67 @@
+# oracle-probe — FS-13 §2 Excel oracle drivers for open decisions
+
+Dev-time drivers that ask **real desktop Excel** what it does, for open decisions the FS may not
+answer by inference (`docs/DEVELOPMENT.md` §5, clean-room rule: oracle rig or nothing). They
+ship nothing, they are never referenced from `src/`, and no gate depends on them. Their output is
+pasted into the probe record they were run for; the drivers are committed so the next contributor can
+re-derive that output instead of trusting it.
+
+**Decisions measured so far:** FS-04 **OPEN-9** (classic-only `dataBar` defaults, resolved
+2026-10-07) — record: [`docs/internal/oracle-probes/FS-04-open-9.md`](../../docs/internal/oracle-probes/FS-04-open-9.md).
+
+## 1. Why PowerShell scripts and not a `rendlio.sln` project
+
+`tools/fs12-probe` is a console project because it drives Rendlio's own code. These drivers drive
+**Excel over COM** and read back PDF bytes; there is nothing of Rendlio's in the loop. Two
+consequences:
+
+- They are not sln members, so `dotnet build` does not cover them. The guard is that each script
+  is re-run end to end before its record is committed, and the record states the build it ran on.
+- They are the artifact that *actually produced* the recorded numbers. FS-13 §2.2 still calls for
+  a `Rendlio.Harness.OracleRunner`; when that exists these become the reference for what it has to
+  reproduce, not a thing to delete.
+
+Committing them at all is the standing rule from the operator's ruling on question `3365ebdd`:
+keep-worthy tooling is committed in the same turn it is built, because git-ignored areas do not
+survive the pipeline. The FS-01 probe's drivers were lost exactly that way
+(`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §7).
+
+## 2. Scripts
+
+```
+pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
+```
+
+| script | decision | verbs |
+|---|---|---|
+| `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
+
+`export` opens the fixture under the FS-13 §2.2 pinned settings, prints to PDF, inflates the page
+content streams and dumps the pattern/shading objects. `model` reads Excel's own resolved
+`FormatConditions`. `calibrate` round-trips every object-model enum value through Excel's own XML
+writer, so those numbers are mapped to `x14:dataBar` attribute values by measurement rather than
+from a remembered constant table.
+
+## 3. Rules a driver here must follow
+
+- **Apply the FS-13 §2.2 pinned settings verbatim** — `AutomationSecurity =
+  msoAutomationSecurityForceDisable` above all, so a macro in a probe input can never run — and
+  put them in the script rather than paraphrasing them in prose.
+- **Read the committed fixture bytes**, never a file built on the fly. The record's SHA-256 has to
+  identify what was measured.
+- **Write only under `oracle-output/`**, which `.gitignore` keeps out of the tree: oracle output is
+  never committed (FS-13; URS SEC-07). The committed evidence is the record plus the input.
+- **Kill every `EXCEL.EXE` you start**, in a `finally`. A leaked Excel holds a handle on the
+  worktree and blocks the workspace tooling from reusing it.
+- **Prefer the print over the object model.** Rendlio matches Excel's PDF, not its UI — the FS-01
+  probe found a case where the two disagree (`FS-01-open-1-6-7-9.md` §5). Where a reading exists on
+  only one path, the record says so.
+- **Record the build and channel, not just the version.** No oracle VM exists yet, so no run here
+  is pinned; the record states the build it observed and claims nothing about any other.
+
+## 4. Determinism
+
+Nothing here is engine code, so the RENDLIO001-005 analyzers do not see it — and that is
+load-bearing rather than incidental: a probe's whole job is to read a clock-stamped PDF out of a
+third-party process on the host machine. Engine determinism (FS-00 §3 R4) is unaffected, because
+what crosses into the repo is a table of constants a human read and typed into an FS section.
