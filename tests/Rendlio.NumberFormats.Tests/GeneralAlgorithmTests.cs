@@ -10,10 +10,12 @@ namespace Rendlio.NumberFormats.Tests;
 /// <remarks>
 /// <para><b>What is here and what is in the fixture.</b> <c>NUM/general-11char</c> carries §18 rows
 /// 1–6, §11's own example and one value per branch boundary, all asserted through the shared
-/// expected-strings driver; those are not repeated here. This file holds the three things a fixture
+/// expected-strings driver; those are not repeated here. This file holds the four things a fixture
 /// case cannot say: the values §11's numbered steps reach that <b>OPEN-4</b> flags as unmeasured,
-/// the structural facts about a <c>General</c> token's <em>position</em> inside a larger section
-/// (§4), and the argument contract.</para>
+/// the sub-step arithmetic no fixture value is extreme enough to observe — the exponent-dependent
+/// mantissa budget, the two rounding directions, step 2's fifteen-digit cut — the structural facts
+/// about a <c>General</c> token's <em>position</em> inside a larger section (§4), and the argument
+/// contract.</para>
 /// <para><b>OPEN-4 and the values below.</b> Every expectation in
 /// <see cref="The_numbered_steps_reach_the_values_they_state"/> is what §11's numbered algorithm
 /// computes, which under CONTRIBUTING.md's "the FS text IS the requirement" is what this child ships. It
@@ -45,6 +47,28 @@ public sealed class GeneralAlgorithmTests
     [InlineData(double.Epsilon, "5E-324", "5.2")]
     // Step 5.3's mantissa rounding on the small side, the mirror of §18 row 3.
     [InlineData(1.234567890123e-7, "1.23457E-07", "5.3")]
+    // Step 5.3's `md = 11 − len(X) − 1` measured against a three-digit exponent, which is the only
+    // place `len(X)` is observable: at `E+12` the mantissa may keep six significant digits, at
+    // `E+100` only five. A budget that assumed the four-character exponent part every other case
+    // here carries would print `1.23457E+100` — twelve characters, one over §11's opening sentence.
+    [InlineData(1.23456789e100, "1.2346E+100", "5.3")]
+    [InlineData(1.23456789e-100, "1.2346E-100", "5.3")]
+    // The widest exponent a double reaches, on a value whose round-trip string carries seventeen
+    // significant digits: step 2's decimal15 cuts it to fifteen and step 5.3's five-digit budget
+    // then cuts the mantissa to `1.7977`.
+    [InlineData(double.MaxValue, "1.7977E+308", "2 → 5.3")]
+    [InlineData(double.MinValue, "-1.7977E+308", "2 → 5.3 → 6")]
+    // Step 5.3's recompute in the other direction: this carry takes the exponent from −100 to −99,
+    // which *shortens* the exponent part. The 99 → 100 case above only pins the lengthening half.
+    [InlineData(9.99999999999e-100, "1E-99", "5.3")]
+    // Step 4.2's carry crossing into the units place — the smallest carry there is — then step
+    // 4.3's trim taking the nine zeros and the point with them.
+    [InlineData(0.99999999999, "1", "4.2 → 4.3")]
+    [InlineData(-0.99999999999, "-1", "4.2 → 4.3 → 6")]
+    // Step 5.3's carry landing on a magnitude step 4 would have printed plainly. §11 says
+    // "recompute", not "start again": the value stays in the scientific branch, so this renders
+    // `1E-04` where the neighbouring `0.0001` (fixture `A11`) renders `0.0001`.
+    [InlineData(9.9999999999e-5, "1E-04", "5.3")]
     // Step 1 answers for −0.0 as well as 0: decimal15 of it is the canonical zero, so there is no
     // sign left for step 6 to re-attach and no "-0" to print.
     [InlineData(-0.0, "0", "1")]
@@ -58,6 +82,96 @@ public sealed class GeneralAlgorithmTests
         Render("General", CellValue.ForNumber(value)).Segments.ShouldBe(
             [new OutText(expected)],
             customMessage: $"FS-02 §11 step {step}");
+    }
+
+    /// <summary>
+    /// Steps 4.2 and 5.3 both say <b>half-away-from-zero</b>, and no other case in this file or in
+    /// the fixture is an exact tie: every one of them discards a first digit above or below five, so
+    /// a half-to-even rounding would render all of them identically. These four are the values where
+    /// the discarded part is exactly half, which is the only place the direction is observable.
+    /// </summary>
+    /// <remarks>
+    /// The direction itself is the kernel's (<see cref="Decimal15.RoundToFractionDigits"/> and
+    /// <see cref="Decimal15.RoundToSignificantDigits"/>, pinned in <c>Decimal15Tests</c>). What is
+    /// asserted here is that §11's two rounding steps reach it — a branch that truncated, or that
+    /// rounded the signed value toward positive infinity instead of away from zero, would still
+    /// satisfy every other case.
+    /// </remarks>
+    /// <param name="value">A value whose discarded part is exactly half of the last kept digit.</param>
+    /// <param name="expected">What half-away-from-zero computes for it.</param>
+    /// <param name="step">The step the case is about, for the failure message.</param>
+    [Theory]
+    // Step 4.2, at `fd = 9`: the tenth fraction digit is a five with nothing after it. Half-to-even
+    // would keep `0.000123456`.
+    [InlineData(0.0001234565, "0.000123457", "4.2")]
+    // The same tie negated. "Away from zero" makes this the *larger* magnitude, so a renderer that
+    // rounded toward positive infinity on the signed value would keep `-0.000123456`.
+    [InlineData(-0.0001234565, "-0.000123457", "4.2 → 6")]
+    // Step 5.3, at six significant mantissa digits: `1.234565` discards exactly half.
+    [InlineData(1.234565e12, "1.23457E+12", "5.3")]
+    [InlineData(-1.234565e12, "-1.23457E+12", "5.3 → 6")]
+    public void Both_rounding_steps_round_half_away_from_zero(
+        double value,
+        string expected,
+        string step)
+    {
+        Render("General", CellValue.ForNumber(value)).Segments.ShouldBe(
+            [new OutText(expected)],
+            customMessage: $"FS-02 §11 step {step} rounds half-away-from-zero");
+    }
+
+    /// <summary>
+    /// Step 2 — <c>D = decimal15(v)</c> — runs before the branches, so the digits §11 spends its
+    /// budget on are the fifteen significant ones and never the seventeen a round-trip string can
+    /// carry. Each of these renders differently if the algorithm reads the double directly.
+    /// </summary>
+    /// <param name="value">A value whose shortest round-trip form exceeds fifteen digits.</param>
+    /// <param name="expected">What §11 computes once step 2 has cut it to fifteen.</param>
+    [Theory]
+    // The canonical binary-artefact value: seventeen digits, of which step 2 keeps one.
+    [InlineData(0.30000000000000004, "0.3")]
+    // Step 2's own carry decides the branch here: rounding at the fifteenth digit makes this 10¹⁵,
+    // sixteen integer digits, so step 3 refuses it and step 5 prints a mantissa of exactly 1.
+    [InlineData(999999999999999.5, "1E+15")]
+    // Sixteen digits cut to fifteen, then step 5.3's six.
+    [InlineData(123456789012345.6, "1.23457E+14")]
+    public void Step_2s_decimal15_runs_before_the_branches(double value, string expected)
+    {
+        Render("General", CellValue.ForNumber(value)).Segments.ShouldBe(
+            [new OutText(expected)],
+            customMessage: "FS-02 §11 step 2");
+    }
+
+    /// <summary>
+    /// FS-00 §3 R4: the same input renders the same output, every time and on every engine. §11 is
+    /// a pure function of the value and the section culture — no state, no host, no cache — and this
+    /// is what says so for the whole battery rather than for one value.
+    /// </summary>
+    [Fact]
+    public void The_same_value_renders_the_same_string_on_a_second_call_and_a_second_engine()
+    {
+        var first = new NumberFormatEngine();
+        var second = new NumberFormatEngine();
+
+        foreach (double value in NumFixtures.General11CharValues)
+        {
+            CompiledFormat program = first.Compile(
+                "General",
+                CultureSpec.EnUs,
+                date1904: false,
+                Palette);
+            string once = Text(first.Format(CellValue.ForNumber(value), program));
+
+            // Again on the same engine and the same program — the second call through a memoised
+            // program must not see anything the first one left behind.
+            Text(first.Format(CellValue.ForNumber(value), program)).ShouldBe(once);
+
+            // And on an engine with its own cache, compiled from the code a second time.
+            Text(second.Format(
+                    CellValue.ForNumber(value),
+                    second.Compile("General", CultureSpec.EnUs, date1904: false, Palette)))
+                .ShouldBe(once);
+        }
     }
 
     [Fact]
@@ -100,6 +214,35 @@ public sealed class GeneralAlgorithmTests
         // it. The result is one coalesced run, which is §18's canonical segment form.
         Render("\"[\"General\"]\"", CellValue.ForNumber(1234.5))
             .Segments.ShouldBe([new OutText("[1234.5]")]);
+    }
+
+    /// <summary>
+    /// The one arm of the shared token walk that <see cref="SectionKind.General"/> reaches and
+    /// nothing else covers: a bare <c>.</c> beside the <c>General</c> token. §5 step 6's rejection
+    /// list is digits, dates, <c>/</c>, <c>E</c> and <c>%</c> — a decimal point is not on it, so the
+    /// code compiles clean and §4's <c>.</c> row emits the section culture's separator at its
+    /// position, after the General string.
+    /// </summary>
+    /// <remarks>
+    /// Whether §5 step 6 <em>should</em> reject this is open, not settled: it is the OPEN-15 family
+    /// and the subject of <b>RE-192</b>. This asserts what the code does today so that a ruling
+    /// changes it deliberately rather than silently — the same treatment the OPEN-4 values above get.
+    /// </remarks>
+    [Fact]
+    public void A_decimal_point_beside_a_General_token_compiles_clean_and_emits_its_separator()
+    {
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(
+            "General.",
+            CultureSpec.EnUs,
+            date1904: false,
+            Palette);
+
+        compiled.Diagnostics.ShouldBeEmpty();
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.General);
+
+        engine.Format(CellValue.ForNumber(1234.5), compiled)
+            .Segments.ShouldBe([new OutText("1234.5.")]);
     }
 
     [Fact]
@@ -221,6 +364,17 @@ public sealed class GeneralAlgorithmTests
             -1.0000000001,
             -0.000123456789,
             -99999999999.6,
+
+            // The three-digit exponents, where the budget is tightest: `len(X)` is five, so the
+            // mantissa gets five significant digits and the whole string lands exactly on eleven.
+            1.23456789e100,
+            1.23456789e-100,
+            double.MaxValue,
+            double.MinValue,
+
+            // The two exact ties, so the property covers the rounding direction as well.
+            0.0001234565,
+            -1.234565e12,
         ];
 
         foreach (double value in values)
