@@ -145,7 +145,11 @@ markup they read is what FS-01 §6.2 is normative about.
 
 `tests/Rendlio.Ooxml.Tests/DifferentialFormatTests.cs` carries what a committed workbook cannot
 reach: the **W2006** out-of-range path and its message, the `scheme` reading (which needs a theme),
-the placement rules, and that FS-12 §5's style cap counts `cellXfs` and not `dxfs`.
+the placement rules, that FS-12 §5's style cap counts `cellXfs` and not `dxfs`, and the other two
+colour paths a dxf reports under — `dxfs/dxf[n]/fill/patternFill/…`, `…/fill/gradientFill/stop/color`
+and `dxfs/dxf[n]/border/<side>/color`. Those need a *malformed* colour to be emitted into a message
+at all, and every colour this fixture states is well-formed on purpose: a malformed one here would
+change `input.xlsx`'s bytes and oblige a fresh desktop-Excel probe for a verdict already recorded.
 
 ## Provenance
 
