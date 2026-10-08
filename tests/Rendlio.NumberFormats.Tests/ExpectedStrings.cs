@@ -217,12 +217,13 @@ internal static class ExpectedStrings
     /// <param name="tag">The BCP-47 tag.</param>
     /// <returns>The culture.</returns>
     internal static CultureSpec Culture(string tag) =>
-        string.Equals(tag, CultureSpec.EnUs.Bcp47, StringComparison.Ordinal)
-            ? CultureSpec.EnUs
+        CultureData.TryGet(tag, out CultureSpec culture)
+            ? culture
             : throw new InvalidOperationException(
-                $"Culture '{tag}' is not in the module's snapshot yet — FS-02 §15 rule 4's 26-LCID "
-                + "snapshot lands with the culture child. Extend CultureSpec and this resolver "
-                + "together, in that child.");
+                $"Culture '{tag}' is not in FS-02 §15 rule 4's 26-culture snapshot. A fixture may "
+                + "only name a culture the engine itself can resolve; a 27th is an FS-02 §15.4 edit "
+                + "and a regeneration of src/Rendlio.NumberFormats/CultureData.g.cs, never a change "
+                + "to this resolver.");
 
     /// <summary>Builds the case's cell value.</summary>
     /// <param name="value">The JSON value.</param>

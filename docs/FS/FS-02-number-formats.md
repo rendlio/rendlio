@@ -100,7 +100,7 @@ Inputs fixed elsewhere: `date1904` from `xl/workbook.xml` `workbookPr/@date1904`
 
 *Rejected alternative, recorded so it is not re-litigated.* The other candidate was to amend FS-00 §4 to name `Rendlio.Report` as the one reference a leaf engine module may take, and give the engine a `NumberFormatEngine(ReportBuilder)` constructor. It creates no cycle (`Rendlio.Report` is itself reference-free) and it satisfies FS-09 §6 literally, but it was rejected on three grounds: FS-00 governs and its leaf sentence is demonstrably satisfiable as written, so the bar for editing the governing architecture doc — that the constraint is *wrong* — is not met; the repo's practice is already more conservative than FS-00's text, in that `Rendlio.Model` is not even in the leaf list yet was deliberately kept reference-free for this exact problem ("a design goal, not a happy accident", an internal design note); and a `ReportBuilder` field would give the engine mutable shared state and bind an engine instance to one conversion, contradicting "the engine is pure" above and making the §5 cache something other than a pure memo.
 
-Culture data snapshot (determinism): the engine never reads OS/ICU culture data at run time. A build-time generator snapshots the required fields from .NET 10 for the supported LCID set into an embedded resource:
+Culture data snapshot (determinism): the engine never reads OS/ICU culture data at run time. A build-time generator snapshots the required fields from .NET 10 for the supported LCID set (§15 rule 4's 26) into a **committed generated source file**, `src/Rendlio.NumberFormats/CultureData.g.cs`, written by `tools/gen-cultures`:
 
 ```csharp
 public sealed record CultureSpec(
@@ -108,6 +108,10 @@ public sealed record CultureSpec(
     string[] MonthNames, string[] MonthAbbr, string[] DayNames, string[] DayAbbr,
     string AmDesignator, string PmDesignator);
 ```
+
+Generated C# rather than an embedded resource, and **committed rather than regenerated**: both halves are determinism decisions, not conveniences. Plain constants need no parsing step at run time, are visible to the analyzers (which do read generated code) and diff as data in review. And the committed file is the source of truth — nothing re-derives it during a build and CI must never regenerate-and-diff it, because ICU data varies by OS and ICU version, so such a gate would both go red on unrelated OS updates and make rendered output a function of the build machine, which is the coupling this snapshot exists to remove. Regeneration is a manual maintenance step; the generated header records the .NET runtime, host OS and ICU version the values came from. Procedure and review checklist: `docs/internal/culture-snapshot.md`.
+
+Month and day names are snapshotted with the **Gregorian calendar forced**, whatever a culture's default calendar is. §10.1 decomposes serials as proleptic Gregorian in both date systems, so those arrays are indexed by a Gregorian month number; ar-SA's default is UmAlQura, and without the forcing every ar-SA date would render the right index into a different calendar's names. §15.4's "ar-SA (numerals kept Latin in M1)" is about numerals only: digit shaping is neither snapshotted nor applied, while the separators are snapshotted verbatim like every other field.
 
 ## 2. Value model and classification
 

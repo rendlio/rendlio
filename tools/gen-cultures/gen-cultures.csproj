@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/gen-cultures — FS-02 §1's build-time culture-data snapshotter.
+    Contract: README.md. Regeneration procedure: docs/internal/culture-snapshot.md.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if
+    they did: no network, no Process.Start, no clock, no randomness.
+
+    InvariantGlobalization is deliberately OFF here, and this is the one project in the
+    repo that needs it on purpose. Directory.Build.props sets it repo-wide because engine
+    output must never vary with the host's culture data; this tool's whole job is to READ
+    that culture data once, on a maintainer's machine, and freeze it into a committed
+    source file so the engine never has to. Under the repo-wide setting every culture
+    would collapse to the invariant one and the snapshot would be 26 copies of en-US
+    with the wrong month names.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.GenCultures</RootNamespace>
+    <AssemblyName>gen-cultures</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="gen-cultures.Tests" />
+  </ItemGroup>
+
+</Project>
