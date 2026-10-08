@@ -105,21 +105,31 @@ Rebuild with:
 RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FixtureRegeneration
 ```
 
-**Desktop Excel refuses these bytes, and that is a defect rather than the point.** Every fixture
-`StyleFixtures` writes *without* a theme part opens in Excel; all three it writes *with* one — this
-fixture, `STY/borders-all-styles` and `STY/theme-tints` — are refused, so the cause is the theme
-part the shared scaffolding emits and not anything this fixture states about §6.6. The ledger
-row in `spec/excel-verdicts.json` therefore records `refuses-undeclared` with its `remediation`
-pointing at the bug that owns the scaffolding
-(`1d630c8208c840d7a20906b6c48da931`); two candidate causes were ruled out while landing this
-fixture — filling `a:fmtScheme`'s four style lists to `CT_StyleMatrix`'s `minOccurs`-3 changed
-nothing, and the content-type overrides, workbook relationships and part names are byte-identical to
-`STY/theme-sysclr-no-lastclr`, which opens.
+**Desktop Excel opens these bytes**, and the ledger row in `spec/excel-verdicts.json` records
+`opens`, observed on 16.0.20326. It did not always: the package landed refused, and the two causes
+were measured one variable at a time and are worth recording, because both are invisible to every
+assertion above and a future edit could reintroduce either.
 
-None of this weakens the assertions above: they run against **Rendlio's** parse of these bytes, and
-the markup they read is valid SpreadsheetML that FS-01 §6.6 is normative about. What the
-refusal does cost is the oracle route — this workbook cannot be handed to Excel to corroborate a
-reading — which is why nothing here claims an Excel measurement.
+| cause | what it was | the fix |
+|---|---|---|
+| the shared theme part | `a:fmtScheme`'s four style lists were **empty**, where `CT_StyleMatrix` (ECMA-376 Part 1 §20.1.4.1.14) gives each a `minOccurs` of three | `StyleFixtures.AppendStyleMatrix` fills all four |
+| one `border` record | `vertical, horizontal, left` — three children out of `CT_Border`'s sequence (`left, right, top, bottom, diagonal, vertical, horizontal`), nothing else wrong | reordered to `left, vertical, horizontal`; **no element or attribute was removed** |
+
+Each was confirmed in both directions — the construct alone refuses the workbook, and correcting it
+alone opens it. The second is the one worth being careful about: the record it sits in is the
+"sides §6.6 does not name are not read" case, and what that case pins is *which* children a reader
+takes, not what order they arrive in. Reordering therefore cost the fixture nothing, and the
+deliberately out-of-contract constructs §6.6 is about — all fourteen `ST_BorderStyle` tokens
+including `squiggly`, `diagonalUp="TRUE"`, the flag combinations — are all still here and are all
+tolerated by Excel. Nothing was "cleaned up" to buy the verdict.
+
+Two guards keep it that way without needing an Excel:
+`The_shared_theme_fills_every_style_matrix_list_to_its_schema_minimum` and
+`Every_border_states_its_children_in_CT_Border_s_sequence`, both in `StyleRecordFixtureTests`.
+
+The assertions above run against **Rendlio's** parse of these bytes either way. What the verdict
+adds is the oracle route: this workbook *can* now be handed to Excel, though nothing here claims an
+Excel measurement — §6.6's readings come from the FS text.
 
 ## Expectation at this milestone
 

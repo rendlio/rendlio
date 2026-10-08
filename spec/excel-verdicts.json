@@ -324,12 +324,11 @@
     },
     {
       "path": "spec/fixtures/STY/borders-all-styles/input.xlsx",
-      "sha256": "cff341a014e5f5721c7b2da580e798a5ccff0e2e73d7028f6794e041e65bbc9d",
-      "verdict": "refuses-undeclared",
+      "sha256": "2314c706c40e2c9d1cc4ece5fa446f039e6563197adf9064cf70bd2e52ea8013",
+      "verdict": "opens",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/borders-all-styles/README.md §Provenance declares a valid hand-authored package and no refusal, so these bytes are meant to be Excel-valid — yet `fixture-verdicts probe` observed Excel refuse them. Accidental, not intended; see remediation.",
-      "excelBuild": "16.0.20326",
-      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: [discovered:RE-140] fixture inputs refuse to open in desktop Excel with no declared intent. Same root cause as STY/theme-tints: the theme part StyleFixtures writes. Narrowed on RE-30 by two decisive negatives — filling a:fmtScheme's four style lists to CT_StyleMatrix's minOccurs=3 did NOT change the verdict, and the content-type overrides, workbook relationships and part names are byte-identical to STY/theme-sysclr-no-lastclr, which opens. Every StyleFixtures package WITHOUT a theme part opens; all three WITH one refuse."
+      "evidence": "spec/fixtures/STY/borders-all-styles/README.md §Provenance — a valid hand-authored seven-part package from StyleFixtures exercising FS-01 §6.6's border record; nothing in it is meant to be refused, and `fixture-verdicts probe` observed it open on the bytes above. It refused until the two causes that README records were fixed: the shared theme part's four empty a:fmtScheme style lists, and one border stating vertical, horizontal, left out of CT_Border's child sequence.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/STY/dxf-records/input-schema-invalid.xlsx",
@@ -357,12 +356,11 @@
     },
     {
       "path": "spec/fixtures/STY/fonts-theme-scheme/input.xlsx",
-      "sha256": "eee474f2bda80884e67e7e6eae7e0f89e7971110d3a69918fab096b5b15d54c9",
-      "verdict": "refuses-undeclared",
+      "sha256": "3f48c859a5778d8c26f8c7690622cf98ccdc85effa259d24c06642b073149481",
+      "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/STY/fonts-theme-scheme/README.md §Provenance declares a valid hand-authored package and no refusal, so these bytes are meant to be Excel-valid — yet `fixture-verdicts probe` observed Excel refuse them. Accidental, not intended; see remediation.",
-      "excelBuild": "16.0.20326",
-      "remediation": "1d630c8208c840d7a20906b6c48da931 — Bug: [discovered:RE-140] fixture inputs refuse to open in desktop Excel with no declared intent. Same root cause as STY/theme-tints: the theme part StyleFixtures writes. Narrowed on RE-30 by two decisive negatives — filling a:fmtScheme's four style lists to CT_StyleMatrix's minOccurs=3 did NOT change the verdict, and the content-type overrides, workbook relationships and part names are byte-identical to STY/theme-sysclr-no-lastclr, which opens. Every StyleFixtures package WITHOUT a theme part opens; all three WITH one refuse."
+      "evidence": "spec/fixtures/STY/fonts-theme-scheme/README.md §\"Excel ground truth\" declares the refusal and names the four fonts/font constructs that cause it, each isolated on the control package by keeping that one construct and neutralising the other 27 records: a scheme/@val and a vertAlign/@val outside their ST_ facets, an empty name/@val, and a non-positive sz/@val. All four are FS-01 §6.4 readings this fixture exists to pin — three of them carry its W2010s and the section's OPEN-32 names them — so a workbook that exercises them is a workbook desktop Excel will not open, and no Excel parity is claimed. What bounds the declaration to those four: on the bytes above, correcting all four and nothing else opens the package.",
+      "excelBuild": "16.0.20326"
     },
     {
       "path": "spec/fixtures/STY/gradient-m1/input.xlsx",

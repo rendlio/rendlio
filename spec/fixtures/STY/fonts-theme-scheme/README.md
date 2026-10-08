@@ -38,6 +38,10 @@ value outside the type.
 faces to the text module at M5, so that string must never reach a `FontRecord`. A reader that took
 the last `typeface` attribute in the slot, or the first, or the wrong child, comes back with it.
 
+A second one sits in the same part: every `a:fmtScheme` style list is filled with `123456`, so a
+reader that matched `a:srgbClr` by name across the theme rather than by position picks up a colour
+from the format scheme. `STY/theme-tints` carries the identical tripwire.
+
 ### The member list
 
 The remaining cases walk §6.4's children one at a time: the three toggles present with no `@val`
@@ -104,21 +108,47 @@ Rebuild with:
 RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 --filter FixtureRegeneration
 ```
 
-**Desktop Excel refuses these bytes, and that is a defect rather than the point.** Every fixture
-`StyleFixtures` writes *without* a theme part opens in Excel; all three it writes *with* one — this
-fixture, `STY/borders-all-styles` and `STY/theme-tints` — are refused, so the cause is the theme
-part the shared scaffolding emits and not anything this fixture states about §6.4. The ledger
-row in `spec/excel-verdicts.json` therefore records `refuses-undeclared` with its `remediation`
-pointing at the bug that owns the scaffolding
-(`1d630c8208c840d7a20906b6c48da931`); two candidate causes were ruled out while landing this
-fixture — filling `a:fmtScheme`'s four style lists to `CT_StyleMatrix`'s `minOccurs`-3 changed
-nothing, and the content-type overrides, workbook relationships and part names are byte-identical to
-`STY/theme-sysclr-no-lastclr`, which opens.
+## Excel ground truth — the refusal is declared
+
+**Desktop Excel refuses these bytes on purpose.** The ledger row in `spec/excel-verdicts.json`
+records `refuses-by-design`, and this section is the declaration `spec/fixtures/README.md` §3
+requires. It is the second kind of fixture §1 of that file names: bytes out of contract *because*
+what is being pinned is how a reader behaves when handed input Excel itself will not accept.
+
+Exactly four `fonts/font` constructs cause it, each isolated on a known-good control package by
+keeping that one record live and neutralising the other 27, on Excel 16.0.20326:
+
+| # | the record | what §6.4 makes of it | why it stays |
+|---|---|---|---|
+| 5 | `<scheme val="middling"/>` | typeface unchanged + **W2010** `font/scheme/@val` | the out-of-`ST_FontScheme` row of the scheme table above |
+| 18 | `<vertAlign val="middling"/>` | `baseline` + **W2010** `font/vertAlign/@val` | the out-of-`ST_VerticalAlignRun` reading |
+| 26 | `<name val=""/>` | states no face | §6.4's empty-`@val` reading |
+| 27 | `<sz val="0"/>` | size dropped + **W2010** `font/sz/@val` | the non-positive-size reading |
+
+Three of the four are half of this fixture's **W2010 count of five**, and all four are readings
+§6.4 does not state and **OPEN-32** therefore owns. Correcting them would not "fix" the fixture; it
+would delete four of the things it exists to pin, and leave OPEN-32 with no fixture recording the
+implemented answer. Rendlio's tolerate-and-warn on each is only meaningful *because* Excel will not
+load them — the same argument `FS-01 OPEN-9`'s unordered `sheetData` makes, which §1 of
+`spec/fixtures/README.md` uses as its clean example.
+
+**What is bounded, and how.** On the committed bytes, correcting those four and nothing else opens
+the package. So the declaration is exhaustive rather than a guess: there is no fifth cause hiding
+behind them. There was one — the shared theme part's `a:fmtScheme` carried four **empty** style
+lists where `CT_StyleMatrix` (ECMA-376 Part 1 §20.1.4.1.14) gives each a `minOccurs` of three —
+and that one was accidental, not subject matter, so it is fixed rather than declared. It is now
+pinned by `The_shared_theme_fills_every_style_matrix_list_to_its_schema_minimum`.
+
+**What is *not* a cause, and must not be tidied away.** Excel is selective here, and the rest of
+this fixture's deliberately out-of-contract markup it simply accepts: `<b val="TRUE"/>`,
+`<u val="wavy"/>`, `<i val="false"/>`, `<scheme val="none"/>`, a bare `<font/>`, `family`/`charset`,
+and all four colour forms. Each was probed as the only live record and the workbook opened. None of
+that generalises into a rule about Excel and none of it should be removed.
 
 None of this weakens the assertions above: they run against **Rendlio's** parse of these bytes, and
-the markup they read is valid SpreadsheetML that FS-01 §6.4 is normative about. What the
-refusal does cost is the oracle route — this workbook cannot be handed to Excel to corroborate a
-reading — which is why nothing here claims an Excel measurement.
+the markup they read is SpreadsheetML that FS-01 §6.4 is normative about. What the refusal does
+cost is the oracle route — this workbook cannot be handed to Excel to corroborate a reading — which
+is why nothing here claims an Excel measurement.
 
 ## Expectation at this milestone
 
