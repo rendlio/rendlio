@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using Rendlio.Model;
 using Rendlio.Report;
@@ -167,6 +168,78 @@ public sealed class DataBarClassicDefaultsFixtureTests
         File.ReadAllBytes(RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults))
             .ShouldBe(CfFixtures.Build(CfFixtures.DataBarClassicDefaults));
     }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void Reading_the_fixture_under_any_current_culture_changes_nothing(string culture)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)". Worth pinning on this
+        // fixture specifically rather than leaning on PARSE/cf-blocks-parse: the five values
+        // asserted above are normative FS-04 §1 text whose only justification is one oracle run,
+        // and `-100`/`-50` are cell values here, which under de-DE a reader using the ambient
+        // culture reads as −10000/−5000 — a barMin the bars' widths would then be computed off.
+        // tr-TR's dotless i changes how `dataBar` compares under a culture-sensitive Equals, and
+        // ar-SA can select Arabic-Indic digits.
+        string invariant = Describe();
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Describe().ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void The_generator_repacks_to_identical_bytes()
+    {
+        // The probe record §2 claims "repacking twice yields an identical SHA-256", and FS-04 §1
+        // cites a hash of these bytes as the thing the readings were taken from. If the generator
+        // were not deterministic that citation could never be re-derived — and the failure would
+        // surface as an unexplained diff against the committed input rather than as its cause.
+        CfFixtures.Build(CfFixtures.DataBarClassicDefaults)
+            .ShouldBe(CfFixtures.Build(CfFixtures.DataBarClassicDefaults));
+    }
+
+    [Fact]
+    public void The_input_is_packed_the_reproducible_way_the_probe_record_claims()
+    {
+        // The other half of that claim, asserted on the committed bytes rather than the
+        // generator: "entries in fixed order, every entry timestamped 1980-01-01" (probe record
+        // §2). Same pin FS-01's probe inputs carry — a packer that started stamping the clock
+        // would reproduce the readings' input only by accident.
+        using ZipArchive package = ZipFile.OpenRead(
+            RepoPaths.FixtureInput(CfFixtures.DataBarClassicDefaults));
+        string[] names = [.. package.Entries.Select(static entry => entry.FullName)];
+
+        foreach (ZipArchiveEntry entry in package.Entries)
+        {
+            entry.LastWriteTime.DateTime.ShouldBe(new DateTime(1980, 1, 1), entry.FullName);
+        }
+
+        names.Distinct(StringComparer.Ordinal).Count().ShouldBe(names.Length);
+    }
+
+    /// <summary>
+    /// The four bars flattened to text, for the comparisons that have to survive a record's
+    /// generated <c>Equals</c> comparing its list members by reference. Formatted invariantly on
+    /// purpose: a parse that read a number under the ambient culture then shows up as a different
+    /// string, which is exactly what the culture theory is looking for.
+    /// </summary>
+    private static string Describe() => string.Join(
+        '\n',
+        Bars().Select(static entry => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{entry.Label} min={entry.Bar.MinLength} max={entry.Bar.MaxLength} show={entry.Bar.ShowValue} " +
+            $"grad={entry.Bar.Gradient} border={entry.Bar.Border} dir={entry.Bar.Direction} " +
+            $"axis={entry.Bar.AxisPosition} ns={entry.Bar.NegativeSameAsPositive} " +
+            $"fill={entry.Bar.Fill} bc={entry.Bar.BorderColor} nf={entry.Bar.NegativeFill} " +
+            $"ac={entry.Bar.AxisColor} cfvos={entry.Bar.Min},{entry.Bar.Max}")));
 
     private static CellRange Range(int fromRow, int fromColumn, int toRow, int toColumn) =>
         new(new CellRef(fromRow, fromColumn), new CellRef(toRow, toColumn));
