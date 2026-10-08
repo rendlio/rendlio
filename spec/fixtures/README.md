@@ -156,17 +156,29 @@ explanation it does not survive a look at the tree: `PARSE/mc-alternatecontent` 
 same `ZipBuilder.cs`, and desktop Excel opens both; the two RE-155 closed had causes with nothing in
 common with each other. But the suspicion is not wrong either — it is aimed one layer too high. The
 shared defect is **the theme helpers**, not the packaging: `ParseFixtures.RichTextTheme`,
-`StyleFixtures.Theme` and `StyleFixtures.RecordsTheme` each emitted a theme part Excel will not
-load, and `RecordsTheme`'s output is shared byte-for-byte by two fixtures, so a single helper put
-two rows on the ledger. Hand-written DrawingML is where to look first; `ZipBuilder` is not.
+`StyleFixtures.Theme`, `StyleFixtures.RecordsTheme` and
+`ParseFixtures.ConditionalFormattingThemeXml` each emitted a theme part Excel will not load, and
+`RecordsTheme`'s output is shared byte-for-byte by two fixtures, so a single helper put two rows on
+the ledger — four helpers, five packages. Hand-written DrawingML is where to look first;
+`ZipBuilder` is not.
 
 **What RE-155 measured, for whoever takes the remaining rows.** Excel refuses a theme part that is
 not schema-complete, and it refuses it for each omission independently: no `a:ea`/`a:cs` beside
 `a:latin` in a font collection, and an `a:fmtScheme` that is either absent or present with its four
 style lists under `CT_StyleMatrix`'s minimum of three entries each. The first two were the whole of
-`rich-text-escapes`; the arity is the whole of `STY/theme-tints`. RE-168 re-measured the pair on a
-**fourth** hand-written theme (`ParseFixtures.ConditionalFormattingThemeXml`) and got the same
-answer, one omission at a time — so this is a finding on four packages out of four, not a one-off.
+`rich-text-escapes`; the arity is the whole of `STY/theme-tints`, whose helper already writes
+`a:ea`/`a:cs`. RE-168 met **both** omissions again in a fourth hand-written theme
+(`ParseFixtures.ConditionalFormattingThemeXml`) and measured them one at a time, with the same
+answer — so `RichTextTheme` and `ConditionalFormattingThemeXml` are two of two on the pair.
+
+**Four of the tree's five hand-written themes were schema-incomplete, and the fifth corroborates
+rather than contradicts.** `STY/theme-sysclr-no-lastclr`'s theme is hand-authored too, and it was
+written complete on purpose — its README says the part "carries a full `a:clrScheme` +
+`a:fontScheme` + `a:fmtScheme` so it is schema-plausible and Excel has no reason to repair it". It
+has `a:ea`, `a:cs` and filled style lists, its baseline package opens, and that is precisely why
+RE-155 could use it as the known-good control to graft against. So the pattern is not "hand-written
+DrawingML is unlucky": it is that four helpers skipped the parts of the schema Rendlio never reads,
+and the one that did not, did not refuse.
 
 Two cautions, both of them mistakes this work item made before it stopped making them. **A package
 can hold several independent refusals at once** — `detect-only-parts` holds five,
