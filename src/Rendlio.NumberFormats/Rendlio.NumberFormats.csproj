@@ -1,8 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!--
+    FS-00 §4 makes this a leaf library with no project references, and FS-02 §1 rests two
+    rulings on that: colours cross the boundary as bare uint 0xRRGGBBAA rather than as a type
+    Rendlio.Ir or Rendlio.Model owns, and diagnostics travel out in the return value rather
+    than through a ReportBuilder this module holds. So this project deliberately references no
+    other one — not even Rendlio.Report, which is itself reference-free and would not have
+    cycled. Fs02SeamContractTests pins the absence, by reading this file for the element that
+    would declare one; keep that element's name out of the prose here or the guard goes off.
+  -->
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The compiler internals — the section splitter, the §4 tokenizer, the §7 decimal15 kernel
+         and the §5 cache's entry count — are exercised directly rather than through Format,
+         because the value-rendering sections of FS-02 land in later children of the front and
+         there is no public path to a 15-significant-digit rounding decision until they do. -->
+    <InternalsVisibleTo Include="Rendlio.NumberFormats.Tests" />
+  </ItemGroup>
 
 </Project>

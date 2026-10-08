@@ -17,6 +17,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="Shouldly" />
+    <Using Include="Rendlio.Harness" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,6 +29,22 @@
          published W21xx templates through the real WarningMessageTable. Asserting the leaf rule
          needs to see both sides of it; the rule itself is asserted against the csproj text. -->
     <ProjectReference Include="..\..\src\Rendlio.Report\Rendlio.Report.csproj" />
+    <!-- The fixture driver's default palette is FS-01 §6.7.1's legacy 56, and IndexedPalette
+         publishes exactly the IReadOnlyList<uint> hand-off FS-02 §1's Compile takes. Transcribing
+         those 56 values a second time here would be a copy that can drift from the one the
+         conversion actually passes; using the real hand-off pins the seam as well as the values.
+         The palette is an INPUT to these tests, never an expectation, so sharing it with production
+         makes nothing tautological. -->
+    <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The NUM fixture workbook writer belongs to Rendlio.Harness, which deliberately references
+         no engine project: a fixture whose bytes followed the code under test could not falsify it.
+         Compiled in by source rather than referenced because the harness is a test project of its
+         own — the same reason and the same pattern as tests/Rendlio.Ooxml.Tests. -->
+    <Compile Include="..\Rendlio.Harness\NumFixtures.cs" />
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
   </ItemGroup>
 
 </Project>

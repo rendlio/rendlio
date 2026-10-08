@@ -1,0 +1,184 @@
+namespace Rendlio.NumberFormats;
+
+/// <summary>Which rendering algorithm a section runs (FS-02 §5 step 3).</summary>
+public enum SectionKind
+{
+    /// <summary>Plain digits: §7.</summary>
+    Number,
+
+    /// <summary>Carries an exponent marker: §8.</summary>
+    Scientific,
+
+    /// <summary>Carries a fraction slash: §9.</summary>
+    Fraction,
+
+    /// <summary>Carries date/time tokens: §10.</summary>
+    Date,
+
+    /// <summary>Carries at least one elapsed token, so higher units roll over: §10.5.</summary>
+    Elapsed,
+
+    /// <summary>A text section — carries <c>@</c>, or is the fourth of four sections: §12.</summary>
+    Text,
+
+    /// <summary>Carries a <c>General</c> token: §11. Also the shape of §5 step 6's substitute program.</summary>
+    General,
+
+    /// <summary>No placeholders at all, so the value is not shown — only literals: §7 step 11.</summary>
+    LiteralOnly,
+}
+
+/// <summary>
+/// The comparison of a <c>[&lt;op&gt;&lt;number&gt;]</c> condition modifier (FS-02 §4, §6).
+/// </summary>
+/// <remarks>
+/// §4 spells the operator set as <c>&lt; &lt;= &gt; &gt;= = &lt;&gt;</c>; this enum is that set and
+/// nothing more. §6 step 3 evaluates them on the raw, unscaled value with IEEE comparison.
+/// </remarks>
+public enum CondOp
+{
+    /// <summary><c>&lt;</c></summary>
+    Less,
+
+    /// <summary><c>&lt;=</c></summary>
+    LessOrEqual,
+
+    /// <summary><c>&gt;</c></summary>
+    Greater,
+
+    /// <summary><c>&gt;=</c></summary>
+    GreaterOrEqual,
+
+    /// <summary><c>=</c> — exact <see cref="double"/> equality (§6 step 3).</summary>
+    Equal,
+
+    /// <summary><c>&lt;&gt;</c></summary>
+    NotEqual,
+}
+
+/// <summary>A section's condition modifier (FS-02 §4, §6).</summary>
+/// <param name="Op">The comparison.</param>
+/// <param name="Operand">The literal operand, parsed in the invariant culture.</param>
+public sealed record SectionCondition(CondOp Op, double Operand);
+
+/// <summary>
+/// What a numeric section's digits and separators add up to, precomputed at compile time
+/// (FS-02 §5 step 5) so the per-cell renderers do no grammar work.
+/// </summary>
+/// <param name="IntPlaceholders">Digit placeholders in <see cref="DigitZone.Whole"/>.</param>
+/// <param name="FracPlaceholders">Digit placeholders in <see cref="DigitZone.Frac"/>.</param>
+/// <param name="Grouping">Whether a <c>,</c> sits between integer digit placeholders (§4, §7 step 7).</param>
+/// <param name="ScaleCommas">
+/// How many trailing commas scale the value: each divides by 1000 (§4, §7 step 2).
+/// </param>
+/// <param name="PercentCount">
+/// How many <c>%</c> tokens the section carries: each multiplies the value by 100 (§4, §7 step 3).
+/// </param>
+/// <param name="ExpDigits">
+/// Digit placeholders in <see cref="DigitZone.Exp"/> — the exponent's minimum width (§8 step 6).
+/// </param>
+/// <param name="Fraction">The fraction geometry, or null when the section has no fraction slash.</param>
+public sealed record NumberSpec(
+    int IntPlaceholders,
+    int FracPlaceholders,
+    bool Grouping,
+    int ScaleCommas,
+    int PercentCount,
+    int ExpDigits,
+    FractionSpec? Fraction);
+
+/// <summary>The geometry of a fraction section (FS-02 §9).</summary>
+/// <param name="NumDigits">Digit placeholders in <see cref="DigitZone.FracNum"/>.</param>
+/// <param name="DenDigits">
+/// Digit placeholders in <see cref="DigitZone.FracDen"/> — the denominator's digit budget, so
+/// <c>Dmax = 10^DenDigits − 1</c> (§9 step 3). Zero when <paramref name="FixedDenominator"/> is set.
+/// </param>
+/// <param name="FixedDenominator">
+/// The literal denominator when the code writes digits after the <c>/</c> (<c>?/16</c>), else null.
+/// </param>
+/// <param name="HasIntegerPart">
+/// Whether integer digit placeholders precede the fraction group; false is §9 step 6's improper
+/// mode.
+/// </param>
+/// <param name="ZeroForced">
+/// Whether the fraction group uses <c>0</c> placeholders, which forces the fraction to render even
+/// when the numerator is zero (§9 step 4).
+/// </param>
+public sealed record FractionSpec(
+    int NumDigits,
+    int DenDigits,
+    int? FixedDenominator,
+    bool HasIntegerPart,
+    bool ZeroForced);
+
+/// <summary>One compiled section of a format code (FS-02 §5).</summary>
+/// <param name="Condition">The <c>[&lt;op&gt;&lt;number&gt;]</c> modifier, or null.</param>
+/// <param name="Kind">Which rendering algorithm runs.</param>
+/// <param name="Tokens">The section's tokens, in source order.</param>
+/// <param name="Number">
+/// The numeric precompute, or null for a section that renders no number
+/// (<see cref="SectionKind.Text"/>, <see cref="SectionKind.General"/>,
+/// <see cref="SectionKind.LiteralOnly"/> and date sections).
+/// </param>
+/// <param name="Culture">
+/// The section culture: the <c>[$…-LCID]</c> modifier's culture when one resolved, else the engine
+/// culture (§15).
+/// </param>
+/// <param name="Color">
+/// The colour modifier resolved to sRGB <c>0xRRGGBBAA</c> (§14), or null when the section carries
+/// none. §6 puts the selected section's colour into <see cref="FormatResult.ColorOverride"/>.
+/// </param>
+/// <param name="TwelveHour">
+/// Whether the section carries <c>AM/PM</c>, <c>A/P</c> or <c>a/p</c>, which switches every hour
+/// token to 12-hour (§10.4).
+/// </param>
+/// <param name="Elapsed1904Negatable">
+/// Whether a negative value may render with a leading minus rather than a hash fill: true only for
+/// an elapsed section under the 1904 date system (§10.5 rule 4). Under 1900 a negative elapsed
+/// value is <see cref="NumberFormatWarnings.NegativeDateUnder1900"/> and a hash fill.
+/// </param>
+public sealed record FormatSection(
+    SectionCondition? Condition,
+    SectionKind Kind,
+    FormatToken[] Tokens,
+    NumberSpec? Number,
+    CultureSpec Culture,
+    uint? Color,
+    bool TwelveHour,
+    bool Elapsed1904Negatable);
+
+/// <summary>
+/// A compiled format program (FS-02 §5): immutable, shared across threads, and memoised by
+/// <see cref="INumberFormatEngine.Compile"/>.
+/// </summary>
+/// <param name="Sections">
+/// The sections in source order, text sections included. Never empty: a rejected code compiles to
+/// the one-section General substitute (§5 step 6).
+/// </param>
+/// <param name="HasConditions">
+/// Whether any section carries a condition, which selects §6's conditional mode.
+/// </param>
+/// <param name="TextSectionIndex">
+/// The index into <paramref name="Sections"/> of the text section, or <c>-1</c> when there is none.
+/// §3 makes a section carrying <c>@</c> a text section, and gives a four-section code a text fourth
+/// section even without one.
+/// </param>
+/// <param name="Diagnostics">
+/// The compile-time decisions FS-09 must publish, in the order they were made. Never null; empty
+/// when the code compiled cleanly.
+/// </param>
+/// <remarks>
+/// <paramref name="Diagnostics"/> is a deterministic function of the compile cache key, so it is
+/// complete, immutable and safe to cache: a cache hit returns the same list and loses nothing. The
+/// caller reports it exactly once per distinct key per conversion — see
+/// <see cref="FormatDiagnostic"/>.
+/// </remarks>
+public sealed record CompiledFormat(
+    FormatSection[] Sections,
+    bool HasConditions,
+    int TextSectionIndex,
+    IReadOnlyList<FormatDiagnostic> Diagnostics)
+{
+    /// <summary><see cref="TextSectionIndex"/> when the code has no text section.</summary>
+    public const int NoTextSection = -1;
+}

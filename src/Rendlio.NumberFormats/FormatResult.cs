@@ -1,0 +1,35 @@
+namespace Rendlio.NumberFormats;
+
+/// <summary>
+/// One cell's formatted display (FS-02 §1) — what layout draws, plus the metadata it aligns and
+/// hashes by.
+/// </summary>
+/// <param name="Segments">
+/// The display, in order. Fills and skips are unresolved here: layout expands them once it has
+/// measured the fixed segments against the cell width (§17).
+/// </param>
+/// <param name="ColorOverride">
+/// The selected section's colour as sRGB <c>0xRRGGBBAA</c>, or null to keep the font colour from
+/// FS-01. Layout writes <c>TextRun.rgba = ColorOverride ?? fontColor</c> (FS-08), and the override
+/// covers the whole cell text — fills and the <c>#</c> hash fill included (§14).
+/// </param>
+/// <param name="Class">
+/// What the cell counts as for general alignment (§17). A number is
+/// <see cref="ValueClass.Date"/> exactly when the applied section is a date or elapsed section.
+/// </param>
+/// <param name="NumericHashEligible">
+/// Whether §17's too-narrow rule may replace the display with <c>#</c> repeats: true for Number and
+/// Date renderings and for the hash-fill cases of §6 and §10. Text, booleans and errors are never
+/// hashed.
+/// </param>
+/// <param name="Diagnostics">
+/// This occurrence's decisions FS-09 must publish. Never null, and empty when the module rendered
+/// the occurrence faithfully — a diagnostic in a return value cannot be dropped, which is why
+/// FS-02 §1 chose this shape over handing the module a report accumulator.
+/// </param>
+public sealed record FormatResult(
+    IReadOnlyList<OutSegment> Segments,
+    uint? ColorOverride,
+    ValueClass Class,
+    bool NumericHashEligible,
+    IReadOnlyList<FormatDiagnostic> Diagnostics);

@@ -2,6 +2,22 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
+      "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §5 — 10 001 custom number formats is about fifty times Excel's own per-workbook limit (200 opens; 250, 300, 1 000 and 10 001 refuse), and §3 shows the same package shape with one ordinary code opens. FS-02 §5 introduces the cache capacity with \"hostile files can carry thousands of distinct custom formats\"; this is that file. Declared in spec/fixtures/NUM/cache-determinism/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/invalid-formats/input.xlsx",
+      "sha256": "64046b2029a345de7248f81b93b64a154a58f1e8691ad9d16c60fa5c75a789ab",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 and §6 item 1 — eight of the twelve format codes this fixture carries are codes Excel itself refuses to load (the six §5-step-6 grammar violations, plus [ENG]0 and s.0000), while §3 shows the same package shape carrying an ordinary 0.00 opens. The refusal is the fixture's subject, declared in spec/fixtures/NUM/invalid-formats/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/cell-types-all/input.xlsx",
       "sha256": "10a9e8a4c0dfe767e14d78daf953d47d1955ed03d26e045ed9980ed8d55e84b5",
       "verdict": "refuses-by-design",

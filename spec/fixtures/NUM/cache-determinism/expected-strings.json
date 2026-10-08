@@ -1,0 +1,66 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "\"c0\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "c0"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5001",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "\"c5000\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "c5000"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10001",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "\"c10000\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "c10000"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}
