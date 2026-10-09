@@ -41,6 +41,12 @@ public sealed class ExpectedStringsFixtureTests
         }
     }
 
+    /// <summary>Every fixture whose workbook this generator writes.</summary>
+    public static TheoryData<string> Workbooks => Named(NumFixtures.All);
+
+    /// <summary>Every fixture whose cases must cover its whole workbook.</summary>
+    public static TheoryData<string> FullyAsserted => Named(NumFixtures.FullyAsserted);
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void The_case_produces_what_its_fixture_states(string fixture, int index, string label)
@@ -93,17 +99,17 @@ public sealed class ExpectedStringsFixtureTests
     }
 
     /// <summary>
-    /// The <c>cell</c> binding is only worth carrying if it names the code it claims to. The
-    /// workbook writer and the JSON are two hand-maintained lists, so this is the double entry that
-    /// keeps them from drifting before the end-to-end tier that will read the workbook exists.
+    /// The <c>cell</c> binding is only worth carrying if it names the code and the value it claims
+    /// to. The workbook writer and the JSON are two hand-maintained lists, so this is the double
+    /// entry that keeps them from drifting before the end-to-end tier that will read the workbook
+    /// exists.
     /// </summary>
     /// <param name="fixture">The fixture id.</param>
     [Theory]
-    [InlineData(NumFixtures.InvalidFormats)]
-    [InlineData(NumFixtures.CacheDeterminism)]
+    [MemberData(nameof(Workbooks))]
     public void Every_cell_binding_names_the_workbook_cell_carrying_that_code(string fixture)
     {
-        IReadOnlyList<string> codes = Codes(fixture);
+        IReadOnlyList<NumFixtureCell> cells = NumFixtures.Cells(fixture);
         int bound = 0;
         foreach (ExpectedStringsCase item in ExpectedStrings.Load(fixture).Cases)
         {
@@ -117,13 +123,22 @@ public sealed class ExpectedStringsFixtureTests
             parts[0].ShouldBe("Sheet1", item.Cell);
 
             int index = Row(parts[1]) - 1;
-            (index >= 0 && index < codes.Count).ShouldBeTrue(
+            (index >= 0 && index < cells.Count).ShouldBeTrue(
                 $"{item.Cell} is not a cell {fixture}'s generator writes.");
             NumFixtures.CellReference(index).ShouldBe(parts[1], item.Cell);
-            codes[index].ShouldBe(
+            cells[index].Code.ShouldBe(
                 item.FormatCode,
-                customMessage: $"{item.Cell} carries '{codes[index]}' in NumFixtures but the case "
-                    + $"states '{item.FormatCode}'.");
+                customMessage: $"{item.Cell} carries '{cells[index].Code}' in NumFixtures but the "
+                    + $"case states '{item.FormatCode}'.");
+
+            // The value is half of what a §7 case asserts, so it is bound as tightly as the code: a
+            // case rendering a different number from the one the workbook holds would be green here
+            // and wrong at the end-to-end tier.
+            item.Value.Kind.ShouldBe("number", item.Cell);
+            item.Value.Number.ShouldBe(
+                cells[index].Value,
+                customMessage: $"{item.Cell} carries {cells[index].Value} in NumFixtures but the "
+                    + $"case states {item.Value.Number}.");
             bound++;
         }
 
@@ -131,21 +146,27 @@ public sealed class ExpectedStringsFixtureTests
     }
 
     /// <summary>
-    /// <see cref="NumFixtures.InvalidFormats"/> is the grammar fixture, so a code in its workbook
-    /// that no case asserts is a cell nothing is about. (<see cref="NumFixtures.CacheDeterminism"/>
-    /// is deliberately the other way round: ten thousand codes, a handful of them spot-checked
-    /// here and all of them swept by <see cref="CacheDeterminismFixtureTests"/>.)
+    /// A code in one of the fully-asserted workbooks that no case reaches is a cell nothing is
+    /// about. (<see cref="NumFixtures.CacheDeterminism"/> is deliberately the other way round: ten
+    /// thousand codes, a handful of them spot-checked here and all of them swept by
+    /// <see cref="CacheDeterminismFixtureTests"/>.)
     /// </summary>
-    [Fact]
-    public void Every_code_the_grammar_fixture_carries_is_asserted_by_a_case()
+    /// <param name="fixture">The fixture id.</param>
+    [Theory]
+    [MemberData(nameof(FullyAsserted))]
+    public void Every_code_a_fully_asserted_fixture_carries_is_reached_by_a_case(string fixture)
     {
-        ExpectedStrings.Load(NumFixtures.InvalidFormats).Cases
+        // Distinct, because one cell may carry more than one case: NUM/grouping-scaling asserts its
+        // `#,##0` cell twice, under two cultures, which is what makes the culture the only variable.
+        ExpectedStrings.Load(fixture).Cases
             .Select(static item => item.Cell)
+            .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ShouldBe(
-                Enumerable.Range(0, NumFixtures.InvalidFormatCodes.Count)
+                Enumerable.Range(0, NumFixtures.Cells(fixture).Count)
                     .Select(static index => "Sheet1!" + NumFixtures.CellReference(index))
-                    .Order(StringComparer.Ordinal));
+                    .Order(StringComparer.Ordinal),
+                customMessage: fixture);
     }
 
     /// <summary>
@@ -196,8 +217,12 @@ public sealed class ExpectedStringsFixtureTests
             fixtures.ShouldContain(fixture);
         }
 
+        // At least one case per cell of every fully-asserted workbook, plus every cell of the
+        // General fixture: a driver that found only some of the JSON files would leave the rest of
+        // the front's fixtures silently unrun.
         Cases.Count.ShouldBeGreaterThanOrEqualTo(
-            NumFixtures.InvalidFormatCodes.Count + NumFixtures.General11CharValues.Count);
+            NumFixtures.FullyAsserted.Sum(static fixture => NumFixtures.Cells(fixture).Count)
+            + NumFixtures.General11CharValues.Count);
     }
 
     private static void AssertRendering(ExpectedStringsExpectation expect, FormatResult result)
@@ -282,10 +307,16 @@ public sealed class ExpectedStringsFixtureTests
             ? IndexedPalette.Default.LegacyValues
             : [.. file.Palette.Select(ExpectedStrings.Color)];
 
-    private static IReadOnlyList<string> Codes(string fixture) =>
-        string.Equals(fixture, NumFixtures.InvalidFormats, StringComparison.Ordinal)
-            ? NumFixtures.InvalidFormatCodes
-            : NumFixtures.CacheDeterminismCodes;
+    private static TheoryData<string> Named(IEnumerable<string> fixtures)
+    {
+        var data = new TheoryData<string>();
+        foreach (string fixture in fixtures)
+        {
+            data.Add(fixture);
+        }
+
+        return data;
+    }
 
     private static int Row(string reference)
     {

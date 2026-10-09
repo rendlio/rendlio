@@ -26,11 +26,35 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/grouping-scaling/input.xlsx",
+      "sha256": "24f2194ef007d323e8bbbc05b5b349bf7e1ddabb14621f5c120f0304f50d2597",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/grouping-scaling/README.md §\"Excel verdict\" — six ordinary custom number-format codes over six numeric cells, every one of them a spelling §4's grammar and Excel both accept (`#,##0,`, `0.0,,`, `#,##0,,`, `#,##0`, `0,000`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the fixture claims nothing about what Excel prints, only FS-02 §18 rows 15–16 and §7 steps 2 and 7.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/invalid-formats/input.xlsx",
       "sha256": "64046b2029a345de7248f81b93b64a154a58f1e8691ad9d16c60fa5c75a789ab",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 and §6 item 1 — eight of the twelve format codes this fixture carries are codes Excel itself refuses to load (the six §5-step-6 grammar violations, plus [ENG]0 and s.0000), while §3 shows the same package shape carrying an ordinary 0.00 opens. The refusal is the fixture's subject, declared in spec/fixtures/NUM/invalid-formats/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/percent/input.xlsx",
+      "sha256": "a6c541581549ef28b12fbe08de7582cba1bfd206527025f4a96d9b94255f8578",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/percent/README.md §\"Excel verdict\" — five ordinary custom number-format codes over five numeric cells (`0%`, `0.0%`, `0%%`, `0.0\"%\"`, `%0.0`), every one a spelling §4's `%` row and Excel both accept. Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 13–14 and §4's `%` row, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/placeholders/input.xlsx",
+      "sha256": "76d662c899a7af6788a12598da62ee3177971cc3245706a1ad6b052f743463dc",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/placeholders/README.md §\"Excel verdict\" — eleven distinct ordinary custom number-format codes over thirteen numeric cells, one numFmt per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 7, 8, 9, 24 and 47 plus §7's own steps, not from Excel.",
       "excelBuild": "16.0.20326"
     },
     {

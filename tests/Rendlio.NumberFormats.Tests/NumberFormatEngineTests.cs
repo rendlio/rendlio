@@ -130,7 +130,6 @@ public sealed class NumberFormatEngineTests
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>
     [Theory]
-    [InlineData("0.00", "§7")]
     [InlineData("0.00E+00", "§8")]
     [InlineData("# ?/?", "§9")]
     [InlineData("yyyy-mm-dd", "§10")]

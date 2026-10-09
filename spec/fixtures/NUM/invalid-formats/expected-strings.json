@@ -135,6 +135,17 @@
       },
       "formatCode": "*x0*y",
       "expect": {
+        "segments": [
+          {
+            "fill": "x"
+          },
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
         "warnings": [
           "W2108"
         ]
@@ -186,6 +197,14 @@
       },
       "formatCode": "[ENG]0",
       "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
         "warnings": [
           "W2102"
         ]
