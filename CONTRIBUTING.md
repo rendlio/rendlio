@@ -44,6 +44,24 @@ it names the assembly that aborted or went missing. It cross-checks the run agai
 Removing or skipping a test lowers a floor: refresh it with `test-gate update` from a clean run, in
 the same commit.
 
+**`TRN003` / `TRN004` / `TRN005`: re-run the WHOLE solution once, into a fresh directory.** Those
+three mean a test host stopped, and it stops inside the test platform's own PDB reader, on a
+teardown step whose only consumer is an IDE's gutter — measured, with the trace, in
+`tools/test-gate/README.md` §"Why a host stops". Nothing in this tree caused it and the run has no
+verdict to give, so take a second one:
+
+```bash
+rm -rf artifacts/test-results-retry
+dotnet test rendlio.sln --no-build --logger trx --results-directory artifacts/test-results-retry
+dotnet run --project tools/test-gate -- check --results artifacts/test-results-retry
+```
+
+Once, whole, and somewhere new. **Never re-run just the assembly that died** — the other
+twenty-five would still be the failed run's, and dropped into the same directory the two runs
+together are `TRN009`. **Never re-run for `TRN006` or `TRN008`**: a short count and a failing test
+are facts about the tree. If the retry reddens the same way, it is not the flake — say so and stop.
+`build.yml` does this for you in CI, once, under the same three codes.
+
 `dotnet format rendlio.sln` (without `--verify-no-changes`) fixes what the gate reports.
 The build enforces the code-style analyzers; the format gate additionally enforces the
 file-level rules the compiler cannot see — charset (no UTF-8 BOM, `*.sln` excepted),
