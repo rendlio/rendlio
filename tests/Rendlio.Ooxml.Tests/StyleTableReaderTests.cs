@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -345,6 +346,146 @@ public sealed class StyleTableReaderTests
             .Where(w => string.Equals(w.Code, ParseWarnings.UnknownNumberFormatId, StringComparison.Ordinal))
             .Select(static w => w.Message)
             .ShouldBe(["Unknown numFmtId 200; General used.", "Unknown numFmtId 300; General used."]);
+    }
+
+    [Fact]
+    public void One_fallback_numFmtId_shared_by_several_xfs_is_reported_once_per_id()
+    {
+        // FS-02 §16's "emit W2103 once per id", against the case that tells the two readings apart:
+        // three xfs naming id 27. STY/numfmt-builtin-ids writes exactly one xf per id, so a reader
+        // that reported per *referencing xf* rather than per distinct id would pass that fixture
+        // and put three copies of one sentence in a real workbook's report.
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="27"/>""",
+            """<xf numFmtId="27"/>""",
+            """<xf numFmtId="23"/>""",
+            """<xf numFmtId="27"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        Approximations(run).ShouldBe([
+            "Built-in numFmtId 23 approximated with 'General'",
+            "Built-in numFmtId 27 approximated with 'm/d/yyyy'",
+        ]);
+        run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
+        run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Count.ShouldBe(1);
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_custom_entry_for_a_reserved_id_takes_it_off_the_W2103_path_entirely()
+    {
+        // §6.3's step 1 wins over step 2 whichever arm step 2 would have taken, so a workbook that
+        // redefines a reserved id has nothing approximated about it: no W2103, and no F-NUM-builtin
+        // occurrence at all — not an `approximated` one with a zero count, and not a `rendered` one
+        // vouching for a code this stage never formats. STY/numfmt-builtin-ids overrides id 5,
+        // which §16 pins, so the fixture cannot distinguish this from "custom beats pinned".
+        string body = MinimalTables
+            + """<numFmts count="1"><numFmt numFmtId="27" formatCode="yyyy"/></numFmts>"""
+            + StylePackage.CellFormats("""<xf numFmtId="27"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Table.TryGetNumberFormatCode(27, out string? code).ShouldBeTrue();
+        code.ShouldBe("yyyy");
+        run.Warnings.ShouldBeEmpty();
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Approximated).ShouldBeFalse();
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_unknown_id_and_a_fallback_id_each_take_only_their_own_code()
+    {
+        // The ladder answers both questions from one walk, which is what keeps an id from carrying
+        // both codes or neither. So the two arms are asserted together and by count: W2001 names
+        // 300 and only 300, W2103 names 27 and only 27, and the two features are graded from
+        // different arms — F-STY-numfmt-table `approximated` for the id that mapped to nothing,
+        // F-NUM-builtin `approximated` for the id that mapped to a substitute.
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="27"/>""",
+            """<xf numFmtId="300"/>""");
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        run.Warning(ParseWarnings.UnknownNumberFormatId).Message
+            .ShouldBe("Unknown numFmtId 300; General used.");
+        Approximations(run).ShouldBe(["Built-in numFmtId 27 approximated with 'm/d/yyyy'"]);
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Approximated).Detail
+            .ShouldBe(StyleTableReader.UnknownNumberFormatDetail);
+        run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated).Detail
+            .ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_W2103s_of_one_read_ascend_by_id_and_do_not_move_on_a_second_read()
+    {
+        // §6.3: "each is reported once per distinct numFmtId per conversion, ascending". Written
+        // against a part whose xfs are in no order at all, since a reader that echoed document
+        // order would look ascending on any workbook a generator wrote. Twice over the same bytes
+        // for FS-00 §3 R4: a report whose warning order moved between runs would make two
+        // conversions of one file differ in a way no later stage can normalise.
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="44"/>""",
+            """<xf numFmtId="27"/>""",
+            """<xf numFmtId="41"/>""",
+            """<xf numFmtId="23"/>""",
+            """<xf numFmtId="36"/>""");
+
+        byte[] container = StylePackage.With(body);
+
+        IReadOnlyList<string> first = Approximations(StyleRun.Build(container));
+
+        first.ShouldBe([
+            "Built-in numFmtId 23 approximated with 'General'",
+            "Built-in numFmtId 27 approximated with 'm/d/yyyy'",
+            "Built-in numFmtId 36 approximated with 'm/d/yyyy'",
+            "Built-in numFmtId 41 approximated with 'General'",
+            "Built-in numFmtId 44 approximated with 'General'",
+        ]);
+        Approximations(StyleRun.Build(container)).ShouldBe(first);
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_W2103_wording_does_not_move_with_the_ambient_culture(string culture)
+    {
+        // W2103's template interpolates an id, and FS-01 §7 allows no locale reads. The id is
+        // deliberately in the four digits an `ar-SA` or `de-DE` group separator would reach —
+        // there is no such built-in id, so the reserved one beside it carries the numeral-shape
+        // half and a custom id carries the width half through W2001's own template.
+        string body = MinimalTables + StylePackage.CellFormats(
+            """<xf numFmtId="36"/>""",
+            """<xf numFmtId="1234"/>""");
+
+        byte[] container = StylePackage.With(body);
+        IReadOnlyList<string> invariant = Approximations(StyleRun.Build(container));
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The same guard the CultureProbe theory makes: InvariantGlobalization would collapse
+            // every culture here and the theory would pass without testing anything.
+            CultureInfo.CurrentCulture.Name.ShouldBe(culture);
+
+            StyleRunResult run = StyleRun.Build(container);
+
+            Approximations(run).ShouldBe(invariant);
+            Approximations(run).ShouldBe(["Built-in numFmtId 36 approximated with 'm/d/yyyy'"]);
+            run.Warning(ParseWarnings.UnknownNumberFormatId).Message
+                .ShouldBe("Unknown numFmtId 1234; General used.");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     [Theory]
@@ -765,6 +906,20 @@ public sealed class StyleTableReaderTests
         static int Count(string text, string token) =>
             (text.Length - text.Replace(token, string.Empty, StringComparison.Ordinal).Length) / token.Length;
     }
+
+    /// <summary>
+    /// Every W2103 the run recorded, in report order, worded by the composed table rather than by
+    /// this file — FS-02 owns the row, and a second copy of its wording here would drift silently.
+    /// </summary>
+    private static IReadOnlyList<string> Approximations(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInApproximated,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Message),
+    ];
 
     /// <summary>
     /// A style part holding <paramref name="records"/> identical <c>fill</c> elements under
