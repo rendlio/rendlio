@@ -41,10 +41,19 @@ public class FuzzSeedProvenanceTests
     private const string InvalidFixture = NumFixtureArea + "/invalid-formats/" + ExpectedStringsFile;
 
     /// <summary>
-    /// FS-02 §11's General fixture — the mirror image of the other two, one code over seventeen values
+    /// FS-02 §11's General fixture — the mirror image of the two above, one code over seventeen values
     /// rather than one value over many codes, so it contributes exactly one code to this corpus.
     /// </summary>
     private const string GeneralFixture = NumFixtureArea + "/general-11char/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §7 steps 2 and 7's fixture, whose cases carry five grouping and scaling codes.</summary>
+    private const string GroupingFixture = NumFixtureArea + "/grouping-scaling/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §7 step 3's fixture, whose cases carry five codes spelling the percent scale.</summary>
+    private const string PercentFixture = NumFixtureArea + "/percent/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §7 steps 5, 6, 8 and 9's fixture, whose cases carry eleven placeholder codes.</summary>
+    private const string PlaceholdersFixture = NumFixtureArea + "/placeholders/" + ExpectedStringsFile;
 
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
@@ -126,6 +135,35 @@ public class FuzzSeedProvenanceTests
         new("bracket-not-letters.fmt", InvalidFixture, "[123]0"),
         new("color-out-of-range.fmt", InvalidFixture, "[Color99]0"),
         new("general.fmt", GeneralFixture, "General"),
+
+        // FS-02 §7's rendering fixtures, in each one's own case order. They are the first NUM
+        // fixtures whose codes are clean Number sections rather than literal-only or rejected ones,
+        // so they are also the first to reach §4's numeric tokens from a fixture rather than from a
+        // hand-authored code: the scale comma, the percent scale and the `0`/`#`/`?` pads, which the
+        // two multi-section codes below were carrying alone.
+        new("scale-thousands.fmt", GroupingFixture, "#,##0,"),
+        new("scale-millions-after-fraction.fmt", GroupingFixture, "0.0,,"),
+        new("grouping-and-scale-millions.fmt", GroupingFixture, "#,##0,,"),
+        new("grouping-only.fmt", GroupingFixture, "#,##0"),
+        new("grouping-with-forced-pad.fmt", GroupingFixture, "0,000"),
+
+        new("percent-trailing.fmt", PercentFixture, "0%"),
+        new("percent-after-fraction.fmt", PercentFixture, "0.0%"),
+        new("percent-twice.fmt", PercentFixture, "0%%"),
+        new("percent-quoted.fmt", PercentFixture, "0.0\"%\""),
+        new("percent-leading.fmt", PercentFixture, "%0.0"),
+
+        new("one-forced-digit.fmt", PlaceholdersFixture, "0"),
+        new("grouping-two-fraction-digits.fmt", PlaceholdersFixture, "#,##0.00"),
+        new("eight-forced-digits.fmt", PlaceholdersFixture, "00000000"),
+        new("literal-before-digits.fmt", PlaceholdersFixture, "\"x\"0.0"),
+        new("optional-digits-only.fmt", PlaceholdersFixture, "#.##"),
+        new("forced-digit-and-fraction.fmt", PlaceholdersFixture, "0.0"),
+        new("space-pads-both-sides.fmt", PlaceholdersFixture, "??.??"),
+        new("literal-between-digits.fmt", PlaceholdersFixture, "0\"|\"0"),
+        new("forced-pads-both-sides.fmt", PlaceholdersFixture, "000.00"),
+        new("space-pads-left-of-digit.fmt", PlaceholdersFixture, "??0.0"),
+        new("no-integer-placeholder.fmt", PlaceholdersFixture, ".00"),
 
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
@@ -247,11 +285,14 @@ public class FuzzSeedProvenanceTests
         IReadOnlyList<string> fixtures = NumFixtureExpectations();
 
         // Non-vacuity, in the direction that can actually go wrong: a sweep that found nothing —
-        // the area moved, the file renamed — would walk zero codes and pass. The three fixtures the
-        // FormatCodes rows name are the floor the discovery has to clear.
+        // the area moved, the file renamed — would walk zero codes and pass. Every fixture the
+        // FormatCodes rows name is the floor the discovery has to clear.
         fixtures.ShouldContain(CacheFixture);
         fixtures.ShouldContain(InvalidFixture);
         fixtures.ShouldContain(GeneralFixture);
+        fixtures.ShouldContain(GroupingFixture);
+        fixtures.ShouldContain(PercentFixture);
+        fixtures.ShouldContain(PlaceholdersFixture);
 
         foreach (string fixture in fixtures)
         {
