@@ -57,7 +57,32 @@ internal static class A1Reference
     /// The shape, or <see cref="A1TokenKind.None"/> when the token is malformed or addresses
     /// outside the sheet's range (§4.2).
     /// </returns>
-    internal static A1TokenKind TryParse(ReadOnlySpan<char> token, out int column, out int row)
+    internal static A1TokenKind TryParse(ReadOnlySpan<char> token, out int column, out int row) =>
+        Scan(token, clip: false, out column, out row);
+
+    /// <summary>
+    /// The same token grammar with FS-01 §4.7's clip applied: a column or row past the grid's edge
+    /// is <b>saturated</b> at that edge instead of refusing the token.
+    /// </summary>
+    /// <param name="token">The token, with no surrounding whitespace.</param>
+    /// <param name="column">The 1-based column, never above <see cref="CellRef.MaxColumn"/>.</param>
+    /// <param name="row">The 1-based row, never above <see cref="CellRef.MaxRow"/>.</param>
+    /// <returns>The shape, or <see cref="A1TokenKind.None"/> when the token is malformed.</returns>
+    /// <remarks>
+    /// <para>§4.2 and §4.7 want opposite things from the same grammar. §4.2 makes a reference
+    /// outside the grid a <em>skip</em> — the cell is dropped and W1016 says so — while §4.7 says
+    /// "merges are clipped to sheet limits (clip silently)", which only means anything if the token
+    /// naming the out-of-grid corner still parses. Hence one scanner and two edge rules rather than
+    /// two grammars.</para>
+    /// <para>What is <b>not</b> clipped is a token that names no column at all: four or more
+    /// letters still fails, here as in <see cref="TryParse"/>. §4.7 clips a range to the grid; it
+    /// does not repair a reference, and reading <c>AAAA1</c> as <c>XFD1</c> would be inventing a
+    /// corner the file never wrote.</para>
+    /// </remarks>
+    internal static A1TokenKind TryParseClipped(ReadOnlySpan<char> token, out int column, out int row) =>
+        Scan(token, clip: true, out column, out row);
+
+    private static A1TokenKind Scan(ReadOnlySpan<char> token, bool clip, out int column, out int row)
     {
         column = 0;
         row = 0;
@@ -89,12 +114,12 @@ internal static class A1Reference
             return A1TokenKind.None;
         }
 
-        if (letters > 0 && !TryColumn(token, dollarBeforeLetters ? 1 : 0, letters, out column))
+        if (letters > 0 && !TryColumn(token, dollarBeforeLetters ? 1 : 0, letters, clip, out column))
         {
             return A1TokenKind.None;
         }
 
-        if (digits > 0 && !TryRow(token[(index - digits)..], out row))
+        if (digits > 0 && !TryRow(token[(index - digits)..], clip, out row))
         {
             return A1TokenKind.None;
         }
@@ -176,7 +201,7 @@ internal static class A1Reference
     /// <summary>
     /// §4.2's column algorithm: <c>col = Σ (value(Li) × 26^(n−i))</c> with <c>value(A) = 1</c>.
     /// </summary>
-    private static bool TryColumn(ReadOnlySpan<char> token, int start, int length, out int column)
+    private static bool TryColumn(ReadOnlySpan<char> token, int start, int length, bool clip, out int column)
     {
         column = 0;
         if (length > MaxColumnLetters)
@@ -189,10 +214,18 @@ internal static class A1Reference
             column = (column * 26) + (token[index] - 'A' + 1);
         }
 
-        return column is >= 1 and <= CellRef.MaxColumn;
+        if (column <= CellRef.MaxColumn)
+        {
+            return column >= 1;
+        }
+
+        // Three letters reach ZZZ = 18 278, so the accumulation cannot overflow and the only way
+        // out of range is past XFD: §4.2 refuses it, §4.7 clips to the edge.
+        column = CellRef.MaxColumn;
+        return clip;
     }
 
-    private static bool TryRow(ReadOnlySpan<char> digits, out int row)
+    private static bool TryRow(ReadOnlySpan<char> digits, bool clip, out int row)
     {
         row = 0;
 
@@ -204,7 +237,11 @@ internal static class A1Reference
             row = (row * 10) + (digit - '0');
             if (row > CellRef.MaxRow)
             {
-                return false;
+                // Every remaining digit only makes it larger, so the answer is settled here — and
+                // returning now is also what keeps the accumulation inside an int for a token
+                // carrying a hundred digits.
+                row = CellRef.MaxRow;
+                return clip;
             }
         }
 

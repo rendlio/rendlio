@@ -165,12 +165,11 @@ public sealed record SheetDetections(
 /// "x14 conditional formatting detected and handed to CF module"; FS-04 §1). Each entry keeps
 /// §1's twin key — the rule GUID and <c>xm:sqref</c> — so FS-04 can apply its own override rule.
 /// </param>
+/// <param name="Print">
+/// The sheet's print markup as the file states it (§3, §4.10), or <see langword="null"/> when the
+/// sheet carries none of it. A raw carrier: every page-setup <em>semantic</em> is FS-03's.
+/// </param>
 /// <param name="Detections">What the sheet contains that is detected and not rendered.</param>
-/// <remarks>
-/// One member §4.1 lists is deliberately absent until its owning front lands it:
-/// <c>PrintSettings? Print</c> (the layout/print module). It is omitted rather than stubbed, for
-/// the reason <see cref="WorkbookModel"/> gives.
-/// </remarks>
 public sealed record Sheet(
     int Index,
     int? SheetId,
@@ -185,4 +184,5 @@ public sealed record Sheet(
     IReadOnlyList<Hyperlink> Hyperlinks,
     IReadOnlyList<CfBlock> ConditionalFormatting,
     IReadOnlyList<CfRuleExtension> ConditionalFormattingExtensions,
+    PrintSettings? Print,
     SheetDetections Detections);

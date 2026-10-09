@@ -5,8 +5,8 @@ Threat **T8** (merged-range explosion).
 
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 
-**Expected outcome:** **W8104**, `result.status = "resource-limit"`, **exit 4**, no output — once
-FS-01's worksheet parser enforces the cap. See *Enforcement* below.
+**Expected outcome:** **W8104**, `result.status = "resource-limit"`, **exit 4**, no output. The parse
+half is asserted; see *Enforcement* below for the half that still waits on the CLI.
 
 **Generated, not committed.** The input is ~4.7 MiB, so this directory holds `gen.json` (the
 parameters) and no `input.xlsx`, per FS-12 §Fixtures and the generated-fixture kind in
@@ -69,25 +69,29 @@ dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `The_abort_each_fixture_is_built_for_is_already_wired` — the half of the trip FS-12 owns:
   `ResourceLimitException` for this cap already carries **W8104** at error severity, exit 4,
   `resource-limit`, and a message naming the variable that tunes it (§10.4), built from this
-  fixture's own measured quantity. What FS-01 adds is the `throw`.
+  fixture's own measured quantity.
+- `The_merge_explosion_fixture_really_trips_W8104_at_the_sheet_parse` — the other half, now that
+  FS-01 §4.7's counter exists: the full-scale package through the real parse. W8104 at error
+  severity, `resource-limit`, exit 4, and **no sheet returned**, so the 150,000 ranges the file asks
+  for are never materialised.
 - `The_package_walks_clean_at_a_legible_scale` — the same generator at 1,000 ranges, through the
   real guarded walk: the package's shape trips no guard and the worksheet is read to the end.
 
-## Enforcement — owned by FS-01
+## Enforcement — owned by FS-01, and landed
 
 FS-12 owns the *limit* (§5) and the *fixture*; the call site that counts `mergeCell` entries and
-throws `ResourceLimitException` belongs to FS-01's worksheet parser, which does not exist yet. The
-W8104 code, its message template and its `RENDLIO_MAX_MERGED_RANGES` row are already in place
-(`SecurityWarnings`, `ResourceLimitRegistry`, `ResourceLimits`).
+throws `ResourceLimitException` belongs to FS-01's worksheet parser. **It exists now** —
+`MergedCellsReader` (FS-01 §4.7) tallies declared `mergeCell` elements and tests the count against
+`ResourceLimits.MaxMergedRanges` as it goes, so the refusal happens before the ranges behind it are
+built. The count is per sheet, which FS-12 §5 does not state either way; the reading and its
+consequence are filed as FS-01 **OPEN-26**.
 
-The trip assertion — W8104, exit 4, `result.status = "resource-limit"`, no output and no
-`.rendlio-partial` — is therefore **pending that parser**, not silently dropped, and is written out
-above so it can be added as one theory row when FS-01 lands. It is deliberately not asserted
-against today's pipeline: what an unguarded parser happens to do with this file is not a
-requirement.
+What is still pending is FS-12 §10's *output* half — that no output file and no `.rendlio-partial`
+remains — which needs the CLI front and cannot be asserted from `Rendlio.Ooxml.Tests`. It is written
+out below rather than silently dropped.
 
 ## Expectation once the pipeline lands
 
-W8104 at the sheet parse, exit 4, plus the FS-12 §10 assertion that no output file and no
-`.rendlio-partial` remains. The interval-indexed merge lookup in Rendlio.Layout is tested by LAY
-fixtures under the cap — this one never reaches it.
+The FS-12 §10 assertion that no output file and no `.rendlio-partial` remains, on top of the W8104
+exit-4 refusal the parse already produces. The interval-indexed merge lookup in Rendlio.Layout is
+tested by LAY fixtures under the cap — this one never reaches it.

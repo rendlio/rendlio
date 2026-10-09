@@ -208,11 +208,13 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void The_fit_to_page_flag_is_stashed_for_the_print_module()
+    public void The_fit_to_page_flag_reaches_the_print_carrier()
     {
-        // §3: "pageSetUpPr/@fitToPage stored for print module". Null would mean the sheet stated
-        // no pageSetUpPr at all, which is a different fact from stating fitToPage="0".
-        Run().Only.FitToPage.ShouldBe(true);
+        // §3: "pageSetUpPr/@fitToPage stored for print module" — and §4.10 is where it is stored,
+        // even though the flag is a grandchild of `sheetPr` while the print elements are siblings.
+        // Null would mean the sheet stated no pageSetUpPr at all, a different fact from
+        // fitToPage="0".
+        Run().FitToPage.ShouldBe(true);
     }
 
     [Fact]
@@ -231,17 +233,38 @@ public sealed class WorksheetStreamFixtureTests
     }
 
     [Fact]
-    public void Elements_owned_by_sibling_modules_are_recognised_and_not_parsed()
+    public void The_merge_and_the_print_elements_are_parsed_where_they_sit()
     {
-        // The fixture holds a real mergeCell, a pageMargins and a pageSetup. They must come back
-        // untouched — the merge list empty because nothing claimed it, not because nothing looked.
+        // The three sibling-owned elements the fixture carries all sit in the document-order tail
+        // after `sheetData`, so this is what proves the streamed pass reached them at all — a pass
+        // that stopped at the last row would leave every one of them empty and no other assertion
+        // in this file would notice.
         Sheet sheet = Sheet();
 
-        sheet.Merges.ShouldBeEmpty();
+        sheet.Merges.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(1, 2))]);
+
+        PrintSettings print = sheet.Print.ShouldNotBeNull();
+        print.PageMargins.ShouldBe(new PageMargins(0.7, 0.7, 0.75, 0.75, 0.3, 0.3));
+        print.PageSetup.ShouldNotBeNull().PaperSize.ShouldBe(9);
+        print.PageSetup.Orientation.ShouldBe("landscape");
+
+        // The elements the fixture does not carry stay absent, so a carrier fabricated out of
+        // nothing would show up here.
+        print.PrintOptions.ShouldBeNull();
+        print.HeaderFooter.ShouldBeNull();
+        print.RowBreaks.ShouldBeEmpty();
+        print.ColumnBreaks.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_detect_only_content_the_sheet_does_not_declare_stays_empty()
+    {
+        Sheet sheet = Sheet();
 
         // The sheet declares no hyperlinks, no validations, no tableParts and no phonetic markup.
         // Comments is true and is not this reader's doing: the sheet's own rels name a vmlDrawing,
-        // which §2.2 counts among the note parts (W1013).
+        // which §2.2 counts among the note parts (W1013). The merge the sheet *does* declare is the
+        // previous test's subject.
         sheet.Hyperlinks.ShouldBeEmpty();
         sheet.Detections.ShouldBe(SheetDetections.None with { Comments = true });
     }
@@ -384,7 +407,13 @@ public sealed class WorksheetStreamFixtureTests
             }
         }
 
-        text.Append(CultureInfo.InvariantCulture, $"fitToPage={content.FitToPage}\n");
+        foreach (CellRange merge in sheet.Merges)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"merge {Column(merge.From.Col1)}{merge.From.Row1}");
+            text.Append(CultureInfo.InvariantCulture, $":{Column(merge.To.Col1)}{merge.To.Row1}\n");
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"print {Describe(sheet.Print)}\n");
         text.Append(CultureInfo.InvariantCulture, $"drawing={content.DrawingRelationshipId} ");
         text.Append(CultureInfo.InvariantCulture, $"-> {content.Drawing?.Part?.Name}\n");
         text.Append(CultureInfo.InvariantCulture, $"legacyDrawing={content.LegacyDrawingRelationshipId} ");
@@ -397,6 +426,29 @@ public sealed class WorksheetStreamFixtureTests
     // them differently or the determinism comparison above would not see one turn into the other.
     private static string Index(int? value) =>
         value?.ToString(CultureInfo.InvariantCulture) ?? "-";
+
+    /// <summary>
+    /// The print carrier flattened to text, margins included — the culture assertion's real target
+    /// on this record, because <c>@left="0.7"</c> read through a de-DE ambient culture would become
+    /// 7 inches.
+    /// </summary>
+    private static string Describe(PrintSettings? print)
+    {
+        if (print is null)
+        {
+            return "-";
+        }
+
+        PageSetup? setup = print.PageSetup;
+        PageMargins? margins = print.PageMargins;
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"fitToPage={print.FitToPage} paper={setup?.PaperSize} orientation={setup?.Orientation} "
+            + $"margins={Number(margins?.Left)},{Number(margins?.Right)},{Number(margins?.Top)},"
+            + $"{Number(margins?.Bottom)},{Number(margins?.Header)},{Number(margins?.Footer)} "
+            + $"options={print.PrintOptions} hf={print.HeaderFooter} "
+            + $"breaks={print.RowBreaks.Count}/{print.ColumnBreaks.Count}");
+    }
 
     private static string Number(double? value) =>
         value?.ToString("R", CultureInfo.InvariantCulture) ?? "-";

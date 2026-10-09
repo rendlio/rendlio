@@ -33,7 +33,7 @@ features:
   - { id: F-PARSE-inline-strings,       area: PARSE, title: "inline strings (is) incl. rich runs",                         milestone: M1,  fs: FS-01, fixtures: [PARSE/rich-text-escapes] }
   - { id: F-PARSE-macros,               area: PARSE, title: "VBA/macro execution",              milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-mc-compat,            area: PARSE, title: "mc:AlternateContent Choice/Fallback selection",               milestone: M1,  fs: FS-01, fixtures: [PARSE/mc-alternatecontent] }
-  - { id: F-PARSE-merged-cells,         area: PARSE, title: "merged ranges incl. overlap handling",                        milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-merged-cells,         area: PARSE, title: "merged ranges incl. overlap handling",                        milestone: M1,  fs: FS-01, fixtures: [PARSE/merged-overlap] }
   - { id: F-PARSE-phonetic,             area: PARSE, title: "phonetic (furigana) guide text rendered",                     milestone: M5,  fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-pivot-refresh,        area: PARSE, title: "pivot/connection/customXml refresh",                          milestone: OUT, fs: FS-01, fixtures: [PARSE/detect-only-parts] }
   - { id: F-PARSE-report-emit,          area: PARSE, title: "report emitted for every run",                         milestone: M1,  fs: FS-09, fixtures: [PARSE/report-locations-truncate] }
@@ -42,7 +42,7 @@ features:
   - { id: F-PARSE-strict-ooxml,         area: PARSE, title: "strict-namespace workbooks",                                  milestone: M5,  fs: FS-01, fixtures: [PARSE/strict-namespace] }
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
-  - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/cf-blocks-parse, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
+  - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/cf-blocks-parse, PARSE/print-settings, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
   - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
 
   # --- STY (FS-01) ---

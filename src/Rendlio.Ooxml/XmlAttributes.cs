@@ -62,6 +62,40 @@ internal static class XmlAttributes
             _ => OutOfSet(value, attribute, report, location, fallback),
         };
 
+    /// <summary>
+    /// Reads an <c>xsd:boolean</c> attribute whose absence is a fact of its own.
+    /// </summary>
+    /// <param name="value">The raw attribute value, or <see langword="null"/> when absent.</param>
+    /// <param name="attribute">The attribute's name for the W2010 message, as <c>element/@name</c>.</param>
+    /// <param name="report">The run accumulator.</param>
+    /// <param name="location">
+    /// What carried the attribute, for the W2010 entry. <see langword="null"/> only for an
+    /// attribute that is genuinely workbook-level.
+    /// </param>
+    /// <returns>
+    /// The value, or <see langword="null"/> when the attribute is absent or malformed.
+    /// </returns>
+    /// <remarks>
+    /// The difference from <see cref="ReadBoolean"/> is the fallback, and it matters wherever the
+    /// schema's own default is not <see langword="false"/>: <c>headerFooter/@scaleWithDoc</c> and
+    /// <c>@alignWithMargins</c> both default to <b>true</b> (FS-03 §11.4), so a reader that
+    /// answered <see langword="false"/> for an absent attribute would hand the consumer a value
+    /// the file never stated and the format does not mean. Returning null for a <em>malformed</em>
+    /// value is the same answer <see cref="ReadIndex"/> and <see cref="ReadDouble"/> give: the file
+    /// stated nothing usable, W2010 says so, and the module that owns the default applies it.
+    /// </remarks>
+    internal static bool? ReadOptionalBoolean(
+        string? value,
+        string attribute,
+        ReportBuilder report,
+        ReportLocation? location = null) => value switch
+        {
+            null => null,
+            "1" or "true" => true,
+            "0" or "false" => false,
+            _ => OutOfSet<bool?>(value, attribute, report, location, fallback: null),
+        };
+
     /// <summary>Reads a non-negative index attribute (<c>xsd:unsignedInt</c> in the schema).</summary>
     /// <param name="value">The raw attribute value, or <see langword="null"/> when absent.</param>
     /// <param name="attribute">The attribute's name for the W2010 message, as <c>element/@name</c>.</param>

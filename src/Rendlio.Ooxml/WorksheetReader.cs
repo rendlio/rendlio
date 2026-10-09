@@ -20,18 +20,22 @@ namespace Rendlio.Ooxml;
 /// <list type="bullet">
 /// <item><description>what a cell <em>holds</em> — FS-01 §4.3–§4.5, behind
 /// <see cref="ICellValueReader"/>;</description></item>
-/// <item><description>what the elements FS-01 §3 assigns to sibling modules mean — merges,
-/// merges and print settings — all routed through
-/// <see cref="IWorksheetElementHandler"/>;</description></item>
+/// <item><description>what the elements FS-01 §3 assigns to sibling modules mean — merges and
+/// print settings — both claimed by <see cref="WorksheetChildren"/>, which is where
+/// <see cref="MergedCellsReader"/> and <see cref="PrintSettingsReader"/> put their
+/// results;</description></item>
 /// <item><description>how §4.8's hyperlinks and §4.9's detect-only content are reported —
 /// <see cref="DetectOnlyContent"/> owns that, and this pass owns only where in the document
 /// order each of them sits.</description></item>
 /// </list>
-/// <para>Both seams are internal: every implementation of either is FS-01's, so all of them live
-/// in this assembly and the public surface stays the model contract §4.1 states.</para>
-/// <para>§3's two conditional-formatting rows are no longer on that seam: their owner has landed,
-/// so <see cref="ConditionalFormattingReader"/> reads <c>conditionalFormatting</c> and the sheet's
-/// <c>extLst</c> from inside this pass and the records land on the sheet it returns.</para>
+/// <para>The one seam left is internal: every implementation of <see cref="ICellValueReader"/> is
+/// FS-01's, so it lives in this assembly and the public surface stays the model contract §4.1
+/// states. §3's sibling-owned elements no longer sit behind a seam at all — every module §3 names
+/// has landed, so each element goes straight to the reader that owns it.</para>
+/// <para>§3's two conditional-formatting rows are read from inside this pass for the same reason:
+/// their owner has landed, so <see cref="ConditionalFormattingReader"/> reads
+/// <c>conditionalFormatting</c> and the sheet's <c>extLst</c> here and the records land on the
+/// sheet it returns.</para>
 /// </remarks>
 public static class WorksheetReader
 {
@@ -141,7 +145,6 @@ public static class WorksheetReader
             sheet,
             part,
             valueReader: null,
-            elements: null,
             theme,
             palette,
             sharedStrings,
@@ -149,9 +152,10 @@ public static class WorksheetReader
             dateSystem).Sheet;
 
     /// <summary>
-    /// The same read, returning the two facts FS-01 §3 asks to be recorded and §4.1 has nowhere to
-    /// put: the <c>drawing</c> / <c>legacyDrawing</c> relationships, and
-    /// <c>pageSetUpPr/@fitToPage</c> for the print module (see FS-01 <b>OPEN-22</b>).
+    /// The same read, returning the fact FS-01 §3 asks to be recorded and §4.1 has nowhere to put:
+    /// the <c>drawing</c> / <c>legacyDrawing</c> relationships (see FS-01 <b>OPEN-22</b>). The other
+    /// half of that conflict is closed — <c>pageSetUpPr/@fitToPage</c> reaches the sheet's own
+    /// <see cref="Rendlio.Model.PrintSettings.FitToPage"/> (§4.10) and is no longer carried here.
     /// </summary>
     /// <param name="package">The container.</param>
     /// <param name="graph">The part graph.</param>
@@ -163,10 +167,6 @@ public static class WorksheetReader
     /// <param name="valueReader">
     /// The §4.3–§4.5 seam, or <see langword="null"/> for the implementation this milestone ships
     /// (<see cref="TypedCellValueReader"/>).
-    /// </param>
-    /// <param name="elements">
-    /// The seam for the elements §3 assigns to sibling modules, or <see langword="null"/> for the
-    /// no-op installed until those modules land (<see cref="DeferredWorksheetElements"/>).
     /// </param>
     /// <param name="theme">The workbook's theme, or <see langword="null"/>; see <see cref="Read"/>.</param>
     /// <param name="palette">The workbook's legacy palette, or <see langword="null"/>; see <see cref="Read"/>.</param>
@@ -183,7 +183,6 @@ public static class WorksheetReader
         Sheet sheet,
         OpcPart part,
         ICellValueReader? valueReader,
-        IWorksheetElementHandler? elements = null,
         ResolvedTheme? theme = null,
         IndexedPalette? palette = null,
         IReadOnlyList<RichText>? sharedStrings = null,
@@ -211,7 +210,7 @@ public static class WorksheetReader
                 sharedStrings ?? [],
                 strings ?? new RichTextReader(report, theme, colours),
                 dateSystem),
-            elements ?? DeferredWorksheetElements.Instance,
+            new WorksheetChildren(report, sheet.Name, governor),
             theme,
             colours);
 
@@ -245,7 +244,7 @@ public static class WorksheetReader
         ReportBuilder report,
         UsedRangeBudget budget,
         ICellValueReader valueReader,
-        IWorksheetElementHandler elements,
+        WorksheetChildren children,
         ResolvedTheme? theme,
         IndexedPalette palette)
     {
@@ -253,15 +252,15 @@ public static class WorksheetReader
         private readonly List<ColumnSpan> _columns = [];
 
         // FS-01 §3 assigns `conditionalFormatting` and the sheet's `extLst` to the CF module, and
-        // FS-04 §1–§2 is the mapping — owned here rather than routed through
-        // IWorksheetElementHandler because the records land on the Sheet this pass returns.
+        // FS-04 §1–§2 is the mapping — read from inside this pass rather than by a sibling child
+        // because the records land on the Sheet this pass returns.
         private readonly ConditionalFormattingReader _conditionalFormatting =
             new(report, theme, palette, sheetName);
 
         // FS-01 §4.8 and §4.9 — the sheet children that are read for what they say about the
-        // sheet rather than for what they put on the page. Owned by the pass rather than routed
-        // through `elements`: that seam is for the elements §3 hands to a *sibling* module, and
-        // these are FS-01's own.
+        // sheet rather than for what they put on the page. Owned by the pass rather than by
+        // `children`: that router holds the elements §3 hands to a *sibling* module, and these
+        // are FS-01's own.
         private readonly DetectOnlyContent _detections = new(report, sheetName);
 
         private SheetFormat _format = SheetFormat.Unspecified;
@@ -445,8 +444,13 @@ public static class WorksheetReader
                     ConditionalFormattingExtensions = _conditionalFormatting.Extensions,
                     Hyperlinks = _detections.Hyperlinks,
                     Detections = detections,
+                    Merges = children.Merges,
+
+                    // §4.10: the carrier is null exactly when the sheet stated nothing about
+                    // printing — including the pageSetUpPr flag this pass read itself, which is a
+                    // grandchild of `sheetPr` and so never reaches the print child directly.
+                    Print = children.Print(_fitToPage),
                 },
-                _fitToPage,
                 _drawingRelationshipId,
                 Resolve(graph, partName, _drawingRelationshipId),
                 _legacyDrawingRelationshipId,
@@ -611,9 +615,11 @@ public static class WorksheetReader
                     break;
 
                 default:
-                    if (Deferred(reader.LocalName) is WorksheetElement owned)
+                    // §3's merge and print rows, claimed by the router that owns them. The names
+                    // live with the readers that parse them rather than in a table here, so the
+                    // two cannot drift apart.
+                    if (children.Read(reader))
                     {
-                        elements.Handle(owned, reader, sheetName);
                         break;
                     }
 
@@ -692,23 +698,6 @@ public static class WorksheetReader
 
         private static string? RelationshipId(XmlReader reader) =>
             reader.GetAttribute("id", OoxmlNamespaces.OfficeDocumentRelationships);
-
-        /// <summary>
-        /// The FS-01 §3 elements a sibling module owns. Everything not named here and not handled
-        /// above is markup §3 does not list, and is passed over — <c>mc:Ignorable</c> content and
-        /// a producer's own extensions both arrive that way (§2.3).
-        /// </summary>
-        private static WorksheetElement? Deferred(string localName) => localName switch
-        {
-            "mergeCells" => WorksheetElement.MergeCells,
-            "printOptions" => WorksheetElement.PrintOptions,
-            "pageMargins" => WorksheetElement.PageMargins,
-            "pageSetup" => WorksheetElement.PageSetup,
-            "headerFooter" => WorksheetElement.HeaderFooter,
-            "rowBreaks" => WorksheetElement.RowBreaks,
-            "colBreaks" => WorksheetElement.ColBreaks,
-            _ => null,
-        };
 
         private void ReadSheetFormat(XmlReader reader)
         {
@@ -1362,10 +1351,6 @@ public static class WorksheetReader
 /// warning is raised here: the part's detection and its W1013 belong to
 /// <see cref="DetectOnlyParts"/>.
 /// </param>
-/// <param name="FitToPage">
-/// <c>sheetPr/pageSetUpPr/@fitToPage</c> (§3, "stored for print module"), or
-/// <see langword="null"/> when the sheet declares no <c>pageSetUpPr</c> at all.
-/// </param>
 /// <param name="UsedRangeCells">
 /// The extent this sheet's cells span (§3, "used range computed from actual cells") — what it
 /// spent from the workbook's <see cref="UsedRangeBudget"/>.
@@ -1373,16 +1358,16 @@ public static class WorksheetReader
 /// <remarks>
 /// <b>Internal, and that is the point.</b> FS-01 §3 requires the <c>drawing</c> and
 /// <c>legacyDrawing</c> <c>r:id</c>s to be recorded, and neither §4.1's <see cref="Sheet"/> record
-/// nor <see cref="SheetDetections"/> has anywhere to hold them; the same is true of
-/// <c>pageSetUpPr/@fitToPage</c>, which §3 hands to a print module whose
-/// <c>PrintSettings</c> member §4.1 has not landed yet. Inventing public members for them would
-/// fix a model shape before FS-03 §14 (drawing anchors) and FS-05 (charts, M1S) — the consumers —
-/// have stated what they need. So the facts are carried here and the FS conflict is filed as
-/// FS-01 <b>OPEN-22</b> rather than resolved by invention.
+/// nor <see cref="SheetDetections"/> has anywhere to hold them. Inventing public members for them
+/// would fix a model shape before FS-03 §14 (drawing anchors) and FS-05 (charts, M1S) — the
+/// consumers — have stated what they need. So the facts are carried here and the FS conflict is
+/// filed as FS-01 <b>OPEN-22</b> rather than resolved by invention. The other half of that
+/// conflict is closed: <c>pageSetUpPr/@fitToPage</c> now lives on
+/// <see cref="Rendlio.Model.PrintSettings.FitToPage"/>, the member §4.1 declares and §4.10
+/// states.
 /// </remarks>
 internal sealed record WorksheetContent(
     Sheet Sheet,
-    bool? FitToPage,
     string? DrawingRelationshipId,
     GraphPart? Drawing,
     string? LegacyDrawingRelationshipId,

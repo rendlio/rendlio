@@ -322,6 +322,7 @@ public static class WorkbookReader
                 Hyperlinks: [],
                 ConditionalFormatting: [],
                 ConditionalFormattingExtensions: [],
+                Print: null,
                 SheetDetections.None));
         }
 

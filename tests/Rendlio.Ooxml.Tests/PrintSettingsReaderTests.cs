@@ -1,0 +1,169 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// FS-01 §4.10's carrier at the edges <c>spec/fixtures/PARSE/print-settings</c> does not reach:
+/// attribute values outside their schema type, elements written twice, and markup this module does
+/// not read placed inside one of the six.
+/// </summary>
+public sealed class PrintSettingsReaderTests
+{
+    [Theory]
+    [InlineData("""<pageSetup scale="abc"/>""", "pageSetup/@scale")]
+    [InlineData("""<pageSetup blackAndWhite="True"/>""", "pageSetup/@blackAndWhite")]
+    [InlineData("""<pageMargins left="wide"/>""", "pageMargins/@left")]
+    [InlineData("""<printOptions gridLines="yes"/>""", "printOptions/@gridLines")]
+    [InlineData("""<headerFooter scaleWithDoc="TRUE"/>""", "headerFooter/@scaleWithDoc")]
+    [InlineData("""<rowBreaks><brk id="-1"/></rowBreaks>""", "rowBreaks/brk/@id")]
+    public void A_value_outside_its_schema_type_is_W2010_and_the_member_stays_null(string body, string attribute)
+    {
+        // FS-01 OPEN-19's established reading: W2010 with the attribute's schema default, located at
+        // the sheet that carried it. Null rather than a substituted number, because §4.10 rule 2
+        // makes FS-03 the owner of every default — including the two that are `true`
+        // (@scaleWithDoc, @alignWithMargins, FS-03 §11.4), which a false-on-malformed reader would
+        // silently invert. `True` and `TRUE` are not `xsd:boolean`: its lexical space is
+        // case-sensitive (XML Schema Part 2 §3.2.2).
+        WorksheetRunResult run = Run(body);
+
+        ReportWarning warning = run.Warning(ParseWarnings.UnknownEnumValue);
+        warning.Message.ShouldContain(attribute);
+        warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Sheet1");
+
+        Describe(run.Only.Sheet.Print.ShouldNotBeNull()).ShouldNotContain("=abc");
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void An_enumerated_attribute_outside_FS_03s_value_set_is_carried_verbatim()
+    {
+        // §4.10: the four enumerated attributes are strings, so FS-03 §5.1/§5.2/§5.5 can report
+        // what it does not recognise. Mapping them onto enums here would mean inventing an answer
+        // for a value FS-03 owns — and it would mean this module reporting a page-setup deviation,
+        // which is the duplicate-code failure the warning tables refuse.
+        PrintSettings print = Run("""<pageSetup orientation="sideways" errors="sometimes"/>""")
+            .Only.Sheet.Print.ShouldNotBeNull();
+
+        print.PageSetup.ShouldNotBeNull().Orientation.ShouldBe("sideways");
+        print.PageSetup.Errors.ShouldBe("sometimes");
+    }
+
+    [Fact]
+    public void An_enumerated_attribute_written_empty_is_carried_as_empty_and_not_as_absent()
+    {
+        // Verbatim means verbatim: an empty attribute value is a statement the file made, and it is
+        // FS-03's to interpret.
+        Run("""<pageSetup orientation=""/>""").Only.Sheet.Print
+            .ShouldNotBeNull().PageSetup.ShouldNotBeNull().Orientation.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public void A_second_pageSetup_wins()
+    {
+        // The schema admits one. FS-01 states no rule for a file that writes two, so the later
+        // element wins — the reading §4.1's cell ordering already takes for two `c` elements in one
+        // column (OPEN-23 (d)) — rather than the two being merged attribute by attribute, which
+        // would build a page setup no element in the file states.
+        PageSetup setup = Run("""<pageSetup paperSize="9" scale="50"/><pageSetup paperSize="1"/>""")
+            .Only.Sheet.Print.ShouldNotBeNull().PageSetup.ShouldNotBeNull();
+
+        setup.PaperSize.ShouldBe(1);
+        setup.Scale.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_second_rowBreaks_accumulates()
+    {
+        // The exception to the rule above, and why: `rowBreaks` holds a list, a second element
+        // contradicts nothing in the first, and replacing would drop breaks the file states.
+        Run("""<rowBreaks><brk id="1" man="1"/></rowBreaks><rowBreaks><brk id="2" man="1"/></rowBreaks>""")
+            .Only.Sheet.Print.ShouldNotBeNull().RowBreaks
+            .Select(static brk => brk.Id)
+            .ShouldBe([1, 2]);
+    }
+
+    [Fact]
+    public void A_brk_written_inside_foreign_markup_is_not_claimed()
+    {
+        // §2.3 again (OPEN-23 (f)): a wrapper this module does not read is consumed whole, so a
+        // `brk` one level inside it never becomes one of the sheet's breaks.
+        Run("""<colBreaks><foo:ext><brk id="3" man="1"/></foo:ext></colBreaks>""")
+            .Only.Sheet.Print.ShouldNotBeNull().ColumnBreaks.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_header_element_written_inside_foreign_markup_is_not_claimed()
+    {
+        HeaderFooter headerFooter = Run("""<headerFooter><foo:ext><oddHeader>&amp;Cnope</oddHeader></foo:ext></headerFooter>""")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull();
+
+        headerFooter.OddHeader.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_header_string_split_across_nodes_comes_back_whole()
+    {
+        // The strings pass through XmlText.Read, which concatenates text, CDATA and significant
+        // whitespace — so a producer that split a header across a CDATA section does not lose half
+        // of it, and FS-03 §11.1's tokenizer sees one string.
+        Run("<headerFooter><oddHeader>&amp;L<![CDATA[left]]> and more</oddHeader></headerFooter>")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull()
+            .OddHeader.ShouldBe("&Lleft and more");
+    }
+
+    [Fact]
+    public void An_element_carrying_nothing_still_makes_the_carrier_exist()
+    {
+        // §4.10: null means the sheet said nothing about printing. A bare `<printOptions/>` is
+        // something it said, so the carrier exists and the element is present with every member
+        // null — which is what lets FS-03 tell "the file states no centering" from "the file states
+        // no printOptions" if it ever needs to.
+        PrintSettings print = Run("<printOptions/>").Only.Sheet.Print.ShouldNotBeNull();
+
+        print.PrintOptions.ShouldBe(new PrintOptions(null, null, null, null));
+        print.PageSetup.ShouldBeNull();
+        print.FitToPage.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_print_elements_are_read_wherever_the_schema_puts_them_relative_to_each_other()
+    {
+        // §3's list is document order, and a producer writes it that way — but the reader must not
+        // depend on it, because each element arrives through its own dispatch. Reversed here, which
+        // no schema-valid file does, precisely so the assembly cannot be reading positionally.
+        PrintSettings print = Run(
+                """<colBreaks><brk id="1" man="1"/></colBreaks><headerFooter><oddHeader>&amp;Ch</oddHeader></headerFooter>"""
+                + """<pageSetup paperSize="9"/><pageMargins left="1"/><printOptions gridLines="1"/>""")
+            .Only.Sheet.Print.ShouldNotBeNull();
+
+        print.ColumnBreaks.Count.ShouldBe(1);
+        print.HeaderFooter.ShouldNotBeNull().OddHeader.ShouldBe("&Ch");
+        print.PageSetup.ShouldNotBeNull().PaperSize.ShouldBe(9);
+        print.PageMargins.ShouldNotBeNull().Left.ShouldBe(1);
+        print.PrintOptions.ShouldNotBeNull().Gridlines.ShouldBe(true);
+    }
+
+    [Fact]
+    public void A_print_element_written_where_FS_01_does_not_place_it_is_not_read()
+    {
+        // §3's list names the `worksheet` element's own children. A `pageSetup` inside `sheetPr` is
+        // markup the pass consumes whole (OPEN-23 (f)), so it cannot set the sheet's page setup —
+        // and the sheet ends up with no carrier at all, because nothing it stated was in the right
+        // place.
+        Run("""<sheetPr><pageSetup paperSize="9"/></sheetPr>""", before: true)
+            .Only.Sheet.Print.ShouldBeNull();
+    }
+
+    private static WorksheetRunResult Run(string body, bool before = false) =>
+        WorksheetRun.Build(TestPackage.WithWorksheetBody(before ? body + "<sheetData/>" : "<sheetData/>" + body));
+
+    /// <summary>The carrier's numbers as text, for asserting that a malformed value did not land.</summary>
+    private static string Describe(PrintSettings print) => string.Concat(
+        print.PageSetup,
+        print.PrintOptions,
+        print.PageMargins,
+        print.HeaderFooter,
+        string.Concat(print.RowBreaks),
+        string.Concat(print.ColumnBreaks));
+}

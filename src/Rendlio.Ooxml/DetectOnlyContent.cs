@@ -15,11 +15,10 @@ namespace Rendlio.Ooxml;
 /// and emits the per-sheet report entries in <see cref="Complete"/> — the two warnings whose
 /// templates need a whole-sheet answer (W1015's count, W1025's displayed-or-not) cannot be
 /// emitted while the sheet is still being read.</para>
-/// <para><b>Not on the <see cref="IWorksheetElementHandler"/> seam.</b> That seam exists for the
-/// elements FS-01 §3 hands to a <em>sibling module</em>; these are FS-01's own, so the streamed
-/// pass owns them the way it owns <c>cols</c> and <c>sheetFormatPr</c>, and
-/// <see cref="DeferredWorksheetElements"/> keeps only the cases still waiting for their
-/// module.</para>
+/// <para><b>Not one of <see cref="WorksheetChildren"/>'s.</b> That router holds the elements
+/// FS-01 §3 hands to a <em>sibling module</em> — §4.7's merges and §4.10's print carrier; these
+/// are FS-01's own, so the streamed pass owns them the way it owns <c>cols</c> and
+/// <c>sheetFormatPr</c>.</para>
 /// <para><b>No cell content is read.</b> A <c>dataValidation</c>'s <c>formula1</c>/<c>formula2</c>
 /// children and a <c>hyperlink</c>'s display text are consumed unread: FS-09 §5 forbids cell
 /// contents in the report, and nothing downstream of this milestone consumes them.</para>
