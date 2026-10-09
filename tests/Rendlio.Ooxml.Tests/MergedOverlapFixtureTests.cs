@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -121,6 +122,37 @@ public sealed class MergedOverlapFixtureTests
         CompatibilityReportSerializer.ToJson(second.Report)
             .ShouldBe(CompatibilityReportSerializer.ToJson(first.Report));
     }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void Reading_the_fixture_under_any_current_culture_changes_nothing(string culture)
+    {
+        // FS-01 §7: "no locale reads (invariant culture everywhere)". §4.7's path is all string
+        // work — an A1 token split on ':', column letters accumulated by character arithmetic, row
+        // digits parsed — and each of those has a culture-sensitive spelling that compiles: tr-TR's
+        // dotless i changes how a name compares under a culture-sensitive Equals, ar-SA can select
+        // Arabic-Indic digits for a number written back out, and de-DE's separators reach anything
+        // formatted without an explicit provider. The report is compared as well as the merges,
+        // because the W1020 messages quote the file's own @ref.
+        string invariant = Describe(Run());
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Describe(Run()).ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    private static string Describe(WorksheetRunResult run) =>
+        string.Join('\n', A1Text.Ranges(run.Only.Sheet.Merges))
+        + "\n"
+        + CompatibilityReportSerializer.ToJson(run.Report);
 
     private static WorksheetRunResult Run() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.MergedOverlap));

@@ -1,3 +1,4 @@
+using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -117,6 +118,26 @@ public sealed class PrintSettingsReaderTests
             .OddHeader.ShouldBe("&Lleft and more");
     }
 
+    [Theory]
+    [InlineData("<oddHeader>&amp;C x </oddHeader>", "&C x ")]
+    [InlineData("""<oddHeader xml:space="preserve">   </oddHeader>""", "   ")]
+    public void The_spacing_inside_a_header_string_survives_the_read(string element, string expected)
+    {
+        // FS-03 §11.1's tokenizer reads these strings position by position — `&L`, `&C`, `&R` and
+        // the literal text between them — so a space the file wrote is content, not layout, and
+        // trimming one would move a header. Both rows are the shapes that reach the carrier
+        // intact: text with spaces around it, and a run declared significant by `xml:space`.
+        //
+        // The one shape that does not is a header of nothing *but* whitespace and no
+        // `xml:space="preserve"` — XmlReader calls that `Whitespace` rather than
+        // `SignificantWhitespace` and `XmlText.Read` drops it, so `<oddHeader>   </oddHeader>`
+        // arrives as the empty string. Not asserted here: which of the two it should be is a
+        // reading of FS-01 §3 that FS-01 does not state, and it is filed rather than invented.
+        Run($"<headerFooter>{element}</headerFooter>")
+            .Only.Sheet.Print.ShouldNotBeNull().HeaderFooter.ShouldNotBeNull()
+            .OddHeader.ShouldBe(expected);
+    }
+
     [Fact]
     public void An_element_carrying_nothing_still_makes_the_carrier_exist()
     {
@@ -158,6 +179,95 @@ public sealed class PrintSettingsReaderTests
         // place.
         Run("""<sheetPr><pageSetup paperSize="9"/></sheetPr>""", before: true)
             .Only.Sheet.Print.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("""<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""", true)]
+    [InlineData("<sheetPr><pageSetUpPr/></sheetPr>", false)]
+    public void A_sheet_stating_only_the_pageSetUpPr_flag_still_carries_the_record(string body, bool expected)
+    {
+        // The boundary of §4.10's null rule from the other side. `PrintSettingsFixtureTests` covers
+        // the two ends — a sheet stating nothing carries no record, a sheet stating the flag *and*
+        // print elements carries one — and this covers the middle: the flag alone is a statement,
+        // and it arrives on `PrintSettings` because §4.1 has no other member for it. A reader that
+        // asked only whether one of the six elements had been seen would answer null here and lose
+        // the one attribute FS-03 §5.3 step 1 branches its whole fit-versus-scale rule on.
+        PrintSettings print = Run(body, before: true).Only.Sheet.Print.ShouldNotBeNull();
+
+        print.FitToPage.ShouldBe(expected);
+        print.PageSetup.ShouldBeNull();
+        print.PrintOptions.ShouldBeNull();
+        print.PageMargins.ShouldBeNull();
+        print.HeaderFooter.ShouldBeNull();
+        print.RowBreaks.ShouldBeEmpty();
+        print.ColumnBreaks.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""<printOptions gridLines="1"/><printOptions headings="1"/>""", "printOptions")]
+    [InlineData("""<pageMargins left="1"/><pageMargins right="1"/>""", "pageMargins")]
+    [InlineData(
+        """<headerFooter scaleWithDoc="1"><oddHeader>&amp;Cone</oddHeader></headerFooter><headerFooter><oddFooter>&amp;Ctwo</oddFooter></headerFooter>""",
+        "headerFooter")]
+    public void A_second_singleton_element_replaces_the_first_rather_than_merging_with_it(
+        string body,
+        string element)
+    {
+        // `A_second_pageSetup_wins` states the rule; this states that it is the *same* rule for
+        // every element the schema admits once, which is what the reader's shared switch means.
+        // Merging attribute by attribute would build a print model no element in the file states
+        // — the failure mode the assertion is phrased to catch, since each row's second element
+        // carries a different attribute from its first.
+        PrintSettings print = Run(body).Only.Sheet.Print.ShouldNotBeNull();
+
+        switch (element)
+        {
+            case "printOptions":
+                print.PrintOptions.ShouldBe(new PrintOptions(null, null, null, Headings: true));
+                break;
+            case "pageMargins":
+                print.PageMargins.ShouldBe(new PageMargins(null, 1, null, null, null, null));
+                break;
+            case "headerFooter":
+                HeaderFooter headerFooter = print.HeaderFooter.ShouldNotBeNull();
+                headerFooter.ScaleWithDoc.ShouldBeNull();
+                headerFooter.OddHeader.ShouldBeNull();
+                headerFooter.OddFooter.ShouldBe("&Ctwo");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(element), element, "No element is mapped.");
+        }
+    }
+
+    [Fact]
+    public void A_second_colBreaks_accumulates_the_way_rowBreaks_does()
+    {
+        // The list-valued exception, on the axis `A_second_rowBreaks_accumulates` does not cover:
+        // the two share one method, and a reader that accumulated into the wrong field would show
+        // up here and nowhere else.
+        PrintSettings print = Run(
+                """<colBreaks><brk id="1" man="1"/></colBreaks><colBreaks><brk id="2" man="1"/></colBreaks>""")
+            .Only.Sheet.Print.ShouldNotBeNull();
+
+        print.ColumnBreaks.Select(static brk => brk.Id).ShouldBe([1, 2]);
+        print.RowBreaks.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_element_this_reader_does_not_own_is_refused()
+    {
+        // The <exception> the reader documents. Unreachable through `WorksheetChildren`, which
+        // routes only the six — which is the point: the arm is what keeps a seventh element from
+        // being read as one of them if a future child ever registers one here by mistake, and an
+        // arm nothing exercises is an arm nothing holds to its word.
+        using var content = new StringReader($"""<autoFilter xmlns="{OoxmlNamespaces.SpreadsheetMl}" ref="A1:B2"/>""");
+        using var reader = XmlReader.Create(content);
+        _ = reader.MoveToContent();
+
+        var print = new PrintSettingsReader(new ReportBuilder(GuardedRun.Messages), "Sheet1");
+
+        Should.Throw<ArgumentOutOfRangeException>(() => print.Read(WorksheetElement.AutoFilter, reader))
+            .ParamName.ShouldBe("element");
     }
 
     private static WorksheetRunResult Run(string body, bool before = false) =>

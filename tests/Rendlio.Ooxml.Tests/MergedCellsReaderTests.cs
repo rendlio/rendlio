@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Xml;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -12,6 +13,14 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 public sealed class MergedCellsReaderTests
 {
+    /// <summary>
+    /// Rows a range has to span before <see cref="MergedCellsReader"/> stops indexing it — its
+    /// <c>IndexBandRows</c> × <c>IndexMaxBands</c>. Restated rather than read off the reader
+    /// because both are private, and because the subject of the test that uses it is precisely
+    /// that the two sides of the threshold agree.
+    /// </summary>
+    private const int UnindexedRowSpan = 64 * 16;
+
     [Fact]
     public void A_merge_past_the_cap_is_W8104_at_exit_4()
     {
@@ -238,6 +247,107 @@ public sealed class MergedCellsReaderTests
             .ShouldBe(["A1:B2", "C1:D2"]);
     }
 
+    [Fact]
+    public void The_cap_is_spent_per_sheet_rather_than_across_the_workbook()
+    {
+        // FS-01 OPEN-25's reading, and the only place it is observable. FS-12 §5's row states no
+        // scope for W8104 — the neighbouring row spells out "(workbook total)" and this one does
+        // not — so it is read per sheet, matching the "Sheet parse" its own stage column names.
+        // The consequence is that a workbook of n sheets may declare n times the cap, which the
+        // OPEN row states rather than hides. Pinned here so that whichever way the FS owner
+        // settles it, the change arrives as a test diff and not as a silently different verdict.
+        WorksheetRunResult run = RunSheets(
+            Capped(2),
+            Merges("A1:A1", "B1:B1"),
+            Merges("A1:A1", "B1:B1"));
+
+        run.Fault.ShouldBeNull();
+        run.ExitCode.ShouldBe(0);
+        run.Contents.Select(static content => content.Sheet.Merges.Count).ShouldBe([2, 2]);
+    }
+
+    [Fact]
+    public void One_sheet_past_the_cap_ends_the_conversion_whatever_the_sheets_before_it_declared()
+    {
+        // Per sheet is a scope, not a leniency: the cap is still a hard fault (FS-12 §5, exit 4),
+        // so the sheet that trips it ends the run rather than being dropped from an otherwise
+        // successful workbook — and the merges of the sheets already read never reach the model.
+        WorksheetRunResult run = RunSheets(
+            Capped(2),
+            Merges("A1:A1"),
+            Merges("A1:A1", "B1:B1", "C1:C1"));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.MergedRangesExceeded);
+        run.ExitCode.ShouldBe(4);
+        run.Only.Sheet.Merges.Count.ShouldBe(1);
+        run.Workbook.ShouldNotBeNull().Sheets.ShouldAllBe(sheet => sheet.Merges.Count == 0);
+    }
+
+    [Fact]
+    public void A_mergeCell_nested_inside_another_is_consumed_with_it_and_never_becomes_a_merge()
+    {
+        // The other half of OPEN-23 (f), in the one shape the namespace check cannot catch: both
+        // elements are SpreadsheetML and share a name, so only XmlChildren.Each's depth rule and
+        // its consume-the-child step keep the inner one from arriving as a merge of the sheet's
+        // own. `A_mergeCell_written_inside_foreign_markup_is_not_claimed` covers the foreign
+        // wrapper; this covers the native one.
+        WorksheetRunResult run = Run(
+            """<mergeCells count="1"><mergeCell ref="A1:B2"><mergeCell ref="D1:E2"/></mergeCell></mergeCells>""");
+
+        A1Text.Ranges(run.Only.Sheet.Merges).ShouldBe(["A1:B2"]);
+    }
+
+    [Fact]
+    public void The_merge_loop_observes_a_host_cancellation_on_the_entry_cadence()
+    {
+        // FS-12 §9 at the one loop in this reader that can run long: §5 admits a hundred thousand
+        // merges and a file may declare them all as a single element, so without a checkpoint
+        // inside the loop the pass would not look at the host's token until the part ended.
+        //
+        // Driven against the reader directly rather than through a package, because the streamed
+        // pass takes an end-of-part checkpoint of its own and a whole-package test would stay green
+        // with this cadence deleted. The pair is what isolates it: one element short of the
+        // interval must not throw, and one element at it must.
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        ReadDirectly(ResourceGovernor.EntryCheckpointInterval - 1, cancellation.Token);
+        Should.Throw<OperationCanceledException>(
+            () => ReadDirectly(ResourceGovernor.EntryCheckpointInterval, cancellation.Token));
+    }
+
+    [Fact]
+    public void The_overlap_rule_agrees_with_a_naive_scan_over_a_generated_sheet()
+    {
+        // The overlap test is the one part of §4.7 that is not a transcription of the rule: an
+        // index by row band, with a full scan for a range too tall to index and a second one for a
+        // query that tall. The cases above pin the branches that were thought of; this pins the
+        // rule itself over a sheet built to cross the index's window in every combination — the
+        // accepted set has to be exactly the one a reader comparing every candidate against every
+        // range already accepted would produce, whatever the index does underneath. What it does
+        // not re-derive is the intersection formula, which the hand-picked cases already own; the
+        // subject here is which ranges the index lets that formula see.
+        List<CellRange> candidates = GeneratedRanges();
+        List<CellRange> expected = NaivelyAccepted(candidates);
+
+        WorksheetRunResult run = Run(Merges([.. candidates.Select(A1Text.Range)]));
+
+        A1Text.Ranges(run.Only.Sheet.Merges).ShouldBe(A1Text.Ranges(expected));
+        run.Count(ParseWarnings.OverlappingMergedRange).ShouldBe(candidates.Count - expected.Count);
+
+        // And the generated sheet really reaches both sides of the branch and really makes the rule
+        // bite. Without these the assertion above stays true and says nothing, which is not
+        // hypothetical: the first draft of this generator took the recurrence's low bits and
+        // produced no tall range at all, and only this line noticed.
+        int tallCandidates = candidates.Count(range => Rows(range) > UnindexedRowSpan);
+        int tallAccepted = expected.Count(range => Rows(range) > UnindexedRowSpan);
+
+        tallAccepted.ShouldBeGreaterThan(0);                 // ranges land outside the index
+        tallCandidates.ShouldBeGreaterThan(tallAccepted);    // and a query that tall finds one there
+        expected.ShouldContain(range => Rows(range) <= UnindexedRowSpan);
+        expected.Count.ShouldBeLessThan(candidates.Count);
+    }
+
     private static ResourceLimits Capped(int merges) =>
         ResourceLimits.Defaults with { MaxMergedRanges = merges };
 
@@ -258,4 +368,108 @@ public sealed class MergedCellsReaderTests
         return xml.Append("</mergeCells>").ToString();
     }
 
+    private static WorksheetRunResult RunSheets(ResourceLimits limits, params string[] worksheetBodies) =>
+        WorksheetRun.Build(
+            TestPackage.WithWorksheetBodies([.. worksheetBodies.Select(static body => "<sheetData/>" + body)]),
+            limits);
+
+    /// <summary>
+    /// Feeds one <c>mergeCells</c> element of <paramref name="merges"/> single-cell children
+    /// straight to the reader, outside a package, so that a checkpoint taken during the call can
+    /// only be this reader's.
+    /// </summary>
+    /// <param name="merges">How many <c>mergeCell</c> children to write.</param>
+    /// <param name="token">The host token the governor carries.</param>
+    private static void ReadDirectly(int merges, CancellationToken token)
+    {
+        var xml = new StringBuilder();
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<mergeCells xmlns="{OoxmlNamespaces.SpreadsheetMl}" count="{merges}">""");
+        for (int row = 1; row <= merges; row++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<mergeCell ref="A{row}"/>""");
+        }
+
+        xml.Append("</mergeCells>");
+
+        using var content = new StringReader(xml.ToString());
+        using var reader = XmlReader.Create(content);
+        _ = reader.MoveToContent();
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, token);
+        new MergedCellsReader(new ReportBuilder(GuardedRun.Messages), "Sheet1", governor).Read(reader);
+    }
+
+    private static int Rows(CellRange range) => range.To.Row1 - range.From.Row1 + 1;
+
+    /// <summary>
+    /// A sheet's worth of merge candidates from an explicit recurrence — a linear congruential
+    /// generator with Numerical Recipes' constants — rather than from <see cref="Random"/>, whose
+    /// seeded sequence is a promise of the BCL and not of this file. Heights straddle the index's
+    /// window, and the 400 candidates are packed into 32 columns of 5 000 rows so that collisions
+    /// are the common case rather than the rare one; nothing comes near the grid's edge, so §4.7's
+    /// clip stays out of the comparison.
+    /// </summary>
+    /// <returns>The candidates, in the document order the file will state them in.</returns>
+    private static List<CellRange> GeneratedRanges()
+    {
+        int[] heights = [1, 1, 1, 2, 3, 8, 200, 2_000];
+        var ranges = new List<CellRange>();
+        uint state = 20_260_822;
+
+        for (int index = 0; index < 400; index++)
+        {
+            int row = 1 + (int)(Next(ref state) % 5_000);
+            int height = heights[(int)(Next(ref state) % (uint)heights.Length)];
+            int column = 1 + (int)(Next(ref state) % 32);
+            int width = 1 + (int)(Next(ref state) % 3);
+            ranges.Add(new CellRange(
+                new CellRef(row, column),
+                new CellRef(row + height - 1, column + width - 1)));
+        }
+
+        return ranges;
+    }
+
+    /// <summary>
+    /// The next draw: the recurrence advanced, and its <b>high</b> half returned.
+    /// </summary>
+    /// <param name="state">The generator's state, advanced in place.</param>
+    /// <returns>Bits 16..31 of the new state.</returns>
+    /// <remarks>
+    /// The shift is load-bearing. Bit <c>k</c> of a power-of-two-modulus LCG has period at most
+    /// <c>2^(k+1)</c>, so the low three bits repeat every eight draws — and with four draws per
+    /// candidate, a height taken from <c>state % 8</c> alternates between two of the eight
+    /// entries and never reaches the tall one. That is what the first draft of this generator did,
+    /// and what the "reaches both sides of the branch" assertions exist to catch.
+    /// </remarks>
+    private static uint Next(ref uint state) =>
+        (state = unchecked((state * 1_664_525) + 1_013_904_223)) >> 16;
+
+    /// <summary>
+    /// §4.7's rule with no index behind it: a candidate is accepted when it intersects none of the
+    /// ranges accepted before it.
+    /// </summary>
+    /// <param name="candidates">The candidates, in document order.</param>
+    /// <returns>What survives, in the same order.</returns>
+    private static List<CellRange> NaivelyAccepted(IReadOnlyList<CellRange> candidates)
+    {
+        var accepted = new List<CellRange>();
+        foreach (CellRange candidate in candidates)
+        {
+            if (!accepted.Any(range => Intersects(range, candidate)))
+            {
+                accepted.Add(candidate);
+            }
+        }
+
+        return accepted;
+    }
+
+    private static bool Intersects(CellRange a, CellRange b) =>
+        a.From.Row1 <= b.To.Row1
+        && b.From.Row1 <= a.To.Row1
+        && a.From.Col1 <= b.To.Col1
+        && b.From.Col1 <= a.To.Col1;
 }
