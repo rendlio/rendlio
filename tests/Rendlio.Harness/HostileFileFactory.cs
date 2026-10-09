@@ -637,11 +637,14 @@ internal static class HostileFileFactory
     // The same five parts, plus one workbook part that is *declared* as well as carried: an
     // [Content_Types].xml override and a workbook relationship. Declaring it is not decoration —
     // it is what makes the part reachable, and therefore what makes the fixture hostile at all.
-    // FS-01 §2 locates every part by relationship and never by name, and FS-12 §3.1 step 5
-    // decompresses "for each part, on demand", so an entry nothing points at is never inflated:
-    // no counter it would have tripped ever runs, and no guard it was written for can fire.
-    // Every hostile payload in a *part* rather than in the archive around it has to be declared
-    // here, or the fixture is hostile in a way nothing can observe (RE-194).
+    // FS-12 §3.1 step 5 decompresses "for each part, on demand", and the only entries reachable
+    // without a relationship are the ones the package format fixes by name — [Content_Types].xml
+    // and the _rels/ parts (ECMA-376 Part 2 §9.3, §10.2). Three of the five above are exactly
+    // those; the other two are reached by relationship, and so is anything a sixth entry could
+    // be. An undeclared part is therefore never inflated: no counter it would have tripped ever
+    // runs, and no guard it was written for can fire. Every hostile payload in a *part* rather
+    // than in the archive around it has to be declared here, or the fixture is hostile in a way
+    // nothing can observe (RE-194).
     private static List<ZipEntrySpec> BasePackage(string sheetXml, DeclaredPart? declared)
     {
         List<ZipEntrySpec> entries =

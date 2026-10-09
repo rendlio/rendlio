@@ -168,6 +168,41 @@ public sealed class SecFixtureTests
     }
 
     [Theory]
+    [InlineData("[Content_Types].xml")]
+    [InlineData("_rels/.rels")]
+    [InlineData("xl/_rels/workbook.xml.rels")]
+    public void A_hostile_part_the_format_fixes_by_name_is_inflated_and_refused(string partName)
+    {
+        // The other half of the rule above, and the half that is easy to state wrongly: "reached by
+        // relationship" is not the whole of what a run inflates. These three names are opened *by
+        // name* because they cannot be reached any other way — a relationship part is never the
+        // target of a relationship (ECMA-376 Part 2 §9.3, §10.2) — so FS-12 §3.1's "on demand" rule
+        // has a list of two entries, not one, and the guard covers both.
+        //
+        // Pinned because the FS text is the requirement here: a paragraph that said only
+        // "relationships" would licence an implementation that stopped guarding the `_rels/` parts,
+        // and W8004 coverage of them would go quiet with the FS on its side. Round 1's review
+        // caught exactly that wording; this is what stops it coming back.
+        byte[] bomb = new byte[HostileFileFactory.RatioBombBytes];
+        Array.Fill(bomb, (byte)'A');
+
+        List<ZipEntrySpec> entries = HostileFileFactory.BenignEntries();
+        int at = entries.FindIndex(entry => string.Equals(entry.Name, partName, StringComparison.Ordinal));
+
+        // Not an assumption: a base package that renamed one of these would otherwise leave the
+        // theory measuring a sixth part nobody points at, i.e. the test above with a longer name.
+        at.ShouldBeGreaterThanOrEqualTo(0, partName);
+        entries[at] = new ZipEntrySpec(partName, bomb);
+
+        WorksheetRunResult run = WorksheetRun.Build(ZipBuilder.Build(entries));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.CompressionRatioExceeded, partName);
+        run.ExitCode.ShouldBe(4, partName);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit, partName);
+        run.Warnings.ShouldHaveSingleItem().Message.ShouldContain(partName);
+    }
+
+    [Theory]
     [MemberData(nameof(Expectations))]
     public void The_report_names_the_cause_at_error_severity(
         string fixture,

@@ -56,16 +56,26 @@ Macros/VBA (`vbaProject.bin`) are never executed or parsed beyond presence detec
 7. Parts are decompressed to memory streams only. Rendlio never extracts input content to the file system.
 
 **"On demand" means reachable (normative).** Step 5's *on demand* is the whole of the rule, not a
-performance note: the only parts a run inflates are the ones FS-01 §2's part graph reaches by
-following relationships out from `_rels/.rels`, and the graph locates nothing by name. A ZIP entry
-no relationship points at is therefore **never decompressed, never counted against any of step 5's
-three counters, never handed to the guarded XML reader, and never reported** — not as a warning,
-not as an unsupported feature, not at all. The division is exactly steps 3–4 against steps 5–6:
-the entry count, every part name and the duplicate check are evaluated eagerly over the whole
-central directory and so cover an unreferenced entry, while the local-header cross-check of step 6
-and the three counters of step 5 run when the part is opened and so do not. The same holds for a
-part the graph *records* but does not read (FS-01 §2.1 `Recorded`, §2.2 `Detected`): drawings,
-charts, media and the detect-only parts contribute nothing to `totalOut` at M1.
+performance note. The set a run inflates is exactly two things and nothing else:
+
+1. **The entries the package format fixes by name** — `[Content_Types].xml`, `_rels/.rels`, and each
+   part's derived `<dir>/_rels/<file>.rels` (ECMA-376 Part 2 §9.3, §10.2). These are opened by name
+   because they *cannot* be reached any other way: a relationship part is never the target of a
+   relationship. They pass through step 5's counters like any other part, so a bomb named
+   `xl/_rels/workbook.xml.rels` is refused as W8004 exactly as one named `xl/sharedStrings.xml` is.
+2. **Everything FS-01 §2's part graph reaches from there by following relationships.** No other
+   part is ever located by name — §2 states that the conventional names are illustrative, so a
+   producer may put any role anywhere.
+
+A ZIP entry outside both — one that is not a format-fixed name and that no relationship points at —
+is therefore **never decompressed, never counted against any of step 5's three counters, never
+handed to the guarded XML reader, and never reported**: not as a warning, not as an unsupported
+feature, not at all. The division is exactly steps 3–4 against steps 5–6: the entry count, every
+part name and the duplicate check are evaluated eagerly over the whole central directory and so
+cover an unreachable entry, while the local-header cross-check of step 6 and the three counters of
+step 5 run when the part is opened and so do not. The same holds for a part the graph *records*
+but does not read (FS-01 §2.1 `Recorded`, §2.2 `Detected`): drawings, charts, media and the
+detect-only parts contribute nothing to `totalOut` at M1.
 
 This is the correct disposition rather than a gap, and it follows from what the counters are for.
 Threats T2, T5, T6 and T7 are all "a part Rendlio reads costs more to read than the run can
@@ -426,7 +436,7 @@ Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through 
 
 Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangerous to commit are generated at test run by `Rendlio.Harness.HostileFileFactory`; each such fixture directory holds `README.md` plus `gen.json` (generator parameters) instead of `input.xlsx`; the keys that file carries are recorded in `docs/FEATURE-REGISTRY-TOOLING.md` §6.5, which is also where REG004 admits the shape. Common assertions for abort fixtures: correct exit code and W-code, `result.status = "resource-limit"` or `"invalid-input"`, and **no output file exists** (including no `.rendlio-partial` leftovers).
 
-**Every hostile part is declared (normative).** A fixture whose hostility lives *inside a part* rather than in the archive around it must declare that part — a `[Content_Types].xml` override and a relationship reaching it — because §3.1's "on demand" rule means an unreferenced entry is never inflated and never reported. `SecFixtureTests` asserts each row twice for this reason: once through a rig that reads every ZIP entry, and once through a composition shaped like the pipeline's, which builds the FS-01 §2 part graph and reads only what it reaches. A row that passes the first and not the second is a fixture promising a refusal the product does not produce. **`SEC-total-bomb` is the single documented exception:** the run-wide cap needs more than 2 GB moved through one run, and the M1 part graph only ever inflates the workbook, its worksheets, the shared strings, the styles and the theme — so no legal arrangement of relationships reaches the cap at this milestone. That fixture's second assertion pins the exit-0 conversion it actually produces, and **OPEN-15** carries the question of what the run-wide cap should be exercised against.
+**Every hostile part is declared (normative).** A fixture whose hostility lives *inside a part* rather than in the archive around it must declare that part — a `[Content_Types].xml` override and a relationship reaching it — unless the part is one of the names the package format fixes (`[Content_Types].xml`, the `_rels/` parts), which need no declaration because they are opened by name. §3.1's "on demand" rule is why: outside that short list, an entry nothing points at is never inflated and never reported. `SecFixtureTests` asserts each row twice for this reason: once through a rig that reads every ZIP entry, and once through a composition shaped like the pipeline's, which builds the FS-01 §2 part graph and reads only what it reaches. A row that passes the first and not the second is a fixture promising a refusal the product does not produce. **`SEC-total-bomb` is the single documented exception:** the run-wide cap needs more than 2 GB moved through one run, and the M1 part graph only ever inflates the workbook, its worksheets, the shared strings, the styles and the theme — so no legal arrangement of relationships reaches the cap at this milestone. That fixture's second assertion pins the exit-0 conversion it actually produces, and **OPEN-15** carries the question of what the run-wide cap should be exercised against.
 
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
