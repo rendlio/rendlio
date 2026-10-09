@@ -30,6 +30,17 @@ internal sealed record GuardedRunResult(
 /// The engine (FS-00 §3) will wrap far more around this, but the part these tests assert —
 /// a guard fires, the report names it, the exit code follows FS-00 §8 — is already whole.
 /// </summary>
+/// <remarks>
+/// <b>Every part, not every reachable part — and the pipeline does the latter.</b> FS-12 §3.1
+/// step 5 inflates "for each part, on demand" and FS-01 §2 decides which parts exist by following
+/// relationships, so a container's unreferenced entries are invisible to the product and visible
+/// here. Reading everything is the right shape for a rig whose subject is the guard itself: it
+/// puts the guard in front of bytes without needing a package that reaches them. It is the wrong
+/// shape for asserting what a *file* does, and asserting one there cost RE-194 three SEC fixtures
+/// that promised refusals the assembled pipeline never produced. Use <see cref="WorksheetRun"/>
+/// for that — <c>SecFixtureTests.The_fixture_is_refused_the_same_way_through_the_part_graph</c>
+/// is the pairing.
+/// </remarks>
 internal static class GuardedRun
 {
     /// <summary>

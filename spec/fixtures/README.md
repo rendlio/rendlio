@@ -51,16 +51,27 @@ Excel has no `RENDLIO_MAX_*` budget to breach, so it simply loads them:
 | fixture | threat | desktop Excel |
 |---|---|---|
 | `SEC/deep-xml` | T6 — 200 nested elements past the 128 depth cap | **opens** |
-| `SEC/ratio-bomb` | T2 — `sharedStrings.xml` at 1027:1, past the 1000:1 cap | **opens** |
 | `SEC/cancel` | none; the host cancels the run mid-layout | **opens** |
 | `SEC/sandbox-options` | T12, but in the *options*, not the bytes | **opens** |
 | `SEC/duplicate-part` | T3 — a duplicated part name | **refuses** |
 | `SEC/not-a-zip` | not a ZIP archive at all | **refuses** |
+| `SEC/ratio-bomb` | T2 — `sharedStrings.xml` at 1027:1, past the 1000:1 cap | **refuses** — see below |
 
-Four of the thirteen `SEC/` fixtures open cleanly, and two of them say so in their own READMEs
+Three of the thirteen `SEC/` fixtures open cleanly, and two of them say so in their own READMEs
 ("The input carries no hostility at all, and that is the point"; "The other SEC fixtures are hostile
 files. This one is not"). The ledger therefore does **not** carry a rule that a hostile fixture must
 be refused, because that rule would reject the truth.
+
+**And it does not carry the converse either.** `SEC/ratio-bomb` read `opens` until 2026-10-07 and
+now reads `refuses-by-design`, which looks like the rule reasserting itself and is not. The move had
+nothing to do with the threat: RE-194 found the bomb sitting in a part the package referenced
+nowhere, so Rendlio never inflated it either (FS-12 §3.1, "'On demand' means reachable") and the
+fixture had to declare it. Declared, Excel reads it — and the part is 4 MiB of one repeating byte,
+which is not XML, so Excel refuses the package. It cannot be made XML and stay hostile: the
+SpreadsheetML wrapper costs ~160 bytes of deflate and drops the part to 988:1, under the cap. The
+lesson is the section's, stated the other way round: a payload aimed at a reader's *inflater* is
+under no obligation to be a workbook, and `SEC/deep-xml` — well-formed, valid, hostile, `opens` —
+is still the clearer example of the rule this section is named for.
 
 What the ledger does carry is `unsafeToProbe`, which is a different question: *is handing these bytes
 to Office automation a hazard to the machine doing the probing?* Today exactly one workbook earns it

@@ -55,6 +55,35 @@ Macros/VBA (`vbaProject.bin`) are never executed or parsed beyond presence detec
 6. Cross-check each entry's local header against its central-directory record (signature, name bytes, general-purpose flags, method, CRC, sizes); mismatch → W8007, exit 3. Data is always read via central-directory offsets, never by scanning local headers, so overlapping-entry tricks resolve deterministically or fail. **Data descriptors:** when general-purpose bit 3 is set, APPNOTE 4.3.9/4.4.4 *requires* the local header's CRC and both sizes to be zero and repeats them after the data — every streaming ZIP producer writes this. Comparing those three fields to the central values would therefore reject a large share of legitimate workbooks; the cross-check instead requires them to be zero (i.e. that the local header asserts nothing), and compares the remaining fields as above. ZIP64 local headers store `0xFFFFFFFF` placeholders and their true sizes in the entry's own ZIP64 extra field, which is where the comparison reads them from.
 7. Parts are decompressed to memory streams only. Rendlio never extracts input content to the file system.
 
+**"On demand" means reachable (normative).** Step 5's *on demand* is the whole of the rule, not a
+performance note: the only parts a run inflates are the ones FS-01 §2's part graph reaches by
+following relationships out from `_rels/.rels`, and the graph locates nothing by name. A ZIP entry
+no relationship points at is therefore **never decompressed, never counted against any of step 5's
+three counters, never handed to the guarded XML reader, and never reported** — not as a warning,
+not as an unsupported feature, not at all. The division is exactly steps 3–4 against steps 5–6:
+the entry count, every part name and the duplicate check are evaluated eagerly over the whole
+central directory and so cover an unreferenced entry, while the local-header cross-check of step 6
+and the three counters of step 5 run when the part is opened and so do not. The same holds for a
+part the graph *records* but does not read (FS-01 §2.1 `Recorded`, §2.2 `Detected`): drawings,
+charts, media and the detect-only parts contribute nothing to `totalOut` at M1.
+
+This is the correct disposition rather than a gap, and it follows from what the counters are for.
+Threats T2, T5, T6 and T7 are all "a part Rendlio reads costs more to read than the run can
+afford"; an entry Rendlio does not read costs nothing, so there is nothing for a limit to bound.
+Reporting one would be worse than silent: it would mean walking — and therefore inflating —
+every entry in order to describe archive content the conversion never depended on, which is
+precisely the work step 5 exists to avoid. An operator's counterpart to this rule is that the
+report describes the *conversion*, not the archive.
+
+The consequence for this module's own fixtures is that a hostile payload has to be declared as
+well as carried, or the file is not hostile to Rendlio at all. `SEC/ratio-bomb`,
+`SEC/billion-laughs` and `SEC/entry-bomb` each declare their shared-string part with a
+`[Content_Types].xml` override and a workbook relationship for exactly this reason; before
+RE-194 they carried it undeclared and the assembled pipeline converted all three successfully at
+exit 0 while a read-every-part test rig reported the refusals their fixture rows promise.
+`SEC/total-bomb` is the one row this rule leaves unreachable at M1 — see the §Fixtures note and
+**OPEN-15**.
+
 **Calibration of the ratio guard (normative; resolves OPEN-2, opens OPEN-12).** The floor and the cap were measured, not chosen. Evidence: `docs/internal/discovery/OPEN-2-ratio-floor.md`; rig: `tests/Rendlio.Ooxml.Tests/CompressionRatioProbe.cs`, replayed on every build by `CompressionRatioFloorTests`.
 
 1. **The floor is 1 MiB and stays there.** Across 704 real workbooks (14,640 parts) only six parts produce more than 1 MiB, and the worst running ratio any of them shows is **22:1** — a 45× margin under the cap. The floor's job is to keep the other 14,634 parts out of the guard: `printerSettings*.bin`, `.rels` and small XML routinely reach 24:1 at a few kilobytes, and 287 of them pass a 64 KiB floor. Raising the floor further buys nothing measurable and is bounded above by the SEC-ratio-bomb fixture, whose bomb part is 4 MiB — a floor at 4 MiB never samples it and W8004 stops firing.
@@ -397,6 +426,8 @@ Implemented by `SandboxPolicy` in `Rendlio.Ooxml`: the flag (read once, through 
 
 Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangerous to commit are generated at test run by `Rendlio.Harness.HostileFileFactory`; each such fixture directory holds `README.md` plus `gen.json` (generator parameters) instead of `input.xlsx`; the keys that file carries are recorded in `docs/FEATURE-REGISTRY-TOOLING.md` §6.5, which is also where REG004 admits the shape. Common assertions for abort fixtures: correct exit code and W-code, `result.status = "resource-limit"` or `"invalid-input"`, and **no output file exists** (including no `.rendlio-partial` leftovers).
 
+**Every hostile part is declared (normative).** A fixture whose hostility lives *inside a part* rather than in the archive around it must declare that part — a `[Content_Types].xml` override and a relationship reaching it — because §3.1's "on demand" rule means an unreferenced entry is never inflated and never reported. `SecFixtureTests` asserts each row twice for this reason: once through a rig that reads every ZIP entry, and once through a composition shaped like the pipeline's, which builds the FS-01 §2 part graph and reads only what it reaches. A row that passes the first and not the second is a fixture promising a refusal the product does not produce. **`SEC-total-bomb` is the single documented exception:** the run-wide cap needs more than 2 GB moved through one run, and the M1 part graph only ever inflates the workbook, its worksheets, the shared strings, the styles and the theme — so no legal arrangement of relationships reaches the cap at this milestone. That fixture's second assertion pins the exit-0 conversion it actually produces, and **OPEN-15** carries the question of what the run-wide cap should be exercised against.
+
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
 | SEC-zip-slip | Entry named `../../evil.xml` and `%2e%2e%2f` variant | W8005, exit 3 |
@@ -406,7 +437,7 @@ Under `spec/fixtures/SEC/<fixture-id>/`. Hostile inputs too large or too dangero
 | SEC-undecodable-deflate | Entry declaring Deflate over bytes that are not one; both headers agree | W8014, exit 3, and *not* W8008 |
 | SEC-ratio-bomb (generated) | 4 MiB entry inflating at 1027:1, past the 1000:1 cap | W8004, exit 4, no output |
 | SEC-entry-bomb (generated) | Single entry inflating past 512 MiB at a legal ratio | W8013, exit 4, no output |
-| SEC-total-bomb (generated) | Entries totalling > 2 GB uncompressed | W8003, exit 4 |
+| SEC-total-bomb (generated) | Entries totalling > 2 GB uncompressed | W8003, exit 4 — through the read-every-part rig only; see the note below and OPEN-15 |
 | SEC-xxe | `DOCTYPE` with external entity in sheet XML | W8009, exit 3 |
 | SEC-billion-laughs | Recursive entity DTD in sharedStrings | W8009, exit 3 (rejected at DOCTYPE, no expansion) |
 | SEC-deep-xml (generated) | 200-deep element nesting | W8010, exit 4 |
@@ -465,3 +496,4 @@ instead of turning this table into fiction.
 | OPEN-12 | measured | container-guard front | Should W8004 keep its exit-4 refusal, given that a false-positive-free cap can only sit in [786, 1026] and is therefore evadable at roughly 4% amplification cost (§3.1 item 4)? | Three candidates: (a) keep it as the early exit it now is; (b) demote it to a warning and let the absolute caps own T2, the way W8106 already warns rather than aborts; (c) retire the row and the `RENDLIO_MAX_COMPRESSION_RATIO` override with it. Decide with the FS-13 corpus in hand: count parts whose ratio lands in [500, 1032] and how many are hostile, then measure the peak memory a maximal bomb reaches under (b) before W8013 fires. All three change a published exit code or override, so the outcome needs a human decision recorded in `docs/adr/`. Fixtures already exist: `LegitimateWorkbooks` in `tests/Rendlio.Ooxml.Tests` holds the twelve legal-extreme parts. |
 | OPEN-13 | measured | governor front | Should §7 item 2's forced collection be compacting? Measured, a compacting Gen2 over live data **raises** the working set by ~86 MiB and committed bytes by ~85 MiB before it re-samples, so near a tight cap the mitigation can be what pushes a run over it; measured `FragmentedBytes` never exceeded 1 MiB, so compaction is not addressing the pressure that is there | Re-run `tools/fs12-probe memory` with a non-compacting Gen2 and with garbage present as well as absent; if non-compacting reclaims the same bytes without the transient, change §7 item 2 and the governor's `ForceCompactingCollection`. The shipped behaviour until then is the compacting collection §7 item 2 states |
 | OPEN-14 | measured | FS-00 owner, then FS-01/FS-12 steward | Should the walk verify the CRC-32 of an entry's *produced* bytes, and does that rule belong to FS-12 (defence) or FS-01 (parse fidelity)? §3.1 step 6 compares the two headers' CRC fields to each other and nothing checks the data's content. Step 5's length clause has since caught every short or long part, leaving only damage that lands on the declared length exactly: 14.2–31.1% of single-byte damage in a committed workbook, 13.6–49.4% confined to a deflate stream, and none at all for a 512-byte burst. So this row is now purely about content | Decide the owning module with the FS-00 owner first, since a damaged file is a fidelity outcome and not an attack; then weigh one CRC-32 pass per part against URS-REP-01 ("every non-faithful outcome reported") |
+| OPEN-15 | open | container-guard front | What should the run-wide `RENDLIO_MAX_UNCOMPRESSED_TOTAL` cap (W8003) be exercised against, now that §3.1's "on demand" rule is normative? `SEC-total-bomb`'s seventeen 128 MiB media parts reach the cap only under a rig that reads every ZIP entry: at M1 the part graph inflates the workbook, its worksheets, the shared strings, the styles and the theme, and media are `Recorded` with their bytes untouched (FS-01 §2.1), so no arrangement of relationships gets a package past 2 GB. Restructuring the fixture as seventeen 128 MiB *worksheets* does not fix it either — the walk parses each part it finishes, so the first would be refused as malformed XML long before the counter mattered, which is the "right refusal for the wrong reason" the fixture's own generator warns about. The guard itself is live and unit-tested; what is missing is a package-level fixture for it | Two candidates. **(a)** Wait for M1S: once drawings and media are decoded, media parts are inflated by the pipeline and today's fixture becomes reachable unchanged — cheapest, and the reason this row is `open` rather than a defect. **(b)** Build a fixture of four ~512 MiB worksheet parts whose content is valid, streamable SpreadsheetML (repeated `<row>` elements, so a part that is read in full parses instead of failing), which reaches the cap inside the fourth; measure the wall-clock first, because three 512 MiB XML parses may put it past what a unit-test suite can carry, in which case it belongs to `tests/Rendlio.Harness` rather than here. Decide (a) vs (b) when M1S has a date; until then §Fixtures records the divergence and `SecFixtureTests` pins the exit-0 conversion the pipeline composition actually produces, so the gap cannot go quiet |

@@ -10,7 +10,7 @@
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
 docs/FEATURE-REGISTRY-TOOLING.md §6.5). At a legal compression ratio a 512 MiB bomb takes
-5 MiB of deflate to carry, and the file holding it is 5,204,170 bytes — well past the 200 KB a
+5 MiB of deflate to carry, and the file holding it is 5,204,207 bytes — well past the 200 KB a
 fixture directory commits.
 
 ## Intent
@@ -39,6 +39,16 @@ declares is a genuine prefix of what the entry holds; there is just 8,192 times 
 **Why 512 MiB + 258 and not something enormous.** The fixture only has to cross the line, and
 the counter aborts on the first block past it either way. Every byte beyond the cap is test
 time and memory spent proving nothing.
+
+**The part is declared, not just present.** `[Content_Types].xml` carries a `sharedStrings`
+override for it and `xl/_rels/workbook.xml.rels` reaches it as `rId2`. That is what makes the
+file hostile at all: FS-12 §3.1 step 5 decompresses "for each part, on demand" and FS-01 §2
+locates parts by relationship and never by name, so an entry nothing points at is never inflated
+and the per-entry counter never runs. Until RE-194 this fixture carried its bomb undeclared, and
+the assembled pipeline converted it as a one-cell workbook at exit 0 while a test rig that read
+every ZIP entry regardless of reachability reported the W8013 promised above. The declaration
+costs 37 bytes of archive and changes nothing else — the payload's bits, the 103:1 ratio and the
+64 KiB lie are all as they were.
 
 ## Provenance
 
@@ -73,6 +83,10 @@ Produced into the test output directory on first use — `HostileInputs` in
   numbers are asserted rather than trusted.
 - `The_entry_bomb_fixture_declares_a_size_the_pre_check_would_let_through` — the declaration is
   under the cap, so the live counter is what fires.
+- `The_fixture_is_refused_the_same_way_through_the_part_graph` — the same W8013, exit 4 and
+  `resource-limit` through a composition shaped like the pipeline's: the FS-01 §2 part graph, then
+  only the parts it reaches. This is the assertion RE-194 added, and the one that would have
+  caught the undeclared bomb.
 - `Every_generated_fixture_holds_gen_json_where_a_workbook_would_be`, the two `gen.json` pins
   and `The_bomb_fixtures_are_the_generated_kind_because_they_are_too_large_to_commit` — this
   directory keeps no `input.xlsx`, every key in `gen.json` is checked against the generator or
@@ -90,3 +104,6 @@ the other direction — it stays under the ratio cap whatever the floor becomes.
 ## Expectation once the pipeline lands
 
 Unchanged, plus the FS-12 §10 assertion that no output file and no `.rendlio-partial` remains.
+"Unchanged" is now checked rather than promised — see
+`The_fixture_is_refused_the_same_way_through_the_part_graph` above, which reads the fixture
+through the composition the pipeline will use.

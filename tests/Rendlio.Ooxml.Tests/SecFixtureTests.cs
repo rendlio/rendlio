@@ -60,6 +60,21 @@ public sealed class SecFixtureTests
         { HostileFileFactory.StringTooLong, SecurityWarnings.StringTooLong, 4, ReportStatus.ResourceLimit },
     };
 
+    /// <summary>
+    /// The fixtures whose documented refusal the M1 part graph cannot reach, and why. FS-12
+    /// §3.1's "on demand" rule is that only a part FS-01 §2's graph reaches is ever inflated, so
+    /// a fixture listed here promises a code the assembled pipeline does not produce — and the
+    /// theory below pins the exit-0 conversion it produces instead, rather than skipping it.
+    /// </summary>
+    /// <remarks>
+    /// One entry, FS-12 OPEN-15: <c>SEC/total-bomb</c> needs more than 2 GB moved through one run
+    /// to reach the run-wide cap, and at M1 the graph only inflates the workbook, its worksheets,
+    /// the shared strings, the styles and the theme. The other three bombs were on this list
+    /// until RE-194 declared their shared-string part; keeping the list explicit rather than
+    /// deriving it from a run is what makes adding to it a deliberate act.
+    /// </remarks>
+    private static readonly string[] BeyondThePartGraph = [HostileFileFactory.TotalBomb];
+
     public static TheoryData<string> ContainerFixtures => new(HostileFileFactory.ZipFixtures);
 
     public static TheoryData<string> RawFixtures => new(HostileFileFactory.RawFixtures);
@@ -81,6 +96,75 @@ public sealed class SecFixtureTests
         result.WarningCode.ShouldBe(code, fixture);
         result.ExitCode.ShouldBe(exitCode, fixture);
         result.Status.ShouldBe(status, fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Expectations))]
+    public void The_fixture_is_refused_the_same_way_through_the_part_graph(
+        string fixture,
+        string code,
+        int exitCode,
+        ReportStatus status)
+    {
+        // The theory above walks every ZIP entry the archive holds. No FS text asks for that, and
+        // the pipeline does not do it: FS-12 §3.1 step 5 inflates "for each part, on demand", and
+        // FS-01 §2 decides which parts exist by following relationships. So a fixture can satisfy
+        // the row above and still convert cleanly in the product — which is exactly what
+        // SEC/ratio-bomb, SEC/billion-laughs and SEC/entry-bomb did until RE-194: all three put
+        // their payload in an undeclared xl/sharedStrings.xml, so nothing ever opened it and the
+        // pipeline reported success at exit 0 while this file asserted W8004, W8009 and W8013.
+        //
+        // This is that assertion through a graph-driven composition instead, so the promise and
+        // the product cannot drift apart again. BeyondThePartGraph is the one documented
+        // divergence and its actual outcome is pinned rather than excused — a fixture that starts
+        // firing its code fails here and comes off the list.
+        WorksheetRunResult run = WorksheetRun.BuildFile(HostileInputs.Locate(fixture));
+
+        if (BeyondThePartGraph.Contains(fixture, StringComparer.Ordinal))
+        {
+            run.FaultCode.ShouldBeNull(fixture);
+            run.Warnings.ShouldBeEmpty(fixture);
+            run.ExitCode.ShouldBe(0, fixture);
+            run.Status.ShouldBe(ReportStatus.Success, fixture);
+            return;
+        }
+
+        run.FaultCode.ShouldBe(code, fixture);
+        run.ExitCode.ShouldBe(exitCode, fixture);
+        run.Status.ShouldBe(status, fixture);
+    }
+
+    [Fact]
+    public void A_hostile_part_nothing_references_is_never_inflated_and_never_reported()
+    {
+        // The rule the theory above rests on, stated once against the smallest case that shows
+        // it: the same 1027:1 constant run SEC/ratio-bomb carries, in an entry the package
+        // declares nowhere. Its name is validated and checked for duplicates when the central
+        // directory is read (FS-12 §3.1 step 4, eager over every entry) and then nothing else
+        // happens to it: the local-header cross-check of step 6 and step 5's three counters both
+        // live in OpenPart, which is never called for a part the graph did not reach. So there is
+        // no warning to report and nothing to refuse. Without this, "the fixture had to be wired"
+        // is a claim about a fixture rather than about the walk, and the next payload lands
+        // undeclared too.
+        byte[] bomb = new byte[HostileFileFactory.RatioBombBytes];
+        Array.Fill(bomb, (byte)'A');
+
+        byte[] container = ZipBuilder.Build(
+        [
+            .. HostileFileFactory.BenignEntries(),
+            new ZipEntrySpec("xl/orphan.xml", bomb),
+        ]);
+
+        WorksheetRunResult run = WorksheetRun.Build(container);
+
+        run.Fault.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+        run.ExitCode.ShouldBe(0);
+        run.Status.ShouldBe(ReportStatus.Success);
+
+        // And the same bytes through the read-every-part rig do fire, so the difference is
+        // reachability and not the guard.
+        GuardedRun.Walk(container).WarningCode.ShouldBe(SecurityWarnings.CompressionRatioExceeded);
     }
 
     [Theory]
