@@ -208,10 +208,19 @@ jobs:
           fi
           echo "::warning::a test host did not complete (RE-197); re-running the WHOLE suite once into a fresh results directory."
           rm -rf artifacts/test-results-retry
+          retry_rc=0
           dotnet test rendlio.sln -c Release --no-build \
             --logger trx \
-            --results-directory artifacts/test-results-retry || true
+            --results-directory artifacts/test-results-retry || retry_rc=$?
           gate artifacts/test-results-retry artifacts/test-gate-retry.log
+          # The same belt, for the second run. `|| retry_rc=$?` is what lets `bash -e` reach the gate
+          # above at all — the retry's equivalent of the Test step's continue-on-error — so it has the
+          # same hole and gets the same watch. After the gate call, so it is reached only with the
+          # retry's gate GREEN: a crash on the retry is red from the gate, as it should be.
+          if [ "$retry_rc" != 0 ]; then
+            echo "::error::the retry's gate is green but its runner exited $retry_rc — the runner and the gate disagree, and the gate cannot be the verdict for something it cannot see."
+            exit 1
+          fi
 
       # CLI spec snapshot gate: re-runs the SpecSnapshot test category as a separately
       # named check so a drift failure is visible at a glance in the PR checks list.
@@ -230,6 +239,13 @@ jobs:
       # this would be a second unguarded VSTest host in a merge-blocking job, exposed to exactly the
       # crash the gate step exists to absorb, with no gate behind it to say so — and
       # Rendlio.Cli.Tests is one of the assemblies the 2026-10-07 measurement caught losing tests.
+      #
+      # That redundancy argument is about the SHAPE — a manifest row, and no --filter on the run
+      # that decides the verdict — and not a count anybody took. As of today the filter below
+      # selects nothing at all: no test in the repo carries Category=SpecSnapshot, which makes this
+      # step vacuous rather than redundant and is a separate bug with a work item of its own.
+      # Letting a vacuous step continue on error costs nothing either way; the argument above is
+      # what holds the day those tests exist.
       # Pinned by CiRetryTests.The_second_test_host_in_this_job_cannot_block_the_queue_on_its_own.
       - name: CLI spec snapshot check
         continue-on-error: true

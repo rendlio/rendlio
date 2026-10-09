@@ -20,6 +20,11 @@ namespace TestGate.Tests;
 /// multi-code log bodies rather than string-matched, because the property that matters is what the
 /// shell will decide, not how it is spelled. Round 1 of review caught exactly the difference: a
 /// guard asking "is a retryable code present" retries a run that also failed a test.</para>
+/// <para>Round 2 caught the other half: a decision is not a behaviour. The same guard, with its
+/// refusal's <c>exit 1</c> deleted, refuses and then re-runs anyway; the same belt, hoisted out of
+/// the gate-green branch, fires on the crash it was written to stay clear of. So the branch a line
+/// sits in is asserted as containment (<see cref="CloseOf"/>), not as a position in the file —
+/// position is exactly what those two mutations preserve.</para>
 /// </remarks>
 public sealed partial class CiRetryTests
 {
@@ -151,17 +156,103 @@ public sealed partial class CiRetryTests
     {
         // "The gate misses nothing that step could fail on" is an unbounded claim about VSTest's
         // exit codes, and continue-on-error turns the counterexample into an annotation. This is the
-        // belt: it lives on the gate-GREEN branch, so it can never mask the crash — on the crash the
-        // gate is red and the branch is not taken — and it catches the one case nothing else
-        // watches, the runner and the gate disagreeing.
+        // belt against that, and WHERE it sits is the whole of it. Inside the branch the gate took
+        // green it can never mask the crash; hoisted anywhere ahead of that branch it fires on the
+        // crash itself — dotnet test exits 1 there, so TEST_STEP_OUTCOME is `failure` on exactly the
+        // runs the retry exists for — and the retry is dead with CI permanently red on the flake.
+        // Hence containment in the branch rather than a position in the file: the position is what
+        // the hoisting mutation preserves.
         string step = GateStep();
+        string[] commands = Commands(step);
 
         TestStep().ShouldContain("id: test");
         step.ShouldContain("steps.test.outcome");
 
-        // On the green branch, which is the branch before the guard.
-        step.IndexOf("TEST_STEP_OUTCOME\" !=", StringComparison.Ordinal)
-            .ShouldBeInRange(1, step.IndexOf("grep -qE", StringComparison.Ordinal));
+        int green = Only(
+            commands,
+            static line => line.StartsWith("if gate ", StringComparison.Ordinal),
+            "an `if gate …` opening the branch the gate takes when it is green");
+        int belt = Only(
+            commands,
+            static line => Opens(line) && line.Contains("TEST_STEP_OUTCOME", StringComparison.Ordinal),
+            "an `if` over the Test step's outcome");
+        int closes = CloseOf(commands, green);
+
+        belt.ShouldBeInRange(
+            green + 1,
+            closes - 1,
+            "the belt holds only inside the branch the gate took green — ahead of that branch it"
+                + " fires on the crash the retry exists to absorb, and kills the retry");
+        commands[CloseOf(commands, belt) - 1]
+            .ShouldBe("exit 1", "a belt that does not fail the job is an annotation");
+        commands[closes - 1]
+            .ShouldBe(
+                "exit 0",
+                "the green branch has to end the step: falling out of it reaches the guard, and the"
+                    + " guard refuses a log with no crash code in it");
+    }
+
+    [Fact]
+    public void The_guards_refusal_ends_the_job_instead_of_falling_through_into_the_retry()
+    {
+        // What the guard DECIDES is pinned above; this is what the script does with the decision,
+        // and it is a separate line. Without the `exit 1` the refusal prints its ::error::, walks
+        // out of the `fi`, and reaches the ::warning:: and the re-run anyway — so every red run is
+        // retried and the step exits 0 on whatever the second run says. Round 1's finding in a
+        // worse form, one deleted line away, and no predicate test can see it: they model the
+        // boolean, not the branch it sits in.
+        string[] commands = Commands(GateStep());
+
+        int guard = Only(
+            commands,
+            static line => Opens(line) && line.Contains("grep -qE", StringComparison.Ordinal),
+            "an `if` over the codes in the gate's log");
+        int closes = CloseOf(commands, guard);
+        int announced = Only(
+            commands,
+            static line => line.StartsWith("echo \"::warning::", StringComparison.Ordinal),
+            "one ::warning:: announcing the retry");
+
+        commands[closes - 1]
+            .ShouldBe("exit 1", "a refusal the script continues past has refused nothing");
+        closes.ShouldBeLessThan(
+            announced,
+            "the retry starts inside the branch that refuses it, so refusing is what starts it");
+    }
+
+    [Fact]
+    public void The_retrys_own_runner_is_watched_the_way_the_first_ones_is()
+    {
+        // Capturing the re-run's exit code instead of `|| true` is the retry's continue-on-error:
+        // without something to stop `bash -e`, the crash would exit the step before the gate meant
+        // to judge it ever ran. Same swallow, same hole — a retry whose runner failed while its
+        // gate came back green — and the first run's belt is on the far side of the guard, so the
+        // second run needs its own.
+        string[] commands = Commands(GateStep());
+
+        int rerun = Only(commands, IsRerun, "one re-run of the suite");
+        Match captured = CapturedExitCode().Match(commands[rerun]);
+
+        captured.Success.ShouldBeTrue(
+            "the re-run's exit code is thrown away, so nothing downstream can check it:\n"
+                + commands[rerun]);
+
+        string code = "$" + captured.Groups["name"].Value;
+        int gated = Only(
+            commands,
+            static line => line.StartsWith("gate artifacts/", StringComparison.Ordinal),
+            "one bare `gate` call, the retry's");
+        int belt = Only(
+            commands,
+            line => Opens(line) && line.Contains(code, StringComparison.Ordinal),
+            "an `if` over " + code);
+
+        belt.ShouldBeGreaterThan(
+            gated,
+            "the belt belongs after the retry's gate, so it speaks only when that gate came back"
+                + " green — a crash on the retry is the gate's to report, not the runner's");
+        commands[CloseOf(commands, belt) - 1]
+            .ShouldBe("exit 1", "a belt that does not fail the job is an annotation");
     }
 
     [Fact]
@@ -273,6 +364,55 @@ public sealed partial class CiRetryTests
         return [.. joined.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     }
 
+    /// <summary>
+    /// The index of the one command matching <paramref name="match"/> — <paramref name="what"/>
+    /// names it for the failure message. An assertion that quietly took the first of two similar
+    /// lines would pin whichever one the author happened to have in mind.
+    /// </summary>
+    private static int Only(string[] commands, Func<string, bool> match, string what)
+    {
+        int[] hits = [.. Enumerable.Range(0, commands.Length).Where(index => match(commands[index]))];
+
+        hits.Length.ShouldBe(1, $"the gate step has {hits.Length} of what has to be exactly one: {what}");
+        return hits[0];
+    }
+
+    /// <summary>
+    /// The index of the <c>fi</c> closing the <c>if</c> at <paramref name="open"/>, counted the way
+    /// the shell counts it rather than by indentation, which <see cref="Commands"/> has already
+    /// trimmed away.
+    /// </summary>
+    /// <remarks>
+    /// <para>Containment is the property the tests above need, and neither string order gives it:
+    /// "after the <c>if</c>" is also true of code the branch never reaches, and "before the guard"
+    /// is true of code lifted out of the branch altogether. Both of those are mutations that leave
+    /// this suite green while changing what CI does.</para>
+    /// <para>Only the shapes this workflow uses are handled — an <c>if … ; then</c> opening a line,
+    /// a bare <c>fi</c> closing one. A one-line <c>if …; fi</c> throws rather than parsing into
+    /// something plausible.</para>
+    /// </remarks>
+    private static int CloseOf(string[] commands, int open)
+    {
+        Opens(commands[open]).ShouldBeTrue("not an `if`, so it closes nothing: " + commands[open]);
+
+        int depth = 0;
+        for (int index = open; index < commands.Length; index++)
+        {
+            depth += Opens(commands[index]) ? 1 : 0;
+            depth -= commands[index] == "fi" ? 1 : 0;
+
+            if (depth == 0)
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidOperationException(
+            "Unclosed `if` in the gate step, or one written on a single line:\n" + commands[open]);
+    }
+
+    private static bool Opens(string command) => command.StartsWith("if ", StringComparison.Ordinal);
+
     private static string GateStep() => Step("Test gate");
 
     private static string TestStep() => Step("Test");
@@ -336,4 +476,10 @@ public sealed partial class CiRetryTests
 
     [GeneratedRegex(@"TRN0\d\d")]
     private static partial Regex FindingCode();
+
+    // `… || rc=$?` closing a command: the exit code kept rather than discarded. The variable is
+    // read out rather than named here, so the belt is pinned to the code the re-run actually
+    // captured and not to a spelling both could drift from independently.
+    [GeneratedRegex(@"\|\|\s*(?<name>\w+)=\$\?\s*$")]
+    private static partial Regex CapturedExitCode();
 }
