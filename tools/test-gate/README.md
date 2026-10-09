@@ -194,19 +194,34 @@ dotnet run --project tools/test-gate -- check --results artifacts/flake/run
 
 **Seventeen solution-wide runs, one red.** Nine loaded and eight unloaded; the red was a loaded one,
 which is the same direction as the 2026-10-07 observation that `-m:1` reduces the frequency without
-removing it — fewer hosts at once is less contention, not fewer chances. The console line the TRX
-outcome comes from, verbatim:
+removing it — fewer hosts at once is less contention, not fewer chances.
+
+Here is what the red looked like. This is a **contiguous** block of the run's console output, not an
+assembled one, and the interleaving in it is the point: `Rendlio.Ooxml.Tests` runs two hosts, and
+what the crash lands between is *the other one's* summary line and its own.
 
 ```
-Passed!  - Failed:     0, Passed:  2301, Skipped:     0, Total:  2301 - Rendlio.Ooxml.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:  2301, Skipped:     0, Total:  2301, Duration: 33 s - Rendlio.Ooxml.Tests.dll (net10.0)
 [xUnit.net 00:00:35.25] Rendlio.Ooxml.Tests: Catastrophic failure: System.NullReferenceException: Object reference not set to an instance of an object.
    at Microsoft.VisualStudio.TestPlatform.ObjectModel.Navigation.PortableSymbolReader.Dispose() in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/PortableSymbolReader.cs:line 48
    at Microsoft.VisualStudio.TestPlatform.ObjectModel.DiaSession.Dispose(Boolean disposing) in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/DiaSession.cs:line 80
    at Microsoft.VisualStudio.TestPlatform.ObjectModel.DiaSession.Dispose() in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/DiaSession.cs:line 69
    at Xunit.Runner.VisualStudio.DiaSessionWrapper.Dispose()
    at Xunit.Runner.VisualStudio.VisualStudioSourceInformationProvider.DisposeAsync()
-   at Xunit.Runner.VisualStudio.VsTestRunner.RunTestsInAssembly(…)
+   at Xunit.Runner.VisualStudio.VsTestRunner.RunTestsInAssembly(IRunContext runContext, IFrameworkHandle frameworkHandle, LoggerHelper logger, TestPlatformContext testPlatformContext, RunSettings runSettings, IMessageSink reporterMessageHandler, AssemblyRunInfo runInfo)
+Results File: …\run21\<user>_DEV-PC_2026-10-07_15_47_07_net8.0.trx
+
+Passed!  - Failed:     0, Passed:  2301, Skipped:     0, Total:  2301, Duration: 33 s - Rendlio.Ooxml.Tests.dll (net8.0)
 ```
+
+**The crash is net8.0's, and nothing on the console says so.** The xunit line carries no target
+framework, and the summary line directly above it belongs to the net10.0 host. The attribution comes
+from the TRX: of the two files `Rendlio.Ooxml.Tests` wrote, only the net8.0 one carries
+`ResultSummary/@outcome="Failed"`, and that is what the gate reported —
+`TRN003: Rendlio.Ooxml.Tests (net8.0) did not complete`. Reading the framework off the neighbouring
+`Passed!` line would have got it wrong, which is a fair summary of why this tool reads TRX at all.
+The same block, with the surrounding lines and the gate's full verdict, is in
+an internal design note.
 
 **The host does not stop because of anything in this repository.** It stops inside the test
 platform's PDB reader, on the teardown of the source-information provider the xunit adapter uses to
@@ -254,8 +269,31 @@ this repo does not make.
 **Re-run the whole solution into a fresh results directory, once**, and gate that. Never re-run only
 the assembly that died: its results would then be the only fresh ones in a directory whose other
 twenty-five belong to the run that failed — and dropped into the same directory they are two runs in
-one place, which is `TRN009`. `build.yml` does exactly this, automatically and once, and only for
-`TRN003`, `TRN004` and `TRN005`; the contract is pinned by `tools/test-gate.Tests/CiRetryTests.cs`.
+one place, which is `TRN009`. `build.yml` does exactly this, automatically and once; the contract is
+pinned by `tools/test-gate.Tests/CiRetryTests.cs`.
 
-`TRN006` and `TRN008` are never retried, here or by hand. A short count and a failing test are facts
-about the tree, and asking again until they go away is how a flaky suite becomes a green one.
+Which runs qualify is **two** conditions, not one, and the difference matters:
+
+| | |
+|---|---|
+| **Triggers a retry** | `TRN003`, `TRN004`, `TRN005` — at least one has to be there. |
+| **May ride along** | `TRN006`. A crash *plus* a short count is the 2026-10-07 crash-that-loses-tests signature, and it is the case most worth re-running — but a short count with no crash to explain it never triggers one. |
+| **Blocks the retry** | `TRN001`, `TRN002`, `TRN007`, `TRN008`, `TRN009`, `TRN010`, `TRN011` — present, and there is no retry, whatever else is in the log. |
+
+The second condition is the one that is easy to leave out. "Contains `TRN003`" is *also* true of a
+run that crashed **and** failed a test, and retrying that one puts a green tick on a job whose
+failing test survives only as a line in a log. So a failing test does not merely fail to trigger a
+retry — its presence cancels one.
+
+`TRN002` sits on the blocking side because nothing has measured a truncated TRX as crash-shaped. If a
+run ever shows one beside a `TRN003`, that is the measurement that moves it.
+
+### The one host in `build.yml` this does not cover
+
+`CLI spec snapshot check` is a second `dotnet test` in the same job, and the fault is in the
+adapter's teardown, so it is exposed at the same per-host rate. It is not gated — the manifest
+describes a *full* run, so `check` cannot judge a filtered one — and it is `continue-on-error`
+instead. That is not a hole: the tests it filters are tests the solution-wide run above already
+executed unfiltered, and `Rendlio.Cli.Tests` has a manifest row, so a real snapshot drift is a
+`TRN008` in the gated run and the job is red from the gate. The step keeps its own entry in the
+checks list, which is what it was for.
