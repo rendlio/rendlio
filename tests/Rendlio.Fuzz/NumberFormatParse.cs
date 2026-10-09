@@ -180,14 +180,25 @@ internal static class NumberFormatParse
         return buffer.ToArray();
     }
 
-    /// <summary>
-    /// Materialises what the engine produced so a lazily-built result cannot go unobserved.
-    /// </summary>
+    /// <summary>Reads the returned list — its <c>Count</c> and every element.</summary>
     /// <remarks>
-    /// The harness's established shape: <c>ContainerWalk</c> drains every part rather than trusting
-    /// the inflate to have happened, and <c>GuardedXmlPart</c> reads every value and attribute
-    /// rather than counting nodes. A target that took a result and looked at none of it would be
-    /// fuzzing whatever the engine computes eagerly and nothing else.
+    /// <para>Deliberately not claimed to force anything <em>today</em>. FS-02 returns
+    /// <see cref="CompiledFormat.Diagnostics"/>, <see cref="FormatResult.Diagnostics"/> and
+    /// <see cref="FormatResult.Segments"/> already materialised — <see cref="IReadOnlyList{T}"/>
+    /// over a <see cref="List{T}"/> or an array — so the element read is side-effect-free and the
+    /// JIT is free to delete the whole loop once the indexer inlines. Nothing is lost when it does:
+    /// there is no laziness here to force. What the call site keeps is the property read itself,
+    /// which is where a future lazily-built member would put its work, and an indexer that
+    /// materialised on demand would not be eliminable — so the loop earns its keep only if that
+    /// day comes. Treat it as the harness's convention, not as a guarantee: <c>ContainerWalk</c>
+    /// drains every part and <c>GuardedXmlPart</c> reads every value, and there the reads have
+    /// teeth (<c>XmlReader.Value</c> genuinely builds the text it returns).</para>
+    /// <para>Only the two lists are walked. <see cref="CompiledFormat.Sections"/> and
+    /// <see cref="FormatResult"/>'s <c>ColorOverride</c>, <c>Class</c> and <c>NumericHashEligible</c>
+    /// are read by nobody here — they are eager scalars and an array on eager records, so reading
+    /// them would add the same dead load and no coverage. What they hold per input is pinned by
+    /// assertion instead, in <c>tests/Rendlio.NumberFormats.Tests</c>, which is where a wrong value
+    /// is a finding rather than a crash.</para>
     /// </remarks>
     /// <typeparam name="T">The element type.</typeparam>
     /// <param name="items">The list to walk.</param>

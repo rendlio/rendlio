@@ -24,11 +24,21 @@ public class FuzzSeedProvenanceTests
     /// <summary>README: "Every seed here is under 2 KB." AFL spends its mutation budget per byte.</summary>
     private const long SeedSizeCeilingBytes = 2048;
 
+    /// <summary>The fixture area whose cases carry the format codes this corpus seeds from.</summary>
+    private const string NumFixtureArea = "spec/fixtures/NUM";
+
+    /// <summary>
+    /// The per-fixture expectation file every NUM fixture carries — <c>ExpectedStrings.FileName</c>
+    /// in <c>tests/Rendlio.NumberFormats.Tests</c>, spelled again here because that is a different
+    /// test assembly.
+    /// </summary>
+    private const string ExpectedStringsFile = "expected-strings.json";
+
     /// <summary>FS-02 §5's cache-determinism fixture, whose cases carry three literal-only codes.</summary>
-    private const string CacheFixture = "spec/fixtures/NUM/cache-determinism/expected-strings.json";
+    private const string CacheFixture = NumFixtureArea + "/cache-determinism/" + ExpectedStringsFile;
 
     /// <summary>FS-02 §4's invalid-format fixture, whose cases carry twelve rejected or degraded codes.</summary>
-    private const string InvalidFixture = "spec/fixtures/NUM/invalid-formats/expected-strings.json";
+    private const string InvalidFixture = NumFixtureArea + "/invalid-formats/" + ExpectedStringsFile;
 
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
@@ -216,9 +226,17 @@ public class FuzzSeedProvenanceTests
         // FS-12 §14.2 seeds from spec/fixtures/**, and for this target the unit that crosses is a
         // format code rather than a part. Stated as an invariant rather than as a one-time sweep:
         // a NUM fixture added later brings codes the corpus has never seen, and this is the moment
-        // someone decides whether it should.
+        // someone decides whether it should. Which is why the fixtures are discovered and not
+        // listed — a list here would have made this the one-time sweep it says it is not, and the
+        // seeds README's "fails the build" would have been a promise nothing kept.
         string[] seeded = [.. FormatCodes.Select(origin => origin.Code)];
-        string[] fixtures = [CacheFixture, InvalidFixture];
+        IReadOnlyList<string> fixtures = NumFixtureExpectations();
+
+        // Non-vacuity, in the direction that can actually go wrong: a sweep that found nothing —
+        // the area moved, the file renamed — would walk zero codes and pass. The two fixtures the
+        // FormatCodes rows name are the floor the discovery has to clear.
+        fixtures.ShouldContain(CacheFixture);
+        fixtures.ShouldContain(InvalidFixture);
 
         foreach (string fixture in fixtures)
         {
@@ -359,6 +377,34 @@ public class FuzzSeedProvenanceTests
         string path = RepoTree.Absolute(RepoTree.SeedsDirectory + "/" + seed);
         File.Exists(path).ShouldBeTrue($"Seed '{seed}' is missing — this test names it explicitly.");
         return path;
+    }
+
+    /// <summary>
+    /// Every <c>expected-strings.json</c> under <see cref="NumFixtureArea"/>, repo-relative with
+    /// forward slashes and ordinal-sorted.
+    /// </summary>
+    /// <remarks>
+    /// Discovered rather than listed, and by the shape the repo already uses on this exact tree:
+    /// <c>RepoPaths.FixturesIn("NUM")</c> is what drives <c>ExpectedStringsFixtureTests</c> in
+    /// <c>tests/Rendlio.NumberFormats.Tests</c> over every fixture without naming one, and a corpus
+    /// invariant that named them would only ever be true of the fixtures that existed when it was
+    /// written.
+    /// </remarks>
+    /// <returns>The fixture expectation files.</returns>
+    private static IReadOnlyList<string> NumFixtureExpectations()
+    {
+        string directory = RepoTree.Absolute(NumFixtureArea);
+
+        Directory.Exists(directory).ShouldBeTrue($"'{NumFixtureArea}' is not in this checkout.");
+
+        return
+        [
+            .. Directory
+                .EnumerateFiles(directory, ExpectedStringsFile, SearchOption.AllDirectories)
+                .Select(path => NumFixtureArea + "/"
+                    + Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'))
+                .Order(StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>
