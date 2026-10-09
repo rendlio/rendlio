@@ -254,20 +254,24 @@ public sealed class PrintSettingsReaderTests
     }
 
     [Fact]
-    public void An_element_this_reader_does_not_own_is_refused()
+    public void An_element_this_reader_does_not_own_is_left_unclaimed()
     {
-        // The <exception> the reader documents. Unreachable through `WorksheetChildren`, which
-        // routes only the six — which is the point: the arm is what keeps a seventh element from
-        // being read as one of them if a future child ever registers one here by mistake, and an
-        // arm nothing exercises is an arm nothing holds to its word.
+        // The reader recognises its own six by local name and answers `false` for anything else,
+        // which is what lets `WorksheetChildren` ask it before falling through to the streamed
+        // pass's own consume-whole arm. Answering `true` here — or throwing — would make an
+        // element the pass owns disappear into the print carrier.
         using var content = new StringReader($"""<autoFilter xmlns="{OoxmlNamespaces.SpreadsheetMl}" ref="A1:B2"/>""");
         using var reader = XmlReader.Create(content);
         _ = reader.MoveToContent();
 
         var print = new PrintSettingsReader(new ReportBuilder(GuardedRun.Messages), "Sheet1");
 
-        Should.Throw<ArgumentOutOfRangeException>(() => print.Read(WorksheetElement.AutoFilter, reader))
-            .ParamName.ShouldBe("element");
+        print.Read(reader).ShouldBeFalse();
+
+        // Unclaimed means untouched: the reader is still on the element the caller offered, so the
+        // pass can consume it itself.
+        reader.LocalName.ShouldBe("autoFilter");
+        reader.NodeType.ShouldBe(XmlNodeType.Element);
     }
 
     private static WorksheetRunResult Run(string body, bool before = false) =>
