@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Rendlio.NumberFormats;
 using Rendlio.Ooxml;
 using IndexedPalette = Rendlio.Model.IndexedPalette;
@@ -350,6 +351,108 @@ public class NumberFormatParserTargetTests
         executed.ShouldBe(RepoTree.Seeds(TargetName).Count * SmokeIterationsPerSeed);
     }
 
+    [Fact]
+    public void The_decoder_rejects_a_null_input()
+    {
+        // The documented `<exception>` on Decode. Not reachable from the fuzzer — FuzzTarget always
+        // hands over a buffered stream — but Decode is the entry point the two provenance suites and
+        // this file call directly, and an argument contract nothing exercises is a contract that
+        // quietly degrades into a NullReferenceException.
+        Should.Throw<ArgumentNullException>(() => NumberFormatParse.Decode(null!));
+    }
+
+    [Fact]
+    public void The_target_body_holds_no_static_mutable_state()
+    {
+        // NumberFormatParse's remarks rest the fresh-engine-per-iteration decision on two hazards,
+        // and both are invisible to every other test in this suite:
+        //
+        //   1. AFL calibrates an input by executing it several times and calls an edge that differs
+        //      between those executions unstable. A memo hoisted to a static field would make the
+        //      first execution of every input compile and the rest hit the cache — the harness would
+        //      still be correct, every assertion here would still pass, and AFL's stability metric
+        //      would fall with nothing to point at.
+        //   2. Under a sharpfuzz-instrumented build, engine code reached before Fuzzer.Run aims the
+        //      coverage pointer dereferences null. A static field initialiser on this class runs
+        //      wherever the runtime chooses to initialise the type, which for the registry's
+        //      delegate is outside the callback — a NullReferenceException two hours into a nightly,
+        //      filed against whichever input happened to be in flight.
+        //
+        // Neither surfaces as a failing assertion, a wrong diagnostic or an escaped exception, so
+        // the only place to catch them is the shape of the type. Declared statics only: a
+        // non-capturing lambda's cached delegate lives on a compiler-generated nested type, which
+        // is not somewhere an engine or a memo gets written by hand.
+        string[] mutable =
+        [
+            .. typeof(NumberFormatParse)
+                .GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(field => !field.IsLiteral)
+                .Select(field => field.FieldType.Name + " " + field.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        mutable.ShouldBeEmpty(
+            $"{nameof(NumberFormatParse)} now declares static state: [{string.Join(", ", mutable)}]. "
+                + "Everything the engine touches is constructed inside Exercise, per that file's "
+                + "remarks — a static engine costs AFL's stability metric, and a static initialiser "
+                + "runs outside Fuzzer.Run, where the instrumented coverage pointer is still null.");
+    }
+
+    /// <summary>
+    /// One token class repeated to FS-02 §4's limit, and one unit past it.
+    /// </summary>
+    /// <remarks>
+    /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other nineteen seeds yields at
+    /// most a few units of any one character, so <c>0</c> is the only class anything currently
+    /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
+    /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed
+    /// truncations. A hang fails as a test timeout, which is the signal the rest of this suite
+    /// relies on too.
+    /// </remarks>
+    /// <param name="token">One character standing for a §4 token class.</param>
+    [Theory]
+    // The two closers are in the list on purpose: a scan that runs off the end is the interesting
+    // direction, so an unopened `]`, a quote that never closes, a fill or a skip with nothing to
+    // fill or skip, and an escape in final position all belong here.
+    [InlineData('[')]
+    [InlineData(']')]
+    [InlineData('"')]
+    [InlineData('*')]
+    [InlineData('_')]
+    [InlineData('\\')]
+    [InlineData('?')]
+    [InlineData('#')]
+    [InlineData('0')]
+    [InlineData(';')]
+    [InlineData('/')]
+    [InlineData('.')]
+    [InlineData(',')]
+    [InlineData('%')]
+    [InlineData('@')]
+    [InlineData('E')]
+    [InlineData('m')]
+    [InlineData('g')]
+    public void One_token_repeated_to_the_length_limit_stays_inside_the_declared_set(char token)
+    {
+        int limit = NumberFormatLimits.FormatCodeLengthLimit;
+
+        Exercise(new string(token, limit), $"{limit} × '{token}'");
+        Exercise(new string(token, limit - 1) + '0', $"{limit - 1} × '{token}' then '0'");
+
+        // One past the limit: §4 rejects on the length read before tokenizing, so the outcome does
+        // not depend on what the characters are — exactly one W2109 and the General substitute, for
+        // every class above. NumberFormatCompilerTests pins the boundary itself, on '0' alone.
+        CompiledFormat over = Compile(new string(token, limit + 1));
+
+        Codes(over).ShouldBe(
+            [NumberFormatWarnings.FormatCodeTooLong],
+            $"{limit + 1} × '{token}' produced [{string.Join(", ", Codes(over))}]. FS-02 §4 checks "
+                + "the length before tokenizing, so no token class can add a diagnostic of its own.");
+        over.Sections.Length.ShouldBe(1);
+        over.Sections[0].Kind.ShouldBe(SectionKind.General);
+    }
+
     /// <summary>
     /// One mutation of a seed: a byte flip, a truncation, or an append. Deliberately crude — the
     /// value is in the volume and in being reproducible, not in modelling AFL's havoc stage.
@@ -411,4 +514,50 @@ public class NumberFormatParserTargetTests
 
     private static string[] Codes(CompiledFormat compiled) =>
         [.. compiled.Diagnostics.Select(diagnostic => diagnostic.Code)];
+
+    /// <summary>
+    /// Puts one format code through the real target, as bytes, and fails on anything the FS does
+    /// not declare.
+    /// </summary>
+    /// <param name="formatCode">The code to encode and feed in.</param>
+    /// <param name="label">What to call it in a failure.</param>
+    private static void Exercise(string formatCode, string label)
+    {
+        using var input = new MemoryStream(Encode(formatCode), writable: false);
+
+        try
+        {
+            Target().Run(input, ResourceLimits.Defaults);
+        }
+        catch (Exception ex)
+        {
+            Assert.Fail(
+                $"{label} escaped {TargetName} as an undeclared {ex.GetType().FullName}:"
+                    + $"{Environment.NewLine}{ex}");
+        }
+    }
+
+    /// <summary>
+    /// The exact inverse of <see cref="NumberFormatParse.Decode"/> — each code unit as two bytes,
+    /// little-endian.
+    /// </summary>
+    /// <remarks>
+    /// Hand-written rather than <see cref="System.Text.Encoding.Unicode"/>, for the same reason the
+    /// decoder is: that encoder's default fallback rewrites an unpaired surrogate to U+FFFD, so a
+    /// round trip through it would not be one. Nothing above needs a surrogate today; a helper that
+    /// silently could not carry one would be a trap for whatever is added next.
+    /// </remarks>
+    /// <param name="formatCode">The code.</param>
+    /// <returns>The bytes.</returns>
+    private static byte[] Encode(string formatCode)
+    {
+        byte[] bytes = new byte[formatCode.Length * 2];
+        for (int index = 0; index < formatCode.Length; index++)
+        {
+            bytes[index * 2] = (byte)(formatCode[index] & 0xFF);
+            bytes[(index * 2) + 1] = (byte)(formatCode[index] >> 8);
+        }
+
+        return bytes;
+    }
 }
