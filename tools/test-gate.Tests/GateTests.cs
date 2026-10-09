@@ -280,4 +280,100 @@ public class GateTests
 
         run.ExitCode.ShouldBe(0, run.Stderr);
     }
+    [Fact]
+    public void Two_target_frameworks_of_one_assembly_disagreeing_is_a_finding_naming_only_the_short_one()
+    {
+        // The reported run, reduced. Both TFMs present, both outcomes Completed, nothing failed,
+        // nothing skipped — and net8.0 carrying 1675 against net10.0's 1830, on a project with no
+        // TFM conditionals in it. No file in that directory is wrong on its own; the two rows only
+        // disagree with each other and with what the last full run covered, which is why the
+        // console had nothing to say and why the floor is the only thing that can speak.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(
+            ("Rendlio.Ooxml.Tests", "net8.0", 1830),
+            ("Rendlio.Ooxml.Tests", "net10.0", 1830));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net10.0", executed: 1830);
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 1675);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN006"]);
+        run.Stderr.ShouldContain("Rendlio.Ooxml.Tests (net8.0) executed 1675 tests, below the recorded 1830");
+
+        // The TFM that did cover its floor must not be dragged into the finding: an operator who
+        // cannot tell which half of a multi-targeted project lost tests re-runs both.
+        run.Stderr.ShouldNotContain("(net10.0)");
+    }
+
+    [Fact]
+    public void An_assembly_that_both_crashed_and_failed_is_still_red_and_still_named()
+    {
+        // TRN003 deliberately needs clean counters, because VSTest writes outcome="Failed" for an
+        // ordinary failing run too — so a host that died after a test had already failed is
+        // reported as a failure rather than as a crash, and the crash is not named. That gap is
+        // documented. What must hold across it, and what this pins, is the property the whole tool
+        // exists for: the run is red, and the assembly that lost tests is named.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net10.0", 1830));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net10.0", executed: 900, outcome: "Failed", failed: 1);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Stderr.ShouldContain("Rendlio.Ooxml.Tests (net10.0)");
+
+        // The floor is the half that survives the gap: 900 of 1830 is the loss itself, reported
+        // even though the crash that caused it is not.
+        run.Codes.ShouldBe(["TRN006", "TRN008"]);
+    }
+
+    [Fact]
+    public void A_test_that_became_a_Skip_lowers_the_floor_and_is_a_finding()
+    {
+        // `executed`, not `total`, is what the manifest floors, and this is the case that decides
+        // between the two: 2251 tests are still declared and 40 of them no longer run. A gate
+        // reading `total` would see 2251, pass, and let the suite quietly cover forty fewer
+        // things. CONTRIBUTING.md's rule — "removing or skipping a test lowers a floor: refresh it with
+        // `test-gate update` from a clean run, in the same commit" — is only enforceable if a new
+        // Skip reddens here first.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net10.0", 2251));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net10.0", executed: 2211, skipped: 40);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN006"]);
+        run.Stderr.ShouldContain("executed 2211 tests, below the recorded 2251");
+    }
+
+    [Fact]
+    public void Every_assembly_lost_in_one_run_is_named_not_just_the_first()
+    {
+        // The escalation that promoted this work item measured four aborts in a single
+        // solution-wide run — 156 Ooxml, 4 Cli and 63 Harness tests gone — with every surviving
+        // assembly still printing `Passed!`. A gate that stopped at its first finding would leave
+        // three of the four for a later run to rediscover, one per red build.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(
+            ("Rendlio.Cli.Tests", "net10.0", 31),
+            ("Rendlio.Harness", "net10.0", 93),
+            ("Rendlio.Ooxml.Tests", "net10.0", 1830),
+            ("Rendlio.Report.Tests", "net10.0", 116));
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 27, outcome: "Failed");
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net10.0", executed: 1674, outcome: "Failed");
+        repo.WriteTrx("Rendlio.Report.Tests", "net10.0", executed: 116);
+
+        // Rendlio.Harness left nothing behind at all, which is what the fourth abort looks like
+        // when the host dies before the assembly's first batch reports.
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(1);
+        run.Codes.ShouldBe(["TRN003", "TRN003", "TRN005", "TRN006", "TRN006"]);
+        run.Stderr.ShouldContain("Rendlio.Cli.Tests (net10.0) did not complete");
+        run.Stderr.ShouldContain("Rendlio.Ooxml.Tests (net10.0) did not complete");
+        run.Stderr.ShouldContain("Rendlio.Harness (net10.0) is declared in");
+        run.Stderr.ShouldNotContain("Rendlio.Report.Tests");
+    }
 }
