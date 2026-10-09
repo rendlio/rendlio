@@ -65,7 +65,8 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `lang-modifier.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `[ENG]` rule stated by exclusion — W2102, token dropped |
 | `NumberFormatParser` | `bracket-not-letters.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | the same rule's non-letters boundary — W2101, not W2102 |
 | `NumberFormatParser` | `color-out-of-range.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §14's `[ColorN]` operand range — W2101, the recognised-form-bad-operand boundary |
-| `NumberFormatParser` | `currency-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's `[$€-407]` syntax — W2104 until the §15 culture child lands the LCID snapshot |
+| `NumberFormatParser` | `currency-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's `[$€-407]` spelling — a non-empty currency literal, and rule 4's snapshot hit: LCID `0407` resolves to de-DE and replaces the section culture, no diagnostic |
+| `NumberFormatParser` | `unknown-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's other spelling, `[$-` LCID `]` with the currency literal empty, and rule 3's miss: LCID `0FFF` is unassigned, so W2104 and the engine culture |
 | `NumberFormatParser` | `thai-calendar-bare.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | `B2` with nothing after it — W2102 on a LiteralOnly section, a different path from `thai-calendar-date.fmt` |
 | `NumberFormatParser` | `four-section-numeric.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean four-section code — grouping, a skip, `[Red]`, a quoted literal and a text section |
 | `NumberFormatParser` | `date-elapsed-fraction.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean three-section code — an Elapsed, a Fraction with a fixed denominator, and a Scientific section |
@@ -115,19 +116,28 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Fifteen of the twenty are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Fifteen of the twenty-one are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
 the invariant in the other direction: a NUM fixture that later carries a code with no seed fails the
 build, which is the moment someone decides whether the corpus should follow.
 
-**Five have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the two committed NUM fixtures do not carry — the
-`[$€-407]` locale syntax, a bare `B2`, an unpaired surrogate — and two clean multi-section codes,
-because the only clean codes the fixtures supply are literal-only and would leave the whole §4 token
-grammar unreached by any seed. Like the part seeds, they assert nothing and are **not spec
+**Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
+seeds above: FS-02 §4 and §15 name shapes the two committed NUM fixtures do not carry — both
+spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
+codes, because the only clean codes the fixtures supply are literal-only and would leave the whole
+§4 token grammar unreached by any seed. Like the part seeds, they assert nothing and are **not spec
 fixtures**: no Excel behaviour is claimed for them, and none is inferred from them.
+
+**Why the hostile locale seed uses an LCID no culture has.** `currency-locale.fmt` (`[$€-407]`) was
+this corpus's only W2104 seed, and it stopped being one the day §15.4's culture snapshot landed and
+made `0407` resolve — the seed still parsed, still compiled, and reached nothing. Re-pointing it at
+another real locale would only re-arm that for the next snapshot growth, so the miss is now carried
+by `unknown-locale.fmt` and its `0FFF`: `src/Rendlio.NumberFormats/CultureData.g.cs` is generated
+from FS-02 §15.4's list of *real* .NET cultures, so an unassigned LCID cannot enter it. The
+resolvable code is kept as a clean seed rather than discarded, because a locale modifier that
+actually resolves is a path nothing else in this corpus reaches.
 
 ## Adding a seed
 

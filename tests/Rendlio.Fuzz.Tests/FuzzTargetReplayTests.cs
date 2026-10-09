@@ -84,7 +84,7 @@ public class FuzzTargetReplayTests
         // corpus that never reaches the code past the guard.
         //
         // One row per byte target and none for NumberFormatParser, which is not a gap: that target
-        // has no guard in front of it and every one of its twenty seeds completes, so the row worth
+        // has no guard in front of it and every one of its twenty-one seeds completes, so the row worth
         // pinning is a specific outcome line rather than "one of them gets through". It lives in
         // NumberFormatParserTargetTests, beside the diagnostics each seed is expected to produce.
         string outcome = Replay(

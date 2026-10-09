@@ -40,29 +40,47 @@ public class NumberFormatParserTargetTests
     /// </summary>
     private const ulong SmokeSeed = 0x9E3779B97F4A7C15;
 
+    /// <summary>One hostile seed, the FS-02 code it was chosen to reach, and why it might stop.</summary>
+    /// <param name="Seed">File name under <c>spec/fuzz-seeds/NumberFormatParser/</c>.</param>
+    /// <param name="Code">The W-code the seed has to arrive at.</param>
+    /// <param name="DependsOn">
+    /// Appended to the failure when the seed's reach turns on data the seed does not carry, or null
+    /// when the code it reaches is a property of the format code alone. Worth the field because the
+    /// message is what the next reader gets: this corpus already lost its W2104 seed to a snapshot
+    /// growing under it, and <em>"no longer reaches W2104. It produced []"</em> named no cause.
+    /// </param>
+    private sealed record HostileSeed(string Seed, string Code, string? DependsOn = null);
+
     /// <summary>Each hostile seed and the FS-02 code it was chosen to reach.</summary>
     /// <remarks>
     /// Measured against the compiler, not asserted from the FS text: the point of a seed is that it
     /// actually arrives somewhere, and the pairing is what stops a refactor from quietly leaving the
     /// corpus reaching nothing but W2101.
     /// </remarks>
-    private static readonly (string Seed, string Code)[] Hostile =
+    private static readonly HostileSeed[] Hostile =
     [
-        ("bracket-not-letters.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("cjk-era.fmt", NumberFormatWarnings.UnsupportedModifier),
-        ("color-out-of-range.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("condition-on-section-3.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("currency-locale.fmt", NumberFormatWarnings.UnknownLocaleId),
-        ("five-sections.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("lang-modifier.fmt", NumberFormatWarnings.UnsupportedModifier),
-        ("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
-        ("subsecond-overlong.fmt", NumberFormatWarnings.SubSecondClamped),
-        ("text-at-after-digit.fmt", NumberFormatWarnings.InvalidFormatCode),
-        ("thai-calendar-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
-        ("thai-calendar-date.fmt", NumberFormatWarnings.UnsupportedModifier),
-        ("two-fill-tokens.fmt", NumberFormatWarnings.ExtraFillIgnored),
-        ("unterminated-quote.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("bracket-not-letters.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("cjk-era.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("color-out-of-range.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("condition-on-section-3.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("five-sections.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("lang-modifier.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
+        new("subsecond-overlong.fmt", NumberFormatWarnings.SubSecondClamped),
+        new("text-at-after-digit.fmt", NumberFormatWarnings.InvalidFormatCode),
+        new("thai-calendar-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("thai-calendar-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("two-fill-tokens.fmt", NumberFormatWarnings.ExtraFillIgnored),
+        new(
+            "unknown-locale.fmt",
+            NumberFormatWarnings.UnknownLocaleId,
+            "Its LCID 0x0FFF is unassigned, so FS-02 §15 rule 3 is the only path it has: either a "
+                + "§15.4 snapshot row now claims that LCID "
+                + "(src/Rendlio.NumberFormats/CultureData.g.cs, written from the real .NET culture "
+                + "list in tools/gen-cultures), or '[$-…]' stopped scanning as a locale modifier at "
+                + "all. The seed this one replaced, currency-locale.fmt, expired the first way."),
+        new("unterminated-quote.fmt", NumberFormatWarnings.InvalidFormatCode),
     ];
 
     /// <summary>The seeds that compile with no diagnostic at all.</summary>
@@ -73,6 +91,12 @@ public class NumberFormatParserTargetTests
         "literal-c10000.fmt",
         "four-section-numeric.fmt",
         "date-elapsed-fraction.fmt",
+
+        // The one seed that changed sides. Its LCID 0x0407 was outside FS-02 §15.4's snapshot until
+        // that snapshot landed, and a resolving locale modifier is the only path here nothing else
+        // reaches: `unknown-locale.fmt` takes rule 3's miss and carries an empty currency literal,
+        // this one takes rule 4's hit and carries a non-empty one.
+        "currency-locale.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -81,9 +105,9 @@ public class NumberFormatParserTargetTests
         get
         {
             var data = new TheoryData<string, string>();
-            foreach ((string seed, string code) in Hostile)
+            foreach (HostileSeed row in Hostile)
             {
-                data.Add(seed, code);
+                data.Add(row.Seed, row.Code);
             }
 
             return data;
@@ -111,9 +135,12 @@ public class NumberFormatParserTargetTests
     /// <remarks>
     /// Two of the four are not compile-time diagnostics at all — FS-02 §5's carrier table puts
     /// W2105 and W2106 on <see cref="FormatResult.Diagnostics"/>, which no format code can produce
-    /// on its own — and the other two need the §15 culture child's LCID snapshot. When either
-    /// emitter lands, the coverage test below fails and the corpus grows a seed; that is the whole
-    /// point of listing them rather than deriving the set.
+    /// on its own — and the other two are §15 rules 1 and 2, which the scanner deliberately does not
+    /// implement yet: it looks an LCID up exactly as written and reports a rule-3 miss, so a
+    /// high-bit LCID and <c>[$-F800]</c>/<c>[$-F400]</c> reach W2104 rather than W2103 or W2110.
+    /// Landing §15.4's LCID snapshot did not change that, and was never what blocked them. When
+    /// either emitter lands, the coverage test below fails and the corpus grows a seed; that is the
+    /// whole point of listing them rather than deriving the set.
     /// </remarks>
     private static readonly DiagnosticKind[] NotYetEmittable =
     [
@@ -199,12 +226,16 @@ public class NumberFormatParserTargetTests
     public void A_hostile_seed_reaches_the_FS02_code_it_was_chosen_for(string seed, string warningCode)
     {
         CompiledFormat compiled = Compile(Code(seed));
+        string? dependsOn = Hostile
+            .Single(row => string.Equals(row.Seed, seed, StringComparison.Ordinal))
+            .DependsOn;
 
         Codes(compiled).ShouldContain(
             warningCode,
             $"'{TargetName}/{seed}' no longer reaches {warningCode}. It produced "
                 + $"[{string.Join(", ", Codes(compiled))}]. A seed that stops arriving anywhere is "
-                + "a seed AFL spends its budget re-deriving.");
+                + "a seed AFL spends its budget re-deriving."
+                + (dependsOn is null ? string.Empty : " " + dependsOn));
     }
 
     [Theory]
@@ -403,7 +434,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other nineteen seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other twenty seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed

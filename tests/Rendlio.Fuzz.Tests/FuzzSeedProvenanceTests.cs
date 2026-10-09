@@ -50,7 +50,7 @@ public class FuzzSeedProvenanceTests
     /// <param name="Seed">File name under <c>spec/fuzz-seeds/NumberFormatParser/</c>.</param>
     /// <param name="Fixture">
     /// The <c>expected-strings.json</c> whose cases quote this code, or null when the code is one of
-    /// FS-02 §4's hostile shapes with no fixture behind it.
+    /// FS-02 §4's or §15's shapes with no fixture behind it.
     /// </param>
     /// <param name="Code">The format code, spelled here as FS-02 spells it.</param>
     private sealed record FormatCodeOrigin(string Seed, string? Fixture, string Code)
@@ -93,7 +93,7 @@ public class FuzzSeedProvenanceTests
     /// The <c>NumberFormatParser</c> corpus, which is provenanced differently from every other seed
     /// here: its inputs are FS-02 format codes rather than parts, so a seed is derivable when the
     /// code it decodes to is quoted from a <c>spec/fixtures/NUM/**/expected-strings.json</c> case
-    /// and hand-authored when it is one of FS-02 §4's hostile shapes the NUM fixtures do not carry.
+    /// and hand-authored when it is one of FS-02 §4's or §15's shapes the NUM fixtures do not carry.
     /// </summary>
     /// <remarks>
     /// The provenance that matters for these is the <em>code</em>, not the bytes: the seed is a
@@ -120,10 +120,17 @@ public class FuzzSeedProvenanceTests
         new("bracket-not-letters.fmt", InvalidFixture, "[123]0"),
         new("color-out-of-range.fmt", InvalidFixture, "[Color99]0"),
 
-        // FS-02 §4 shapes with no NUM fixture case behind them. Like the four hand-authored part
-        // seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed for
-        // them, and none is inferred from them.
+        // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
+        // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
+        // for them, and none is inferred from them.
+        //
+        // The two locale codes are a pair, one per side of §15's lookup and one per spelling of its
+        // syntax: 0x0407 is in §15.4's snapshot and carries a currency literal, 0x0FFF is unassigned
+        // and carries none. The unassigned one is deliberate — 0x0407 was the corpus's W2104 seed
+        // until §15.4's snapshot landed and made it resolve, and an LCID no real culture claims is
+        // the only kind that a later snapshot cannot take away.
         new("currency-locale.fmt", null, "[$€-407]#,##0.00"),
+        new("unknown-locale.fmt", null, "[$-0FFF]#,##0.00"),
         new("thai-calendar-bare.fmt", null, "B2"),
         new("four-section-numeric.fmt", null, "#,##0.00_);[Red](#,##0.00);\"-\";@"),
         new("date-elapsed-fraction.fmt", null, "[h]:mm:ss.000;# ?/16;0.00E+00"),
@@ -254,13 +261,13 @@ public class FuzzSeedProvenanceTests
             }
         }
 
-        // The other direction is not asserted: the hand-authored half of the table is FS-02 §4
-        // shapes that deliberately have no fixture, and `A_format_code_seed_decodes_to_the_code_it_claims`
-        // already pins which rows claim one.
+        // The other direction is not asserted: the hand-authored half of the table is FS-02 §4 and
+        // §15 shapes that deliberately have no fixture, and
+        // `A_format_code_seed_decodes_to_the_code_it_claims` already pins which rows claim one.
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
-            5,
-            "The FS-02 §4 shapes with no NUM fixture behind them. Keep this number honest: it is "
-                + "the corpus's debt to the fixture tree, in the same sense as the four "
+            6,
+            "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
+                + "it is the corpus's debt to the fixture tree, in the same sense as the four "
                 + "hand-authored part seeds below.");
     }
 
