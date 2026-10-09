@@ -92,6 +92,12 @@ public class NumberFormatParserTargetTests
         "four-section-numeric.fmt",
         "date-elapsed-fraction.fmt",
 
+        // FS-02 §11's algorithm, reached the way §16 reaches it — numFmtId 0's code, and the only
+        // seed whose section is General because the code says so rather than because §5 step 6
+        // substituted one. Every rejected seed above compiles to the same shape, so without this
+        // one nothing separates "General was asked for" from "General was fallen back to".
+        "general.fmt",
+
         // The one seed that changed sides. Its LCID 0x0407 was outside FS-02 §15.4's snapshot until
         // that snapshot landed, and a resolving locale modifier is the only path here nothing else
         // reaches: `unknown-locale.fmt` takes rule 3's miss and carries an empty currency literal,
@@ -434,7 +440,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other twenty seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other twenty-one seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed
