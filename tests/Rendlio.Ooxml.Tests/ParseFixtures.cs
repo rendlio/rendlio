@@ -650,6 +650,30 @@ internal static class ParseFixtures
     /// parts are never followed at M1, so putting content in them would only invite an assertion
     /// that is really about a reader that does not exist yet.
     /// </remarks>
+    private static byte[] BuildWorkbook(
+        IReadOnlyList<SheetSpec> sheets,
+        IReadOnlyList<NameSpec> names,
+        string workbookProperties,
+        string calculationProperties)
+    {
+        var entries = new List<ZipEntrySpec>
+        {
+            ZipEntrySpec.Text("[Content_Types].xml", WorkbookContentTypes(sheets)),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text(
+                "xl/workbook.xml",
+                SheetListWorkbook(sheets, names, workbookProperties, calculationProperties)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", SheetListWorkbookRels(sheets)),
+        };
+
+        foreach (SheetSpec sheet in sheets)
+        {
+            entries.Add(ZipEntrySpec.Text("xl/" + sheet.Target, SheetStub(sheet)));
+        }
+
+        return ZipBuilder.Build(entries);
+    }
+
     /// <summary>
     /// The same package with real worksheet bodies rather than stubs, for a fixture whose subject
     /// is a worksheet element the sheet list only has to reach.
@@ -674,30 +698,6 @@ internal static class ParseFixtures
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">{body(sheet)}</worksheet>""")));
-        }
-
-        return ZipBuilder.Build(entries);
-    }
-
-    private static byte[] BuildWorkbook(
-        IReadOnlyList<SheetSpec> sheets,
-        IReadOnlyList<NameSpec> names,
-        string workbookProperties,
-        string calculationProperties)
-    {
-        var entries = new List<ZipEntrySpec>
-        {
-            ZipEntrySpec.Text("[Content_Types].xml", WorkbookContentTypes(sheets)),
-            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text(
-                "xl/workbook.xml",
-                SheetListWorkbook(sheets, names, workbookProperties, calculationProperties)),
-            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", SheetListWorkbookRels(sheets)),
-        };
-
-        foreach (SheetSpec sheet in sheets)
-        {
-            entries.Add(ZipEntrySpec.Text("xl/" + sheet.Target, SheetStub(sheet)));
         }
 
         return ZipBuilder.Build(entries);
