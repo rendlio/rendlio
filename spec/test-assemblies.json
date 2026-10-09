@@ -11,7 +11,7 @@
     { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 1 },
     { "assembly": "Rendlio.Licensing.Tests", "framework": "net10.0", "minimumExecuted": 8 },
     { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 496 },
-    { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 468 },
+    { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 568 },
     { "assembly": "Rendlio.Ooxml.Tests", "framework": "net10.0", "minimumExecuted": 2251 },
     { "assembly": "Rendlio.Ooxml.Tests", "framework": "net8.0", "minimumExecuted": 2251 },
     { "assembly": "Rendlio.Recalc.Tests", "framework": "net10.0", "minimumExecuted": 25 },
@@ -25,7 +25,7 @@
     { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 101 },
     { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 124 },
     { "assembly": "sec-status.Tests", "framework": "net10.0", "minimumExecuted": 64 },
-    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 51 },
+    { "assembly": "test-gate.Tests", "framework": "net10.0", "minimumExecuted": 61 },
     { "assembly": "zoo-sweep.Tests", "framework": "net10.0", "minimumExecuted": 49 }
   ]
 }
