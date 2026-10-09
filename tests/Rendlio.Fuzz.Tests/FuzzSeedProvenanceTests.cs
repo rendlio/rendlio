@@ -387,6 +387,67 @@ public class FuzzSeedProvenanceTests
     }
 
     [Fact]
+    public void No_two_format_code_seeds_encode_the_same_code()
+    {
+        // The one shape a duplicate row gets through. Every_format_code_in_the_NUM_fixtures_has_a_seed
+        // asks `seeded.ShouldContain(code)`, which holds identically whether one row carries a code
+        // or three do — and a second seed for an already-seeded code satisfies the rest of this file
+        // too: it decodes to the code it claims, that code is quoted by the fixture it names, it is
+        // classified clean in NumberFormatParserTargetTests, and it has a README row. Nothing says
+        // no. The table grows by hand every time a NUM fixture lands, and a new fixture's codes are
+        // likeliest to repeat exactly the plain ones — `0`, `0.0`, `#,##0.00`.
+        //
+        // What the duplicate costs: AFL divides its budget across the corpus, so the second seed is
+        // a slot that mutates from a starting point the first already covers, and the provenance
+        // table stops having one answer to "which seed carries this code?" — the question this file
+        // exists to keep answerable.
+        string[] duplicated =
+        [
+            .. FormatCodes
+                .GroupBy(origin => origin.Code, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+                .Select(group => $"'{group.Key}': " + string.Join(", ", group.Select(origin => origin.Seed)))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        duplicated.ShouldBeEmpty(
+            "Two rows of the FormatCodes table above claim the same format code. Keep the seed whose "
+                + "name describes the code best, delete the other and its README row — or, if both "
+                + "are wanted, say in the README why the corpus is spending two slots on one code.");
+    }
+
+    [Fact]
+    public void No_two_seeds_for_one_target_hold_the_same_bytes()
+    {
+        // The same waste one level down, and over every target rather than just the format codes:
+        // two files AFL queues separately and mutates from an identical starting point. Reached
+        // differently from the test above — that one compares the table's declared codes, this one
+        // compares what is actually on disk, so it also catches a copied file whose row says
+        // otherwise.
+        //
+        // Keyed on the bytes themselves rather than a digest: a seed is capped at 2 KB, so there is
+        // nothing to gain by hashing and no collision argument to have.
+        foreach (FuzzTarget target in FuzzTargets.All)
+        {
+            string[] duplicated =
+            [
+                .. RepoTree
+                    .Seeds(target.Name)
+                    .GroupBy(seed => Convert.ToHexString(File.ReadAllBytes(seed)), StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1)
+                    .Select(group => string.Join(" == ", group.Select(Path.GetFileName).Order(StringComparer.Ordinal)))
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            duplicated.ShouldBeEmpty(
+                $"These '{target.Name}' seeds are byte-identical, so all but one of each group is a "
+                    + "corpus slot that mutates from a starting point another seed already covers. "
+                    + "Delete the redundant ones and their README rows, or record in "
+                    + $"{RepoTree.SeedsDirectory}/README.md why the duplication is deliberate.");
+        }
+    }
+
+    [Fact]
     public void The_hand_authored_part_seeds_are_still_the_only_part_seeds_without_a_fixture()
     {
         // The README promises each of these is replaced as soon as a fixture carrying the real
