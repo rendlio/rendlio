@@ -42,13 +42,14 @@ time and memory spent proving nothing.
 
 **The part is declared, not just present.** `[Content_Types].xml` carries a `sharedStrings`
 override for it and `xl/_rels/workbook.xml.rels` reaches it as `rId2`. That is what makes the
-file hostile at all: FS-12 §3.1 step 5 decompresses "for each part, on demand" and FS-01 §2
-locates parts by relationship and never by name, so an entry nothing points at is never inflated
-and the per-entry counter never runs. Until RE-194 this fixture carried its bomb undeclared, and
-the assembled pipeline converted it as a one-cell workbook at exit 0 while a test rig that read
-every ZIP entry regardless of reachability reported the W8013 promised above. The declaration
-costs 37 bytes of archive and changes nothing else — the payload's bits, the 103:1 ratio and the
-64 KiB lie are all as they were.
+file hostile at all: FS-12 §3.1 step 5 decompresses "for each part, on demand", and apart from
+the handful of entries the package format fixes by name (`[Content_Types].xml` and the `_rels/`
+parts) FS-01 §2 locates parts by relationship rather than by name. `xl/sharedStrings.xml` is not
+one of those, so undeclared it was never inflated and the per-entry counter never ran. Until
+RE-194 this fixture carried its bomb that way, and the assembled pipeline converted it as a
+one-cell workbook at exit 0 while a test rig that read every ZIP entry regardless of reachability
+reported the W8013 promised above. The declaration costs 37 bytes of archive and changes nothing
+else — the payload's bits, the 103:1 ratio and the 64 KiB lie are all as they were.
 
 ## Provenance
 
