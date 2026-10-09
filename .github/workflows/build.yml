@@ -129,7 +129,15 @@ jobs:
       # `test-results.trx`, so the uploaded artifact has been a single assembly's results all
       # along. The gate below identifies each file by the assembly recorded inside it, never by
       # what it is called.
+      #
+      # `continue-on-error` is not a licence for red tests — the step below is the verdict and it
+      # misses nothing this step could fail on: failing tests are TRN008, a project that did not
+      # build is TRN005, a run that never started is TRN001. It is here because `dotnet test` exits
+      # 1 on the RE-197 host crash (measured), and a failed step fails the job however green the
+      # gate's retry comes back — which would leave the retry unable to rescue the one thing it
+      # exists for.
       - name: Test
+        continue-on-error: true
         run: >
           dotnet test rendlio.sln -c Release --no-build
           --logger trx
@@ -145,9 +153,43 @@ jobs:
       #
       # `if: always()` is deliberate. When the step above fails, this is the step that says WHICH
       # assembly aborted or went missing, instead of leaving it forty lines up the log.
+      #
+      # ONE whole-suite retry, and only for the three codes a re-run can change (RE-197). The host
+      # does not stop because of anything in this tree: the crash is a NullReferenceException in
+      # the test platform's own symbol reader, thrown out of the xunit adapter's end-of-run
+      # teardown — tools/test-gate/README.md §"Why a host stops" carries the measured trace. So the
+      # run that hit it has no verdict to give, and taking a second one is not a second opinion
+      # about the code. Three properties are what keep this a retry rather than a hole in the gate:
+      #   * the WHOLE solution re-runs. Re-running only the assembly that died would leave the
+      #     other twenty-five unaccounted for in the directory that decides the verdict.
+      #   * a FRESH results directory. Adding to the first one is two runs in one directory, and
+      #     the gate refuses that (TRN009) precisely because no count in it belongs to a single run.
+      #   * TRN006 (short) and TRN008 (failing tests) are NOT retried, and neither is TRN001 or
+      #     anything else. Those are facts about the tree; asking again until they go away is how a
+      #     flaky suite becomes a green one.
+      # `::warning::` so the retry can never be silent. A suite that starts needing it every run is
+      # a regression, and the annotation is the only thing that would make that visible.
       - name: Test gate — every assembly reported, nothing aborted, nothing short
         if: always()
-        run: dotnet run --project tools/test-gate -c Release -- check --results artifacts/test-results
+        run: |
+          mkdir -p artifacts
+          gate() {
+            local rc
+            dotnet run --project tools/test-gate -c Release -- check --results "$1" > "$2" 2>&1 && rc=0 || rc=$?
+            cat "$2"
+            return $rc
+          }
+          if gate artifacts/test-results artifacts/test-gate-first.log; then exit 0; fi
+          if ! grep -qE 'TRN003|TRN004|TRN005' artifacts/test-gate-first.log; then
+            echo "::error::the gate is red for something a re-run cannot change; not retrying."
+            exit 1
+          fi
+          echo "::warning::a test host did not complete (RE-197); re-running the WHOLE suite once into a fresh results directory."
+          rm -rf artifacts/test-results-retry
+          dotnet test rendlio.sln -c Release --no-build \
+            --logger trx \
+            --results-directory artifacts/test-results-retry || true
+          gate artifacts/test-results-retry artifacts/test-gate-retry.log
 
       # CLI spec snapshot gate: re-runs the SpecSnapshot test category as a separately
       # named check so a drift failure is visible at a glance in the PR checks list.
@@ -199,7 +241,9 @@ jobs:
       # A filtered re-run of one assembly, so it gets its own directory: dropped into
       # artifacts/test-results it would be a second result for Rendlio.Cli.Tests, and the gate
       # above refuses a directory holding two runs (TRN009) precisely because no count in such a
-      # directory belongs to a single one.
+      # directory belongs to a single one. artifacts/test-results-retry is there for the same
+      # reason and exists only on the runs the RE-197 crash hit — it is the evidence that the
+      # retry happened, next to the results of the run that needed it.
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -207,5 +251,6 @@ jobs:
           name: test-results-ubuntu-latest
           path: |
             artifacts/test-results
+            artifacts/test-results-retry
             artifacts/cli-spec-snapshot
           retention-days: 30

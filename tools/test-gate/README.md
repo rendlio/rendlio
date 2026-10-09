@@ -178,7 +178,84 @@ and the summary said otherwise.* Diagnosing which of the two dozen assemblies is
 `dotnet test <project>` in isolation — which this tool's output tells you to go and do, by naming
 it.
 
-The underlying flakiness is unfixed. `-m:1` reduces its frequency and does not remove it (measured
-across three runs of one identical tree on 2026-10-07: a default run lost 156 Ooxml + 4 Cli + 63
-Harness tests to four aborts, one `-m:1` run lost none, a second lost 89 Analyzers + 156
-Ooxml `net8.0`). This gate makes those runs red instead of green; it does not stop them happening.
+The underlying flakiness is unfixed. This gate makes those runs red instead of green; it does not
+stop them happening. What it *is*, and what to do when it reddens your run, is the next section.
+
+## Why a host stops
+
+Reproduced 2026-10-07 (RE-197) on this repo's own toolchain — .NET SDK 10.0.301, xunit 2.9.3,
+xunit.runner.visualstudio 3.1.0, `Microsoft.NET.Test.Sdk` 17.14.1 — by looping the two-command gate
+over one unchanged tree while twenty spinning processes held the box busy:
+
+```bash
+rm -rf artifacts/flake/run; dotnet test rendlio.sln --no-build --logger trx --results-directory artifacts/flake/run
+dotnet run --project tools/test-gate -- check --results artifacts/flake/run
+```
+
+**Seventeen solution-wide runs, one red.** Nine loaded and eight unloaded; the red was a loaded one,
+which is the same direction as the 2026-10-07 observation that `-m:1` reduces the frequency without
+removing it — fewer hosts at once is less contention, not fewer chances. The console line the TRX
+outcome comes from, verbatim:
+
+```
+Passed!  - Failed:     0, Passed:  2301, Skipped:     0, Total:  2301 - Rendlio.Ooxml.Tests.dll (net10.0)
+[xUnit.net 00:00:35.25] Rendlio.Ooxml.Tests: Catastrophic failure: System.NullReferenceException: Object reference not set to an instance of an object.
+   at Microsoft.VisualStudio.TestPlatform.ObjectModel.Navigation.PortableSymbolReader.Dispose() in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/PortableSymbolReader.cs:line 48
+   at Microsoft.VisualStudio.TestPlatform.ObjectModel.DiaSession.Dispose(Boolean disposing) in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/DiaSession.cs:line 80
+   at Microsoft.VisualStudio.TestPlatform.ObjectModel.DiaSession.Dispose() in /_/src/Microsoft.TestPlatform.ObjectModel/Navigation/DiaSession.cs:line 69
+   at Xunit.Runner.VisualStudio.DiaSessionWrapper.Dispose()
+   at Xunit.Runner.VisualStudio.VisualStudioSourceInformationProvider.DisposeAsync()
+   at Xunit.Runner.VisualStudio.VsTestRunner.RunTestsInAssembly(…)
+```
+
+**The host does not stop because of anything in this repository.** It stops inside the test
+platform's PDB reader, on the teardown of the source-information provider the xunit adapter uses to
+map a test to a file and line — a step that runs after the assembly's tests are over and whose only
+consumer is an IDE's gutter. xunit reports the escape as a catastrophic failure, VSTest records the
+run as not completed, and `TRN003` is that attribute. Three things follow, and each of them is
+measured rather than reasoned:
+
+* **The red says nothing about the tree.** In the reproduced run `Rendlio.Ooxml.Tests (net8.0)`
+  reported all 2301 tests it has, all passing, and *then* did not complete. The gate reddened a run
+  that lost nothing — correctly: the outcome attribute is the only thing that distinguishes it from
+  a run that lost 156 tests, and the gate is not allowed to guess which it is looking at.
+* **"Clean when re-run in isolation" is not evidence of a solution-wide-only mechanism.** Eight
+  project-scoped runs of the implicated assembly under the same load were clean, but eight of those
+  are ~16 host-runs against the ~442 in seventeen solution-wide ones. A per-host probability of
+  about one in four hundred fits both observations with no second mechanism.
+* **The obvious switch is already thrown.** `RunConfiguration/CollectSourceInformation` is the knob
+  that would skip this provider, and a default `dotnet test` already hands the host
+  `<DesignMode>False</DesignMode><CollectSourceInformation>False</CollectSourceInformation>`
+  (read out of the platform's own `--diag` log). The adapter built the provider regardless, so
+  setting it in a `.runsettings` changes nothing.
+
+### What this is not
+
+The standing hypothesis — carried since RE-141 — was that
+`tests/Rendlio.Ooxml.Tests/CompressionRatioFloorTests.cs` enumerating `spec/**/input.*` at discovery
+time races `FixtureRegeneration` writing those same paths. **It cannot.**
+`FixtureRegeneration.Rewrite` returns before any write unless `RENDLIO_WRITE_FIXTURES=1`, and on the
+default path it only calls `Directory.Exists`. No test-run writer exists for the paths the
+enumeration walks, so there is nothing there to race.
+
+### What is still open
+
+Whether this is also what *loses* tests. The 2026-10-07 measurement recorded assemblies short by
+156, 89, 63 and 4 tests; the run reproduced here was short by none. One component could account for
+both if the same exception can be thrown while results are still being reported rather than only at
+teardown — but that was not observed, so it is not written down as one fault.
+
+Fixing it is upstream work: the defect is in `Microsoft.VisualStudio.TestPlatform.ObjectModel`, and
+picking a "newer version that fixes it" with no changelog entry to point at is the kind of guess
+this repo does not make.
+
+### So what do I do when the gate reddens?
+
+**Re-run the whole solution into a fresh results directory, once**, and gate that. Never re-run only
+the assembly that died: its results would then be the only fresh ones in a directory whose other
+twenty-five belong to the run that failed — and dropped into the same directory they are two runs in
+one place, which is `TRN009`. `build.yml` does exactly this, automatically and once, and only for
+`TRN003`, `TRN004` and `TRN005`; the contract is pinned by `tools/test-gate.Tests/CiRetryTests.cs`.
+
+`TRN006` and `TRN008` are never retried, here or by hand. A short count and a failing test are facts
+about the tree, and asking again until they go away is how a flaky suite becomes a green one.
