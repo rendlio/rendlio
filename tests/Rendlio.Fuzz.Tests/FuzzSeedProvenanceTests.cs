@@ -40,6 +40,12 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §4's invalid-format fixture, whose cases carry twelve rejected or degraded codes.</summary>
     private const string InvalidFixture = NumFixtureArea + "/invalid-formats/" + ExpectedStringsFile;
 
+    /// <summary>
+    /// FS-02 §11's General fixture — the mirror image of the other two, one code over seventeen values
+    /// rather than one value over many codes, so it contributes exactly one code to this corpus.
+    /// </summary>
+    private const string GeneralFixture = NumFixtureArea + "/general-11char/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -119,6 +125,7 @@ public class FuzzSeedProvenanceTests
         new("lang-modifier.fmt", InvalidFixture, "[ENG]0"),
         new("bracket-not-letters.fmt", InvalidFixture, "[123]0"),
         new("color-out-of-range.fmt", InvalidFixture, "[Color99]0"),
+        new("general.fmt", GeneralFixture, "General"),
 
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
@@ -240,10 +247,11 @@ public class FuzzSeedProvenanceTests
         IReadOnlyList<string> fixtures = NumFixtureExpectations();
 
         // Non-vacuity, in the direction that can actually go wrong: a sweep that found nothing —
-        // the area moved, the file renamed — would walk zero codes and pass. The two fixtures the
+        // the area moved, the file renamed — would walk zero codes and pass. The three fixtures the
         // FormatCodes rows name are the floor the discovery has to clear.
         fixtures.ShouldContain(CacheFixture);
         fixtures.ShouldContain(InvalidFixture);
+        fixtures.ShouldContain(GeneralFixture);
 
         foreach (string fixture in fixtures)
         {

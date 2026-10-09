@@ -53,6 +53,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `literal-c0.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | A clean compile and a completed `Format`: literal-only section, no diagnostic |
 | `NumberFormatParser` | `literal-c5000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above; the fixture's three codes differ only in their literal |
 | `NumberFormatParser` | `literal-c10000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above |
+| `NumberFormatParser` | `general.fmt` | `spec/fixtures/NUM/general-11char/expected-strings.json`, the `formatCode` every case there carries | §11's General algorithm reached through §16's numFmtId 0 — a clean compile, and the only seed whose section is General because the code asked for it |
 | `NumberFormatParser` | `five-sections.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §3's four-section cap — W2101, General substituted |
 | `NumberFormatParser` | `unterminated-quote.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's quoted-literal scan running off the end — W2101 |
 | `NumberFormatParser` | `over-255-units.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's hostile limit — W2109, rejected on the length read before tokenizing |
@@ -116,7 +117,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Fifteen of the twenty-one are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Sixteen of the twenty-two are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -124,7 +125,7 @@ the invariant in the other direction: a NUM fixture that later carries a code wi
 build, which is the moment someone decides whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the two committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the three committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, because the only clean codes the fixtures supply are literal-only and would leave the whole
 §4 token grammar unreached by any seed. Like the part seeds, they assert nothing and are **not spec
