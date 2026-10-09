@@ -103,6 +103,34 @@ public class NumberFormatParserTargetTests
         // reaches: `unknown-locale.fmt` takes rule 3's miss and carries an empty currency literal,
         // this one takes rule 4's hit and carries a non-empty one.
         "currency-locale.fmt",
+
+        // FS-02 §7's three rendering fixtures, quoted code for code. Every one of them compiles to
+        // a single Number section with no diagnostic — measured against the compiler, not assumed
+        // from the fixtures, because a fixture asserts a rendered string and this table asserts what
+        // Compile says on the way there. They are what makes the §4 numeric token grammar reachable
+        // from more than the two multi-section codes above: the scale comma, the percent scale, and
+        // the `0`/`#`/`?` pads each now have a seed AFL can mutate from.
+        "grouping-only.fmt",
+        "scale-thousands.fmt",
+        "grouping-and-scale-millions.fmt",
+        "scale-millions-after-fraction.fmt",
+        "grouping-with-forced-pad.fmt",
+        "percent-trailing.fmt",
+        "percent-after-fraction.fmt",
+        "percent-twice.fmt",
+        "percent-quoted.fmt",
+        "percent-leading.fmt",
+        "one-forced-digit.fmt",
+        "forced-digit-and-fraction.fmt",
+        "grouping-two-fraction-digits.fmt",
+        "optional-digits-only.fmt",
+        "no-integer-placeholder.fmt",
+        "space-pads-both-sides.fmt",
+        "space-pads-left-of-digit.fmt",
+        "forced-pads-both-sides.fmt",
+        "eight-forced-digits.fmt",
+        "literal-before-digits.fmt",
+        "literal-between-digits.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -250,7 +278,8 @@ public class NumberFormatParserTargetTests
     {
         // The other half of the seeds README's rule 2. A corpus of nothing but rejects never
         // reaches the code past the validation, and for this target "past the validation" is the
-        // whole §4 token grammar — the two multi-section seeds are the only inputs that get there.
+        // whole §4 token grammar — the two multi-section seeds and §7's fixture codes are the inputs
+        // that get there.
         CompiledFormat compiled = Compile(Code(seed));
 
         Codes(compiled).ShouldBeEmpty($"'{TargetName}/{seed}' is listed as a clean seed.");
@@ -440,7 +469,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other twenty-one seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other forty-two seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed

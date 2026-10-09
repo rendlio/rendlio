@@ -72,6 +72,27 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `four-section-numeric.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean four-section code — grouping, a skip, `[Red]`, a quoted literal and a text section |
 | `NumberFormatParser` | `date-elapsed-fraction.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean three-section code — an Elapsed, a Fraction with a fixed denominator, and a Scientific section |
 | `NumberFormatParser` | `lone-surrogate.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | an unpaired high surrogate — W2101, and the proof the decode is total |
+| `NumberFormatParser` | `grouping-only.fmt` | `spec/fixtures/NUM/grouping-scaling/expected-strings.json`, the `formatCode` of a case there | §7 step 7's grouping over the full digit run, surplus included — a clean compile, no scaling |
+| `NumberFormatParser` | `scale-thousands.fmt` | `spec/fixtures/NUM/grouping-scaling/expected-strings.json`, the `formatCode` of a case there | §7 step 2's one trailing comma — ÷10³, with §4's `,` reached in both of its meanings by one code |
+| `NumberFormatParser` | `grouping-and-scale-millions.fmt` | `spec/fixtures/NUM/grouping-scaling/expected-strings.json`, the `formatCode` of a case there | §4's own `,` example — grouping and ÷10⁶ together, the two meanings at their largest separation |
+| `NumberFormatParser` | `scale-millions-after-fraction.fmt` | `spec/fixtures/NUM/grouping-scaling/expected-strings.json`, the `formatCode` of a case there | step 2's commas trailing a *fraction* placeholder rather than an integer one |
+| `NumberFormatParser` | `grouping-with-forced-pad.fmt` | `spec/fixtures/NUM/grouping-scaling/expected-strings.json`, the `formatCode` of a case there | step 7 counting a forced `0` pad as an emitted integer digit — grouping inside the pad |
+| `NumberFormatParser` | `percent-trailing.fmt` | `spec/fixtures/NUM/percent/expected-strings.json`, the `formatCode` of a case there | §7 step 3's ×100 scale in its shortest spelling — one placeholder, one `%` |
+| `NumberFormatParser` | `percent-after-fraction.fmt` | `spec/fixtures/NUM/percent/expected-strings.json`, the `formatCode` of a case there | step 3 with a fraction placeholder, so the scale runs before step 5's rounding |
+| `NumberFormatParser` | `percent-twice.fmt` | `spec/fixtures/NUM/percent/expected-strings.json`, the `formatCode` of a case there | step 3's per-token multiplication — two `%` tokens, ×10⁴ |
+| `NumberFormatParser` | `percent-quoted.fmt` | `spec/fixtures/NUM/percent/expected-strings.json`, the `formatCode` of a case there | §4's quoted-literal scan taking a `%` out of step 3 — the boundary a percent seed needs a partner for |
+| `NumberFormatParser` | `percent-leading.fmt` | `spec/fixtures/NUM/percent/expected-strings.json`, the `formatCode` of a case there | a `%` *before* the placeholders — step 3 scales wherever the token sits, step 10 emits it where it sits |
+| `NumberFormatParser` | `one-forced-digit.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 7 — step 5's half-away-from-zero rounding, on the shortest numeric code there is |
+| `NumberFormatParser` | `forced-digit-and-fraction.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | step 5's carry propagating out of the fraction into the integer digits |
+| `NumberFormatParser` | `grouping-two-fraction-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 9 — rounding, grouping and two forced fraction digits in one code |
+| `NumberFormatParser` | `optional-digits-only.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | step 6's own example — `#` only, so a zero integer part emits nothing |
+| `NumberFormatParser` | `no-integer-placeholder.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | OPEN-18's shape — a section with no integer digit placeholder at all |
+| `NumberFormatParser` | `space-pads-both-sides.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §4's `?` on both sides of the decimal — step 6 and step 9's pads at once |
+| `NumberFormatParser` | `space-pads-left-of-digit.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | OPEN-16's shape — `?` pads left of the first digit, so step 8's minus has to choose |
+| `NumberFormatParser` | `forced-pads-both-sides.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | step 8's minus against forced `0` pads, which *are* integer digits |
+| `NumberFormatParser` | `eight-forced-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 24 — eight forced digits over a five-digit value, so three placeholders pad |
+| `NumberFormatParser` | `literal-before-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 47 — step 8's minus landing *after* a leading quoted literal |
+| `NumberFormatParser` | `literal-between-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | step 6's right-to-left assignment, told apart from the two wrong ones by a literal mid-run |
 
 Reproduce any extracted seed with:
 
@@ -117,7 +138,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Sixteen of the twenty-two are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Thirty-seven of the forty-three are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -125,11 +146,12 @@ the invariant in the other direction: a NUM fixture that later carries a code wi
 build, which is the moment someone decides whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the three committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the six committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
-codes, because the only clean codes the fixtures supply are literal-only and would leave the whole
-§4 token grammar unreached by any seed. Like the part seeds, they assert nothing and are **not spec
-fixtures**: no Excel behaviour is claimed for them, and none is inferred from them.
+codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
+fixtures landed twenty-one clean numeric codes beside them. Like the part seeds, they assert nothing
+and are **not spec fixtures**: no Excel behaviour is claimed for them, and none is inferred from
+them.
 
 **Why the hostile locale seed uses an LCID no culture has.** `currency-locale.fmt` (`[$€-407]`) was
 this corpus's only W2104 seed, and it stopped being one the day §15.4's culture snapshot landed and
