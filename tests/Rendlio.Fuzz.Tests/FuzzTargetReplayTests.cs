@@ -82,6 +82,11 @@ public class FuzzTargetReplayTests
     {
         // The other half of the same argument: if every seed were refused, AFL would start from a
         // corpus that never reaches the code past the guard.
+        //
+        // One row per byte target and none for NumberFormatParser, which is not a gap: that target
+        // has no guard in front of it and every one of its twenty seeds completes, so the row worth
+        // pinning is a specific outcome line rather than "one of them gets through". It lives in
+        // NumberFormatParserTargetTests, beside the diagnostics each seed is expected to produce.
         string outcome = Replay(
             Target(targetName),
             RepoTree.Absolute($"{RepoTree.SeedsDirectory}/{targetName}/{seed}"));
