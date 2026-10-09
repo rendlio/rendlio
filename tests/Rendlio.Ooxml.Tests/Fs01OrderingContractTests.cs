@@ -41,7 +41,10 @@ public sealed class Fs01OrderingContractTests
     private const string WithdrawnKey = "(sheet index, part name, row, column, code)";
 
     /// <summary>
-    /// Words §7 may not use, because no ordering key can be stated without at least one of them.
+    /// Words §7 may not use. They are the ones any natural restatement of an ordering key
+    /// reaches for — not a proof that none can be worded around them: a deliberate paraphrase
+    /// naming none of the eight passes, and a deliberate paraphrase is not the silent drift this
+    /// gate exists to stop.
     /// The first three are the withdrawn key's own; the rest are FS-09 §6's, so a <em>faithful</em>
     /// summary in §7 is refused as firmly as a stale one — which is the whole point.
     /// </summary>
@@ -82,8 +85,13 @@ public sealed class Fs01OrderingContractTests
         // The same list re-derived from the FS-09 §6 key rather than transcribed, so the assertion
         // above states the rule and not just this fixture's bytes. Ties on (severity, code) — the
         // three W1012s — are FS-09's "break stably in recording order", which a re-sort of the
-        // *output* cannot re-derive; that half is pinned by
-        // DetectOnlyFixtureTests.Reading_the_fixture_twice_yields_identical_reports_and_detections.
+        // *output* cannot re-derive: re-sorting reproduces whatever order it was handed. Nor does
+        // reading the fixture twice reach it, since an unstable sort can be perfectly
+        // reproducible. Stability is pinned where a tie is spelled out end to end instead — by
+        // FillFixtureTests.The_pattern_fixture_raises_exactly_seventeen_W2003, seventeen W2003s
+        // tying on severity, code and location, asserted in the order the part wrote the fills,
+        // and by FillReaderTests' de-DE/tr-TR decimal-comma case, two W2010s in the order the
+        // reader met the attributes. Both go red if the sort stops being stable.
         warnings.ShouldBe(
             [
                 .. warnings
