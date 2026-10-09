@@ -85,9 +85,36 @@ declaration. `PARSE/worksheet-stream` is the precedent for the shape of this sec
    as **OPEN-17**, and the assertion exists so that resolving it has to change this test on
    purpose.
 
+`tests/Rendlio.Ooxml.Tests/UnrenderedSheetsFixtureTests.cs` — §4.9 over the same bytes, with a
+print selection supplied:
+
+7. **W1024 three times whatever the selection**, once per non-worksheet, naming the sheet and the
+   word its `SheetKind` takes — §4.9's warning is unconditional and only the *status* turns on
+   selection.
+8. **Selected → `unsupported`, exit 2**: `F-LAY-chartsheet` for `Chart`, `F-PARSE-workbook` for
+   `Dialog` and `Macro4` aggregated into one entry of two (FS-01 OPEN-26).
+9. **Unselected → `skipped`, exit 1**, including the empty selection, which is what FS-03 §4.3
+   resolves to for a workbook with no print content.
+10. **The selection is matched on `Sheet.Index`**: selecting only index 3 leaves the other two
+    `skipped`, which a reporter keyed on list position would get wrong here — the non-worksheets
+    sit at 3–5.
+11. **The three worksheets are never reported**, even when all six sheets are selected.
+
 ## Expectation at this milestone
 
-`§4.9`'s W1024 — a chartsheet, dialog sheet or macro sheet **selected** for rendering — is not
-asserted here. That decision belongs to the stage that chooses what to print, which does not
-exist yet; all this fixture pins is that the kinds reach the model so that stage can make it.
+`§4.9`'s W1024 — a chartsheet, dialog sheet or macro sheet **selected** for rendering — is now
+asserted here, because the reporter takes the print selection as an *argument*: the stage that
+chooses what to print still does not exist (FS-03 §4.3 owns what FS-10's `--sheets` default
+resolves to), so the tests state a selection outright rather than derive one. Four runs are pinned
+— all three non-worksheets selected, none of them, the chartsheet alone, and all six sheets — plus
+the run that supplies no selection at all and therefore reports no W1024.
+
+That last run is the shape every *other* test in this repo reads this fixture through, which is why
+assertion 6 above still says exit 1: `WorksheetRun`'s §4.9 stage is opt-in, and only a caller that
+resolved a selection may ask for it. Before RE-214 the stage was not in the composition at all, so
+`UnrenderedSheets.Report` was reachable only from a hand-built `ReportBuilder` and no fixture-driven
+run could reach §7's exit 2 from a workbook. The engine will call it once, unconditionally, with
+whatever FS-03 hands it — the opt-in is the harness standing in for that seam, not a claim that the
+stage is optional.
+
 Add `expected.ir.json` when the layout front lands, if the IR is worth pinning here too.
