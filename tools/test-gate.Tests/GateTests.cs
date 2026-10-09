@@ -280,6 +280,7 @@ public class GateTests
 
         run.ExitCode.ShouldBe(0, run.Stderr);
     }
+
     [Fact]
     public void Two_target_frameworks_of_one_assembly_disagreeing_is_a_finding_naming_only_the_short_one()
     {
