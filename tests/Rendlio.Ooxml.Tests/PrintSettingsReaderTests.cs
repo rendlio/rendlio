@@ -64,6 +64,25 @@ public sealed class PrintSettingsReaderTests
             .ShouldNotBeNull().PageSetup.ShouldNotBeNull().Orientation.ShouldBe(string.Empty);
     }
 
+    [Theory]
+    [InlineData("-0.5", -0.5)]
+    [InlineData("1e3", 1000.0)]
+    [InlineData("0.7000000000000001", 0.7000000000000001)]
+    public void A_margin_no_page_could_use_is_still_carried_unchanged(string stated, double expected)
+    {
+        // §4.10 rule 1, on the one member that is a number a later reader would be tempted to
+        // sanity-check: "no unit conversion, no clamping". A negative margin and one 1 000 inches
+        // wide are both statements the file made, and FS-03 §5.4 owns what a page does with them —
+        // a clamp here would be a deviation this module cannot report (there is no code for it) and
+        // FS-03 cannot see. The exponent row is `xsd:double`'s lexical space, which the schema type
+        // admits whether or not a producer writes it, and the third is the full round-trip of a
+        // double: a carrier that re-formatted the value would lose the last digit.
+        WorksheetRunResult run = Run($"""<pageMargins left="{stated}"/>""");
+
+        run.Only.Sheet.Print.ShouldNotBeNull().PageMargins.ShouldNotBeNull().Left.ShouldBe(expected);
+        run.Warnings.ShouldBeEmpty();
+    }
+
     [Fact]
     public void A_second_pageSetup_wins()
     {

@@ -250,7 +250,7 @@ public sealed class MergedCellsReaderTests
     [Fact]
     public void The_cap_is_spent_per_sheet_rather_than_across_the_workbook()
     {
-        // FS-01 OPEN-29's reading, and the only place it is observable. FS-12 §5's row states no
+        // FS-01 OPEN-30's reading, and the only place it is observable. FS-12 §5's row states no
         // scope for W8104 — the neighbouring row spells out "(workbook total)" and this one does
         // not — so it is read per sheet, matching the "Sheet parse" its own stage column names.
         // The consequence is that a workbook of n sheets may declare n times the cap, which the
