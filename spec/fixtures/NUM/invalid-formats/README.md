@@ -33,10 +33,12 @@ three in one fixture and the third somewhere else, a tokenizer could satisfy eac
 still put the line in the wrong place. The dedicated era/calendar fixture (`NUM/cjk-era-detect`,
 FS-02's Fixtures table) still owns the full matrix end to end.
 
-`A8` is the one case that renders today, and deliberately: after the two era tokens are dropped the
+`A8` was the first case to render, and deliberately: after the two era tokens are dropped the
 section is nothing but a literal, so it is a §5 step-3 `LiteralOnly` section and its output is
 `年` — which makes "detected, dropped, and the rest of the section renders" a rendered assertion
-rather than a claim about a compiled shape.
+rather than a claim about a compiled shape. `A7` and `A10` now say the same thing for a section that
+renders a *number*: both compile to a plain `§7` numeric section, so the `0` prints `1235` while the
+ignored second fill and the dropped `[ENG]` print nothing at all.
 
 ## Ground truth
 
@@ -103,21 +105,21 @@ W21xx codes the code produces, and — for the rejecting ones — that the compi
 substitute and carries only the rejection. A **render-tier** case asserts the segments, the value
 class, the colour override and the hash eligibility as well.
 
-Eight of the twelve are render tier today. `A8` was the first, and the seven rejections joined it with
-§11: §5 step 6's substitute is a `General` program, so once §11 renders, "the code was rejected and
-General was used" is a rendered string (`1234.5`, the General form of this fixture's one value) rather
-than a claim about a compiled shape. What is still owed is the rendering of the remaining four, and it
-is owed to two children of the FS-02 front — each of which extends the cases here with their
-`segments` rather than creating a second directory:
+Ten of the twelve are render tier today. `A8` was the first; the seven rejections joined it with §11,
+and `A7` and `A10` with §7. §5 step 6's substitute is a `General` program, so once §11 renders, "the
+code was rejected and General was used" is a rendered string (`1234.5`, the General form of this
+fixture's one value) rather than a claim about a compiled shape. What is still owed is the rendering
+of the remaining two, and it is owed to one more child of the FS-02 front — which extends the cases
+here with their `segments` rather than creating a second directory:
 
 | cases | compiled kind | whose rendering |
 |---|---|---|
 | `A1`, `A2`, `A3`, `A4`, `A5`, `A11`, `A12` — the seven rejections | `General` (§5 step 6's substitute) | **landed** — §11 |
-| `A7`, `A10` | `Number` | §7 |
+| `A7`, `A10` | `Number` | **landed** — §7 |
 | `A6`, `A9` | `Date` | §10 |
 
 The JSON format does not change when they land: a compile-tier case becomes a render-tier one by
-gaining one key.
+gaining one key, which is what the ten render-tier cases each did.
 
 Note what the seven rejections do **not** assert: the eleven-character budget. Their value is `1234.5`,
 which spends eight of the eleven, so none of them is near a boundary. §11's budget, its branch

@@ -14,14 +14,14 @@ namespace Rendlio.NumberFormats.Tests;
 /// path rendered en-US whether the lookup worked or not — a table wired to nothing would have
 /// looked identical from outside. These tests close that, so the wiring cannot come loose later
 /// with only green data assertions left standing.</para>
-/// <para><b>Why the decimal separator is the whole probe.</b> <see cref="CultureSpec.DecimalSep"/>
-/// is today the only one of the ten fields any renderer consults — §7's grouping
-/// (<see cref="CultureSpec.GroupSep"/>, <see cref="CultureSpec.GroupSizes"/>) and §10's month, day
-/// and designator names land with later children — and a literal-only section's <c>.</c> (§7 step
-/// 11) is the one implemented path through which snapshot data becomes output. It is enough: a
-/// section holds one <see cref="CultureSpec"/> instance carrying all ten fields, so a modifier that
-/// delivers the right separator delivered the right row. When §7 and §10 land, the same shape
-/// extends to <c>#,##0</c> and <c>dddd, d. mmmm yyyy</c>.</para>
+/// <para><b>Why the decimal separator is the whole probe.</b> A literal-only section's <c>.</c>
+/// (§7 step 11) is the one path through which snapshot data becomes output for <em>every</em> one of
+/// the 26 rows, whatever tokens a section carries. It is enough: a section holds one
+/// <see cref="CultureSpec"/> instance carrying all ten fields, so a modifier that delivered the
+/// right separator delivered the right row. §7's grouping fields
+/// (<see cref="CultureSpec.GroupSep"/>, <see cref="CultureSpec.GroupSizes"/>) are now consulted too
+/// and <c>NumberSectionRenderingTests</c> drives them through <c>#,##0</c> under en-US, de-DE and
+/// hi-IN; §10's month, day and designator names land with a later child.</para>
 /// <para><b>Nothing here transcribes §15.4.</b> The list is read back out of the engine through
 /// <see cref="CultureData.TryGet(int, out CultureSpec)"/> by sweeping the 16-bit LCID space, which
 /// is both shorter than a fourth copy of the FS's 26 pairs and stronger than one — a sweep also

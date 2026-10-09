@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace Rendlio.NumberFormats;
 
 /// <summary>
@@ -12,10 +10,11 @@ namespace Rendlio.NumberFormats;
 /// render thread.</para>
 /// <para><b>Value rendering lands across the FS-02 front, and the unimplemented kinds throw.</b>
 /// This engine implements compilation in full — every section kind, every compile-time diagnostic —
-/// plus the rendering of literal-only sections and of §11's <c>General</c>, which is also the
-/// program §5 step 6 substitutes for a rejected code. Each remaining <see cref="SectionKind"/> and
-/// value kind throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it,
-/// so a path that is not built yet fails loudly at the one place it is missing instead of silently
+/// plus the rendering of literal-only sections (§7 step 11), of plain numeric ones (§7 steps 1–10,
+/// <see cref="NumberSectionRenderer"/>), and of §11's <c>General</c>, which is also the program §5
+/// step 6 substitutes for a rejected code. Each remaining <see cref="SectionKind"/> and value kind
+/// throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it, so a path
+/// that is not built yet fails loudly at the one place it is missing instead of silently
 /// producing an empty cell. This staging is deliberate and pre-approved: no
 /// production call site exists until FS-03 wires the engine, the tests here exercise only the
 /// implemented kinds, and the front's closing work item audits that none of these throws remain.</para>
@@ -90,18 +89,20 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         }
 
         FormatSection section = SingleNumericSection(format);
-        if (section.Kind is not (SectionKind.LiteralOnly or SectionKind.General))
+        IReadOnlyList<OutSegment> segments = section.Kind switch
         {
-            throw Staged(
+            SectionKind.LiteralOnly or SectionKind.General => Segments(section, value),
+            SectionKind.Number => NumberSectionRenderer.Render(value.Number, section),
+            _ => throw Staged(
                 FormattableString.Invariant($"Rendering a {section.Kind} section"),
-                Owner(section.Kind));
-        }
+                Owner(section.Kind)),
+        };
 
         return new FormatResult(
-            Segments(section, value),
+            segments,
             section.Color,
             // §2's biconditional: a number is class Date exactly when the applied section is a date
-            // or elapsed section, so a literal-only or General section leaves it a Number — and §1
+            // or elapsed section, so no kind rendered here leaves it anything but a Number — and §1
             // makes every Number rendering hash-eligible, literals included (§17 rule 1). For
             // General that is also what §11's closing note relies on: the full-width string here,
             // then §17's hash rule downstream if the column cannot hold it.
@@ -156,53 +157,41 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// </remarks>
     private static List<OutSegment> Segments(FormatSection section, in CellValue value)
     {
-        var segments = new List<OutSegment>();
-        var text = new StringBuilder();
+        var writer = new OutSegmentWriter();
         string? general = null;
-
-        void Flush()
-        {
-            if (text.Length > 0)
-            {
-                segments.Add(new OutText(text.ToString()));
-                text.Clear();
-            }
-        }
 
         foreach (FormatToken token in section.Tokens)
         {
             switch (token)
             {
                 case LiteralToken literal:
-                    text.Append(literal.Text);
+                    writer.Append(literal.Text);
                     break;
 
                 case GeneralToken:
                     // §4 gives `General` a position, and §12 rule 2's reading of a repeated `@` is
                     // the same one here: a second occurrence emits the value again. Rendered once
                     // per section because §11 is a pure function of the value and the culture.
-                    text.Append(general ??= GeneralString.Render(value.Number, section.Culture));
+                    writer.Append(general ??= GeneralString.Render(value.Number, section.Culture));
                     break;
 
                 case DecimalPointToken:
-                    text.Append(section.Culture.DecimalSep);
+                    writer.Append(section.Culture.DecimalSep);
                     break;
 
                 case PercentToken:
                     // §4: a `%` emits the literal at its position. Its ×100 has nothing to scale
                     // here, because a literal-only section shows no value at all — and a General
                     // section carrying one is rejected at compile time (§5 step 6).
-                    text.Append('%');
+                    writer.Append('%');
                     break;
 
                 case FillToken fill:
-                    Flush();
-                    segments.Add(new OutFill(fill.Ch));
+                    writer.Break(new OutFill(fill.Ch));
                     break;
 
                 case SkipToken skip:
-                    Flush();
-                    segments.Add(new OutSkip(skip.Ch));
+                    writer.Break(new OutSkip(skip.Ch));
                     break;
 
                 default:
@@ -213,19 +202,20 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             }
         }
 
-        Flush();
-        return segments;
+        return writer.Complete();
     }
 
     private static string Owner(SectionKind kind) => kind switch
     {
-        SectionKind.Number => "§7",
         SectionKind.Scientific => "§8",
         SectionKind.Fraction => "§9",
         SectionKind.Date => "§10",
         SectionKind.Elapsed => "§10.5",
         SectionKind.Text => "§12",
         SectionKind.General => "§11",
+
+        // LiteralOnly (§7 step 11), Number (§7 steps 1–10) and General (§11) all render, so none of
+        // the three reaches here.
         _ => "§7",
     };
 

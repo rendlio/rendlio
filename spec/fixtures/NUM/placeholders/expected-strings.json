@@ -1,0 +1,230 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 7,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 2.5
+      },
+      "formatCode": "0",
+      "expect": {
+        "segments": [
+          {
+            "text": "3"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 8,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": -2.5
+      },
+      "formatCode": "0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-3"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 9,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.57"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 24,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 12345
+      },
+      "formatCode": "00000000",
+      "expect": {
+        "segments": [
+          {
+            "text": "00012345"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 47,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "\"x\"0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "x-5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 0.5
+      },
+      "formatCode": "#.##",
+      "expect": {
+        "segments": [
+          {
+            "text": ".5"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 9.96
+      },
+      "formatCode": "0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "10.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 1.5
+      },
+      "formatCode": "??.??",
+      "expect": {
+        "segments": [
+          {
+            "text": " 1.5 "
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 12345
+      },
+      "formatCode": "0\"|\"0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234|5"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "000.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "-005.00"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "??0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "  -5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": ".00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.50"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": -0.04
+      },
+      "formatCode": "0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "0.0"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

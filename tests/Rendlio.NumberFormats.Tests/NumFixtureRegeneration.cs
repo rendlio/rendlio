@@ -49,9 +49,7 @@ public sealed class NumFixtureRegeneration
     /// </summary>
     /// <param name="fixture">The fixture id.</param>
     [Theory]
-    [InlineData(NumFixtures.InvalidFormats)]
-    [InlineData(NumFixtures.CacheDeterminism)]
-    [InlineData(NumFixtures.General11Char)]
+    [MemberData(nameof(ExpectedStringsFixtureTests.Workbooks), MemberType = typeof(ExpectedStringsFixtureTests))]
     public void The_committed_workbook_is_what_the_generator_writes(string fixture) =>
         File.ReadAllBytes(RepoPaths.FixtureInput(fixture)).ShouldBe(NumFixtures.Build(fixture));
 }

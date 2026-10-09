@@ -29,6 +29,15 @@ internal static class NumFixtures
     /// <summary>FS-02 §11/§16 — the General algorithm's 11-character budget over numFmtId 0.</summary>
     internal const string General11Char = "NUM/general-11char";
 
+    /// <summary>FS-02 §7 steps 5, 6, 8 and 9 — <c>0 # ?</c> placeholders, carry, and the sign.</summary>
+    internal const string Placeholders = "NUM/placeholders";
+
+    /// <summary>FS-02 §7 steps 2 and 7 — trailing-comma scaling and culture grouping.</summary>
+    internal const string GroupingScaling = "NUM/grouping-scaling";
+
+    /// <summary>FS-02 §7 step 3 and §4's <c>%</c> row — percent scaling and its literal.</summary>
+    internal const string Percent = "NUM/percent";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -67,8 +76,34 @@ internal static class NumFixtures
     private const string WorksheetContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
+    /// <summary>
+    /// The value every cell of <see cref="InvalidFormats"/> and <see cref="CacheDeterminism"/>
+    /// carries. Those two fixtures are about the code, so one value across every cell makes a
+    /// difference between two cells attributable to the code and nothing else.
+    /// </summary>
+    private const double GrammarProbeValue = 1234.5;
+
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [InvalidFormats, CacheDeterminism, General11Char];
+    internal static IReadOnlyList<string> All =>
+    [
+        InvalidFormats,
+        CacheDeterminism,
+        General11Char,
+        Placeholders,
+        GroupingScaling,
+        Percent,
+    ];
+
+    /// <summary>
+    /// The fixtures whose <c>expected-strings.json</c> asserts <em>every</em> cell of the workbook.
+    /// <see cref="CacheDeterminism"/> is deliberately not one of them: ten thousand codes, a handful
+    /// spot-checked by <c>ExpectedStringsFixtureTests</c> and all of them swept by
+    /// <c>CacheDeterminismFixtureTests</c>. <see cref="General11Char"/> is asserted cell for
+    /// cell too, but over its values rather than its codes, so its double entry is its own
+    /// <c>[Fact]</c> rather than this list.
+    /// </summary>
+    internal static IReadOnlyList<string> FullyAsserted =>
+        [InvalidFormats, Placeholders, GroupingScaling, Percent];
 
     /// <summary>
     /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
@@ -143,15 +178,92 @@ internal static class NumFixtures
             .Select(static index => "\"c" + index.ToString(CultureInfo.InvariantCulture) + "\""),
     ];
 
+    /// <summary>
+    /// <see cref="Placeholders"/>'s cells: FS-02 §18 rows 7, 8, 9, 24 and 47, then the cases §7's
+    /// own steps state and no §18 row reaches — the <c>.5</c> shape of step 6, step 5's carry, the
+    /// surplus run and its right-to-left assignment, the <c>?</c> pads, a forced-zero pad under a
+    /// minus, and the three readings FS-02's OPEN-16 to OPEN-18 rows carry.
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> PlaceholderCells { get; } =
+    [
+        new("0", 2.5),
+        new("0", -2.5),
+        new("#,##0.00", 1234.567),
+        new("00000000", 12345),
+        new("\"x\"0.0", -5),
+        new("#.##", 0.5),
+        new("0.0", 9.96),
+        new("??.??", 1.5),
+        new("0\"|\"0", 12345),
+        new("000.00", -5),
+        new("??0.0", -5),
+        new(".00", 1234.5),
+        new("0.0", -0.04),
+    ];
+
+    /// <summary>
+    /// <see cref="GroupingScaling"/>'s cells: FS-02 §18 rows 15 and 16, the <c>#,##0,,</c> spelling
+    /// §4 calls out as grouping <em>and</em> ÷10⁶, the group-over-surplus run, and the two shapes
+    /// that pin what step 7 counts as an emitted integer digit.
+    /// </summary>
+    /// <remarks>
+    /// <c>#,##0</c> over <c>12345678</c> is asserted twice — once under en-US and once under hi-IN —
+    /// from this one cell, so the only thing that differs between the two expectations is the
+    /// culture's <c>GroupSizes</c>.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> GroupingScalingCells { get; } =
+    [
+        new("#,##0,", 1234567),
+        new("0.0,,", 12345678),
+        new("#,##0,,", 1234567890123),
+        new("#,##0", 12345678),
+        new("#,##0", 5),
+        new("0,000", 5),
+    ];
+
+    /// <summary>
+    /// <see cref="Percent"/>'s cells: FS-02 §18 rows 13 and 14, <c>%%</c>'s ×10⁴, a quoted <c>%</c>
+    /// over row 14's own value so the no-scaling half is a contrast rather than a claim, and a
+    /// <c>%</c> left of the digits so its literal position and its scaling are told apart.
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> PercentCells { get; } =
+    [
+        new("0%", 0.5),
+        new("0.0%", 0.123),
+        new("0%%", 0.005),
+        new("0.0\"%\"", 0.123),
+        new("%0.0", 0.123),
+    ];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
     internal static byte[] Build(string fixture) => fixture switch
     {
-        InvalidFormats => Package(InvalidFormatCodes),
-        CacheDeterminism => Package(CacheDeterminismCodes),
+        // §16 leaves this fixture's cells on numFmtId 0, so its styles part declares no numFmt
+        // at all and one shared cellXfs entry — a shape Styles() cannot write from cells, and
+        // the shape spec/excel-verdicts.json hash-pins.
         General11Char => GeneralPackage(General11CharValues),
+        _ => Package(Cells(fixture)),
+    };
+
+    /// <summary>
+    /// A fixture's cells, one per row from <c>A1</c> down. The order is the fixture's contract:
+    /// <c>expected-strings.json</c> binds a case to a cell, and <c>ExpectedStringsFixtureTests</c>
+    /// cross-checks both the code and the value against this list so neither can drift.
+    /// </summary>
+    /// <param name="fixture">One of <see cref="All"/>.</param>
+    /// <returns>The cells.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
+    internal static IReadOnlyList<NumFixtureCell> Cells(string fixture) => fixture switch
+    {
+        InvalidFormats => Probes(InvalidFormatCodes),
+        CacheDeterminism => Probes(CacheDeterminismCodes),
+        General11Char => GeneralCells(General11CharValues),
+        Placeholders => PlaceholderCells,
+        GroupingScaling => GroupingScalingCells,
+        Percent => PercentCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -165,18 +277,31 @@ internal static class NumFixtures
         "A" + (index + 1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// A workbook with one <c>numFmt</c>, one <c>cellXfs</c> entry and one cell per format code —
-    /// the shape that lets a later end-to-end tier read the same codes out of the file the compile
-    /// tier asserts against.
+    /// <see cref="General11Char"/>'s cells: many values under the one code FS-02 §16 resolves
+    /// numFmtId 0 to. Unlike every other fixture here these do not write the workbook —
+    /// <see cref="GeneralPackage"/> does — they are the binding <c>expected-strings.json</c> is
+    /// cross-checked against, which is why the code they name is the resolved one.
     /// </summary>
-    private static byte[] Package(IReadOnlyList<string> codes) =>
+    private static IReadOnlyList<NumFixtureCell> GeneralCells(IReadOnlyList<double> values) =>
+        [.. values.Select(static value => new NumFixtureCell("General", value))];
+
+    /// <summary>Every code of a grammar fixture over the one shared probe value.</summary>
+    private static IReadOnlyList<NumFixtureCell> Probes(IReadOnlyList<string> codes) =>
+        [.. codes.Select(static code => new NumFixtureCell(code, GrammarProbeValue))];
+
+    /// <summary>
+    /// A workbook with one <c>numFmt</c> per distinct format code, and one <c>cellXfs</c> entry and
+    /// one cell per fixture cell — the shape that lets a later end-to-end tier read the same codes
+    /// and values out of the file the compile tier asserts against.
+    /// </summary>
+    private static byte[] Package(IReadOnlyList<NumFixtureCell> cells) =>
         ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
-            ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(codes.Count)));
+            ZipEntrySpec.Text("xl/styles.xml", Styles(cells)),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells)));
 
     /// <summary>
     /// The same six-part package with the two lists swapped: one <c>cellXfs</c> entry naming
@@ -221,11 +346,27 @@ internal static class NumFixtures
     private static string WorkbookRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RelationshipsPrefix}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{RelationshipsPrefix}/styles" Target="styles.xml"/></Relationships>""";
 
-    private static string Styles(IReadOnlyList<string> codes)
+    private static string Styles(IReadOnlyList<NumFixtureCell> cells)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append("<styleSheet xmlns=\"").Append(Main).Append("\">");
+
+        // One numFmt per DISTINCT code, in first-appearance order, with the cellXfs entries below
+        // pointing at it: `numFmtId` is the styles part's key, so two entries carrying the same code
+        // under two ids would be a shape no Excel writes. Two cells needing the same code and
+        // different values — FS-02 §18 rows 7 and 8 both write `0` — is exactly what this is for.
+        // For a fixture whose codes are all distinct the table is unchanged, byte for byte.
+        var slots = new Dictionary<string, int>(StringComparer.Ordinal);
+        var codes = new List<string>(cells.Count);
+        foreach (NumFixtureCell cell in cells)
+        {
+            if (slots.TryAdd(cell.Code, codes.Count))
+            {
+                codes.Add(cell.Code);
+            }
+        }
+
         xml.Append(CultureInfo.InvariantCulture, $"""<numFmts count="{codes.Count}">""");
         for (int index = 0; index < codes.Count; index++)
         {
@@ -239,10 +380,11 @@ internal static class NumFixtures
             """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
         xml.Append("""<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
         xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
-        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{codes.Count}">""");
-        for (int index = 0; index < codes.Count; index++)
+        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{cells.Count}">""");
+        for (int index = 0; index < cells.Count; index++)
         {
-            xml.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{FirstCustomNumberFormatId + index}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+            int numberFormatId = FirstCustomNumberFormatId + slots[cells[index].Code];
+            xml.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{numberFormatId}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
         }
 
         xml.Append("</cellXfs>");
@@ -277,17 +419,24 @@ internal static class NumFixtures
     }
 
     /// <summary>
-    /// One numeric cell per format code. The value is the same in every cell — the fixture is about
-    /// the code, so a varying value would make a difference attributable to two things at once.
+    /// One numeric cell per format code, carrying that cell's own value. The two grammar fixtures
+    /// hold one value across every cell (<see cref="GrammarProbeValue"/>) because they are about the
+    /// code; the §7 rendering fixtures vary it because the value is half of what each row asserts.
     /// </summary>
-    private static string Sheet(int rows)
+    /// <remarks>
+    /// The value is written round-trip (<c>"R"</c>) in the invariant culture, which is the grammar
+    /// FS-01 §4.3 parses <c>c/v</c> with, so the double a case names and the double the workbook
+    /// carries are the same bits.
+    /// </remarks>
+    private static string Sheet(IReadOnlyList<NumFixtureCell> cells)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
-        for (int index = 0; index < rows; index++)
+        for (int index = 0; index < cells.Count; index++)
         {
-            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{CellReference(index)}" s="{index}"><v>1234.5</v></c></row>""");
+            string value = cells[index].Value.ToString("R", CultureInfo.InvariantCulture);
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{CellReference(index)}" s="{index}"><v>{value}</v></c></row>""");
         }
 
         xml.Append("</sheetData></worksheet>");
@@ -329,3 +478,8 @@ internal static class NumFixtures
         .Replace(">", "&gt;", StringComparison.Ordinal)
         .Replace("\"", "&quot;", StringComparison.Ordinal);
 }
+
+/// <summary>One cell of a <c>NUM</c> fixture workbook: a format code and the value it is applied to.</summary>
+/// <param name="Code">The <c>numFmt/@formatCode</c>, exactly as a workbook carries it.</param>
+/// <param name="Value">The cell's cached numeric value (<c>c/v</c>).</param>
+internal readonly record struct NumFixtureCell(string Code, double Value);

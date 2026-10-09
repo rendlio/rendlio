@@ -1,0 +1,129 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 15,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 1234567
+      },
+      "formatCode": "#,##0,",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 16,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 12345678
+      },
+      "formatCode": "0.0,,",
+      "expect": {
+        "segments": [
+          {
+            "text": "12.3"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234567890123
+      },
+      "formatCode": "#,##0,,",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234,568"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 12345678
+      },
+      "formatCode": "#,##0",
+      "expect": {
+        "segments": [
+          {
+            "text": "12,345,678"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "culture": "hi-IN",
+      "value": {
+        "kind": "number",
+        "number": 12345678
+      },
+      "formatCode": "#,##0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,23,45,678"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "#,##0",
+      "expect": {
+        "segments": [
+          {
+            "text": "5"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "0,000",
+      "expect": {
+        "segments": [
+          {
+            "text": "0,005"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}
