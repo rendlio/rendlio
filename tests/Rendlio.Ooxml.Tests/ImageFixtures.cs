@@ -1,0 +1,541 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// One media part of a fixture package: where it sits, what <c>[Content_Types].xml</c> calls it,
+/// and the bytes.
+/// </summary>
+/// <param name="PartName">The part name inside the package.</param>
+/// <param name="Extension">The extension <c>[Content_Types].xml</c> defaults on.</param>
+/// <param name="ContentType">The content type that default declares.</param>
+/// <param name="PictureName">The <c>xdr:cNvPr/@name</c> of the picture that embeds it.</param>
+/// <param name="Bytes">The image bytes.</param>
+internal sealed record MediaSpec(
+    string PartName,
+    string Extension,
+    string ContentType,
+    string PictureName,
+    byte[] Bytes);
+
+/// <summary>
+/// The generator behind <c>spec/fixtures/IMG/*/input.xlsx</c> — FS-01 §2.1's image codec
+/// normalisation, whose two feature rows (<c>F-IMG-transcode</c>, <c>F-IMG-metafile</c>) are M1S
+/// and OUT and so need a fixture by gate G1 whether or not the codec is written yet
+/// (<c>FEATURE-REGISTRY-TOOLING.md</c> §6.3). Same contract as <see cref="ParseFixtures"/>: the
+/// committed bytes are what the tests read, and this type exists so they can be rebuilt and
+/// inspected rather than excavated.
+/// </summary>
+/// <remarks>
+/// <para><b>Every image is hand-authored and small enough to audit byte by byte.</b> No encoder
+/// runs here — an image produced by a library is an image whose bytes move when the library
+/// moves, and FS-00 §3 R4 makes the committed package a pure function of this file. Each builder
+/// below states the structure it writes and where the field order comes from.</para>
+/// <para><b>The images are real, not stubs.</b> The whole subject matter is what a decoder does
+/// with these bytes, so a part carrying a pattern no decoder accepts would pin nothing — only
+/// that the transcode failed. Each raster is a valid 2 × 2 image and each metafile a valid empty
+/// one, which is also why they are this small: the <em>format</em> is the axis, never the pixel
+/// count.</para>
+/// </remarks>
+internal static class ImageFixtures
+{
+    /// <summary>FS-01 §2.1 — the three raster codecs that are decoded and re-encoded as PNG.</summary>
+    internal const string RasterTranscode = "IMG/raster-transcode";
+
+    /// <summary>FS-01 §2.1 — the two vector metafile formats that are never rendered.</summary>
+    internal const string VectorMetafile = "IMG/vector-metafile";
+
+    /// <summary>The one sheet of <see cref="RasterTranscode"/>.</summary>
+    internal const string RasterSheet = "Rasters";
+
+    /// <summary>The one sheet of <see cref="VectorMetafile"/>.</summary>
+    internal const string VectorSheet = "Vectors";
+
+    /// <summary>The worksheet part of both fixtures.</summary>
+    internal const string WorksheetPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>The drawing part of both fixtures — what the sheet's <c>drawing/@r:id</c> resolves to.</summary>
+    internal const string DrawingPart = "xl/drawings/drawing1.xml";
+
+    /// <summary>The <c>drawing/@r:id</c> both fixtures' sheets state.</summary>
+    internal const string DrawingRelationshipId = "rId1";
+
+    /// <summary>The width and height every picture's anchor states, in EMU (one inch).</summary>
+    internal const int AnchorExtentEmu = 914_400;
+
+    /// <summary>The directory every media part of both fixtures sits in.</summary>
+    internal const string MediaDirectory = "xl/media/";
+
+    private const string SpreadsheetDrawingNamespace =
+        "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+
+    /// <summary>
+    /// The content type <c>xl/drawings/drawing1.xml</c> declares. Spelled here rather than taken
+    /// from a production constant because no reader has one: FS-01 §2.1 classifies a drawing by
+    /// its <em>relationship type</em>, and its content type is only what the package must declare
+    /// for Excel to open the file.
+    /// </summary>
+    internal const string DrawingContentType = "application/vnd.openxmlformats-officedocument.drawing+xml";
+
+    /// <summary>Every fixture this generator can produce.</summary>
+    internal static IReadOnlyList<string> All => [RasterTranscode, VectorMetafile];
+
+    /// <summary>
+    /// <see cref="RasterTranscode"/>'s media parts, in the order the drawing embeds them: the
+    /// three raster formats FS-01 §2.1 names for transcoding, one each.
+    /// </summary>
+    internal static IReadOnlyList<MediaSpec> RasterMedia =>
+    [
+        new("xl/media/image1.bmp", "bmp", "image/bmp", "Bitmap", Bmp()),
+        new("xl/media/image2.gif", "gif", "image/gif", "Gif", Gif()),
+        new("xl/media/image3.tif", "tif", "image/tiff", "Tiff", Tiff()),
+    ];
+
+    /// <summary>
+    /// <see cref="VectorMetafile"/>'s media parts, in the order the drawing embeds them: both
+    /// metafile formats FS-01 §2.1 names, one each.
+    /// </summary>
+    internal static IReadOnlyList<MediaSpec> VectorMedia =>
+    [
+        new("xl/media/image1.emf", "emf", "image/x-emf", "Emf", Emf()),
+        new("xl/media/image2.wmf", "wmf", "image/x-wmf", "Wmf", Wmf()),
+    ];
+
+    /// <summary>The media parts of one fixture, in drawing order.</summary>
+    /// <param name="fixture">One of the constants on this type.</param>
+    /// <returns>The media specs.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No such fixture.</exception>
+    internal static IReadOnlyList<MediaSpec> Media(string fixture) => fixture switch
+    {
+        RasterTranscode => RasterMedia,
+        VectorMetafile => VectorMedia,
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
+    };
+
+    /// <summary>The bytes of one fixture's <c>input.xlsx</c>.</summary>
+    /// <param name="fixture">One of the constants on this type.</param>
+    /// <returns>The file's bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No such fixture.</exception>
+    internal static byte[] Build(string fixture) => fixture switch
+    {
+        RasterTranscode => BuildPackage(RasterSheet, RasterMedia),
+        VectorMetafile => BuildPackage(VectorSheet, VectorMedia),
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown IMG fixture."),
+    };
+
+    /// <summary>
+    /// The relationship id the drawing gives the media part at <paramref name="index"/>. The
+    /// drawing part's own relationships are numbered from 1 independently of the sheet's.
+    /// </summary>
+    /// <param name="index">Position in the fixture's media list.</param>
+    /// <returns>The <c>a:blip/@r:embed</c> value.</returns>
+    internal static string EmbedId(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"rId{index + 1}");
+
+    /// <summary>The file name of a media part, without its <see cref="MediaDirectory"/> prefix.</summary>
+    /// <param name="spec">The media part.</param>
+    /// <returns>The file name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
+    /// <exception cref="ArgumentException">The part is not under <see cref="MediaDirectory"/>.</exception>
+    internal static string FileNameOf(MediaSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+
+        // Checked rather than sliced blindly: a part moved out of xl/media/ would otherwise get a
+        // relationship target made of the wrong half of its name, and a broken r:embed does not
+        // fail either the parse or an Excel open — it silently anchors a picture at nothing.
+        if (!spec.PartName.StartsWith(MediaDirectory, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                $"Media part '{spec.PartName}' is not under '{MediaDirectory}'.",
+                nameof(spec));
+        }
+
+        return spec.PartName[MediaDirectory.Length..];
+    }
+
+    /// <summary>
+    /// One workbook, one worksheet, one drawing, and one picture per media part. Deliberately no
+    /// <c>xl/styles.xml</c> and no <c>xl/theme/theme1.xml</c>: neither is needed to anchor a
+    /// picture, and four of the tree's five hand-written themes turned out to be packages desktop
+    /// Excel refuses (<c>spec/fixtures/README.md</c> §3). The parts that are not the subject are
+    /// the ones to leave out.
+    /// </summary>
+    private static byte[] BuildPackage(string sheetName, IReadOnlyList<MediaSpec> media)
+    {
+        var entries = new List<ZipEntrySpec>
+        {
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(media)),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook(sheetName)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text(WorksheetPart, Worksheet()),
+            ZipEntrySpec.Text("xl/worksheets/_rels/sheet1.xml.rels", WorksheetRels()),
+            ZipEntrySpec.Text(DrawingPart, Drawing(media)),
+            ZipEntrySpec.Text("xl/drawings/_rels/drawing1.xml.rels", DrawingRels(media)),
+        };
+
+        foreach (MediaSpec spec in media)
+        {
+            entries.Add(new ZipEntrySpec(spec.PartName, spec.Bytes));
+        }
+
+        return ZipBuilder.Build(entries);
+    }
+
+    private static string ContentTypes(IReadOnlyList<MediaSpec> media)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Types xmlns="{OoxmlNamespaces.ContentTypes}">""");
+        xml.Append(
+            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+
+        // A Default per media extension rather than an Override per part: that is how Excel
+        // declares media, and it puts the extension — the only thing a codec sniffer has before it
+        // opens the bytes — into the package's own contract.
+        foreach (MediaSpec spec in media)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Default Extension="{spec.Extension}" ContentType="{spec.ContentType}"/>""");
+        }
+
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Override PartName="/xl/workbook.xml" ContentType="{MainPartContentTypes.Workbook}"/>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Override PartName="/{WorksheetPart}" ContentType="{SheetPartContentTypes.Worksheet}"/>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Override PartName="/{DrawingPart}" ContentType="{DrawingContentType}"/>""");
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    private static string PackageRels() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
+
+    private static string Workbook(string sheetName) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><sheets><sheet name="{sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+
+    private static string WorkbookRels() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="rId1" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""");
+
+    /// <summary>
+    /// The smallest worksheet that can carry a drawing: <c>CT_Worksheet</c> requires
+    /// <c>sheetData</c>, <c>drawing</c> sits at the end of its sequence, and the one
+    /// <c>sheetView</c> is there because an empty <c>sheetViews</c> is a construct desktop Excel
+    /// refuses (RE-141, pinned by <c>ParseFixtureTests</c> over every committed package).
+    /// </summary>
+    private static string Worksheet() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{OoxmlNamespaces.SpreadsheetMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}"><dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData/><drawing r:id="{DrawingRelationshipId}"/></worksheet>""");
+
+    private static string WorksheetRels() => string.Create(
+        CultureInfo.InvariantCulture,
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{OoxmlNamespaces.PackageRelationships}"><Relationship Id="{DrawingRelationshipId}" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/drawing" Target="../drawings/drawing1.xml"/></Relationships>""");
+
+    /// <summary>
+    /// One <c>oneCellAnchor</c> per media part, each two columns further along so no two pictures
+    /// overlap. <c>oneCellAnchor</c> rather than <c>twoCellAnchor</c> because it states the extent
+    /// outright, which is the geometry FS-03 §14 resolves and the only thing this package asks a
+    /// layout stage for.
+    /// </summary>
+    private static string Drawing(IReadOnlyList<MediaSpec> media)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<xdr:wsDr xmlns:xdr="{SpreadsheetDrawingNamespace}" xmlns:a="{OoxmlNamespaces.DrawingMl}" xmlns:r="{OoxmlNamespaces.OfficeDocumentRelationships}">""");
+
+        for (int index = 0; index < media.Count; index++)
+        {
+            // @id is unique and non-zero, numbered from 2 the way Excel numbers a first shape.
+            int shapeId = index + 2;
+            xml.Append("<xdr:oneCellAnchor>");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xdr:from><xdr:col>{index * 2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xdr:ext cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/>""");
+            xml.Append("<xdr:pic><xdr:nvPicPr>");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xdr:cNvPr id="{shapeId}" name="{media[index].PictureName}"/>""");
+            xml.Append("""<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>""");
+            xml.Append("</xdr:nvPicPr>");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xdr:blipFill><a:blip r:embed="{EmbedId(index)}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>""");
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{AnchorExtentEmu}" cy="{AnchorExtentEmu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>""");
+            xml.Append("</xdr:pic><xdr:clientData/></xdr:oneCellAnchor>");
+        }
+
+        xml.Append("</xdr:wsDr>");
+        return xml.ToString();
+    }
+
+    private static string DrawingRels(IReadOnlyList<MediaSpec> media)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<Relationships xmlns="{OoxmlNamespaces.PackageRelationships}">""");
+
+        for (int index = 0; index < media.Count; index++)
+        {
+            // Relative to the declaring part's own directory, xl/drawings/, so one step up and
+            // back down into xl/media/. That is what makes the media parts reachable *through the
+            // drawing* rather than by their conventional names, which FS-01 §2 says are
+            // illustrative — and a resolved name is what the graph keys the part on.
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="{EmbedId(index)}" Type="{OoxmlNamespaces.OfficeDocumentRelationships}/image" Target="../media/{FileNameOf(media[index])}"/>""");
+        }
+
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// A 2 × 2 24-bit uncompressed BMP: 14-byte <c>BITMAPFILEHEADER</c>, 40-byte
+    /// <c>BITMAPINFOHEADER</c>, then bottom-up rows of BGR triples padded to a 4-byte boundary.
+    /// Bottom row blue, top row red — two rows, so a decoder that ignores the bottom-up order is
+    /// visibly wrong rather than merely wrong.
+    /// </summary>
+    private static byte[] Bmp()
+    {
+        const int headerSize = 14 + 40;
+        const int rowStride = 8;           // 2 px × 3 B = 6, padded to a 4-byte boundary
+        const int pixelBytes = rowStride * 2;
+        byte[] bmp = new byte[headerSize + pixelBytes];
+        Span<byte> span = bmp;
+
+        span[0] = (byte)'B';
+        span[1] = (byte)'M';
+        BinaryPrimitives.WriteUInt32LittleEndian(span[2..], (uint)bmp.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[10..], headerSize);
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[14..], 40);   // biSize
+        BinaryPrimitives.WriteInt32LittleEndian(span[18..], 2);     // biWidth
+        BinaryPrimitives.WriteInt32LittleEndian(span[22..], 2);     // biHeight, positive = bottom-up
+        BinaryPrimitives.WriteUInt16LittleEndian(span[26..], 1);    // biPlanes
+        BinaryPrimitives.WriteUInt16LittleEndian(span[28..], 24);   // biBitCount
+        BinaryPrimitives.WriteUInt32LittleEndian(span[30..], 0);    // biCompression = BI_RGB
+        BinaryPrimitives.WriteUInt32LittleEndian(span[34..], pixelBytes);
+
+        // Bottom row first: blue, then the top row: red. BGR, not RGB.
+        for (int x = 0; x < 2; x++)
+        {
+            span[headerSize + (x * 3)] = 0xFF;                    // blue
+            span[headerSize + rowStride + (x * 3) + 2] = 0xFF;    // red
+        }
+
+        return bmp;
+    }
+
+    /// <summary>
+    /// A 2 × 2 GIF89a with a two-entry global colour table and a hand-packed LZW stream.
+    /// </summary>
+    /// <remarks>
+    /// The pixel indices are 0, 1, 1, 0 and the code stream is <c>CLEAR(4) 0 1 1 0 EOI(5)</c>,
+    /// packed least-significant-bit first at the widths a decoder reads them: three bits until its
+    /// next free code reaches 8 — which happens as it adds the entry for the third code — and four
+    /// bits after. That boundary is why the packing is not uniform: a stream short enough never to
+    /// cross it would not exercise the width change, and one written entirely at four bits would
+    /// not decode.
+    /// </remarks>
+    private static byte[] Gif() =>
+    [
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61,   // "GIF89a"
+        0x02, 0x00, 0x02, 0x00,               // logical screen 2 × 2
+        0x80,                                 // global colour table present, two entries
+        0x00, 0x00,                           // background colour index, pixel aspect ratio
+        0x00, 0x00, 0x00,                     // colour 0 — black
+        0xFF, 0xFF, 0xFF,                     // colour 1 — white
+        0x2C,                                 // image descriptor
+        0x00, 0x00, 0x00, 0x00,               // left, top
+        0x02, 0x00, 0x02, 0x00,               // width, height
+        0x00,                                 // no local colour table, not interlaced
+        0x02,                                 // LZW minimum code size
+        0x03, 0x44, 0x02, 0x0A,               // one sub-block: the packed code stream
+        0x00,                                 // block terminator
+        0x3B,                                 // trailer
+    ];
+
+    /// <summary>
+    /// A 2 × 2 8-bit greyscale uncompressed TIFF, little-endian: the 8-byte header, one IFD of
+    /// eight entries in ascending tag order (TIFF 6.0 requires the sort), then the single strip.
+    /// </summary>
+    private static byte[] Tiff()
+    {
+        const int ifdOffset = 8;
+        const int entryCount = 8;
+        const int stripOffset = ifdOffset + 2 + (entryCount * 12) + 4;
+        const int stripBytes = 4;
+        const ushort shortType = 3;
+        const ushort longType = 4;
+
+        byte[] tiff = new byte[stripOffset + stripBytes];
+        Span<byte> span = tiff;
+
+        span[0] = (byte)'I';
+        span[1] = (byte)'I';
+        BinaryPrimitives.WriteUInt16LittleEndian(span[2..], 42);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], ifdOffset);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[ifdOffset..], entryCount);
+
+        int at = ifdOffset + 2;
+        at = Entry(span, at, tag: 256, shortType, value: 2);        // ImageWidth
+        at = Entry(span, at, tag: 257, shortType, value: 2);        // ImageLength
+        at = Entry(span, at, tag: 258, shortType, value: 8);        // BitsPerSample
+        at = Entry(span, at, tag: 259, shortType, value: 1);        // Compression = none
+        at = Entry(span, at, tag: 262, shortType, value: 1);        // PhotometricInterpretation
+        at = Entry(span, at, tag: 273, longType, stripOffset);      // StripOffsets
+        at = Entry(span, at, tag: 277, shortType, value: 1);        // SamplesPerPixel
+        at = Entry(span, at, tag: 279, longType, stripBytes);       // StripByteCounts
+        BinaryPrimitives.WriteUInt32LittleEndian(span[at..], 0);    // no next IFD
+
+        // A grey ramp, so a decoder that transposed the strip would show it.
+        span[stripOffset] = 0x00;
+        span[stripOffset + 1] = 0x40;
+        span[stripOffset + 2] = 0x80;
+        span[stripOffset + 3] = 0xFF;
+
+        return tiff;
+
+        static int Entry(Span<byte> target, int at, ushort tag, ushort type, uint value)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(target[at..], tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(target[(at + 2)..], type);
+            BinaryPrimitives.WriteUInt32LittleEndian(target[(at + 4)..], 1);
+
+            // A SHORT lives in the low half of the 4-byte value field, a LONG fills it. Both are
+            // written in place rather than at an offset, which is what keeps the file this small.
+            if (type == shortType)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(target[(at + 8)..], (ushort)value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(target[(at + 8)..], value);
+            }
+
+            return at + 12;
+        }
+    }
+
+    /// <summary>
+    /// The smallest complete EMF: an 88-byte <c>EMR_HEADER</c> (a bare <c>ENHMETAHEADER</c>, no
+    /// extensions) followed by a 20-byte <c>EMR_EOF</c>. It draws nothing, which is the point —
+    /// FS-01 §2.1 never renders a metafile, so what the fixture needs is a part a sniffer
+    /// identifies as EMF, not a picture.
+    /// </summary>
+    private static byte[] Emf()
+    {
+        const int headerBytes = 88;
+        const int eofBytes = 20;
+        byte[] emf = new byte[headerBytes + eofBytes];
+        Span<byte> span = emf;
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0..], 1);              // iType = EMR_HEADER
+        BinaryPrimitives.WriteUInt32LittleEndian(span[4..], headerBytes);    // nSize
+        Rect(span[8..], 0, 0, 1, 1);                                         // rclBounds, device units
+        Rect(span[24..], 0, 0, 1000, 1000);                                  // rclFrame, .01 mm
+        BinaryPrimitives.WriteUInt32LittleEndian(span[40..], 0x464D_4520);   // dSignature " EMF"
+        BinaryPrimitives.WriteUInt32LittleEndian(span[44..], 0x0001_0000);   // nVersion
+        BinaryPrimitives.WriteUInt32LittleEndian(span[48..], (uint)emf.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[52..], 2);             // nRecords
+
+        // nHandles is 1 and not 0 even though this metafile creates no object: index 0 of the
+        // handle table is reserved, so MS-EMF §2.3.4.2 requires the count to be greater than
+        // zero. Measured rather than assumed — GDI+ refuses a 0 and loads a 1, with every other
+        // byte of the file identical.
+        BinaryPrimitives.WriteUInt16LittleEndian(span[56..], 1);             // nHandles
+        BinaryPrimitives.WriteUInt16LittleEndian(span[58..], 0);             // sReserved
+        BinaryPrimitives.WriteUInt32LittleEndian(span[60..], 0);             // nDescription
+        BinaryPrimitives.WriteUInt32LittleEndian(span[64..], 0);             // offDescription
+        BinaryPrimitives.WriteUInt32LittleEndian(span[68..], 0);             // nPalEntries
+        BinaryPrimitives.WriteInt32LittleEndian(span[72..], 1920);           // szlDevice.cx
+        BinaryPrimitives.WriteInt32LittleEndian(span[76..], 1080);           // szlDevice.cy
+        BinaryPrimitives.WriteInt32LittleEndian(span[80..], 508);            // szlMillimeters.cx
+        BinaryPrimitives.WriteInt32LittleEndian(span[84..], 285);            // szlMillimeters.cy
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[88..], 14);            // iType = EMR_EOF
+        BinaryPrimitives.WriteUInt32LittleEndian(span[92..], eofBytes);      // nSize
+        BinaryPrimitives.WriteUInt32LittleEndian(span[96..], 0);             // nPalEntries
+        BinaryPrimitives.WriteUInt32LittleEndian(span[100..], 16);           // offPalEntries
+        BinaryPrimitives.WriteUInt32LittleEndian(span[104..], eofBytes);     // nSizeLast
+
+        return emf;
+
+        static void Rect(Span<byte> target, int left, int top, int right, int bottom)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(target, left);
+            BinaryPrimitives.WriteInt32LittleEndian(target[4..], top);
+            BinaryPrimitives.WriteInt32LittleEndian(target[8..], right);
+            BinaryPrimitives.WriteInt32LittleEndian(target[12..], bottom);
+        }
+    }
+
+    /// <summary>
+    /// The smallest complete placeable WMF: the 22-byte Aldus header (key <c>0x9AC6CDD7</c>, a
+    /// bounding box and the checksum), the 18-byte <c>METAHEADER</c>, and one 6-byte
+    /// <c>META_EOF</c> record. Placeable rather than bare, because the bounding box is the only
+    /// place a WMF states its own aspect and a consumer has nothing else to scale by.
+    /// </summary>
+    private static byte[] Wmf()
+    {
+        const int placeableBytes = 22;
+        const int metaHeaderBytes = 18;
+        const int eofBytes = 6;
+        const int metaWords = (metaHeaderBytes + eofBytes) / 2;
+        byte[] wmf = new byte[placeableBytes + metaHeaderBytes + eofBytes];
+        Span<byte> span = wmf;
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0..], 0x9AC6_CDD7);   // key
+        BinaryPrimitives.WriteUInt16LittleEndian(span[4..], 0);             // hmf, always zero
+        BinaryPrimitives.WriteInt16LittleEndian(span[6..], 0);              // bounding box left
+        BinaryPrimitives.WriteInt16LittleEndian(span[8..], 0);              // top
+        BinaryPrimitives.WriteInt16LittleEndian(span[10..], 1000);          // right
+        BinaryPrimitives.WriteInt16LittleEndian(span[12..], 1000);          // bottom
+        BinaryPrimitives.WriteUInt16LittleEndian(span[14..], 1440);         // units per inch
+        BinaryPrimitives.WriteUInt32LittleEndian(span[16..], 0);            // reserved
+
+        // The checksum is the XOR of the ten 16-bit words before it. Computed rather than written
+        // as a literal: a hand-copied checksum is a number nobody can check by reading.
+        ushort checksum = 0;
+        for (int word = 0; word < 10; word++)
+        {
+            checksum ^= BinaryPrimitives.ReadUInt16LittleEndian(span[(word * 2)..]);
+        }
+
+        BinaryPrimitives.WriteUInt16LittleEndian(span[20..], checksum);
+
+        BinaryPrimitives.WriteUInt16LittleEndian(span[22..], 1);            // mtType = memory
+        BinaryPrimitives.WriteUInt16LittleEndian(span[24..], 9);            // mtHeaderSize, in words
+        BinaryPrimitives.WriteUInt16LittleEndian(span[26..], 0x0300);       // mtVersion = Windows 3.0
+        BinaryPrimitives.WriteUInt32LittleEndian(span[28..], metaWords);    // mtSize, in words
+        BinaryPrimitives.WriteUInt16LittleEndian(span[32..], 0);            // mtNoObjects
+        BinaryPrimitives.WriteUInt32LittleEndian(span[34..], eofBytes / 2); // mtMaxRecord, in words
+        BinaryPrimitives.WriteUInt16LittleEndian(span[38..], 0);            // mtNoParameters
+
+        BinaryPrimitives.WriteUInt32LittleEndian(span[40..], eofBytes / 2); // rdSize, in words
+        BinaryPrimitives.WriteUInt16LittleEndian(span[44..], 0);            // rdFunction = META_EOF
+
+        return wmf;
+    }
+}

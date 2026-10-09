@@ -91,7 +91,8 @@ internal static class CellText
 /// The five stages an engine runs back to back through the point this front reaches: walk the
 /// container, build the §2 part graph, report the §2.2 detect-only parts, read
 /// <c>xl/workbook.xml</c>, then stream each worksheet — accumulating into one report and one
-/// used-range budget.
+/// used-range budget. A sixth, FS-01 §4.9's unrendered-sheet reporting, runs only for a caller
+/// that supplies the print selection it needs.
 /// </summary>
 /// <remarks>
 /// <para>A <see cref="ReportMode.Diagnose"/> envelope, like <see cref="WorkbookRun"/>'s and for
@@ -102,6 +103,12 @@ internal static class CellText
 /// <see cref="WorkbookReader"/> resolves it internally. That is sound for these fixtures — a
 /// workbook's <c>sheets</c> order and its worksheet relationships agree — and it is the test
 /// helper's shortcut, not a contract: the engine will thread the relationship through instead.</para>
+/// <para><b>Why §4.9's stage is opt-in.</b> <see cref="UnrenderedSheets.Report"/> reports against a
+/// <em>resolved</em> print selection, and nothing in this front resolves one: FS-10's
+/// <c>--sheets</c> default is FS-03 §4.3's answer. So the selection is a parameter, and a run that
+/// does not supply one does not call the stage at all. That is the pipeline seam showing through
+/// the harness, not a claim that the stage is optional — the engine calls it once, unconditionally,
+/// with the selection FS-03 hands it.</para>
 /// </remarks>
 internal static class WorksheetRun
 {
@@ -115,15 +122,22 @@ internal static class WorksheetRun
     /// A governor to run against, for the tests whose subject is the FS-12 §6 cadence. The caller
     /// owns and disposes it; omit it and the run makes — and disposes — its own.
     /// </param>
+    /// <param name="printSelection">
+    /// The resolved print selection FS-01 §4.9 reports against, as a set of
+    /// <see cref="Sheet.Index"/> values. <see langword="null"/> — the default — leaves the §4.9
+    /// stage out of the run entirely; an empty set is the meaningful "nothing was selected"
+    /// answer and does run it.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static WorksheetRunResult Build(
         byte[] container,
         ResourceLimits? limits = null,
         ICellValueReader? valueReader = null,
-        ResourceGovernor? governor = null)
+        ResourceGovernor? governor = null,
+        IReadOnlySet<int>? printSelection = null)
     {
         using var stream = new MemoryStream(container, writable: false);
-        return Run(g => GuardedPackage.Open(stream, g), container, limits, valueReader, governor);
+        return Run(g => GuardedPackage.Open(stream, g), container, limits, valueReader, governor, printSelection);
     }
 
     /// <summary>Reads a workbook and all its worksheets from a file, the way the CLI will.</summary>
@@ -132,24 +146,30 @@ internal static class WorksheetRun
     /// <param name="valueReader">
     /// The §4.3–§4.5 seam, or <see langword="null"/> for the one this milestone ships.
     /// </param>
+    /// <param name="printSelection">
+    /// The resolved print selection FS-01 §4.9 reports against — see <see cref="Build"/>.
+    /// </param>
     /// <returns>The outcome.</returns>
     internal static WorksheetRunResult BuildFile(
         string path,
         ResourceLimits? limits = null,
-        ICellValueReader? valueReader = null) =>
+        ICellValueReader? valueReader = null,
+        IReadOnlySet<int>? printSelection = null) =>
         Run(
             g => GuardedPackage.Open(path, g),
             File.ReadAllBytes(path),
             limits,
             valueReader,
-            supplied: null);
+            supplied: null,
+            printSelection);
 
     private static WorksheetRunResult Run(
         Func<ResourceGovernor, GuardedPackage> open,
         byte[] container,
         ResourceLimits? limits,
         ICellValueReader? valueReader,
-        ResourceGovernor? supplied)
+        ResourceGovernor? supplied,
+        IReadOnlySet<int>? printSelection)
     {
         // A supplied governor belongs to the caller — which is usually still asserting against it
         // after the run — so only the one created here is disposed, and it is disposed by a
@@ -233,6 +253,16 @@ internal static class WorksheetRun
                     Sheets = [.. workbook.Sheets.Select(sheet =>
                     contents.FirstOrDefault(content => content.Sheet.Index == sheet.Index)?.Sheet ?? sheet)],
                 };
+
+                // FS-01 §4.9's chartsheet / dialog-sheet / macro-sheet reporting, last of the
+                // §4 stages: the sheet list is final here, and the selection this reports against
+                // is resolved later than any of them (see the type's remarks). Only for a caller
+                // that supplied one — the three kinds are in the model either way, and the two
+                // fixtures that carry them assert their exit code without a print stage.
+                if (printSelection is not null)
+                {
+                    UnrenderedSheets.Report(workbook.Sheets, printSelection, builder);
+                }
 
                 // Stage 3 in off mode (FS-11 §2), over the finished model: the missing-cache
                 // occurrences and their per-sheet W6001, the report's `formulas` block, and §2.3's

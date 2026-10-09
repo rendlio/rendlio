@@ -10,6 +10,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
+      "sha256": "8340c1172558991c42c57fea27d3f112efc899c3ff24a69e22b987cc15e8d9fa",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/raster-transcode/README.md §Provenance — \"Desktop Excel opens this workbook\": a valid hand-authored OPC package anchoring three raster media parts; nothing in it is meant to be refused, and Excel reports three msoPicture shapes at the anchor extent.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/IMG/vector-metafile/input.xlsx",
+      "sha256": "0b5f79c483a6f03d980a2772e462e61b2abcb8aef80b55cff3ecf99b09c8a523",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/IMG/vector-metafile/README.md §Provenance — \"Desktop Excel opens this workbook\": the same package shape with two complete-but-empty metafiles; nothing in it is meant to be refused, and Excel reports two msoPicture shapes at the anchor extent.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
       "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
       "verdict": "refuses-by-design",

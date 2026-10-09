@@ -170,8 +170,8 @@ features:
   - { id: F-CHT-title,             area: CHT, title: "chart and axis titles",                           milestone: M1S, fs: FS-05 }
 
   # --- IMG (FS-01) ---
-  - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01 }
-  - { id: F-IMG-transcode,  area: IMG, title: "Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage",        milestone: M1S, fs: FS-01 }
+  - { id: F-IMG-metafile,   area: IMG, title: "EMF/WMF vector metafiles (detected, never rendered)",          milestone: OUT, fs: FS-01, fixtures: [IMG/vector-metafile] }
+  - { id: F-IMG-transcode,  area: IMG, title: "Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage",        milestone: M1S, fs: FS-01, fixtures: [IMG/raster-transcode] }
 
   # --- TXT (FS-06) ---
   - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06 }
