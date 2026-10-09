@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Text.Json;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -18,8 +20,16 @@ namespace Rendlio.Ooxml.Tests;
 /// Every assertion below is therefore an <em>agreement</em> assertion: it holds only while both
 /// documents and the accumulator say the same thing. The first three are what the order actually
 /// does to real output — including the two cases the withdrawn key would have got wrong — and the
-/// last two are the fence: the location model that makes the withdrawn key unbuildable, and a gate
-/// on both documents so neither can quietly grow an order of its own again.
+/// last two are the fence: the published location model that makes the withdrawn key unbuildable,
+/// and a gate that refuses ordering-key vocabulary anywhere in FS-01 §7.
+/// </para>
+/// <para>
+/// That last one is deliberately one-sided, and the asymmetry is the point. No assertion here
+/// compares §7's text to FS-09 §6's, because §7 holds no key to compare: the fix for a document
+/// that drifted was to stop it restating the rule at all, not to bolt a text-equality check onto
+/// two sentences that would then have to be edited in lockstep forever. FS-09 §6 owns the key and
+/// stays free to change it; with nothing in FS-01 for it to contradict, an edit there cannot
+/// silently reopen OPEN-36. A summary in §7 — even a faithful one — would put that back.
 /// </para>
 /// </remarks>
 public sealed class Fs01OrderingContractTests
@@ -27,8 +37,25 @@ public sealed class Fs01OrderingContractTests
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
     private const string Fs09 = "docs/FS/FS-09-compat-report.md";
 
-    /// <summary>The key §7 stated before OPEN-36, quoted so the gate below can refuse its return.</summary>
+    /// <summary>The key §7 stated before OPEN-36, quoted so the OPEN-36 row can be checked for it.</summary>
     private const string WithdrawnKey = "(sheet index, part name, row, column, code)";
+
+    /// <summary>
+    /// Words §7 may not use, because no ordering key can be stated without at least one of them.
+    /// The first three are the withdrawn key's own; the rest are FS-09 §6's, so a <em>faithful</em>
+    /// summary in §7 is refused as firmly as a stale one — which is the whole point.
+    /// </summary>
+    private static readonly string[] OrderingVocabulary =
+    [
+        "sheet index",
+        "part name",
+        "row, column",
+        "sorted by",
+        "severity",
+        "descending",
+        "ordinal",
+        "(sheet, ref, objectId)",
+    ];
 
     [Fact]
     public void The_detect_only_fixture_comes_out_in_the_order_both_modules_now_state()
@@ -125,47 +152,87 @@ public sealed class Fs01OrderingContractTests
                 ("Alpha", ParseWarnings.ProtectionPresent),
             ]);
 
-        // The withdrawn key led with the sheet, so it would have grouped all of Alpha's first.
-        // Naming the rejected answer is the point of the case: this is the assertion that goes red
-        // if §7's sentence is ever restored.
-        warnings.Select(static warning => warning.Location?.Sheet)
-            .ShouldNotBe(["Alpha", "Alpha", "Beta", "Gamma"]);
+        // The rejected answer, computed rather than transcribed. §7's key led with the sheet, and
+        // the closest it can get with components that exist is (sheet, ref) — so this is what §7
+        // would have published for these four warnings. Deriving it beats restating the ShouldBe
+        // above negated, which could not fail: the sequence is already fixed by then, so it would
+        // have been documentation posing as coverage.
+        IReadOnlyList<string?> byPosition =
+        [
+            .. warnings
+                .OrderBy(static warning => warning.Location?.Sheet, StringComparer.Ordinal)
+                .ThenBy(static warning => warning.Location?.Ref, StringComparer.Ordinal)
+                .Select(static warning => warning.Location?.Sheet),
+        ];
+
+        byPosition.ShouldBe(["Alpha", "Alpha", "Beta", "Gamma"]);
+        warnings.Select(static warning => warning.Location?.Sheet).ShouldNotBe(byPosition);
     }
 
     [Fact]
     public void The_published_location_model_has_three_components_so_the_withdrawn_key_cannot_be_built()
     {
         // Two of the withdrawn key's five components — a sheet *index* and a part name — are not
-        // in FS-09 §2's location at all, and that location is published in
-        // schemas/compat-report.v1.schema.json. Reinstating §7's key was therefore never a wording
-        // fix: it needs a schema change with a migration story, which is reason (2) of OPEN-36.
+        // in FS-09 §2's location at all. Reinstating §7's key was therefore never a wording fix:
+        // it needs a schema change with a migration story, which is reason (2) of OPEN-36.
+        //
+        // The *published* schema is what that reason rests on — a consumer is promised the JSON,
+        // not the CLR record — so it is asserted first, and `additionalProperties: false` is the
+        // half that does the work: the schema does not merely omit a part name, it refuses one.
+        using var schema = JsonDocument.Parse(
+            File.ReadAllBytes(Path.Combine(RepoPaths.Root, "schemas", "compat-report.v1.schema.json")));
+
+        JsonElement location = schema.RootElement.GetProperty("$defs").GetProperty("location");
+
+        location.GetProperty("properties")
+            .EnumerateObject()
+            .Select(static property => property.Name)
+            .ShouldBe(["sheet", "ref", "objectId"], ignoreOrder: true);
+        location.GetProperty("additionalProperties").GetBoolean().ShouldBeFalse();
+
+        // And the record the engine builds it from, which must not grow a fourth component ahead
+        // of the schema. Instance properties only: a future public *static* member is not a
+        // location component and should not redden this test.
         typeof(ReportLocation)
-            .GetProperties()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(static property => property.Name)
             .ShouldBe(
                 [nameof(ReportLocation.Sheet), nameof(ReportLocation.Ref), nameof(ReportLocation.ObjectId)],
                 ignoreOrder: true);
 
-        var location = ReportLocation.ForCell(ParseFixtures.DetectOnlySheet, "A1");
+        var built = ReportLocation.ForCell(ParseFixtures.DetectOnlySheet, "A1");
 
-        location.Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);   // a name, not an index
-        location.Ref.ShouldBe("A1");                              // one token, not a row and a column
+        built.Sheet.ShouldBe(ParseFixtures.DetectOnlySheet);   // a name, not an index
+        built.Ref.ShouldBe("A1");                              // one token, not a row and a column
     }
 
     [Fact]
-    public void Neither_module_states_an_order_of_its_own_any_more()
+    public void FS_01_7_states_no_ordering_key_of_its_own()
     {
         // Both sentences are Markdown, so nothing in the build stops them from drifting apart
-        // again — which is exactly how they drifted the first time. This is the gate: §7 may point
-        // at FS-09 §6 and may not restate a key, and FS-09 §6 must hold the whole key and say it
-        // binds every module.
+        // again — which is exactly how they drifted the first time. Refusing only the *withdrawn*
+        // key would not have stopped it: §7 could hold a faithful summary today and a stale one
+        // after the next edit to FS-09 §6, with every assertion still green. So the gate refuses
+        // the vocabulary instead. Any comparison key has to name a severity, a sort, a direction
+        // or a component tuple; §7 may name none of them, and what it may do is point.
         string ordering = Section(Doc(Fs01), "## 7. Determinism and error mapping");
 
         ordering.ShouldContain("FS-09 §6");
-        ordering.ShouldNotContain(WithdrawnKey);
-        ordering.ShouldNotContain("sheet index");
-        ordering.ShouldNotContain("part name");
+        foreach (string token in OrderingVocabulary)
+        {
+            // Scoped to §7 as a whole rather than to its one ordering bullet: a key smuggled into
+            // a neighbouring bullet is the same defect. If a future §7 sentence needs one of these
+            // words for an unrelated reason, that is a deliberate edit and this is the review
+            // prompt for it — the outcome wanted, not a false alarm to suppress.
+            ordering.ShouldNotContain(
+                token,
+                Case.Insensitive,
+                $"FS-01 §7 must state no ordering key of its own, and '{token}' is ordering vocabulary. "
+                    + "FS-09 §6 owns the key; §7 points at it.");
+        }
 
+        // The other side of the pointer has to exist for it to point at. Nothing here compares the
+        // two texts — see the class remarks for why there is deliberately no such assertion.
         string builderContract = Section(Doc(Fs09), "## 6. ReportBuilder (engine-internal contract)");
 
         builderContract.ShouldContain("severity descending");
