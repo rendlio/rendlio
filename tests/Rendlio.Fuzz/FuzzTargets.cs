@@ -18,12 +18,11 @@ namespace Rendlio.Fuzz;
 internal static class FuzzTargets
 {
     /// <summary>
-    /// Every target this harness exposes — all seven FS-12 §14.1 M1 rows whose input is bytes.
-    /// The eighth M1 row, <c>fuzz-numfmt</c>, is not here: its input is format code strings, so it
-    /// has no guard to stand in for the parser it needs, and <c>Rendlio.NumberFormats</c> is still
-    /// an empty project (FS-02). It stays in the FS table and in the nightly matrix as
-    /// <c>NumberFormatParser</c>, marked pending in both, and the nightly job skips it loudly
-    /// rather than failing. The M1S <c>fuzz-xml-chart</c> row is out of the programme entirely.
+    /// Every target this harness exposes — all eight FS-12 §14.1 M1 rows. Seven take part or
+    /// container bytes; <c>fuzz-numfmt</c> is the one whose input is format code strings, and it
+    /// went live with FS-02's compiler. The M1S <c>fuzz-xml-chart</c> row is out of the programme
+    /// entirely, so no row is <c>pending</c> today — the nightly job's skip path stays wired for
+    /// the next row that is (FS-12 §14.1).
     /// </summary>
     internal static IReadOnlyList<FuzzTarget> All { get; } =
     [
@@ -40,6 +39,13 @@ internal static class FuzzTargets
         XmlPart("SharedStrings", "fuzz-xml-sst", "xl/sharedStrings.xml"),
         XmlPart("CalcChainXml", "fuzz-xml-calcchain", "xl/calcChain.xml"),
         XmlPart("DrawingXml", "fuzz-xml-drawing", "xl/drawings/drawing1.xml"),
+
+        new FuzzTarget(
+            name: "NumberFormatParser",
+            specName: "fuzz-numfmt",
+            summary: "FS-02 format-code compile and format over UTF-16 code units decoded from the input.",
+            exercise: static (input, _) => NumberFormatParse.Exercise(input),
+            isDeclaredRefusal: NumberFormatParse.IsStagedFormatPath),
     ];
 
     /// <summary>Looks a target up by its exact command-line name.</summary>

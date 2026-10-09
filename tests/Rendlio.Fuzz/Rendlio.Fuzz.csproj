@@ -15,6 +15,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Rendlio.Model is named explicitly although Rendlio.Ooxml already drags it in: the
+         NumberFormatParser target reads IndexedPalette.Default.LegacyValues directly (FS-01
+         §6.7.1's hand-off to FS-02 §1's Compile), and a type used by name belongs to a
+         reference this file declares rather than to one it inherits. -->
+    <ProjectReference Include="..\..\src\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\..\src\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 

@@ -16,11 +16,10 @@ the first time anyone notices.
 nothing else may live in one — that is why this README sits at the root rather than one per
 target.
 
-**There is one FS-12 §14.1 M1 target with no directory here: `NumberFormatParser`.** That is not an
-oversight and it must not be "fixed" by creating an empty or placeholder one —
-`tests/Rendlio.Fuzz.Tests` rejects a seed directory with no target behind it, and the nightly job
-treats an empty one as a hard error. The target has no entry point yet (it needs FS-02's
-format-string parser); its directory lands with it. See `tests/Rendlio.Fuzz/README.md` and
+**Every FS-12 §14.1 M1 target has a directory here.** A directory with no target behind it is
+rejected by `tests/Rendlio.Fuzz.Tests`, and the nightly job treats an empty one as a hard error, so
+neither an empty nor a placeholder directory is a way to reserve a name — the next `pending` target's
+directory lands with its entry point, not before. See `tests/Rendlio.Fuzz/README.md` and
 `docs/internal/fuzzing-ops.md` §1.
 
 ## Choosing seeds
@@ -51,6 +50,26 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `SharedStrings` | `minimal-sharedStrings.xml` | Hand-authored (see below) | A clean read to EOF, including `<r>`/`rPr` rich runs and `xml:space` |
 | `CalcChainXml` | `minimal-calcChain.xml` | Hand-authored (see below) | A clean read to EOF over a `<c>` chain using every attribute the part defines (`r`, `i`, `s`, `l`, `t`, `a`) |
 | `DrawingXml` | `minimal-drawing1.xml` | Hand-authored (see below) | A clean read to EOF over all three anchor kinds (`twoCellAnchor`, `oneCellAnchor`, `absoluteAnchor`) across two namespaces |
+| `NumberFormatParser` | `literal-c0.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | A clean compile and a completed `Format`: literal-only section, no diagnostic |
+| `NumberFormatParser` | `literal-c5000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above; the fixture's three codes differ only in their literal |
+| `NumberFormatParser` | `literal-c10000.fmt` | `spec/fixtures/NUM/cache-determinism/expected-strings.json`, the `formatCode` of a case there | As above |
+| `NumberFormatParser` | `five-sections.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §3's four-section cap — W2101, General substituted |
+| `NumberFormatParser` | `unterminated-quote.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's quoted-literal scan running off the end — W2101 |
+| `NumberFormatParser` | `over-255-units.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's hostile limit — W2109, rejected on the length read before tokenizing |
+| `NumberFormatParser` | `condition-on-section-3.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's "a condition on section 3+ is invalid" — W2101 |
+| `NumberFormatParser` | `text-at-after-digit.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §3's text-section rule against a mixed section — W2101 |
+| `NumberFormatParser` | `subsecond-overlong.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `s.0` row — W2107, precision clamped to 3 digits |
+| `NumberFormatParser` | `two-fill-tokens.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `*x` row — W2108, the second fill emits nothing |
+| `NumberFormatParser` | `cjk-era.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `g`/`e` era tokens — W2102 twice, tokens dropped |
+| `NumberFormatParser` | `thai-calendar-date.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `B2` — W2102 on a Date section |
+| `NumberFormatParser` | `lang-modifier.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `[ENG]` rule stated by exclusion — W2102, token dropped |
+| `NumberFormatParser` | `bracket-not-letters.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | the same rule's non-letters boundary — W2101, not W2102 |
+| `NumberFormatParser` | `color-out-of-range.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §14's `[ColorN]` operand range — W2101, the recognised-form-bad-operand boundary |
+| `NumberFormatParser` | `currency-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's `[$€-407]` syntax — W2104 until the §15 culture child lands the LCID snapshot |
+| `NumberFormatParser` | `thai-calendar-bare.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | `B2` with nothing after it — W2102 on a LiteralOnly section, a different path from `thai-calendar-date.fmt` |
+| `NumberFormatParser` | `four-section-numeric.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean four-section code — grouping, a skip, `[Red]`, a quoted literal and a text section |
+| `NumberFormatParser` | `date-elapsed-fraction.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean three-section code — an Elapsed, a Fraction with a fixed denominator, and a Scientific section |
+| `NumberFormatParser` | `lone-surrogate.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | an unpaired high surrogate — W2101, and the proof the decode is total |
 
 Reproduce any extracted seed with:
 
@@ -60,7 +79,7 @@ python -c "import zipfile,sys; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[
   > spec/fuzz-seeds/WorkbookXml/minimal-workbook.xml
 ```
 
-### The four hand-authored seeds
+### The four hand-authored part seeds
 
 FS-12 §14.2 seeds from `spec/fixtures/**`, and for four targets the tree cannot supply the part:
 no committed fixture contains an `xl/styles.xml` a target wants, an `xl/calcChain.xml`, or any
@@ -79,6 +98,36 @@ and none is inferred from them. When a `spec/fixtures/**` workbook carrying a re
 shared-strings, calc-chain or drawing part lands, replace the corresponding seed with its
 extracted part, move its row into the derived table in
 `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs`, and shrink the count that test pins.
+
+### The `NumberFormatParser` corpus
+
+The one target whose input is not part bytes (FS-12 §14.1). A seed here is **an FS-02 format code
+encoded as UTF-16LE with no BOM** — not UTF-8, and not a text file in any editor's default sense.
+That is the target's decoder, not a convention: it reinterprets each byte pair as a UTF-16 code unit
+rather than transcoding, so AFL can put a lone surrogate or any other ill-formed sequence into a
+format code. A BOM would be U+FEFF *inside* the code and would change what compiles; an odd trailing
+byte is zero-extended into a final code unit rather than dropped.
+
+Re-derive one, or add one, with:
+
+```bash
+python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-le'))" \
+  spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
+```
+
+**Fifteen of the twenty are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+`spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
+so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
+an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
+the invariant in the other direction: a NUM fixture that later carries a code with no seed fails the
+build, which is the moment someone decides whether the corpus should follow.
+
+**Five have no fixture behind them**, and are the same kind of debt as the four hand-authored part
+seeds above: FS-02 §4 and §15 name shapes the two committed NUM fixtures do not carry — the
+`[$€-407]` locale syntax, a bare `B2`, an unpaired surrogate — and two clean multi-section codes,
+because the only clean codes the fixtures supply are literal-only and would leave the whole §4 token
+grammar unreached by any seed. Like the part seeds, they assert nothing and are **not spec
+fixtures**: no Excel behaviour is claimed for them, and none is inferred from them.
 
 ## Adding a seed
 

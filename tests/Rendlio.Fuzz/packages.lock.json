@@ -25,6 +25,9 @@
       "rendlio.model": {
         "type": "Project"
       },
+      "rendlio.numberformats": {
+        "type": "Project"
+      },
       "rendlio.ooxml": {
         "type": "Project",
         "dependencies": {
