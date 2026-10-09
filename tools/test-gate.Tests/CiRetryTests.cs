@@ -103,6 +103,90 @@ public sealed partial class CiRetryTests
         // reworded message could switch off.
         RetriesOn(Finding("TRN003") + "\n  and see TRN008: for the failing one").ShouldBeTrue();
         RetriesOn("test-gate: 26 assemblies reported, 7134 tests executed, none aborted.").ShouldBeFalse();
+        // The trigger's anchor is the half that fails open: unanchored, prose naming a crash code
+        // starts a second whole suite on a run that never crashed. Mutation-tested — dropping the
+        // `^` from the trigger alone left every other assertion in this file green.
+        RetriesOn("test-gate: none aborted — had one, TRN003: would have said so.").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_guard_reads_the_bytes_the_tool_actually_writes_for_a_crash()
+    {
+        // Every case above feeds the guard a finding this file spells itself, so the whole suite
+        // stays green on a tool whose output the grep can no longer match — findings indented by a
+        // space, or prefixed with the file they came from, and both patterns anchor at `^`. Measured
+        // by running the committed script under `bash -e` with the crash finding indented two
+        // spaces: it refuses and exits 1, so the retry would never fire again and CI would be
+        // permanently red on the flake, with nothing in this suite to say why. Hence one pass of the
+        // guard over what `check` really prints, for the signature RE-197 reproduced.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2301, outcome: "Failed");
+
+        ToolRun run = repo.Run("check");
+
+        run.Codes.ShouldBe(["TRN003"]);
+        RetriesOn(GateLog(run))
+            .ShouldBeTrue("the reproduced crash signature is the one run the retry exists for:\n" + GateLog(run));
+    }
+
+    [Fact]
+    public void A_real_crash_beside_a_real_failing_test_is_refused_on_the_tools_own_output()
+    {
+        // The round-1 finding, held against the tool instead of against a synthetic log: two
+        // assemblies, one that stopped and one that failed a test. Retrying this run would put a
+        // green tick on a job whose failure survives only as a line in a log.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 300), ("Rendlio.Cli.Tests", "net10.0", 31));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 300, outcome: "Failed");
+        repo.WriteTrx("Rendlio.Cli.Tests", "net10.0", executed: 31, failed: 1);
+
+        ToolRun run = repo.Run("check");
+
+        run.Codes.ShouldBe(["TRN003", "TRN008"]);
+        RetriesOn(GateLog(run))
+            .ShouldBeFalse("a run that crashed and failed a test is still a run that failed a test:\n" + GateLog(run));
+    }
+
+    [Fact]
+    public void A_real_crash_that_lost_tests_is_retried_and_a_real_short_count_alone_is_not()
+    {
+        // The 2026-10-07 signature — a host that stopped AND came up short — is the case most worth
+        // re-running, and a short count with no crash to explain it is a fact about the tree. Both
+        // decided on the tool's own stderr, so the pair cannot drift apart from what `check` emits.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2145, outcome: "Failed");
+
+        ToolRun crashed = repo.Run("check");
+
+        crashed.Codes.ShouldBe(["TRN003", "TRN006"]);
+        RetriesOn(GateLog(crashed)).ShouldBeTrue(GateLog(crashed));
+
+        using var shortOnly = TestRepo.Create();
+        shortOnly.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        shortOnly.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2145);
+
+        ToolRun shortRun = shortOnly.Run("check");
+
+        shortRun.Codes.ShouldBe(["TRN006"]);
+        RetriesOn(GateLog(shortRun)).ShouldBeFalse(GateLog(shortRun));
+    }
+
+    [Fact]
+    public void A_clean_run_is_never_retried_on_the_tools_own_verdict_line()
+    {
+        // The verdict goes to stdout and a finding to stderr, and the step merges the two into one
+        // file. So the guard reads the verdict line too, and it has to be inert — a green run that
+        // spent a second whole suite proving it was green would be the retry costing what it saves.
+        using var repo = TestRepo.Create();
+        repo.WriteManifest(("Rendlio.Ooxml.Tests", "net8.0", 2301));
+        repo.WriteTrx("Rendlio.Ooxml.Tests", "net8.0", executed: 2301);
+
+        ToolRun run = repo.Run("check");
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        RetriesOn(GateLog(run)).ShouldBeFalse(GateLog(run));
     }
 
     [Fact]
@@ -304,6 +388,16 @@ public sealed partial class CiRetryTests
 
         return trigger.IsMatch(log) && !blocking.IsMatch(log);
     }
+
+    /// <summary>
+    /// The log the workflow's <c>gate()</c> leaves behind for <paramref name="run"/>: the tool's
+    /// stdout and stderr in one file, because the step redirects with
+    /// <c>&gt; "$2" 2&gt;&amp;1</c>. A finding goes to stderr and the clean verdict to stdout, and
+    /// the guard greps whatever that merge produced.
+    /// </summary>
+    /// <param name="run">The invocation whose output the guard would read.</param>
+    /// <returns>The merged log body.</returns>
+    private static string GateLog(ToolRun run) => run.Stdout + run.Stderr;
 
     /// <summary>The guard's two patterns, lifted from the workflow.</summary>
     private static (Regex Trigger, Regex Blocking) Guard()
