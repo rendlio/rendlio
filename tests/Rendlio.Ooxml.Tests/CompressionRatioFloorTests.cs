@@ -20,6 +20,10 @@ public sealed class CompressionRatioFloorTests
     private const string CorpusVariable = "RENDLIO_RATIO_CORPUS";
     private const long ShippedFloor = ResourceLimits.CompressionRatioFloorBytes;
 
+    // No BOM, the way HostileFileFactory writes every part it builds: three bytes at the front of
+    // a part would be three bytes of the measurement below that the fixture does not carry.
+    private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
+
     // Generating the legitimate worst cases costs a few seconds of deflate, and six tests want
     // them; xunit builds a fresh class instance per test, so the cache has to be static.
     private static readonly Lazy<IReadOnlyList<LabelledContainer>> LegitimateInputs =
@@ -102,6 +106,61 @@ public sealed class CompressionRatioFloorTests
         bomb.BytesOut.ShouldBe((long)HostileFileFactory.RatioBombBytes);
         bomb.TripsAt(2048L * 1024, ShippedCap).ShouldBeTrue();
         bomb.TripsAt(4096L * 1024, ShippedCap).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_shared_string_table_wrapper_would_disarm_the_guard()
+    {
+        // Why SEC/ratio-bomb's part is a bare byte run and not the `<sst><si><t>…` a real shared-
+        // string table would carry. That choice is what makes the fixture a file desktop Excel
+        // refuses, so it is the reason spec/excel-verdicts.json records it refuses-by-design
+        // rather than opens — and it is stated in three places as a measurement (the fixture's
+        // README §"Why the bomb is a bare byte run", spec/fixtures/README.md, and the ledger's own
+        // evidence) with nothing replaying it. RE-194 rested the whole verdict change on it.
+        //
+        // The claim has a sharp edge the prose does not: the guard compares a *running* ratio past
+        // the floor, not the part's overall one, and the wrapper's cost is paid at the two ends of
+        // the part rather than spread through it. So a wrapper could in principle leave the middle
+        // of the run over the cap even while the whole part sits under it, and the fixture's
+        // justification would be wrong for a reason no arithmetic on the totals would show. It
+        // does not — but that is a measurement, which is what this is.
+        byte[] run4MiB = new byte[HostileFileFactory.RatioBombBytes];
+        Array.Fill(run4MiB, (byte)'A');
+
+        byte[] wrapped = BombContainer(SharedStringTableAround(HostileFileFactory.RatioBombBytes));
+        byte[] bare = BombContainer(run4MiB);
+
+        PartRatio table = BombPartOf(wrapped, "wrapped");
+        PartRatio run = BombPartOf(bare, "bare");
+
+        // Same part length either way, so the only thing between the two ratios is what the
+        // wrapper costs to deflate — the fixture's alternative, priced.
+        table.BytesOut.ShouldBe(run.BytesOut);
+        (table.BytesIn - run.BytesIn).ShouldBeInRange(
+            100,
+            400,
+            $"the READMEs price the wrapper at ~160 B of deflate; measured {table.BytesIn - run.BytesIn} B");
+
+        // The load-bearing half: wrapped, the part no longer trips the guard the fixture exists to
+        // trip. Asserted at the real guard as well as at the probe, because "guard disarmed" is a
+        // claim about the guard.
+        table.TripsAt(ShippedFloor, ShippedCap)
+            .ShouldBeFalse($"a valid table at {table.WorstAt(ShippedFloor)}:1 would still be refused");
+        GuardTrips(wrapped, "xl/sharedStrings.xml", ShippedCap).ShouldBeFalse();
+
+        run.TripsAt(ShippedFloor, ShippedCap).ShouldBeTrue();
+        GuardTrips(bare, "xl/sharedStrings.xml", ShippedCap).ShouldBeTrue();
+
+        // A band rather than the integer, and this is the one number here that is the day's
+        // encoder rather than the decompressor: the wrapped part is deflated at test run, so
+        // net8.0 and net10.0 each measure it themselves. The band's upper edge is the cap, which
+        // is the edge that matters — an encoder good enough to push a valid table back over 1000:1
+        // would make the fixture's stated reason for being a bare run false, and that is what
+        // turns this red. The lower edge only keeps the band from going vacuous.
+        table.WorstAt(ShippedFloor).ShouldBeInRange(
+            960L,
+            ShippedCap,
+            $"the READMEs round this to 988:1; measured {table.WorstAt(ShippedFloor)}:1");
     }
 
     [Fact]
@@ -495,6 +554,45 @@ public sealed class CompressionRatioFloorTests
                 .Parts
                 .Select(part => (Container: input.Container, Part: part.Name, Ratio: part.WorstAt(ShippedFloor))))
             .MaxBy(static row => row.Ratio);
+
+    /// <summary>
+    /// A shared-string part of exactly <paramref name="partBytes"/> whose single item is a run of
+    /// one byte — the valid SpreadsheetML SEC/ratio-bomb's part would be if it were a table
+    /// instead of a bare run. Fixed at the same part length as the bomb so that the two differ
+    /// only by what the wrapper costs to deflate; the run shrinks to make room for it.
+    /// </summary>
+    /// <param name="partBytes">Length of the part to produce.</param>
+    /// <returns>The part's bytes.</returns>
+    private static byte[] SharedStringTableAround(int partBytes)
+    {
+        // `uniqueCount` without `count`, the way HostileFileFactory.SharedStringTable writes it:
+        // a `count` this fixture's one-cell sheet cannot back would make the file hostile in a
+        // second way, and the subject here is the deflate cost of the wrapper and nothing else.
+        byte[] open = Utf8.GetBytes(
+            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="1"><si><t>""");
+        byte[] close = Utf8.GetBytes("</t></si></sst>");
+
+        byte[] part = new byte[partBytes];
+        open.CopyTo(part, 0);
+        Array.Fill(part, (byte)'A', open.Length, partBytes - open.Length - close.Length);
+        close.CopyTo(part, partBytes - close.Length);
+
+        return part;
+    }
+
+    /// <summary>A container holding one deflated shared-string part and nothing else.</summary>
+    /// <param name="content">The part's bytes.</param>
+    /// <returns>The container bytes.</returns>
+    private static byte[] BombContainer(byte[] content) =>
+        ZipBuilder.Build(new ZipEntrySpec("xl/sharedStrings.xml", content));
+
+    /// <summary>Measures the shared-string part of a container from <see cref="BombContainer"/>.</summary>
+    /// <param name="container">The container bytes.</param>
+    /// <param name="label">A label for the measurement.</param>
+    /// <returns>The part's measured ratios.</returns>
+    private static PartRatio BombPartOf(byte[] container, string label) =>
+        CompressionRatioProbe.Measure(container, label)
+            .Parts.Single(static part => part.Name == "xl/sharedStrings.xml");
 
     /// <summary>Runs the real guard over one part at one cap and reports whether W8004 fired.</summary>
     /// <param name="container">The container bytes.</param>

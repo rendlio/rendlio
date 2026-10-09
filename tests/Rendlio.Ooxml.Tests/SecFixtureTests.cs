@@ -134,6 +134,33 @@ public sealed class SecFixtureTests
         run.Status.ShouldBe(status, fixture);
     }
 
+    [Theory]
+    [InlineData(HostileFileFactory.RatioBomb, "xl/sharedStrings.xml")]
+    [InlineData(HostileFileFactory.BillionLaughs, "xl/sharedStrings.xml")]
+    [InlineData(HostileFileFactory.EntryBomb, "xl/sharedStrings.xml")]
+    [InlineData(HostileFileFactory.Xxe, "xl/worksheets/sheet1.xml")]
+    public void The_part_the_part_graph_refuses_is_the_one_the_fixture_declares_hostile(
+        string fixture,
+        string hostilePart)
+    {
+        // The theory above asserts a code, an exit code and a status — none of which say *which*
+        // part produced them, and for these fixtures that is the whole question RE-194 was about.
+        // The three bombs' payload sits in a part the package now declares; a declaration that
+        // reached the wrong target, or a relationship whose Id nothing resolves, could leave the
+        // run refused for some other reason and every assertion above would still be green. W8004,
+        // W8009 and W8013 all publish a `{part}` in their message (FS-12 §11), so the message is
+        // where "the guard fired on the payload" can actually be read.
+        //
+        // SEC/xxe is the control: its DOCTYPE has always been in the worksheet, which the graph
+        // reaches by relationship whatever the shared-string wiring does, so a run that named the
+        // sheet here before RE-194 and names it now shows the assertion is measuring the part and
+        // not the change.
+        WorksheetRunResult run = WorksheetRun.BuildFile(HostileInputs.Locate(fixture));
+
+        run.Fault.ShouldNotBeNull(fixture);
+        run.Warnings.ShouldHaveSingleItem().Message.ShouldContain(hostilePart, Case.Sensitive, fixture);
+    }
+
     [Fact]
     public void A_hostile_part_nothing_references_is_never_inflated_and_never_reported()
     {
