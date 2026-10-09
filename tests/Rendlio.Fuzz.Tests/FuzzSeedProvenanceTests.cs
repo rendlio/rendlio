@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Fuzz.Tests;
@@ -23,11 +24,30 @@ public class FuzzSeedProvenanceTests
     /// <summary>README: "Every seed here is under 2 KB." AFL spends its mutation budget per byte.</summary>
     private const long SeedSizeCeilingBytes = 2048;
 
+    /// <summary>FS-02 §5's cache-determinism fixture, whose cases carry three literal-only codes.</summary>
+    private const string CacheFixture = "spec/fixtures/NUM/cache-determinism/expected-strings.json";
+
+    /// <summary>FS-02 §4's invalid-format fixture, whose cases carry twelve rejected or degraded codes.</summary>
+    private const string InvalidFixture = "spec/fixtures/NUM/invalid-formats/expected-strings.json";
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
     /// <param name="PartName">The OPC part inside that fixture, or null for the whole container.</param>
     private sealed record SeedOrigin(string Seed, string Fixture, string? PartName);
+
+    /// <summary>One <c>NumberFormatParser</c> seed and the format code it encodes.</summary>
+    /// <param name="Seed">File name under <c>spec/fuzz-seeds/NumberFormatParser/</c>.</param>
+    /// <param name="Fixture">
+    /// The <c>expected-strings.json</c> whose cases quote this code, or null when the code is one of
+    /// FS-02 §4's hostile shapes with no fixture behind it.
+    /// </param>
+    /// <param name="Code">The format code, spelled here as FS-02 spells it.</param>
+    private sealed record FormatCodeOrigin(string Seed, string? Fixture, string Code)
+    {
+        /// <summary>The seed's path relative to <c>spec/fuzz-seeds/</c>.</summary>
+        internal string Path => "NumberFormatParser/" + Seed;
+    }
 
     /// <summary>
     /// The derivable seeds, mirroring the README table. The two seeds that table calls
@@ -50,13 +70,54 @@ public class FuzzSeedProvenanceTests
         new("SheetXml/doctype-sheet1.xml", "spec/fixtures/SEC/xxe/input.xlsx", "xl/worksheets/sheet1.xml"),
     ];
 
-    /// <summary>The seeds the README declares hand-authored, and therefore un-derivable.</summary>
+    /// <summary>The part seeds the README declares hand-authored, and therefore un-derivable.</summary>
     private static readonly string[] HandAuthored =
     [
         "StylesXml/minimal-styles.xml",
         "SharedStrings/minimal-sharedStrings.xml",
         "CalcChainXml/minimal-calcChain.xml",
         "DrawingXml/minimal-drawing1.xml",
+    ];
+
+    /// <summary>
+    /// The <c>NumberFormatParser</c> corpus, which is provenanced differently from every other seed
+    /// here: its inputs are FS-02 format codes rather than parts, so a seed is derivable when the
+    /// code it decodes to is quoted from a <c>spec/fixtures/NUM/**/expected-strings.json</c> case
+    /// and hand-authored when it is one of FS-02 §4's hostile shapes the NUM fixtures do not carry.
+    /// </summary>
+    /// <remarks>
+    /// The provenance that matters for these is the <em>code</em>, not the bytes: the seed is a
+    /// UTF-16LE encoding of it, so a byte comparison against the fixture — the check the part seeds
+    /// get — would compare an encoding against a JSON string literal. Decoding through
+    /// <c>NumberFormatParse.Decode</c> and comparing the code is the same guarantee stated at the
+    /// level the two trees actually share, and it exercises the target's own decoder besides.
+    /// </remarks>
+    private static readonly FormatCodeOrigin[] FormatCodes =
+    [
+        new("literal-c0.fmt", CacheFixture, "\"c0\""),
+        new("literal-c5000.fmt", CacheFixture, "\"c5000\""),
+        new("literal-c10000.fmt", CacheFixture, "\"c10000\""),
+        new("five-sections.fmt", InvalidFixture, "0;0;0;0;0"),
+        new("unterminated-quote.fmt", InvalidFixture, "0\"abc"),
+        new("over-255-units.fmt", InvalidFixture, new string('0', 300)),
+        new("condition-on-section-3.fmt", InvalidFixture, "[>1]0;0;[<0]0"),
+        new("text-at-after-digit.fmt", InvalidFixture, "0@"),
+        new("subsecond-overlong.fmt", InvalidFixture, "s.0000"),
+        new("two-fill-tokens.fmt", InvalidFixture, "*x0*y"),
+        new("cjk-era.fmt", InvalidFixture, "ggge\"年\""),
+        new("thai-calendar-date.fmt", InvalidFixture, "B2mm/dd/yyyy"),
+        new("lang-modifier.fmt", InvalidFixture, "[ENG]0"),
+        new("bracket-not-letters.fmt", InvalidFixture, "[123]0"),
+        new("color-out-of-range.fmt", InvalidFixture, "[Color99]0"),
+
+        // FS-02 §4 shapes with no NUM fixture case behind them. Like the four hand-authored part
+        // seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed for
+        // them, and none is inferred from them.
+        new("currency-locale.fmt", null, "[$€-407]#,##0.00"),
+        new("thai-calendar-bare.fmt", null, "B2"),
+        new("four-section-numeric.fmt", null, "#,##0.00_);[Red](#,##0.00);\"-\";@"),
+        new("date-elapsed-fraction.fmt", null, "[h]:mm:ss.000;# ?/16;0.00E+00"),
+        new("lone-surrogate.fmt", null, "\uD800" + "0"),
     ];
 
     /// <summary><see cref="Derived"/> as xUnit sees it.</summary>
@@ -68,6 +129,29 @@ public class FuzzSeedProvenanceTests
             foreach (SeedOrigin origin in Derived)
             {
                 data.Add(origin.Seed, origin.Fixture, origin.PartName);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary><see cref="FormatCodes"/> as xUnit sees it.</summary>
+    /// <remarks>
+    /// The seed path travels and the code does not, deliberately. xUnit serialises theory arguments
+    /// so a test case can be re-run by name, and a <see cref="string"/> holding an unpaired
+    /// surrogate does not survive that round trip — <c>lone-surrogate.fmt</c>'s U+D800 arrives in
+    /// the test body as U+FFFD and the comparison fails against the seed it was written from. The
+    /// row is looked up from <see cref="FormatCodes"/> inside the body instead, where it is still
+    /// the string this file declares.
+    /// </remarks>
+    public static TheoryData<string> FormatCodeSeeds
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (FormatCodeOrigin origin in FormatCodes)
+            {
+                data.Add(origin.Path);
             }
 
             return data;
@@ -100,12 +184,79 @@ public class FuzzSeedProvenanceTests
                 + "the row out of Derived here.");
     }
 
+    [Theory]
+    [MemberData(nameof(FormatCodeSeeds))]
+    public void A_format_code_seed_decodes_to_the_code_it_claims(string seed)
+    {
+        FormatCodeOrigin origin = FormatCodes.Single(row => string.Equals(row.Path, seed, StringComparison.Ordinal));
+
+        // Through the target's own decoder, so this doubles as the check that what is committed is
+        // UTF-16LE with no BOM: any other encoding, or a byte-order mark, changes the code.
+        NumberFormatParse.Decode(File.ReadAllBytes(SeedPath(seed))).ShouldBe(
+            origin.Code,
+            $"'{RepoTree.SeedsDirectory}/{seed}' no longer decodes to the format code this table "
+                + "records. Re-derive it with the command in the seeds README, or record the new "
+                + "code here and in that README's provenance table.");
+
+        if (origin.Fixture is not string fixture)
+        {
+            return;
+        }
+
+        FixtureFormatCodes(fixture).ShouldContain(
+            origin.Code,
+            $"'{seed}' names {fixture} as its source, and no case there carries that format code. "
+                + "Either the fixture was regenerated — in which case the corpus decides whether to "
+                + "follow — or the seed belongs in the hand-authored half of this table.");
+    }
+
+    [Fact]
+    public void Every_format_code_in_the_NUM_fixtures_has_a_seed()
+    {
+        // FS-12 §14.2 seeds from spec/fixtures/**, and for this target the unit that crosses is a
+        // format code rather than a part. Stated as an invariant rather than as a one-time sweep:
+        // a NUM fixture added later brings codes the corpus has never seen, and this is the moment
+        // someone decides whether it should.
+        string[] seeded = [.. FormatCodes.Select(origin => origin.Code)];
+        string[] fixtures = [CacheFixture, InvalidFixture];
+
+        foreach (string fixture in fixtures)
+        {
+            IReadOnlyList<string> codes = FixtureFormatCodes(fixture);
+
+            codes.ShouldNotBeEmpty($"No `formatCode` cases parsed out of {fixture}.");
+            foreach (string code in codes)
+            {
+                seeded.ShouldContain(
+                    code,
+                    $"{fixture} carries a format code with no seed under "
+                        + $"{RepoTree.SeedsDirectory}/NumberFormatParser/. Add one, or record here "
+                        + "why it is deliberately not seeded — the way this README declines to seed "
+                        + "spec/fixtures/SEC/ratio-bomb/.");
+            }
+        }
+
+        // The other direction is not asserted: the hand-authored half of the table is FS-02 §4
+        // shapes that deliberately have no fixture, and `A_format_code_seed_decodes_to_the_code_it_claims`
+        // already pins which rows claim one.
+        FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
+            5,
+            "The FS-02 §4 shapes with no NUM fixture behind them. Keep this number honest: it is "
+                + "the corpus's debt to the fixture tree, in the same sense as the four "
+                + "hand-authored part seeds below.");
+    }
+
     [Fact]
     public void Every_seed_on_disk_is_accounted_for_as_derived_or_hand_authored()
     {
         // The reverse direction. A seed nobody recorded is a seed nobody will dare to change, and
         // this is what stops one being added without its provenance.
-        string[] declared = [.. Derived.Select(origin => origin.Seed), .. HandAuthored];
+        string[] declared =
+        [
+            .. Derived.Select(origin => origin.Seed),
+            .. HandAuthored,
+            .. FormatCodes.Select(origin => origin.Path),
+        ];
 
         foreach (FuzzTarget target in FuzzTargets.All)
         {
@@ -162,14 +313,18 @@ public class FuzzSeedProvenanceTests
     }
 
     [Fact]
-    public void The_hand_authored_seeds_are_still_the_only_ones_without_a_fixture()
+    public void The_hand_authored_part_seeds_are_still_the_only_part_seeds_without_a_fixture()
     {
         // The README promises each of these is replaced as soon as a fixture carrying the real
         // part lands. Nothing forces that to happen, but this keeps the debt countable and fails
-        // if a fifth hand-authored seed is added quietly. Four is the number FS-12 §14.2's
+        // if a fifth hand-authored part seed is added quietly. Four is the number FS-12 §14.2's
         // "seeded from spec/fixtures/**" rule currently cannot deliver: no committed fixture holds
         // an xl/styles.xml a target wants, an xl/calcChain.xml, or any drawing part, and the only
         // xl/sharedStrings.xml in the tree is the ratio bomb the seeds README declines to seed.
+        //
+        // The NumberFormatParser corpus has a debt of the same shape and is counted separately, in
+        // Every_format_code_in_the_NUM_fixtures_has_a_seed: its unseeded shapes are format codes
+        // FS-02 §4 names, not parts, and no fixture regeneration would supply them.
         HandAuthored.Length.ShouldBe(4);
         foreach (string seed in HandAuthored)
         {
@@ -204,6 +359,29 @@ public class FuzzSeedProvenanceTests
         string path = RepoTree.Absolute(RepoTree.SeedsDirectory + "/" + seed);
         File.Exists(path).ShouldBeTrue($"Seed '{seed}' is missing — this test names it explicitly.");
         return path;
+    }
+
+    /// <summary>
+    /// Every <c>formatCode</c> a NUM fixture's <c>expected-strings.json</c> carries, in file order
+    /// with duplicates removed.
+    /// </summary>
+    /// <param name="fixture">Repo-relative path of the <c>expected-strings.json</c>.</param>
+    /// <returns>The codes.</returns>
+    private static IReadOnlyList<string> FixtureFormatCodes(string fixture)
+    {
+        string path = RepoTree.Absolute(fixture);
+
+        File.Exists(path).ShouldBeTrue($"'{fixture}' is not in this checkout.");
+
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+        return
+        [
+            .. document.RootElement
+                .GetProperty("cases")
+                .EnumerateArray()
+                .Select(entry => entry.GetProperty("formatCode").GetString()!)
+                .Distinct(StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>Reads one OPC part out of a fixture container.</summary>

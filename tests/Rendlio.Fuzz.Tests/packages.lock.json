@@ -143,11 +143,16 @@
       "rendlio.fuzz": {
         "type": "Project",
         "dependencies": {
+          "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
           "Rendlio.Ooxml": "[1.0.0, )",
           "SharpFuzz": "[2.3.0, )"
         }
       },
       "rendlio.model": {
+        "type": "Project"
+      },
+      "rendlio.numberformats": {
         "type": "Project"
       },
       "rendlio.ooxml": {

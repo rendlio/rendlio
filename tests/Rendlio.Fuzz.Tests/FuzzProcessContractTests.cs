@@ -42,6 +42,12 @@ public class FuzzProcessContractTests
         { "SheetXml", "minimal-sheet1.xml" },
         { "StylesXml", "minimal-styles.xml" },
         { "SharedStrings", "minimal-sharedStrings.xml" },
+
+        // Worth its launch even though the set is deliberately small: it is the one target whose
+        // seed is not a text-ish part but UTF-16LE bytes, so it is the one where a stray
+        // BOM, an encoding conversion or a console-encoding mishap between the file and the
+        // engine would change what is compiled — and none of that exists in-process.
+        { "NumberFormatParser", "four-section-numeric.fmt" },
     };
 
     [Theory]
@@ -115,10 +121,10 @@ public class FuzzProcessContractTests
     {
         // The workflow substitutes its matrix value verbatim. A matrix that drifts from the
         // registry has to stop the job, and the exit code is the only thing the shell sees.
-        Result result = Invoke(["NumberFormatParser"]);
+        Result result = Invoke(["NoSuchTarget"]);
 
         result.Exit.ShouldBe(2, result.Diagnostic);
-        result.Error.ShouldContain("unknown target 'NumberFormatParser'");
+        result.Error.ShouldContain("unknown target 'NoSuchTarget'");
     }
 
     [Fact]

@@ -202,7 +202,11 @@ internal static class Program
         {
             writer.WriteLine(string.Format(
                 CultureInfo.InvariantCulture,
-                "  {0,-14} {1,-20} {2}",
+                // Width 18 is `NumberFormatParser`, the longest target name. The padding is
+                // cosmetic — fuzz-nightly.yml's live probe reads field 1, not a column — but a
+                // ragged list is the sort of thing someone straightens by reordering the holes,
+                // which FuzzCommandLineTests pins against.
+                "  {0,-18} {1,-20} {2}",
                 target.Name,
                 target.SpecName,
                 target.Summary));

@@ -1,9 +1,10 @@
 # `tests/Rendlio.Fuzz` — the FS-12 §14 fuzz harness
 
 A console app that feeds attacker-controlled bytes into the guards of FS-12 §3 (the ZIP/OPC walk)
-and §4 (the hardened XML reader) and reports anything those guards let out that the FS does not
-declare. SharpFuzz bridges it to AFL++; see `docs/adr/005-sharpfuzz-fuzzing.md` for why that
-dependency and what its licence is.
+and §4 (the hardened XML reader) — and, for one target, straight into FS-02's format-code compiler,
+which has no guard in front of it — and reports anything they let out that the FS does not declare.
+SharpFuzz bridges it to AFL++; see `docs/adr/005-sharpfuzz-fuzzing.md` for why that dependency and
+what its licence is.
 
 ## Command surface
 
@@ -31,13 +32,26 @@ and what puts the managed stack trace in the triage log.
 | `SharedStrings` | `fuzz-xml-sst` | …over `xl/sharedStrings.xml` bytes |
 | `CalcChainXml` | `fuzz-xml-calcchain` | …over `xl/calcChain.xml` bytes |
 | `DrawingXml` | `fuzz-xml-drawing` | …over `xl/drawings/drawing1.xml` bytes |
+| `NumberFormatParser` | `fuzz-numfmt` | `NumberFormatEngine.Compile` and `.Format` over a format code decoded from the input as UTF-16 code units |
 
-`fuzz-numfmt` (`NumberFormatParser`) is FS-12 §14.1's one **pending** M1 row and is deliberately
-absent here. Unlike the six above, its input is format code strings rather than part bytes, so no
-guard stands in front of it that could be fuzzed in the parser's place — and
-`src/Rendlio.NumberFormats` holds no code yet (FS-02). It stays in the nightly matrix, where the
-job skips it with a warning every night rather than failing; see the matrix invariant in
-`.github/workflows/fuzz-nightly.yml`. The M1S `fuzz-xml-chart` row is outside the programme.
+No M1 row is `pending`; the M1S `fuzz-xml-chart` row is outside the programme. The nightly job
+still resolves each matrix entry against `--list` and skips a target it cannot find, because that is
+what makes it safe to name a row in the matrix before it exists — see the matrix invariant in
+`.github/workflows/fuzz-nightly.yml`.
+
+**`NumberFormatParser` is the odd one, in three ways.** Its input is a format code rather than part
+bytes, so the byte → string step is code in this harness (`NumberFormatParse.Decode`) and not
+something a framework does: it reinterprets byte pairs as UTF-16 code units, little-endian, because
+a .NET `string` is a code-unit sequence and a lone surrogate in a format code is input to be
+classified rather than a crash. `Encoding.Unicode` would rewrite exactly those inputs to U+FFFD and
+put the whole class permanently out of the fuzzer's reach. Second, there is no guard in front of it:
+FS-02 answers hostile input by returning — §5 step 6 records a W2101 and substitutes the compiled
+`General` program, §4's 255-unit limit is the same shape under W2109 — so a seed's hostility shows up
+in `CompiledFormat.Diagnostics`, not in an exception, and `NumberFormatParserTargetTests` is where
+each seed is pinned to the code it reaches. Third, four of FS-01 §4.3's five value kinds are
+unconditional staged throws until the FS-02 front lands their renderers; the target absorbs those one
+value at a time so every kind is attempted, and the predicate it absorbs them with matches the staged
+message rather than the bare exception type.
 
 **What the six XML targets actually cover today.** FS-01's part parsers do not exist, so the six
 differ only in the part name they pass and in their seed corpora. What they drive is the guarded
@@ -61,6 +75,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 |---|---|
 | `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
 | the six XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
+| `NumberFormatParser` | FS-02's staged-path `NotImplementedException` and nothing else — matched on the message `NumberFormatEngine.Staged` writes, so the same type from anywhere else is still a finding. The set shrinks to empty when the front lands its last renderer; `Compile` already throws for no input at all |
 
 Anything else escapes and is a finding. Note what is deliberately **not** on those lists:
 `OperationCanceledException`. The harness passes `CancellationToken.None`, and the §8 deadline
@@ -143,6 +158,8 @@ dotnet tool install --global SharpFuzz.CommandLine
 dotnet publish tests/Rendlio.Fuzz -c Release -o fuzz-bin
 sharpfuzz fuzz-bin/Rendlio.Ooxml.dll
 sharpfuzz fuzz-bin/Rendlio.Report.dll
+sharpfuzz fuzz-bin/Rendlio.Model.dll
+sharpfuzz fuzz-bin/Rendlio.NumberFormats.dll
 
 AFL_SKIP_BIN_CHECK=1 AFL_SKIP_CPUFREQ=1 \
   afl-fuzz -i spec/fuzz-seeds/SheetXml -o findings -m none -t 10000 -- \
@@ -181,3 +198,9 @@ and until it is on, nothing else would notice this harness rotting. It asserts t
 registry ↔ matrix ↔ seed-directory agreement, replays every committed seed and every committed
 crash, pins the W-code each hostile seed was chosen to reach, and sweeps fixed truncations and
 byte flips of every seed through its target looking for an undeclared escape.
+
+`NumberFormatParser` needs its own suite for the reasons above — its refusals are return values, so
+the W-code pinning reads `CompiledFormat.Diagnostics` instead of a `Replay` line, and its decoder is
+code here rather than in a framework. `NumberFormatParserTargetTests` covers both, plus a bounded
+smoke run of 4 000 deterministic mutations from a fixed state, and the invariant that the corpus
+reaches every compile-time diagnostic FS-02 can currently emit.
