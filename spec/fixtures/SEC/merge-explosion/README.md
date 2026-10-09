@@ -84,7 +84,7 @@ throws `ResourceLimitException` belongs to FS-01's worksheet parser. **It exists
 `MergedCellsReader` (FS-01 §4.7) tallies declared `mergeCell` elements and tests the count against
 `ResourceLimits.MaxMergedRanges` as it goes, so the refusal happens before the ranges behind it are
 built. The count is per sheet, which FS-12 §5 does not state either way; the reading and its
-consequence are filed as FS-01 **OPEN-30**.
+consequence are filed as FS-01 **OPEN-34**.
 
 What is still pending is FS-12 §10's *output* half — that no output file and no `.rendlio-partial`
 remains — which needs the CLI front and cannot be asserted from `Rendlio.Ooxml.Tests`. It is written

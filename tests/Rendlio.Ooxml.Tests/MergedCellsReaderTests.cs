@@ -113,7 +113,7 @@ public sealed class MergedCellsReaderTests
     {
         // §4.7 states no rule for a @ref that names no rectangle and FS-01 offers no warning code
         // for schema-invalid markup, so the drop is a `skipped` occurrence and the occurrence is
-        // the whole entry (OPEN-29 (a)) — the reading §3 already uses for a col span outside the
+        // the whole entry (OPEN-33 (a)) — the reading §3 already uses for a col span outside the
         // grid. A row range ("1:3") and a column range ("A:C") are not ST_Ref even though §4.6's
         // grammar admits both shapes for a defined name; four column letters name no column, so
         // §4.7's clip does not repair them into XFD; and the trailing space is not whitespace the
@@ -207,7 +207,7 @@ public sealed class MergedCellsReaderTests
         // saturation because that is what "merges are clipped to sheet limits" says literally; the
         // alternative (dropping a range with no cell inside the grid, the way an unparseable @ref is
         // dropped) is equally available to a later reader, so the reading is filed as FS-01
-        // OPEN-29 (e) rather than assumed.
+        // OPEN-33 (e) rather than assumed.
         A1Text.Ranges(Run(Merges("A1048600:B1048700")).Only.Sheet.Merges)
             .ShouldBe(["A1048576:B1048576"]);
     }
@@ -218,7 +218,7 @@ public sealed class MergedCellsReaderTests
         // The consequence of the reading above, pinned so it is a decision rather than a surprise:
         // the invented one-cell range takes part in the overlap race, so a real merge on row
         // 1 048 576 arriving after it loses. Nothing is lost *silently* — the drop is W1020 plus an
-        // approximated occurrence, which is why OPEN-29 (e) is a documented reading and not a
+        // approximated occurrence, which is why OPEN-33 (e) is a documented reading and not a
         // defect — but the order decides which of the two survives, so both orders are asserted.
         // Both orders leave the same one accepted *range* — the two refs saturate onto it — so what
         // the assertion has to separate is which @ref the file lost, and the warning quotes that.
@@ -241,7 +241,7 @@ public sealed class MergedCellsReaderTests
     public void Merges_are_read_whether_or_not_the_count_attribute_agrees()
     {
         // §3's answer for sharedStrings — "@count/@uniqueCount attributes ignored, actual count
-        // used" — applied to mergeCells, which §4.7 does not restate (OPEN-29 (c)). A file whose
+        // used" — applied to mergeCells, which §4.7 does not restate (OPEN-33 (c)). A file whose
         // @count lies must neither truncate nor pad.
         A1Text.Ranges(Run("""<mergeCells count="99"><mergeCell ref="A1:B2"/><mergeCell ref="C1:D2"/></mergeCells>""").Only.Sheet.Merges)
             .ShouldBe(["A1:B2", "C1:D2"]);
@@ -250,7 +250,7 @@ public sealed class MergedCellsReaderTests
     [Fact]
     public void The_cap_is_spent_per_sheet_rather_than_across_the_workbook()
     {
-        // FS-01 OPEN-30's reading, and the only place it is observable. FS-12 §5's row states no
+        // FS-01 OPEN-34's reading, and the only place it is observable. FS-12 §5's row states no
         // scope for W8104 — the neighbouring row spells out "(workbook total)" and this one does
         // not — so it is read per sheet, matching the "Sheet parse" its own stage column names.
         // The consequence is that a workbook of n sheets may declare n times the cap, which the
