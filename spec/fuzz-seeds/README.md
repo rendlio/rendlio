@@ -24,13 +24,18 @@ directory lands with its entry point, not before. See `tests/Rendlio.Fuzz/README
 
 ## Choosing seeds
 
-FS-12 §14.2 seeds from `spec/fixtures/**`, extracted parts included. Two properties matter more
+FS-12 §14.2 seeds from `spec/fixtures/**`, extracted parts included. Three properties matter more
 than volume:
 
 1. **Small.** AFL's mutation budget is spent per byte. Every seed here is under 2 KB.
 2. **On the boundary.** A corpus of nothing but valid documents leaves the guards unexplored, and
    a corpus of nothing but rejects never reaches the code past them. Each target gets at least one
    clean input, and where a fixture already encodes a specific attack, that too.
+3. **Distinct.** The budget is divided across the corpus, so a second seed that starts where
+   another already starts buys nothing. No two seeds for one target hold the same bytes, and for
+   `NumberFormatParser` no two rows of the provenance table below claim the same format code —
+   both enforced, because the table grows by hand as fixtures land and the codes a new fixture
+   repeats are the plain ones already here.
 
 Deliberately *not* seeded: `spec/fixtures/SEC/ratio-bomb/`. Its `xl/sharedStrings.xml` inflates to
 4 MB from 4 KB, and paying that on every execution would cost more fuzzing throughput than the
