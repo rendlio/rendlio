@@ -421,6 +421,39 @@ public sealed class StyleTableReaderTests
     }
 
     [Fact]
+    public void A_numFmtId_only_a_cellStyleXfs_entry_names_is_reported_by_neither_code()
+    {
+        // The ids §6.3 resolves are `cellXfs`' alone — "a cellStyleXfs entry never reaches a cell
+        // (§6.2), so warning about its id would report a substitution that never happens" — and
+        // that exclusion is the set W2103's "once per distinct id" counts over, so it decides the
+        // cardinality as much as the dedup does. It is also *not* the rule this same part follows
+        // for fills, which count a cellStyleXfs reference deliberately (OPEN-29 (k), pinned by
+        // FillReaderTests.A_cellStyleXfs_reference_is_enough_to_make_a_fill_selectable).
+        //
+        // `A_named_styles_number_format_is_not_checked` already states the rule for the W2001 arm,
+        // with the same id 300 below. What it cannot state is the arm §6.3 added: an id the named
+        // table alone reaches now has a *second* reportable outcome, and the silence owed to it is
+        // a missing warning plus a missing F-NUM-builtin occurrence plus exit 0, none of which a
+        // `Has(W2001)` check can see. Both ids sit in one part so the two arms are claimed against
+        // the same read.
+        string body = MinimalTables
+            + """<cellStyleXfs count="2"><xf numFmtId="27" fontId="0" fillId="0" borderId="0"/>"""
+            + """<xf numFmtId="300" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>"""
+            + StylePackage.CellFormats("""<xf numFmtId="0" xfId="0"/>""")
+            + """<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""";
+
+        StyleRunResult run = StyleRun.Build(StylePackage.With(body));
+
+        // One id from each reportable arm, so a reader that counted the named table would be loud
+        // twice over, in two different codes.
+        run.Fault.ShouldBeNull();
+        run.Warnings.ShouldBeEmpty();
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Approximated).ShouldBeFalse();
+        run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
+        run.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
     public void The_W2103s_of_one_read_ascend_by_id_and_do_not_move_on_a_second_read()
     {
         // §6.3: "each is reported once per distinct numFmtId per conversion, ascending". Written
