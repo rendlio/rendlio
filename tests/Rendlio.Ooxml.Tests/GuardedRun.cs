@@ -44,13 +44,16 @@ internal sealed record GuardedRunResult(
 internal static class GuardedRun
 {
     /// <summary>
-    /// The FS-12, FS-01 and FS-11 tables an engine composes before any guard can warn. FS-11's
-    /// is here because off mode is part of every run (FS-11 §2): W6001 and W6002 fire on ordinary
-    /// input, so a table without them would turn a reportable finding into an exception.
+    /// The FS-12, FS-01, FS-11 and FS-02 tables an engine composes before any guard can warn.
+    /// FS-11's is here because off mode is part of every run (FS-11 §2): W6001 and W6002 fire on
+    /// ordinary input, so a table without them would turn a reportable finding into an exception.
+    /// FS-02's is here for the same reason: FS-01 §6.3's id → code resolution raises <b>W2103</b>
+    /// on any workbook that names one of FS-02 §16's fallback ids, which is ordinary input too.
     /// </summary>
     internal static WarningMessageTable Messages { get; } = SecurityWarnings.Messages
         .Combine(ParseWarnings.Messages)
-        .Combine(RecalcWarnings.Messages);
+        .Combine(RecalcWarnings.Messages)
+        .Combine(NumberFormatMessages.Messages);
 
     /// <summary>Walks a container from bytes.</summary>
     /// <param name="container">The container bytes.</param>

@@ -159,6 +159,7 @@
         "type": "Project",
         "dependencies": {
           "Rendlio.Model": "[1.0.0, )",
+          "Rendlio.NumberFormats": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )"
         }
       },

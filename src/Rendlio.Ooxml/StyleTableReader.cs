@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml;
@@ -106,6 +107,17 @@ public static class StyleTableReader
         "A cell format names a numFmtId that neither the workbook's own numFmts nor FS-02 §16's "
         + "built-in ids define, so FS-01 §6.3's General applied. The warning beside this entry "
         + "names the id.";
+
+    /// <summary>
+    /// The deviation wording for <c>F-NUM-builtin</c> when §6.3's second step landed on one of
+    /// FS-02 §16's fallback ids. One sentence for every occurrence, for the same reason as
+    /// <see cref="UnknownNumberFormatDetail"/>.
+    /// </summary>
+    internal const string ApproximatedNumberFormatDetail =
+        "A cell format names a built-in numFmtId that FS-02 §16 gives a fallback code rather than a "
+        + "pinned one — the reserved CJK/Thai blocks 23–36 and 50–58, or the four ids 41–44 whose "
+        + "ECMA-376 rows FS-02 has not transcribed (OPEN-12). The warnings beside this entry name "
+        + "each id and the code substituted for it.";
 
     /// <summary>
     /// Reads the workbook's style part.
@@ -358,15 +370,43 @@ public static class StyleTableReader
                 palette);
 
             // §6.3's effective id resolution — "custom table first, then the FS-02 §16 built-in
-            // table, else W2001 + General" — asked of the table this call is about to return, so
+            // table, else W2001 + General" — run through the one implementation of that ladder
+            // (BuiltInFormatCodes.Resolve) and asked of the table this call is about to return, so
             // the report and the table cannot disagree about an id whichever order the part wrote
             // its tables in. Once per distinct id, ascending: the alternative is one warning per
             // referencing xf, saying the same sentence about the same id repeatedly, and FS-02 §16
-            // spells its own sibling rule "emit W2103 once per id".
-            List<int> unknown = [.. _referencedNumberFormatIds.Where(id => !table.IsKnownNumberFormatId(id))];
-            foreach (int id in unknown)
+            // spells its own sibling rule "emit W2103 once per id". The ladder decides W2001 too,
+            // rather than a separate membership test beside it — two answers to "does this id name
+            // a format" is how an id ends up carrying both codes, or neither.
+            List<EffectiveNumberFormat> effective =
+                [.. _referencedNumberFormatIds.Select(id => BuiltInFormatCodes.Resolve(table.NumberFormats, id))];
+            List<EffectiveNumberFormat> unknown =
+                [.. effective.Where(static one => one.Origin == NumberFormatOrigin.Unknown)];
+            List<EffectiveNumberFormat> approximated =
+                [.. effective.Where(static one => one.Origin == NumberFormatOrigin.Approximated)];
+
+            foreach (EffectiveNumberFormat one in unknown)
             {
-                report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [id], _location);
+                report.Warn(ParseWarnings.UnknownNumberFormatId, WarningSeverity.Warn, [one.Id], _location);
+            }
+
+            // FS-02 §16's own half of W2103, emitted here because FS-02 §5's carrier table puts it
+            // here: it "fires at id → code resolution, which is upstream of Compile". Code, wording
+            // and severity all come from FS-02's published row — FS-01's table does not carry
+            // W2100–W2199 (FS-00 §8), and a copy of the row in ParseWarnings would collide with
+            // FS-02's at composition.
+            if (approximated.Count > 0)
+            {
+                WarningSeverity severity =
+                    NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated);
+                foreach (EffectiveNumberFormat one in approximated)
+                {
+                    report.Warn(
+                        NumberFormatWarnings.BuiltInApproximated,
+                        severity,
+                        [one.Id, one.Code],
+                        _location);
+                }
             }
 
             report.Add(
@@ -374,6 +414,20 @@ public static class StyleTableReader
                 unknown.Count > 0 ? FeatureStatus.Approximated : FeatureStatus.Rendered,
                 _location,
                 unknown.Count > 0 ? UnknownNumberFormatDetail : null);
+
+            // FS-02's feature, graded from FS-01's ladder — §16 says the fallback path reports
+            // `approximated`, and this is the step that substituted the code. Only that arm: an id
+            // §16 pins a code for was not approximated *here*, and claiming `rendered` for
+            // F-NUM-builtin would be this stage vouching for a rendering it never performs — the
+            // pinned code still has to compile and format, which is FS-02's and FS-03's to grade.
+            if (approximated.Count > 0)
+            {
+                report.Add(
+                    Features.F_NUM_Builtin,
+                    FeatureStatus.Approximated,
+                    _location,
+                    ApproximatedNumberFormatDetail);
+            }
 
             // §6.2 read as written. `rendered` even when an `@xfId` was out of range: the section
             // is explicit that such a value "has no effect on the resolved format", so nothing was

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Model;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -14,9 +15,11 @@ namespace Rendlio.Ooxml.Tests;
 /// assertions below are the ones its <c>README.md</c> writes out. Its ground truth is an oracle
 /// run against Excel 16.0.20228.20190 recorded in
 /// <c>docs/internal/oracle-probes/FS-01-open-1-6-7-9.md</c> §3 — not a reading of Rendlio.</para>
-/// <para><c>STY/numfmt-builtin-ids</c> is asserted at the <b>plumbing</b> level only. Its full
-/// assertion set needs FS-02's <c>Compile</c> to render the ids, and <c>Rendlio.NumberFormats</c>
-/// is still an empty project — see the fixture's README.</para>
+/// <para><c>STY/numfmt-builtin-ids</c> carries FS-01's whole fixture-table clause set: the §6.3
+/// plumbing — the custom override and the absence of W2001 — and the effective <b>code</b> each id
+/// resolves to, whose ground truth is FS-02 §16's table and whose fallback ids raise FS-02's
+/// <b>W2103</b>. What those codes then render each cell as is FS-02's <c>NUM/builtins</c>, not this
+/// file: §6.3 owns the id → code step and stops there.</para>
 /// </remarks>
 public sealed class XfResolutionFixtureTests
 {
@@ -267,16 +270,17 @@ public sealed class XfResolutionFixtureTests
     }
 
     [Fact]
-    public void Every_built_in_id_the_numfmt_fixture_uses_resolves_without_a_warning()
+    public void Every_built_in_id_the_numfmt_fixture_uses_resolves_without_a_W2001()
     {
         // §6.3's plumbing over FS-02 §16's implicit range: every id 0–49 names a format, so none
-        // of them is the W2001 path and the feature is `rendered`.
+        // of them is the W2001 path and F-STY-numfmt-table — the id *mapping* — is `rendered`. The
+        // fallback ids are not this feature's approximation: the mapping answered, and what it
+        // answered with is F-NUM-builtin's business two assertions down.
         StyleRunResult run = NumberFormats();
 
         run.Fault.ShouldBeNull();
         run.Has(ParseWarnings.UnknownNumberFormatId).ShouldBeFalse();
         run.Feature(Features.F_STY_NumfmtTable, FeatureStatus.Rendered).Count.ShouldBe(1);
-        run.ExitCode.ShouldBe(0);
 
         run.Table.CellFormats.Count.ShouldBe(StyleFixtures.BuiltInNumberFormatIds.Count);
         foreach (int id in StyleFixtures.BuiltInNumberFormatIds)
@@ -290,22 +294,135 @@ public sealed class XfResolutionFixtureTests
     public void The_custom_entry_wins_over_the_built_in_id_it_collides_with()
     {
         // §6.3: "custom numFmts/numFmt entries … override the built-in table on collision (valid
-        // per ECMA-376; no warning)". Which code FS-02 §16 gives id 5 is FS-02's business; what
-        // FS-01 owes is that the workbook's own entry is the one that comes out.
+        // per ECMA-376; no warning)". The silence is the claim, so it is asserted about id 5
+        // specifically rather than about the run: the workbook also names FS-02 §16's fallback ids,
+        // and those do warn.
         StyleRunResult run = NumberFormats();
 
         run.Table.NumberFormats.Keys.ShouldBe([StyleFixtures.OverriddenBuiltInId]);
         run.Table.TryGetNumberFormatCode(StyleFixtures.OverriddenBuiltInId, out string? code).ShouldBeTrue();
         code.ShouldBe(StyleFixtures.OverriddenFormatCode);
-        run.Warnings.ShouldBeEmpty();
+
+        Effective(run, StyleFixtures.OverriddenBuiltInId).ShouldBe(new EffectiveNumberFormat(
+            StyleFixtures.OverriddenBuiltInId,
+            StyleFixtures.OverriddenFormatCode,
+            NumberFormatOrigin.Custom));
+    }
+
+    [Fact]
+    public void The_reserved_number_ids_resolve_to_General_and_are_reported_approximated()
+    {
+        // FS-01's fixture-table clause "ids 23–26 → General + W2103", whose ground truth is
+        // FS-02 §16's reserved-block paragraph: the four non-date reserved ids take General.
+        StyleRunResult run = NumberFormats();
+
+        foreach (int id in Enumerable.Range(23, 4))
+        {
+            Effective(run, id).ShouldBe(
+                new EffectiveNumberFormat(id, BuiltInFormatCodes.General, NumberFormatOrigin.Approximated),
+                Invariant(id));
+            Warned(run, id, BuiltInFormatCodes.General);
+        }
+    }
+
+    [Fact]
+    public void The_reserved_date_ids_resolve_to_the_East_Asian_fallback_and_are_reported_approximated()
+    {
+        // "27–36 → m/d/yyyy East-Asian fallback + W2103". §16: "they are all date ids in the
+        // reserved CJK block: 27–36, 50–58 → m/d/yyyy". Ids 50–58 are outside this fixture's
+        // 0–49 range and are BuiltInFormatCodesTests' to pin.
+        StyleRunResult run = NumberFormats();
+
+        foreach (int id in Enumerable.Range(27, 10))
+        {
+            Effective(run, id).ShouldBe(
+                new EffectiveNumberFormat(
+                    id,
+                    BuiltInFormatCodes.ReservedDateFallback,
+                    NumberFormatOrigin.Approximated),
+                Invariant(id));
+            Warned(run, id, BuiltInFormatCodes.ReservedDateFallback);
+        }
+    }
+
+    [Fact]
+    public void The_unpinned_ids_take_the_reserved_blocks_fallback_and_assert_no_code_string()
+    {
+        // FS-02 OPEN-12: §16 prints no row for 41–44 and forbids inventing one — "a fixture …
+        // must not assert a code string for these four, and asserting one is the error OPEN-12
+        // exists to prevent". So the claim is the *fallback*, identical to 23–26's, and the
+        // absence of any pinned code. When OPEN-12 lands, this is the assertion that flips.
+        StyleRunResult run = NumberFormats();
+
+        foreach (int id in Enumerable.Range(41, 4))
+        {
+            BuiltInFormatCodes.Pinned.ContainsKey(id).ShouldBeFalse(Invariant(id));
+            Effective(run, id).ShouldBe(
+                new EffectiveNumberFormat(id, BuiltInFormatCodes.General, NumberFormatOrigin.Approximated),
+                Invariant(id));
+            Warned(run, id, BuiltInFormatCodes.General);
+        }
+    }
+
+    [Fact]
+    public void The_pinned_accounting_and_elapsed_ids_resolve_to_the_codes_section_16_prints()
+    {
+        // "37–40 render with the literal-space forms; 47 = mmss.0" — read against §16's own text,
+        // which puts the literal space in 37 and 38 and none in 39 and 40. Four strings verbatim
+        // rather than a shape, because the space is the thing that would go missing.
+        StyleRunResult run = NumberFormats();
+
+        Effective(run, 37).Code.ShouldBe("#,##0 ;(#,##0)");
+        Effective(run, 38).Code.ShouldBe("#,##0 ;[Red](#,##0)");
+        Effective(run, 39).Code.ShouldBe("#,##0.00;(#,##0.00)");
+        Effective(run, 40).Code.ShouldBe("#,##0.00;[Red](#,##0.00)");
+        Effective(run, 47).Code.ShouldBe("mmss.0");
+
+        foreach (int id in (int[])[37, 38, 39, 40, 47])
+        {
+            Effective(run, id).Origin.ShouldBe(NumberFormatOrigin.BuiltIn, Invariant(id));
+        }
+    }
+
+    [Fact]
+    public void The_fallback_ids_are_reported_once_each_and_graded_against_FS_02s_feature()
+    {
+        // FS-02 §16's cardinality rule, "emit W2103 once per id", and §5's carrier row placing the
+        // emitter at this resolution. The fixture names ids 0–49, so eighteen of them are fallback
+        // ids: 23–26, 27–36 and 41–44. One warning each, one aggregate occurrence, exit 1 — an
+        // approximation is rendered-with-warnings, not unsupported content.
+        StyleRunResult run = NumberFormats();
+
+        int[] fallback = [.. Enumerable.Range(23, 14), .. Enumerable.Range(41, 4)];
+
+        // The exact set, not just the count: an equal-sized list naming id 5 or one of §16's
+        // pinned ids would pass a count check, and "no W2103 for an id §16 pins a code for" is
+        // half of what the fixture is built to catch.
+        Approximations(run).ShouldBe(
+            [.. fallback.Select(id => ApproximationMessage(id, Effective(run, id).Code))],
+            ignoreOrder: true);
+        run.Warnings
+            .Where(warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInApproximated,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Severity)
+            .Distinct()
+            .ShouldBe([WarningSeverity.Warn]);
+
+        FeatureEntry entry = run.Feature(Features.F_NUM_Builtin, FeatureStatus.Approximated);
+        entry.Count.ShouldBe(1);
+        entry.Detail.ShouldBe(StyleTableReader.ApproximatedNumberFormatDetail);
+        run.HasFeature(Features.F_NUM_Builtin, FeatureStatus.Rendered).ShouldBeFalse();
+        run.ExitCode.ShouldBe(1);
     }
 
     [Theory]
     [MemberData(nameof(FixtureWorkbooks))]
     public void The_unreferenced_gray125_every_workbook_carries_stays_silent(string path)
     {
-        // The four assertions above claim "no warnings at all", and since FS-01 §6.5 landed that
-        // claim rests on OPEN-29 (k): fill 1 of a workbook Excel wrote is a bare
+        // The assertions above that claim "no warnings at all" rest, since FS-01 §6.5 landed, on
+        // OPEN-29 (k): fill 1 of a workbook Excel wrote is a bare
         // `<patternFill patternType="gray125"/>` that no `xf` names, §6.5 approximates `gray125`,
         // and reporting per table SLOT would put a W2003 and exit 1 on all four. Stated here as its
         // own fact so the four stay readable and a regression names the right rule.
@@ -348,6 +465,35 @@ public sealed class XfResolutionFixtureTests
     }
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// §6.3's ladder run over the table the fixture produced — the same call
+    /// <see cref="StyleTableReader"/> makes, so an assertion here cannot claim a code the report
+    /// disagreed about.
+    /// </summary>
+    private static EffectiveNumberFormat Effective(StyleRunResult run, int id) =>
+        BuiltInFormatCodes.Resolve(run.Table.NumberFormats, id);
+
+    /// <summary>Every W2103 message the run recorded, as the composed table worded them.</summary>
+    private static IReadOnlyList<string> Approximations(StyleRunResult run) =>
+    [
+        .. run.Warnings
+            .Where(static warning => string.Equals(
+                warning.Code,
+                NumberFormatWarnings.BuiltInApproximated,
+                StringComparison.Ordinal))
+            .Select(static warning => warning.Message),
+    ];
+
+    /// <summary>
+    /// W2103 as FS-02's own row words it, formatted through the report's table rather than spelled
+    /// here — the wording is FS-02's and a second copy of it in a test would drift silently.
+    /// </summary>
+    private static string ApproximationMessage(int id, string code) =>
+        NumberFormatMessages.Messages.Format(NumberFormatWarnings.BuiltInApproximated, [id, code]);
+
+    private static void Warned(StyleRunResult run, int id, string code) =>
+        Approximations(run).ShouldContain(ApproximationMessage(id, code), Invariant(id));
 
     private static StyleRunResult ApplyFlagsRun() => StyleRun.BuildFile(Workbook(ApplyFlags));
 

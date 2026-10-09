@@ -5,12 +5,18 @@
       "rendlio.model": {
         "type": "Project"
       },
+      "rendlio.numberformats": {
+        "type": "Project"
+      },
       "rendlio.report": {
         "type": "Project"
       }
     },
     "net8.0": {
       "rendlio.model": {
+        "type": "Project"
+      },
+      "rendlio.numberformats": {
         "type": "Project"
       },
       "rendlio.report": {
