@@ -114,6 +114,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/merged-overlap/input.xlsx",
+      "sha256": "4519dd7e40c447eef848d95a13ac2f14b4258429c35ab5c9b8d392d9b65205d3",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/merged-overlap/README.md §\"Ground truth\" — overlapping merged ranges are forbidden by ECMA-376, so §4.7's drop-and-W1020 rule can only be pinned by markup Excel will not accept. docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §2 bisected it at build 16.0.20326: three independent causes, each a row of the fixture's own table (the A1:B2/B2:C3 overlap, @ref column 16385, @ref row 1048580), and the same package opens once all three are replaced by in-contract equivalents.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/PARSE/print-settings/input.xlsx",
+      "sha256": "5f7446fde410b66d5890584324bd7fd1fc24c3cd774abdb84e05633ee9d9597a",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/print-settings/README.md §\"Ground truth\" — the Sparse sheet's <pageMargins left=\"0.7\"/> is the single cause, and it is the sheet that pins FS-01 §4.10 rule 2 (absent attribute ⇒ null). docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md §3 bisected it at build 16.0.20326: the Full sheet opens on its own, dangling @r:id and all, and each of pageMargins' six attributes is individually required — so there is no in-contract markup that states the element and omits an attribute.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/PARSE/report-locations-truncate/input.xlsx",
       "sha256": "85fed707d7c5a5f0459118675519e7095237f00dc121c1052421145be34d7808",
       "verdict": "opens",
