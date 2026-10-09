@@ -137,6 +137,7 @@ jobs:
       # gate's retry comes back — which would leave the retry unable to rescue the one thing it
       # exists for.
       - name: Test
+        id: test
         continue-on-error: true
         run: >
           dotnet test rendlio.sln -c Release --no-build
@@ -154,23 +155,34 @@ jobs:
       # `if: always()` is deliberate. When the step above fails, this is the step that says WHICH
       # assembly aborted or went missing, instead of leaving it forty lines up the log.
       #
-      # ONE whole-suite retry, and only for the three codes a re-run can change (RE-197). The host
-      # does not stop because of anything in this tree: the crash is a NullReferenceException in
-      # the test platform's own symbol reader, thrown out of the xunit adapter's end-of-run
-      # teardown — tools/test-gate/README.md §"Why a host stops" carries the measured trace. So the
-      # run that hit it has no verdict to give, and taking a second one is not a second opinion
-      # about the code. Three properties are what keep this a retry rather than a hole in the gate:
+      # ONE whole-suite retry, for a run whose findings are ALL crash-shaped (RE-197). The host does
+      # not stop because of anything in this tree: the crash is a NullReferenceException in the test
+      # platform's own symbol reader, thrown out of the xunit adapter's end-of-run teardown —
+      # tools/test-gate/README.md §"Why a host stops" carries the measured trace. So the run that hit
+      # it has no verdict to give, and taking a second one is not a second opinion about the code.
+      # Four properties are what keep this a retry rather than a hole in the gate:
       #   * the WHOLE solution re-runs. Re-running only the assembly that died would leave the
       #     other twenty-five unaccounted for in the directory that decides the verdict.
       #   * a FRESH results directory. Adding to the first one is two runs in one directory, and
       #     the gate refuses that (TRN009) precisely because no count in it belongs to a single run.
-      #   * TRN006 (short) and TRN008 (failing tests) are NOT retried, and neither is TRN001 or
-      #     anything else. Those are facts about the tree; asking again until they go away is how a
-      #     flaky suite becomes a green one.
+      #   * a crash code has to be PRESENT (TRN003/TRN004/TRN005) and nothing outside the crash
+      #     family may be. Two conditions, not one: "contains TRN003" is true of a run that ALSO
+      #     failed a test, and retrying that one would let TRN008 through on a green job. TRN006
+      #     (short) rides along — a crash plus a short count is the 2026-10-07 crash-that-LOSES-tests
+      #     signature and is the case most worth retrying — but never triggers a retry by itself.
+      #   * everything else blocks: TRN001, TRN002, TRN007, TRN008, TRN009, TRN010, TRN011. Those are
+      #     facts about the tree; asking again until they go away is how a flaky suite becomes a
+      #     green one. TRN002 is on this side because nothing has measured a truncated TRX as
+      #     crash-shaped — if a run ever shows one beside a TRN003, that is the measurement that
+      #     moves it.
+      # The two patterns are a single ERE each so that CiRetryTests can lift them out of this file
+      # and run them against real multi-code log bodies, rather than assert how they are spelled.
       # `::warning::` so the retry can never be silent. A suite that starts needing it every run is
       # a regression, and the annotation is the only thing that would make that visible.
       - name: Test gate — every assembly reported, nothing aborted, nothing short
         if: always()
+        env:
+          TEST_STEP_OUTCOME: ${{ steps.test.outcome }}
         run: |
           mkdir -p artifacts
           gate() {
@@ -179,8 +191,18 @@ jobs:
             cat "$2"
             return $rc
           }
-          if gate artifacts/test-results artifacts/test-gate-first.log; then exit 0; fi
-          if ! grep -qE 'TRN003|TRN004|TRN005' artifacts/test-gate-first.log; then
+          if gate artifacts/test-results artifacts/test-gate-first.log; then
+            # The belt on the step above's continue-on-error. Reachable only with the gate GREEN, so
+            # it cannot mask the crash — on the crash this branch is not taken. What it catches is
+            # the one case nothing else watches: the runner failed and the gate saw nothing wrong.
+            if [ "$TEST_STEP_OUTCOME" != "success" ]; then
+              echo "::error::the gate is green but the Test step came back '$TEST_STEP_OUTCOME' — the runner and the gate disagree, and the gate cannot be the verdict for something it cannot see."
+              exit 1
+            fi
+            exit 0
+          fi
+          if ! grep -qE '^TRN(003|004|005):' artifacts/test-gate-first.log \
+            || grep -qE '^TRN(001|002|007|008|009|010|011):' artifacts/test-gate-first.log; then
             echo "::error::the gate is red for something a re-run cannot change; not retrying."
             exit 1
           fi
@@ -198,7 +220,19 @@ jobs:
       # limit / 5 internal error, per FS-00) against committed snapshots under
       # tests/Rendlio.Cli.Tests/Snapshots/. Any diff is a CLI surface change: update the
       # CLI spec in docs/FS first, then the snapshots, in the same PR.
+      #
+      # `continue-on-error` for the RE-197 reason, and it costs nothing here because this step's
+      # merge-blocking power is redundant: it is a FILTERED re-run of tests the solution-wide run
+      # above already executed unfiltered, and Rendlio.Cli.Tests has a row in
+      # spec/test-assemblies.json — so a drift is a failing test in the gated run (TRN008) and the
+      # job is red from the gate whatever this step does. What the step is for, per the comment
+      # above, is a separately named entry in the checks list, and it still is one. Without the flag
+      # this would be a second unguarded VSTest host in a merge-blocking job, exposed to exactly the
+      # crash the gate step exists to absorb, with no gate behind it to say so — and
+      # Rendlio.Cli.Tests is one of the assemblies the 2026-10-07 measurement caught losing tests.
+      # Pinned by CiRetryTests.The_second_test_host_in_this_job_cannot_block_the_queue_on_its_own.
       - name: CLI spec snapshot check
+        continue-on-error: true
         run: >
           dotnet test tests/Rendlio.Cli.Tests -c Release --no-build
           --filter "Category=SpecSnapshot"

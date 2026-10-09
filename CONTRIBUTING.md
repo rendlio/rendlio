@@ -58,9 +58,13 @@ dotnet run --project tools/test-gate -- check --results artifacts/test-results-r
 
 Once, whole, and somewhere new. **Never re-run just the assembly that died** — the other
 twenty-five would still be the failed run's, and dropped into the same directory the two runs
-together are `TRN009`. **Never re-run for `TRN006` or `TRN008`**: a short count and a failing test
-are facts about the tree. If the retry reddens the same way, it is not the flake — say so and stop.
-`build.yml` does this for you in CI, once, under the same three codes.
+together are `TRN009`. If the retry reddens the same way, it is not the flake — say so and stop.
+
+**A crash code has to be there, and nothing else may be.** `TRN006` alongside one of the three is
+the crash-that-lost-tests case and is re-run with them; `TRN006` on its own is not. Anything else in
+the log — above all `TRN008` — cancels the re-run even when a `TRN003` is sitting next to it: a
+short count and a failing test are facts about the tree, and a run that crashed *and* failed a test
+is still a run that failed a test. `build.yml` does this for you in CI, once, under the same rule.
 
 `dotnet format rendlio.sln` (without `--verify-no-changes`) fixes what the gate reports.
 The build enforces the code-style analyzers; the format gate additionally enforces the
