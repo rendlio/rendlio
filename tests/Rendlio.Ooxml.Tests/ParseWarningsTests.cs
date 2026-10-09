@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using Rendlio.NumberFormats;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -194,6 +195,29 @@ public sealed partial class ParseWarningsTests
         }
 
         composed.Contains(SecurityWarnings.DtdProhibited).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void W2103_is_registered_by_FS_02_alone_even_though_this_module_emits_it()
+    {
+        // FS-01 §6.3's id → code resolution raises W2103 (FS-02 §5's carrier table), which makes
+        // this the one code this module emits and does not own. FS-00 §8 gives W2100–W2199 to
+        // FS-02, whose module already publishes the row — so the emitter reaches for FS-02's
+        // constant and this table stays silent about it. Both halves asserted, because either
+        // alone would let the wrong fix through: a row added here would throw at composition, and
+        // a row missing from both would throw at the first emit.
+        ParseWarnings.Messages.Contains(NumberFormatWarnings.BuiltInApproximated).ShouldBeFalse();
+        NumberFormatMessages.Messages
+            .Contains(NumberFormatWarnings.BuiltInApproximated)
+            .ShouldBeTrue();
+
+        WarningMessageTable composed = ParseWarnings.Messages.Combine(NumberFormatMessages.Messages);
+
+        composed.Contains(ParseWarnings.UnknownNumberFormatId).ShouldBeTrue();
+        composed.Format(NumberFormatWarnings.BuiltInApproximated, [27, "m/d/yyyy"])
+            .ShouldBe("Built-in numFmtId 27 approximated with 'm/d/yyyy'");
+        NumberFormatMessages.Severity(NumberFormatWarnings.BuiltInApproximated)
+            .ShouldBe(WarningSeverity.Warn);
     }
 
     [Fact]

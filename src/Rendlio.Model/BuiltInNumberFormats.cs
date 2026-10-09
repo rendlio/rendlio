@@ -7,7 +7,13 @@ namespace Rendlio.Model;
 /// <para>FS-01 does "id plumbing only; the normative id → format-code mapping is FS-02 §16". This
 /// type is that split made structural: it answers "does this id name a built-in format at all",
 /// which is what decides <b>W2001</b>, and it carries no format codes, because a second copy of
-/// FS-02's table living in the model would be a copy that can drift from the one that renders.</para>
+/// FS-02's table living in the model would be a copy that can drift from the one that renders.
+/// The codes themselves live in <c>Rendlio.NumberFormats.BuiltInFormatCodes</c>, beside FS-02's own
+/// warning table and inside the module that owns §16; §6.3's full ladder — custom table, then those
+/// codes, else W2001 — is <c>BuiltInFormatCodes.Resolve</c>, which this project cannot call because
+/// that library is a reference-free leaf (FS-00 §4). The two agreeing about the id *range* is
+/// therefore a test's job, not the compiler's:
+/// <c>BuiltInFormatCodesTests.The_models_id_set_and_this_table_answer_the_same_range</c>.</para>
 /// <para><b>Where the range comes from.</b> FS-02 §16 opens "Ids 0–49 are implicit (no
 /// <c>numFmt</c> element)", declares itself "the complete index for the id space 0–58", and closes
 /// "Ids 23–36 and 50–58 are reserved/locale-specific"; its feature row is titled "Built-in
