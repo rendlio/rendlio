@@ -133,7 +133,7 @@ public sealed record ReportEnvelope(
 /// <param name="Features">Feature outcomes, ordered by (id, status).</param>
 /// <param name="Fonts">Font outcomes.</param>
 /// <param name="Formulas">Formula and recalculation facts.</param>
-/// <param name="Warnings">Warnings, ordered by (severity desc, code, first location).</param>
+/// <param name="Warnings">Warnings, ordered by (severity descending, code, location) — FS-09 §6.</param>
 /// <param name="Timings">Stage timings.</param>
 public sealed record CompatibilityReport(
     EngineInfo Engine,

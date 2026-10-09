@@ -203,7 +203,8 @@ public sealed class ReportBuilder
             .ThenBy(static s => s.Reason)],
         [.. _missingFonts.OrderBy(static f => f, StringComparer.Ordinal)]);
 
-    // FS-09 §6: severity descending, then code, then first location. OrderBy is a stable
+    // FS-09 §6, the engine's one ordering rule (FS-01 OPEN-36): severity descending, then code,
+    // then location — ordinal by (sheet, ref, objectId), an absent one first. OrderBy is a stable
     // sort, so warnings that tie on all three keep the order the pipeline recorded them in.
     private List<ReportWarning> OrderWarnings() =>
     [
@@ -234,10 +235,9 @@ public sealed class ReportBuilder
             }
         }
 
-        // Which 20 locations are retained follows the FS-09 §6 wording ("appends locations
-        // up to 20"), i.e. recording order. Their ORDER in the output is sorted, because
-        // stages may record concurrently and unsorted output would not be reproducible.
-        // FS-09 does not pin this down — see FS-09 OPEN-3.
+        // Their ORDER in the output is FS-09 §6's ordinal (sheet, ref, objectId), which FS-01
+        // OPEN-36 made the engine's one rule. Which 20 are RETAINED still follows §6's wording
+        // ("appends locations up to 20"), i.e. recording order — the half FS-09 OPEN-3 keeps open.
         internal FeatureEntry ToEntry(string id, FeatureStatus status) => new(
             id,
             status,
