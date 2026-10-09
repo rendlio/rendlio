@@ -123,6 +123,23 @@ public sealed class UnrenderedSheetsFixtureTests
             .ShouldAllBe(warning => warning.Location!.Sheet != "Alpha");
     }
 
+    [Fact]
+    public void The_in_memory_overload_reaches_the_stage_the_same_way_the_file_one_does()
+    {
+        // Both entry points grew the parameter and only one of them is driven above, but the
+        // container overload is the one every hostile-input and limits test builds a run from —
+        // so it is the one a later edit is most likely to reach for. Same workbook, same
+        // selection, same verdict, read through the other door.
+        WorksheetRunResult result = WorksheetRun.Build(
+            File.ReadAllBytes(RepoPaths.FixtureInput(ParseFixtures.WorkbookSheets)),
+            printSelection: NonWorksheets);
+
+        result.Count(ParseWarnings.SheetNotRendered).ShouldBe(3);
+        result.Feature(Features.F_LAY_Chartsheet, FeatureStatus.Unsupported).Count.ShouldBe(1);
+        result.Feature(Features.F_PARSE_Workbook, FeatureStatus.Unsupported).Count.ShouldBe(2);
+        result.ExitCode.ShouldBe(2);
+    }
+
     private static WorksheetRunResult Run(IReadOnlySet<int>? selection) =>
         WorksheetRun.BuildFile(
             RepoPaths.FixtureInput(ParseFixtures.WorkbookSheets),

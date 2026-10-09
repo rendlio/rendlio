@@ -257,6 +257,68 @@ public sealed class ImageFixtureTests
         worksheet.ShouldContain($"""<drawing r:id="{ImageFixtures.DrawingRelationshipId}"/>""");
     }
 
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_anchor_states_the_extent_the_ledger_row_was_measured_at(string fixture)
+    {
+        // The other half of the `opens` row, and the half nothing pinned. Both READMEs cite the
+        // same Excel observation — "msoPicture shapes at 72 pt × 72 pt, which is the anchor
+        // extent" — and 914 400 EMU is one inch, so 72 pt is that number and no other. A generator
+        // edit that moved the extent would leave two ledger rows quoting a measurement the bytes no
+        // longer produce, which is the exact rot ExcelVerdictFixturePackageTests exists to catch;
+        // asserted from the committed markup so it reds here first.
+        const int emuPerPoint = 12_700;
+        (ImageFixtures.AnchorExtentEmu / emuPerPoint).ShouldBe(72);
+
+        string drawing = Part(fixture, ImageFixtures.DrawingPart);
+        int pictures = ImageFixtures.Media(fixture).Count;
+
+        // Twice per picture: `xdr:ext` is what oneCellAnchor states outright and `a:ext` is the
+        // shape's own transform. Both, because a picture whose two disagree is a shape Excel
+        // resolves by one of them and a layout stage by the other.
+        Occurrences(drawing, $"""<xdr:ext cx="{ImageFixtures.AnchorExtentEmu}" cy="{ImageFixtures.AnchorExtentEmu}"/>""")
+            .ShouldBe(pictures);
+        Occurrences(drawing, $"""<a:ext cx="{ImageFixtures.AnchorExtentEmu}" cy="{ImageFixtures.AnchorExtentEmu}"/>""")
+            .ShouldBe(pictures);
+    }
+
+    [Fact]
+    public void A_media_part_outside_the_media_directory_is_refused_rather_than_mis_sliced()
+    {
+        // The guard both READMEs credit with catching the bug this package nearly shipped: a
+        // mis-sliced part name gave every drawing relationship a target that resolved to nothing,
+        // and a dangling `a:blip/@r:embed` fails neither the parse nor an Excel open — it silently
+        // anchors a picture at nothing. So the guard is the only thing standing between a moved
+        // media part and a fixture that pins nothing, and until now it had no test of its own.
+        MediaSpec inside = ImageFixtures.RasterMedia[0];
+        ImageFixtures.FileNameOf(inside).ShouldBe("image1.bmp");
+
+        Should.Throw<ArgumentNullException>(() => ImageFixtures.FileNameOf(null!));
+
+        // xl/image1.bmp shares a prefix with xl/media/ up to the third character, which is what a
+        // blind slice would take its length from.
+        Should.Throw<ArgumentException>(() => ImageFixtures.FileNameOf(inside with { PartName = "xl/image1.bmp" }))
+            .Message.ShouldContain(ImageFixtures.MediaDirectory);
+        Should.Throw<ArgumentException>(() => ImageFixtures.FileNameOf(inside with { PartName = "image1.bmp" }));
+        Should.Throw<ArgumentException>(() =>
+            ImageFixtures.FileNameOf(inside with { PartName = "/xl/media/image1.bmp" }));
+    }
+
+    [Fact]
+    public void An_unknown_fixture_name_is_refused_by_every_entry_point()
+    {
+        // Both switches end in a throw and both are reachable from FixtureRegeneration, which
+        // walks ImageFixtures.All. A silent default would turn a typo in that list into a fixture
+        // written from the wrong generator — with RENDLIO_WRITE_FIXTURES=1 set, over committed
+        // bytes.
+        Should.Throw<ArgumentOutOfRangeException>(() => ImageFixtures.Build("IMG/no-such-fixture"));
+        Should.Throw<ArgumentOutOfRangeException>(() => ImageFixtures.Media("IMG/no-such-fixture"));
+
+        // Case matters: the constants are the part of the contract RepoPaths resolves a directory
+        // from, and Windows would happily open a differently-cased one.
+        Should.Throw<ArgumentOutOfRangeException>(() => ImageFixtures.Build("img/raster-transcode"));
+    }
+
     private static GraphRunResult Graph(string fixture) =>
         GraphRun.BuildFile(RepoPaths.FixtureInput(fixture));
 
