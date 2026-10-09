@@ -50,6 +50,24 @@ Overlapping merged ranges are **forbidden by ECMA-376**, so this file is out-of-
 construction and could not have been produced by Excel. §4.7's rule is the robustness answer for a
 producer that writes them anyway; the fixture is what pins that answer.
 
+### Desktop Excel refuses this workbook, and that is declared
+
+Ledger row: `refuses-by-design` (`spec/excel-verdicts.json`; the taxonomy is
+`spec/fixtures/README.md` §1, second category). Excel 16.0.20326 will not open these bytes, and the
+bisect that says why is
+`docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md` §2. There are
+**three** independent causes and every one of them is a row of the table above:
+
+- the overlap pair `A1:B2` + `B2:C3` — merges #1–#2, which is `W1020`'s whole subject;
+- `A10:XFE12` — merge #3, column 16 385. Pulled back to `A10:XFD12` the same package opens;
+- `A1048575:B1048580` — merge #5, row 1 048 580. Pulled back to row 1 048 576 it opens.
+
+Replace all three with in-contract equivalents and the package opens, which is what rules out a
+fourth cause hiding behind them. So the refusal is not a packaging accident and there is nothing
+here to fix: each cause is a rule §4.7 states, and removing it would delete the thing being pinned.
+The clip rows double as a measurement of where Excel puts the grid edge — `XFD` and row 1 048 576
+open, one past either refuses — which is where FS-00 §6 puts it.
+
 ## Assertions
 
 `tests/Rendlio.Ooxml.Tests/MergedOverlapFixtureTests.cs`:

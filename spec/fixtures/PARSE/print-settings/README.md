@@ -32,6 +32,10 @@ would come out inverted. So `Sparse` writes `<pageSetup/>` with no attributes at
 `pageMargins` with only `@left`, a `headerFooter` with an *empty* `oddHeader`, and an empty
 `rowBreaks` — the four shapes that separate "absent", "present and empty", and "present and stated".
 
+Three of those four are in contract; the `pageMargins` is not, and cannot be. All six of its
+attributes are required, so the sheet that pins rule 2 is the sheet desktop Excel refuses — see
+§"Ground truth" below, which is where this workbook's ledger verdict is declared.
+
 `Sparse` also carries a `<pageSetUpPr/>` with no `@fitToPage`, which reads **false**: the element's
 presence is the fact §3 records, and null is reserved for a sheet that declares no `pageSetUpPr` at
 all — which is what `Bare` is.
@@ -83,6 +87,29 @@ so the table is the artefact, not the fixture.
 
 Every value in `Full` is schema-valid and distinct from its neighbours (six different margins, two
 different dpi values), so an attribute read into the wrong slot cannot pass by coincidence.
+
+### Desktop Excel refuses this workbook, and that is declared
+
+Ledger row: `refuses-by-design` (`spec/excel-verdicts.json`; the taxonomy is
+`spec/fixtures/README.md` §1, second category). Excel 16.0.20326 will not open these bytes, and the
+bisect that says why is
+`docs/internal/oracle-probes/FS-01-merged-overlap-and-print-settings-refusals.md` §3. There is
+exactly **one** cause and it is not on the sheet the markup above would make you suspect:
+
+> the `Sparse` sheet's **`<pageMargins left="0.7"/>`**.
+
+The `Full` sheet — the whole of it, including the dangling `@r:id="rId9"` that no relationship
+backs, the six attributes FS-03 §5.5 ignores, and both break lists — **opens** when probed on its
+own. `Bare` opens. Complete `Sparse`'s margins to six attributes and the committed package opens.
+
+The probe also measured *why*: **each** of `pageMargins`' six attributes is individually required —
+omitting any single one is refused, while omitting the element entirely opens. So there is **no
+in-contract way** to write a `pageMargins` that is present with an attribute absent, which is
+precisely the distinction §4.10 rule 2 exists to draw. Out-of-contract bytes are the only way to
+pin it, exactly as ECMA-376's ban on overlapping merges makes `PARSE/merged-overlap` unopenable —
+and the precedent for declaring it is `PARSE/sheetdata-unordered`, whose refusal is likewise the
+finding rather than a defect (`docs/internal/oracle-probes/FS-01-open-1-6-7-9.md` §6). There is
+nothing here to fix.
 
 ## Assertions
 
