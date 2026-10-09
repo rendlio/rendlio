@@ -26,10 +26,10 @@ Row 4 is the reason the fixture exists in this shape. `XFD12:XFD13` touches `A10
 from column 16 385 to `XFD`. So §4.7's clip has to run **before** its overlap test: the other order
 leaves the accepted set holding two ranges that share a cell, which is the state the rule exists to
 prevent. §4.7 lists the two rules in the opposite order and does not say which applies first — FS-01
-**OPEN-29 (b)**.
+**OPEN-33 (b)**.
 
 `mergeCells/@count` is truthful (6) and is ignored either way: the elements are tallied, which is
-the answer §3 already gives for `sharedStrings`' own count attributes (OPEN-29 (c)).
+the answer §3 already gives for `sharedStrings`' own count attributes (OPEN-33 (c)).
 
 The sheet carries one cell, `A1`, which is the anchor of merge #1 — the cell §4.7 says supplies the
 merged block's value and format. Nothing here asserts that: anchor semantics are the layout

@@ -164,10 +164,11 @@ public sealed class PrintSettingsFixtureTests
         run.Status.ShouldBe(ReportStatus.Success);
         run.ExitCode.ShouldBe(0);
 
-        // The only feature entries are the `rendered` ones the workbook and worksheet readers
-        // record for a faithful parse; nothing about printing is a deviation.
+        // The only feature entries are the `rendered` ones the workbook, worksheet and value
+        // readers record for a faithful parse; nothing about printing is a deviation.
         run.Features.Select(static entry => (entry.Id, entry.Status, entry.Count))
             .ShouldBe([
+                (Features.F_PARSE_CellValues, FeatureStatus.Rendered, 1),
                 (Features.F_PARSE_Workbook, FeatureStatus.Rendered, 1),
                 (Features.F_PARSE_Worksheet, FeatureStatus.Rendered, 3),
             ]);
