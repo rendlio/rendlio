@@ -112,6 +112,60 @@ public sealed class ReportBuilderTests
     }
 
     [Fact]
+    public void A_warning_with_no_location_precedes_a_located_one_when_severity_and_code_tie()
+    {
+        // FS-09 §6's null-location rule on its own. It decides nothing except inside a
+        // (severity, code) tie, so it takes two warnings that share both to reach it — and the
+        // test above never does: its two W3001s are both located, and its two unlocated warnings
+        // differ in severity, so the rule is settled before location is consulted either time.
+        // Recorded located-first, so green means the comparer moved it rather than the recording
+        // order happening to be the answer.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Warn("W3001", WarningSeverity.Error, ["Data"], ReportLocation.ForSheet("A"));
+        builder.Warn("W3001", WarningSeverity.Error, ["Data"]);
+
+        IReadOnlyList<ReportWarning> warnings = builder.Build(ReportFactory.Envelope()).Warnings;
+
+        warnings.Select(static w => w.Location?.Sheet).ShouldBe([null, "A"]);
+    }
+
+    [Fact]
+    public void Locations_that_tie_on_sheet_and_ref_break_on_object_id()
+    {
+        // The third component of FS-09 §6's (sheet, ref, objectId), which no other test reaches:
+        // the rest vary the sheet or the ref, so a comparer that stopped after `ref` would leave
+        // every one of them green. The null objectId also puts §6's "an absent component first"
+        // on a component other than `sheet`, where it is the only assertion of it.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, new ReportLocation("S", "A1", "chart2"));
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, new ReportLocation("S", "A1", "chart1"));
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, new ReportLocation("S", "A1", null));
+
+        FeatureEntry entry = builder.Build(ReportFactory.Envelope()).Features.ShouldHaveSingleItem();
+
+        entry.Locations.Select(static l => l.ObjectId).ShouldBe([null, "chart1", "chart2"]);
+    }
+
+    [Fact]
+    public void Sheet_names_compare_ordinal_so_an_upper_case_name_precedes_a_lower_case_one()
+    {
+        // "Ordinal" in FS-09 §6 is meant as the whole word: 'Z' (U+005A) precedes 'a' (U+0061),
+        // which every case-insensitive and every linguistic comparison reverses. Every other
+        // location test names its sheets in one case, so nothing else in the suite tells the two
+        // apart. Asserted on both lists, because they are two call sites of the one rule.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForSheet("a"));
+        builder.Add(Features.F_CHT_Stacked, FeatureStatus.Unsupported, ReportLocation.ForSheet("Z"));
+        builder.Warn("W3001", WarningSeverity.Error, ["a"], ReportLocation.ForSheet("a"));
+        builder.Warn("W3001", WarningSeverity.Error, ["Z"], ReportLocation.ForSheet("Z"));
+
+        CompatibilityReport report = builder.Build(ReportFactory.Envelope());
+
+        report.Features.ShouldHaveSingleItem().Locations.Select(static l => l.Sheet).ShouldBe(["Z", "a"]);
+        report.Warnings.Select(static w => w.Location?.Sheet).ShouldBe(["Z", "a"]);
+    }
+
+    [Fact]
     public void The_first_non_null_detail_wins()
     {
         ReportBuilder builder = ReportFactory.Builder();
