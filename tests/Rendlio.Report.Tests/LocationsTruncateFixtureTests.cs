@@ -8,6 +8,11 @@ namespace Rendlio.Report.Tests;
 /// report must say 20 locations, <c>locationsTruncated: true</c> and <c>count: 25</c>
 /// (FS-09 §2, §6). The locations come out of the fixture workbook rather than being
 /// hard-coded, so the assertion is about the fixture and not about this test file.
+/// <para>
+/// This is FS-09 OPEN-3's fixture. Its <em>ordering</em> half closed with FS-01 OPEN-36 — the
+/// ordinal (sheet, ref, objectId) below is the engine's one rule — and only the retention half
+/// stays open: which 20 of the 25 survive is still the order stages recorded them in.
+/// </para>
 /// </summary>
 public sealed class LocationsTruncateFixtureTests
 {
@@ -59,8 +64,20 @@ public sealed class LocationsTruncateFixtureTests
         feature.GetProperty("locations").GetArrayLength().ShouldBe(20);
         feature.GetProperty("locationsTruncated").GetBoolean().ShouldBeTrue();
 
-        // The retained locations are ordinal-ordered, so A1, A10..A19, A2, A20..
-        feature.GetProperty("locations")[0].GetProperty("ref").GetString().ShouldBe("A1");
+        // The retained locations are ordinal-ordered by (sheet, ref, objectId), so A1 is followed
+        // by A10..A19 and only then by A2. That is now a decision rather than an artefact: FS-01
+        // OPEN-36 withdrew FS-01 §7's rival "(row, column)" reading, and FS-09 OPEN-3 was
+        // re-scoped to its retention half alone. Spelled out in full, because the whole sequence
+        // is what a consumer reads and the first element alone would not have caught a numeric
+        // sort.
+        feature.GetProperty("locations")
+            .EnumerateArray()
+            .Select(static location => location.GetProperty("ref").GetString())
+            .ShouldBe(
+                [
+                    "A1", "A10", "A11", "A12", "A13", "A14", "A15", "A16", "A17", "A18", "A19",
+                    "A2", "A20", "A3", "A4", "A5", "A6", "A7", "A8", "A9",
+                ]);
     }
 
     [Fact]

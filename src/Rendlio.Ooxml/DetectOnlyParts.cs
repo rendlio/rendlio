@@ -244,8 +244,11 @@ public static class DetectOnlyParts
             return false;
         }
 
-        // No location: these are workbook-level facts, and §7 puts workbook-level warnings first
-        // — which is where a null location sorts (ReportLocationComparer puts nulls first).
+        // No location because there is none to give: these are facts about the package, not
+        // about a sheet or a cell. It buys no position in the report — FS-09 §6 leads with
+        // severity, and its null-location-first rule only breaks a tie *within* one
+        // (severity, code). FS-01 §7 used to promise workbook-level warnings came first; OPEN-36
+        // withdrew that, and Fs01OrderingContractTests pins the W1013 that disproves it.
         report.Warn(code, severity, kind is null ? [] : [kind]);
         return true;
     }
