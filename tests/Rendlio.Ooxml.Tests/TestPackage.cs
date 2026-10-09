@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Rendlio.Ooxml.Tests;
@@ -191,6 +192,55 @@ internal static class TestPackage
                 ? Array.Empty<(string, string)>()
                 : [("xl/worksheets/_rels/sheet1.xml.rels", Rels([.. relationships]))],
             .. extra,
+        ]);
+    }
+
+    /// <summary>
+    /// The same package with <em>several</em> worksheets, one body each — for the tests whose
+    /// subject is a per-sheet fact, which needs a second sheet before it is one at all.
+    /// </summary>
+    /// <param name="worksheetBodies">
+    /// The children of each <c>worksheet</c> element, in workbook sheet order. Sheet <c>n</c> is
+    /// named <c>Sheet{n}</c> and lives in <c>xl/worksheets/sheet{n}.xml</c>, so the workbook's
+    /// <c>sheets</c> order and its worksheet relationships agree — which is what
+    /// <see cref="WorksheetRun"/> matches parts to sheets by.
+    /// </param>
+    /// <returns>The container bytes.</returns>
+    /// <remarks>
+    /// Kept beside <see cref="WithWorksheetBody"/> rather than folded into it: that one declares
+    /// the <c>mc</c> and <c>foo</c> namespaces its callers write markup-compatibility bodies
+    /// against, and a sheet count is not the axis those tests vary.
+    /// </remarks>
+    internal static byte[] WithWorksheetBodies(params string[] worksheetBodies)
+    {
+        var sheets = new StringBuilder();
+        List<(string PartName, string Type)> overrides = [("/xl/workbook.xml", WorkbookType)];
+        var relationships = new List<Rel>();
+        var parts = new List<(string Name, string Content)>();
+
+        for (int index = 0; index < worksheetBodies.Length; index++)
+        {
+            string id = string.Create(CultureInfo.InvariantCulture, $"rId{index + 1}");
+            string target = string.Create(CultureInfo.InvariantCulture, $"worksheets/sheet{index + 1}.xml");
+            sheets.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="Sheet{index + 1}" sheetId="{index + 1}" r:id="{id}"/>""");
+            overrides.Add(("/xl/" + target, WorksheetType));
+            relationships.Add(Rel.Office(id, "worksheet", target));
+            parts.Add((
+                "xl/" + target,
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}">{worksheetBodies[index]}</worksheet>"""));
+        }
+
+        return Of(
+        [
+            ("[Content_Types].xml", ContentTypes([.. overrides])),
+            ("_rels/.rels", Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
+            (
+                "xl/workbook.xml",
+                $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsPrefix}"><sheets>{sheets}</sheets></workbook>"""),
+            ("xl/_rels/workbook.xml.rels", Rels([.. relationships])),
+            .. parts,
         ]);
     }
 
