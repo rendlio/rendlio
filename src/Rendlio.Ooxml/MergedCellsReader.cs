@@ -39,7 +39,7 @@ internal sealed class MergedCellsReader
 
     /// <summary>
     /// FS-01 §4.7's detail for a <c>mergeCell</c> whose <c>@ref</c> names no rectangle. §4.7 gives
-    /// no warning code for one, so the occurrence is the whole entry (FS-01 OPEN-25 (a)).
+    /// no warning code for one, so the occurrence is the whole entry (FS-01 OPEN-29 (a)).
     /// </summary>
     internal const string NotARangeDetail =
         "A mergeCell/@ref that does not name a rectangle inside the sheet was dropped.";
@@ -105,7 +105,7 @@ internal sealed class MergedCellsReader
     /// <remarks>
     /// <c>mergeCells/@count</c> is ignored and the elements are tallied, which is the same answer
     /// FS-01 §3 gives for <c>sharedStrings</c>'s <c>@count</c>/<c>@uniqueCount</c> ("attributes
-    /// ignored, actual count used"). §4.7 does not restate it — FS-01 OPEN-25 (c).
+    /// ignored, actual count used"). §4.7 does not restate it — FS-01 OPEN-29 (c).
     /// </remarks>
     internal void Read(XmlReader reader) => XmlChildren.Each(reader, name =>
     {
