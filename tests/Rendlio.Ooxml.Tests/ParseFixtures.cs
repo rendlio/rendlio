@@ -178,6 +178,80 @@ internal static class ParseFixtures
         "expression",
     ];
 
+    /// <summary>FS-01 §4.7 — the overlap rule (W1020) and the silent clip to sheet limits.</summary>
+    internal const string MergedOverlap = "PARSE/merged-overlap";
+
+    /// <summary>§4.7's control: the first merge, which every later one is tested against.</summary>
+    internal const string MergedOverlapAccepted = "A1:B2";
+
+    /// <summary>Overlaps <see cref="MergedOverlapAccepted"/> at <c>B2</c>: dropped, W1020.</summary>
+    internal const string MergedOverlapOverlapping = "B2:C3";
+
+    /// <summary>Names column 16 385, so §4.7 clips it to <c>A10:XFD12</c> — silently.</summary>
+    internal const string MergedOverlapClipped = "A10:XFE12";
+
+    /// <summary>
+    /// Overlaps <see cref="MergedOverlapClipped"/> only <em>after</em> that one was clipped, which
+    /// is what pins the order of §4.7's two rules.
+    /// </summary>
+    internal const string MergedOverlapAfterClip = "XFD12:XFD13";
+
+    /// <summary>Names row 1 048 580, so §4.7 clips it to <c>A1048575:B1048576</c> — silently.</summary>
+    internal const string MergedOverlapClippedRow = "A1048575:B1048580";
+
+    /// <summary>A single-cell <c>@ref</c> — ST_Ref admits one, and it is the degenerate range.</summary>
+    internal const string MergedOverlapSingleCell = "D5";
+
+    /// <summary>
+    /// The <c>mergeCell</c> refs of <see cref="MergedOverlap"/>, in document order — which is the
+    /// order §4.7's rule is stated in ("a <em>previously</em> accepted merge").
+    /// </summary>
+    internal static IReadOnlyList<string> MergedOverlapRefs =>
+    [
+        MergedOverlapAccepted,
+        MergedOverlapOverlapping,
+        MergedOverlapClipped,
+        MergedOverlapAfterClip,
+        MergedOverlapClippedRow,
+        MergedOverlapSingleCell,
+    ];
+
+    /// <summary>
+    /// FS-01 §3/§4.10 — the six print elements into <c>PrintSettings</c>, fully populated, sparsely
+    /// populated and absent.
+    /// </summary>
+    internal const string PrintSettings = "PARSE/print-settings";
+
+    /// <summary>Every carried attribute stated (§4.10).</summary>
+    internal const string PrintSettingsFullSheet = "Full";
+
+    /// <summary>Elements present, almost every attribute absent — the nullability case.</summary>
+    internal const string PrintSettingsSparseSheet = "Sparse";
+
+    /// <summary>No print markup at all, so <c>Sheet.Print</c> is null.</summary>
+    internal const string PrintSettingsBareSheet = "Bare";
+
+    /// <summary>
+    /// The <c>oddHeader</c> of <see cref="PrintSettingsFullSheet"/>, as the model must carry it —
+    /// untokenised (FS-03 §11.1 owns the tokenizer) and with the XML entity decoded.
+    /// </summary>
+    internal const string PrintSettingsOddHeader = "&LOdd left&CO-C&ROdd right";
+
+    /// <summary>The <c>oddFooter</c>, carrying two of FS-03 §11.2's field codes.</summary>
+    internal const string PrintSettingsOddFooter = "&CPage &P of &N";
+
+    /// <summary>The <c>evenHeader</c>.</summary>
+    internal const string PrintSettingsEvenHeader = "&LEven left";
+
+    /// <summary>The <c>evenFooter</c>.</summary>
+    internal const string PrintSettingsEvenFooter = "&CEven footer";
+
+    /// <summary>The <c>firstHeader</c>.</summary>
+    internal const string PrintSettingsFirstHeader = "&CFirst header";
+
+    /// <summary>The <c>firstFooter</c>.</summary>
+    internal const string PrintSettingsFirstFooter = "&CFirst footer";
+
     /// <summary>The namespace used to make an <c>mc:Choice</c> unsatisfiable.</summary>
     /// <remarks>
     /// A <c>.invalid</c> host name (RFC 2606 §2) — guaranteed never to resolve, so the fixture
@@ -262,6 +336,16 @@ internal static class ParseFixtures
         RichTextEscapes,
         ConditionalFormattingBlocks,
         DetectOnlyParts,
+        MergedOverlap,
+        PrintSettings,
+    ];
+
+    /// <summary>The sheets of <see cref="PrintSettings"/>, in workbook order.</summary>
+    internal static IReadOnlyList<SheetSpec> PrintSettingsSheets =>
+    [
+        new(PrintSettingsFullSheet, null, "worksheet", WorksheetContentType, "worksheets/sheet1.xml"),
+        new(PrintSettingsSparseSheet, null, "worksheet", WorksheetContentType, "worksheets/sheet2.xml"),
+        new(PrintSettingsBareSheet, null, "worksheet", WorksheetContentType, "worksheets/sheet3.xml"),
     ];
 
     /// <summary>The sheets of <see cref="WorkbookSheets"/>, in the order the workbook declares them.</summary>
@@ -496,6 +580,8 @@ internal static class ParseFixtures
         RichTextEscapes => BuildRichText(),
         ConditionalFormattingBlocks => BuildConditionalFormatting(),
         DetectOnlyParts => BuildDetectOnlyParts(),
+        MergedOverlap => BuildPackage(TransitionalMain, MergedOverlapSheetXml()),
+        PrintSettings => BuildWorkbook(PrintSettingsSheets, PrintSettingsSheetXml),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown PARSE fixture."),
     };
 
@@ -564,6 +650,35 @@ internal static class ParseFixtures
     /// parts are never followed at M1, so putting content in them would only invite an assertion
     /// that is really about a reader that does not exist yet.
     /// </remarks>
+    /// <summary>
+    /// The same package with real worksheet bodies rather than stubs, for a fixture whose subject
+    /// is a worksheet element the sheet list only has to reach.
+    /// </summary>
+    /// <param name="sheets">The sheet list.</param>
+    /// <param name="body">The <c>worksheet</c> element's children for one sheet.</param>
+    /// <returns>The file's bytes.</returns>
+    private static byte[] BuildWorkbook(IReadOnlyList<SheetSpec> sheets, Func<SheetSpec, string> body)
+    {
+        var entries = new List<ZipEntrySpec>
+        {
+            ZipEntrySpec.Text("[Content_Types].xml", WorkbookContentTypes(sheets)),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", SheetListWorkbook(sheets, [], string.Empty, string.Empty)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", SheetListWorkbookRels(sheets)),
+        };
+
+        foreach (SheetSpec sheet in sheets)
+        {
+            entries.Add(ZipEntrySpec.Text(
+                "xl/" + sheet.Target,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{TransitionalMain}" xmlns:r="{OfficeDocumentRelationships}">{body(sheet)}</worksheet>""")));
+        }
+
+        return ZipBuilder.Build(entries);
+    }
+
     private static byte[] BuildWorkbook(
         IReadOnlyList<SheetSpec> sheets,
         IReadOnlyList<NameSpec> names,
@@ -1258,6 +1373,33 @@ internal static class ParseFixtures
     }
 
     /// <summary>
+    /// FS-01 §4.7's two rules against each other in one <c>mergeCells</c> element: an overlap the
+    /// rule drops, a clip it applies silently, and an overlap that exists <em>only</em> because of
+    /// the clip.
+    /// </summary>
+    private static string MergedOverlapSheetXml()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{TransitionalMain}">""");
+
+        // One cell, so the sheet is a workbook rather than a bare mergeCells element. A1 is the
+        // anchor of the first merge, which is where §4.7 says the value comes from.
+        xml.Append("""<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
+
+        // Schema order: mergeCells follows sheetData (CT_Worksheet). @count is truthful, and is
+        // ignored either way — the elements are tallied (§3's sharedStrings precedent).
+        xml.Append("""<mergeCells count="6">""");
+        foreach (string reference in MergedOverlapRefs)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<mergeCell ref="{reference}"/>""");
+        }
+
+        xml.Append("</mergeCells></worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
     /// The theme part: the twelve <c>a:clrScheme</c> slots, so <c>@theme="4"</c> and
     /// <c>@theme="1"</c> resolve through FS-01 §6.7.2's swap table rather than through its
     /// no-theme substitution.
@@ -1477,6 +1619,93 @@ internal static class ParseFixtures
     private static string Stub(string root, string ns) => string.Create(
         CultureInfo.InvariantCulture,
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><{root} xmlns="{ns}"/>""");
+
+    /// <summary>
+    /// One sheet of <see cref="PrintSettings"/>: every carried attribute, almost none of them, or
+    /// no print markup at all.
+    /// </summary>
+    private static string PrintSettingsSheetXml(SheetSpec sheet) => sheet.Name switch
+    {
+        PrintSettingsFullSheet => FullPrintSettingsSheetXml(),
+        PrintSettingsSparseSheet => SparsePrintSettingsSheetXml(),
+        _ => "<sheetData/>",
+    };
+
+    private static string FullPrintSettingsSheetXml()
+    {
+        var xml = new StringBuilder();
+
+        // §3: fitToPage is a grandchild of sheetPr, and the streamed pass hands it to the print
+        // carrier — FS-03 §5.3 step 1 keys its whole fit-versus-scale branch on it.
+        xml.Append("""<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>""");
+        xml.Append("""<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
+
+        // Schema order for CT_Worksheet: printOptions, pageMargins, pageSetup, headerFooter,
+        // rowBreaks, colBreaks — which is also FS-01 §3's own order.
+        //
+        // @gridLinesSet is present and must NOT be carried: FS-03 §5.5 makes it "legacy and
+        // ignored", and ignored silently means no member and no report entry.
+        xml.Append(
+            """<printOptions horizontalCentered="1" verticalCentered="1" gridLines="1" headings="1" gridLinesSet="0"/>""");
+
+        // Six distinct inch values, so an attribute read into the wrong slot cannot pass.
+        xml.Append(
+            """<pageMargins left="0.25" right="0.35" top="0.45" bottom="0.55" header="0.15" footer="0.65"/>""");
+
+        // @paperWidth/@paperHeight keep their unit suffixes (FS-03 §5.1 parses them). The five
+        // attributes after @cellComments are the ones FS-03 §5/§5.5 ignores silently — the r:id to
+        // printerSettings*.bin, the two dpi hints, @copies and @usePrinterDefaults — present so
+        // that "not carried" is exercised rather than only documented. No relationship backs the
+        // r:id on purpose: a printerSettings part would take W1009 for its relationship type
+        // (FS-01 OPEN-14) and this fixture is not about that.
+        xml.Append(
+            """<pageSetup paperSize="9" paperWidth="210mm" paperHeight="297mm" orientation="landscape" """
+            + """scale="85" fitToWidth="2" fitToHeight="3" firstPageNumber="7" useFirstPageNumber="1" """
+            + """pageOrder="overThenDown" errors="dash" blackAndWhite="1" draft="1" cellComments="asDisplayed" """
+            + """r:id="rId9" horizontalDpi="600" verticalDpi="1200" copies="3" usePrinterDefaults="0"/>""");
+
+        xml.Append(
+            """<headerFooter differentFirst="1" differentOddEven="1" scaleWithDoc="0" alignWithMargins="0">""");
+        xml.Append(CultureInfo.InvariantCulture, $"<oddHeader>{Xml(PrintSettingsOddHeader)}</oddHeader>");
+        xml.Append(CultureInfo.InvariantCulture, $"<oddFooter>{Xml(PrintSettingsOddFooter)}</oddFooter>");
+        xml.Append(CultureInfo.InvariantCulture, $"<evenHeader>{Xml(PrintSettingsEvenHeader)}</evenHeader>");
+        xml.Append(CultureInfo.InvariantCulture, $"<evenFooter>{Xml(PrintSettingsEvenFooter)}</evenFooter>");
+        xml.Append(CultureInfo.InvariantCulture, $"<firstHeader>{Xml(PrintSettingsFirstHeader)}</firstHeader>");
+        xml.Append(CultureInfo.InvariantCulture, $"<firstFooter>{Xml(PrintSettingsFirstFooter)}</firstFooter>");
+        xml.Append("</headerFooter>");
+
+        // One manual break and one cached auto-break per axis, because FS-03 §6.2 honours only the
+        // manual ones and a carrier that dropped the others would make that filter unobservable.
+        xml.Append(
+            """<rowBreaks count="2" manualBreakCount="1"><brk id="10" max="16383" man="1"/><brk id="20" min="0" max="16383"/></rowBreaks>""");
+        xml.Append(
+            """<colBreaks count="1" manualBreakCount="1"><brk id="3" min="0" max="1048575" man="1"/></colBreaks>""");
+        return xml.ToString();
+    }
+
+    private static string SparsePrintSettingsSheetXml()
+    {
+        var xml = new StringBuilder();
+
+        // A pageSetUpPr with no @fitToPage: the element's presence is the fact, so the flag reads
+        // false rather than null (§3, and the schema default for the attribute).
+        xml.Append("<sheetPr><pageSetUpPr/></sheetPr>");
+        xml.Append("<sheetData/>");
+
+        // Elements present, attributes almost entirely absent: every member FS-03 has a default for
+        // must come back null so FS-03 can apply it (§4.10 rule 2).
+        xml.Append("""<pageMargins left="0.7"/>""");
+        xml.Append("<pageSetup/>");
+
+        // An empty oddHeader — present and empty, which FS-03 §11.3 reads as "no header" and which
+        // is still not the same fact as absent.
+        xml.Append("<headerFooter><oddHeader/></headerFooter>");
+
+        // An empty rowBreaks: §4.10 gives an absent element and an empty one the same empty list,
+        // because FS-03 §6.2 acts on the breaks and never on the element.
+        xml.Append("<rowBreaks/>");
+        return xml.ToString();
+    }
 
     private static byte[] BuildPackage(string workbookNamespace, string sheetXml) => ZipBuilder.Build(
     [

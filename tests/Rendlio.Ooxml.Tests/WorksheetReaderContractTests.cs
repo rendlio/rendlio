@@ -248,7 +248,8 @@ public sealed class WorksheetReaderContractTests
                 content.Sheet.Rows.Count > 0 ? $"{content.Sheet.Rows.Count} row(s)" : null,
                 content.Sheet.Columns.Count > 0 ? $"{content.Sheet.Columns.Count} column span(s)" : null,
                 content.Sheet.Format.DefaultRowHeightPt is 200 ? "defaultRowHeight 200" : null,
-                content.FitToPage is not null ? $"fitToPage {content.FitToPage}" : null,
+                content.Sheet.Print is { FitToPage: not null } print ? $"fitToPage {print.FitToPage}" : null,
+                content.Sheet.Merges.Count > 0 ? $"{content.Sheet.Merges.Count} merge(s)" : null,
                 content.DrawingRelationshipId is not null ? $"drawing {content.DrawingRelationshipId}" : null,
                 content.LegacyDrawingRelationshipId is not null
                     ? $"legacyDrawing {content.LegacyDrawingRelationshipId}"

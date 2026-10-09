@@ -403,6 +403,29 @@ public sealed class ScaleFixtureTests
     }
 
     [Fact]
+    public void The_merge_explosion_fixture_really_trips_W8104_at_the_sheet_parse()
+    {
+        // The half `The_abort_each_fixture_is_built_for_is_already_wired` could only assert by
+        // construction, now that FS-01 §4.7's counter exists: the full-scale package through the
+        // real parse, refused at the cap rather than after 150,000 ranges were built. The merged
+        // ranges are the one of the four scale fixtures whose counter has landed; the other three
+        // stay on the constructed assertion until their parsers do.
+        //
+        // FS-12 §10's other half — that no output file and no `.rendlio-partial` remains — needs
+        // the CLI and is not this assembly's to make.
+        WorksheetRunResult run = WorksheetRun.Build(Input(HostileFileFactory.MergeExplosion));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.MergedRangesExceeded);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.ExitCode.ShouldBe(4);
+        run.Warning(SecurityWarnings.MergedRangesExceeded).Severity.ShouldBe(WarningSeverity.Error);
+
+        // Refused, not merely reported: no sheet came back, so the ranges the file asked for were
+        // never materialised (threat T8's whole point).
+        run.Contents.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_feature_registry_lists_every_scale_fixture_under_its_feature()
     {
         // FS-12 §5's rows belong to F-SEC-limits, and the definition of done ties a feature entry

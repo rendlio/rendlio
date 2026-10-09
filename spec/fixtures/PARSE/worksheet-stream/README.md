@@ -23,7 +23,7 @@ Sibling-owned elements are present too, and must come back untouched.
 | `sheetData` rows `1`, *implicit*, `4`, `3`, `9` | §3's four index rules against each other (below) |
 | `c r="XFE9"` | §4.2: column 16 385 — outside the grid, **W1016**, cell skipped |
 | `c/f` on `A3` | §4.5 rule 1: kind recorded, text **not** retained at M1 |
-| `mergeCells`, `pageMargins`, `pageSetup` | owned by sibling modules: recognised, consumed whole, parsed by nobody |
+| `mergeCells`, `pageMargins`, `pageSetup` | owned by sibling children (§4.7, §4.10) and reached only because the pass reads the whole document-order tail |
 | `drawing`, `legacyDrawing` | §3's last two rows: "r:id recorded" — the *streamed reader* raises no warning. The `vmlDrawing` **part** the second resolves to is a §2.2 detection, so the run carries one **W1013** (info) and one `F-LAY-comments-print` `skipped` occurrence, raised by `DetectOnlyParts` from the part graph |
 
 ### The `sheetData` shapes
@@ -84,6 +84,16 @@ is half of FS-12's threat **T9** (`spec/fixtures/SEC/cells-cap`).
 and §4.1's `Sheet` record has no member for either — an FS-internal conflict, filed as FS-01
 **OPEN-22** rather than resolved by inventing a public member. Until it is settled they are
 carried on the reader's internal per-sheet result, which is what these assertions read.
+`pageSetUpPr/@fitToPage` used to be carried the same way and no longer is: OPEN-22's print half is
+closed, and the flag is now `Sheet.Print.FitToPage` (§4.10).
+
+**What the sibling-owned tail now yields.** `The_merge_and_the_print_elements_are_parsed_where_they_sit`
+reads the three elements after `sheetData` back off the model — the merge `A1:B1`, the six margins,
+and `pageSetup`'s two attributes — with the elements the fixture does *not* carry still absent. That
+is what proves the pass reached the tail at all: a reader that stopped at the last row would leave
+every one of them empty and no other assertion here would notice. The full print carrier is
+`spec/fixtures/PARSE/print-settings/`; this fixture keeps only enough of it to place the elements in
+document order.
 
 ## Provenance
 
@@ -115,12 +125,12 @@ then review the diff and commit.
 
 Exit **1**, from three warnings: one W1030 (out-of-order rows and cells, normalised), one W1016
 (`XFE9` skipped), and one W1013 (info) for the `vmlDrawing` part. `F-PARSE-worksheet` is recorded
-`approximated` for the normalisation and `skipped` for the cell; `F-LAY-comments-print` is
-recorded `skipped` for the VML part. The last of those three belongs to `DetectOnlyParts` rather
-than to the streamed reader this fixture is about — it is enumerated here because the fixture's
-claim is what the *run* produces, not what one stage does. No `unsupported` occurrence — every
-cell here is a plain number, which is the one `@t` case FS-01 §4.3's typed-value reader has not
-had to land yet.
+`approximated` for the normalisation and `skipped` for the cell; `F-PARSE-merged-cells` is recorded
+`rendered` for the merge that stands (diagnose mode only, FS-09 §3); `F-LAY-comments-print` is
+recorded `skipped` for the VML part. That last warning belongs to `DetectOnlyParts` rather than to
+the streamed reader this fixture is about — it is enumerated here because the fixture's claim is
+what the *run* produces, not what one stage does. No `unsupported` occurrence — every cell here is
+a plain number, which is the one `@t` case FS-01 §4.3's typed-value reader has not had to land yet.
 
 `expected.ir.json` is deliberately absent: golden IR arrives with the layout front (FS-08 §6),
 and pinning one now would pin a serializer this fixture is not about.

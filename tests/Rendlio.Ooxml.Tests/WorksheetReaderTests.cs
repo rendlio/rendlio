@@ -469,8 +469,10 @@ public sealed class WorksheetReaderTests
     [Fact]
     public void An_absent_pageSetUpPr_is_a_different_fact_from_fitToPage_zero()
     {
-        Run("<sheetData/>").Only.FitToPage.ShouldBeNull();
-        Run("""<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><sheetData/>""").Only.FitToPage.ShouldBe(false);
+        // §4.10: a sheet that states nothing about printing carries no PrintSettings at all, which
+        // is a third fact again — not the same as a carrier whose FitToPage is null.
+        Run("<sheetData/>").Only.Sheet.Print.ShouldBeNull();
+        Run("""<sheetPr><pageSetUpPr fitToPage="0"/></sheetPr><sheetData/>""").FitToPage.ShouldBe(false);
     }
 
     [Fact]
@@ -496,14 +498,19 @@ public sealed class WorksheetReaderTests
     [Fact]
     public void Elements_owned_by_sibling_modules_are_consumed_whole()
     {
-        // The seam's contract: a deferred element's children must never reach the streamed pass.
-        // `mergeCells` holding a `mergeCell` whose @ref looks like a cell reference is the case
-        // that would show a reader walking in — it would take the ref for a cell.
+        // The seam's contract: an owned element's children reach its owner and never the streamed
+        // pass. `mergeCells` is the case that would show a pass walking in — it would take the
+        // `mergeCell` for a `row` and the @ref for a cell — and `extLst` is the same shape for an
+        // element whose owner has not landed, where a stray `row` really would become the sheet's.
         WorksheetRunResult run = Run(
             """<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells><extLst><ext uri="{X}"><row r="99"/></ext></extLst>""");
 
         run.Only.Sheet.Rows.Select(static row => row.Index1).ShouldBe([1]);
-        run.Only.Sheet.Merges.ShouldBeEmpty();
+        run.Only.Sheet.Rows[0].Cells.Select(static cell => cell.Ref.Col1).ShouldBe([1]);
+
+        // The merge landed on the member §4.7 gives it, which is not the same as landing in the
+        // grid: it is one range, not two rows and not a third cell.
+        run.Only.Sheet.Merges.ShouldBe([new CellRange(new CellRef(1, 1), new CellRef(2, 2))]);
     }
 
     [Fact]
@@ -850,7 +857,7 @@ public sealed class WorksheetReaderTests
         WorksheetRunResult run = Run(
             """<cols><col min="1" max="2" width="7"/></cols><sheetPr><tabColor rgb="FFFF0000"/><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView rightToLeft="1"/></sheetViews><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
 
-        run.Only.FitToPage.ShouldBe(true);
+        run.FitToPage.ShouldBe(true);
         run.Only.Sheet.RightToLeft.ShouldBeTrue();
         run.Only.Sheet.Columns.ShouldHaveSingleItem().WidthChars.ShouldBe(7);
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Index1.ShouldBe(1);
@@ -879,7 +886,7 @@ public sealed class WorksheetReaderTests
         WorksheetRunResult run = Run(
             string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"));
 
-        run.Only.FitToPage.ShouldBeNull();
+        run.FitToPage.ShouldBeNull();
         run.Only.Sheet.RightToLeft.ShouldBeFalse();
         run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
     }
@@ -912,7 +919,7 @@ public sealed class WorksheetReaderTests
 
         run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
         run.Only.Sheet.RightToLeft.ShouldBeFalse();
-        run.Only.FitToPage.ShouldBeNull();
+        run.FitToPage.ShouldBeNull();
 
         // §2.3 says "without warning", so ignoring it is silent — the run is as clean as the
         // control without the wrapper.
@@ -973,7 +980,7 @@ public sealed class WorksheetReaderTests
         run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
         run.Only.Sheet.Format.DefaultRowHeightPt.ShouldNotBe(200);
         run.Only.Sheet.RightToLeft.ShouldBeFalse();
-        run.Only.FitToPage.ShouldBeNull();
+        run.FitToPage.ShouldBeNull();
         run.Only.DrawingRelationshipId.ShouldBeNull();
         run.Only.LegacyDrawingRelationshipId.ShouldBeNull();
 
@@ -1046,42 +1053,43 @@ public sealed class WorksheetReaderTests
     [Theory]
     [InlineData("""<cols><col min="1" max="2" width="7"/></cols><mergeCells><col min="5" max="9" width="99"/></mergeCells>""")]
     [InlineData("""<sheetViews/><extLst><sheetView rightToLeft="1"/></extLst>""")]
-    [InlineData("""<sheetPr/><pageMargins><pageSetUpPr fitToPage="1"/></pageMargins>""")]
-    public void A_handler_that_breaks_the_seam_contract_cannot_resurrect_the_misplacement(string body)
+    [InlineData("""<sheetPr/><dataValidations><pageSetUpPr fitToPage="1"/></dataValidations>""")]
+    public void A_grandchild_misplaced_inside_an_owned_element_is_not_adopted(string body)
     {
-        // `IWorksheetElementHandler` requires the implementation to leave the reader on its
-        // element's end tag, and `DeferredWorksheetElements` keeps that. But every one of its
-        // cases is a placeholder for a module still to land, and a handler that reads its
-        // element's attributes and returns breaks the contract without breaking a test — so what
-        // matters is what a broken one can cost.
+        // Each wrapper below is a worksheet child some reader owns — `mergeCells`
+        // (MergedCellsReader), `extLst` (ConditionalFormattingReader), `dataValidations`
+        // (DetectOnlyContent) — and each holds a grandchild the pass *does* read, one level
+        // deeper than §3 puts it. What the pass may lose to that is the element's own content,
+        // and nothing else.
         //
-        // The answer has to stay "the element's own content, and nothing else": the parent cursor
-        // is assigned for *every* worksheet child, deferred ones included, so a `col` or a
-        // `sheetView` inside an element the handler walked out of matches no parent and is
-        // consumed. Move that assignment onto the arms that own an element and this goes red while
+        // Two things have to hold together for that. Every owner consumes its element whole, so
+        // the pass never arrives inside one; and the parent cursor is assigned for *every*
+        // worksheet child, owned ones included, so a `col` or a `sheetView` that did surface
+        // there matches no parent and is consumed. Move that assignment onto the arms that walk
+        // into an element, or let one owner return without consuming, and this goes red while
         // every other case in the file stays green.
-        WorksheetRunResult run = Run(
-            string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"),
-            elements: new SloppyElementHandler());
+        WorksheetRunResult run = Run(string.Create(CultureInfo.InvariantCulture, $"{body}<sheetData/>"));
 
         run.Only.Sheet.Columns.Where(static span => span.WidthChars == 99).ShouldBeEmpty();
         run.Only.Sheet.RightToLeft.ShouldBeFalse();
-        run.Only.FitToPage.ShouldBeNull();
+        run.FitToPage.ShouldBeNull();
         run.ExitCode.ShouldBe(0);
     }
 
     [Fact]
-    public void A_deferred_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
+    public void An_element_nested_where_FS_01_does_not_put_it_is_not_claimed()
     {
         // The general form of the case above: §3's list names the worksheet's *own* children, so an
         // element is only claimed for a sibling module at that depth. Anything else is consumed
         // whole rather than walked into, so its children can never be read as the sheet's.
-        var handler = new RecordingElementHandler();
+        //
+        // Asserted through the owner's own output rather than through a recording handler: a
+        // `mergeCells` inside `sheetPr` that reached §4.7's reader would put `A1:B2` on the
+        // sheet, which is a range the file never declared at that depth.
         WorksheetRunResult run = Run(
-            """<sheetPr><outlinePr summaryBelow="1"/><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells></sheetPr><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""",
-            elements: handler);
+            """<sheetPr><outlinePr summaryBelow="1"/><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells></sheetPr><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
 
-        handler.Handled.ShouldBeEmpty();
+        run.Only.Sheet.Merges.ShouldBeEmpty();
         run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem();
     }
 
@@ -1160,9 +1168,8 @@ public sealed class WorksheetReaderTests
     private static WorksheetRunResult Run(
         string worksheetBody,
         ResourceLimits? limits = null,
-        ICellValueReader? valueReader = null,
-        IWorksheetElementHandler? elements = null) =>
-        WorksheetRun.Build(Package(worksheetBody), limits, valueReader, elements: elements);
+        ICellValueReader? valueReader = null) =>
+        WorksheetRun.Build(Package(worksheetBody), limits, valueReader);
 
     /// <summary>
     /// An <c>extLst</c> holding FS-04 §1's x14 conditional-formatting <c>ext</c>. The two
@@ -1217,41 +1224,6 @@ public sealed class WorksheetReaderTests
         }
     }
 
-    /// <summary>
-    /// An element-dispatch handler that records which elements the pass claimed for a sibling
-    /// module, so "this element was routed to that owner" can be asserted directly rather than
-    /// inferred from the absence of an effect that no owner produces yet.
-    /// </summary>
-    /// <summary>
-    /// A handler that breaks <see cref="IWorksheetElementHandler"/>'s end-tag contract: it claims
-    /// the element and leaves the reader on its start tag, so the streamed pass walks into it.
-    /// </summary>
-    /// <remarks>
-    /// Not a shape the shipped handler has — <see cref="DeferredWorksheetElements"/> consumes every
-    /// element whole — but the shape a module replacing one of its cases can arrive with. The test
-    /// using it asserts the blast radius, not that the contract is optional.
-    /// </remarks>
-    private sealed class SloppyElementHandler : IWorksheetElementHandler
-    {
-        public void Handle(WorksheetElement element, System.Xml.XmlReader reader, string sheet)
-        {
-            // Deliberately nothing: the element is claimed and not consumed.
-        }
-    }
-
-    private sealed class RecordingElementHandler : IWorksheetElementHandler
-    {
-        internal List<WorksheetElement> Handled { get; } = [];
-
-        public void Handle(WorksheetElement element, System.Xml.XmlReader reader, string sheet)
-        {
-            Handled.Add(element);
-
-            // Same contract the real no-op keeps: the element is consumed whole, so the streamed
-            // pass never reads its children.
-            XmlSubtree.Skip(reader);
-        }
-    }
 
     /// <summary>
     /// A governor whose checkpoints can be counted. The memory probe is a checkpoint's only

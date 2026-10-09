@@ -211,6 +211,7 @@ public sealed class CachedValuesTests
         Hyperlinks: [],
         ConditionalFormatting: [],
         ConditionalFormattingExtensions: [],
+        Print: null,
         SheetDetections.None);
 
     private static Cell Cached(int row, int column) => new(

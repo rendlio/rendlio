@@ -42,6 +42,13 @@ internal sealed record WorksheetRunResult(
     /// <summary>The single sheet of a one-sheet fixture, failing the test when there is not one.</summary>
     internal WorksheetContent Only => Contents.ToList().ShouldHaveSingleItem();
 
+    /// <summary>
+    /// <c>sheetPr/pageSetUpPr/@fitToPage</c> of a one-sheet fixture (FS-01 §3, §4.10), or
+    /// <see langword="null"/> when the sheet stated no <c>pageSetUpPr</c> — which includes a sheet
+    /// that stated no print markup at all and so carries no <see cref="PrintSettings"/>.
+    /// </summary>
+    internal bool? FitToPage => Only.Sheet.Print?.FitToPage;
+
     /// <summary>The one warning carrying a code, failing the test when there is not exactly one.</summary>
     internal ReportWarning Warning(string code) =>
         Warnings.Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))
@@ -108,19 +115,15 @@ internal static class WorksheetRun
     /// A governor to run against, for the tests whose subject is the FS-12 §6 cadence. The caller
     /// owns and disposes it; omit it and the run makes — and disposes — its own.
     /// </param>
-    /// <param name="elements">
-    /// The element-dispatch seam, or <see langword="null"/> for the no-op this milestone installs.
-    /// </param>
     /// <returns>The outcome.</returns>
     internal static WorksheetRunResult Build(
         byte[] container,
         ResourceLimits? limits = null,
         ICellValueReader? valueReader = null,
-        ResourceGovernor? governor = null,
-        IWorksheetElementHandler? elements = null)
+        ResourceGovernor? governor = null)
     {
         using var stream = new MemoryStream(container, writable: false);
-        return Run(g => GuardedPackage.Open(stream, g), container, limits, valueReader, governor, elements);
+        return Run(g => GuardedPackage.Open(stream, g), container, limits, valueReader, governor);
     }
 
     /// <summary>Reads a workbook and all its worksheets from a file, the way the CLI will.</summary>
@@ -139,16 +142,14 @@ internal static class WorksheetRun
             File.ReadAllBytes(path),
             limits,
             valueReader,
-            supplied: null,
-            elements: null);
+            supplied: null);
 
     private static WorksheetRunResult Run(
         Func<ResourceGovernor, GuardedPackage> open,
         byte[] container,
         ResourceLimits? limits,
         ICellValueReader? valueReader,
-        ResourceGovernor? supplied,
-        IWorksheetElementHandler? elements)
+        ResourceGovernor? supplied)
     {
         // A supplied governor belongs to the caller — which is usually still asserting against it
         // after the run — so only the one created here is disposed, and it is disposed by a
@@ -220,7 +221,6 @@ internal static class WorksheetRun
                         sheet,
                         parts[at++],
                         valueReader,
-                        elements,
                         theme,
                         palette: null,
                         table,

@@ -27,8 +27,9 @@ internal readonly record struct CellContent(CellValue Value, CellFormula? Formul
 /// own what it <em>holds</em>: the seven <c>@t</c> cases, the shared-string table, the error
 /// literals, the ISO date inverse, and the formula kinds. Only the second half needs the string
 /// table, so only the second half's implementation depends on it.</para>
-/// <para>Internal for the reason <see cref="IWorksheetElementHandler"/> is: both halves are FS-01,
-/// so both live in this assembly, and the public surface stays the model contract §4.1 states.</para>
+/// <para>Internal for the reason every collaborator of <see cref="WorksheetReader"/> is: both
+/// halves are FS-01, so both live in this assembly, and the public surface stays the model
+/// contract §4.1 states.</para>
 /// </remarks>
 internal interface ICellValueReader
 {
