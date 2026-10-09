@@ -93,6 +93,10 @@ internal sealed class TestRepo : IDisposable
     /// <c>net10.0/win-x64</c> for the shape a RID-scoped <c>dotnet test -r &lt;rid&gt;</c> leaves,
     /// where the directory beside the assembly is the RID and no manifest row can match it.
     /// </param>
+    /// <param name="skipped">
+    /// How many of the assembly's tests did not run. They land in <c>total</c> and in
+    /// <c>notExecuted</c> but never in <c>executed</c>, which is the distinction the floor turns on.
+    /// </param>
     /// <returns>The file name written, relative to the results directory.</returns>
     internal string WriteTrx(
         string assembly,
@@ -101,7 +105,8 @@ internal sealed class TestRepo : IDisposable
         string? outcome = null,
         int failed = 0,
         string? fileName = null,
-        string? outputDirectory = null)
+        string? outputDirectory = null,
+        int skipped = 0)
     {
         string name = fileName ?? assembly + "_" + framework + ".trx";
         Write(
@@ -111,7 +116,8 @@ internal sealed class TestRepo : IDisposable
                 executed,
                 failed,
                 Root.Replace('\\', '/') + "/tests/" + assembly + "/bin/Debug/"
-                    + (outputDirectory ?? framework) + "/" + assembly + ".dll"));
+                    + (outputDirectory ?? framework) + "/" + assembly + ".dll",
+                skipped));
         return name;
     }
 
@@ -192,8 +198,12 @@ internal sealed class TestRepo : IDisposable
     /// <param name="executed">The executed counter, and the number of results emitted.</param>
     /// <param name="failed">The failed counter.</param>
     /// <param name="codeBase">The assembly path, or null to omit <c>TestDefinitions</c> entirely.</param>
+    /// <param name="skipped">
+    /// Results that did not run. VSTest counts them in <c>total</c> and in <c>notExecuted</c>, and
+    /// leaves them out of <c>executed</c> — the shape a new <c>[Fact(Skip = …)]</c> produces.
+    /// </param>
     /// <returns>The file's text.</returns>
-    private static string Trx(string outcome, int executed, int failed, string? codeBase)
+    private static string Trx(string outcome, int executed, int failed, string? codeBase, int skipped = 0)
     {
         var builder = new StringBuilder();
         builder.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
@@ -210,6 +220,13 @@ internal sealed class TestRepo : IDisposable
                 .Append("\" />\n");
         }
 
+        for (int index = 0; index < skipped; index++)
+        {
+            builder.Append("    <UnitTestResult testName=\"S")
+                .Append(index.ToString(CultureInfo.InvariantCulture))
+                .Append("\" outcome=\"NotExecuted\" />\n");
+        }
+
         builder.Append("  </Results>\n");
 
         if (codeBase is not null)
@@ -222,7 +239,7 @@ internal sealed class TestRepo : IDisposable
         return builder.Append("  <ResultSummary outcome=\"")
             .Append(outcome)
             .Append("\">\n    <Counters total=\"")
-            .Append(executed.ToString(CultureInfo.InvariantCulture))
+            .Append((executed + skipped).ToString(CultureInfo.InvariantCulture))
             .Append("\" executed=\"")
             .Append(executed.ToString(CultureInfo.InvariantCulture))
             .Append("\" passed=\"")
@@ -230,7 +247,9 @@ internal sealed class TestRepo : IDisposable
             .Append("\" failed=\"")
             .Append(failed.ToString(CultureInfo.InvariantCulture))
             .Append("\" error=\"0\" timeout=\"0\" aborted=\"0\" inconclusive=\"0\" passedButRunAborted=\"0\"")
-            .Append(" notRunnable=\"0\" notExecuted=\"0\" disconnected=\"0\" warning=\"0\" completed=\"0\"")
+            .Append(" notRunnable=\"0\" notExecuted=\"")
+            .Append(skipped.ToString(CultureInfo.InvariantCulture))
+            .Append("\" disconnected=\"0\" warning=\"0\" completed=\"0\"")
             .Append(" inProgress=\"0\" pending=\"0\" />\n  </ResultSummary>\n</TestRun>\n")
             .ToString();
     }

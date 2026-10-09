@@ -15,6 +15,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- DeterminismTests forces de-DE and tr-TR to prove that neither the ordinal row sort
+         nor any count in a finding ever reads the current culture. The repo-wide
+         InvariantGlobalization would turn both into the invariant culture and make those
+         assertions vacuous, so this test project opts out — the same reason
+         gen-features.Tests and sec-status.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
