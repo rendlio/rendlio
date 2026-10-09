@@ -315,6 +315,15 @@ internal static class HostileFileFactory
 
     private const string ContentTypes = ContentTypesOpen + ContentTypesClose;
 
+    // The shared-string part's two declarations. Four fixtures put their payload in that part —
+    // three bombs and the entry-count explosion — so the strings live here rather than being
+    // repeated at each call site, where a typo in one of them would silently orphan a payload.
+    private const string SharedStringsContentType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+
+    private const string SharedStringsRelationshipType =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings";
+
     private const string PackageRels =
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
 
@@ -501,6 +510,15 @@ internal static class HostileFileFactory
     /// <returns>The container bytes.</returns>
     internal static byte[] BuildBenign() => ZipBuilder.Build(BasePackage(BenignSheet));
 
+    /// <summary>
+    /// The five entries <see cref="BuildBenign"/> archives, for a caller that needs to add a
+    /// sixth of its own. Exposed as entries rather than as another <c>Build*</c> because the one
+    /// caller is asserting what happens to an entry the package declares *nowhere* — a shape no
+    /// fixture has, and none should: FS-12 §3.1's "on demand" rule makes it invisible.
+    /// </summary>
+    /// <returns>A fresh list; the caller may add to it.</returns>
+    internal static List<ZipEntrySpec> BenignEntries() => BasePackage(BenignSheet);
+
     /// <summary>A package whose only worksheet part carries the supplied XML.</summary>
     /// <param name="sheetXml">The worksheet part's content.</param>
     /// <returns>The container bytes.</returns>
@@ -618,9 +636,12 @@ internal static class HostileFileFactory
 
     // The same five parts, plus one workbook part that is *declared* as well as carried: an
     // [Content_Types].xml override and a workbook relationship. Declaring it is not decoration —
-    // a parser reaches xl/sharedStrings.xml and xl/styles.xml through the workbook's
-    // relationships, so an undeclared part is one no counter would ever open, and the fixture
-    // would be hostile in a way nothing could observe.
+    // it is what makes the part reachable, and therefore what makes the fixture hostile at all.
+    // FS-01 §2 locates every part by relationship and never by name, and FS-12 §3.1 step 5
+    // decompresses "for each part, on demand", so an entry nothing points at is never inflated:
+    // no counter it would have tripped ever runs, and no guard it was written for can fire.
+    // Every hostile payload in a *part* rather than in the archive around it has to be declared
+    // here, or the fixture is hostile in a way nothing can observe (RE-194).
     private static List<ZipEntrySpec> BasePackage(string sheetXml, DeclaredPart? declared)
     {
         List<ZipEntrySpec> entries =
@@ -638,7 +659,11 @@ internal static class HostileFileFactory
 
         if (declared is not null)
         {
-            entries.Add(new ZipEntrySpec(declared.Name, declared.Content, declared.Method));
+            entries.Add(new ZipEntrySpec(
+                declared.Name,
+                declared.Content,
+                declared.Method,
+                RawPayload: declared.RawPayload));
         }
 
         return entries;
@@ -659,14 +684,23 @@ internal static class HostileFileFactory
         // A single repeating byte inflates at 1027:1 under deflate, which is 99.6% of the
         // format's own 1032:1 ceiling — no encoder can do better and every competent one gets
         // here, which is what keeps the fixture over the 1000:1 cap (FS-12 OPEN-2).
+        //
+        // The run cannot be wrapped in the SpreadsheetML a shared-string table would otherwise
+        // carry: the wrapper costs ~160 bytes of deflate, which drops the whole part's ratio to
+        // 988:1 and disarms the guard. So this part is a bare byte run declared as a
+        // shared-string table — a bomb aimed at an inflater, which is what threat T2 is, and not
+        // a workbook. That is why the fixture's Excel verdict is refuses-by-design.
         byte[] bomb = new byte[RatioBombBytes];
         Array.Fill(bomb, (byte)'A');
 
-        // Ahead of the worksheet: that is the entry order the committed fixture has, and
-        // moving it would rewrite the file for no reason.
-        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
-        entries.Insert(entries.Count - 1, new ZipEntrySpec("xl/sharedStrings.xml", bomb));
-        return ZipBuilder.Build(entries);
+        return ZipBuilder.Build(BasePackage(
+            BenignSheet,
+            new DeclaredPart(
+                "xl/sharedStrings.xml",
+                SharedStringsContentType,
+                SharedStringsRelationshipType,
+                bomb,
+                ZipMethod.Deflate)));
     }
 
     private static byte[] BuildEntryBomb()
@@ -674,15 +708,15 @@ internal static class HostileFileFactory
         // One part, past the per-entry cap, at 103:1 — a tenth of the 1000:1 the ratio guard
         // refuses. A bomb only trips W8004 if it is careless about how many bits it spends;
         // this one is not, so the per-entry byte counter is the only thing left to stop it.
-        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
-        entries.Insert(
-            entries.Count - 1,
-            new ZipEntrySpec(
+        return ZipBuilder.Build(BasePackage(
+            BenignSheet,
+            new DeclaredPart(
                 "xl/sharedStrings.xml",
+                SharedStringsContentType,
+                SharedStringsRelationshipType,
                 DeclaredContent(),
-                RawPayload: DeflateBomb.Create(EntryBombBytes)));
-
-        return ZipBuilder.Build(entries);
+                ZipMethod.Deflate,
+                RawPayload: DeflateBomb.Create(EntryBombBytes))));
     }
 
     private static byte[] BuildTotalBomb()
@@ -706,6 +740,16 @@ internal static class HostileFileFactory
         // run-wide cap, and then a check that reads declarations rather than produced bytes could
         // refuse this file without inflating a byte — exactly what the fixture exists to rule
         // out. TotalBombDeclaredBytes keeps that sum below the cap, and a test pins it.
+        //
+        // These seventeen parts are content-type declared but NOT related, and unlike the other
+        // three bombs that is not an oversight to fix: it cannot be fixed at this milestone. The
+        // run-wide cap needs more than 2 GB moved through one run, and the M1 part graph only
+        // ever inflates the workbook, its worksheets, the shared strings, the styles and the
+        // theme — media and drawing parts are PartReadMode.Recorded, bytes untouched (FS-01
+        // §2.1). Seventeen 128 MiB worksheets would reach the number, but the walk parses each
+        // one it finishes, so the first would be refused as malformed XML long before the
+        // counter mattered. So W8003 is reachable through the read-every-part rig and not
+        // through the assembled pipeline, which FS-12 §3.1 states and OPEN-15 owns.
         byte[] payload = DeflateBomb.Create(TotalBombEntryBytes);
         byte[] truthful = TruthfulContent();
         byte[] declared = DeclaredContent();
@@ -780,13 +824,16 @@ internal static class HostileFileFactory
     {
         // In the shared-string table, where FS-12's fixture row puts it: a workbook's strings
         // are the one part an attacker can fill with arbitrary text, and they are read before
-        // any sheet. Ahead of the worksheet for the same reason SEC/ratio-bomb's part is.
-        List<ZipEntrySpec> entries = BasePackage(BenignSheet);
-        entries.Insert(
-            entries.Count - 1,
-            ZipEntrySpec.Text("xl/sharedStrings.xml", BillionLaughsSharedStrings));
-
-        return ZipBuilder.Build(entries);
+        // any sheet. Declared as well as carried, for the reason BasePackage gives — the
+        // guarded reader only ever sees a part the graph reached.
+        return ZipBuilder.Build(BasePackage(
+            BenignSheet,
+            new DeclaredPart(
+                "xl/sharedStrings.xml",
+                SharedStringsContentType,
+                SharedStringsRelationshipType,
+                Utf8NoBom.GetBytes(BillionLaughsSharedStrings),
+                ZipMethod.Deflate)));
     }
 
     private static byte[] BuildStringTooLong() => BuildWithSheet(LongCellStringSheet());
@@ -899,8 +946,8 @@ internal static class HostileFileFactory
         SharedStringSheet,
         new DeclaredPart(
             "xl/sharedStrings.xml",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
-            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings",
+            SharedStringsContentType,
+            SharedStringsRelationshipType,
             SharedStringTable(entries),
 
             // Stored, not deflated — the reason every large scale part is, and the one thing here
@@ -1092,14 +1139,20 @@ internal static class HostileFileFactory
     /// <param name="Name">The OPC part name.</param>
     /// <param name="ContentType">Its content type, for the <c>[Content_Types].xml</c> override.</param>
     /// <param name="RelationshipType">Its relationship type, for the workbook's rels part.</param>
-    /// <param name="Content">The part's bytes.</param>
+    /// <param name="Content">The part's bytes, or what its headers claim they are.</param>
     /// <param name="Method">How the entry is stored.</param>
+    /// <param name="RawPayload">
+    /// Compressed bytes to store verbatim, for a declared part whose real content cannot be held
+    /// in memory (<see cref="DeflateBomb"/>). When present, <paramref name="Content"/> is only
+    /// what the headers describe.
+    /// </param>
     private sealed record DeclaredPart(
         string Name,
         string ContentType,
         string RelationshipType,
         byte[] Content,
-        ZipMethod Method)
+        ZipMethod Method,
+        byte[]? RawPayload = null)
     {
         internal string Override => $"""<Override PartName="/{Name}" ContentType="{ContentType}"/>""";
 

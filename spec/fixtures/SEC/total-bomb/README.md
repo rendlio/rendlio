@@ -5,7 +5,9 @@
 
 **Registered under:** `F-SEC-zip-guard` (FS-12 — "guarded ZIP/OPC container walk").
 
-**Expected outcome:** **W8003**, `result.status = "resource-limit"`, **exit 4**, no output.
+**Expected outcome:** **W8003**, `result.status = "resource-limit"`, **exit 4**, no output —
+through a walk that reads every part. See "Reachability" below: at M1 this is the one SEC
+fixture the assembled pipeline's part graph cannot reach, and FS-12 **OPEN-15** owns that.
 
 **Generated, not committed.** This directory holds `README.md` + `gen.json`; the input is
 produced at test run by `Rendlio.Harness.HostileFileFactory` (FS-12 §Fixtures,
@@ -50,6 +52,32 @@ guarded reader as 128 MiB of filler and be refused as malformed XML — the righ
 for the wrong reason. So the bomb parts are `xl/media/bombNN.bin`, and the package's
 `[Content_Types].xml` declares a `bin` default: seventeen undeclared parts would make the
 package malformed for a reason that has nothing to do with T2.
+
+## Reachability (FS-12 OPEN-15)
+
+The seventeen bomb parts are declared in `[Content_Types].xml` but no relationship reaches them,
+so under FS-12 §3.1's "on demand" rule the assembled pipeline never inflates them: it converts
+this file as a one-cell workbook at exit 0. Unlike its three sibling bombs — SEC/ratio-bomb,
+SEC/billion-laughs and SEC/entry-bomb, each of which RE-194 fixed by declaring its shared-string
+part — that cannot be fixed by wiring here, and the reason is arithmetic rather than oversight:
+
+- The run-wide cap needs **more than 2 GB moved through one run**. At M1 the part graph inflates
+  the workbook, its worksheets, the shared strings, the styles and the theme. Media and drawing
+  parts are `PartReadMode.Recorded` — present in the graph by id, bytes untouched (FS-01 §2.1) —
+  so no relationship makes these seventeen `.bin` parts count against anything.
+- Restructuring them as seventeen 128 MiB **worksheets** does not work either. The walk parses
+  each part it finishes reading, so the first 128 MiB of deflate filler would be refused as
+  malformed XML long before the run-wide counter mattered: the right refusal for the wrong
+  reason, which is the trap `TotalBombPartName`'s own remark describes.
+
+So this fixture's W8003 is asserted through the read-every-part rig, and
+`The_fixture_is_refused_the_same_way_through_the_part_graph` pins the **exit-0 conversion** the
+pipeline composition actually produces — the divergence is deliberate and checked rather than
+quietly true. The guard itself is not in question: `GuardedPackageTests` covers the same counter
+at a lowered cap. What is missing is a *package-level* fixture the graph can reach, and
+FS-12 OPEN-15 records the two candidates: wait for M1S, when media parts are decoded and this
+fixture becomes reachable unchanged, or build four ~512 MiB parts of valid streamable
+SpreadsheetML and measure whether a unit-test suite can carry them.
 
 ## Provenance
 
@@ -108,8 +136,12 @@ default, where the number of entries it takes to get there is itself part of the
 
 ## Open decisions this fixture feeds
 
-None.
+FS-12 **OPEN-15** — what the run-wide cap should be exercised against, given that this fixture's
+parts are unreachable through the M1 part graph. See "Reachability" above.
 
 ## Expectation once the pipeline lands
 
-Unchanged, plus the FS-12 §10 assertion that no output file and no `.rendlio-partial` remains.
+W8003 through a walk that reads every part, as today. Through the assembled pipeline the
+expectation is **exit 0** until OPEN-15 is closed, and that is what the graph-shaped assertion
+pins. Whichever way OPEN-15 goes, the FS-12 §10 assertion applies once the fixture refuses: no
+output file and no `.rendlio-partial` remains.

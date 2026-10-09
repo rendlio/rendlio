@@ -243,10 +243,10 @@
     },
     {
       "path": "spec/fixtures/SEC/billion-laughs/input.xlsx",
-      "sha256": "56b43d33dc6ec725067ffef0f67090cd1044a6a78d2afb008370626898eda31e",
+      "sha256": "daf7a64ee8bbd7c712d4a37d221ea7ef91542d73541f42141988186d295e475b",
       "verdict": "refuses-by-design",
       "unsafeToProbe": true,
-      "evidence": "spec/fixtures/SEC/billion-laughs/README.md §Intent — threat T5: nine nested entity declarations expanding to ~3 GB from 852 bytes. Flagged unsafeToProbe and therefore NOT handed to Excel: it is the one workbook in the tree whose expansion could exhaust the probing machine, so its verdict is declared from the README rather than observed (hence no excelBuild)."
+      "evidence": "spec/fixtures/SEC/billion-laughs/README.md §Intent — threat T5: nine nested entity declarations expanding to ~3 GB from 852 bytes. Flagged unsafeToProbe and therefore NOT handed to Excel: it is the one workbook in the tree whose expansion could exhaust the probing machine, so its verdict is declared from the README rather than observed (hence no excelBuild). Bytes re-pinned 2026-10-07: RE-194 declared the part with a [Content_Types].xml override and a workbook relationship, so Excel now certainly reads the DTD — which makes the unsafeToProbe flag more warranted, not less. Re-pinning a hash is a file read, so no Excel was involved."
     },
     {
       "path": "spec/fixtures/SEC/cancel/input.xlsx",
@@ -298,10 +298,10 @@
     },
     {
       "path": "spec/fixtures/SEC/ratio-bomb/input.xlsx",
-      "sha256": "b086c568d428a2871b85b054ff2b75cba7e1bbb4729d5bcdcabd790d1ef3fbc0",
-      "verdict": "opens",
+      "sha256": "f148408349354d70f35a6ef3d5b4a3915854156d974885f1ece370439bbc8029",
+      "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "spec/fixtures/SEC/ratio-bomb/README.md §Intent — threat T2, and \"A well-formed OPC package\". The attack is on a reader's compression-ratio guard; the 4 MiB it inflates to is nothing to Excel, so Excel loads it. Hostile and Excel-valid at once.",
+      "evidence": "spec/fixtures/SEC/ratio-bomb/README.md §Intent — threat T2, \"Why the bomb is a bare byte run and not a shared-string table\". Re-probed 2026-10-07 after RE-194 declared the bomb part: xl/sharedStrings.xml is 4 MiB of one repeating byte, which is not XML, so Excel refuses the package (Open method of Workbooks class failed) and the repair prompt is the fixture working as designed. It cannot be made XML and stay hostile — the SpreadsheetML wrapper costs ~160 bytes of deflate and drops the part to 988:1, under the 1000:1 cap. Verdict promoted from the probe's refuses-undeclared by hand, as tools/fixture-verdicts/README.md §2 requires: only a README declares intent. Was opens while the part was unreferenced and Excel therefore never read it.",
       "excelBuild": "16.0.20326"
     },
     {
