@@ -74,7 +74,7 @@ public sealed class MergedCellsReaderTests
         // not touch, so it stands.
         WorksheetRunResult run = Run(Merges("A1:B2", "B2:C3", "C3:D4"));
 
-        Describe(run).ShouldBe(["A1:B2", "C3:D4"]);
+        A1Text.Ranges(run.Only.Sheet.Merges).ShouldBe(["A1:B2", "C3:D4"]);
         run.Count(ParseWarnings.OverlappingMergedRange).ShouldBe(1);
     }
 
@@ -162,7 +162,7 @@ public sealed class MergedCellsReaderTests
         // would break if each element got its own accepted set.
         WorksheetRunResult run = Run(Merges("A1:B2") + Merges("B2:C3", "D4:E5"));
 
-        Describe(run).ShouldBe(["A1:B2", "D4:E5"]);
+        A1Text.Ranges(run.Only.Sheet.Merges).ShouldBe(["A1:B2", "D4:E5"]);
         run.Count(ParseWarnings.OverlappingMergedRange).ShouldBe(1);
     }
 
@@ -175,7 +175,7 @@ public sealed class MergedCellsReaderTests
         // then one in column B that overlaps neither.
         WorksheetRunResult run = Run(Merges("A1:A1048576", "A500:A600", "B1:B1048576"));
 
-        Describe(run).ShouldBe(["A1:A1048576", "B1:B1048576"]);
+        A1Text.Ranges(run.Only.Sheet.Merges).ShouldBe(["A1:A1048576", "B1:B1048576"]);
         run.Count(ParseWarnings.OverlappingMergedRange).ShouldBe(1);
     }
 
@@ -190,12 +190,51 @@ public sealed class MergedCellsReaderTests
     }
 
     [Fact]
+    public void A_ref_wholly_outside_the_grid_saturates_onto_the_edge_rather_than_dropping()
+    {
+        // §4.7's clip has nothing to trim on an axis where *both* corners are past the edge:
+        // `A1048600:B1048700` names no row any workbook holds, and saturating collapses it onto the
+        // last row as `A1048576:B1048576` — a range no part of the file names. Implemented as
+        // saturation because that is what "merges are clipped to sheet limits" says literally; the
+        // alternative (dropping a range with no cell inside the grid, the way an unparseable @ref is
+        // dropped) is equally available to a later reader, so the reading is filed as FS-01
+        // OPEN-25 (e) rather than assumed.
+        A1Text.Ranges(Run(Merges("A1048600:B1048700")).Only.Sheet.Merges)
+            .ShouldBe(["A1048576:B1048576"]);
+    }
+
+    [Fact]
+    public void A_saturated_ref_can_displace_a_legitimate_merge_on_the_last_row()
+    {
+        // The consequence of the reading above, pinned so it is a decision rather than a surprise:
+        // the invented one-cell range takes part in the overlap race, so a real merge on row
+        // 1 048 576 arriving after it loses. Nothing is lost *silently* — the drop is W1020 plus an
+        // approximated occurrence, which is why OPEN-25 (e) is a documented reading and not a
+        // defect — but the order decides which of the two survives, so both orders are asserted.
+        // Both orders leave the same one accepted *range* — the two refs saturate onto it — so what
+        // the assertion has to separate is which @ref the file lost, and the warning quotes that.
+        WorksheetRunResult invented = Run(Merges("A1048600:B1048700", "A1048576:B1048576"));
+
+        A1Text.Ranges(invented.Only.Sheet.Merges).ShouldBe(["A1048576:B1048576"]);
+        invented.Warning(ParseWarnings.OverlappingMergedRange)
+            .Message.ShouldBe("Overlapping merged range A1048576:B1048576 dropped.");
+
+        // The other order: the merge the file really names is accepted, and the wholly-outside one
+        // is the one dropped.
+        WorksheetRunResult real = Run(Merges("A1048576:B1048576", "A1048600:B1048700"));
+
+        A1Text.Ranges(real.Only.Sheet.Merges).ShouldBe(["A1048576:B1048576"]);
+        real.Warning(ParseWarnings.OverlappingMergedRange)
+            .Message.ShouldBe("Overlapping merged range A1048600:B1048700 dropped.");
+    }
+
+    [Fact]
     public void Merges_are_read_whether_or_not_the_count_attribute_agrees()
     {
         // §3's answer for sharedStrings — "@count/@uniqueCount attributes ignored, actual count
         // used" — applied to mergeCells, which §4.7 does not restate (OPEN-25 (c)). A file whose
         // @count lies must neither truncate nor pad.
-        Describe(Run("""<mergeCells count="99"><mergeCell ref="A1:B2"/><mergeCell ref="C1:D2"/></mergeCells>"""))
+        A1Text.Ranges(Run("""<mergeCells count="99"><mergeCell ref="A1:B2"/><mergeCell ref="C1:D2"/></mergeCells>""").Only.Sheet.Merges)
             .ShouldBe(["A1:B2", "C1:D2"]);
     }
 
@@ -219,25 +258,4 @@ public sealed class MergedCellsReaderTests
         return xml.Append("</mergeCells>").ToString();
     }
 
-    private static IReadOnlyList<string> Describe(WorksheetRunResult run) =>
-    [
-        .. run.Only.Sheet.Merges.Select(static merge => string.Format(
-            CultureInfo.InvariantCulture,
-            "{0}{1}:{2}{3}",
-            Column(merge.From.Col1),
-            merge.From.Row1,
-            Column(merge.To.Col1),
-            merge.To.Row1)),
-    ];
-
-    private static string Column(int column)
-    {
-        var letters = new StringBuilder();
-        for (int remaining = column; remaining > 0; remaining = (remaining - 1) / 26)
-        {
-            letters.Insert(0, (char)('A' + ((remaining - 1) % 26)));
-        }
-
-        return letters.ToString();
-    }
 }

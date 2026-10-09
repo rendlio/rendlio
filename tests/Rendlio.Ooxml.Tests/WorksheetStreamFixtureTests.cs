@@ -348,20 +348,9 @@ public sealed class WorksheetStreamFixtureTests
     private static IEnumerable<string> Cells(Row row) => row.Cells.Select(static cell => string.Format(
         CultureInfo.InvariantCulture,
         "{0}{1}={2}",
-        Column(cell.Ref.Col1),
+        A1Text.Column(cell.Ref.Col1),
         cell.Ref.Row1,
         Value(cell.Value)));
-
-    private static string Column(int column)
-    {
-        var letters = new StringBuilder();
-        for (int remaining = column; remaining > 0; remaining = (remaining - 1) / 26)
-        {
-            letters.Insert(0, (char)('A' + ((remaining - 1) % 26)));
-        }
-
-        return letters.ToString();
-    }
 
     /// <summary>
     /// Everything one parse produced, flattened to text. Used for the determinism and culture
@@ -401,7 +390,7 @@ public sealed class WorksheetStreamFixtureTests
             text.Append(CultureInfo.InvariantCulture, $"outline={row.OutlineLevel}\n");
             foreach (Cell cell in row.Cells)
             {
-                text.Append(CultureInfo.InvariantCulture, $"  cell {Column(cell.Ref.Col1)}{cell.Ref.Row1} ");
+                text.Append(CultureInfo.InvariantCulture, $"  cell {A1Text.Column(cell.Ref.Col1)}{cell.Ref.Row1} ");
                 text.Append(CultureInfo.InvariantCulture, $"value={Value(cell.Value)} xf={Index(cell.XfIndex)} ");
                 text.Append(CultureInfo.InvariantCulture, $"formula={cell.Formula}\n");
             }
@@ -409,8 +398,8 @@ public sealed class WorksheetStreamFixtureTests
 
         foreach (CellRange merge in sheet.Merges)
         {
-            text.Append(CultureInfo.InvariantCulture, $"merge {Column(merge.From.Col1)}{merge.From.Row1}");
-            text.Append(CultureInfo.InvariantCulture, $":{Column(merge.To.Col1)}{merge.To.Row1}\n");
+            text.Append(CultureInfo.InvariantCulture, $"merge {A1Text.Column(merge.From.Col1)}{merge.From.Row1}");
+            text.Append(CultureInfo.InvariantCulture, $":{A1Text.Column(merge.To.Col1)}{merge.To.Row1}\n");
         }
 
         text.Append(CultureInfo.InvariantCulture, $"print {Describe(sheet.Print)}\n");

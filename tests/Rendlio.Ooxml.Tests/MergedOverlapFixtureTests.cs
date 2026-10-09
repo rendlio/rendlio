@@ -1,4 +1,3 @@
-using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -18,7 +17,7 @@ public sealed class MergedOverlapFixtureTests
         // file wrote them), so a range landing in the wrong slot cannot pass by agreeing with a
         // per-merge expectation. Both clips are visible here: XFE → XFD, and row 1 048 580 →
         // 1 048 576.
-        Describe(Sheet().Merges).ShouldBe([
+        A1Text.Ranges(Sheet().Merges).ShouldBe([
             "A1:B2",
             "A10:XFD12",
             "A1048575:B1048576",
@@ -55,7 +54,7 @@ public sealed class MergedOverlapFixtureTests
         IReadOnlyList<CellRange> merges = Sheet().Merges;
 
         merges.Select(static merge => merge.To.Col1).ShouldAllBe(column => column <= CellRef.MaxColumn);
-        Describe(merges).ShouldNotContain(ParseFixtures.MergedOverlapAfterClip);
+        A1Text.Ranges(merges).ShouldNotContain(ParseFixtures.MergedOverlapAfterClip);
     }
 
     [Fact]
@@ -118,7 +117,7 @@ public sealed class MergedOverlapFixtureTests
         WorksheetRunResult first = Run();
         WorksheetRunResult second = Run();
 
-        Describe(second.Only.Sheet.Merges).ShouldBe(Describe(first.Only.Sheet.Merges));
+        A1Text.Ranges(second.Only.Sheet.Merges).ShouldBe(A1Text.Ranges(first.Only.Sheet.Merges));
         CompatibilityReportSerializer.ToJson(second.Report)
             .ShouldBe(CompatibilityReportSerializer.ToJson(first.Report));
     }
@@ -128,26 +127,4 @@ public sealed class MergedOverlapFixtureTests
 
     private static Sheet Sheet() => Run().Only.Sheet;
 
-    /// <summary>One range per entry, as <c>A1:B2</c> — the spelling the fixture's own refs use.</summary>
-    private static IReadOnlyList<string> Describe(IReadOnlyList<CellRange> merges) =>
-    [
-        .. merges.Select(static merge => string.Format(
-            CultureInfo.InvariantCulture,
-            "{0}{1}:{2}{3}",
-            Column(merge.From.Col1),
-            merge.From.Row1,
-            Column(merge.To.Col1),
-            merge.To.Row1)),
-    ];
-
-    private static string Column(int column)
-    {
-        var letters = new System.Text.StringBuilder();
-        for (int remaining = column; remaining > 0; remaining = (remaining - 1) / 26)
-        {
-            letters.Insert(0, (char)('A' + ((remaining - 1) % 26)));
-        }
-
-        return letters.ToString();
-    }
 }

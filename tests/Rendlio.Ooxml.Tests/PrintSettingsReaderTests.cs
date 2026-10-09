@@ -31,7 +31,12 @@ public sealed class PrintSettingsReaderTests
         warning.Message.ShouldContain(attribute);
         warning.Location.ShouldNotBeNull().Sheet.ShouldBe("Sheet1");
 
-        Describe(run.Only.Sheet.Print.ShouldNotBeNull()).ShouldNotContain("=abc");
+        // The member the row's attribute maps to, named by the attribute itself — the mapping §4.10
+        // documents, so `Member` is that table rather than test plumbing. Asserted per row and not
+        // through a flattened carrier: every member here is a nullable value type, so no rendering
+        // of the record could ever contain the raw text, and an assertion phrased that way would
+        // pass just as happily against a reader that substituted the schema default.
+        Member(run.Only.Sheet.Print.ShouldNotBeNull(), attribute).ShouldBeNull();
         run.ExitCode.ShouldBe(1);
     }
 
@@ -158,12 +163,21 @@ public sealed class PrintSettingsReaderTests
     private static WorksheetRunResult Run(string body, bool before = false) =>
         WorksheetRun.Build(TestPackage.WithWorksheetBody(before ? body + "<sheetData/>" : "<sheetData/>" + body));
 
-    /// <summary>The carrier's numbers as text, for asserting that a malformed value did not land.</summary>
-    private static string Describe(PrintSettings print) => string.Concat(
-        print.PageSetup,
-        print.PrintOptions,
-        print.PageMargins,
-        print.HeaderFooter,
-        string.Concat(print.RowBreaks),
-        string.Concat(print.ColumnBreaks));
+    /// <summary>
+    /// The one member an <c>element/@attribute</c> path lands on — FS-01 §4.10's mapping, for the
+    /// theory above to assert against the exact slot rather than against the carrier as a whole.
+    /// </summary>
+    /// <param name="print">The carrier the sheet came back with.</param>
+    /// <param name="attribute">The schema path, as W2010's message spells it.</param>
+    /// <returns>The member's value, boxed.</returns>
+    private static object? Member(PrintSettings print, string attribute) => attribute switch
+    {
+        "pageSetup/@scale" => print.PageSetup.ShouldNotBeNull().Scale,
+        "pageSetup/@blackAndWhite" => print.PageSetup.ShouldNotBeNull().BlackAndWhite,
+        "pageMargins/@left" => print.PageMargins.ShouldNotBeNull().Left,
+        "printOptions/@gridLines" => print.PrintOptions.ShouldNotBeNull().Gridlines,
+        "headerFooter/@scaleWithDoc" => print.HeaderFooter.ShouldNotBeNull().ScaleWithDoc,
+        "rowBreaks/brk/@id" => print.RowBreaks.ShouldHaveSingleItem().Id,
+        _ => throw new ArgumentOutOfRangeException(nameof(attribute), attribute, "No member is mapped."),
+    };
 }
