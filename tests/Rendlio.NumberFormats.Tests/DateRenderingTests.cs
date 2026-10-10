@@ -609,11 +609,13 @@ public sealed class DateRenderingTests
     /// §10.2 step 2's own worked sentence: "a date-only code rounds its serial to the nearer day,
     /// and 44927.75 therefore prints 2023-01-02 under yyyy-mm-dd and 1/1/2023 18:00 under
     /// m/d/yyyy h:mm". Plain truncation is already caught one test up, by
-    /// <see cref="The_rounding_happens_at_the_finest_displayed_unit"/>'s <c>.99999</c> fraction.
-    /// What nothing reaches is the <em>half</em>: every other rounding case in the module, fixture
-    /// included, sits clear of it, so half-to-even and half-toward-zero both render the whole of
-    /// <c>NUM/date-tokens</c> correctly. OPEN-20 is a row about this composition, which is what
-    /// makes the shipped reading the thing to pin rather than to leave implied.
+    /// <see cref="The_rounding_happens_at_the_finest_displayed_unit"/>'s <c>.99999</c> fraction, and
+    /// exactly one case in the module reaches the <em>half</em> — OPEN-20's other pinned site,
+    /// <c>NUM/invalid-formats</c> A9's <c>1234.5</c> under <c>mm/dd/yyyy</c> — a positive value
+    /// clear of both fictitious dates, asserted in a fixture about dropped <c>B2</c> tokens. What is
+    /// added here is the half below zero, the half landing on each fictitious date in turn, and the
+    /// FS's own worked value. OPEN-20 is a row about this composition, which is what makes the
+    /// shipped reading the thing to pin rather than to leave implied.
     /// </summary>
     /// <param name="code">The format code.</param>
     /// <param name="value">The cached value.</param>
