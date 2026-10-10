@@ -1,0 +1,375 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// FS-02 §6's section-selection algorithm, sub-step by sub-step.
+/// </summary>
+/// <remarks>
+/// <para>The normative assertions are the fixtures — <c>NUM/sections-basic</c> and
+/// <c>NUM/conditions</c> carry §18's rows 10, 11, 12, 37, 38 and 39 verbatim through
+/// <see cref="ExpectedStringsFixtureTests"/>. This file is the other half: each numbered sub-step in
+/// isolation, and the cases no §18 row reaches — the sign a negation would double, the two IEEE
+/// operators, negative zero at both count boundaries, and the colour that travels with the section
+/// selection actually chose.</para>
+/// <para>Everything is asserted through <see cref="INumberFormatEngine.Format"/> rather than against
+/// <c>SectionSelector</c>, because selection has no output of its own: what it decides is visible
+/// only as the string, the colour and the diagnostics of a formatted cell, and that is the surface a
+/// caller has. Each case therefore picks sections that render differently, so the assertion names
+/// the section that ran.</para>
+/// </remarks>
+public sealed class SectionSelectionTests
+{
+    private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
+
+    // ---- §6 step 2: implicit mode ----
+
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The cell value.</param>
+    /// <param name="expected">The one coalesced text run §18's canonical form expects.</param>
+    [Theory]
+
+    // 2.1 — one section takes every value, and §7 step 8 supplies the minus.
+    [InlineData("0.0", -5, "-5.0")]
+    [InlineData("0.0", 0, "0.0")]
+    [InlineData("0.0", 5, "5.0")]
+
+    // 2.2 — `v ≥ 0` is S[0]'s; a negative goes to S[1] as |v| with NO automatic minus, so a section
+    // that supplies no sign shows none and one that supplies `-` or `()` shows its own.
+    [InlineData("0.0;0.0", -5, "5.0")]
+    [InlineData("0.0;-0.0", -5, "-5.0")]
+    [InlineData("0.0;(0.0)", -5, "(5.0)")]
+    [InlineData("0.0;-0.0", 5, "5.0")]
+    [InlineData("\"p\";\"n\"", 0, "p")]
+
+    // 2.3 — three sections split strictly at zero, which a two-section code cannot do.
+    [InlineData("\"p\";\"n\";\"z\"", 5, "p")]
+    [InlineData("\"p\";\"n\";\"z\"", -5, "n")]
+    [InlineData("\"p\";\"n\";\"z\"", 0, "z")]
+
+    // §3: the fourth of four sections is the text section, so the numeric list is the first three.
+    [InlineData("\"p\";\"n\";\"z\";@", 0, "z")]
+    [InlineData("\"p\";\"n\";\"z\";@", -5, "n")]
+    public void Implicit_mode_selects_by_section_count(string code, double value, string expected) =>
+        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
+
+    [Fact]
+    public void A_two_section_code_hands_the_negative_branch_the_absolute_value()
+    {
+        // The whole of §6 step 2.2's second half, stated as the difference one code makes: the same
+        // `0.0` section renders `5.0` for −5 here and `-5.0` under a one-section code, because only
+        // selection negates. An engine that negated AND let §7 step 8 emit its sign would print
+        // `-5.0` twice; one that did neither would print `5.0` twice.
+        Render("0.0;0.0", -5).Segments.ShouldBe([new OutText("5.0")]);
+        Render("0.0", -5).Segments.ShouldBe([new OutText("-5.0")]);
+    }
+
+    [Fact]
+    public void Negative_zero_is_not_the_negative_branch_at_either_count()
+    {
+        // §6 step 2.2 tests `v ≥ 0` and step 2.3 tests `v < 0`, both under IEEE comparison, and
+        // −0.0 satisfies neither of the negative arms. So the two-section code takes S[0] and the
+        // three-section code takes the zero section — and neither shows a minus, because §7's
+        // decimal15 canonicalises −0.0 to zero.
+        Render("\"p\";\"n\"", -0.0).Segments.ShouldBe([new OutText("p")]);
+        Render("\"p\";\"n\";\"z\"", -0.0).Segments.ShouldBe([new OutText("z")]);
+        Render("0.0", -0.0).Segments.ShouldBe([new OutText("0.0")]);
+    }
+
+    [Fact]
+    public void A_text_section_is_removed_from_the_positional_list_before_selection_runs()
+    {
+        // §3. `[Red]0.0;@` has two sections in the file and one in §6's list, so it is step 2.1 and
+        // the minus is automatic. Counting the `@` section would make it step 2.2 and render `5.0`.
+        FormatResult result = Render("[Red]0.0;@", -5);
+
+        result.Segments.ShouldBe([new OutText("-5.0")]);
+        result.ColorOverride.ShouldBe(0xFF0000FFu);
+
+        // The same reading, one section further along: a code whose only numeric section is the
+        // second is still `k = 1`.
+        Render("@;0.0", -5).Segments.ShouldBe([new OutText("-5.0")]);
+    }
+
+    [Fact]
+    public void A_condition_on_a_text_section_does_not_put_the_code_in_conditional_mode()
+    {
+        // §6 step 1 asks about S[0] and S[1] of the POSITIONAL list, and §3 has already removed the
+        // text section from it — so `[>1]@;0.0` is an implicit one-section code and −5 renders with
+        // step 2.1's automatic minus. Asking `CompiledFormat.HasConditions` instead, which is the
+        // whole program's answer, would put this in conditional mode: 1.1 would not apply, 1.2 and
+        // 1.3 would find nothing later, and the cell would hash.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("[>1]@;0.0", CultureSpec.EnUs, date1904: false, Palette);
+
+        compiled.HasConditions.ShouldBeTrue();
+        compiled.TextSectionIndex.ShouldBe(0);
+
+        FormatResult result = engine.Format(CellValue.ForNumber(-5), compiled);
+        result.Segments.ShouldBe([new OutText("-5.0")]);
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_section_selected_by_count_hides_the_value()
+    {
+        // §3: "An empty section (e.g. `0;;` zero section) renders the empty string — the value is
+        // hidden". The zero branch is §18 row 12; the negative branch is the same rule and no row.
+        Render("0;;", 0).Segments.ShouldBeEmpty();
+        Render("0;;", -5).Segments.ShouldBeEmpty();
+        Render("0;;", 5).Segments.ShouldBe([new OutText("5")]);
+    }
+
+    // ---- §6 step 1: conditional mode ----
+
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The cell value.</param>
+    /// <param name="expected">The one coalesced text run §18's canonical form expects.</param>
+    [Theory]
+
+    // 1.1 — S[0]'s own condition, when it has one.
+    [InlineData("[<5]\"low\";[<10]\"mid\"", 3, "low")]
+    [InlineData("[>=100]\"big\";0", 100, "big")]
+
+    // 1.2 — else S[1]'s.
+    [InlineData("[<5]\"low\";[<10]\"mid\"", 7, "mid")]
+
+    // 1.3 — else the first later section without a condition, which is reached past a conditional
+    // S[1] as well as directly.
+    [InlineData("[>=100]\"big\";\"other\"", 5, "other")]
+    [InlineData("[>=100]\"big\";[<0]\"neg\";\"other\"", 5, "other")]
+
+    // Conditional mode is entered by a condition on EITHER of S[0] and S[1], so a code whose S[1]
+    // alone carries one is not implicit: 12 matches S[1] and takes it sign-preserved, where step
+    // 2.2 would have sent a positive to S[0].
+    [InlineData("0.0;[>10]\"big\"", 12, "big")]
+    public void Conditional_mode_walks_step_1s_substeps_in_order(
+        string code,
+        double value,
+        string expected) =>
+        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
+
+    [Fact]
+    public void An_unconditional_first_section_is_not_step_1_point_3s_fallback()
+    {
+        // OPEN-21. `0.0;[>100]"big"` on −5: step 1 puts it in conditional mode, 1.1 does not apply
+        // (S[0] has no condition), 1.2 fails, and 1.3 searches only LATER sections — so the
+        // algorithm arrives at 1.4 even though its parenthetical ("every section conditional") does
+        // not describe this code. The literal Else ships and reports; the other reading would render
+        // S[0] with no W-code to say the algorithm never selected it.
+        FormatResult result = Render("0.0;[>100]\"big\"", -5);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.NoConditionalSectionMatched);
+
+        // The matching arm of the same code is unaffected: 200 takes S[1].
+        Render("0.0;[>100]\"big\"", 200).Segments.ShouldBe([new OutText("big")]);
+    }
+
+    /// <param name="code">The format code.</param>
+    /// <param name="value">A negative value.</param>
+    /// <param name="expected">The rendering, which carries the value's own sign.</param>
+    [Theory]
+
+    // 1.1, 1.2 and 1.3, each on a negative value. "In conditional mode the value is never negated
+    // by selection", so every one of the three renders with §7 step 8's automatic minus — including
+    // the arms whose implicit-mode counterparts would have received |v|.
+    [InlineData("[<0]0.0;0.0", -5, "-5.0")]
+    [InlineData("[>100]\"big\";[<0]0.0", -5, "-5.0")]
+    [InlineData("[>=100]\"big\";0.0", -5, "-5.0")]
+    public void Conditional_mode_never_negates(string code, double value, string expected) =>
+        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
+
+    [Fact]
+    public void Row_37_is_the_unmatched_negative_the_parenthetical_names()
+    {
+        // §18 row 37, quoted inside §6 step 1.3's own parenthetical. `NUM/conditions` A1 is the
+        // normative copy; this is the step's example asserted where the step is tested.
+        Render("[>=100]\"big\";0", -3).Segments.ShouldBe([new OutText("-3")]);
+    }
+
+    /// <param name="operand">The condition operand as the code spells it.</param>
+    /// <param name="value">The cell value.</param>
+    /// <param name="matched">Whether the first section is expected to be selected.</param>
+    [Theory]
+    [InlineData("<5", 4.999, true)]
+    [InlineData("<5", 5, false)]
+    [InlineData("<=5", 5, true)]
+    [InlineData("<=5", 5.001, false)]
+    [InlineData(">5", 5.001, true)]
+    [InlineData(">5", 5, false)]
+    [InlineData(">=5", 5, true)]
+    [InlineData(">=5", 4.999, false)]
+    [InlineData("=5", 5, true)]
+    [InlineData("=5", 5.000000000000001, false)]
+    [InlineData("<>5", 5, false)]
+    [InlineData("<>5", 5.000000000000001, true)]
+    [InlineData("<-3", -4, true)]
+    [InlineData("<-3", -3, false)]
+    [InlineData(">=1E2", 100, true)]
+    [InlineData(">=1E2", 99, false)]
+    public void Every_operator_compares_the_way_step_3_states(string operand, double value, bool matched) =>
+        Render("[" + operand + "]\"hit\";\"miss\"", value)
+            .Segments.ShouldBe([new OutText(matched ? "hit" : "miss")]);
+
+    [Fact]
+    public void Equality_is_exact_double_equality_rather_than_a_tolerance()
+    {
+        // §6 step 3: "`=` uses exact double equality". 0.1 + 0.2 is 0.30000000000000004, so it is
+        // not 0.3 — the one comparison where a tolerance FS-02 does not state would show up.
+        Render("[=0.3]\"eq\";\"ne\"", 0.1 + 0.2).Segments.ShouldBe([new OutText("ne")]);
+        Render("[=0.3]\"eq\";\"ne\"", 0.3).Segments.ShouldBe([new OutText("eq")]);
+
+        // And `<>` is `!=` over the same comparison, so it answers the other way on both.
+        Render("[<>0.3]\"ne\";\"eq\"", 0.1 + 0.2).Segments.ShouldBe([new OutText("ne")]);
+        Render("[<>0.3]\"ne\";\"eq\"", 0.3).Segments.ShouldBe([new OutText("eq")]);
+    }
+
+    [Fact]
+    public void The_condition_reads_the_raw_unscaled_value()
+    {
+        // §6 step 3: the comparison is on `v`, not on anything §7 steps 2 and 3 produced. Testing
+        // the scaled value would pick the second section in both of these — 1.5 is not ≥ 1000 and
+        // 50 is not < 1 — so each case fails in the direction its own scaling points.
+        Render("[>=1000]0.0,;\"small\"", 1500).Segments.ShouldBe([new OutText("1.5")]);
+        Render("[<1]0%;\"big\"", 0.5).Segments.ShouldBe([new OutText("50%")]);
+    }
+
+    // ---- §6 step 1.4: the no-match hash ----
+
+    [Fact]
+    public void Every_section_conditional_and_none_matched_is_a_hash_fill_and_W2105()
+    {
+        // §18 row 39, and the whole of §6 step 1.4's stated output.
+        FormatResult result = Render("[<5]\"low\";[<10]\"mid\"", 12);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.NumericHashEligible.ShouldBeTrue();
+
+        // §2's biconditional: no section was applied, so none was a date section.
+        result.Class.ShouldBe(ValueClass.Number);
+
+        FormatDiagnostic diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(NumberFormatWarnings.NoConditionalSectionMatched);
+        diagnostic.Kind.ShouldBe(DiagnosticKind.NoConditionalSectionMatched);
+
+        // §1 consequence 1: the path grades no NUM feature, so the warning is its whole report entry.
+        diagnostic.Status.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_no_match_diagnostic_carries_the_value_and_the_code_the_template_prints()
+    {
+        // §1 consequence 3: the hole VALUES, unformatted and in the published order. The double
+        // travels as a double because the report's message table formats under the invariant culture
+        // on purpose, and the code travels because the template quotes it.
+        FormatDiagnostic diagnostic = Render("[<5]\"low\";[<10]\"mid\"", 12)
+            .Diagnostics.ShouldHaveSingleItem();
+
+        diagnostic.MessageArgs.Count.ShouldBe(2);
+        diagnostic.MessageArgs[0].ShouldBe(12d);
+        diagnostic.MessageArgs[1].ShouldBe("[<5]\"low\";[<10]\"mid\"");
+
+        // And the pair renders the wording FS-02 publishes, through the real report table — §1
+        // consequence 2's adapter, built here from the published rows exactly as a referencing
+        // project would build it.
+        var table = WarningMessageTable.Create(
+        [
+            .. NumberFormatWarnings.Rows.Select(
+                static row => new WarningMessageDefinition(row.Code, row.Template)),
+        ]);
+
+        table.Format(diagnostic.Code, diagnostic.MessageArgs)
+            .ShouldBe("Value 12 matched no conditional section in '[<5]\"low\";[<10]\"mid\"'; cell hashed");
+    }
+
+    [Fact]
+    public void A_no_match_hash_carries_no_colour_override()
+    {
+        // §14 puts "the selected section's colour" into ColorOverride and step 1.4 selects none, so
+        // a program whose every section carries one still has none to hand on. §14's "fills and the
+        // `#` hash fill included" is §17 rule 4's too-narrow hash, which replaces a rendering that
+        // did select a section. What Excel prints for this path, colour included, is OPEN-3.
+        Render("[Red][<5]0;[Blue][<10]0", 12).ColorOverride.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_single_conditional_section_that_does_not_match_is_still_step_1_point_4()
+    {
+        // §6 step 1 needs only ONE conditional section to enter conditional mode, and with `k = 1`
+        // there is no later section for step 1.3 — so a lone unmatched condition hashes rather than
+        // falling back to itself.
+        Render("[>=100]0.0", 5).Segments.ShouldBe([new OutFill('#')]);
+        Render("[>=100]0.0", 100).Segments.ShouldBe([new OutText("100.0")]);
+    }
+
+    // ---- what travels with the selection ----
+
+    [Fact]
+    public void The_colour_that_lands_in_the_result_is_the_selected_sections_own()
+    {
+        // §14: "The selected section's colour lands in FormatResult.ColorOverride". So a two-section
+        // code with two colours answers differently per branch, and a section with none clears it
+        // rather than inheriting S[0]'s.
+        Render("[Red]0.0;[Blue]-0.0", 5).ColorOverride.ShouldBe(0xFF0000FFu);
+        Render("[Red]0.0;[Blue]-0.0", -5).ColorOverride.ShouldBe(0x0000FFFFu);
+        Render("[Red]0.0;-0.0", -5).ColorOverride.ShouldBeNull();
+
+        // The same in conditional mode, where the section that matched is the one that speaks.
+        Render("[Red][<5]0.0;[Blue][<10]0.0", 7).ColorOverride.ShouldBe(0x0000FFFFu);
+    }
+
+    [Fact]
+    public void A_General_section_renders_the_value_selection_handed_it()
+    {
+        // §11 is a section kind like any other, so §6 step 2.2 sends the negative branch |v| and
+        // General renders that. Nothing here is General-specific; it is the one kind besides Number
+        // that shows the value at all, so it is the second witness that selection negates.
+        Render("General;General", -5).Segments.ShouldBe([new OutText("5")]);
+        Render("General", -5).Segments.ShouldBe([new OutText("-5")]);
+    }
+
+    [Fact]
+    public void A_rejected_code_selects_the_substitute_programs_only_section()
+    {
+        // §5 step 6 replaces the whole program with the one-section General substitute, so selection
+        // sees `k = 1` whatever the rejected code's own section count was — and the substitute is
+        // unconditional, so it never reaches step 1.4.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(
+            "[>1]0;0;[<0]0",
+            CultureSpec.EnUs,
+            date1904: false,
+            Palette);
+
+        compiled.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.InvalidFormatCode);
+        engine.Format(CellValue.ForNumber(-5), compiled).Segments.ShouldBe([new OutText("-5")]);
+    }
+
+    [Fact]
+    public void The_compiled_program_carries_the_code_it_was_compiled_from()
+    {
+        // §5: the code is the cache key's first component, and W2105's template quotes it. A
+        // rejected code's substitute carries the code the workbook wrote rather than `General`,
+        // because that is the string a report entry has to name.
+        var engine = new NumberFormatEngine();
+
+        engine.Compile("0.0;-0.0", CultureSpec.EnUs, date1904: false, Palette)
+            .FormatCode.ShouldBe("0.0;-0.0");
+        engine.Compile("0;0;0;0;0", CultureSpec.EnUs, date1904: false, Palette)
+            .FormatCode.ShouldBe("0;0;0;0;0");
+        engine.Compile(new string('0', 300), CultureSpec.EnUs, date1904: false, Palette)
+            .FormatCode.ShouldBe(new string('0', 300));
+    }
+
+    private static FormatResult Render(string code, double value)
+    {
+        var engine = new NumberFormatEngine();
+        return engine.Format(
+            CellValue.ForNumber(value),
+            engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette));
+    }
+}

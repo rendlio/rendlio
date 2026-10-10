@@ -202,6 +202,34 @@ public sealed class ExpectedStringsFixtureTests
     }
 
     /// <summary>
+    /// <see cref="NumFixtures.Colors"/> is the one NUM workbook that declares its own palette, so
+    /// its JSON's <c>palette</c> field and its styles part's <c>colors/indexedColors</c> are two
+    /// hand-maintained lists of the same thing. This is the double entry between them, and it runs
+    /// through the real FS-01 §6.7.1 hand-off rather than re-implementing the override rule: what
+    /// the driver passes to <c>Compile</c> has to be what a conversion of these bytes would pass.
+    /// </summary>
+    [Fact]
+    public void The_colour_fixtures_palette_is_the_one_its_own_workbook_declares()
+    {
+        // `@rgb` is ARGB as the styles part writes it (`FF0A0202`); Rgba is FS-00 §6's 0xRRGGBBAA,
+        // and WithOverride forces every entry opaque, so only the low 24 bits carry.
+        var resolved = IndexedPalette.WithOverride(
+        [
+            .. NumFixtures.ColorsPaletteOverride.Select(static rgb => Rgba.FromRgb(
+                uint.Parse(rgb[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture))),
+        ]);
+
+        ExpectedStringsFile file = ExpectedStrings.Load(NumFixtures.Colors);
+        string[] stated = file.Palette.ShouldNotBeNull(
+            "NUM/colors asserts colours against a workbook palette, so its JSON has to state one.");
+
+        stated.Select(ExpectedStrings.Color).ShouldBe(
+            resolved.LegacyValues,
+            customMessage: "The JSON's `palette` and NumFixtures.ColorsPaletteOverride describe the "
+                + "same 56 entries; one of the two moved.");
+    }
+
+    /// <summary>
     /// A guard on the driver itself: a <see cref="Cases"/> that silently found nothing would make
     /// every theory above vacuous and the suite would still be green. Driven off
     /// <see cref="NumFixtures.All"/> so a fixture the generator gains is covered without an edit

@@ -1,0 +1,174 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "palette": [
+    "#0A0000FF",
+    "#0A0101FF",
+    "#0A0202FF",
+    "#0A0303FF",
+    "#0A0404FF",
+    "#0A0505FF",
+    "#0A0606FF",
+    "#0A0707FF",
+    "#0A0808FF",
+    "#0A0909FF",
+    "#0A0A0AFF",
+    "#0A0B0BFF",
+    "#0A0C0CFF",
+    "#0A0D0DFF",
+    "#0A0E0EFF",
+    "#0A0F0FFF",
+    "#0A1010FF",
+    "#0A1111FF",
+    "#0A1212FF",
+    "#0A1313FF",
+    "#0A1414FF",
+    "#0A1515FF",
+    "#0A1616FF",
+    "#0A1717FF",
+    "#0A1818FF",
+    "#0A1919FF",
+    "#0A1A1AFF",
+    "#0A1B1BFF",
+    "#0A1C1CFF",
+    "#0A1D1DFF",
+    "#0A1E1EFF",
+    "#0A1F1FFF",
+    "#0A2020FF",
+    "#0A2121FF",
+    "#0A2222FF",
+    "#0A2323FF",
+    "#0A2424FF",
+    "#0A2525FF",
+    "#0A2626FF",
+    "#0A2727FF",
+    "#0A2828FF",
+    "#0A2929FF",
+    "#0A2A2AFF",
+    "#0A2B2BFF",
+    "#0A2C2CFF",
+    "#0A2D2DFF",
+    "#0A2E2EFF",
+    "#0A2F2FFF",
+    "#0A3030FF",
+    "#0A3131FF",
+    "#0A3232FF",
+    "#0A3333FF",
+    "#0A3434FF",
+    "#0A3535FF",
+    "#0A3636FF",
+    "#0A3737FF"
+  ],
+  "cases": [
+    {
+      "row": 42,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 255
+      },
+      "formatCode": "[Blue]0\" units\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "255 units"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": "#0000FFFF",
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[Color3]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "7"
+          }
+        ],
+        "colorOverride": "#0A0202FF",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[color3]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "7"
+          }
+        ],
+        "colorOverride": "#0A0202FF",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[rED]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "7"
+          }
+        ],
+        "colorOverride": "#FF0000FF",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[Color1]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "7"
+          }
+        ],
+        "colorOverride": "#0A0000FF",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[Color56]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "7"
+          }
+        ],
+        "colorOverride": "#0A3737FF",
+        "warnings": []
+      }
+    }
+  ]
+}

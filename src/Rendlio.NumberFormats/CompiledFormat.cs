@@ -173,6 +173,10 @@ public sealed record FormatSection(
 /// The workbook's date system (§10.1): <see langword="true"/> for the 1904 system,
 /// <see langword="false"/> for 1900 with its leap bug.
 /// </param>
+/// <param name="FormatCode">
+/// The code this program was compiled from, verbatim — the first component of the §5 cache key, so
+/// it is a property of the key like <paramref name="Diagnostics"/> and safe to cache beside it.
+/// </param>
 /// <remarks>
 /// <para><paramref name="Diagnostics"/> is a deterministic function of the compile cache key, so it
 /// is complete, immutable and safe to cache: a cache hit returns the same list and loses nothing.
@@ -182,13 +186,23 @@ public sealed record FormatSection(
 /// function under each system, and <see cref="INumberFormatEngine.Format"/> takes only the value
 /// and the program — so the program has to carry it. It is already the third component of §5's
 /// cache key, so this stores nothing new and cannot disagree with the key that produced it.</para>
+/// <para><b><paramref name="FormatCode"/> is carried because a per-occurrence diagnostic needs
+/// it.</b> §5's declaration of this record does not list it, and every compile-time diagnostic can
+/// fill its own <c>'{code}'</c> hole from <c>Compile</c>'s argument — but W2105 rides on
+/// <see cref="FormatResult"/> (§5's carrier table), its published template is
+/// <c>Value {value} matched no conditional section in '{code}'; cell hashed</c>, and
+/// <see cref="INumberFormatEngine.Format"/> receives only a value and this program. Without the
+/// code here the module could not supply the hole's value, and §1 consequence 3 requires the hole
+/// values to travel from this module unformatted. So the field is the smallest addition that lets
+/// §6 step 1.4 emit its own published wording; FS-02 §5's code block carries it too.</para>
 /// </remarks>
 public sealed record CompiledFormat(
     FormatSection[] Sections,
     bool HasConditions,
     int TextSectionIndex,
     IReadOnlyList<FormatDiagnostic> Diagnostics,
-    bool Date1904)
+    bool Date1904,
+    string FormatCode)
 {
     /// <summary><see cref="TextSectionIndex"/> when the code has no text section.</summary>
     public const int NoTextSection = -1;

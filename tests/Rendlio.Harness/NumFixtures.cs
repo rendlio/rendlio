@@ -41,6 +41,15 @@ internal static class NumFixtures
     /// <summary>FS-02 §10.1–§10.4 — the date/time tokens, both weekday tables, and 12-hour switching.</summary>
     internal const string DateTokens = "NUM/date-tokens";
 
+    /// <summary>FS-02 §6 step 2 and §3 — implicit section selection and the empty section.</summary>
+    internal const string SectionsBasic = "NUM/sections-basic";
+
+    /// <summary>FS-02 §6 step 1 — conditional selection, sign preservation and the no-match hash.</summary>
+    internal const string Conditions = "NUM/conditions";
+
+    /// <summary>FS-02 §14 — the named colours and <c>[ColorN]</c> over a workbook palette override.</summary>
+    internal const string Colors = "NUM/colors";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -64,6 +73,17 @@ internal static class NumFixtures
     /// memo — the boundary is the whole point.
     /// </remarks>
     internal const int CacheDeterminismCodeCount = 10_001;
+
+    /// <summary>
+    /// How many palette entries <see cref="ColorsPaletteOverride"/> declares — the indices 0–55 a
+    /// <c>[ColorN]</c> modifier can name (FS-02 §14, FS-01 §6.7.1's hand-off).
+    /// </summary>
+    /// <remarks>
+    /// Spelled here rather than referenced from <c>IndexedPalette.LegacyHandoffSize</c> or
+    /// <c>NumberFormatLimits.LegacyPaletteSize</c> because this project deliberately references no
+    /// engine project: a fixture whose bytes followed a production constant could not falsify it.
+    /// </remarks>
+    internal const int LegacyPaletteEntryCount = 56;
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -96,6 +116,9 @@ internal static class NumFixtures
         GroupingScaling,
         Percent,
         DateTokens,
+        SectionsBasic,
+        Conditions,
+        Colors,
     ];
 
     /// <summary>
@@ -107,7 +130,7 @@ internal static class NumFixtures
     /// <c>[Fact]</c> rather than this list.
     /// </summary>
     internal static IReadOnlyList<string> FullyAsserted =>
-        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens];
+        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens, SectionsBasic, Conditions, Colors];
 
     /// <summary>
     /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
@@ -300,6 +323,106 @@ internal static class NumFixtures
         new("h", 44927.75),
     ];
 
+    /// <summary>
+    /// <see cref="SectionsBasic"/>'s cells: FS-02 §18 rows 10, 11 and 12, then one cell per clause
+    /// of §6 step 2 and §3 that no §18 row reaches — the automatic minus a single section carries,
+    /// the two-section absolute value that has to supply its own sign, the three-way split of a
+    /// three-section code, an empty section hiding a negative, and §3's removal of the text section
+    /// from the positional list.
+    /// </summary>
+    /// <remarks>
+    /// Several codes appear over more than one value, and that is the point: a routing rule is only
+    /// falsifiable if the same code is seen taking two different branches.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> SectionsBasicCells { get; } =
+    [
+        new("#,##0.0;[Red](#,##0.0)", -1234.5),
+        new("#,##0.0", -1234.5),
+        new("0.0;-0.0;\"zero\"", 0),
+        new("0;;", 0),
+        new("0;;", -5),
+        new("0.0;0.0", -5),
+        new("0.0;-0.0", -5),
+        new("0.0;-0.0", 5),
+        new("\"pos\";\"neg\";\"zero\"", 5),
+        new("\"pos\";\"neg\";\"zero\"", -5),
+        new("\"pos\";\"neg\";\"zero\"", 0),
+        new("[Red]0.0;@", -5),
+        new("0.0;-0.0;\"zero\";@", 0),
+    ];
+
+    /// <summary>
+    /// <see cref="Conditions"/>'s cells: FS-02 §18 rows 37, 38 and 39, then one cell per sub-step of
+    /// §6 step 1 and per clause of step 3 — the matching first section, sign preservation in both
+    /// matching arms, the unconditional fallback reached past a conditional second section, the
+    /// no-match hash under colour modifiers, the two equality operators, the raw-value rule probed
+    /// in both scaling directions, and the one shape §6's own two readings disagree about
+    /// (<b>OPEN-21</b>).
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> ConditionCells { get; } =
+    [
+        new("[>=100]\"big\";0", -3),
+        new("[<5]\"low\";[<10]\"mid\"", 7),
+        new("[<5]\"low\";[<10]\"mid\"", 12),
+        new("[<5]\"low\";[<10]\"mid\"", 3),
+        new("[<0]0.0;0.0", -5),
+        new("[>100]\"big\";[<0]0.0", -5),
+        new("[>=100]\"big\";[<0]\"neg\";\"other\"", 5),
+        new("[Red][<5]0;[Blue][<10]0", 12),
+        new("[=0]\"zero\";0.0", 0),
+        new("[<>0]0.0;\"zero\"", 0),
+        new("[>=1000]0.0,;\"small\"", 1500),
+        new("[<1]0%;\"big\"", 0.5),
+        new("0.0;[>100]\"big\"", -5),
+    ];
+
+    /// <summary>
+    /// <see cref="Colors"/>'s cells: FS-02 §18 row 42, the <c>[ColorN]</c> indexing at
+    /// <c>N = 1</c>, 3 and 56, and the case-insensitivity §14 states for both spellings.
+    /// </summary>
+    /// <remarks>
+    /// Every code here is one Excel accepts, deliberately: the two negative boundaries §14 draws —
+    /// <c>[ColorN]</c> outside 1–56, and a colour name that is not one of the eight English ones —
+    /// are codes desktop Excel refuses to load (measured,
+    /// <c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §4), and this workbook has to
+    /// stay loadable because its <c>indexedColors</c> override is what the later end-to-end tier
+    /// reads. Those two live in <see cref="InvalidFormats"/> and in the compiler's own tests; the
+    /// fixture README says so.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> ColorCells { get; } =
+    [
+        new("[Blue]0\" units\"", 255),
+        new("[Color3]0", 7),
+        new("[color3]0", 7),
+        new("[rED]0", 7),
+        new("[Color1]0", 7),
+        new("[Color56]0", 7),
+    ];
+
+    /// <summary>
+    /// The <c>colors/indexedColors/rgbColor/@rgb</c> entries <see cref="Colors"/>'s styles part
+    /// declares, in file order — one per index 0–55, which is the range a <c>[ColorN]</c> modifier
+    /// can name (FS-02 §14).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Every entry is synthetic and spells its own index.</b> Index <c>i</c> is
+    /// <c>FF0A<i>ii</i><i>ii</i></c> for <c>ii</c> = <c>i</c> in two hex digits, so
+    /// <c>[Color3]</c> resolving to <c>0A0202FF</c> reads the off-by-one off the value itself. The
+    /// alternative — a mostly-default list with one entry moved — would put fifty-five transcribed
+    /// copies of FS-01 §6.7.1's palette in this file, and a transcription that can drift from the
+    /// hand-off is exactly what the fixture driver's own palette avoids.</para>
+    /// <para>Fifty-six entries, not sixty-four: §6.7.1's override replaces the palette from index 0
+    /// upward and a missing tail keeps the defaults, so the list covers exactly the range FS-02 can
+    /// address and stops. A partial list is a shape desktop Excel loads —
+    /// <c>spec/fixtures/STY/indexed-palette/input-override.xlsx</c> carries eight entries and
+    /// opens.</para>
+    /// </remarks>
+    internal static IReadOnlyList<string> ColorsPaletteOverride { get; } =
+    [
+        .. Enumerable.Range(0, LegacyPaletteEntryCount)
+            .Select(static index => "FF0A" + Hex(index) + Hex(index)),
+    ];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
@@ -310,6 +433,11 @@ internal static class NumFixtures
         // at all and one shared cellXfs entry — a shape Styles() cannot write from cells, and
         // the shape spec/excel-verdicts.json hash-pins.
         General11Char => GeneralPackage(General11CharValues),
+
+        // §14's own fixture is the one workbook here whose styles part declares a palette: FS-01
+        // §6.7.1's `colors/indexedColors` override is what makes a `[ColorN]` assertion about the
+        // workbook's palette rather than about the default table.
+        Colors => Package(ColorCells, ColorsPaletteOverride),
         _ => Package(Cells(fixture)),
     };
 
@@ -330,6 +458,9 @@ internal static class NumFixtures
         GroupingScaling => GroupingScalingCells,
         Percent => PercentCells,
         DateTokens => DateTokenCells,
+        SectionsBasic => SectionsBasicCells,
+        Conditions => ConditionCells,
+        Colors => ColorCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -360,13 +491,15 @@ internal static class NumFixtures
     /// one cell per fixture cell — the shape that lets a later end-to-end tier read the same codes
     /// and values out of the file the compile tier asserts against.
     /// </summary>
-    private static byte[] Package(IReadOnlyList<NumFixtureCell> cells) =>
+    private static byte[] Package(
+        IReadOnlyList<NumFixtureCell> cells,
+        IReadOnlyList<string>? paletteOverride = null) =>
         ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
-            ZipEntrySpec.Text("xl/styles.xml", Styles(cells)),
+            ZipEntrySpec.Text("xl/styles.xml", Styles(cells, paletteOverride)),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells)));
 
     /// <summary>
@@ -412,7 +545,9 @@ internal static class NumFixtures
     private static string WorkbookRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RelationshipsPrefix}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{RelationshipsPrefix}/styles" Target="styles.xml"/></Relationships>""";
 
-    private static string Styles(IReadOnlyList<NumFixtureCell> cells)
+    private static string Styles(
+        IReadOnlyList<NumFixtureCell> cells,
+        IReadOnlyList<string>? paletteOverride = null)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -456,6 +591,20 @@ internal static class NumFixtures
         xml.Append("</cellXfs>");
         xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
         xml.Append("""<dxfs count="0"/>""");
+
+        // CT_Stylesheet's sequence puts `colors` after `dxfs` (and after `tableStyles`, which this
+        // package does not write), so the override goes here or nowhere.
+        if (paletteOverride is not null)
+        {
+            xml.Append("<colors><indexedColors>");
+            foreach (string rgb in paletteOverride)
+            {
+                xml.Append(CultureInfo.InvariantCulture, $"""<rgbColor rgb="{rgb}"/>""");
+            }
+
+            xml.Append("</indexedColors></colors>");
+        }
+
         xml.Append("</styleSheet>");
         return xml.ToString();
     }
@@ -538,6 +687,9 @@ internal static class NumFixtures
     /// XML attribute escaping. Format codes routinely carry <c>"</c>, <c>&lt;</c> and <c>&gt;</c> —
     /// a quoted literal, a condition modifier — so this is load-bearing rather than defensive.
     /// </summary>
+    /// <summary>An index as two upper-case hex digits, for <see cref="ColorsPaletteOverride"/>.</summary>
+    private static string Hex(int value) => value.ToString("X2", CultureInfo.InvariantCulture);
+
     private static string Escape(string text) => text
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)

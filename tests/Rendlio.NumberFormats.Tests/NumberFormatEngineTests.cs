@@ -123,9 +123,14 @@ public sealed class NumberFormatEngineTests
     /// staging exists to avoid.
     /// </summary>
     /// <remarks>
-    /// <c>General</c> was on this list and is not any more: §11 landed, so a <c>General</c> section
-    /// renders. <see cref="GeneralAlgorithmTests"/> owns it, and the fact that no case here compiles
-    /// to <see cref="SectionKind.General"/> is what says the staged path is gone rather than moved.
+    /// <para><c>General</c> was on this list and is not any more: §11 landed, so a <c>General</c>
+    /// section renders. <see cref="GeneralAlgorithmTests"/> owns it, and the fact that no case here
+    /// compiles to <see cref="SectionKind.General"/> is what says the staged path is gone rather
+    /// than moved.</para>
+    /// <para>So were <c>0.0;-0.0</c>, <c>[&gt;=100]"big";0</c> and <c>0;0;0</c>, which stood for the
+    /// three §6 selection shapes. §6 landed; <see cref="SectionSelectionTests"/> owns it. The one
+    /// §6-adjacent row left is <c>@</c>, and it is here for §12 rather than for §6: selection has no
+    /// section to choose among, so a numeric value through a text-only code is §12 rule 4's.</para>
     /// </remarks>
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>
@@ -134,9 +139,7 @@ public sealed class NumberFormatEngineTests
     [InlineData("# ?/?", "§9")]
     [InlineData("[h]:mm", "§10.5")]
     [InlineData("@", "§12")]
-    [InlineData("0.0;-0.0", "§6")]
-    [InlineData("[>=100]\"big\";0", "§6")]
-    [InlineData("0;0;0", "§6")]
+    [InlineData("\"a\"@\"b\"", "§12")]
     public void An_unimplemented_rendering_throws_naming_the_section_that_lands_it(
         string code,
         string section)

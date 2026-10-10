@@ -34,6 +34,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/colors/input.xlsx",
+      "sha256": "62f100ec747a1e0249712e0cd0e816284e8bbd76bf69072bb84efd642604696e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/colors/README.md §\"Excel verdict\" — six ordinary custom number-format codes over six numeric cells, plus the one NUM styles part that declares a `colors/indexedColors` override (56 entries, indices 0–55). Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which also settles that a partial override list and the lowercase `[color3]`/`[rED]` spellings load; the two §14 boundaries Excel refuses are deliberately elsewhere (README §Intent). The expected colours come from FS-02 §14 and from the palette this workbook declares, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/conditions/input.xlsx",
+      "sha256": "8fa962f4805ab2ac2e9b3aca3d26e7a6eff3cb9fab731308c91c61246ea75dcf",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/conditions/README.md §\"Excel verdict\" — eleven distinct custom number-format codes over thirteen numeric cells, every condition on section 1 or 2 as §4's hostile-limits paragraph requires. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes it from NUM/invalid-formats' condition-on-section-3 cell (docs/internal/oracle-probes/FS-02-num-fixture-load.md §4); the expected strings come from FS-02 §18 rows 37–39 and §6 steps 1 and 3, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/date-tokens/input.xlsx",
       "sha256": "b9c680f9690989abbfb4778a5a1d3bb1a299b9a13e38802d69cf984d6be3444b",
       "verdict": "opens",
@@ -79,6 +95,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/placeholders/README.md §\"Excel verdict\" — eleven distinct ordinary custom number-format codes over thirteen numeric cells, one numFmt per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 7, 8, 9, 24 and 47 plus §7's own steps, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/sections-basic/input.xlsx",
+      "sha256": "6f8c1db6be65605838176134dea820e7b319c4b0a2cc6206acb94b044f56d9d0",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/sections-basic/README.md §\"Excel verdict\" — eight distinct ordinary custom number-format codes over thirteen numeric cells, every one an Excel-accepted spelling of §3's section grammar (`#,##0.0;[Red](#,##0.0)`, `0;;`, `0.0;-0.0`, `\"pos\";\"neg\";\"zero\"`, `[Red]0.0;@`, `0.0;-0.0;\"zero\";@`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 10–12 and §6 step 2, not from Excel.",
       "excelBuild": "16.0.20326"
     },
     {
