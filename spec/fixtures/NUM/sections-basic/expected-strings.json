@@ -1,0 +1,228 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 10,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": -1234.5
+      },
+      "formatCode": "#,##0.0;[Red](#,##0.0)",
+      "expect": {
+        "segments": [
+          {
+            "text": "(1,234.5)"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": "#FF0000FF",
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": -1234.5
+      },
+      "formatCode": "#,##0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-1,234.5"
+          }
+        ],
+        "colorOverride": null,
+        "warnings": []
+      }
+    },
+    {
+      "row": 11,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "0.0;-0.0;\"zero\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "zero"
+          }
+        ],
+        "class": "Number",
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 12,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "0;;",
+      "expect": {
+        "segments": [],
+        "class": "Number",
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "0;;",
+      "expect": {
+        "segments": [],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "0.0;0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "0.0;-0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "0.0;-0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "\"pos\";\"neg\";\"zero\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "pos"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "\"pos\";\"neg\";\"zero\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "neg"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "\"pos\";\"neg\";\"zero\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "zero"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "[Red]0.0;@",
+      "expect": {
+        "segments": [
+          {
+            "text": "-5.0"
+          }
+        ],
+        "colorOverride": "#FF0000FF",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "0.0;-0.0;\"zero\";@",
+      "expect": {
+        "segments": [
+          {
+            "text": "zero"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

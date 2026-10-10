@@ -29,7 +29,7 @@ internal static class NumberFormatCompiler
             // §4's hostile limit. Checked before tokenizing, so a megabyte of format code costs one
             // length read. The template takes no argument, and deliberately: echoing an
             // arbitrarily long rejected code into a warning message is its own denial of service.
-            return Rejected(culture, date1904, new FormatDiagnostic(
+            return Rejected(formatCode, culture, date1904, new FormatDiagnostic(
                 DiagnosticKind.FormatCodeTooLong,
                 NumberFormatWarnings.FormatCodeTooLong,
                 Status: null,
@@ -98,17 +98,24 @@ internal static class NumberFormatCompiler
             Array.Exists(scans, static scan => scan.Condition is not null),
             textSectionIndex,
             diagnostics,
-            date1904);
+            date1904,
+            formatCode);
     }
 
     /// <summary>
     /// §5 step 6's substitute: a program whose single token is a <see cref="GeneralToken"/>.
     /// </summary>
+    /// <param name="formatCode">
+    /// The rejected code, carried verbatim on <see cref="CompiledFormat.FormatCode"/>. The
+    /// substitute renders <c>General</c>, but it is still the program that code compiled to, and a
+    /// per-occurrence diagnostic quoting the code has to quote the one the workbook wrote.
+    /// </param>
     /// <param name="culture">The engine culture.</param>
     /// <param name="date1904">The workbook's date system, carried on the program (§5 cache key).</param>
     /// <param name="diagnostics">The rejection diagnostics, or none for a code that spelled <c>General</c>.</param>
     /// <returns>The program.</returns>
     internal static CompiledFormat GeneralProgram(
+        string formatCode,
         CultureSpec culture,
         bool date1904,
         IReadOnlyList<FormatDiagnostic> diagnostics) =>
@@ -127,13 +134,15 @@ internal static class NumberFormatCompiler
             HasConditions: false,
             CompiledFormat.NoTextSection,
             diagnostics,
-            date1904);
+            date1904,
+            formatCode);
 
     private static CompiledFormat Rejected(
+        string formatCode,
         CultureSpec culture,
         bool date1904,
         FormatDiagnostic diagnostic) =>
-        GeneralProgram(culture, date1904, [diagnostic]);
+        GeneralProgram(formatCode, culture, date1904, [diagnostic]);
 
     /// <summary>
     /// §5 step 6's rejection. The substituted program carries <em>only</em> this diagnostic: the
@@ -146,7 +155,7 @@ internal static class NumberFormatCompiler
         CultureSpec culture,
         bool date1904,
         string reason) =>
-        Rejected(culture, date1904, new FormatDiagnostic(
+        Rejected(formatCode, culture, date1904, new FormatDiagnostic(
             DiagnosticKind.InvalidFormatCode,
             NumberFormatWarnings.InvalidFormatCode,
             // §5 step 6: an invalid format code is not an occurrence of any NUM feature, so there is

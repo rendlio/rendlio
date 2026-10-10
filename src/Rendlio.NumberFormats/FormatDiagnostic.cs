@@ -84,7 +84,8 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2105 | no id | Status = null | §6 step 1.4 — every section conditional and none matched;
-    /// cell hashed. <b>Emitter not landed yet: the §6 selection child.</b>
+    /// cell hashed. Emitted per occurrence by <see cref="INumberFormatEngine.Format"/>, because the
+    /// value is what decides it (§5's carrier table).
     /// </summary>
     NoConditionalSectionMatched,
 

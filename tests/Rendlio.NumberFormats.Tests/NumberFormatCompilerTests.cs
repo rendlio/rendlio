@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Rendlio.Model;
 
@@ -17,6 +18,14 @@ public sealed class NumberFormatCompilerTests
     /// <summary>One <c>id</c> + <c>`code`</c> pair of §16's table; each row prints two.</summary>
     private static readonly Regex BuiltInPair = new(
         @"\|\s*(?<id>[0-9]{1,2})\s*\|\s*`(?<code>[^`]+)`",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
+    /// One <c>`[Name]`</c> + <c>#RRGGBB</c> pair of §14's colour table; each row prints two.
+    /// </summary>
+    private static readonly Regex NamedColorPair = new(
+        @"\|\s*`\[(?<name>[A-Za-z]+)\]`\s*\|\s*#(?<rgb>[0-9A-Fa-f]{6})",
         RegexOptions.None,
         TimeSpan.FromSeconds(5));
 
@@ -470,6 +479,59 @@ public sealed class NumberFormatCompilerTests
 
         NumberFormatCompiler.Compile("[Color3]0", CultureSpec.EnUs, date1904: false, overridden)
             .Sections[0].Color.ShouldBe(0x123456FFu);
+    }
+
+    /// <summary>
+    /// §14's colour table, read out of the FS rather than transcribed — the same pattern
+    /// <see cref="BuiltInCodes"/> uses for §16 and <c>Fs01ColorTableTests</c> for FS-01 §6.7.1. The
+    /// theory above states the same eight values as <c>InlineData</c>, which is the readable half;
+    /// this is the half that notices when the document moves.
+    /// </summary>
+    [Fact]
+    public void The_eight_named_colours_are_the_ones_S14s_table_prints()
+    {
+        MatchCollection rows = NamedColorPair.Matches(Section("## 14. ", "## 15. "));
+
+        // Four table rows printing two pairs each. A parser that matched nothing, or a table that
+        // grew a ninth name with no code behind it, both fail here.
+        rows.Count.ShouldBe(8);
+
+        foreach (Match pair in rows)
+        {
+            string name = pair.Groups["name"].Value;
+            uint rgb = uint.Parse(pair.Groups["rgb"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            // FS-00 §6: colours cross this module's boundary as 0xRRGGBBAA, and §14's table prints
+            // #RRGGBB — these are the classic palette values, always opaque.
+            Compile("[" + name + "]0").Sections[0].Color.ShouldBe((rgb << 8) | 0xFFu, name);
+        }
+    }
+
+    /// <param name="code">A bracket modifier spelling a colour name §14 does not recognise.</param>
+    [Theory]
+    [InlineData("[Rouge]0")]
+    [InlineData("[Rot]0")]
+    [InlineData("[Rosso]0")]
+    public void A_non_English_colour_name_is_a_dropped_modifier_rather_than_an_invalid_code(string code)
+    {
+        // §14: "locale colour names other than English are not recognised (matches stored file
+        // format)". Which code that earns is §4's, not §14's: the content is letters-only and
+        // matches no bracketed form the grammar names, so it is the by-exclusion row's unrecognised
+        // modifier — the token is dropped, the rest of the section renders, and W2102 reports it.
+        // The alternative reading, W2101 → General, is the one §4's own boundary note refuses: that
+        // is reserved for a form the grammar matched with an operand it rejected, `[Color99]`.
+        CompiledFormat compiled = Compile(code);
+
+        FormatDiagnostic diagnostic = Only(compiled);
+        diagnostic.Code.ShouldBe(NumberFormatWarnings.UnsupportedModifier, code);
+        diagnostic.Kind.ShouldBe(DiagnosticKind.UnrecognisedBracketedModifier, code);
+        diagnostic.Status.ShouldBe(DiagnosticStatus.Unsupported, code);
+
+        // The section survives with no colour, which is what "token dropped" means.
+        compiled.Sections.Length.ShouldBe(1, code);
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.Number, code);
+        compiled.Sections[0].Color.ShouldBeNull(code);
+        compiled.Sections[0].Tokens.ShouldBe([new DigitToken('0', DigitZone.Whole)], code);
     }
 
     /// <param name="code">A condition modifier.</param>

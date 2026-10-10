@@ -1,0 +1,243 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 37,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": -3
+      },
+      "formatCode": "[>=100]\"big\";0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-3"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 38,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 7
+      },
+      "formatCode": "[<5]\"low\";[<10]\"mid\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "mid"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 39,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 12
+      },
+      "formatCode": "[<5]\"low\";[<10]\"mid\"",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2105"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 3
+      },
+      "formatCode": "[<5]\"low\";[<10]\"mid\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "low"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "[<0]0.0;0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "[>100]\"big\";[<0]0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "-5.0"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "[>=100]\"big\";[<0]\"neg\";\"other\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "other"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 12
+      },
+      "formatCode": "[Red][<5]0;[Blue][<10]0",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2105"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "[=0]\"zero\";0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "zero"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "[<>0]0.0;\"zero\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "zero"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 1500
+      },
+      "formatCode": "[>=1000]0.0,;\"small\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "1.5"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 0.5
+      },
+      "formatCode": "[<1]0%;\"big\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "50%"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": -5
+      },
+      "formatCode": "0.0;[>100]\"big\"",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "numericHashEligible": true,
+        "warnings": [
+          "W2105"
+        ]
+      }
+    }
+  ]
+}

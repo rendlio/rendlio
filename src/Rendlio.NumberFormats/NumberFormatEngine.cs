@@ -10,7 +10,8 @@ namespace Rendlio.NumberFormats;
 /// render thread.</para>
 /// <para><b>Value rendering lands across the FS-02 front, and the unimplemented kinds throw.</b>
 /// This engine implements compilation in full — every section kind, every compile-time diagnostic —
-/// plus the rendering of literal-only sections (§7 step 11), of plain numeric ones (§7 steps 1–10,
+/// plus §6's section selection (<see cref="SectionSelector"/>) and the rendering of
+/// literal-only sections (§7 step 11), of plain numeric ones (§7 steps 1–10,
 /// <see cref="NumberSectionRenderer"/>), of §11's <c>General</c> — which is also the program §5
 /// step 6 substitutes for a rejected code — and of §10's date sections. Each remaining
 /// <see cref="SectionKind"/> and value kind throws <see cref="NotImplementedException"/> naming the
@@ -89,7 +90,21 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 + "it reaches this module, and FS-02 §7's decimal15 is defined for finite values only.");
         }
 
-        FormatSection section = SingleNumericSection(format);
+        if (SectionSelector.NumericSectionCount(format) == 0)
+        {
+            // §3: a code whose every section is a text section routes a numeric value through §12
+            // rule 4 — its General string substitutes each `@` — rather than through §6, which
+            // selects among sections this program does not have.
+            throw Staged("Routing a number through a text-only format", "§12");
+        }
+
+        SectionSelection selection = SectionSelector.Select(value.Number, format);
+        if (selection.Section is not FormatSection section)
+        {
+            // §6 step 1.4: every section carried a condition and none matched.
+            return NoConditionalSectionMatched(value.Number, format);
+        }
+
         if (section.Kind == SectionKind.Date)
         {
             return DateRenderer.Render(value.Number, section, format.Date1904);
@@ -97,8 +112,8 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
         IReadOnlyList<OutSegment> segments = section.Kind switch
         {
-            SectionKind.LiteralOnly or SectionKind.General => Segments(section, value),
-            SectionKind.Number => NumberSectionRenderer.Render(value.Number, section),
+            SectionKind.LiteralOnly or SectionKind.General => Segments(section, selection.Value),
+            SectionKind.Number => NumberSectionRenderer.Render(selection.Value, section),
             _ => throw Staged(
                 FormattableString.Invariant($"Rendering a {section.Kind} section"),
                 Owner(section.Kind)),
@@ -118,36 +133,36 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     }
 
     /// <summary>
-    /// §6's selection, for the one shape this child implements: a program with exactly one
-    /// unconditional numeric section, which §6 step 2.1 applies to the value as it stands.
+    /// §6 step 1.4's outcome: the hash fill, its W2105, and the two flags the step names.
     /// </summary>
-    private static FormatSection SingleNumericSection(CompiledFormat format)
-    {
-        FormatSection? only = null;
-        for (int index = 0; index < format.Sections.Length; index++)
-        {
-            if (index == format.TextSectionIndex)
-            {
-                continue;
-            }
-
-            if (only is not null)
-            {
-                throw Staged("Selecting among several sections", "§6");
-            }
-
-            only = format.Sections[index];
-        }
-
-        if (only is null || format.HasConditions)
-        {
-            throw Staged(
-                only is null ? "Routing a number through a text-only format" : "Conditional section selection",
-                only is null ? "§12" : "§6");
-        }
-
-        return only;
-    }
+    /// <remarks>
+    /// <para>The colour override is <see langword="null"/> and that follows from §14 rather than
+    /// being a choice: §14 puts "the selected section's colour" into
+    /// <see cref="FormatResult.ColorOverride"/>, and this step selects no section — so a program
+    /// whose every section carries a colour still has none to take. (§14's "fills and the <c>#</c>
+    /// hash fill included" is about §17 rule 4's too-narrow hash, which replaces a rendering that
+    /// did select a section.) What Excel prints for this path, colour included, is <b>OPEN-3</b>.</para>
+    /// <para>The class is <see cref="ValueClass.Number"/> by §2's biconditional — no section was
+    /// applied, so none was a date section — and the diagnostic is per-occurrence rather than
+    /// compile-time because the value is what decides it (§5's carrier table).</para>
+    /// </remarks>
+    private static FormatResult NoConditionalSectionMatched(double value, CompiledFormat format) =>
+        new(
+            [new OutFill(SectionSelector.NoMatchFill)],
+            ColorOverride: null,
+            ValueClass.Number,
+            NumericHashEligible: true,
+            [
+                new FormatDiagnostic(
+                    DiagnosticKind.NoConditionalSectionMatched,
+                    NumberFormatWarnings.NoConditionalSectionMatched,
+                    // §6 step 1.4 grades no NUM feature: the code rendered no occurrence of one, and
+                    // the W2105 warning is this path's whole report entry (§1 consequence 1).
+                    Status: null,
+                    // §1 consequence 3: the hole values, unformatted and in the order the published
+                    // template prints them — the double, then the code the workbook wrote.
+                    [value, format.FormatCode]),
+            ]);
 
     /// <summary>
     /// The two section kinds whose output is a walk of the token stream, with no digit placeholders
@@ -156,12 +171,17 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// <c>General</c> row).
     /// </summary>
     /// <remarks>
-    /// Adjacent glyph runs are coalesced so the segment list is already in §18's canonical form —
-    /// the General string coalesces with the literals around it like any other run, so
+    /// <para>Adjacent glyph runs are coalesced so the segment list is already in §18's canonical
+    /// form — the General string coalesces with the literals around it like any other run, so
     /// <c>"["General"]"</c> is one segment. Fills and skips break a run because layout resolves them
-    /// by width (§17).
+    /// by width (§17).</para>
+    /// <para>The value is §6's, not the cell's: a <c>General;General</c> code hands its second
+    /// section <c>|v|</c> like any other two-section code (§6 step 2.2), so §11 renders what
+    /// selection chose.</para>
     /// </remarks>
-    private static List<OutSegment> Segments(FormatSection section, in CellValue value)
+    /// <param name="section">The selected section.</param>
+    /// <param name="value">The value §6 handed it.</param>
+    private static List<OutSegment> Segments(FormatSection section, double value)
     {
         var writer = new OutSegmentWriter();
         string? general = null;
@@ -178,7 +198,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                     // §4 gives `General` a position, and §12 rule 2's reading of a repeated `@` is
                     // the same one here: a second occurrence emits the value again. Rendered once
                     // per section because §11 is a pure function of the value and the culture.
-                    writer.Append(general ??= GeneralString.Render(value.Number, section.Culture));
+                    writer.Append(general ??= GeneralString.Render(value, section.Culture));
                     break;
 
                 case DecimalPointToken:
