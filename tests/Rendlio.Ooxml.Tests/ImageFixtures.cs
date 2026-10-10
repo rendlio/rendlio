@@ -357,6 +357,16 @@ internal static class ImageFixtures
     /// bits after. That boundary is why the packing is not uniform: a stream short enough never to
     /// cross it would not exercise the width change, and one written entirely at four bits would
     /// not decode.
+    /// <para>
+    /// Twenty bits at widths 3, 3, 3, 3, 4, 4 — CLEAR at bits 0–2, the four indices at 3–5, 6–8,
+    /// 9–11 and 12–15, EOI at 16–19 — which packs to 0x44 0x02 0x05. The widening moves the width
+    /// the <em>next</em> code is read at; it must not also advance the cursor. Doing both inserts a
+    /// zero bit ahead of the fifth code, and because that bit lands inside a run of zeros the four
+    /// indices still come out 0, 1, 1, 0 while EOI sits one bit late — so a decoder that reads on
+    /// past the pixel count finds an undefined code where the stream should end. This file shipped
+    /// that way once: GDI+ and desktop Excel both stop at the pixel count and accepted it, which is
+    /// why <c>ImageMediaFormatTests</c> decodes the committed bytes rather than trusting a viewer.
+    /// </para>
     /// </remarks>
     private static byte[] Gif() =>
     [
@@ -371,7 +381,7 @@ internal static class ImageFixtures
         0x02, 0x00, 0x02, 0x00,               // width, height
         0x00,                                 // no local colour table, not interlaced
         0x02,                                 // LZW minimum code size
-        0x03, 0x44, 0x02, 0x0A,               // one sub-block: the packed code stream
+        0x03, 0x44, 0x02, 0x05,               // one sub-block: the packed code stream
         0x00,                                 // block terminator
         0x3B,                                 // trailer
     ];

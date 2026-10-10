@@ -73,6 +73,16 @@ difference, and pinning it is the images module's business, not this package's.
    separately.
 7. The drawing anchors exactly one picture per media part.
 8. The worksheet states one `sheetView`, a `sheetData` and the `drawing` relationship.
+9. Every anchor states the 914 400 EMU extent the ledger row's `msoPicture` observation was made at.
+
+`tests/Rendlio.Ooxml.Tests/ImageMediaFormatTests.cs` — the two media parts, read out of the
+committed ZIP and never off the generator, each held to the fields its own format says must agree:
+the EMF's `nBytes` against the part length, its `nRecords`, its non-zero `nHandles` and the
+`EMR_EOF` at the offset `nSize` puts it; the WMF's Aldus checksum **recomputed** from the ten words
+it covers, its `mtSize` against the part length and a last record of `META_EOF`. A metafile is
+never handed to a decoder in this fixture's lifetime — §2.1 detects and refuses to render it — so
+these invariants are the only thing standing between a regenerated part and a plausible-looking
+blob.
 
 ## Expectation at this milestone
 
