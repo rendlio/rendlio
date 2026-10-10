@@ -23,6 +23,8 @@ Rendlio is a native, self-contained engine that converts `.xlsx`/`.xlsm` workboo
 
 The former working name "SheetRender" must not appear anywhere in code, docs, or marketing.
 
+`RENDLIO_*` environment variables are family-scoped: an identical name carries identical semantics in every Rendlio engine binary, and an unrecognised `RENDLIO_*` variable is ignored, never an error. Where an engine needs a divergent value, the engine-prefixed form `RENDLIO_<ENGINE>_*` takes precedence over the family name in that engine only. Service-side operational flags (e.g. `PLAY_ENABLED`) are ops-internal and exempt.
+
 ## 3. The pipeline
 
 One-way data flow. Every stage has a single input type and a single output type; stages never reach backward.

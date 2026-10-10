@@ -88,7 +88,7 @@ Plain ASCII fallback when the console lacks Unicode. `--quiet` suppresses all bu
 
 ## 7. Environment variables
 
-`RENDLIO_LICENSE`, `RENDLIO_FONTS_DIR` (path-list), `RENDLIO_CULTURE`, `RENDLIO_RECALCULATE` (FS-11 §3.8), `RENDLIO_TIMEOUT`, `RENDLIO_MAX_MEMORY`, all `RENDLIO_MAX_*` limit overrides (FS-12 table), `RENDLIO_SANDBOX=1` (playground hardening, FS-12/FS-16), `NO_COLOR`. Precedence: flag > env > default. The effective values are echoed into `report.options`.
+`RENDLIO_FONTS_DIR` (path-list), `RENDLIO_CULTURE`, `RENDLIO_RECALCULATE` (FS-11 §3.8), `RENDLIO_TIMEOUT`, `RENDLIO_MAX_MEMORY`, all `RENDLIO_MAX_*` limit overrides (FS-12 table), `RENDLIO_SANDBOX=1` (playground hardening, FS-12/FS-16), `NO_COLOR`. Precedence: flag > env > default. The effective values are echoed into `report.options`. Unrecognised `RENDLIO_*` names are ignored (FS-00 §2).
 
 ## 8. Machine-readable CLI spec
 
