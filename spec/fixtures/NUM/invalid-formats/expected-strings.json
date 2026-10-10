@@ -183,6 +183,14 @@
       },
       "formatCode": "B2mm/dd/yyyy",
       "expect": {
+        "segments": [
+          {
+            "text": "05/19/1903"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
         "warnings": [
           "W2102"
         ]

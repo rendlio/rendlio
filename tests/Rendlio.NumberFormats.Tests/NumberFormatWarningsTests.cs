@@ -104,7 +104,7 @@ public sealed class NumberFormatWarningsTests
         (string Code, string Severity, string Template)[] rows = Table();
 
         rows.Length.ShouldBe(CodeRowStart.Count(Section()));
-        rows.Length.ShouldBe(10);
+        rows.Length.ShouldBe(11);
         rows.Select(static row => row.Code).ShouldBe(
             NumberFormatWarnings.Rows.Select(static row => row.Code),
             customMessage: "The module publishes FS-02's rows in FS order, so a row inserted in the "
@@ -218,6 +218,7 @@ public sealed class NumberFormatWarningsTests
             NumberFormatWarnings.ExtraFillIgnored,
             NumberFormatWarnings.FormatCodeTooLong,
             NumberFormatWarnings.SystemFormatExpanded,
+            NumberFormatWarnings.DateSerialOutOfRange,
         ];
 
         constants.Order(StringComparer.Ordinal).ShouldBe(
@@ -235,7 +236,7 @@ public sealed class NumberFormatWarningsTests
         var published = NumberFormatWarnings.Rows.Select(static row => row.Code).ToHashSet(StringComparer.Ordinal);
         Dictionary<DiagnosticKind, string> index = KindsToCodes();
 
-        Enum.GetValues<DiagnosticKind>().Length.ShouldBe(12);
+        Enum.GetValues<DiagnosticKind>().Length.ShouldBe(13);
         index.Count.ShouldBe(Enum.GetValues<DiagnosticKind>().Length);
         foreach ((DiagnosticKind kind, string code) in index)
         {
@@ -270,6 +271,7 @@ public sealed class NumberFormatWarningsTests
         [DiagnosticKind.ExtraFillTokenIgnored] = NumberFormatWarnings.ExtraFillIgnored,
         [DiagnosticKind.FormatCodeTooLong] = NumberFormatWarnings.FormatCodeTooLong,
         [DiagnosticKind.SystemFormatExpanded] = NumberFormatWarnings.SystemFormatExpanded,
+        [DiagnosticKind.DateSerialOutOfRange] = NumberFormatWarnings.DateSerialOutOfRange,
     };
 
     private static DiagnosticSeverity Severity(string spelling) => spelling switch

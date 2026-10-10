@@ -13,15 +13,24 @@ namespace Rendlio.NumberFormats;
 /// canonical: <see cref="Digits"/> carries no leading and no trailing zeros, so two triples are
 /// equal exactly when the values are, and <c>default</c> is zero.</para>
 /// <para><b>Built once, here, and never forked.</b> §7 steps 2–5, §8's exponent snapping, §9's
-/// rational approximation, §10.2's time rounding and §11's General budget all reduce to the four
-/// operations below — a power-of-ten shift, a round at N fraction digits, a round at N significant
-/// digits, and a magnitude comparison. A second decimal helper anywhere in this module is a
-/// duplicate that can disagree with this one.</para>
+/// rational approximation, §10.2's time rounding and §11's General budget all reduce to the six
+/// operations below — a power-of-ten shift, a multiply by a plain integer, a round at N fraction
+/// digits, a round at N significant digits, a magnitude comparison, and an exact widening to
+/// <see cref="long"/>. A second decimal helper anywhere in this module is a duplicate that can
+/// disagree with this one.</para>
+/// <para>The last two arrived with §10.2, whose <c>roundHalfAway(v × 86400 / u)</c> is the one
+/// step in FS-02 that scales by something other than a power of ten and then needs the result as
+/// an integer count of display units. Writing that multiply beside the date code — on
+/// <see cref="double"/>, or on a second decimal representation — is exactly the fork this remark
+/// rules out, so it lives here with the rest of the kernel.</para>
 /// </remarks>
 internal readonly struct Decimal15 : IEquatable<Decimal15>
 {
     /// <summary>Where §7's <c>decimal15</c> rounds: the 15th significant digit.</summary>
     internal const int SignificantDigitLimit = 15;
+
+    /// <summary>The widest integer <see cref="TryToInt64(out long)"/> converts.</summary>
+    private const int Int64DigitLimit = 18;
 
     private const string ZeroDigits = "0";
 
@@ -222,6 +231,89 @@ internal readonly struct Decimal15 : IEquatable<Decimal15>
     /// <returns>The shifted value.</returns>
     internal Decimal15 MultiplyByPowerOfTen(int exponent) =>
         IsZero ? Zero : new Decimal15(_sign, Digits, _exponent + exponent);
+
+    /// <summary>
+    /// Multiplies by a non-negative integer, exactly — §10.2 step 2's <c>v × 86400 / u</c>, whose
+    /// factor (24, 144 or 864, the non-power-of-ten part of the units-per-day count) is the only
+    /// scaling in FS-02 that <see cref="MultiplyByPowerOfTen(int)"/> cannot express.
+    /// </summary>
+    /// <param name="factor">The multiplier; zero yields <see cref="Zero"/>.</param>
+    /// <returns>The product, exact — no digits are dropped and nothing is rounded.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is negative.</exception>
+    internal Decimal15 MultiplyByInteger(int factor)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(factor);
+        if (IsZero || factor == 0)
+        {
+            return Zero;
+        }
+
+        if (factor == 1)
+        {
+            return this;
+        }
+
+        // Schoolbook, least significant digit first. A partial product is at most
+        // 9 × int.MaxValue plus a carry below int.MaxValue, which is three orders of magnitude
+        // inside long; the carry runs out after at most ten more digits, which is the slack.
+        string digits = Digits;
+        char[] output = new char[digits.Length + 11];
+        int write = output.Length;
+        long carry = 0;
+        for (int index = digits.Length - 1; index >= 0; index--)
+        {
+            long product = ((long)(digits[index] - '0') * factor) + carry;
+            output[--write] = (char)('0' + (int)(product % 10));
+            carry = product / 10;
+        }
+
+        while (carry > 0)
+        {
+            output[--write] = (char)('0' + (int)(carry % 10));
+            carry /= 10;
+        }
+
+        return Create(_sign, new string(output, write, output.Length - write), _exponent);
+    }
+
+    /// <summary>
+    /// The value as a <see cref="long"/>, when it is an exact integer that fits — §10.2 step 3's
+    /// hand-off from decimal arithmetic to the integer day/second arithmetic of §10.1.
+    /// </summary>
+    /// <param name="value">The value, or zero when it is not an integer this can carry.</param>
+    /// <returns>
+    /// Whether the value is integral and within 18 digits. Eighteen rather than nineteen because
+    /// the nineteenth digit is only partly usable, and a caller that has to know where the cut is
+    /// has the wrong type: everything reaching this is already inside FS-01 §4.4's serial range.
+    /// </returns>
+    internal bool TryToInt64(out long value)
+    {
+        value = 0;
+        if (IsZero)
+        {
+            return true;
+        }
+
+        string digits = Digits;
+        if (_exponent < 0 || digits.Length + _exponent > Int64DigitLimit)
+        {
+            return false;
+        }
+
+        long magnitude = 0;
+        foreach (char digit in digits)
+        {
+            magnitude = (magnitude * 10) + (digit - '0');
+        }
+
+        for (int shift = 0; shift < _exponent; shift++)
+        {
+            magnitude *= 10;
+        }
+
+        value = _sign * magnitude;
+        return true;
+    }
 
     /// <summary>The magnitude, sign dropped.</summary>
     /// <returns>The value with a positive sign.</returns>

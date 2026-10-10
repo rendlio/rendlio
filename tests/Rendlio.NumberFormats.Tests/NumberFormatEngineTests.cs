@@ -132,7 +132,6 @@ public sealed class NumberFormatEngineTests
     [Theory]
     [InlineData("0.00E+00", "§8")]
     [InlineData("# ?/?", "§9")]
-    [InlineData("yyyy-mm-dd", "§10")]
     [InlineData("[h]:mm", "§10.5")]
     [InlineData("@", "§12")]
     [InlineData("0.0;-0.0", "§6")]

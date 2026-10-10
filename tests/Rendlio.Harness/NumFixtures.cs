@@ -38,6 +38,9 @@ internal static class NumFixtures
     /// <summary>FS-02 §7 step 3 and §4's <c>%</c> row — percent scaling and its literal.</summary>
     internal const string Percent = "NUM/percent";
 
+    /// <summary>FS-02 §10.1–§10.4 — the date/time tokens, both weekday tables, and 12-hour switching.</summary>
+    internal const string DateTokens = "NUM/date-tokens";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -92,6 +95,7 @@ internal static class NumFixtures
         Placeholders,
         GroupingScaling,
         Percent,
+        DateTokens,
     ];
 
     /// <summary>
@@ -103,7 +107,7 @@ internal static class NumFixtures
     /// <c>[Fact]</c> rather than this list.
     /// </summary>
     internal static IReadOnlyList<string> FullyAsserted =>
-        [InvalidFormats, Placeholders, GroupingScaling, Percent];
+        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens];
 
     /// <summary>
     /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
@@ -235,6 +239,66 @@ internal static class NumFixtures
         new("%0.0", 0.123),
     ];
 
+    /// <summary>
+    /// <see cref="DateTokens"/>'s cells, one per <c>expected-strings.json</c> case and in the same
+    /// order: FS-02 §18's seven date rows, §10.3's month-versus-minute matrix, §10.1's two
+    /// fictitious dates and the weekday table around them, the negative-serial hash fill, and
+    /// §10.4's four designator spellings at an AM and a PM hour.
+    /// </summary>
+    /// <remarks>
+    /// <para>The three serials carrying a time are chosen so the day fraction is an exact short
+    /// decimal: <c>44927.3628125</c> is 2023-01-01 08:42:27 and <c>44927.775</c> is 18:36:00, both
+    /// whole seconds, so nothing here rests on a value that only nearly lands on the second it
+    /// claims. <c>45000.5209</c> is FS-02 §18 row 35's value and is deliberately NOT one of
+    /// those — it is the row that exercises rounding to the displayed minute.</para>
+    /// <para>Duplicate codes are intentional (<c>m/d/yyyy</c> appears four times over four
+    /// serials): the styles part folds them into one <c>numFmt</c> and points every cell's
+    /// <c>xf</c> at it, which is also what a real workbook does.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> DateTokenCells { get; } =
+    [
+        // §18's seven date rows.
+        new("yyyy-mm-dd", 44927),
+        new("m/d/yy h:mm AM/PM", 44927.75),
+        new("mmmmm", 45000),
+        new("m/d/yyyy", 60),
+        new("m/d/yyyy", 0),
+        new("hh:mm:ss", 0.5),
+        new("h:mm", 45000.5209),
+
+        // §10.3's matrix, one serial through all four spellings, plus §10.2's rounding.
+        new("h:mm", 44927.3628125),
+        new("mm:ss", 44927.3628125),
+        new("m/d/yyyy h:mm", 44927.3628125),
+        new("yyyy-mm-dd", 44927.3628125),
+        new("h", 44927.3628125),
+        new("hhh:sss", 44927.3628125),
+        new("ddddd mmmmmm", 44927),
+
+        // §10.1 rule 5's weekday table across the two fictitious dates and their neighbours.
+        new("ddd", 0),
+        new("dddd", 0),
+        new("ddd d mmm yyyy", 59),
+        new("dddd d mmmm yyyy", 60),
+        new("ddd d mmm yyyy", 61),
+        new("dddd, mmmm d, yyyy", 44927),
+
+        // §10.1 rule 1, and the two values that decide whether the ladder reads the rounded serial.
+        new("m/d/yyyy", -1),
+        new("hh:mm", -0.4),
+        new("m/d/yyyy", -0.4),
+
+        // §10.4's switch and its four designator spellings.
+        new("h:mm AM/PM", 44927),
+        new("h:mm AM/PM", 44927.5),
+        new("hh:mm A/P", 44927.25),
+        new("hh:mm A/P", 44927.75),
+        new("hh:mm a/p", 44927.25),
+        new("hh:mm a/p", 44927.75),
+        new("h:mm am/pm", 44927.75),
+        new("h", 44927.75),
+    ];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
@@ -264,6 +328,7 @@ internal static class NumFixtures
         Placeholders => PlaceholderCells,
         GroupingScaling => GroupingScalingCells,
         Percent => PercentCells,
+        DateTokens => DateTokenCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,

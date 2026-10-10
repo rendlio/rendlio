@@ -34,6 +34,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/date-tokens/input.xlsx",
+      "sha256": "b9c680f9690989abbfb4778a5a1d3bb1a299b9a13e38802d69cf984d6be3444b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/date-tokens/README.md §\"Excel verdict\" — an ordinary readable workbook: thirty-one numeric cells, each carrying one of FS-02 §10's date codes on a plain serial, and nothing outside the schema. Unlike this area's other two fixtures it is not a refusal fixture. Observed opening on the build named below; the fixture asserts FS-02 §10's own tables and §18's rows, not Excel's rendering.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/general-11char/input.xlsx",
       "sha256": "17132f5879608979aaf9e4706b92476ecaa0aa212eab86091e3429a1562a3620",
       "verdict": "opens",

@@ -25,7 +25,8 @@ internal static class CompiledFormats
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"conditions={compiled.HasConditions} ");
-        text.Append(CultureInfo.InvariantCulture, $"text={compiled.TextSectionIndex}");
+        text.Append(CultureInfo.InvariantCulture, $"text={compiled.TextSectionIndex} ");
+        text.Append(CultureInfo.InvariantCulture, $"date1904={compiled.Date1904}");
         foreach (FormatSection section in compiled.Sections)
         {
             text.Append("\n  section ").Append(section.Kind.ToString());

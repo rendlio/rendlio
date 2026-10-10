@@ -38,7 +38,11 @@ section is nothing but a literal, so it is a §5 step-3 `LiteralOnly` section an
 `年` — which makes "detected, dropped, and the rest of the section renders" a rendered assertion
 rather than a claim about a compiled shape. `A7` and `A10` now say the same thing for a section that
 renders a *number*: both compile to a plain `§7` numeric section, so the `0` prints `1235` while the
-ignored second fill and the dropped `[ENG]` print nothing at all.
+ignored second fill and the dropped `[ENG]` print nothing at all. `A9` says it for a *date*: it keeps
+a whole date section after its `B2` goes, and prints `05/19/1903` for the shared value `1234.5` —
+serial 1235 under §10.1 rule 4, the `.5` having rounded up at §10.2 step 2's displayed unit, which
+for a date-only code is the whole day. That rounding is FS-02 §10.2's numbered rule and nothing here
+claims Excel was asked; this fixture claims no Excel parity at all (see §"Excel verdict").
 
 ## Ground truth
 

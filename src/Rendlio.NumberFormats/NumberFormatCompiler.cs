@@ -29,7 +29,7 @@ internal static class NumberFormatCompiler
             // §4's hostile limit. Checked before tokenizing, so a megabyte of format code costs one
             // length read. The template takes no argument, and deliberately: echoing an
             // arbitrarily long rejected code into a warning message is its own denial of service.
-            return Rejected(culture, new FormatDiagnostic(
+            return Rejected(culture, date1904, new FormatDiagnostic(
                 DiagnosticKind.FormatCodeTooLong,
                 NumberFormatWarnings.FormatCodeTooLong,
                 Status: null,
@@ -42,6 +42,7 @@ internal static class NumberFormatCompiler
             return Invalid(
                 formatCode,
                 culture,
+                date1904,
                 FormattableString.Invariant($"{texts.Count} sections, at most 4 are allowed"));
         }
 
@@ -51,7 +52,7 @@ internal static class NumberFormatCompiler
             scans[index] = FormatSectionScanner.Scan(texts[index], culture, palette);
             if (scans[index].Failure is string failure)
             {
-                return Invalid(formatCode, culture, failure);
+                return Invalid(formatCode, culture, date1904, failure);
             }
         }
 
@@ -64,6 +65,7 @@ internal static class NumberFormatCompiler
                 return Invalid(
                     formatCode,
                     culture,
+                    date1904,
                     FormattableString.Invariant($"condition on section {index + 1}"));
             }
         }
@@ -76,7 +78,7 @@ internal static class NumberFormatCompiler
             SectionBuild build = Resolve(scans[index], positional: index == textSectionIndex);
             if (build.Failure is string failure)
             {
-                return Invalid(formatCode, culture, failure);
+                return Invalid(formatCode, culture, date1904, failure);
             }
 
             diagnostics.AddRange(scans[index].Diagnostics);
@@ -95,17 +97,20 @@ internal static class NumberFormatCompiler
             sections,
             Array.Exists(scans, static scan => scan.Condition is not null),
             textSectionIndex,
-            diagnostics);
+            diagnostics,
+            date1904);
     }
 
     /// <summary>
     /// §5 step 6's substitute: a program whose single token is a <see cref="GeneralToken"/>.
     /// </summary>
     /// <param name="culture">The engine culture.</param>
+    /// <param name="date1904">The workbook's date system, carried on the program (§5 cache key).</param>
     /// <param name="diagnostics">The rejection diagnostics, or none for a code that spelled <c>General</c>.</param>
     /// <returns>The program.</returns>
     internal static CompiledFormat GeneralProgram(
         CultureSpec culture,
+        bool date1904,
         IReadOnlyList<FormatDiagnostic> diagnostics) =>
         new(
             [
@@ -121,10 +126,14 @@ internal static class NumberFormatCompiler
             ],
             HasConditions: false,
             CompiledFormat.NoTextSection,
-            diagnostics);
+            diagnostics,
+            date1904);
 
-    private static CompiledFormat Rejected(CultureSpec culture, FormatDiagnostic diagnostic) =>
-        GeneralProgram(culture, [diagnostic]);
+    private static CompiledFormat Rejected(
+        CultureSpec culture,
+        bool date1904,
+        FormatDiagnostic diagnostic) =>
+        GeneralProgram(culture, date1904, [diagnostic]);
 
     /// <summary>
     /// §5 step 6's rejection. The substituted program carries <em>only</em> this diagnostic: the
@@ -132,8 +141,12 @@ internal static class NumberFormatCompiler
     /// program, and reporting a dropped era token against a code that was rejected whole would
     /// name a fidelity loss that never happened.
     /// </summary>
-    private static CompiledFormat Invalid(string formatCode, CultureSpec culture, string reason) =>
-        Rejected(culture, new FormatDiagnostic(
+    private static CompiledFormat Invalid(
+        string formatCode,
+        CultureSpec culture,
+        bool date1904,
+        string reason) =>
+        Rejected(culture, date1904, new FormatDiagnostic(
             DiagnosticKind.InvalidFormatCode,
             NumberFormatWarnings.InvalidFormatCode,
             // §5 step 6: an invalid format code is not an occurrence of any NUM feature, so there is
@@ -219,7 +232,24 @@ internal static class NumberFormatCompiler
             exponent = index;
         }
 
-        int decimalPoint = items.FindIndex(static item => item.Kind == ScanKind.DecimalPoint);
+        if (exponent >= 0 && hasDate)
+        {
+            // §5 step 3 classifies a section carrying any date field as Date or Elapsed, so §8
+            // never runs on it — and §10 has no rendering rule for a marker whose whole meaning is
+            // §8's. That leaves a token the compiled program can hold and nothing can render, the
+            // same shape as the three rejections around this one. OPEN-15 carries the probe.
+            build.Failure = "exponent marker in a date section";
+            return build;
+        }
+
+        // §4 scopes the decimal point to "the numeric body", and a date section has none: its `.`
+        // is a literal. §18 row 27 is what makes this observable rather than cosmetic —
+        // `[$-407]dddd, d. mmmm yyyy` prints `Sonntag, 1. Januar 2023`, and de-DE's DecimalSep is a
+        // comma, so a `.` read as the decimal point would print `1,` there. §10.6's `ss.00` is
+        // untouched: the tokenizer folds that `.` into the subsecond field before this runs.
+        int decimalPoint = hasDate
+            ? -1
+            : items.FindIndex(static item => item.Kind == ScanKind.DecimalPoint);
         DigitZone[] zones = Zones(items, fractionSlash, exponent, decimalPoint);
 
         for (int index = 0; index < items.Count; index++)
