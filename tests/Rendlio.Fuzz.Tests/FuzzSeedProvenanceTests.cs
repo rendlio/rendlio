@@ -55,6 +55,9 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §7 steps 5, 6, 8 and 9's fixture, whose cases carry eleven placeholder codes.</summary>
     private const string PlaceholdersFixture = NumFixtureArea + "/placeholders/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §10.1–§10.4's fixture, whose cases carry twenty-one date and time codes.</summary>
+    private const string DateFixture = NumFixtureArea + "/date-tokens/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -164,6 +167,34 @@ public class FuzzSeedProvenanceTests
         new("forced-pads-both-sides.fmt", PlaceholdersFixture, "000.00"),
         new("space-pads-left-of-digit.fmt", PlaceholdersFixture, "??0.0"),
         new("no-integer-placeholder.fmt", PlaceholdersFixture, ".00"),
+
+        // FS-02 §10.1–§10.4's fixture, in its case order. The first date codes in this corpus a
+        // fixture stands behind — `date-elapsed-fraction.fmt` below carries the only other one, and it
+        // is hand-authored. §4's date characters are the ones whose meaning depends on their
+        // neighbours: `mm` is a month in `yyyy-mm-dd` and a minute in `h:mm`, and a `/` or a `.` is a
+        // literal here where it is an operator in the numeric seeds above — so a byte flip inside one
+        // of these is a mutation none of those can make.
+        new("date-iso.fmt", DateFixture, "yyyy-mm-dd"),
+        new("date-time-12-hour.fmt", DateFixture, "m/d/yy h:mm AM/PM"),
+        new("month-initial.fmt", DateFixture, "mmmmm"),
+        new("date-us.fmt", DateFixture, "m/d/yyyy"),
+        new("time-seconds.fmt", DateFixture, "hh:mm:ss"),
+        new("time-hour-minute.fmt", DateFixture, "h:mm"),
+        new("minute-second.fmt", DateFixture, "mm:ss"),
+        new("date-time-24-hour.fmt", DateFixture, "m/d/yyyy h:mm"),
+        new("hour-only.fmt", DateFixture, "h"),
+        new("overlong-runs.fmt", DateFixture, "hhh:sss"),
+        new("overlong-name-runs.fmt", DateFixture, "ddddd mmmmmm"),
+        new("weekday-abbr.fmt", DateFixture, "ddd"),
+        new("weekday-full.fmt", DateFixture, "dddd"),
+        new("weekday-and-date-abbr.fmt", DateFixture, "ddd d mmm yyyy"),
+        new("weekday-and-date-full.fmt", DateFixture, "dddd d mmmm yyyy"),
+        new("long-date-us.fmt", DateFixture, "dddd, mmmm d, yyyy"),
+        new("time-hour-minute-padded.fmt", DateFixture, "hh:mm"),
+        new("time-12-hour.fmt", DateFixture, "h:mm AM/PM"),
+        new("designator-upper-short.fmt", DateFixture, "hh:mm A/P"),
+        new("designator-lower-short.fmt", DateFixture, "hh:mm a/p"),
+        new("designator-lower-long.fmt", DateFixture, "h:mm am/pm"),
 
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
@@ -293,6 +324,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(GroupingFixture);
         fixtures.ShouldContain(PercentFixture);
         fixtures.ShouldContain(PlaceholdersFixture);
+        fixtures.ShouldContain(DateFixture);
 
         foreach (string fixture in fixtures)
         {

@@ -205,6 +205,25 @@ internal static class NumberFormatCompiler
             return build;
         }
 
+        // Step 3 classifies a section carrying a date field Date or Elapsed — unless it is the
+        // positional text section, which is Text whatever else it holds. That classification is what
+        // these two rejections rest on, so they ask for it rather than for the field: §4's readings
+        // of `/` and `.` below are about the character next to a date field and hold either way.
+        bool dateSection = hasDate && !positional;
+
+        if (hasDigit && dateSection)
+        {
+            // §10 renders date fields, literals, fills, skips and a percent; a `0`, `#` or `?` has no
+            // rendering there, and §7, whose token it is, never runs on this section. §4 already rejects
+            // a bare `5` beside a date field — "literal digits outside a fraction denominator", below,
+            // because the slash it would need is a literal here — so rejecting the placeholder
+            // spelling is the reading that agrees with the one §4 spells out rather than a new rule.
+            // A placeholder in the *text* section is OPEN-6's, not this row's. OPEN-15 carries the
+            // probe.
+            build.Failure = "digit placeholder in a date section";
+            return build;
+        }
+
         int fractionSlash = FractionSlash(items, hasDate, out string? slashFailure);
         if (slashFailure is not null)
         {
@@ -232,9 +251,9 @@ internal static class NumberFormatCompiler
             exponent = index;
         }
 
-        if (exponent >= 0 && hasDate)
+        if (exponent >= 0 && dateSection)
         {
-            // §5 step 3 classifies a section carrying any date field as Date or Elapsed, so §8
+            // The same shape one rejection up, for §8's token: the section is Date or Elapsed, so §8
             // never runs on it — and §10 has no rendering rule for a marker whose whole meaning is
             // §8's. That leaves a token the compiled program can hold and nothing can render, the
             // same shape as the three rejections around this one. OPEN-15 carries the probe.
