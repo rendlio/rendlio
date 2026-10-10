@@ -388,18 +388,49 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// The two shapes neither rejection above may reach. §10.6's subsecond digits are a date field
-    /// by the time the check runs, and the fourth section of four is Text however it is spelled
-    /// (§3's count table) — so its placeholders are OPEN-6's row, not OPEN-15's, and rejecting the
-    /// code over them would take the three ordinary sections beside it down too.
+    /// A second subsecond field in one section is W2101 → General (OPEN-15). §10.2 step 1 words
+    /// <em>the</em> subsecond token and §10.6 the same, and the §5 model has one displayed unit for
+    /// the section to round at: <c>ss.0-ss.000</c> rounds the value at 10⁻¹ s and would then print
+    /// three digits of it, <c>ss.000-ss.0</c> rounds at 10⁻³ s and would print all three at a token
+    /// asking for one. Either way one of the two widths is silently wrong, with no W-code to report
+    /// it. An equal-width pair is rejected too: §10.2 names one field, and first-wins versus
+    /// last-wins is unmeasured whatever the widths.
+    /// </summary>
+    /// <param name="code">A section carrying two subsecond fields.</param>
+    [Theory]
+    [InlineData("ss.0-ss.000")]
+    [InlineData("ss.000-ss.0")]
+    [InlineData("hh:mm:ss.00 ss.00")]
+    // §10.5's kind takes the same rule, for the sibling child's renderer.
+    [InlineData("[h]:mm:ss.0 ss.00")]
+    // The subsecond digits do not have to be adjacent to the seconds they follow, so the two fields
+    // can sit either side of a literal run that looks like an ordinary time code.
+    [InlineData("ss.00\"and\"ss.000")]
+    public void A_second_subsecond_field_in_a_section_is_rejected(string code)
+    {
+        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
+        compiled.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+    }
+
+    /// <summary>
+    /// The shapes none of the three rejections above may reach. §10.6's subsecond digits are a date
+    /// field by the time the checks run, one per section is what §10.2 words — so a code spelling
+    /// one in each of two sections spells no second unit for either — and the fourth section of four
+    /// is Text however it is spelled (§3's count table), so its placeholders are OPEN-6's row, not
+    /// OPEN-15's, and rejecting the code over them would take the three ordinary sections beside it
+    /// down too.
     /// </summary>
     [Fact]
-    public void Neither_rejection_reaches_a_subsecond_field_or_the_text_section()
+    public void The_rejections_reach_neither_a_lone_subsecond_field_nor_the_text_section()
     {
         Compile("hh:mm:ss.00", CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty();
         Compile("[h]:mm:ss.000", CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty();
+        Compile("ss.0;ss.000", CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty();
 
-        foreach (string code in new[] { "0;0;0;yyyy0", "0;0;0;yyyyE+0" })
+        foreach (string code in new[] { "0;0;0;yyyy0", "0;0;0;yyyyE+0", "0;0;0;ss.0-ss.000" })
         {
             CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
 

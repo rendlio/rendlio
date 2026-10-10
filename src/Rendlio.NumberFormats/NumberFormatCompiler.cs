@@ -207,7 +207,7 @@ internal static class NumberFormatCompiler
 
         // Step 3 classifies a section carrying a date field Date or Elapsed — unless it is the
         // positional text section, which is Text whatever else it holds. That classification is what
-        // these two rejections rest on, so they ask for it rather than for the field: §4's readings
+        // these three rejections rest on, so they ask for it rather than for the field: §4's readings
         // of `/` and `.` below are about the character next to a date field and hold either way.
         bool dateSection = hasDate && !positional;
 
@@ -221,6 +221,19 @@ internal static class NumberFormatCompiler
             // A placeholder in the *text* section is OPEN-6's, not this row's. OPEN-15 carries the
             // probe.
             build.Failure = "digit placeholder in a date section";
+            return build;
+        }
+
+        if (dateSection && HasSecondSubSecond(items))
+        {
+            // §10.2 step 1 reads "subsecond token `.0..000` → 10⁻ⁿ s" and §10.6 "when a subsecond
+            // token is present": one field per section, and the §5 model has one displayed unit for
+            // the whole section to round at. Two fields ask it to round at two units at once —
+            // `ss.0-ss.000` rounds the value at 10⁻¹ s and would then print three digits of it, and
+            // `ss.000-ss.0` the reverse — so rendering either width loses the other with no W-code
+            // to report it, which FS-00 §3 forbids. Rejecting reports the code instead, the same
+            // shape as the second exponent marker above. OPEN-15 carries the probe.
+            build.Failure = "more than one subsecond field in a section";
             return build;
         }
 
@@ -307,6 +320,32 @@ internal static class NumberFormatCompiler
         }
 
         return build;
+    }
+
+    /// <summary>
+    /// Whether the section carries a second §10.6 subsecond field. Any second one counts, equal
+    /// width included: §10.2 step 1 names one, and which of two Excel would honour is unmeasured
+    /// either way (OPEN-15).
+    /// </summary>
+    private static bool HasSecondSubSecond(List<ScanItem> items)
+    {
+        bool seen = false;
+        foreach (ScanItem item in items)
+        {
+            if (item.Kind != ScanKind.Date || item.Field != DateField.SubSecond)
+            {
+                continue;
+            }
+
+            if (seen)
+            {
+                return true;
+            }
+
+            seen = true;
+        }
+
+        return false;
     }
 
     /// <summary>

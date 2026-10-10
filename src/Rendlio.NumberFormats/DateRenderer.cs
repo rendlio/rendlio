@@ -102,7 +102,10 @@ internal static class DateRenderer
             switch (field.Field)
             {
                 case DateField.SubSecond:
-                    // Nothing a date section can display is finer, so the scan stops here.
+                    // Nothing a date section can display is finer, so the scan stops here — and
+                    // there is no second subsecond field to reach: the compiler rejects a section
+                    // carrying one (OPEN-15), which is what makes stopping at the first token the
+                    // section's unit rather than one of two answers.
                     return DisplayUnit.SubSecond(field.Length);
 
                 case DateField.Second:

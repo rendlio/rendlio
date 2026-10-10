@@ -135,8 +135,11 @@ public sealed class Fs02SeamContractTests
     /// </summary>
     private static readonly string[] Unformattable = ["W2110"];
 
-    /// <summary>The number words FS-02's notes count their own cross-references with.</summary>
-    private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
+    /// <summary>
+    /// The number words FS-02's notes count their own cross-references with. Matched
+    /// case-insensitively: a count word that opens a table cell is capitalised.
+    /// </summary>
+    private static readonly Dictionary<string, int> NumberWords = new(StringComparer.OrdinalIgnoreCase)
     {
         ["one"] = 1,
         ["two"] = 2,
@@ -807,6 +810,29 @@ public sealed class Fs02SeamContractTests
         // reading as a blocked feature.
         Row(rows, "11").ShouldContain("documented fallback");
         Row(rows, "12").ShouldContain("approximated");
+    }
+
+    [Fact]
+    public void OPEN_15_counts_the_same_list_in_all_four_places()
+    {
+        // OPEN-15 is a list of rejections that grows every time a child meets another degenerate
+        // code, and the row states its length four times: the lead, the two halves of the lead's
+        // split, and the closing "the probe covered none of these n". A count that moves in one
+        // place only leaves the row telling a reader that a different number of things is
+        // unmeasured than it enumerates — and nothing else in the tree can notice, because the
+        // list is prose.
+        string row = Row(OpenRow.Matches(RepoPaths.Text(Fs02)), "15");
+
+        int lead = CountedWord(row, @"\*\*(?<count>[A-Za-z]+) degenerate token combinations");
+        int oneSlot = CountedWord(row, @"(?<count>[A-Za-z]+) of them a shape the");
+        int wrongAlgorithm = CountedWord(row, @"and (?<count>[A-Za-z]+) a token whose only algorithm");
+
+        (oneSlot + wrongAlgorithm).ShouldBe(
+            lead,
+            customMessage: $"OPEN-15 says it carries {NumberWord(lead)} constructs and then splits "
+                + $"them {NumberWord(oneSlot)} + {NumberWord(wrongAlgorithm)}.");
+        CountedWord(row, @"All (?<count>[A-Za-z]+) are implemented as W2101").ShouldBe(lead);
+        CountedWord(row, @"probed none of these (?<count>[A-Za-z]+)").ShouldBe(lead);
     }
 
     // ---- helpers ----
