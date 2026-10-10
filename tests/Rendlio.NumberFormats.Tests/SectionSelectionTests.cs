@@ -93,6 +93,29 @@ public sealed class SectionSelectionTests
     }
 
     [Fact]
+    public void A_fourth_section_is_the_text_section_even_when_it_spells_no_at_sign()
+    {
+        // §3's four-section row makes the fourth section text, and the compiler applies that by
+        // position when no section carries `@`. That is what holds §6's positional list at three:
+        // step 1.3's search and step 2.3's `S[2]` both rest on `k ≤ 3`, and a fourth numeric section
+        // would be a position §6 names no rule for.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(
+            "\"p\";\"n\";\"z\";\"t\"",
+            CultureSpec.EnUs,
+            date1904: false,
+            Palette);
+
+        compiled.Sections.Length.ShouldBe(4);
+        compiled.TextSectionIndex.ShouldBe(3);
+
+        // So the numeric list is the first three, and the fourth renders no number at all.
+        engine.Format(CellValue.ForNumber(5), compiled).Segments.ShouldBe([new OutText("p")]);
+        engine.Format(CellValue.ForNumber(-5), compiled).Segments.ShouldBe([new OutText("n")]);
+        engine.Format(CellValue.ForNumber(0), compiled).Segments.ShouldBe([new OutText("z")]);
+    }
+
+    [Fact]
     public void A_condition_on_a_text_section_does_not_put_the_code_in_conditional_mode()
     {
         // §6 step 1 asks about S[0] and S[1] of the POSITIONAL list, and §3 has already removed the
@@ -168,6 +191,36 @@ public sealed class SectionSelectionTests
         Render("0.0;[>100]\"big\"", 200).Segments.ShouldBe([new OutText("big")]);
     }
 
+    [Fact]
+    public void A_text_section_is_not_step_1_point_3s_unconditional_fallback()
+    {
+        // §3 removes the text section before §6 runs, so `[>5]0;@` is a one-section conditional code
+        // and step 1.3 has nothing later to find: an unmatched value hashes. Counting the `@` as a
+        // later unconditional section would render 3 through a section §12 owns and §6 never chose.
+        FormatResult result = Render("[>5]0;@", 3);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.NoConditionalSectionMatched);
+
+        // The matching arm still renders through the numeric section it selected.
+        Render("[>5]0;@", 7).Segments.ShouldBe([new OutText("7")]);
+    }
+
+    [Fact]
+    public void An_empty_section_reached_by_step_1_point_3_hides_the_value()
+    {
+        // Step 1.3 takes the first later section without a condition, and §3 makes an empty one
+        // render the empty string — so `[>5]0;` hides every value its condition did not match. And
+        // silently, deliberately: a section was selected and rendered what §3 says it renders, which
+        // is not step 1.4's no-match at all, so there is no W2105 to emit.
+        FormatResult result = Render("[>5]0;", 3);
+
+        result.Segments.ShouldBeEmpty();
+        result.Diagnostics.ShouldBeEmpty();
+        Render("[>5]0;", 7).Segments.ShouldBe([new OutText("7")]);
+    }
+
     /// <param name="code">The format code.</param>
     /// <param name="value">A negative value.</param>
     /// <param name="expected">The rendering, which carries the value's own sign.</param>
@@ -188,6 +241,21 @@ public sealed class SectionSelectionTests
         // §18 row 37, quoted inside §6 step 1.3's own parenthetical. `NUM/conditions` A1 is the
         // normative copy; this is the step's example asserted where the step is tested.
         Render("[>=100]\"big\";0", -3).Segments.ShouldBe([new OutText("-3")]);
+    }
+
+    [Fact]
+    public void Step_1_point_3s_fallback_keeps_the_sign_at_the_third_position_too()
+    {
+        // The search runs past a conditional `S[1]`, and what it finds is still applied
+        // sign-preserved: −5 matches neither condition, so `S[2]` renders it with §7 step 8's minus.
+        // Implicit mode's step 2.3 hands that same position |v|, so this is the one value that tells
+        // the two modes apart at the third section.
+        Render("[>=100]\"big\";[>=50]\"mid\";0.0", -5).Segments.ShouldBe([new OutText("-5.0")]);
+
+        // Both conditional arms of the same code, so the case cannot be passing by rendering `S[2]`
+        // for everything.
+        Render("[>=100]\"big\";[>=50]\"mid\";0.0", 100).Segments.ShouldBe([new OutText("big")]);
+        Render("[>=100]\"big\";[>=50]\"mid\";0.0", 60).Segments.ShouldBe([new OutText("mid")]);
     }
 
     /// <param name="operand">The condition operand as the code spells it.</param>
@@ -225,6 +293,20 @@ public sealed class SectionSelectionTests
         // And `<>` is `!=` over the same comparison, so it answers the other way on both.
         Render("[<>0.3]\"ne\";\"eq\"", 0.1 + 0.2).Segments.ShouldBe([new OutText("ne")]);
         Render("[<>0.3]\"ne\";\"eq\"", 0.3).Segments.ShouldBe([new OutText("eq")]);
+    }
+
+    [Fact]
+    public void Exact_double_equality_is_IEEE_equality_rather_than_bit_equality()
+    {
+        // The other reading of §6 step 3's "exact": under IEEE −0.0 == 0.0, so a `[=0]` section
+        // takes a negative zero. Comparing the bit patterns instead — which is what "exact double
+        // equality" would mean if it meant identity — sends it to the second section, and the two
+        // readings disagree on this one value and no other.
+        Render("[=0]\"zero\";0.0", -0.0).Segments.ShouldBe([new OutText("zero")]);
+
+        // `<>` over the same comparison answers the other way, so the negative zero lands on step
+        // 1.3's unconditional fallback rather than on the section that names it.
+        Render("[<>0]0.0;\"zero\"", -0.0).Segments.ShouldBe([new OutText("zero")]);
     }
 
     [Fact]
