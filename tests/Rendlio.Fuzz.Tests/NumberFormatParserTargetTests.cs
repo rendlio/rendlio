@@ -159,6 +159,41 @@ public class NumberFormatParserTargetTests
         "designator-upper-short.fmt",
         "designator-lower-short.fmt",
         "designator-lower-long.fmt",
+
+        // FS-02 §6's two section-selection fixtures and §14's colour fixture, quoted code for code.
+        // Every one compiles clean, which is the whole of what this table can say about them: §6
+        // selects a section from a *value*, so which branch a code takes — and the one W-code §6
+        // owns, W2105 on FormatResult — is invisible to Compile and is asserted by the fixtures
+        // themselves. What the corpus gains is the compiled shape behind three token classes no
+        // clean seed reached before: a condition (`condition-on-section-3.fmt` carries one and §4
+        // rejects it), a `[ColorN]` index resolved against the palette Compile is handed
+        // (`color-out-of-range.fmt` carries one and §14 rejects its operand), and the empty section.
+        "negative-parens-red.fmt",
+        "grouping-one-fraction-digit.fmt",
+        "three-sections-zero-literal.fmt",
+        "empty-sections-hide-value.fmt",
+        "negative-section-no-minus.fmt",
+        "negative-section-literal-minus.fmt",
+        "three-literal-sections.fmt",
+        "red-number-and-text-section.fmt",
+        "text-section-after-zero-section.fmt",
+        "unconditional-second-section.fmt",
+        "two-conditions-literal-sections.fmt",
+        "condition-on-first-section-only.fmt",
+        "conditions-on-both-sections.fmt",
+        "unconditional-third-section.fmt",
+        "coloured-conditions-no-match.fmt",
+        "condition-equals-zero.fmt",
+        "condition-not-equal-zero.fmt",
+        "condition-with-scale-comma.fmt",
+        "condition-with-percent-scale.fmt",
+        "condition-on-second-section-only.fmt",
+        "blue-with-trailing-literal.fmt",
+        "colorn-off-by-one.fmt",
+        "colorn-lowercase.fmt",
+        "named-colour-mixed-case.fmt",
+        "colorn-lower-bound.fmt",
+        "colorn-upper-bound.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -501,7 +536,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other sixty-three seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other eighty-nine seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed

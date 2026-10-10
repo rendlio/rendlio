@@ -61,10 +61,12 @@ not open.
 ## Ground truth
 
 **FS-02 §18 row 42, which is normative and Excel-verified, plus §14's own table and prose.**
-`Fs02SeamContractTests` reads §14's colour table out of `docs/FS/FS-02-number-formats.md` and
-compares it to the shipped `NamedColors` name by name, so the FS document is the oracle for all eight
-values and this README does not become a second copy that can drift. The `N − 1` rule, the 1–56
-range and the case-insensitivity are §14's sentences verbatim.
+`NumberFormatCompilerTests.The_eight_named_colours_are_the_ones_S14s_table_prints` reads §14's colour
+table out of `docs/FS/FS-02-number-formats.md` and checks every row through
+`Compile("[Name]0").Sections[0].Color` — the compiler's own answer rather than the `NamedColors`
+table behind it — so the FS document is the oracle for all eight values and this README does not
+become a second copy that can drift. The `N − 1` rule, the 1–56 range and the case-insensitivity
+are §14's sentences verbatim.
 
 The palette values themselves are an **input**, not an expectation: they are whatever this workbook
 declares, and FS-01 §6.7.1 is the section that says a declared `indexedColors` replaces the palette

@@ -36,6 +36,9 @@
             "text": "mid"
           }
         ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
         "warnings": []
       }
     },

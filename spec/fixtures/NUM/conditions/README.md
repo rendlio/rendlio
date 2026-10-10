@@ -104,6 +104,11 @@ Excel, and the row names the build that observed it. The probe answers only "doe
 
 All thirteen cases run **render tier** through `ExpectedStringsFixtureTests`: each asserts the exact
 segment list, and the three §18-row cases plus `A8` also assert the value class, the colour override
-and the hash eligibility (§2, §17). Ten cases assert an empty warning multiset; `A3`, `A8` and `A13`
-assert exactly `W2105`, which is the one W21xx code §6 owns and rides on `FormatResult.Diagnostics` —
-every occurrence, because the value is what decides it (§5's carrier table).
+and the hash eligibility (§2, §17). Row 38's `A2` is the one of those four that renders through a
+*literal-only* section, so its three extra answers are the ones §2's biconditional and §17 rule 1
+state for that case and nothing else here does: class `Number` because no date section was applied,
+hash-eligible because every Number rendering is, and no colour because the section carries none.
+`A13`, the second 1.4 cell, asserts the hash eligibility without the other two. Ten cases assert an
+empty warning multiset; `A3`, `A8` and `A13` assert exactly `W2105`, which is the one W21xx code §6
+owns and rides on `FormatResult.Diagnostics` — every occurrence, because the value is what decides it
+(§5's carrier table).
