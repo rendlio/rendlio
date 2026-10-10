@@ -29,9 +29,10 @@ public sealed record NumberFormatWarning(string Code, DiagnosticSeverity Severit
 /// consequence 2). The wording is still owned and versioned here; only the table's construction
 /// moves. <c>Rendlio.Ooxml</c>'s <c>ParseWarnings</c> is the in-module form of the same table and is
 /// not a counter-example — that project references <c>Rendlio.Report</c> and is not a leaf.</para>
-/// <para><b>Registered exactly once, and complete.</b> <see cref="Rows"/> carries all ten rows of
-/// FS-02's table from the day the module lands, so later children in the FS-02 front <em>emit</em>
-/// these codes and never re-publish them. The "registered exactly once" invariant belongs to the
+/// <para><b>Registered exactly once, and complete.</b> <see cref="Rows"/> carries every row of
+/// FS-02's table — the ten the module landed with, plus <see cref="DateSerialOutOfRange"/>, which
+/// §10.1's dates child added to the FS together with the emitter that raises it — so a child in the
+/// FS-02 front <em>emits</em> these codes and never re-publishes them. The "registered exactly once" invariant belongs to the
 /// adapter: <c>WarningMessageTable.Create</c> throws on a duplicate code and <c>Combine</c> throws
 /// rather than picking a winner, so a second FS-02 table carrying any of these rows is a hard
 /// failure at composition.</para>
@@ -87,6 +88,13 @@ public static class NumberFormatWarnings
     public const string SystemFormatExpanded = "W2110";
 
     /// <summary>
+    /// A date/time value outside the serial range FS-01 §4.4 maps to a calendar date, other than
+    /// the 1900-negative case <see cref="NegativeDateUnder1900"/> words; the cell is hashed
+    /// (§10.1, OPEN-19).
+    /// </summary>
+    public const string DateSerialOutOfRange = "W2111";
+
+    /// <summary>
     /// FS-02's Warning-codes table, in FS order. The referencing project's adapter turns these into
     /// the report's own <c>WarningMessageTable</c>; see the remarks on this type.
     /// </summary>
@@ -111,5 +119,9 @@ public static class NumberFormatWarnings
             DiagnosticSeverity.Warn,
             "Format code longer than 255 UTF-16 units rejected; General used"),
         new(SystemFormatExpanded, DiagnosticSeverity.Info, "System format [$-{F800|F400}] expanded to fixed pattern"),
+        new(
+            DateSerialOutOfRange,
+            DiagnosticSeverity.Warn,
+            "Date/time value {0} is outside the renderable serial range for the workbook date system; cell hashed"),
     ];
 }

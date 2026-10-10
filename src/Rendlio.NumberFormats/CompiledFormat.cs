@@ -135,7 +135,9 @@ public sealed record FractionSpec(
 /// <param name="Elapsed1904Negatable">
 /// Whether a negative value may render with a leading minus rather than a hash fill: true only for
 /// an elapsed section under the 1904 date system (§10.5 rule 4). Under 1900 a negative elapsed
-/// value is <see cref="NumberFormatWarnings.NegativeDateUnder1900"/> and a hash fill.
+/// value is <see cref="NumberFormatWarnings.NegativeDateUnder1900"/> and a hash fill. It is
+/// <see cref="SectionKind.Elapsed"/> and <see cref="CompiledFormat.Date1904"/> precomputed, kept
+/// because FS-02 §5 declares it.
 /// </param>
 public sealed record FormatSection(
     SectionCondition? Condition,
@@ -167,17 +169,26 @@ public sealed record FormatSection(
 /// The compile-time decisions FS-09 must publish, in the order they were made. Never null; empty
 /// when the code compiled cleanly.
 /// </param>
+/// <param name="Date1904">
+/// The workbook's date system (§10.1): <see langword="true"/> for the 1904 system,
+/// <see langword="false"/> for 1900 with its leap bug.
+/// </param>
 /// <remarks>
-/// <paramref name="Diagnostics"/> is a deterministic function of the compile cache key, so it is
-/// complete, immutable and safe to cache: a cache hit returns the same list and loses nothing. The
-/// caller reports it exactly once per distinct key per conversion — see
-/// <see cref="FormatDiagnostic"/>.
+/// <para><paramref name="Diagnostics"/> is a deterministic function of the compile cache key, so it
+/// is complete, immutable and safe to cache: a cache hit returns the same list and loses nothing.
+/// The caller reports it exactly once per distinct key per conversion — see
+/// <see cref="FormatDiagnostic"/>.</para>
+/// <para><b>Why the date system rides on the program.</b> §10.1's serial mapping is a different
+/// function under each system, and <see cref="INumberFormatEngine.Format"/> takes only the value
+/// and the program — so the program has to carry it. It is already the third component of §5's
+/// cache key, so this stores nothing new and cannot disagree with the key that produced it.</para>
 /// </remarks>
 public sealed record CompiledFormat(
     FormatSection[] Sections,
     bool HasConditions,
     int TextSectionIndex,
-    IReadOnlyList<FormatDiagnostic> Diagnostics)
+    IReadOnlyList<FormatDiagnostic> Diagnostics,
+    bool Date1904)
 {
     /// <summary><see cref="TextSectionIndex"/> when the code has no text section.</summary>
     public const int NoTextSection = -1;

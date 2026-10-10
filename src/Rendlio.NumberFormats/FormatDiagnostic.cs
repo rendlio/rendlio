@@ -48,7 +48,7 @@ public enum DiagnosticSeverity
 /// <para><b>This list is the exhaustive index the report adapter looks up.</b> Each member's
 /// comment states three things — its W21xx code, the <c>Features.*</c> id the adapter reports it
 /// against (or "no id"), and the status that goes with it — so the adapter never derives them.
-/// Five of the twelve members carry an id and a status; the other seven carry
+/// Five of the thirteen members carry an id and a status; the other eight carry
 /// <see cref="FormatDiagnostic.Status"/> <see langword="null"/>, and for those the W21xx warning
 /// <i>is</i> the report entry for that path.</para>
 /// <para>The enum grows with the FS-02 front: a child landing a W21xx emitter adds the member(s)
@@ -90,7 +90,7 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2106 | no id | Status = null | §10.1 / §10.5 — negative serial under the 1900 date system;
-    /// cell hashed. <b>Emitter not landed yet: the §10 dates child.</b>
+    /// cell hashed.
     /// </summary>
     NegativeDateUnder1900,
 
@@ -108,6 +108,13 @@ public enum DiagnosticKind
     /// expanded to a fixed pattern. <b>Emitter not landed yet: the §15 culture child.</b>
     /// </summary>
     SystemFormatExpanded,
+
+    /// <summary>
+    /// W2111 | no id | Status = null | §10.1 rule 6 — a serial FS-01 §4.4 maps to
+    /// <c>InvalidDate</c> and rule 1 does not word: past the 9999-12-31 bound in either system, or
+    /// negative under 1904 in a date section. Cell hashed, OPEN-19.
+    /// </summary>
+    DateSerialOutOfRange,
 }
 
 /// <summary>

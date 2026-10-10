@@ -150,6 +150,7 @@ public sealed class Fs02SeamContractTests
         ["ten"] = 10,
         ["eleven"] = 11,
         ["twelve"] = 12,
+        ["thirteen"] = 13,
     };
 
     // ---- Seam 1: colours cross the boundary as bare uint ----
@@ -501,7 +502,7 @@ public sealed class Fs02SeamContractTests
         // wording that table can format: an unescaped brace is a FormatException at the decision
         // point, found by the operator rather than by CI.
         MatchCollection rows = WarningRow.Matches(RepoPaths.Text(Fs02));
-        rows.Count.ShouldBe(10);
+        rows.Count.ShouldBe(NumberFormatWarnings.Rows.Count);
 
         List<WarningMessageDefinition> definitions = [];
         Dictionary<string, int> holes = new(StringComparer.Ordinal);

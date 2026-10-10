@@ -11,13 +11,14 @@ namespace Rendlio.NumberFormats;
 /// <para><b>Value rendering lands across the FS-02 front, and the unimplemented kinds throw.</b>
 /// This engine implements compilation in full — every section kind, every compile-time diagnostic —
 /// plus the rendering of literal-only sections (§7 step 11), of plain numeric ones (§7 steps 1–10,
-/// <see cref="NumberSectionRenderer"/>), and of §11's <c>General</c>, which is also the program §5
-/// step 6 substitutes for a rejected code. Each remaining <see cref="SectionKind"/> and value kind
-/// throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it, so a path
-/// that is not built yet fails loudly at the one place it is missing instead of silently
-/// producing an empty cell. This staging is deliberate and pre-approved: no
-/// production call site exists until FS-03 wires the engine, the tests here exercise only the
-/// implemented kinds, and the front's closing work item audits that none of these throws remain.</para>
+/// <see cref="NumberSectionRenderer"/>), of §11's <c>General</c> — which is also the program §5
+/// step 6 substitutes for a rejected code — and of §10's date sections. Each remaining
+/// <see cref="SectionKind"/> and value kind throws <see cref="NotImplementedException"/> naming the
+/// FS-02 section that owns it, so a path that is not built yet fails loudly at the one place it is
+/// missing instead of silently producing an empty cell. This staging is deliberate and pre-approved:
+/// no production call site exists until FS-03 wires the engine, the tests here exercise only the
+/// implemented kinds, and the front's closing work item audits that none of these throws
+/// remain.</para>
 /// </remarks>
 public sealed class NumberFormatEngine : INumberFormatEngine
 {
@@ -89,6 +90,11 @@ public sealed class NumberFormatEngine : INumberFormatEngine
         }
 
         FormatSection section = SingleNumericSection(format);
+        if (section.Kind == SectionKind.Date)
+        {
+            return DateRenderer.Render(value.Number, section, format.Date1904);
+        }
+
         IReadOnlyList<OutSegment> segments = section.Kind switch
         {
             SectionKind.LiteralOnly or SectionKind.General => Segments(section, value),

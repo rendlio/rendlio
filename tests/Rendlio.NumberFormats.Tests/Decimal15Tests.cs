@@ -1,7 +1,7 @@
 namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
-/// FS-02 §7's <c>decimal15</c> kernel. Every numeric rendering in §7–§11 is built on these four
+/// FS-02 §7's <c>decimal15</c> kernel. Every numeric rendering in §7–§11 is built on these six
 /// operations, so a wrong last digit here is a wrong last digit in every formatted cell.
 /// </summary>
 public sealed class Decimal15Tests
@@ -269,5 +269,82 @@ public sealed class Decimal15Tests
         // A comma is not a decimal separator here, whatever the host thinks. The section culture's
         // separator is applied by the renderers, at the DecimalPointToken, never inside the kernel.
         Decimal15.TryParse("1234,5", out _).ShouldBeFalse();
+    }
+
+    // ---- §10.2 step 2's two operations: the plain-integer multiply and the widening ----
+
+    /// <summary>
+    /// The multiply is exact: no digits are dropped and nothing rounds. The factors are the three
+    /// §10.2 actually uses (the non-power-of-ten part of 24, 1 440 and 86 400) plus the identities.
+    /// </summary>
+    /// <param name="literal">The multiplicand.</param>
+    /// <param name="factor">The multiplier.</param>
+    /// <param name="expected">The exact product in plain form.</param>
+    [Theory]
+    [InlineData("1", 1, "1")]
+    [InlineData("1234.5", 0, "0")]
+    [InlineData("0.5", 24, "12")]
+    [InlineData("44927.3628125", 864, "38817241.47")]
+    [InlineData("-0.4", 144, "-57.6")]
+    [InlineData("0.123456789012345", 864, "106.66666570666608")]
+    [InlineData("999999999999999", 864, "863999999999999136")]
+    public void The_integer_multiply_is_exact(string literal, int factor, string expected)
+    {
+        Decimal15.TryParse(literal, out Decimal15 value).ShouldBeTrue(literal);
+
+        value.MultiplyByInteger(factor).ToPlainString().ShouldBe(expected);
+    }
+
+    [Fact]
+    public void The_integer_multiply_refuses_a_negative_factor()
+    {
+        // §10.2's units-per-day count is a count. A negative one would silently flip the sign of a
+        // serial, which is the one thing §10.1 rule 1 keys on.
+        Should.Throw<ArgumentOutOfRangeException>(
+            static () => Decimal15.FromDouble(1).MultiplyByInteger(-1));
+    }
+
+    /// <summary>
+    /// The multiply carries past <see cref="int"/> in the accumulator, so a big factor against a
+    /// 15-digit mantissa has to stay exact rather than wrap.
+    /// </summary>
+    [Fact]
+    public void The_integer_multiply_survives_the_widest_factor()
+    {
+        Decimal15.TryParse("999999999999999", out Decimal15 value).ShouldBeTrue();
+
+        value.MultiplyByInteger(int.MaxValue).ToPlainString()
+            .ShouldBe("2147483646999997852516353");
+    }
+
+    /// <param name="literal">The value.</param>
+    /// <param name="expected">The integer it widens to.</param>
+    [Theory]
+    [InlineData("0", 0L)]
+    [InlineData("1", 1L)]
+    [InlineData("-576", -576L)]
+    [InlineData("64695996", 64_695_996L)]
+    [InlineData("1e15", 1_000_000_000_000_000L)]
+    [InlineData("999999999999999999", 999_999_999_999_999_999L)]
+    public void An_integral_value_widens_exactly(string literal, long expected)
+    {
+        Decimal15.TryParse(literal, out Decimal15 value).ShouldBeTrue(literal);
+
+        value.TryToInt64(out long widened).ShouldBeTrue(literal);
+        widened.ShouldBe(expected);
+    }
+
+    /// <param name="literal">A value that is not an integer this can carry.</param>
+    [Theory]
+    [InlineData("0.5")]
+    [InlineData("-0.4")]
+    [InlineData("1e19")]
+    [InlineData("1234567890123456789")]
+    public void A_value_that_is_not_a_carryable_integer_is_refused(string literal)
+    {
+        Decimal15.TryParse(literal, out Decimal15 value).ShouldBeTrue(literal);
+
+        value.TryToInt64(out long widened).ShouldBeFalse(literal);
+        widened.ShouldBe(0);
     }
 }

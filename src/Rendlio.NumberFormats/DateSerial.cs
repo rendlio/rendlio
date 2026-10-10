@@ -1,0 +1,322 @@
+namespace Rendlio.NumberFormats;
+
+/// <summary>
+/// FS-02 §10.2 step 1's finest displayed unit <c>u</c>, expressed as the whole number of such units
+/// in a day. Step 2 rounds the value to a multiple of it before anything is decomposed, which is
+/// what makes 23:59:59.6 under <c>hh:mm</c> roll to the next day instead of printing 23:59.
+/// </summary>
+/// <remarks>
+/// <para>The count is carried factored — <c>UnitsPerDay = CoarseFactor × 10^PowerOfTen</c> — because
+/// <see cref="Decimal15"/> shifts by powers of ten for free and only the small left-over factor
+/// (24, 144 or 864) needs a real multiply. Nothing else reads the two parts.</para>
+/// <para>Subsecond digits are the same unit seen from the other end: a section displaying n of them
+/// counts 10ⁿ ticks to the second, and every field of §10.2 step 4 is then an integer division of
+/// that tick count.</para>
+/// </remarks>
+/// <param name="CoarseFactor">The non-power-of-ten part of <see cref="UnitsPerDay"/>.</param>
+/// <param name="PowerOfTen">The power-of-ten part's exponent.</param>
+/// <param name="SubSecondDigits">
+/// How many fractional-second digits the section displays: 0–3 (§4's <c>s.0</c> row clamps above 3).
+/// </param>
+internal readonly record struct DisplayUnit(int CoarseFactor, int PowerOfTen, int SubSecondDigits)
+{
+    /// <summary>Whole days — §10.2 step 1's date-only fallback, <c>u = 86400 s</c>.</summary>
+    internal static DisplayUnit Day => new(1, 0, 0);
+
+    /// <summary>Hours — <c>u = 3600 s</c>.</summary>
+    internal static DisplayUnit Hour => new(24, 0, 0);
+
+    /// <summary>Minutes — <c>u = 60 s</c>.</summary>
+    internal static DisplayUnit Minute => new(144, 1, 0);
+
+    /// <summary>Seconds — <c>u = 1 s</c>.</summary>
+    internal static DisplayUnit Second => new(864, 2, 0);
+
+    /// <summary>Fractional seconds — <c>u = 10⁻ⁿ s</c>.</summary>
+    /// <param name="digits">n, the subsecond token's digit count.</param>
+    /// <returns>The unit.</returns>
+    internal static DisplayUnit SubSecond(int digits) => new(864, 2 + digits, digits);
+
+    /// <summary>How many of this unit fit in a day.</summary>
+    internal int UnitsPerDay => CoarseFactor * Pow10(PowerOfTen);
+
+    /// <summary>How many subsecond ticks fit in a second: 10ⁿ, and 1 when none are displayed.</summary>
+    internal long TicksPerSecond => Pow10(SubSecondDigits);
+
+    /// <summary>How many subsecond ticks fit in a day.</summary>
+    internal long TicksPerDay => 86_400 * TicksPerSecond;
+
+    private static int Pow10(int exponent)
+    {
+        int value = 1;
+        for (int step = 0; step < exponent; step++)
+        {
+            value *= 10;
+        }
+
+        return value;
+    }
+}
+
+/// <summary>Why a serial has no calendar date (FS-02 §10.1, FS-01 §4.4).</summary>
+internal enum DateSerialStatus
+{
+    /// <summary>The serial maps to a date the renderer can print.</summary>
+    Mapped,
+
+    /// <summary>
+    /// The serial is negative. Under 1900 that is §10.1 rule 1 —
+    /// <see cref="NumberFormatWarnings.NegativeDateUnder1900"/>. Under 1904 §10.1 pins only the
+    /// elapsed reading, so a date section takes <see cref="OutOfRange"/>'s treatment (OPEN-19).
+    /// </summary>
+    Negative,
+
+    /// <summary>
+    /// The serial is past FS-01 §4.4's 9999-12-31 bound, so that normative mapping — the one §10.1
+    /// restates — returns <c>InvalidDate</c> for it. OPEN-19.
+    /// </summary>
+    OutOfRange,
+}
+
+/// <summary>
+/// One serial, decomposed (FS-02 §10.1 and §10.2). Every field is already rounded and reduced:
+/// the renderer reads them and does no arithmetic of its own.
+/// </summary>
+/// <param name="Status">Whether the fields below mean anything.</param>
+/// <param name="Year">The proleptic-Gregorian year, 1900–9999 (1904–9999 under the 1904 system).</param>
+/// <param name="Month">The month, 1–12.</param>
+/// <param name="Day">
+/// The day of the month, 1–31 — or <c>0</c> for §10.1 rule 2's fictitious 1900-01-00, which is the
+/// one date whose day token renders a zero.
+/// </param>
+/// <param name="Weekday">
+/// The weekday as an index into a Sunday-first <see cref="CultureSpec.DayNames"/>, taken from
+/// §10.1's per-system table rather than computed from the date — serials 0 and 60 name no real day.
+/// </param>
+/// <param name="Hour24">The hour, 0–23. §10.4 turns it into a 12-hour hour at the token.</param>
+/// <param name="Minute">The minute, 0–59.</param>
+/// <param name="Second">The second, 0–59.</param>
+/// <param name="SubSecond">
+/// The fractional second as an integer count of 10⁻ⁿ s, where n is the section's subsecond digit
+/// count; zero when the section displays none (§10.2 step 4, §10.6).
+/// </param>
+internal readonly record struct DateSerialParts(
+    DateSerialStatus Status,
+    int Year,
+    int Month,
+    int Day,
+    int Weekday,
+    int Hour24,
+    int Minute,
+    int Second,
+    long SubSecond);
+
+/// <summary>
+/// FS-02 §10.1's serial mapping and §10.2's rounding and decomposition — the single function both
+/// date systems go through.
+/// </summary>
+/// <remarks>
+/// <para><b>Integer arithmetic on the serial, and nothing else.</b> The calendar is proleptic
+/// Gregorian computed from a day count; there is no <c>DateTime</c>, no <c>Calendar</c>, no time
+/// zone and no clock anywhere in it, because FS-00 §3 R4 makes the rendered date a function of the
+/// workbook alone. The decimal half — §10.2 step 2's round-before-decompose — runs on
+/// <see cref="Decimal15"/> for the same reason §7 does: a double multiply by 86 400 would put a
+/// binary rounding in front of Excel's decimal one.</para>
+/// <para><b>The two systems differ in three places and agree everywhere else</b>: the epoch the day
+/// count is measured from, the weekday table, and the 1900 system's leap-bug ladder. Keeping them
+/// in one function is FS-02 §10.1's own shape and is what stops the 1904 half drifting while only
+/// the 1900 half has fixtures.</para>
+/// </remarks>
+internal static class DateSerial
+{
+    /// <summary>
+    /// The largest 1900-system serial that maps to a date: 9999-12-31 (FS-01 §4.4). Past it that
+    /// normative mapping returns <c>InvalidDate</c>, and §10.1 rule 4's unbounded
+    /// <c>1899-12-30 + serial</c> would otherwise run on into years no year token can print.
+    /// </summary>
+    internal const long MaxSerial1900 = 2_958_465;
+
+    /// <summary>The same bound in the 1904 system, 1 462 days earlier: 9999-12-31 (FS-01 §4.4).</summary>
+    internal const long MaxSerial1904 = 2_957_003;
+
+    /// <summary>
+    /// §10.1 rule 5's weekday table <c>[Sat,Sun,Mon,Tue,Wed,Thu,Fri][serial mod 7]</c>, written as
+    /// indices into a Sunday-first <see cref="CultureSpec.DayNames"/>. Excel believes 1900-01-01
+    /// (serial 1) was a Sunday; from serial 61 on the table coincides with the real weekday.
+    /// </summary>
+    private static readonly int[] Weekday1900 = [6, 0, 1, 2, 3, 4, 5];
+
+    /// <summary>
+    /// §10.1's 1904 table <c>[Fri,Sat,Sun,Mon,Tue,Wed,Thu][serial mod 7]</c>, same indexing. Serial
+    /// 0 is 1904-01-01, which really was a Friday, so this one is the real weekday throughout.
+    /// </summary>
+    private static readonly int[] Weekday1904 = [5, 6, 0, 1, 2, 3, 4];
+
+    /// <summary>§10.1 rule 2's epoch: <c>1899-12-31 + serial</c> for serials 1–59.</summary>
+    private static readonly long Epoch1900Early = DaysFromCivil(1899, 12, 31);
+
+    /// <summary>§10.1 rule 4's epoch: <c>1899-12-30 + serial</c> for serials past 60.</summary>
+    private static readonly long Epoch1900Late = DaysFromCivil(1899, 12, 30);
+
+    /// <summary>The 1904 system's epoch: <c>1904-01-01 + serial</c>.</summary>
+    private static readonly long Epoch1904 = DaysFromCivil(1904, 1, 1);
+
+    /// <summary>
+    /// Above this many decimal places the value is past both systems' bounds whatever the rounding
+    /// does, so it is rejected before §10.2's multiply rather than after. 10⁷ is the first power of
+    /// ten above <see cref="MaxSerial1900"/>; keeping the magnitude under it also keeps
+    /// <c>|v| × 86 400 000</c> three orders of magnitude inside <see cref="long"/>.
+    /// </summary>
+    private const int MagnitudeLimit = 7;
+
+    /// <summary>
+    /// §10.2 in full: round at the section's finest displayed unit, split the result into a serial
+    /// and a day fraction, and map the serial through §10.1.
+    /// </summary>
+    /// <param name="value">The cell's cached value, in days.</param>
+    /// <param name="unit">The section's finest displayed unit (§10.2 step 1).</param>
+    /// <param name="date1904">The workbook's date system.</param>
+    /// <returns>
+    /// The decomposition, or a <see cref="DateSerialParts.Status"/> saying why there is none.
+    /// </returns>
+    internal static DateSerialParts Decompose(double value, DisplayUnit unit, bool date1904)
+    {
+        if (!Decimal15.TryFromDouble(value, out Decimal15 exact))
+        {
+            // Not finite, so it has no decimal expansion and no place on a calendar. FS-01 rejects
+            // such a `v` (§4.3, W1019), and this is the second line rather than a claim it cannot
+            // arrive: the engine's own contract is that Format is total over its argument.
+            return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
+        }
+
+        if (exact.MagnitudeExponent >= MagnitudeLimit)
+        {
+            return new DateSerialParts
+            {
+                Status = exact.IsNegative ? DateSerialStatus.Negative : DateSerialStatus.OutOfRange,
+            };
+        }
+
+        // §10.2 step 2, exactly: t = roundHalfAway(v × 86400 / u) × u / 86400, held as the integer
+        // count of units rather than as t itself, so steps 3 and 4 are integer arithmetic.
+        Decimal15 scaled = exact
+            .MultiplyByInteger(unit.CoarseFactor)
+            .MultiplyByPowerOfTen(unit.PowerOfTen)
+            .RoundToFractionDigits(0);
+        if (!scaled.TryToInt64(out long units))
+        {
+            // Unreachable while MagnitudeLimit holds: |v| < 10⁷ and the largest unit count is
+            // 86 400 000 per day, so the product is below 10¹⁵. Answered rather than asserted,
+            // because the alternative to a status here is a wrong date.
+            return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
+        }
+
+        // §10.2 step 3.
+        long serial = FloorDiv(units, unit.UnitsPerDay);
+        long unitsIntoDay = units - (serial * unit.UnitsPerDay);
+
+        if (serial < 0)
+        {
+            return new DateSerialParts { Status = DateSerialStatus.Negative };
+        }
+
+        if (serial > (date1904 ? MaxSerial1904 : MaxSerial1900))
+        {
+            return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
+        }
+
+        // §10.2 step 4, counted in the section's subsecond ticks so every field is a division.
+        long ticksPerSecond = unit.TicksPerSecond;
+        long ticks = unitsIntoDay * (unit.TicksPerDay / unit.UnitsPerDay);
+
+        (int year, int month, int day) = Civil(serial, date1904);
+        return new DateSerialParts(
+            DateSerialStatus.Mapped,
+            year,
+            month,
+            day,
+            (date1904 ? Weekday1904 : Weekday1900)[(int)(serial % 7)],
+            (int)(ticks / (3600 * ticksPerSecond)),
+            (int)(ticks / (60 * ticksPerSecond) % 60),
+            (int)(ticks / ticksPerSecond % 60),
+            ticks % ticksPerSecond);
+    }
+
+    /// <summary>
+    /// The proleptic-Gregorian date a day count names, days measured from 1970-01-01. Howard
+    /// Hinnant's shift-the-year-to-March algorithm, which is exact over the whole
+    /// <see cref="long"/> range and needs no leap-year special cases.
+    /// </summary>
+    /// <param name="days">Days since 1970-01-01.</param>
+    /// <returns>The date.</returns>
+    internal static (int Year, int Month, int Day) CivilFromDays(long days)
+    {
+        long shifted = days + 719_468;
+        long era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097;
+        long dayOfEra = shifted - (era * 146_097);
+        long yearOfEra =
+            (dayOfEra - (dayOfEra / 1460) + (dayOfEra / 36_524) - (dayOfEra / 146_096)) / 365;
+        long year = yearOfEra + (era * 400);
+        long dayOfYear = dayOfEra - ((365 * yearOfEra) + (yearOfEra / 4) - (yearOfEra / 100));
+        long marchMonth = ((5 * dayOfYear) + 2) / 153;
+        long day = dayOfYear - (((153 * marchMonth) + 2) / 5) + 1;
+        long month = marchMonth < 10 ? marchMonth + 3 : marchMonth - 9;
+        return ((int)(year + (month <= 2 ? 1 : 0)), (int)month, (int)day);
+    }
+
+    /// <summary>
+    /// The inverse of <see cref="CivilFromDays(long)"/>: the day count of a calendar date. The
+    /// three epochs §10.1 names are derived through it rather than written as constants, so the
+    /// dates in the FS text are the dates in the code.
+    /// </summary>
+    /// <param name="year">The proleptic-Gregorian year.</param>
+    /// <param name="month">The month, 1–12.</param>
+    /// <param name="day">The day of the month.</param>
+    /// <returns>Days since 1970-01-01.</returns>
+    internal static long DaysFromCivil(int year, int month, int day)
+    {
+        long shiftedYear = year - (month <= 2 ? 1 : 0);
+        long era = (shiftedYear >= 0 ? shiftedYear : shiftedYear - 399) / 400;
+        long yearOfEra = shiftedYear - (era * 400);
+        long dayOfYear = (((153 * (month > 2 ? month - 3 : month + 9)) + 2) / 5) + day - 1;
+        long dayOfEra = (yearOfEra * 365) + (yearOfEra / 4) - (yearOfEra / 100) + dayOfYear;
+        return (era * 146_097) + dayOfEra - 719_468;
+    }
+
+    /// <summary>§10.1's ladder: the calendar date a non-negative, in-range serial names.</summary>
+    private static (int Year, int Month, int Day) Civil(long serial, bool date1904)
+    {
+        if (date1904)
+        {
+            return CivilFromDays(Epoch1904 + serial);
+        }
+
+        return serial switch
+        {
+            // Rule 2's day zero: year 1900, month 1, and a day token that renders `0`. It is not
+            // 1899-12-31 — Excel shows it as the 0th of January — so it is named here rather than
+            // reached through the epoch.
+            0 => (1900, 1, 0),
+
+            // Rule 3's fictitious 1900-02-29, the leap day 1900 never had.
+            60 => (1900, 2, 29),
+
+            // Rule 2 for 1–59 (1900-01-01 … 1900-02-28) and rule 4 past 60, where the one-day-later
+            // epoch is exactly the leap bug: everything from 1900-03-01 on is the real Gregorian
+            // date one behind the naive count.
+            < 60 => CivilFromDays(Epoch1900Early + serial),
+            _ => CivilFromDays(Epoch1900Late + serial),
+        };
+    }
+
+    /// <summary>
+    /// Floor division. <c>/</c> truncates towards zero in C#, and §10.2 step 3 is <c>floor(t)</c>:
+    /// they disagree for every negative non-integral <c>t</c>, which is the whole population
+    /// §10.1 rule 1 has to catch.
+    /// </summary>
+    private static long FloorDiv(long value, long divisor)
+    {
+        long quotient = value / divisor;
+        return value % divisor < 0 ? quotient - 1 : quotient;
+    }
+}

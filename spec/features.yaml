@@ -64,7 +64,7 @@ features:
   - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/invalid-formats] }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02 }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02, fixtures: [NUM/date-tokens] }
   - { id: F-NUM-date1904,       area: NUM, title: "1904 date system incl. negative elapsed",            milestone: M1,  fs: FS-02 }
   - { id: F-NUM-elapsed,        area: NUM, title: "[h] [mm] [ss] elapsed with rollover",                milestone: M1,  fs: FS-02 }
   - { id: F-NUM-fill-skip,      area: NUM, title: "* fill and _ skip segments",                         milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
