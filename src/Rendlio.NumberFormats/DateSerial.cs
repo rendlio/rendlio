@@ -183,9 +183,12 @@ internal static class DateSerial
     {
         if (!Decimal15.TryFromDouble(value, out Decimal15 exact))
         {
-            // Not finite, so it has no decimal expansion and no place on a calendar. FS-01 rejects
-            // such a `v` (§4.3, W1019), and this is the second line rather than a claim it cannot
-            // arrive: the engine's own contract is that Format is total over its argument.
+            // Not finite, so it has no decimal expansion and no place on a calendar. Nothing
+            // reaches this through Format, which refuses a non-finite Number at the module
+            // boundary, before any section dispatch and whatever the section kind (and FS-01
+            // §4.3 keeps such a `v` from arriving there at all: Text(raw) + W1019). The branch is
+            // this decomposer's own domain completeness — a value with no decimal expansion lies
+            // outside every serial either system can represent — and claims nothing about Format.
             return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
         }
 

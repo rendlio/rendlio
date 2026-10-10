@@ -157,23 +157,22 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// A non-finite value has no decimal expansion, so it has no serial either. FS-01 rejects one
-    /// before the engine sees it (§4.3, W1019); the engine still answers rather than throwing,
-    /// because <c>Format</c> is total over its argument.
+    /// A non-finite value has no decimal expansion, so it has no serial either. This asks the
+    /// decomposer rather than <c>Format</c>, which never gets that far: the engine refuses a
+    /// non-finite Number at its own boundary, section-kind-independently, and FS-01 §4.3 keeps one
+    /// from arriving there at all (W1019). What is pinned is <see cref="DateSerial.Decompose"/>'s
+    /// own answer — <see cref="DateSerialStatus.OutOfRange"/>, not
+    /// <see cref="DateSerialStatus.Negative"/>, even for −∞, because a value with no decimal
+    /// expansion has no sign to read either.
     /// </summary>
     /// <param name="value">A value with no decimal expansion.</param>
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
-    public void A_non_finite_value_hashes_rather_than_throwing(double value)
-    {
-        FormatResult result = Render("m/d/yyyy", value, date1904: false);
-
-        result.Segments.ShouldBe([new OutFill('#')]);
-        result.Diagnostics.ShouldHaveSingleItem()
-            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
-    }
+    public void A_non_finite_value_has_no_serial(double value) =>
+        DateSerial.Decompose(value, DisplayUnit.Day, date1904: false).Status
+            .ShouldBe(DateSerialStatus.OutOfRange);
 
     /// <summary>
     /// The hash fill carries the section's colour, because §14's override covers the whole cell
@@ -352,6 +351,62 @@ public sealed class DateRenderingTests
         compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
         compiled.Diagnostics.ShouldHaveSingleItem().Code
             .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+    }
+
+    /// <summary>
+    /// A digit placeholder in a date section is W2101 → General (OPEN-15), for the reason one test
+    /// up: §5 step 3 makes the section Date or Elapsed, so §7 — whose token a <c>0</c>, <c>#</c> or
+    /// <c>?</c> is — never runs, and §10 renders no placeholder. §4 refuses the same thing spelled as
+    /// a literal digit (<c>d/16</c>, in <c>NumberFormatCompilerTests</c>), so this is the reading
+    /// that agrees with it rather than a new rule.
+    /// </summary>
+    /// <param name="code">A code carrying both a date field and a digit placeholder.</param>
+    [Theory]
+    [InlineData("m0")]
+    [InlineData("0m")]
+    [InlineData("mmm 0")]
+    [InlineData("yyyy#")]
+    [InlineData("m?")]
+    // A `%` is admitted beside a date field (the test below) and a placeholder is not, so a code
+    // carrying both is rejected for the placeholder alone.
+    [InlineData("m%0")]
+    // The shape a mutated `s.0000` reaches: the `.` that made those digits a subsecond field is
+    // gone, so they are placeholders in a date section again.
+    [InlineData("s&0000")]
+    // §10.5's kind takes the same rule, and it is the sibling child's renderer that would otherwise
+    // inherit the unrenderable token.
+    [InlineData("[h]0")]
+    // A `/` is a literal in a date section (§4), so this is not a fraction: it is two placeholders.
+    [InlineData("m ?/?")]
+    public void A_digit_placeholder_in_a_date_section_is_rejected(string code)
+    {
+        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
+        compiled.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+    }
+
+    /// <summary>
+    /// The two shapes neither rejection above may reach. §10.6's subsecond digits are a date field
+    /// by the time the check runs, and the fourth section of four is Text however it is spelled
+    /// (§3's count table) — so its placeholders are OPEN-6's row, not OPEN-15's, and rejecting the
+    /// code over them would take the three ordinary sections beside it down too.
+    /// </summary>
+    [Fact]
+    public void Neither_rejection_reaches_a_subsecond_field_or_the_text_section()
+    {
+        Compile("hh:mm:ss.00", CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty();
+        Compile("[h]:mm:ss.000", CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty();
+
+        foreach (string code in new[] { "0;0;0;yyyy0", "0;0;0;yyyyE+0" })
+        {
+            CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+            compiled.Diagnostics.ShouldBeEmpty(code);
+            compiled.Sections.Length.ShouldBe(4, code);
+            compiled.Sections[^1].Kind.ShouldBe(SectionKind.Text, code);
+        }
     }
 
     /// <summary>

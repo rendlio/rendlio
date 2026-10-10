@@ -98,6 +98,27 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `eight-forced-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 24 — eight forced digits over a five-digit value, so three placeholders pad |
 | `NumberFormatParser` | `literal-before-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | §18 row 47 — step 8's minus landing *after* a leading quoted literal |
 | `NumberFormatParser` | `literal-between-digits.fmt` | `spec/fixtures/NUM/placeholders/expected-strings.json`, the `formatCode` of a case there | step 6's right-to-left assignment, told apart from the two wrong ones by a literal mid-run |
+| `NumberFormatParser` | `date-iso.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §18 row 25 — §10.1 rule 4's arithmetic, and §10.3 reading `mm` as a month because no hour token precedes it |
+| `NumberFormatParser` | `date-time-12-hour.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §18 row 26 — §10.4's 12-hour switch and the culture designators, in the one code where §10.3 has to answer month *and* minute |
+| `NumberFormatParser` | `month-initial.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.3's `mmmmm` — the first *grapheme* of the month name rather than its first `char` |
+| `NumberFormatParser` | `date-us.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §18 rows 29–30 — the code both fictitious 1900 dates are asserted through, and the only one whose day token can print `0` |
+| `NumberFormatParser` | `time-seconds.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §18 row 31 — §10.2 step 1's finest displayed unit at the second, `mm` a minute after an hour token |
+| `NumberFormatParser` | `time-hour-minute.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §18 row 35 — §10.2 step 2's rounding at the displayed minute, the step's whole point |
+| `NumberFormatParser` | `minute-second.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.3's other direction — `mm` is a minute before a seconds token, in a section with no hour at all |
+| `NumberFormatParser` | `date-time-24-hour.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.3's matrix at its widest — one section where the first `m` is a month and the second a minute |
+| `NumberFormatParser` | `hour-only.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.2 step 1 above the minute — a section that rounds to the whole hour, which is what makes step 2 visible |
+| `NumberFormatParser` | `overlong-runs.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10's "a run of three or more behaves as the two-run", on the numeric hour and second tokens |
+| `NumberFormatParser` | `overlong-name-runs.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the same rule where the two-run is already a name — `ddddd` is `dddd`, `mmmmmm` is `mmmm` |
+| `NumberFormatParser` | `weekday-abbr.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.1's weekday table through the abbreviated name, at serial 0 — where there is no real weekday to compute |
+| `NumberFormatParser` | `weekday-full.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the same table through the full name |
+| `NumberFormatParser` | `weekday-and-date-abbr.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the weekday table beside the date it comes from, across the leap-bug ladder's serial 59/60 step |
+| `NumberFormatParser` | `weekday-and-date-full.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the same pairing spelled out — the fictitious 1900-02-29 with its table weekday and its month name |
+| `NumberFormatParser` | `long-date-us.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | ECMA-376's long-date shape, and the only date seed carrying a literal `,` inside the section |
+| `NumberFormatParser` | `time-hour-minute-padded.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.1 rule 1's hash fill reached from a *date* section (a negative serial under 1900), and `hh` where `h` would not pad |
+| `NumberFormatParser` | `time-12-hour.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.4's `AM/PM` with no date field in the section — the switch is the section's, not the date's |
+| `NumberFormatParser` | `designator-upper-short.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.4's `A/P` — the short designator rendered as written, upper case |
+| `NumberFormatParser` | `designator-lower-short.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the same token lower case, which is what makes "as written" observable rather than assumed |
+| `NumberFormatParser` | `designator-lower-long.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | OPEN-7's shape — a lower-case `am/pm`, shipped as the culture designators until the probe says otherwise |
 
 Reproduce any extracted seed with:
 
@@ -143,7 +164,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Thirty-seven of the forty-three are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Fifty-eight of the sixty-four are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -154,7 +175,7 @@ build, which is the moment someone decides whether the corpus should follow.
 seeds above: FS-02 §4 and §15 name shapes the six committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
-fixtures landed twenty-one clean numeric codes beside them. Like the part seeds, they assert nothing
+fixtures landed twenty-one clean numeric codes beside them and §10's landed twenty-one date ones. Like the part seeds, they assert nothing
 and are **not spec fixtures**: no Excel behaviour is claimed for them, and none is inferred from
 them.
 

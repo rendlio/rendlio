@@ -131,6 +131,34 @@ public class NumberFormatParserTargetTests
         "eight-forced-digits.fmt",
         "literal-before-digits.fmt",
         "literal-between-digits.fmt",
+
+        // FS-02 §10's fixture, the same way: twenty-one clean Date sections, which are the corpus's
+        // whole reach into §4's date tokens. Worth their bytes beyond the token table, because a date
+        // code is the one place §4's characters change meaning by neighbour — `mm` is a month in
+        // `yyyy-mm-dd` and a minute in `h:mm`, a `/` and a `.` are literals here and operators three
+        // seeds up, and a `0` next to any of them is a rejection (OPEN-15). A byte flip inside one of
+        // these lands on all of that at once.
+        "date-iso.fmt",
+        "date-time-12-hour.fmt",
+        "month-initial.fmt",
+        "date-us.fmt",
+        "time-seconds.fmt",
+        "time-hour-minute.fmt",
+        "minute-second.fmt",
+        "date-time-24-hour.fmt",
+        "hour-only.fmt",
+        "overlong-runs.fmt",
+        "overlong-name-runs.fmt",
+        "weekday-abbr.fmt",
+        "weekday-full.fmt",
+        "weekday-and-date-abbr.fmt",
+        "weekday-and-date-full.fmt",
+        "long-date-us.fmt",
+        "time-hour-minute-padded.fmt",
+        "time-12-hour.fmt",
+        "designator-upper-short.fmt",
+        "designator-lower-short.fmt",
+        "designator-lower-long.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -164,24 +192,28 @@ public class NumberFormatParserTargetTests
     }
 
     /// <summary>
-    /// The compile-time diagnostics no seed reaches, each because nothing emits it yet.
+    /// The compile-time diagnostics no seed reaches: two because nothing emits them yet, three
+    /// because they are not compile-time diagnostics at all.
     /// </summary>
     /// <remarks>
-    /// Two of the four are not compile-time diagnostics at all — FS-02 §5's carrier table puts
-    /// W2105 and W2106 on <see cref="FormatResult.Diagnostics"/>, which no format code can produce
-    /// on its own — and the other two are §15 rules 1 and 2, which the scanner deliberately does not
-    /// implement yet: it looks an LCID up exactly as written and reports a rule-3 miss, so a
-    /// high-bit LCID and <c>[$-F800]</c>/<c>[$-F400]</c> reach W2104 rather than W2103 or W2110.
-    /// Landing §15.4's LCID snapshot did not change that, and was never what blocked them. When
-    /// either emitter lands, the coverage test below fails and the corpus grows a seed; that is the
-    /// whole point of listing them rather than deriving the set.
+    /// Three of the five are the second kind — FS-02 §5's carrier table puts W2105, W2106 and W2111
+    /// on <see cref="FormatResult.Diagnostics"/>, which no format code can produce on its own.
+    /// §10's two have emitters (§10.1 rules 1 and 6) and are still out of this target's reach, because
+    /// it is the <em>value</em> that decides them and the battery in <c>NumberFormatParse.Exercise</c>
+    /// is fixed at 1234.5 — a serial with a perfectly good date. The other two are §15 rules 1 and 2,
+    /// which the scanner deliberately does not implement yet: it looks an LCID up exactly as written
+    /// and reports a rule-3 miss, so a high-bit LCID and <c>[$-F800]</c>/<c>[$-F400]</c> reach W2104
+    /// rather than W2103 or W2110. Landing §15.4's LCID snapshot did not change that, and was never
+    /// what blocked them. When either §15 emitter lands, the coverage test below fails and the corpus
+    /// grows a seed; that is the whole point of listing them rather than deriving the set.
     /// </remarks>
     private static readonly DiagnosticKind[] NotYetEmittable =
     [
         DiagnosticKind.LocaleHighBitsStripped,      // W2103, §15 rule 1 — emitter not landed
         DiagnosticKind.NoConditionalSectionMatched, // W2105 — FormatResult carrier, §6 child
-        DiagnosticKind.NegativeDateUnder1900,       // W2106 — FormatResult carrier, §10 child
+        DiagnosticKind.NegativeDateUnder1900,       // W2106 — FormatResult carrier, §10.1 rule 1
         DiagnosticKind.SystemFormatExpanded,        // W2110, §15 rule 2 — emitter not landed
+        DiagnosticKind.DateSerialOutOfRange,        // W2111 — FormatResult carrier, §10.1 rule 6
     ];
 
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
@@ -469,7 +501,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other forty-two seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other sixty-three seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed
