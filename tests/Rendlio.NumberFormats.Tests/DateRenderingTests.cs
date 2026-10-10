@@ -1,4 +1,6 @@
+using System.Globalization;
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.NumberFormats.Tests;
 
@@ -502,6 +504,299 @@ public sealed class DateRenderingTests
             .Message.ShouldContain("FS-02 §10.5");
     }
 
+    // ---- the claims the fixture and the tests above still leave unpinned ----
+
+    /// <summary>
+    /// §10.1 rule 6 rests on an identity between two modules — "This rule is the remainder of FS-01
+    /// §4.4, the normative serial mapping rules 1–4 restate" — so this mapping and
+    /// <see cref="Rendlio.Model.DateSerial"/> have to be one function over integer serials: the same
+    /// ladder, the same two fictitious dates, the same two bounds, and <c>InvalidDate</c> in exactly
+    /// the places this module has a status other than <see cref="DateSerialStatus.Mapped"/>.
+    /// </summary>
+    /// <remarks>
+    /// They are two independent implementations of it — Hinnant's shift-to-March arithmetic on a day
+    /// count here, <see cref="DateOnly"/> there — and nothing compared them. Moving either 1900
+    /// epoch by a day, or either bound by one, leaves both modules' own suites green.
+    /// </remarks>
+    /// <param name="date1904">The date system.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_two_modules_that_map_a_serial_to_a_date_are_one_function(bool date1904)
+    {
+        DateSerial.MaxSerial1900.ShouldBe((long)Rendlio.Model.DateSerial.MaxDays1900);
+        DateSerial.MaxSerial1904.ShouldBe((long)Rendlio.Model.DateSerial.MaxDays1904);
+
+        DateSystem system = date1904 ? DateSystem.Date1904 : DateSystem.Date1900;
+        int compared = 0;
+        foreach (long serial in SweptSerials(date1904))
+        {
+            string where = FormattableString.Invariant($"serial {serial} under {system}");
+            DateSerialParts parts = DateSerial.Decompose(serial, DisplayUnit.Day, date1904);
+            DateParts? normative = Rendlio.Model.DateSerial.SerialToDateParts(serial, system);
+
+            (parts.Status == DateSerialStatus.Mapped).ShouldBe(normative is not null, where);
+            if (normative is not DateParts expected)
+            {
+                continue;
+            }
+
+            (parts.Year, parts.Month, parts.Day)
+                .ShouldBe((expected.Year, expected.Month, expected.Day), where);
+            compared++;
+        }
+
+        // A sweep that walked nothing would agree with anything.
+        compared.ShouldBeGreaterThan(700);
+    }
+
+    /// <summary>
+    /// §10.1 rule 5's parenthesis is a claim about the whole range — the 1900 table "coincides with
+    /// real weekdays from serial 61 on" — and it is a joint claim about the table and the calendar
+    /// arithmetic that produces the date beside it. The fixture pins the table itself: any rotation
+    /// of a seven-entry mod-7 lookup moves all five of its weekday cases at once. What no case can
+    /// see is the coincidence holding <em>across the range</em>, so a mis-stepped year rule far from
+    /// 1900 moves the date and the weekday together and stays green. Below serial 61 the property
+    /// holds one day out, because Excel believes 1900-01-01 was a Sunday and it was a Monday: that
+    /// is the leap bug's other half, and it is asserted rather than skipped.
+    /// </summary>
+    /// <remarks>
+    /// The comparison is on <see cref="DateSerialParts.Weekday"/>, the index into a Sunday-first
+    /// <see cref="CultureSpec.DayNames"/>; that the index is what a <c>dddd</c> token prints is
+    /// already pinned by the fixture under 1900 and by
+    /// <see cref="The_1904_system_maps_from_its_own_epoch_and_its_own_weekday_table"/> under 1904.
+    /// </remarks>
+    /// <param name="date1904">The date system.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_weekday_table_is_the_real_weekday_wherever_rule_5_says_it_coincides(bool date1904)
+    {
+        int real = 0;
+        int shifted = 0;
+        foreach (long serial in SweptSerials(date1904))
+        {
+            DateSerialParts parts = DateSerial.Decompose(serial, DisplayUnit.Day, date1904);
+
+            // Serials 0 and 60 under 1900 are the two dates the Gregorian calendar does not have, so
+            // there is no real weekday to compare them to; the fixture pins both by name.
+            if (parts.Status != DateSerialStatus.Mapped
+                || parts.Day == 0
+                || (!date1904 && serial == 60))
+            {
+                continue;
+            }
+
+            string where = FormattableString.Invariant($"serial {serial}");
+            int calendar = (int)new DateOnly(parts.Year, parts.Month, parts.Day).DayOfWeek;
+            if (date1904 || serial > 60)
+            {
+                parts.Weekday.ShouldBe(calendar, where);
+                real++;
+            }
+            else
+            {
+                parts.Weekday.ShouldBe((calendar + 6) % 7, where);
+                shifted++;
+            }
+        }
+
+        real.ShouldBeGreaterThan(700);
+        shifted.ShouldBe(date1904 ? 0 : 59);
+    }
+
+    /// <summary>
+    /// §10.2 step 2's own worked sentence: "a date-only code rounds its serial to the nearer day,
+    /// and 44927.75 therefore prints 2023-01-02 under yyyy-mm-dd and 1/1/2023 18:00 under
+    /// m/d/yyyy h:mm". Plain truncation is already caught one test up, by
+    /// <see cref="The_rounding_happens_at_the_finest_displayed_unit"/>'s <c>.99999</c> fraction.
+    /// What nothing reaches is the <em>half</em>: every other rounding case in the module, fixture
+    /// included, sits clear of it, so half-to-even and half-toward-zero both render the whole of
+    /// <c>NUM/date-tokens</c> correctly. OPEN-20 is a row about this composition, which is what
+    /// makes the shipped reading the thing to pin rather than to leave implied.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The cached value.</param>
+    /// <param name="expected">What §10.2 step 2 and §10.1 make of it.</param>
+    [Theory]
+    // The FS's sentence itself, both halves: one serial, and an unrelated time token in the code
+    // moves the displayed calendar day.
+    [InlineData("yyyy-mm-dd", 44_927.75, "2023-01-02")]
+    [InlineData("m/d/yyyy h:mm", 44_927.75, "1/1/2023 18:00")]
+    // roundHalfAway, at the half and either side of it. 44926.5 is the case that tells it from
+    // round-half-to-even: away from zero it is 44927, to even it would stay 44926.
+    [InlineData("yyyy-mm-dd", 44_927.5, "2023-01-02")]
+    [InlineData("yyyy-mm-dd", 44_926.5, "2023-01-01")]
+    [InlineData("yyyy-mm-dd", 44_927.4999, "2023-01-01")]
+    // The half lands on each of §10.1's fictitious dates in turn: 59.5 rounds up onto the leap day
+    // the calendar never had, 60.5 rounds up off it.
+    [InlineData("m/d/yyyy", 59.5, "2/29/1900")]
+    [InlineData("m/d/yyyy", 60.5, "3/1/1900")]
+    // And onto day zero from below. NUM/date-tokens A23 pins -0.4; the half itself is the boundary
+    // between that cell and A21's hash fill, and the Fact below is its other side.
+    [InlineData("m/d/yyyy", -0.4999, "1/0/1900")]
+    [InlineData("m/d/yyyy", 0.5, "1/1/1900")]
+    // §10.1 rule 2's day token renders a zero, padded like any other day when the code says so.
+    [InlineData("mm/dd/yyyy", 0d, "01/00/1900")]
+    public void A_date_only_code_rounds_its_serial_to_the_nearer_day(
+        string code,
+        double value,
+        string expected) =>
+        Render(code, value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
+
+    /// <summary>
+    /// The other side of that half: <c>roundHalfAway(-0.5)</c> is −1, so §10.2 step 3 floors to
+    /// serial −1 and §10.1 rule 1 words it. With the theory above this fixes the exact boundary
+    /// between <c>NUM/date-tokens</c> A21's hash fill and A23's <c>1/0/1900</c>.
+    /// </summary>
+    [Fact]
+    public void The_half_below_zero_rounds_away_from_zero_and_hashes()
+    {
+        FormatResult result = Render("m/d/yyyy", -0.5, date1904: false);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+    }
+
+    /// <summary>
+    /// A negative serial reaches §10.1 by one of two roads — the magnitude early-out, which reads
+    /// the sign off the decimal triple before any multiply, and §10.2 step 3's <c>floor</c> — and
+    /// both have to word it the same way. Nothing crossed them: the theories above take the small
+    /// magnitudes under 1900 and the large ones under 1904, so an early-out answering
+    /// <see cref="DateSerialStatus.OutOfRange"/> for every large magnitude would report W2111 for a
+    /// 1900 negative and stay green. −9 999 999 and −10⁷ straddle the threshold exactly, at
+    /// <c>MagnitudeExponent</c> 6 and 7.
+    /// </summary>
+    /// <param name="value">A negative cached value, either side of the early-out's threshold.</param>
+    [Theory]
+    [InlineData(-1d)]
+    [InlineData(-0.5)]
+    [InlineData(-9_999_999d)]
+    [InlineData(-1e7)]
+    [InlineData(-1e300)]
+    public void A_negative_serial_takes_rule_1_under_1900_and_rule_6_under_1904(double value)
+    {
+        FormatResult under1900 = Render("m/d/yyyy", value, date1904: false);
+        FormatResult under1904 = Render("m/d/yyyy", value, date1904: true);
+
+        under1900.Segments.ShouldBe([new OutFill('#')]);
+        FormatDiagnostic rule1 = under1900.Diagnostics.ShouldHaveSingleItem();
+        rule1.Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+
+        // W2106's template has no hole, so the value would be an argument nothing can print.
+        rule1.MessageArgs.ShouldBeEmpty();
+
+        under1904.Segments.ShouldBe([new OutFill('#')]);
+        FormatDiagnostic rule6 = under1904.Diagnostics.ShouldHaveSingleItem();
+        rule6.Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+        rule6.MessageArgs.ShouldBe(new object?[] { value });
+    }
+
+    /// <summary>
+    /// Every diagnostic this renderer raises, formatted through the table the report adapter will
+    /// build — with the arguments the emitter really supplies rather than a placeholder count's
+    /// worth of them. <c>NumberFormatWarningsTests</c> formats each published row against synthetic
+    /// arguments, which says the templates are well formed and nothing about the call sites: a
+    /// W2111 emitted with no argument throws <see cref="FormatException"/> in the adapter, at
+    /// conversion time, and nothing in this module would have moved.
+    /// </summary>
+    [Fact]
+    public void Every_diagnostic_this_renderer_emits_formats_with_the_arguments_it_supplies()
+    {
+        var table = WarningMessageTable.Create(
+            NumberFormatWarnings.Rows.Select(
+                static row => new WarningMessageDefinition(row.Code, row.Template)));
+
+        var messages = new List<string>();
+        foreach ((double Value, bool Date1904) each in new[]
+        {
+            (-1d, false),
+            (-1e300, false),
+            (2_958_466d, false),
+            (-1d, true),
+            (2_957_004d, true),
+        })
+        {
+            FormatDiagnostic diagnostic = Render("m/d/yyyy", each.Value, each.Date1904).Diagnostics
+                .ShouldHaveSingleItem();
+
+            messages.Add(table.Format(diagnostic.Code, diagnostic.MessageArgs));
+        }
+
+        // Both wordings reached, and W2111's hole really filled: an argument that never arrived
+        // would have thrown above, and one that is ignored would read the same for two values.
+        messages.ShouldContain("Negative date/time value under 1900 date system; cell hashed");
+        messages.ShouldContain(static message => message.Contains("2958466", StringComparison.Ordinal));
+        messages.ShouldContain(static message => message.Contains("2957004", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// §10's names and designators come from the section's <see cref="CultureSpec"/>, and until now
+    /// nothing could tell: every fixture case and every test above runs under en-US, so a renderer
+    /// carrying its own English month, day and designator tables would be green throughout. Six of
+    /// <see cref="CultureSpec"/>'s ten fields are reachable only through a date section, and the
+    /// §15 locale child's row 27 needs all six wired.
+    /// </summary>
+    [Fact]
+    public void Every_name_a_date_section_prints_comes_from_the_section_culture()
+    {
+        // 44927 is 2023-01-01 — a Sunday by §10.1 rule 5 — at midnight, and 44927.75 is 18:00 the
+        // same day. Every sentinel carries its own index, so a right array read at a wrong index
+        // fails here too.
+        const string Code = "dddd ddd mmmm mmm mmmmm h AM/PM";
+
+        RenderIn(Sentinels(), Code, 44_927).Segments
+            .ShouldBe([new OutText("WEEKDAY0 DAB0 MONTH1 MAB1 M 12 AM-SENTINEL")]);
+        RenderIn(Sentinels(), Code, 44_927.75).Segments
+            .ShouldBe([new OutText("WEEKDAY0 DAB0 MONTH1 MAB1 M 6 PM-SENTINEL")]);
+
+        // 45000 is 2023-03-15, a Wednesday, so both indices move.
+        RenderIn(Sentinels(), "dddd ddd mmmm mmm", 45_000).Segments
+            .ShouldBe([new OutText("WEEKDAY3 DAB3 MONTH3 MAB3")]);
+    }
+
+    /// <summary>
+    /// §18 row 27, rendered today. Its fixture home is <c>NUM/locale-lcid</c> — the §15 child's, per
+    /// FS-02's Fixtures table — but everything in it that is not the modifier is this child's, and
+    /// the row is what the "a <c>.</c> in a date section is a literal" correction was made for:
+    /// de-DE's decimal separator is a comma, so a <c>.</c> read as the decimal point would print
+    /// <c>1,</c> here. Asserted through the real §15.4 snapshot rather than a substituted spec,
+    /// because that is the half the sentinels above cannot reach.
+    /// </summary>
+    [Fact]
+    public void The_locale_row_S18_already_states_renders_verbatim_through_the_snapshot() =>
+        Render("[$-407]dddd, d. mmmm yyyy", 44_927, date1904: false).Segments
+            .ShouldBe([new OutText("Sonntag, 1. Januar 2023")]);
+
+    /// <summary>
+    /// §10.1 rule 6 tests the serial §10.2 step 2 produced, not the value the cell carries — so the
+    /// finest displayed unit decides whether the last day of the range is inside it. One value,
+    /// three codes: rounded at the day it lands past 9999-12-31 and hashes, rounded at the minute it
+    /// stays on 9999-12-31 and prints.
+    /// </summary>
+    [Fact]
+    public void Rule_6_tests_the_rounded_serial_so_the_displayed_unit_decides_the_bound()
+    {
+        const double PastTheHalf = DateSerial.MaxSerial1900 + 0.6;
+
+        FormatResult hashed = Render("yyyy-mm-dd", PastTheHalf, date1904: false);
+
+        hashed.Segments.ShouldBe([new OutFill('#')]);
+        hashed.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        Render("yyyy-mm-dd hh:mm", PastTheHalf, date1904: false).Segments
+            .ShouldBe([new OutText("9999-12-31 14:24")]);
+        Render("yyyy-mm-dd", DateSerial.MaxSerial1900 + 0.4, date1904: false).Segments
+            .ShouldBe([new OutText("9999-12-31")]);
+
+        // The widest count §10.2 step 4 ever divides: the top of the range at the finest unit a date
+        // section can display, 2.56 × 10¹⁴ subsecond ticks.
+        Render("yyyy-mm-dd hh:mm:ss.000", DateSerial.MaxSerial1900 + 0.5, date1904: false).Segments
+            .ShouldBe([new OutText("9999-12-31 12:00:00.000")]);
+    }
+
     private static CompiledFormat Compile(string code, CultureSpec culture, bool date1904) =>
         new NumberFormatEngine().Compile(code, culture, date1904, Palette);
 
@@ -529,4 +824,51 @@ public sealed class DateRenderingTests
     /// <summary>en-US with substituted month names, for the grapheme rule.</summary>
     private static CultureSpec With(string[] monthNames) =>
         CultureSpec.EnUs with { MonthNames = monthNames };
+
+    /// <summary>
+    /// The serials the two sweeps walk: every one of the first four hundred — where both fictitious
+    /// dates, the epoch switch and the whole of §10.1 rules 2–4 live — then a stride to the top of
+    /// the range, then the two serials either side of the system's bound and two negatives. The
+    /// stride is coprime with 7 so it does not settle onto one column of the weekday table.
+    /// </summary>
+    /// <param name="date1904">The date system, which decides where the bound is.</param>
+    /// <returns>The serials, ascending within each run.</returns>
+    private static IEnumerable<long> SweptSerials(bool date1904)
+    {
+        long max = date1904 ? DateSerial.MaxSerial1904 : DateSerial.MaxSerial1900;
+        for (long serial = 0; serial <= 400; serial++)
+        {
+            yield return serial;
+        }
+
+        for (long serial = 401; serial < max - 1; serial += 4_507)
+        {
+            yield return serial;
+        }
+
+        yield return max - 1;
+        yield return max;
+        yield return max + 1;
+        yield return max + 2;
+        yield return -1;
+        yield return -2;
+    }
+
+    /// <summary>
+    /// en-US with every name and designator replaced by a sentinel carrying its own index, so a
+    /// renderer reading the right array at the wrong index fails as loudly as one reading a table of
+    /// its own. Months are numbered from one and weekdays from zero, matching how §10 indexes them.
+    /// </summary>
+    /// <returns>The spec.</returns>
+    private static CultureSpec Sentinels() => CultureSpec.EnUs with
+    {
+        MonthNames = [.. Enumerable.Range(1, 12).Select(static month => "MONTH" + Index(month))],
+        MonthAbbr = [.. Enumerable.Range(1, 12).Select(static month => "MAB" + Index(month))],
+        DayNames = [.. Enumerable.Range(0, 7).Select(static day => "WEEKDAY" + Index(day))],
+        DayAbbr = [.. Enumerable.Range(0, 7).Select(static day => "DAB" + Index(day))],
+        AmDesignator = "AM-SENTINEL",
+        PmDesignator = "PM-SENTINEL",
+    };
+
+    private static string Index(int value) => value.ToString(CultureInfo.InvariantCulture);
 }
