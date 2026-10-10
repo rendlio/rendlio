@@ -119,6 +119,32 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `designator-upper-short.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | §10.4's `A/P` — the short designator rendered as written, upper case |
 | `NumberFormatParser` | `designator-lower-short.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | the same token lower case, which is what makes "as written" observable rather than assumed |
 | `NumberFormatParser` | `designator-lower-long.fmt` | `spec/fixtures/NUM/date-tokens/expected-strings.json`, the `formatCode` of a case there | OPEN-7's shape — a lower-case `am/pm`, shipped as the culture designators until the probe says otherwise |
+| `NumberFormatParser` | `negative-parens-red.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | §18 row 10 — §6 step 2.2's negative branch on \|v\|, with the parens and the `[Red]` the section supplies in place of a sign |
+| `NumberFormatParser` | `grouping-one-fraction-digit.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | step 2.1 — one section, so the minus is §7 step 8's rather than a section's |
+| `NumberFormatParser` | `three-sections-zero-literal.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | §18 row 11 — step 2.3's zero section, handed the literal `0` |
+| `NumberFormatParser` | `empty-sections-hide-value.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | §3's empty section — the value hidden, on the negative branch and the zero branch alike |
+| `NumberFormatParser` | `negative-section-no-minus.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | step 2.2 at its sharpest — \|v\| through a section that supplies no sign at all, so nothing prints one |
+| `NumberFormatParser` | `negative-section-literal-minus.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | the same shape with the `-` inside the section, where step 8 must not add a second one |
+| `NumberFormatParser` | `three-literal-sections.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | step 2.3 over three literal-only sections — selection with no digit placeholder anywhere in the code |
+| `NumberFormatParser` | `red-number-and-text-section.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | §3's removal of the text section from the positional list, so `k = 1`, and §14's colour on the section that survives it |
+| `NumberFormatParser` | `text-section-after-zero-section.fmt` | `spec/fixtures/NUM/sections-basic/expected-strings.json`, the `formatCode` of a case there | §3's four-section table — the `@` removed leaves exactly the three numeric positions |
+| `NumberFormatParser` | `unconditional-second-section.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | §18 row 37 — §6 step 1.3's first unconditional later section, applied sign-preserved |
+| `NumberFormatParser` | `two-conditions-literal-sections.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | §18 rows 38 and 39 — steps 1.1, 1.2 and 1.4 from one code, three values apart |
+| `NumberFormatParser` | `condition-on-first-section-only.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 1's positional question answered by `S[0]` alone, and 1.1's match applied without negating |
+| `NumberFormatParser` | `conditions-on-both-sections.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 1.2 — the second section matching, also sign-preserved |
+| `NumberFormatParser` | `unconditional-third-section.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 1.3 reaching past a conditional `S[1]` to `S[2]` |
+| `NumberFormatParser` | `coloured-conditions-no-match.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 1.4 with a colour on every section — W2105 and the hash fill §14 has no selected section to colour |
+| `NumberFormatParser` | `condition-equals-zero.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 3's `=` as exact `double` equality |
+| `NumberFormatParser` | `condition-not-equal-zero.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 3's `<>` as `!=`, and 1.3 taking over where it is false |
+| `NumberFormatParser` | `condition-with-scale-comma.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | step 3 comparing the **raw** value against a section that then divides by 10³ |
+| `NumberFormatParser` | `condition-with-percent-scale.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | the same rule in the other scaling direction, against a ×100 section |
+| `NumberFormatParser` | `condition-on-second-section-only.fmt` | `spec/fixtures/NUM/conditions/expected-strings.json`, the `formatCode` of a case there | **OPEN-21**'s shape — conditional mode entered from `S[1]`, with no later unconditional section for 1.3 to find |
+| `NumberFormatParser` | `blue-with-trailing-literal.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | §18 row 42 — a named colour's fixed sRGB from §14's table, over a section carrying a quoted literal |
+| `NumberFormatParser` | `colorn-off-by-one.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | §14's `palette[N − 1]` — `[Color3]` resolving to index 2 of the 56 entries `Compile` is handed |
+| `NumberFormatParser` | `colorn-lowercase.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | §14's case-insensitivity on the `[ColorN]` spelling |
+| `NumberFormatParser` | `named-colour-mixed-case.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the same on a name, which takes §14's fixed table rather than the palette |
+| `NumberFormatParser` | `colorn-lower-bound.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the bottom of §14's `1…56` |
+| `NumberFormatParser` | `colorn-upper-bound.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the top of it — the index that makes `Compile`'s 56-entry contract load-bearing |
 
 Reproduce any extracted seed with:
 
@@ -164,7 +190,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Fifty-eight of the sixty-four are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Eighty-four of the ninety are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -172,10 +198,13 @@ the invariant in the other direction: a NUM fixture that later carries a code wi
 build, which is the moment someone decides whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the six committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the nine committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
-fixtures landed twenty-one clean numeric codes beside them and §10's landed twenty-one date ones. Like the part seeds, they assert nothing
+fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones and §6/§14's twenty-six more.
+Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
+the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
+`color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
 and are **not spec fixtures**: no Excel behaviour is claimed for them, and none is inferred from
 them.
 

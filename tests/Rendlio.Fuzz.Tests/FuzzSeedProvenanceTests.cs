@@ -58,6 +58,15 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §10.1–§10.4's fixture, whose cases carry twenty-one date and time codes.</summary>
     private const string DateFixture = NumFixtureArea + "/date-tokens/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §6 step 2 and §3's fixture, whose cases carry nine implicit-mode codes.</summary>
+    private const string SectionsFixture = NumFixtureArea + "/sections-basic/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §6 steps 1 and 3's fixture, whose cases carry eleven conditional codes.</summary>
+    private const string ConditionsFixture = NumFixtureArea + "/conditions/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §14's fixture, whose cases carry six colour-modifier codes.</summary>
+    private const string ColorsFixture = NumFixtureArea + "/colors/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -196,6 +205,41 @@ public class FuzzSeedProvenanceTests
         new("designator-lower-short.fmt", DateFixture, "hh:mm a/p"),
         new("designator-lower-long.fmt", DateFixture, "h:mm am/pm"),
 
+        // FS-02 §6 and §14's fixtures, in each one's own case order. These are the first NUM
+        // fixtures whose codes are multi-section by design, and two token classes reach a compiled
+        // shape here for the first time: every earlier seed carrying a condition was
+        // `condition-on-section-3.fmt`, which §4 rejects, and every earlier seed carrying a
+        // `[ColorN]` was `color-out-of-range.fmt`, whose operand §14 rejects — so the branch behind
+        // a condition and the palette lookup behind an index were reachable from no seed at all.
+        new("negative-parens-red.fmt", SectionsFixture, "#,##0.0;[Red](#,##0.0)"),
+        new("grouping-one-fraction-digit.fmt", SectionsFixture, "#,##0.0"),
+        new("three-sections-zero-literal.fmt", SectionsFixture, "0.0;-0.0;\"zero\""),
+        new("empty-sections-hide-value.fmt", SectionsFixture, "0;;"),
+        new("negative-section-no-minus.fmt", SectionsFixture, "0.0;0.0"),
+        new("negative-section-literal-minus.fmt", SectionsFixture, "0.0;-0.0"),
+        new("three-literal-sections.fmt", SectionsFixture, "\"pos\";\"neg\";\"zero\""),
+        new("red-number-and-text-section.fmt", SectionsFixture, "[Red]0.0;@"),
+        new("text-section-after-zero-section.fmt", SectionsFixture, "0.0;-0.0;\"zero\";@"),
+
+        new("unconditional-second-section.fmt", ConditionsFixture, "[>=100]\"big\";0"),
+        new("two-conditions-literal-sections.fmt", ConditionsFixture, "[<5]\"low\";[<10]\"mid\""),
+        new("condition-on-first-section-only.fmt", ConditionsFixture, "[<0]0.0;0.0"),
+        new("conditions-on-both-sections.fmt", ConditionsFixture, "[>100]\"big\";[<0]0.0"),
+        new("unconditional-third-section.fmt", ConditionsFixture, "[>=100]\"big\";[<0]\"neg\";\"other\""),
+        new("coloured-conditions-no-match.fmt", ConditionsFixture, "[Red][<5]0;[Blue][<10]0"),
+        new("condition-equals-zero.fmt", ConditionsFixture, "[=0]\"zero\";0.0"),
+        new("condition-not-equal-zero.fmt", ConditionsFixture, "[<>0]0.0;\"zero\""),
+        new("condition-with-scale-comma.fmt", ConditionsFixture, "[>=1000]0.0,;\"small\""),
+        new("condition-with-percent-scale.fmt", ConditionsFixture, "[<1]0%;\"big\""),
+        new("condition-on-second-section-only.fmt", ConditionsFixture, "0.0;[>100]\"big\""),
+
+        new("blue-with-trailing-literal.fmt", ColorsFixture, "[Blue]0\" units\""),
+        new("colorn-off-by-one.fmt", ColorsFixture, "[Color3]0"),
+        new("colorn-lowercase.fmt", ColorsFixture, "[color3]0"),
+        new("named-colour-mixed-case.fmt", ColorsFixture, "[rED]0"),
+        new("colorn-lower-bound.fmt", ColorsFixture, "[Color1]0"),
+        new("colorn-upper-bound.fmt", ColorsFixture, "[Color56]0"),
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -325,6 +369,9 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(PercentFixture);
         fixtures.ShouldContain(PlaceholdersFixture);
         fixtures.ShouldContain(DateFixture);
+        fixtures.ShouldContain(SectionsFixture);
+        fixtures.ShouldContain(ConditionsFixture);
+        fixtures.ShouldContain(ColorsFixture);
 
         foreach (string fixture in fixtures)
         {

@@ -80,7 +80,10 @@ as set out above.
 
 All thirteen cases run **render tier** through `ExpectedStringsFixtureTests`: each asserts the exact
 segment list, and the three §18-row cases also assert the value class, the colour override and the
-hash eligibility every Number rendering carries (§2, §17). All thirteen assert an empty warning
-multiset — §6 step 2 owns no W21xx row, because selecting the section the format code asks for is a
-faithful rendering and emits no diagnostic at all (§1). §6 step 1's conditional mode, and the one
-W-code §6 does own, are `NUM/conditions`.
+hash eligibility every Number rendering carries (§2, §17). Two more cases state the colour override:
+`A12` for the `[Red]` section it selects, and `A2` as `null` for the code that is `A1`'s without the
+modifier. The eight cases that state no `colorOverride` key leave it deliberately unasserted
+(`ExpectedStringsExpectation.ColorOverrideStated`) — §6 step 2's branch is what they are for. All
+thirteen assert an empty warning multiset — §6 step 2 owns no W21xx row, because selecting the
+section the format code asks for is a faithful rendering and emits no diagnostic at all (§1). §6
+step 1's conditional mode, and the one W-code §6 does own, are `NUM/conditions`.

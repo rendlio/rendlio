@@ -687,14 +687,14 @@ internal static class NumFixtures
     /// XML attribute escaping. Format codes routinely carry <c>"</c>, <c>&lt;</c> and <c>&gt;</c> —
     /// a quoted literal, a condition modifier — so this is load-bearing rather than defensive.
     /// </summary>
-    /// <summary>An index as two upper-case hex digits, for <see cref="ColorsPaletteOverride"/>.</summary>
-    private static string Hex(int value) => value.ToString("X2", CultureInfo.InvariantCulture);
-
     private static string Escape(string text) => text
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)
         .Replace(">", "&gt;", StringComparison.Ordinal)
         .Replace("\"", "&quot;", StringComparison.Ordinal);
+
+    /// <summary>An index as two upper-case hex digits, for <see cref="ColorsPaletteOverride"/>.</summary>
+    private static string Hex(int value) => value.ToString("X2", CultureInfo.InvariantCulture);
 }
 
 /// <summary>One cell of a <c>NUM</c> fixture workbook: a format code and the value it is applied to.</summary>
