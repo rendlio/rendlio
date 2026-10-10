@@ -60,6 +60,23 @@ that the transcode failed. All three were measured to decode: GDI+ loads them at
 `Format24bppRgb`, `Format8bppIndexed` and `Format8bppIndexed`, and desktop Excel rasterises all
 three (checked by saving the workbook as HTML, which makes Excel write out what it decoded).
 
+**A viewer's acceptance is not a decode, though.** Both oracles above stop as soon as the frame's
+pixel count is satisfied, so neither reads a GIF's tail — and the first version of `image2.gif`
+shipped with its end-of-information code one bit out of reach, because the LZW width transition was
+applied to the bit cursor as well as to the next code. The stray zero landed inside a run of zeros,
+so the four indices still came out `0 1 1 0` and GDI+, Excel and this README all agreed on a stream
+that a decoder reading on to `EOI` rejects: code 10, with nine defined. That is why
+`tests/Rendlio.Ooxml.Tests/ImageMediaFormatTests.cs` decodes the committed bytes rather than
+trusting a viewer.
+
+**The TIFF is widely-accepted rather than baseline-conformant.** It omits `XResolution` (282),
+`YResolution` (283), `ResolutionUnit` (296) and `RowsPerStrip` (278), which TIFF 6.0 lists among a
+baseline greyscale image's required fields. libtiff defaults `RowsPerStrip` to infinity and only
+warns on the missing resolution, GDI+ loads the part, and the extent this picture renders at comes
+from the drawing anchor rather than from the file — so nothing in scope has a consumer for them.
+Whoever lands §2.1's decoder should add them if SkiaSharp cares: four more IFD entries in tag
+order, and the two `RATIONAL` values are stored out of line, so `StripOffsets` moves.
+
 ### Desktop Excel opens this workbook
 
 `spec/excel-verdicts.json` records `opens` at Excel 16.0.20326. Nothing in the package is
@@ -76,7 +93,7 @@ caught it. `ImageFixtures.FileNameOf` now refuses a media part outside `xl/media
 
 ## Assertions
 
-`tests/Rendlio.Ooxml.Tests/ImageFixtureTests.cs`:
+`tests/Rendlio.Ooxml.Tests/ImageFixtureTests.cs` — the package:
 
 1. The committed bytes still match the generator, invariant and under `de-DE`/`tr-TR`; the file is
    under the 200 KB fixture ceiling.
@@ -96,6 +113,16 @@ caught it. `ImageFixtures.FileNameOf` now refuses a media part outside `xl/media
    read out of the ZIP rather than from the generator.
 7. The drawing anchors exactly one picture per media part, with one `r:embed` and one `@name` each.
 8. The worksheet states one `sheetView`, a `sheetData` and the `drawing` relationship.
+9. Every anchor states the 914 400 EMU extent the ledger row's `msoPicture` observation was made
+   at, and the two throw paths `ImageFixtures` guards (a media part outside `xl/media/`, an unknown
+   fixture name) are refused rather than mis-sliced.
+
+`tests/Rendlio.Ooxml.Tests/ImageMediaFormatTests.cs` — the media parts, read out of the committed
+ZIP and never off the generator, each held to the fields its own format says must agree: the BMP's
+`bfSize`/`bfOffBits`/`biSizeImage` and its bottom-up red-over-blue rows; the GIF's logical screen,
+image descriptor, sub-block framing and — the one that matters — its **LZW code stream decoded**,
+with `CLEAR 1 EOI` as a control run before the fixture is judged; the TIFF's ascending IFD tags and
+its strip landing exactly on the part's end.
 
 ## Expectation at this milestone
 

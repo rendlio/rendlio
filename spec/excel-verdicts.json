@@ -11,7 +11,7 @@
     },
     {
       "path": "spec/fixtures/IMG/raster-transcode/input.xlsx",
-      "sha256": "8340c1172558991c42c57fea27d3f112efc899c3ff24a69e22b987cc15e8d9fa",
+      "sha256": "3943d203e75a88d3e8d95362ad6bc9986bd9c0bc5120b42d57705d09161094fe",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/IMG/raster-transcode/README.md §Provenance — \"Desktop Excel opens this workbook\": a valid hand-authored OPC package anchoring three raster media parts; nothing in it is meant to be refused, and Excel reports three msoPicture shapes at the anchor extent.",
