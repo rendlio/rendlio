@@ -51,6 +51,19 @@ transcription slips:
   used here (`44927.3628125`) is below the half-day mark so the day does not move, but a value above
   it would move; no §18 row exercises that, and this fixture makes no claim about it.
 
+Two cases are **provisional readings** the FS ships while a probe is owed, and each names the row
+that owns it, so the probe's owner finds every site it has to flip:
+
+- **`A23` (`-0.4` under `m/d/yyyy` → `1/0/1900`) rests on the rounding above — OPEN-20.** The bullet
+  before this one is that row's subject: whether a date-only code rounds its serial at all is
+  unmeasured, and `A23` is a golden only because step 2 took −0.4 to serial 0. If OPEN-20 measures
+  truncation, this cell hashes with W2106 instead and moves with §10.2 step 2. `NUM/invalid-formats`
+  `A9` is the other site.
+- **`A30` (`h:mm am/pm` → `6:00 PM`) is the lowercase-designator reading — OPEN-7.** §10.4 says
+  `AM/PM` in *any* letter case renders the culture designators, so the lowercase spelling prints
+  `PM` here. Whether Excel lowercases them for the lowercase spelling is unmeasured; OPEN-7's own
+  fixture is `NUM/ampm-case`, and this cell is the second site its resolution has to flip.
+
 The Gregorian arithmetic behind the serial → date step was cross-checked against an independent
 implementation (`System.DateTime`) rather than against the renderer under test.
 

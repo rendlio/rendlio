@@ -63,6 +63,11 @@ public sealed class NumberFormatCompilerTests
     [InlineData("0*", "'*' at section end")]
     [InlineData("0_", "'_' at section end")]
     [InlineData("YYYY", "unexpected character 'Y'")]
+    // §10.4 spells two designators, `A/P` and `a/p`, and §4 annotates case-insensitivity only for
+    // `AM/PM` — so the mixed spellings are not tokens (OPEN-13, the same reading as `YYYY` above).
+    // The exact-case match is also why DateField.ApShort can carry the letter in Length at all.
+    [InlineData("hh:mm A/p", "unexpected character 'A'")]
+    [InlineData("hh:mm a/P", "unexpected character 'a'")]
     [InlineData("0E0", "unexpected character 'E'")]
     [InlineData("16", "unexpected character '1'")]
     // §9's `?/16` is the only place §4 admits the digits 1–9, so the run has to touch the slash…

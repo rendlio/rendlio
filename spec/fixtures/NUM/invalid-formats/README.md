@@ -42,7 +42,10 @@ ignored second fill and the dropped `[ENG]` print nothing at all. `A9` says it f
 a whole date section after its `B2` goes, and prints `05/19/1903` for the shared value `1234.5` —
 serial 1235 under §10.1 rule 4, the `.5` having rounded up at §10.2 step 2's displayed unit, which
 for a date-only code is the whole day. That rounding is FS-02 §10.2's numbered rule and nothing here
-claims Excel was asked; this fixture claims no Excel parity at all (see §"Excel verdict").
+claims Excel was asked; this fixture claims no Excel parity at all (see §"Excel verdict"). Whether
+Excel rounds a date-only code's serial at all is **OPEN-20** — the day the probe measures truncation,
+this cell's `05/19/1903` becomes `05/18/1903` and moves with §10.2 step 2. `NUM/date-tokens` `A23` is
+the other site pinning the same reading.
 
 ## Ground truth
 

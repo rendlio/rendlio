@@ -246,10 +246,11 @@ internal static class NumFixtures
     /// §10.4's four designator spellings at an AM and a PM hour.
     /// </summary>
     /// <remarks>
-    /// <para>The three serials carrying a time are chosen so the day fraction is an exact short
-    /// decimal: <c>44927.3628125</c> is 2023-01-01 08:42:27 and <c>44927.775</c> is 18:36:00, both
-    /// whole seconds, so nothing here rests on a value that only nearly lands on the second it
-    /// claims. <c>45000.5209</c> is FS-02 §18 row 35's value and is deliberately NOT one of
+    /// <para>The serials carrying a time are chosen so the day fraction is an exact short decimal:
+    /// <c>44927.3628125</c> is 2023-01-01 08:42:27 and <c>44927.75</c> is 18:00:00, both whole
+    /// seconds, so nothing here rests on a value that only nearly lands on the second it claims —
+    /// and so are the quarter-day designator values, <c>44927.25</c>, <c>44927.5</c> and
+    /// <c>0.5</c>. <c>45000.5209</c> is FS-02 §18 row 35's value and is deliberately NOT one of
     /// those — it is the row that exercises rounding to the displayed minute.</para>
     /// <para>Duplicate codes are intentional (<c>m/d/yyyy</c> appears four times over four
     /// serials): the styles part folds them into one <c>numFmt</c> and points every cell's
