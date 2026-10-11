@@ -191,6 +191,51 @@ public sealed class BooleanErrorBlankTests
     }
 
     /// <summary>
+    /// §13's "entirely" against the section kinds this front has not landed yet — the consequence
+    /// <see cref="Codes"/> cannot show, because every code there renders for a number as well.
+    /// </summary>
+    /// <param name="code">A code whose numeric rendering is staged.</param>
+    [Theory]
+    [InlineData("0.00")]
+    [InlineData("0.00E+00")]
+    [InlineData("# ?/?")]
+    [InlineData("yyyy-mm-dd")]
+    [InlineData("[h]:mm")]
+    [InlineData("0.0;-0.0")]
+    [InlineData("[>=100]\"big\";0")]
+    [InlineData("0;0;0")]
+    [InlineData("[>1]\"big\"")]
+    public void A_staged_numeric_rendering_is_never_reached_by_the_kinds_that_bypass(string code)
+    {
+        // A boolean in a column formatted `yyyy-mm-dd` is an ordinary workbook, and §13 answers it
+        // completely: TRUE, whatever §10 has or has not landed. Reaching the staged throw would fail
+        // a conversion FS-02 has a full answer for — the same failure
+        // TextSectionTests.A_staged_numeric_rendering_still_renders_a_text_value pins for §12.
+        Render(code, CellValue.ForBoolean(true)).Segments.ShouldBe([new OutText("TRUE")], code);
+        Render(code, CellValue.ForError(ExcelError.Div0)).Segments.ShouldBe([new OutText("#DIV/0!")], code);
+        Render(code, CellValue.Blank).Segments.ShouldBeEmpty(code);
+    }
+
+    [Fact]
+    public void A_rejected_code_still_renders_the_literal_and_still_reports_its_rejection()
+    {
+        // §5 step 6 substitutes the General program for a refused code and §13 ignores whichever
+        // program it was handed, so the two are independent: the literal renders and W2101 still
+        // travels. The report reader sees the refusal; the cell never depended on it.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("0@", CultureSpec.EnUs, date1904: false, Palette);
+
+        compiled.Diagnostics.Select(static entry => entry.Code)
+            .ShouldBe([NumberFormatWarnings.InvalidFormatCode]);
+
+        FormatResult result = engine.Format(CellValue.ForBoolean(value: false), compiled);
+
+        result.Segments.ShouldBe([new OutText("FALSE")]);
+        result.Class.ShouldBe(ValueClass.Boolean);
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
     /// The codes every bypass case runs under: a numeric section, a coloured text section, a
     /// literal-only section, <c>General</c>, and a conditional. Each would produce something other
     /// than the literal if §13's "entirely" were read as "mostly".

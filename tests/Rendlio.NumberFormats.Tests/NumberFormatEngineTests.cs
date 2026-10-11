@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -8,6 +9,25 @@ namespace Rendlio.NumberFormats.Tests;
 /// </summary>
 public sealed class NumberFormatEngineTests
 {
+    /// <summary>
+    /// The codes <see cref="One_engine_renders_every_value_kind_identically_from_every_thread"/>
+    /// crosses with every value kind: a literal-only section, <c>General</c>, and two text sections.
+    /// All four have a reading for each of §2's five kinds, which a code with several numeric
+    /// sections would not while §6's selection is staged.
+    /// </summary>
+    private static readonly string[] EveryKindCodes = ["\"n/a\"", "General", "\"--\"@\"--\"", "[Red]@"];
+
+    /// <summary>One value per row of §2's table, plus §13's <c>Unknown</c> error.</summary>
+    private static readonly CellValue[] EveryKindValues =
+    [
+        CellValue.ForNumber(1234.5),
+        CellValue.ForText("abc"),
+        CellValue.ForBoolean(true),
+        CellValue.ForError(ExcelError.Div0),
+        CellValue.ForError(ExcelError.Unknown, "#WHAT!"),
+        CellValue.Blank,
+    ];
+
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
     [Fact]
@@ -217,6 +237,68 @@ public sealed class NumberFormatEngineTests
         CultureSpec.EnUs.DayAbbr[6].ShouldBe("Sat");
         CultureSpec.EnUs.AmDesignator.ShouldBe("AM");
         CultureSpec.EnUs.PmDesignator.ShouldBe("PM");
+    }
+
+    /// <summary>
+    /// This class's own remark says one engine may be called "from every render thread", and FS-00
+    /// §3 R4 makes the rendering a product guarantee rather than a convenience.
+    /// <c>CacheDeterminismFixtureTests</c> measures that over ten thousand codes and one numeric
+    /// value; §12 and §13 added four value kinds, so it is re-measured over all five — the same
+    /// engine, every kind, from every thread, against the single-threaded answer.
+    /// </summary>
+    /// <remarks>
+    /// The pairs are chosen so every one of them renders: a literal-only section, <c>General</c>,
+    /// and two text sections all have a reading for each of §2's five kinds, which a code with
+    /// several numeric sections would not while §6's selection is staged.
+    /// </remarks>
+    [Fact]
+    public void One_engine_renders_every_value_kind_identically_from_every_thread()
+    {
+        var engine = new NumberFormatEngine();
+        (string Code, CellValue Value)[] pairs =
+        [
+            .. from code in EveryKindCodes from value in EveryKindValues select (code, value),
+        ];
+
+        string[] sequential = [.. pairs.Select(pair => Describe(engine, pair.Code, pair.Value))];
+
+        // Every pair rendered by every worker, so the memo is read concurrently for keys already in
+        // it and the per-call General memo inside a section walk is exercised in parallel with
+        // itself — the two pieces of state a Format that stopped being pure would show up in.
+        string[] concurrent = new string[pairs.Length * 8];
+        Parallel.For(0, concurrent.Length, index =>
+        {
+            (string Code, CellValue Value) pair = pairs[index % pairs.Length];
+            concurrent[index] = Describe(engine, pair.Code, pair.Value);
+        });
+
+        for (int index = 0; index < concurrent.Length; index++)
+        {
+            concurrent[index].ShouldBe(sequential[index % pairs.Length]);
+        }
+
+        // Sequentially too: a second Format of the same value through the same program is the same
+        // rendering, which is what says nothing was consumed by the first.
+        foreach ((string code, CellValue value) in pairs)
+        {
+            Describe(engine, code, value).ShouldBe(Describe(engine, code, value));
+        }
+    }
+
+    /// <summary>Everything <see cref="FormatResult"/> publishes, as one comparable string.</summary>
+    private static string Describe(NumberFormatEngine engine, string code, CellValue value)
+    {
+        FormatResult result = engine.Format(
+            value,
+            engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette));
+
+        return string.Join(
+            " | ",
+            ExpectedStrings.Describe(result.Segments),
+            result.Class,
+            result.ColorOverride?.ToString("X8", CultureInfo.InvariantCulture) ?? "none",
+            result.NumericHashEligible,
+            string.Join(",", result.Diagnostics.Select(static entry => entry.Code)));
     }
 
     private static FormatResult Render(string code, CellValue value)
