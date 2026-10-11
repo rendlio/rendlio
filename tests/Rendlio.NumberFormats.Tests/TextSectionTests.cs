@@ -180,6 +180,80 @@ public sealed class TextSectionTests
             .Message.ShouldContain("CellValue.Text");
     }
 
+    /// <summary>
+    /// The staged section kinds, from a text value's side. <see cref="NumberFormatEngineTests"/>
+    /// asserts each of these codes throws for a <em>number</em>, and its remark says a text value
+    /// renders anyway "because §12 selects for it without reaching §6" — which is a claim about
+    /// dispatch order, and worth a test rather than a sentence.
+    /// </summary>
+    /// <param name="code">A code whose numeric rendering is staged.</param>
+    [Theory]
+    [InlineData("0.00")]
+    [InlineData("0.00E+00")]
+    [InlineData("# ?/?")]
+    [InlineData("yyyy-mm-dd")]
+    [InlineData("[h]:mm")]
+    [InlineData("0.0;-0.0")]
+    [InlineData("[>=100]\"big\";0")]
+    [InlineData("0;0;0")]
+    [InlineData("[>1]\"big\"")]
+    public void A_staged_numeric_rendering_still_renders_a_text_value(string code)
+    {
+        // None of these carries a text section, so §12 rule 1 is the whole rendering and the staged
+        // renderer is never asked for one. The failure this pins is not cosmetic: a
+        // NotImplementedException here would mean one text cell in a date-formatted column takes
+        // down the conversion of a workbook that FS-02 has a complete answer for.
+        FormatResult result = Render(code, CellValue.ForText("abc"));
+
+        result.Segments.ShouldBe([new OutText("abc")], code);
+        result.Class.ShouldBe(ValueClass.Text, code);
+        result.NumericHashEligible.ShouldBeFalse(code);
+        result.Diagnostics.ShouldBeEmpty(code);
+    }
+
+    [Fact]
+    public void A_number_through_a_text_only_program_takes_the_first_text_section_too()
+    {
+        // The other half of OPEN-6's `0;@;@` question. §12 rule 4 says which *string* substitutes
+        // and §3 says which *section*, so a text-only program holding two of them takes the first on
+        // the numeric route for the same reason a text value does — the reading
+        // A_text_value_takes_the_first_text_section_when_a_program_has_two pins from the other side.
+        // Shipped as §3's words; if the probe battery finds Excel elsewhere, both assertions move.
+        Render("\"first\"@;\"second\"@", CellValue.ForNumber(5))
+            .Segments.ShouldBe([new OutText("first5")]);
+    }
+
+    [Fact]
+    public void A_negative_number_through_a_text_section_carries_the_sign_its_General_string_has()
+    {
+        // §12 rule 4 substitutes the §11 string and nothing else. §3's "no automatic minus" is a
+        // rule about the two-section numeric table, and there is no numeric section here for it to
+        // be about — so the minus arrives because §11 put it there, not because a section supplied
+        // one. §18 row 41 is this case with the sign the other way.
+        Render("\"Qty: \"@", CellValue.ForNumber(-5)).Segments.ShouldBe([new OutText("Qty: -5")]);
+    }
+
+    [Fact]
+    public void A_rejected_code_carrying_an_at_selects_no_text_section()
+    {
+        // `0@` is §5 step 3's "@ mixed with digit or date tokens": W2101, and step 6 substitutes the
+        // General program — which has no text section, so §12 rule 1 renders the text verbatim. Both
+        // halves matter. A refused code must stop selecting, and the refusal must still travel: the
+        // compat report says the code was rejected even though the display never depended on it.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("0@", CultureSpec.EnUs, date1904: false, Palette);
+
+        compiled.Diagnostics.Select(static entry => entry.Code)
+            .ShouldBe([NumberFormatWarnings.InvalidFormatCode]);
+        compiled.TextSectionIndex.ShouldBe(CompiledFormat.NoTextSection);
+
+        FormatResult result = engine.Format(CellValue.ForText("abc"), compiled);
+
+        result.Segments.ShouldBe([new OutText("abc")]);
+        result.Class.ShouldBe(ValueClass.Text);
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
     private static FormatResult Render(string code, CellValue value)
     {
         var engine = new NumberFormatEngine();
