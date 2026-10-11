@@ -96,8 +96,12 @@ candidate. Each construct was probed **alone**, in an otherwise ordinary one-cel
 | **`#SPILL!` `#CALC!` `#FIELD!` `#CONNECT!` `#BLOCKED!` `#PYTHON!`** | **refuses** |
 | **`#WHAT!`** (a literal outside the fourteen — §4.3's `Unknown`) | **refuses** |
 
-So the refusal is caused by exactly seven cells — `A13`–`A18` and the two `#WHAT!` rows — and by
-nothing else in the package. Every other construct opens on its own.
+So the refusal is caused by **seven literals across eight cells** — `A13`–`A18`, one per modern
+literal, plus `A19` and `A20`, which both carry `#WHAT!` under different codes — and by nothing else
+in the package. Every other construct opens on its own. (Seven is the count of *literals*, which is
+what `spec/excel-verdicts.json` and the probe record state; eight is the count of *cells*, because
+`#WHAT!` appears twice. The two numbers are not in conflict and neither is checked mechanically, so
+they are spelled out here rather than left to be re-derived.)
 
 **Why the fixture keeps them.** FS-01 §4.3's fifteen kinds and FS-02 §13's "full list" are the
 requirement, and `Unknown` exists precisely for a literal the table does not name. A fixture that

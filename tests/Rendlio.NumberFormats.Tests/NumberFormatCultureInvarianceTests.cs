@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Model;
+using static Rendlio.NumberFormats.Tests.HostileCultures;
 
 namespace Rendlio.NumberFormats.Tests;
 
@@ -13,17 +14,14 @@ namespace Rendlio.NumberFormats.Tests;
 /// culture and assert the output does not move.
 /// </summary>
 /// <remarks>
-/// <para><b>Two hostile cultures, because the two leak classes are different.</b> A clone of the
-/// invariant culture carrying a comma decimal separator and foreign signs needs no ICU data and
-/// catches the numeric class — a <c>ToString("R")</c>, a <c>double.TryParse</c> or an interpolated
-/// hole that forgot its provider. That is the same device and the same reason as
-/// <c>IrCultureInvarianceTests</c>, the repo's other byte-contract module.</para>
-/// <para>Real <c>tr-TR</c> catches the casing class, which a clone cannot: under the repo-wide
-/// <c>InvariantGlobalization</c> a cloned culture still cases like the invariant one, so a
-/// <c>ToUpper()</c> written where <c>ToUpperInvariant()</c> belongs would be invisible. The test
-/// project opts out of invariant globalization for exactly this half. <c>WHITE</c> is §14's one
-/// colour name containing an <c>i</c>, which is what makes the Turkish dotted capital a live hazard
-/// rather than a theoretical one.</para>
+/// <para><b>Two hostile cultures, because the two leak classes are different</b> — a comma-decimal
+/// clone of the invariant culture for the numeric class (a <c>ToString("R")</c>, a
+/// <c>double.TryParse</c> or an interpolated hole that forgot its provider), and real <c>tr-TR</c>
+/// for the casing class, which a clone cannot reach. <see cref="HostileCultures"/> holds both, the
+/// reasoning for the pair, and the self-checks that keep them hostile; every test in this project
+/// runs through it rather than standing up its own culture, because a second copy is a copy without
+/// the self-check. <c>WHITE</c> is §14's one colour name containing an <c>i</c>, which is what makes
+/// the Turkish dotted capital a live hazard here rather than a theoretical one.</para>
 /// <para>Each case compares the hostile run against a run under the test host's own culture rather
 /// than against a transcribed literal, so the assertion is the invariance itself and stays true as
 /// later children extend what these codes render to.</para>
@@ -309,66 +307,4 @@ public sealed class NumberFormatCultureInvarianceTests
         "AM",
         "PM");
 
-    /// <summary>
-    /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it.
-    /// <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution context only, so a
-    /// concurrently running test collection is unaffected.
-    /// </summary>
-    /// <typeparam name="T">The body's result.</typeparam>
-    /// <param name="body">The body.</param>
-    /// <returns>The body's result.</returns>
-    private static T InCommaDecimalCulture<T>(Func<T> body) =>
-        In(CommaDecimalCulture(), body, static () =>
-        {
-            // Self-check: if the culture ever stops being hostile these tests become no-ops.
-            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5");
-            (-2.5).ToString(CultureInfo.CurrentCulture).ShouldBe("!2,5");
-        });
-
-    /// <summary>
-    /// Runs <paramref name="body"/> under <c>tr-TR</c>, whose <c>i</c> uppercases to a dotted
-    /// capital, then restores the culture.
-    /// </summary>
-    /// <typeparam name="T">The body's result.</typeparam>
-    /// <param name="body">The body.</param>
-    /// <returns>The body's result.</returns>
-    private static T InTurkishCulture<T>(Func<T> body) =>
-        In(new CultureInfo("tr-TR"), body, static () =>
-        {
-            // Self-check: the whole point of this culture is that it cases differently. If the test
-            // project ever loses its InvariantGlobalization opt-out, this fails instead of passing
-            // vacuously.
-            "white".ToUpper(CultureInfo.CurrentCulture).ShouldNotBe("WHITE");
-            "white".ToUpperInvariant().ShouldBe("WHITE");
-        });
-
-    private static T In<T>(CultureInfo culture, Func<T> body, Action selfCheck)
-    {
-        CultureInfo original = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = culture;
-            selfCheck();
-            return body();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = original;
-        }
-    }
-
-    /// <summary>
-    /// A clone of the invariant culture with a comma decimal separator and foreign signs. Needs no
-    /// ICU data, and is hostile in exactly the way that matters — the same helper, for the same
-    /// reason, as <c>IrCultureInvarianceTests</c>.
-    /// </summary>
-    private static CultureInfo CommaDecimalCulture()
-    {
-        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-        culture.NumberFormat.NumberDecimalSeparator = ",";
-        culture.NumberFormat.NumberGroupSeparator = ".";
-        culture.NumberFormat.NegativeSign = "!";
-        culture.NumberFormat.PositiveSign = "?";
-        return culture;
-    }
 }

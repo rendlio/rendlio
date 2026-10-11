@@ -110,14 +110,32 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// §13's canonical literal for an error value: the fourteen spelled kinds render their literal,
     /// and <see cref="ExcelError.Unknown"/> renders the source text FS-01 §4.3 preserved (W1018).
     /// </summary>
-    private static string ErrorText(in CellValue value) =>
-        value.Error == ExcelError.Unknown
+    /// <remarks>
+    /// Both of the argument's failure shapes are resolved here rather than inside
+    /// <see cref="ErrorLiterals"/>, because both are the caller's and this is the boundary. An
+    /// out-of-enum <see cref="ExcelError"/> takes the same treatment
+    /// <see cref="Format"/> gives an out-of-enum <see cref="CellValueKind"/> on this same argument:
+    /// <see cref="ArgumentOutOfRangeException"/> naming it. The sibling enum getting a different
+    /// exception type would be the inconsistency.
+    /// </remarks>
+    private static string ErrorText(in CellValue value)
+    {
+        if (!Enum.IsDefined(value.Error))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value.Error,
+                "FS-01 §4.3 admits fifteen error kinds and this is not one of them.");
+        }
+
+        return value.Error == ExcelError.Unknown
             ? value.Text ?? throw new ArgumentException(
                 "An Unknown error renders the source literal FS-01 §4.3 preserved, which arrives on "
                 + "CellValue.Text (FS-02 §13). A null there is a caller that dropped it; "
                 + "CellValue.ForError requires it for this kind.",
                 nameof(value))
             : ErrorLiterals.Of(value.Error);
+    }
 
     /// <summary>§12 rules 1–3: a text value takes the first text section, or renders verbatim.</summary>
     private static FormatResult FormatText(in CellValue value, CompiledFormat format)

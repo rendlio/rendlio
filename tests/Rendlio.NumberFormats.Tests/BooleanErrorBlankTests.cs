@@ -1,4 +1,3 @@
-using System.Globalization;
 using Rendlio.Model;
 
 namespace Rendlio.NumberFormats.Tests;
@@ -128,9 +127,31 @@ public sealed class BooleanErrorBlankTests
             () => engine.Format(CellValue.ForError(ExcelError.Unknown), compiled))
             .Message.ShouldContain("CellValue.Text");
 
-        // The table itself refuses the same question rather than answering it with a literal.
+        // The table itself refuses the same question rather than answering it with a literal. This
+        // is the module-INTERNAL invariant — Format resolves both shapes before asking, so reaching
+        // either arm means the module asked something it had already answered.
         Should.Throw<InvalidOperationException>(static () => ErrorLiterals.Of(ExcelError.Unknown));
         Should.Throw<InvalidOperationException>(static () => ErrorLiterals.Of((ExcelError)99));
+    }
+
+    [Fact]
+    public void An_error_kind_outside_the_enum_leaves_the_boundary_as_an_argument_exception()
+    {
+        // The PUBLIC contract, and it has to match the one Format already sets for the sibling enum
+        // on this same argument: an out-of-range Kind is an ArgumentOutOfRangeException naming
+        // `value`, so an out-of-range Error is too. A consumer guarding the boundary on `Format`'s
+        // documented exception list catches this; an InvalidOperationException escaping from the
+        // literal table would not be in that list.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("0.00", CultureSpec.EnUs, date1904: false, Palette);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(CellValue.ForError((ExcelError)99), compiled))
+            .ParamName.ShouldBe("value");
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(new CellValue((CellValueKind)99, 0, null, ExcelError.Null, false), compiled))
+            .ParamName.ShouldBe("value");
     }
 
     [Fact]
@@ -155,25 +176,18 @@ public sealed class BooleanErrorBlankTests
     public void The_literals_are_constants_rather_than_culture_lookups()
     {
         // §13: "invariant, never localised". tr-TR is the hazard that matters — a ToLower()/ToUpper()
-        // anywhere on this path would fold the `I` of TRUE to a dotless one — and the comma-decimal
-        // clone covers the numeric class. NumberFormatCultureInvarianceTests sweeps the fixture
-        // cases under both; this pins the two literals directly, which is where §13's word sits.
-        var turkish = new CultureInfo("tr-TR");
-        CultureInfo previous = CultureInfo.CurrentCulture;
-        try
+        // anywhere on this path would fold the `I` of TRUE to a dotless one.
+        // NumberFormatCultureInvarianceTests sweeps every fixture case under both hostile cultures
+        // and asserts the *invariance*; this asserts the two literals themselves, which is where
+        // §13's word sits. Through the shared HostileCultures helper rather than a local
+        // CurrentCulture swap, so this run carries the self-check that stops it passing vacuously if
+        // the project ever loses its InvariantGlobalization opt-out.
+        HostileCultures.InTurkishCulture(() =>
         {
-            CultureInfo.CurrentCulture = turkish;
-            CultureInfo.CurrentUICulture = turkish;
-
             Text(Render("0.00", CellValue.ForBoolean(true))).ShouldBe("TRUE");
             Text(Render("0.00", CellValue.ForBoolean(false))).ShouldBe("FALSE");
             Text(Render("0.00", CellValue.ForError(ExcelError.Name))).ShouldBe("#NAME?");
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = previous;
-            CultureInfo.CurrentUICulture = previous;
-        }
+        });
     }
 
     /// <summary>
