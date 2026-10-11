@@ -212,6 +212,56 @@ public sealed class Fs01DeterminismTests
         StructuralEquivalence.FirstDifference(null, null, "neither").ShouldBeNull();
     }
 
+    [Fact]
+    public void The_comparison_reaches_the_real_artifacts_own_members()
+    {
+        // The meta-test above proves the walk can *report* a difference — on a local record shaped
+        // like the model. It cannot prove the walk *reaches* anything on the real types, and every
+        // Theory in this file compares a fixture to *itself*, so a walk that resolved no members on
+        // the real artifacts would report agreement for all 38 workbooks and pass green.
+        //
+        // Not hypothetical, and measured rather than argued: making `StructuralEquivalence.Members`
+        // return `[]` for every `Rendlio.Model` type leaves all 2807 tests in this assembly
+        // passing, and this file is that helper's only caller in the repo — so nothing else would
+        // notice either. Each of the four artifacts the Theories compare therefore has to be shown
+        // telling two genuinely different workbooks apart, one pair per artifact, chosen so the
+        // difference sits in that artifact's own subject rather than being incidental.
+        WorksheetRunResult cells =
+            WorksheetRun.BuildFile(FrontFixtureInventory.Absolute("PARSE/cell-types-all/input.xlsx"));
+        WorksheetRunResult sheets =
+            WorksheetRun.BuildFile(FrontFixtureInventory.Absolute("PARSE/workbook-sheets/input.xlsx"));
+
+        StructuralEquivalence.FirstDifference(cells.Workbook, sheets.Workbook, "WorkbookModel")
+            .ShouldNotBeNull(
+                "two different workbooks compared equal, so the walk is not reaching "
+                + "WorkbookModel's members and the model half of the sweep asserts nothing");
+
+        StructuralEquivalence.FirstDifference(cells.Contents, sheets.Contents, "WorksheetContent")
+            .ShouldNotBeNull(
+                "two different sheet sets compared equal, so the walk is not reaching "
+                + "WorksheetContent's members");
+
+        StyleRunResult flags =
+            StyleRun.BuildFile(FrontFixtureInventory.Absolute("STY/xf-apply-flags/input.xlsx"));
+        StyleRunResult borders =
+            StyleRun.BuildFile(FrontFixtureInventory.Absolute("STY/borders-all-styles/input.xlsx"));
+
+        StructuralEquivalence.FirstDifference(flags.Styles, borders.Styles, "StyleTable")
+            .ShouldNotBeNull(
+                "two different style tables compared equal, so the walk is not reaching "
+                + "StyleTable's members");
+
+        StyleRunResult tints =
+            StyleRun.BuildFile(FrontFixtureInventory.Absolute("STY/theme-tints/input.xlsx"));
+        StyleRunResult sysclr =
+            StyleRun.BuildFile(FrontFixtureInventory.Absolute("STY/theme-sysclr-no-lastclr/input.xlsx"));
+
+        StructuralEquivalence.FirstDifference(tints.Theme, sysclr.Theme, "ResolvedTheme")
+            .ShouldNotBeNull(
+                "two different themes compared equal, so the walk is not reaching "
+                + "ResolvedTheme's members");
+    }
+
     /// <summary>A record shaped like the model's — value members and a list member.</summary>
     /// <param name="Name">A value member.</param>
     /// <param name="Index">A second one, so a difference can be located.</param>
