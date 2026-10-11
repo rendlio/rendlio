@@ -18,6 +18,15 @@
 #     those two IDs, (3) stores it as the repository secret NUGET_API_KEY (ops
 #     docs/MANAGER-TODO.md). Until then the push step is skipped automatically and the
 #     release is GitHub-only.
+#   * Container image: NO secret to provision, and none is coming. GHCR
+#     (`ghcr.io/rendlio/rendlio`) is the registry of record (FS-00 §2); this workflow
+#     builds no image today, and when the M2 image step lands (PKG-02) it pushes with the
+#     built-in GITHUB_TOKEN — needing only `packages: write` added to the permissions
+#     block below. Docker Hub publication is DEFERRED until an explicit signal: the name
+#     `rendlio/rendlio` is merely held by a free name-hold account, so `DOCKERHUB_TOKEN`
+#     is deliberately NOT created. Any future Docker Hub push step must sit behind
+#     RELEASE_PACK_ENABLED-style gating exactly like the Pack/Push steps below (ops
+#     DOCKER-REGISTRY-DECISION.md §5).
 #
 # DETERMINISM: builds run with -p:ContinuousIntegrationBuild=true (normalised paths and
 # reproducible assemblies). The CLI's own --deterministic flag (PDF dates fixed to

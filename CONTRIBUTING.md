@@ -83,4 +83,4 @@ Code + tests + fixture(s) + `spec/features.yaml` entry + report coverage + FS/do
 
 ## Naming
 
-Product = **Rendlio** everywhere. CLI `rendlio`, NuGet `Rendlio`/`Rendlio.Tool`, Docker `rendlio/rendlio`, env `RENDLIO_*`. The old name "SheetRender" must not appear.
+Product = **Rendlio** everywhere. CLI `rendlio`, NuGet `Rendlio`/`Rendlio.Tool`, Docker `ghcr.io/rendlio/rendlio` (GHCR is the registry of record — FS-00 §2), env `RENDLIO_*`. The old name "SheetRender" must not appear.
