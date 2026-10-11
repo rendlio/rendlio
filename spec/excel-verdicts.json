@@ -26,6 +26,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/bool-error/input.xlsx",
+      "sha256": "764f26ebe682039f11365d581093e845602045cf83fe5acc792cc299f07d46c1",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9.2 — seven of the fifteen error kinds FS-02 §13 requires are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!, #FIELD!, #CONNECT!, #BLOCKED!, #PYTHON! and the out-of-table #WHAT! that exercises FS-01 §4.3's Unknown), each isolated by probing it alone against §9.1's controls; every other construct in the package opens on its own. §13's \"full FS-01 §4.3 list\" is the requirement, so a fixture that dropped them would assert §13 for half its list and could not exercise Unknown at all — the same shape as PARSE/cell-types-all. Declared in spec/fixtures/NUM/bool-error/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
       "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
       "verdict": "refuses-by-design",
@@ -103,6 +111,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/sections-basic/README.md §\"Excel verdict\" — eight distinct ordinary custom number-format codes over thirteen numeric cells, every one an Excel-accepted spelling of §3's section grammar (`#,##0.0;[Red](#,##0.0)`, `0;;`, `0.0;-0.0`, `\"pos\";\"neg\";\"zero\"`, `[Red]0.0;@`, `0.0;-0.0;\"zero\";@`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 10–12 and §6 step 2, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/text-at/input.xlsx",
+      "sha256": "118c6000e5af8f56fe3603506ee5834b8562ffcfec021bc5504becbe9ae17d7f",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §9 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Every code it carries is one §4 recognises and §12 or §18 spells (rows 40 and 41 are Excel-verified by §18's own header), so unlike NUM/invalid-formats there is nothing here for Excel to reject. Declared in spec/fixtures/NUM/text-at/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-6 and the probe-battery spike's.",
       "excelBuild": "16.0.20326"
     },
     {

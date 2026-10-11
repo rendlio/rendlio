@@ -172,7 +172,8 @@ public sealed class Fs02WorkedExamplesTests
 
     /// <summary>
     /// §18's Value column against the case's value. The column is the cell's raw value, so it is
-    /// compared as one — a double, or the literal a text row prints.
+    /// compared as one — a double, the literal a text row prints, or §13's invariant spelling of a
+    /// boolean or an error kind.
     /// </summary>
     private static void AssertValue(string cell, ExpectedStringsCase item, string where)
     {
@@ -188,11 +189,33 @@ public sealed class Fs02WorkedExamplesTests
                 item.Value.Text.ShouldBe(Quote(cell, where), where);
                 break;
 
+            case "boolean":
+            {
+                // §13: TRUE and FALSE are invariant literals, so §18's column is the cell's value
+                // spelled the one way §13 admits. Compared in that direction — value to column —
+                // like the error row below, so a column this reader cannot spell fails loudly.
+                CellValue boolean = ExpectedStrings.Cell(item.Value);
+                (boolean.Boolean ? "TRUE" : "FALSE").ShouldBe(cell.Trim(), where);
+                break;
+            }
+
+            case "error":
+            {
+                // §13: the column is the canonical literal FS-01 §4.3 pins for the kind — and for
+                // Unknown, the source text FS-01 preserved, which is what §13 renders in its place.
+                CellValue error = ExpectedStrings.Cell(item.Value);
+                string literal = error.Error == ExcelError.Unknown
+                    ? error.Text ?? string.Empty
+                    : ErrorLiterals.Of(error.Error);
+                literal.ShouldBe(cell.Trim(), where);
+                break;
+            }
+
             default:
                 throw new InvalidOperationException(
-                    $"{where}: this reader translates §18's Value column for number and text cases "
-                    + $"only. A '{item.Value.Kind}' row needs the column read the way §13 spells "
-                    + "it, not this method's silence.");
+                    $"{where}: this reader translates §18's Value column for number, text, boolean "
+                    + $"and error cases. A '{item.Value.Kind}' row needs the column read the way "
+                    + "§13 spells it, not this method's silence.");
         }
     }
 

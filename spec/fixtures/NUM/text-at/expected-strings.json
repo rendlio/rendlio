@@ -1,0 +1,212 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 40,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": "0.00;;;\"--\"@\"--\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "--abc--"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": 41,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "\"Qty: \"@",
+      "expect": {
+        "segments": [
+          {
+            "text": "Qty: 5"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "text",
+        "text": "ab"
+      },
+      "formatCode": "@\"-\"@",
+      "expect": {
+        "segments": [
+          {
+            "text": "ab-ab"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": ";;;\"hidden\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "hidden"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "abc"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": "[Red]\"(\"@\")\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "(abc)"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": "#FF0000FF",
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "text",
+        "text": "x"
+      },
+      "formatCode": "@*-",
+      "expect": {
+        "segments": [
+          {
+            "text": "x"
+          },
+          {
+            "fill": "-"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "text",
+        "text": "x"
+      },
+      "formatCode": "_(@",
+      "expect": {
+        "segments": [
+          {
+            "skip": "("
+          },
+          {
+            "text": "x"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "@",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.567"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 1234567890123
+      },
+      "formatCode": "@",
+      "expect": {
+        "segments": [
+          {
+            "text": "1.23457E+12"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    }
+  ]
+}

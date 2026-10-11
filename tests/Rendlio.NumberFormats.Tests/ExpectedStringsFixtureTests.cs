@@ -104,6 +104,11 @@ public sealed class ExpectedStringsFixtureTests
     /// entry that keeps them from drifting before the end-to-end tier that will read the workbook
     /// exists.
     /// </summary>
+    /// <remarks>
+    /// The value half runs through the cell's own kind, because FS-02 §12 and §13 vary the kind as
+    /// well as the code: a case that named the right code against the wrong kind of value would be
+    /// green on the code alone and wrong at the end-to-end tier.
+    /// </remarks>
     /// <param name="fixture">The fixture id.</param>
     [Theory]
     [MemberData(nameof(Workbooks))]
@@ -131,14 +136,10 @@ public sealed class ExpectedStringsFixtureTests
                 customMessage: $"{item.Cell} carries '{cells[index].Code}' in NumFixtures but the "
                     + $"case states '{item.FormatCode}'.");
 
-            // The value is half of what a §7 case asserts, so it is bound as tightly as the code: a
-            // case rendering a different number from the one the workbook holds would be green here
-            // and wrong at the end-to-end tier.
-            item.Value.Kind.ShouldBe("number", item.Cell);
-            item.Value.Number.ShouldBe(
-                cells[index].Value,
-                customMessage: $"{item.Cell} carries {cells[index].Value} in NumFixtures but the "
-                    + $"case states {item.Value.Number}.");
+            // The value is half of what a §7 case asserts and all of what a §13 case asserts, so
+            // it is bound as tightly as the code: a case rendering a different value from the one
+            // the workbook holds would be green here and wrong at the end-to-end tier.
+            AssertValueBinding(cells[index], item, item.Cell);
             bound++;
         }
 
@@ -253,6 +254,56 @@ public sealed class ExpectedStringsFixtureTests
             + NumFixtures.General11CharValues.Count);
     }
 
+    /// <summary>
+    /// The value half of a <c>cell</c> binding: the kind the JSON spells for that cell, then the
+    /// member of that kind. FS-02 §13 ignores the format code entirely, so for a boolean, an error
+    /// or a blank the value is the <em>whole</em> of what the case is about.
+    /// </summary>
+    private static void AssertValueBinding(
+        NumFixtureCell cell,
+        ExpectedStringsCase item,
+        string where)
+    {
+        item.Value.Kind.ShouldBe(JsonKind(cell.Kind), where);
+
+        switch (cell.Kind)
+        {
+            case NumFixtureCellKind.Number:
+                item.Value.Number.ShouldBe(
+                    cell.Number,
+                    customMessage: $"{where} carries {cell.Number} in NumFixtures but the case "
+                        + $"states {item.Value.Number}.");
+                break;
+
+            case NumFixtureCellKind.Text:
+                item.Value.Text.ShouldBe(cell.Text, where);
+                break;
+
+            case NumFixtureCellKind.Boolean:
+                item.Value.Value.ShouldBe(cell.Boolean, where);
+                break;
+
+            case NumFixtureCellKind.Error:
+                // The workbook carries the literal and the case carries the kind, so the two are
+                // tied through what §13 renders: an error cell displays its literal, so the segment
+                // the case states IS the literal the workbook wrote. No mapping table on either
+                // side, which is what keeps this from agreeing with the engine's own.
+                SoleText(item).ShouldBe(cell.Text, where);
+                if (string.Equals(item.Value.Error, nameof(ExcelError.Unknown), StringComparison.Ordinal))
+                {
+                    item.Value.Text.ShouldBe(cell.Text, where);
+                }
+
+                break;
+
+            default:
+                item.Value.Text.ShouldBeNull(where);
+                item.Value.Number.ShouldBeNull(where);
+                item.Value.Value.ShouldBeNull(where);
+                break;
+        }
+    }
+
     private static void AssertRendering(ExpectedStringsExpectation expect, FormatResult result)
     {
         ExpectedStringsSegment[] segments = expect.Segments!;
@@ -329,6 +380,20 @@ public sealed class ExpectedStringsFixtureTests
                 + "the rejection: the decisions the tokenizer recorded describe sections the "
                 + "program does not have.");
     }
+
+    /// <summary>The <c>value.kind</c> string the JSON spells a generator kind as.</summary>
+    private static string JsonKind(NumFixtureCellKind kind) => kind switch
+    {
+        NumFixtureCellKind.Number => "number",
+        NumFixtureCellKind.Text => "text",
+        NumFixtureCellKind.Boolean => "boolean",
+        NumFixtureCellKind.Error => "error",
+        _ => "blank",
+    };
+
+    /// <summary>The one glyph run a case expects, for a case that expects exactly one.</summary>
+    private static string? SoleText(ExpectedStringsCase item) =>
+        item.Expect.Segments is [{ Text: string text }] ? text : null;
 
     private static IReadOnlyList<uint> Palette(ExpectedStringsFile file) =>
         file.Palette is null

@@ -50,17 +50,45 @@ public interface INumberFormatEngine
         IReadOnlyList<uint> palette);
 
     /// <summary>Formats one cell value with a compiled program (§6–§13).</summary>
+    /// <remarks>
+    /// <para><b>Three of §2's five kinds bypass <paramref name="format"/> entirely</b> (§13):
+    /// a boolean renders the invariant <c>TRUE</c>/<c>FALSE</c>, an error renders its canonical
+    /// literal, and a blank renders nothing. "Entirely" includes §14's colour modifier, so all three
+    /// return a null <see cref="FormatResult.ColorOverride"/> however the code is written — and §17
+    /// rule 1 hashes none of them (for errors that is OPEN-5's M1 default: clip, never hash).</para>
+    /// <para><b>Rich text is FS-01's and layout's, not this module's</b> (§12 rule 3). A rich-text
+    /// string arrives here as its concatenated characters, and that is what an <c>@</c> substitutes;
+    /// keeping the runs, re-applying them, and demoting them to the cell font when literals surround
+    /// the <c>@</c> all happen outside this boundary. Nothing in a
+    /// <see cref="FormatResult"/> describes a run.</para>
+    /// </remarks>
     /// <param name="value">
-    /// The cell's cached value. A <see cref="CellValueKind.Number"/> must be finite: FS-01 §4.3
-    /// rejects a <c>&lt;v&gt;</c> that parses to NaN or ±∞ before it reaches this module, and §7's
+    /// The cell's cached value. Three shapes are the caller's to get right, and each is an exception
+    /// rather than a silently empty cell:
+    /// <list type="bullet">
+    /// <item><description>A <see cref="CellValueKind.Number"/> must be finite: FS-01 §4.3 rejects a
+    /// <c>&lt;v&gt;</c> that parses to NaN or ±∞ before it reaches this module, and §7's
     /// <c>decimal15</c> — which every numeric rendering in §7–§11 runs on — is defined for finite
-    /// values only.
+    /// values only.</description></item>
+    /// <item><description>A <see cref="CellValueKind.Text"/> carries its characters on
+    /// <see cref="CellValue.Text"/>.</description></item>
+    /// <item><description>An <see cref="CellValueKind.Error"/> of kind
+    /// <see cref="ExcelError.Unknown"/> carries the source literal FS-01 §4.3 preserved (W1018) on
+    /// <see cref="CellValue.Text"/> — that is the convention §13's Unknown row rests on, since a
+    /// literal outside the fourteen has no canonical spelling to look up. The other fourteen kinds
+    /// ignore <see cref="CellValue.Text"/>.</description></item>
+    /// </list>
     /// </param>
     /// <param name="format">A program from <see cref="Compile"/>.</param>
     /// <returns>The display, its alignment class, and this occurrence's diagnostics.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="value"/> is a <see cref="CellValueKind.Number"/> that is not finite.
+    /// <paramref name="value"/> is a <see cref="CellValueKind.Number"/> that is not finite, or its
+    /// <see cref="CellValue.Kind"/> is not one of §2's five.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="value"/> is a <see cref="CellValueKind.Text"/>, or an
+    /// <see cref="ExcelError.Unknown"/> error, whose <see cref="CellValue.Text"/> is null.
     /// </exception>
     public FormatResult Format(in CellValue value, CompiledFormat format);
 }

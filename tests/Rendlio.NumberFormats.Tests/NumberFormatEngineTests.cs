@@ -128,9 +128,13 @@ public sealed class NumberFormatEngineTests
     /// compiles to <see cref="SectionKind.General"/> is what says the staged path is gone rather
     /// than moved.</para>
     /// <para>So were <c>0.0;-0.0</c>, <c>[&gt;=100]"big";0</c> and <c>0;0;0</c>, which stood for the
-    /// three §6 selection shapes. §6 landed; <see cref="SectionSelectionTests"/> owns it. The one
-    /// §6-adjacent row left is <c>@</c>, and it is here for §12 rather than for §6: selection has no
-    /// section to choose among, so a numeric value through a text-only code is §12 rule 4's.</para>
+    /// three §6 selection shapes: §6 landed, and <see cref="SectionSelectionTests"/> owns it. So did
+    /// <c>@</c> — §12 landed, <see cref="TextSectionTests"/> owns it — and with it the whole
+    /// value-kind theory that used to sit below: §13's three kinds render, so there is no
+    /// unimplemented value kind left to name.</para>
+    /// <para>What remains is the three numeric section kinds below, and nothing else. Every case
+    /// here is a <em>numeric</em> value: a text value under any of these codes renders, because §12
+    /// selects for it without reaching §6.</para>
     /// </remarks>
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>
@@ -138,8 +142,6 @@ public sealed class NumberFormatEngineTests
     [InlineData("0.00E+00", "§8")]
     [InlineData("# ?/?", "§9")]
     [InlineData("[h]:mm", "§10.5")]
-    [InlineData("@", "§12")]
-    [InlineData("\"a\"@\"b\"", "§12")]
     public void An_unimplemented_rendering_throws_naming_the_section_that_lands_it(
         string code,
         string section)
@@ -154,27 +156,31 @@ public sealed class NumberFormatEngineTests
         thrown.Message.ShouldContain("not implemented yet");
     }
 
-    /// <param name="value">A value kind whose rendering is not implemented yet.</param>
-    /// <param name="section">The FS-02 section the message must name.</param>
-    [Theory]
-    [InlineData(CellValueKind.Text, "§12")]
-    [InlineData(CellValueKind.Boolean, "§13")]
-    [InlineData(CellValueKind.Error, "§13")]
-    [InlineData(CellValueKind.Blank, "§13")]
-    public void An_unimplemented_value_kind_throws_the_same_way(CellValueKind value, string section)
+    [Fact]
+    public void Every_value_kind_FS02_S2_admits_now_renders()
     {
+        // The staged value-kind path is gone rather than narrowed: §2's table has five rows and each
+        // one produces a result. A sixth — a kind cast in from outside the enum — is a caller error,
+        // and saying so is what keeps the switch from acquiring a silent default later.
         var engine = new NumberFormatEngine();
         CompiledFormat compiled = engine.Compile("\"n/a\"", CultureSpec.EnUs, date1904: false, Palette);
-        CellValue cell = value switch
-        {
-            CellValueKind.Text => CellValue.ForText("abc"),
-            CellValueKind.Boolean => CellValue.ForBoolean(true),
-            CellValueKind.Error => CellValue.ForError(ExcelError.Div0),
-            _ => CellValue.Blank,
-        };
 
-        Should.Throw<NotImplementedException>(() => engine.Format(cell, compiled))
-            .Message.ShouldContain("FS-02 " + section);
+        foreach (CellValueKind kind in Enum.GetValues<CellValueKind>())
+        {
+            CellValue cell = kind switch
+            {
+                CellValueKind.Text => CellValue.ForText("abc"),
+                CellValueKind.Boolean => CellValue.ForBoolean(true),
+                CellValueKind.Error => CellValue.ForError(ExcelError.Div0),
+                CellValueKind.Number => CellValue.ForNumber(1),
+                _ => CellValue.Blank,
+            };
+
+            engine.Format(cell, compiled).ShouldNotBeNull(kind.ToString());
+        }
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(new CellValue((CellValueKind)99, 0, null, ExcelError.Null, false), compiled));
     }
 
     [Fact]
