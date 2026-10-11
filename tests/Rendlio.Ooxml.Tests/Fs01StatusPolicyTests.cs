@@ -23,6 +23,12 @@ namespace Rendlio.Ooxml.Tests;
 /// <c>(id, status)</c> pairs it can actually produce is pinned against what the front's own
 /// fixtures produce. A call site added later lands here as a failure, and whoever adds it argues
 /// its band against §7 rather than inheriting silence.</para>
+/// <para><b>Whose ids.</b> The table classifies by who <em>records</em>, not by who owns the id:
+/// §7's policy binds every <c>ReportBuilder.Add</c> the front makes. So FS-02's
+/// <c>F-NUM-builtin</c> carries a row — FS-01 §6.3's id → code step records it, in
+/// <c>StyleTableReader</c>, which is what the scan below sees — while FS-11's <c>F-REC-*</c> ids
+/// reach the same reports from <c>Rendlio.Recalc</c>'s own call sites and are FS-11 §2's to
+/// classify.</para>
 /// </remarks>
 public sealed partial class Fs01StatusPolicyTests
 {
@@ -50,6 +56,7 @@ public sealed partial class Fs01StatusPolicyTests
 
         // ---- §7 band 3: rendered inexactly → approximated ----
         (Features.F_STY_FillsGradient, [FeatureStatus.Approximated], "§7 names the gradient midpoint"),
+        (Features.F_NUM_Builtin, [FeatureStatus.Approximated], "§6.3's ladder substitutes FS-02 §16's fallback code and the cell still renders, which is §7's third band; §16 grades that path `approximated` itself, and StyleTableReader refuses `rendered` because this stage performs no rendering"),
 
         // ---- ids that carry more than one band, because the file decides which ----
         (Features.F_STY_FillsPattern, [FeatureStatus.Rendered, FeatureStatus.Approximated], "§7 names pattern blends; §6.5 renders solid and none faithfully"),
