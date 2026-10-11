@@ -72,6 +72,22 @@ public sealed partial class Fs01HonestFlaggingTests
         { "AlternateContent with no Choice and no Fallback", Features.F_PARSE_McCompat, FeatureStatus.Skipped },
     };
 
+    /// <summary>
+    /// The worksheet elements FS-01 §3's document-order bullet dispatches on, transcribed.
+    /// </summary>
+    /// <remarks>
+    /// Kept honest by <see cref="The_section_3_element_list_is_still_the_one_the_FS_writes"/>, which
+    /// parses the bullet rather than trusting this list.
+    /// </remarks>
+    private static readonly string[] Section3Elements =
+    [
+        "sheetPr", "pageSetUpPr", "dimension", "sheetViews", "sheetView", "sheetFormatPr",
+        "cols", "sheetData", "sheetProtection", "autoFilter", "mergeCells",
+        "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
+        "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "drawing", "legacyDrawing",
+        "tableParts", "extLst",
+    ];
+
     [Theory]
     [MemberData(nameof(Matrix))]
     public void Every_construct_the_front_detects_and_does_not_render_is_flagged(
@@ -167,19 +183,41 @@ public sealed partial class Fs01HonestFlaggingTests
         // names is recognised somewhere in the front's sources, so an element the switch never
         // learned about — which a forward reader would walk *into*, reading its children as the
         // sheet's own — cannot sit unnoticed behind a passing suite.
-        string[] section3 =
-        [
-            "sheetPr", "pageSetUpPr", "dimension", "sheetViews", "sheetView", "sheetFormatPr",
-            "cols", "sheetData", "sheetProtection", "autoFilter", "mergeCells",
-            "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
-            "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "drawing", "legacyDrawing",
-            "tableParts", "extLst",
-        ];
-
-        foreach (string element in section3)
+        foreach (string element in Section3Elements)
         {
             FrontSource.Mentioning([$"\"{element}\""]).ShouldNotBeEmpty(
                 $"§3 lists <{element}> and no front source names it");
+        }
+    }
+
+    [Fact]
+    public void The_section_3_element_list_is_still_the_one_the_FS_writes()
+    {
+        // <see cref="Section3Elements"/> is a *transcription*, and the test above states its claim
+        // as "every element §3's document-order list names". Nothing made that true: an element added
+        // to §3's dispatch bullet would arrive as no failure at all — the same shape as the §4.9
+        // transcription this class already discloses, and the shape §2.2 avoids by being parsed. So
+        // §3's bullet is parsed too, and the transcription is checked against it.
+        //
+        // One direction only: every step the FS names has to be in the list. The reverse is not
+        // asserted, because `pageSetUpPr` and `sheetView` are attribute owners named inside a step's
+        // parenthetical rather than steps of their own, and a transcription that covers more than
+        // §3's steps costs nothing but one more `Mentioning` call.
+        List<string> steps = Section3DispatchSteps();
+
+        // A parser that matched almost nothing would report every element covered and be believed —
+        // the failure mode `The_matrix_still_covers_every_row_of_the_FS_part_table` floors for the
+        // same reason. Two named landmarks as well as the count, so a parse that found twenty-two of
+        // the wrong tokens does not satisfy it either.
+        steps.Count.ShouldBeGreaterThanOrEqualTo(22, "the §3 dispatch-bullet parser matched almost nothing");
+        steps.ShouldContain("sheetData");
+        steps.ShouldContain("extLst");
+
+        foreach (string step in steps)
+        {
+            Section3Elements.ShouldContain(
+                step,
+                $"§3's dispatch order names <{step}> and {nameof(Section3Elements)} has no entry for it");
         }
     }
 
@@ -195,7 +233,7 @@ public sealed partial class Fs01HonestFlaggingTests
             .. from row in RegistryRows()
                where string.Equals(row.Fs, "FS-01", StringComparison.Ordinal)
                   && string.Equals(row.Milestone, "M1", StringComparison.Ordinal)
-                  && !row.HasFixtures
+                  && row.Fixtures.Count == 0
                select row.Id,
         ];
 
@@ -208,13 +246,57 @@ public sealed partial class Fs01HonestFlaggingTests
         // Without this, a regex that matched nothing would report "no FS-01 row is missing a
         // fixture" and be believed. FS-01's registry table declares 33 ids; the floor is that many
         // rows found and every one of them carrying a milestone.
-        IReadOnlyList<(string Id, string Fs, string Milestone, bool HasFixtures)> rows =
+        IReadOnlyList<(string Id, string Fs, string Milestone, IReadOnlyList<string> Fixtures)> rows =
             [.. RegistryRows().Where(static row => string.Equals(row.Fs, "FS-01", StringComparison.Ordinal))];
 
         rows.Count.ShouldBeGreaterThanOrEqualTo(33);
         rows.ShouldAllBe(row => row.Milestone.Length > 0);
         rows.Select(static row => row.Id).ShouldContain(Features.F_PARSE_XmlHardening);
-        rows.Where(static row => row.HasFixtures).ShouldNotBeEmpty();
+        rows.Where(static row => row.Fixtures.Count > 0).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void The_fixture_reader_counts_the_list_the_gate_counts()
+    {
+        // The reader above stands in for gen-features' REG002, whose arm is
+        // `entry.Fixtures.Count == 0` (RegistryValidator.CheckFixtures) — so `fixtures: []` is a row
+        // the gate reports. It used to stand in with a substring test for the field's *name*, which
+        // is green on exactly that row. Measured rather than argued: setting F-PARSE-container to
+        // `fixtures: []` makes `validate --gate G1` print "REG002: 'F-PARSE-container' (milestone
+        // M1) needs at least one fixture at gate G1" while
+        // `Every_M1_feature_FS_01_owns_has_at_least_one_fixture` stays green.
+        //
+        // It matters more than a proxy nit because nothing else in the repo covers it: Gate.None
+        // "switches REG002 off entirely", so the CI-blocking `validate` never asks the question, and
+        // `--gate G1` is informational while the registry is pre-G1. Until G1 goes green this test
+        // is the only thing standing between FS-01 and an M1 row with no fixture.
+        //
+        // The companion rule — REG003, a path naming no directory — is deliberately not restated
+        // here: it is ungated, so the bare `validate` this repo blocks on already fails on it.
+        // The row below is F-PARSE-container's own, carrying its real id. ListedFixtures reads the
+        // fixtures cell alone, so the id is decoration — but an invented one is not free, and
+        // not free in a comment either: gen-features' REG001 reads every `F-<AREA>-<name>` token
+        // under tests/ as a reference, whether it sits in code or in prose, and an unregistered one
+        // fails the CI-blocking `validate`. Both drafts of this test learned that the hard way. The
+        // rest of the row stays so the cell's regex has the neighbours it has to not over-match.
+        const string Row = "  - { id: F-PARSE-container, area: PARSE, title: \"t\", milestone: M1, fs: FS-01";
+
+        ListedFixtures(Row + ", fixtures: [PARSE/one, PARSE/two] }").ShouldBe(["PARSE/one", "PARSE/two"]);
+        ListedFixtures(Row + ", fixtures: [PARSE/one] }").ShouldBe(["PARSE/one"]);
+        ListedFixtures(Row + ", fixtures: [] }").ShouldBeEmpty();
+        ListedFixtures(Row + ", fixtures: [ ] }").ShouldBeEmpty();
+        ListedFixtures(Row + " }").ShouldBeEmpty();
+
+        // And it reads the real file rather than only synthetic lines: FS-01's own M1 rows all carry
+        // fixtures today, so a reader that returned empty for everything would fail
+        // `Every_M1_feature_FS_01_owns_has_at_least_one_fixture` — and one that returned a path for
+        // everything is what the `[]` cases above rule out.
+        RegistryRows()
+            .Where(static row => string.Equals(row.Fs, "FS-01", StringComparison.Ordinal))
+            .SelectMany(static row => row.Fixtures)
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBeGreaterThan(1);
     }
 
     /// <summary>Drives one row of the matrix and returns the features it reported.</summary>
@@ -289,6 +371,80 @@ public sealed partial class Fs01HonestFlaggingTests
         return GraphRun.Seal(builder).Features;
     }
 
+    /// <summary>
+    /// The elements FS-01 §3's "Worksheet element handling, in document order" bullet names as steps
+    /// of the dispatch, in document order.
+    /// </summary>
+    /// <remarks>
+    /// Steps only. Each arrow-separated step opens with the element — or the slash-joined group of
+    /// elements — it handles, and everything from a step's first <c>(</c> on is prose about it, which
+    /// names attributes (<c>tabColor</c>, <c>showPhonetic</c>) and model records (<c>CfRule</c>,
+    /// <c>PrintSettings</c>) that are not elements of the dispatch. Cutting at the parenthesis keeps
+    /// those out without an exclusion list for somebody to maintain.
+    /// </remarks>
+    /// <returns>The element names.</returns>
+    private static List<string> Section3DispatchSteps()
+    {
+        const string Heading = "## 3. Streaming strategy";
+        const string NextHeading = "## 4. ";
+        const string Bullet = "Worksheet element handling, in document order";
+
+        string document = File.ReadAllText(Path.Combine(
+            RepoPaths.Root,
+            "docs",
+            "FS",
+            "FS-01-parsing-model-styles.md"));
+
+        int start = document.IndexOf(Heading, StringComparison.Ordinal);
+        int end = document.IndexOf(NextHeading, StringComparison.Ordinal);
+
+        // Checked, for the reason PartTableSuffixes checks its own two: an unchecked -1 slices as
+        // `document[-1..end]` and the reader gets an ArgumentOutOfRangeException where they needed
+        // the name of the heading that moved.
+        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
+        end.ShouldBeGreaterThan(start, $"FS-01 has no heading '{NextHeading}' after '{Heading}'");
+
+        string bullet = document[start..end]
+            .Split('\n')
+            .Single(static line => line.Contains(Bullet, StringComparison.Ordinal));
+
+        List<string> steps = [];
+
+        // The bullet is `<lead-in>: step \u2192 step \u2192 ...`, so the colon drops the lead-in and the
+        // arrow separates the steps.
+        foreach (string step in bullet[(bullet.IndexOf(':', StringComparison.Ordinal) + 1)..].Split('\u2192'))
+        {
+            int prose = step.IndexOf('(', StringComparison.Ordinal);
+            string head = prose >= 0 ? step[..prose] : step;
+
+            foreach (Match token in BacktickedToken().Matches(head))
+            {
+                string name = token.Groups["name"].Value;
+
+                // `pageSetUpPr/@fitToPage` and `sheetView/@rightToLeft` name an attribute's owning
+                // element; `conditionalFormatting*` marks one that repeats.
+                int attribute = name.IndexOf("/@", StringComparison.Ordinal);
+                name = (attribute >= 0 ? name[..attribute] : name).TrimEnd('*');
+
+                // A model record (`CfRule`, `Sheet.ConditionalFormattingExtensions`) rather than an
+                // element: an OOXML element name is camelCase and holds no dot.
+                if (name.Length == 0
+                    || char.IsUpper(name[0])
+                    || name.Contains('.', StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!steps.Contains(name, StringComparer.Ordinal))
+                {
+                    steps.Add(name);
+                }
+            }
+        }
+
+        return steps;
+    }
+
     /// <summary>The relationship-type suffixes FS-01 §2.2's table declares, in document order.</summary>
     private static IReadOnlyList<string> PartTableSuffixes()
     {
@@ -327,8 +483,8 @@ public sealed partial class Fs01HonestFlaggingTests
         ];
     }
 
-    /// <summary>Every row of <c>spec/features.yaml</c>: id, owning FS, milestone, has-fixtures.</summary>
-    private static IEnumerable<(string Id, string Fs, string Milestone, bool HasFixtures)> RegistryRows()
+    /// <summary>Every row of <c>spec/features.yaml</c>: id, owning FS, milestone, listed fixtures.</summary>
+    private static IEnumerable<(string Id, string Fs, string Milestone, IReadOnlyList<string> Fixtures)> RegistryRows()
     {
         foreach (string line in File.ReadLines(Path.Combine(RepoPaths.Root, "spec", "features.yaml")))
         {
@@ -339,9 +495,33 @@ public sealed partial class Fs01HonestFlaggingTests
                     match.Groups["id"].Value,
                     match.Groups["fs"].Value,
                     match.Groups["milestone"].Value,
-                    line.Contains("fixtures:", StringComparison.Ordinal));
+                    ListedFixtures(line));
             }
         }
+    }
+
+    /// <summary>The fixture paths one registry line lists.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The paths, or an empty list when the row lists none.</returns>
+    /// <remarks>
+    /// The list's <em>contents</em>, not the presence of the field: REG002's arm is
+    /// <c>entry.Fixtures.Count == 0</c>, so <c>fixtures: []</c> is a row the gate reports and a
+    /// substring test for <c>"fixtures:"</c> is not. Pinned by
+    /// <see cref="The_fixture_reader_counts_the_list_the_gate_counts"/>.
+    /// </remarks>
+    private static IReadOnlyList<string> ListedFixtures(string line)
+    {
+        Match cell = FixturesCell().Match(line);
+
+        return cell.Success
+            ?
+            [
+                .. from path in cell.Groups["paths"].Value.Split(',')
+                   let trimmed = path.Trim()
+                   where trimmed.Length > 0
+                   select trimmed,
+            ]
+            : [];
     }
 
     /// <summary>A §2.2 row: the part cell, then the relationship-type cell, of four.</summary>
@@ -349,6 +529,14 @@ public sealed partial class Fs01HonestFlaggingTests
         @"^\|(?<part>[^|]*)\|(?<types>[^|]*)\|[^|]*\|[^|]*\|",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex PartRow();
+
+    /// <summary>A backticked token: the shape FS-01 spells an element name in.</summary>
+    [GeneratedRegex(@"`(?<name>[^`]+)`", RegexOptions.CultureInvariant)]
+    private static partial Regex BacktickedToken();
+
+    /// <summary>A <c>spec/features.yaml</c> row's <c>fixtures</c> cell, contents captured.</summary>
+    [GeneratedRegex(@"fixtures:\s*\[(?<paths>[^\]]*)\]", RegexOptions.CultureInvariant)]
+    private static partial Regex FixturesCell();
 
     /// <summary>A <c>spec/features.yaml</c> entry line.</summary>
     [GeneratedRegex(
