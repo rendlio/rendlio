@@ -22,8 +22,16 @@ namespace Rendlio.Ooxml.Tests;
 /// exit code for itself. Every case below therefore runs bytes through a real pipeline and reads
 /// the verdict off the built report.</para>
 /// <para><b>Where the FS-12 half stops.</b> §7 defers the W8xxx direction to FS-12 §5, so what is
-/// audited here is that the split holds for <em>every</em> registry row and every structural code —
-/// by construction, through the two exception classes that carry it. The end-to-end drives over
+/// audited here is that the split holds for every W8xxx code there is — but the two halves earn
+/// that differently, and only one of them is an invariant of a class. The quantitative half
+/// quantifies over <see cref="LimitKind"/>, so a registry row added tomorrow inherits its assertion
+/// from <see cref="ResourceLimitException"/>. The structural half has no enum and no single
+/// constructor: six of its codes come from <see cref="InvalidContainerException"/> and W8112 is
+/// assembled by <see cref="SandboxPolicy.Validate"/>, a third site in neither exception class. So
+/// the structural set is read out of FS-12's own warning table instead — its <c>exit</c> column —
+/// each code is driven at the site that builds it, and
+/// <see cref="Every_code_FS12_publishes_is_quantitative_structural_or_named_as_neither"/> partitions
+/// that table, so a code in neither half cannot sit in it unasserted. The end-to-end drives over
 /// FS-12's hostile fixtures stay in <see cref="SecFixtureTests"/>, which owns them and owns the one
 /// documented carve-out they need (three of those fixtures put their payload in a part no
 /// relationship declares, so a graph-driven run never opens it and exits 0 — a nuance a second copy
@@ -41,6 +49,37 @@ public sealed partial class Fs01ExitMappingTests
         ParseWarnings.OleCompoundFile,
         ParseWarnings.RequiredPartMissing,
         ParseWarnings.MalformedRequiredPart,
+    ];
+
+    /// <summary>
+    /// FS-12 §5's structural half as the front expects it: the W8xxx codes that are hostility
+    /// rather than a tunable quantity. Read back against FS-12's <c>exit</c> column in
+    /// <see cref="Every_structural_rejection_is_invalid_input_exit_three"/> rather than trusted —
+    /// this list records what the seven are today, it is not the reason they are seven.
+    /// </summary>
+    private static readonly string[] Fs12StructuralCodes =
+    [
+        SecurityWarnings.InvalidPartName,
+        SecurityWarnings.DuplicatePartName,
+        SecurityWarnings.LocalHeaderMismatch,
+        SecurityWarnings.UnsupportedZipFeature,
+        SecurityWarnings.DtdProhibited,
+        SecurityWarnings.UndecodableEntryData,
+        SecurityWarnings.SandboxOptionDisabled,
+    ];
+
+    /// <summary>
+    /// The W8xxx code in neither half of §5's split, with the reason it is out. A list rather than
+    /// a predicate: a code escaping the split is a decision, and a decision belongs somewhere a
+    /// person has to write it down.
+    /// </summary>
+    private static readonly string[] Fs12OutsideTheSplit =
+    [
+        // FS-12 §9. Host cancellation is not a breach of anything — no limit was passed and no
+        // container was hostile — so §5's sentence does not reach it. It still ends the run at
+        // exit 4 with the outputs deleted, and the site that builds it is Rendlio.Engine's output
+        // protocol, outside the projects this front owns.
+        SecurityWarnings.Cancelled,
     ];
 
     public static TheoryData<string> InvalidInputCodes
@@ -113,7 +152,11 @@ public sealed partial class Fs01ExitMappingTests
     {
         // The class invariant behind the split, over every row rather than the four with fixtures:
         // a row added to the registry inherits exit 4 by construction, and this is where a row that
-        // stopped doing so would show up.
+        // stopped doing so would show up. The class's invariant, precisely — not every row's
+        // runtime arm: FS-12 §11.2's image-pixel breach warns and continues, so W8106 is the one
+        // row that never builds this exception. That carve-out is pinned as a carve-out in
+        // `Every_code_FS12_publishes_is_quantitative_structural_or_named_as_neither`, and the
+        // behaviour behind it is FS-12's front to drive.
         GuardFault fault = new ResourceLimitException(kind, Filler).Fault;
 
         fault.Terminal.ShouldBe(TerminalCondition.ResourceLimit, kind.ToString());
@@ -125,26 +168,71 @@ public sealed partial class Fs01ExitMappingTests
     [Fact]
     public void Every_structural_rejection_is_invalid_input_exit_three()
     {
-        // The other half of the split. The codes are FS-12's structural set — the container checks
-        // no environment variable makes acceptable — and the invariant is the exception class, so
-        // one assertion per code rather than a fixture each.
-        string[] structural =
+        // The other half of the split — the container checks no environment variable makes
+        // acceptable. It has no enum to quantify over, so the set is read out of FS-12's warning
+        // table by its `exit` column: the discipline
+        // `The_invalid_input_list_is_exactly_the_four_codes_the_FS_writes` applies to §7's four,
+        // for the reason it gives — a code the FS publishes at exit 3 has to arrive here as a
+        // failure, not as a row nobody added.
+        string[] published = Fs12CodesPublishedAtExit("3");
+
+        published.ShouldBe(Fs12StructuralCodes);
+
+        foreach (string code in published)
+        {
+            foreach (GuardFault fault in StructuralRefusals(code))
+            {
+                fault.Code.ShouldBe(code);
+                fault.Severity.ShouldBe(WarningSeverity.Error, code);
+                fault.Terminal.ShouldBe(TerminalCondition.InvalidInput, code);
+                fault.ExitCode.ShouldBe(3, code);
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_code_FS12_publishes_is_quantitative_structural_or_named_as_neither()
+    {
+        // What makes "the split holds for every code" a fact rather than a hope. Each half sweeps
+        // its own set exhaustively, and between them they would still miss a code that is in
+        // FS-12's table and in neither set: it would collect no assertion from either sweep, and
+        // nothing would say so. So the table is partitioned here and the remainder has to be
+        // named. Partitioning the table partitions the shipped codes, because
+        // `Fs12OpenDecisionTests` pins the two against each other in both directions.
+        string[] published = Fs12PublishedCodes();
+        string[] quantitative = [.. ResourceLimitRegistry.All.Select(static row => row.WarningCode)];
+
+        published.ShouldNotBeEmpty();
+
+        string[] unclassified =
         [
-            SecurityWarnings.InvalidPartName,
-            SecurityWarnings.DuplicatePartName,
-            SecurityWarnings.LocalHeaderMismatch,
-            SecurityWarnings.UnsupportedZipFeature,
-            SecurityWarnings.DtdProhibited,
-            SecurityWarnings.UndecodableEntryData,
+            .. published
+                .Except(quantitative, StringComparer.Ordinal)
+                .Except(Fs12StructuralCodes, StringComparer.Ordinal)
+                .Except(Fs12OutsideTheSplit, StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
         ];
 
-        foreach (string code in structural)
-        {
-            GuardFault fault = InvalidContainerException.Security(code, Filler).Fault;
+        unclassified.ShouldBeEmpty(
+            "FS-12 §5 splits W8xxx into quantitative (exit 4) and structural (exit 3): put each of "
+            + $"these in the registry or in {nameof(Fs12StructuralCodes)}, or name it in "
+            + $"{nameof(Fs12OutsideTheSplit)} with the reason it is neither.");
 
-            fault.Terminal.ShouldBe(TerminalCondition.InvalidInput, code);
-            fault.ExitCode.ShouldBe(3, code);
-        }
+        // Disjoint as well as total: a code in two buckets is two sweeps asserting different arms
+        // for it, and whichever of them is wrong still passes on its own.
+        quantitative.Intersect(Fs12StructuralCodes, StringComparer.Ordinal).ShouldBeEmpty();
+        Fs12OutsideTheSplit.Intersect(quantitative, StringComparer.Ordinal).ShouldBeEmpty();
+        Fs12OutsideTheSplit.Intersect(Fs12StructuralCodes, StringComparer.Ordinal).ShouldBeEmpty();
+
+        // The exit-4 arm read back the way the exit-3 arm is, which pins both carve-outs at once:
+        // W8106 is the one registry row FS-12 does *not* publish at 4 (§11.2 skips the image and
+        // continues, and §5 names it as the single exception it is), and W8111 is the one code
+        // published at 4 that is not a registry row at all.
+        Fs12CodesPublishedAtExit("4").Order(StringComparer.Ordinal).ShouldBe(
+            quantitative
+                .Except([SecurityWarnings.ImagePixelsExceeded], StringComparer.Ordinal)
+                .Concat(Fs12OutsideTheSplit)
+                .Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -215,9 +303,9 @@ public sealed partial class Fs01ExitMappingTests
     public void No_source_in_the_front_decides_an_exit_code_for_itself()
     {
         // §7's "all via PR-2's ReportStatusLadder", as a source property. Every mention of
-        // ReportStatus or an exit code in the three projects FS-01 owns is listed with the reason
-        // it is there, so a reader that grew its own mapping is a failure here rather than a
-        // divergence somebody notices from a support ticket.
+        // ReportStatus or an exit code in the three projects FrontSource scans is listed with the
+        // reason it is there, so a reader that grew its own mapping is a failure here rather than
+        // a divergence somebody notices from a support ticket.
         FrontSource.Mentioning(["ReportStatus", "ExitCode", "ToExitCode"]).ShouldBe(
         [
             // The one call site: every arm delegates to ToExitCode, so no number is restated.
@@ -258,18 +346,68 @@ public sealed partial class Fs01ExitMappingTests
             $"'{code}' is in InvalidInputCodes with no drive: add one rather than dropping the row."),
     };
 
+    /// <summary>
+    /// Every fault a structural code is actually built with, at the site or sites that build it.
+    /// </summary>
+    /// <param name="code">One of <see cref="Fs12StructuralCodes"/>.</param>
+    /// <returns>The faults to assert the split over.</returns>
+    private static IReadOnlyList<GuardFault> StructuralRefusals(string code) => code switch
+    {
+        // The third construction site, and the reason this half is a set rather than a class
+        // invariant: FS-12 §16's refusal is assembled by SandboxPolicy.Validate and handed back
+        // for the caller to report, so restating the constructor here would audit this test's own
+        // opinion of it. Driven over the whole deny-list — SandboxPolicyTests owns what that list
+        // contains, this gate owns where its verdict lands in §7's mapping.
+        SecurityWarnings.SandboxOptionDisabled =>
+        [
+            .. SandboxPolicy.DenyList.Select(static row =>
+                SandboxPolicy.On.Validate(row.Option, row.DeniedValue).ShouldNotBeNull(row.Denied)),
+        ],
+
+        _ => [InvalidContainerException.Security(code, Filler).Fault],
+    };
+
+    /// <summary>Every W8xxx code FS-12's warning table publishes, in table order.</summary>
+    /// <returns>The codes.</returns>
+    private static string[] Fs12PublishedCodes() =>
+        [.. Fs12WarningRow().Matches(Fs12Document()).Select(static row => row.Groups["code"].Value)];
+
+    /// <summary>The codes FS-12's warning table publishes with a given exit column, in table order.</summary>
+    /// <param name="exit">The <c>exit</c> cell, trimmed — <c>"3"</c> or <c>"4"</c>.</param>
+    /// <returns>The codes.</returns>
+    private static string[] Fs12CodesPublishedAtExit(string exit) =>
+    [
+        .. from Match row in Fs12WarningRow().Matches(Fs12Document())
+           where string.Equals(row.Groups["exit"].Value.Trim(), exit, StringComparison.Ordinal)
+           select row.Groups["code"].Value,
+    ];
+
+    /// <summary>FS-12, read whole: the warning-row shape below appears in one table only.</summary>
+    /// <returns>The document.</returns>
+    private static string Fs12Document() => File.ReadAllText(Path.Combine(
+        RepoPaths.Root,
+        "docs",
+        "FS",
+        "FS-12-security-hostile-files.md"));
+
     /// <summary>FS-01 §7's exit-mapping bullet, sliced out of the normative document.</summary>
     private static string Fs01SectionSeven()
     {
+        const string Heading = "## 7. Determinism and error mapping";
+
         string document = File.ReadAllText(Path.Combine(
             RepoPaths.Root,
             "docs",
             "FS",
             "FS-01-parsing-model-styles.md"));
 
-        string section = document[document.IndexOf(
-            "## 7. Determinism and error mapping",
-            StringComparison.Ordinal)..];
+        int start = document.IndexOf(Heading, StringComparison.Ordinal);
+
+        // Checked, because an unchecked -1 slices as `document[-1..]` and the reader gets an
+        // ArgumentOutOfRangeException where they needed the name of the heading that moved.
+        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
+
+        string section = document[start..];
 
         string bullet = section
             .Split('\n')
@@ -281,4 +419,15 @@ public sealed partial class Fs01ExitMappingTests
 
     [GeneratedRegex(@"W[0-9]{4}", RegexOptions.CultureInvariant)]
     private static partial Regex WarningCode();
+
+    /// <summary>
+    /// A row of FS-12's §Warning codes table:
+    /// <c>| code | severity | "template" | when | exit |</c>. The quoted template is what makes
+    /// the row separable from the prose either side of it — the shape
+    /// <c>Fs12OpenDecisionTests.WarningRow</c> uses, for the same table.
+    /// </summary>
+    [GeneratedRegex(
+        @"^\|\s*(?<code>W[0-9]{4})\s*\|[^|]*\|\s*""[^""]*""\s*\|[^|]*\|(?<exit>[^|]*)\|",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex Fs12WarningRow();
 }

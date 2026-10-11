@@ -7,12 +7,13 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>Discovered rather than enumerated on purpose. <see cref="ParseFixtures.All"/> and
 /// <see cref="StyleFixtures.All"/> list the fixtures whose <em>generators</em> live beside them,
 /// which is a different set from "every workbook committed under the two areas FS-01's fixture
-/// table owns": neither list carries a fixture's second and third workbooks
-/// (<c>input-override.xlsx</c>, <c>input-schema-invalid.xlsx</c>, the two extra
-/// <c>sheetdata-unordered</c> inputs), and a fixture directory added by a later front would have
-/// to be remembered into both. The audits in <see cref="Fs01DeterminismTests"/> are the front's
-/// closing gate, so their coverage has to be the tree's own contents — a fixture nobody added
-/// here would otherwise pass by not being looked at.</para>
+/// table owns": neither list carries a fixture's second and third workbooks — seven of them
+/// today, across <c>sheetdata-unordered</c>, <c>dxf-records</c>, <c>indexed-palette</c>,
+/// <c>theme-sysclr-no-lastclr</c> and <c>xf-apply-flags</c> — and a fixture directory added by a
+/// later front would have to be remembered into both. The audits in
+/// <see cref="Fs01DeterminismTests"/> are the front's closing gate, so their coverage has to be the
+/// tree's own contents — a fixture nobody added here would otherwise pass by not being looked
+/// at.</para>
 /// <para>FS-01's fixture table also names hostile-input fixtures (<c>not-a-zip</c>,
 /// <c>zip-bomb-ratio</c>, <c>dtd-doctype</c>) that FS-12's front owns and committed under
 /// <c>SEC/</c>. They are excluded here because they are that module's fixtures — <c>SEC/</c> is
