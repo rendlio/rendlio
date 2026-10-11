@@ -40,6 +40,8 @@ public class FamilyContractSpineTests
     private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
     private const string Fs10 = "docs/FS/FS-10-cli.md";
     private const string ContributingGuide = "CONTRIBUTING.md";
+    private const string Workflows = ".github/workflows";
+    private const string ReleaseWorkflow = $"{Workflows}/release.yml";
     private const string Registry = "spec/features.yaml";
 
     /// <summary>The container image's fully qualified name — GHCR is the registry of record.</summary>
@@ -335,7 +337,8 @@ public class FamilyContractSpineTests
 
         string[] workflows =
         [
-            .. Directory.EnumerateFiles(Path.Combine(RepoRoot(), ".github", "workflows")),
+            .. Directory.EnumerateFiles(
+                Path.Combine(RepoRoot(), Workflows.Replace('/', Path.DirectorySeparatorChar))),
         ];
 
         // Self-check: a renamed workflow directory would make the loop below iterate nothing.
@@ -356,13 +359,13 @@ public class FamilyContractSpineTests
 
             Assert.False(
                 executable.Contains("DOCKERHUB_TOKEN", StringComparison.Ordinal),
-                $".github/workflows/{name} wires DOCKERHUB_TOKEN. That secret is deliberately not "
+                $"{Workflows}/{name} wires DOCKERHUB_TOKEN. That secret is deliberately not "
                     + "created (FS-00 §2): Docker Hub publication is deferred until an explicit "
                     + "signal, and a workflow that reads the secret is a request to provision it.");
 
             Assert.False(
                 executable.Contains("docker.io/rendlio", StringComparison.Ordinal),
-                $".github/workflows/{name} names an explicit docker.io/rendlio target. GHCR is the "
+                $"{Workflows}/{name} names an explicit docker.io/rendlio target. GHCR is the "
                     + "registry of record; a Docker Hub step waits for the re-open signal and then "
                     + "sits behind RELEASE_PACK_ENABLED-style gating, like Pack and Push.");
         }
@@ -370,10 +373,7 @@ public class FamilyContractSpineTests
         // And the deliberate absence stays documented. Without this the credential map's entry
         // could be deleted, leaving a future operator to read "no Docker Hub secret" as an
         // oversight to fix rather than a decision to honour.
-        Assert.Contains(
-            "`DOCKERHUB_TOKEN`",
-            ReadDoc(".github/workflows/release.yml"),
-            StringComparison.Ordinal);
+        Assert.Contains("`DOCKERHUB_TOKEN`", ReadDoc(ReleaseWorkflow), StringComparison.Ordinal);
     }
 
     /// <summary>Reads a repo-relative document.</summary>
