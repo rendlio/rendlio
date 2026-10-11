@@ -121,4 +121,39 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
   </ItemGroup>
 
+  <ItemGroup Label="apps/licence-service (Lane B) — never referenced from src/ or tests/">
+    <!-- The commerce/licence Function app (FS-18, ops repo): isolated worker, .NET 10.
+         Licence checks recorded in docs/adr/009-licence-service-dependencies.md; every id
+         below AND its whole transitive closure is entered in spec/dependency-policy.json
+         with restriction "projects-only", naming the three apps/licence-service projects.
+         That restriction is the mechanism — not a convention — by which no Lane B package
+         can enter an engine src/** graph: DEP008 fires the moment one does.
+
+         The pins live HERE and not in a nearer Directory.Packages.props because the gate
+         reads the root pins file and only that one, and tools/licence-gate.Tests asserts the
+         repo has exactly one. All of these ids are absent from every engine lock file, so
+         CentralPackageTransitivePinningEnabled cannot pull them into an engine graph.
+
+         Apache-2.0 (Grpc.*) and BSD-3-Clause (Google.Protobuf) arrive transitively through
+         the worker's gRPC channel to the Functions host; both are on the FS-00 §5 allowed
+         list. Everything else in the closure is MIT. -->
+    <!-- 2.23.0 and NOT the 3.1.x line, deliberately. Microsoft.Azure.Functions.Worker
+         .ApplicationInsights 2.51.0 depends on Microsoft.ApplicationInsights
+         .PerfCounterCollector [2.23.0, ) — the classic App Insights 2.x stack — so 2.23.0 is the
+         pairing the vendor tested. Pinning 3.1.2 resolves (measured) but drags an entire second
+         telemetry stack into the graph that nothing here calls: OpenTelemetry 1.15.x,
+         Azure.Monitor.OpenTelemetry.Exporter, OpenTelemetry.Instrumentation.SqlClient and
+         System.ClientModel, twenty-odd packages, alongside the 2.x collector it does not
+         replace. -->
+    <PackageVersion Include="Microsoft.ApplicationInsights.WorkerService" Version="2.23.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" Version="2.51.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
+  </ItemGroup>
+
 </Project>
