@@ -1,0 +1,98 @@
+# apps-ci.yml — PR + main CI for the applications under apps/
+#
+# The engine's own gates live in build.yml and run on EVERY pull request with no path filter: the
+# build, the format check, the full test suite, the test gate, the feature registry, the dependency
+# licence gate and the SBOM. This workflow is the other half — it builds and tests the apps/ tree,
+# which build.yml deliberately does not, because a lane application is not a member of rendlio.sln.
+#
+# Whichever lane lands first creates this file and the others extend it. A shared-file conflict is
+# not a dependency: add a job, do not fork the workflow.
+#
+# This workflow needs NO secrets and NO Azure login, and it must stay that way. Everything it does
+# is local: storage is Azurite in a service container, signing is the test-only local signer, and
+# no test may reach a cloud endpoint. Anything needing a real subscription belongs in the ops repo's
+# own pipelines, not here.
+
+name: apps-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - '.github/workflows/apps-ci.yml'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+  pull_request:
+    paths:
+      - 'apps/**'
+      - '.github/workflows/apps-ci.yml'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+
+# Least privilege, same as build.yml: this workflow only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  licence-service:
+    name: licence-service
+    # ubuntu-latest for the same reason build.yml gives: the org runs on the free Actions pool and a
+    # Windows leg bills at 2x. The lane is InvariantGlobalization and targets net10.0 only, so there
+    # is nothing OS-specific for a second leg to find.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Azurite for the storage-backed tests (FS-18 §6 tables, the queues, the licences/reports
+    # containers). Present from the first commit even though B3-01's suite is pure unit tests, so the
+    # work item that adds the first Azurite-backed fixture does not also have to add CI plumbing.
+    # The ports are Azurite's defaults, which is what `UseDevelopmentStorage=true` resolves to.
+    services:
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite:3.34.0
+        ports:
+          - 10000:10000
+          - 10001:10001
+          - 10002:10002
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same pinned SDK as the engine — global.json at the repo root (FS-00: .NET 10).
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # RestorePackagesWithLockFile is repo-wide and RestoreLockedMode is on under GITHUB_ACTIONS
+      # (Directory.Build.props), so this step also asserts the committed lock files match the pins.
+      # A drifted graph fails here rather than resolving to something nobody reviewed.
+      - name: Restore
+        run: dotnet restore apps/licence-service/Rendlio.Commerce.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build apps/licence-service/Rendlio.Commerce.sln -c Release --no-restore -warnaserror
+
+      # The file-level .editorconfig rules the compiler cannot see — charset, end_of_line,
+      # insert_final_newline, trim_trailing_whitespace. build.yml runs the same command against
+      # rendlio.sln, which does not include this lane, so without this step nothing checks them.
+      # Fix a failure with `dotnet format apps/licence-service/Rendlio.Commerce.sln`.
+      - name: Format check (.editorconfig)
+        run: dotnet format apps/licence-service/Rendlio.Commerce.sln --verify-no-changes --no-restore
+
+      - name: Test
+        run: >
+          dotnet test apps/licence-service/Rendlio.Commerce.sln -c Release --no-build
+          --logger trx
+          --results-directory artifacts/apps-test-results
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-test-results-licence-service
+          path: artifacts/apps-test-results
+          retention-days: 30
