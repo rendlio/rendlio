@@ -143,10 +143,10 @@ internal static class NumberFormatParse
         CompiledFormat program = engine.Compile(formatCode, CultureSpec.EnUs, date1904: false, palette);
         Observe(program.Diagnostics);
 
-        // FS-01 §4.3's five value kinds. Four of them are unconditional staged throws today (§12,
-        // §13), so they contribute no input-dependent work yet and are absorbed one at a time rather
-        // than through FuzzTarget's own catch — which would end the iteration at the first of them
-        // and leave the kinds after it unreachable even once their renderers land.
+        // FS-01 §4.3's five value kinds. All five render now (§11, §12, §13 and §7's plain
+        // numeric sections), but a format code whose section kind is still staged — §8, §9, §10,
+        // §10.5 — throws for every one of them, so the throw is absorbed one kind at a time rather
+        // than through FuzzTarget's own catch, which would end the iteration at the first.
         CellValue[] battery =
         [
             CellValue.ForNumber(1234.5),

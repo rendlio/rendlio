@@ -400,7 +400,7 @@ public class NumberFormatParserTargetTests
         // narrower than a type check: NotImplementedException from anywhere but NumberFormatEngine's
         // staged throws is a finding, and tolerating the bare type would swallow it.
         NumberFormatParse
-            .IsStagedFormatPath(new NotImplementedException("Rendering a Number section is not implemented yet: FS-02 §7 lands it."))
+            .IsStagedFormatPath(new NotImplementedException("Rendering a Scientific section is not implemented yet: FS-02 §8 lands it."))
             .ShouldBeTrue();
 
         NumberFormatParse.IsStagedFormatPath(new NotImplementedException()).ShouldBeFalse();
@@ -412,14 +412,15 @@ public class NumberFormatParserTargetTests
     [Fact]
     public void The_staged_message_this_target_matches_is_still_the_one_the_engine_throws()
     {
-        // The predicate above is only as good as its anchor. §12 has not landed, so formatting a
-        // text value is a staged throw today — and if its wording moves, every fuzz iteration
-        // reports a crash. Better to fail here, with the new message in the failure, than at 21:00
-        // UTC on the first armed night.
-        CompiledFormat compiled = Compile("0.00");
+        // The predicate above is only as good as its anchor. Every one of §2's value kinds
+        // renders now, so the staged throws left are the four numeric section kinds: §8 has not
+        // landed, so rendering a scientific section is one today — and if its wording moves, every
+        // fuzz iteration reports a crash. Better to fail here, with the new message in the failure,
+        // than at 21:00 UTC on the first armed night.
+        CompiledFormat compiled = Compile("0.00E+00");
 
         NotImplementedException staged = Should.Throw<NotImplementedException>(
-            () => new NumberFormatEngine().Format(CellValue.ForText("text"), compiled));
+            () => new NumberFormatEngine().Format(CellValue.ForNumber(1234.5), compiled));
 
         NumberFormatParse.IsStagedFormatPath(staged).ShouldBeTrue(
             $"NumberFormatEngine's staged throw now reads '{staged.Message}', which "
@@ -429,11 +430,11 @@ public class NumberFormatParserTargetTests
     [Fact]
     public void Formatting_every_value_kind_is_attempted_rather_than_stopping_at_the_first_staged_one()
     {
-        // Why the staged catch sits inside the exercise instead of in FuzzTarget's predicate. Four
-        // of FS-01 §4.3's five kinds are unconditional staged throws today; absorbing them at the
-        // target level would end the iteration at the first, so Boolean, Error and Blank would stay
-        // unreachable even after §12 lands the text path. `literal-c0` is the one seed whose Number
-        // rendering completes, so it is the input that can tell the two arrangements apart.
+        // Why the staged catch sits inside the exercise instead of in FuzzTarget's predicate. A
+        // section kind whose renderer has not landed throws for every one of the five value kinds,
+        // so absorbing it at the target level would end the iteration at the first and leave the
+        // kinds after it unreachable. `literal-c0` compiles to a literal-only section, which
+        // renders for all five, so a run over it reaches every kind and completes.
         FuzzTarget target = Target();
         using FileStream input = File.OpenRead(SeedPath("literal-c0.fmt"));
 
