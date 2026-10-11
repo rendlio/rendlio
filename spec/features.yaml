@@ -43,7 +43,7 @@ features:
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
   - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/cf-blocks-parse, PARSE/print-settings, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
-  - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01 }
+  - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01, fixtures: [SEC/xxe, SEC/billion-laughs, SEC/deep-xml, SEC/string-too-long] }
 
   # --- STY (FS-01) ---
   - { id: F-STY-alignment,            area: STY, title: "alignment/rotation/wrap/shrink/indent/readingOrder model",  milestone: M1, fs: FS-01, fixtures: [STY/alignment-model] }

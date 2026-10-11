@@ -20,7 +20,7 @@ namespace Rendlio.Ooxml.Tests;
 /// Every assertion below is therefore an <em>agreement</em> assertion: it holds only while both
 /// documents and the accumulator say the same thing. The first three are what the order actually
 /// does to real output — including the two cases the withdrawn key would have got wrong — and the
-/// last two are the fence: the published location model that makes the withdrawn key unbuildable,
+/// two more are the fence: the published location model that makes the withdrawn key unbuildable,
 /// and a gate that refuses ordering-key vocabulary anywhere in FS-01 §7.
 /// </para>
 /// <para>
@@ -32,6 +32,12 @@ namespace Rendlio.Ooxml.Tests;
 /// silently reopen OPEN-36. A summary in §7 — even a faithful one — would put that back.
 /// </para>
 /// </remarks>
+/// <para>
+/// Every assertion described above reads a single fixture. The group after the fence sweeps FS-09
+/// §6's key across every fixture the FS-01 front landed, and covers the section's other two
+/// ordering rules — feature entries by id then status, and a feature entry's <c>locations</c>
+/// ordinal-ordered — neither of which a single fixture reaches.
+/// </para>
 public sealed class Fs01OrderingContractTests
 {
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
@@ -59,6 +65,12 @@ public sealed class Fs01OrderingContractTests
         "ordinal",
         "(sheet, ref, objectId)",
     ];
+
+    /// <summary>The multi-sheet input: four sheets of three different kinds (§4.1, §4.9).</summary>
+    private const string MultiSheet = ParseFixtures.WorkbookSheets;
+
+    /// <summary>Every fixture this front landed, shared with the determinism sweep.</summary>
+    public static TheoryData<string> FrontInputs => Fs01DeterminismTests.FrontInputs;
 
     [Fact]
     public void The_detect_only_fixture_comes_out_in_the_order_both_modules_now_state()
@@ -269,6 +281,86 @@ public sealed class Fs01OrderingContractTests
         open3.ShouldContain("Still open");
     }
 
+    [Theory]
+    [MemberData(nameof(FrontInputs))]
+    public void Every_warning_sequence_the_front_emits_is_sorted_by_the_FS_09_key(string input)
+    {
+        // Over every fixture rather than only the detect-only one: the ordering is applied by
+        // Build to whatever the run accumulated, so a stage that emits in an order the sort then
+        // has to fix is only caught by looking at the output of all of them.
+        IReadOnlyList<ReportWarning> warnings =
+            WorksheetRun.BuildFile(FrontFixtureInventory.Absolute(input)).Report.Warnings;
+
+        for (int i = 1; i < warnings.Count; i++)
+        {
+            Fs09Compare(warnings[i - 1], warnings[i]).ShouldBeLessThanOrEqualTo(
+                0,
+                $"{input}: warning {i} ({warnings[i].Code}) sorts before warning {i - 1} "
+                + $"({warnings[i - 1].Code}) under FS-09 §6's key");
+        }
+    }
+
+    [Fact]
+    public void The_multi_sheet_input_emits_its_warnings_in_this_exact_order()
+    {
+        // Three W1009 (FS-01's fixture table: "exactly three W1009 (OPEN-17)") and FS-11 §2.3's
+        // W6002 for the workbook's @fullCalcOnLoad, in code order within the warn band. The W1024
+        // occurrences this fixture's sheet kinds also earn are UnrenderedSheets' and are pinned by
+        // UnrenderedSheetsTests — no stage of this run calls that reporter (see
+        // Fs01HonestFlaggingTests, which asserts the same thing on purpose).
+        Codes(MultiSheet).ShouldBe(["W1009", "W1009", "W1009", "W6002"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(FrontInputs))]
+    public void Feature_entries_come_out_by_id_then_status(string input)
+    {
+        // FS-09 §6's other two ordering rules, over the same 37 workbooks: features by id, then by
+        // status in §3's declaration order when one id carries several.
+        IReadOnlyList<FeatureEntry> features =
+            WorksheetRun.BuildFile(FrontFixtureInventory.Absolute(input)).Report.Features;
+
+        features.Select(static entry => (entry.Id, entry.Status)).ShouldBe(
+            features.Select(static entry => (entry.Id, entry.Status))
+                .OrderBy(static key => key.Id, StringComparer.Ordinal)
+                .ThenBy(static key => key.Status),
+            input);
+    }
+
+    [Theory]
+    [MemberData(nameof(FrontInputs))]
+    public void Locations_inside_a_feature_entry_come_out_ordinal_ordered(string input)
+    {
+        foreach (FeatureEntry entry in WorksheetRun.BuildFile(FrontFixtureInventory.Absolute(input))
+            .Report.Features)
+        {
+            entry.Locations.ToList().ShouldBe(
+                [.. entry.Locations.Order(ReportLocationComparer.Instance)],
+                $"{input}:{entry.Id}:{entry.Status}");
+        }
+    }
+
+    [Fact]
+    public void Locations_are_ordinal_ordered_rather_than_by_row_and_column()
+    {
+        // The withdrawn key read "truncated to 20 in this order" on (row, column); Build emits them
+        // ordinal by ref, and "A10" sorts before "A2". Same divergence as the warning order, and
+        // OPEN-36 settled it the same way — FS-09 §6's ordinal key wins. Pinned on the fixture
+        // built for the cap so the decision keeps a piece of real evidence.
+        FeatureEntry entry = WorksheetRun
+            .BuildFile(RepoPaths.FixtureInput("PARSE/report-locations-truncate"))
+            .Report.Features
+            .Single(static feature => string.Equals(
+                feature.Id,
+                Features.F_REC_MissingCache,
+                StringComparison.Ordinal));
+
+        entry.Locations[1].Ref.ShouldBe("A10");
+        entry.Locations.Select(static location => location.Ref).ShouldNotBe(
+            [.. Enumerable.Range(1, ReportBuilder.MaxLocations).Select(static row => $"A{row}")],
+            "row-and-column order would give A1..A20");
+    }
+
     /// <summary>One <c>## </c> section of a document, header included, up to the next one.</summary>
     private static string Section(string document, string header)
     {
@@ -294,4 +386,29 @@ public sealed class Fs01OrderingContractTests
 
     private static WorksheetRunResult Read() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));
+
+    private static IReadOnlyList<ReportWarning> Warnings(string fixture) =>
+        WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture)).Report.Warnings;
+
+    private static IReadOnlyList<string> Codes(string fixture) =>
+        [.. Warnings(fixture).Select(static warning => warning.Code)];
+
+    // FS-09 §6's key, as Build applies it: severity descending, then code, then first location.
+    // Spelled out rather than expressed as a ValueTuple comparison, because ValueTuple compares its
+    // string members with Comparer<string>.Default — which is culture-sensitive, while Build uses
+    // StringComparer.Ordinal, and this project deliberately runs under real cultures
+    // (InvariantGlobalization=false, see the csproj).
+    private static int Fs09Compare(ReportWarning left, ReportWarning right)
+    {
+        int bySeverity = right.Severity.CompareTo(left.Severity);
+        if (bySeverity != 0)
+        {
+            return bySeverity;
+        }
+
+        int byCode = string.CompareOrdinal(left.Code, right.Code);
+        return byCode != 0
+            ? byCode
+            : ReportLocationComparer.Instance.Compare(left.Location, right.Location);
+    }
 }
