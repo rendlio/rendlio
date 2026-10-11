@@ -145,6 +145,18 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `named-colour-mixed-case.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the same on a name, which takes §14's fixed table rather than the palette |
 | `NumberFormatParser` | `colorn-lower-bound.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the bottom of §14's `1…56` |
 | `NumberFormatParser` | `colorn-upper-bound.fmt` | `spec/fixtures/NUM/colors/expected-strings.json`, the `formatCode` of a case there | the top of it — the index that makes `Compile`'s 56-entry contract load-bearing |
+| `NumberFormatParser` | `text-at-in-fourth-section.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §18 row 40 — §3's count table making the fourth of four sections a text section, two of the three before it empty |
+| `NumberFormatParser` | `text-at-after-literal.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §18 row 41 — a text-*only* code, so §12 rule 4 routes a number through §11's General string |
+| `NumberFormatParser` | `text-at-twice.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §12 rule 2's "each `@` emits the cell text in full" — two of them in one section |
+| `NumberFormatParser` | `fourth-section-literal-only.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | rule 2's other half — a text section with no `@`, reached with three empty sections in front of it |
+| `NumberFormatParser` | `text-at-inside-colored-literals.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §14's colour on a Text section rather than a Number one, with a quoted literal either side of the `@` |
+| `NumberFormatParser` | `text-at-then-fill.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §4's `*` fill inside a text section — one fill token, so the clean side of `two-fill-tokens.fmt`'s W2108 |
+| `NumberFormatParser` | `skip-width-then-text-at.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | §4's `_` skip-width inside a text section, and the only seed here that carries one |
+| `NumberFormatParser` | `text-at-alone.fmt` | `spec/fixtures/NUM/text-at/expected-strings.json`, the `formatCode` of a case there | a section that is nothing but `@` — §12 with no literal to hide a mistake in, and rule 4 over §11's whole branch table |
+| `NumberFormatParser` | `two-fraction-digits.fmt` | `spec/fixtures/NUM/bool-error/expected-strings.json`, the `formatCode` eighteen of its cells carry | the plainest Number section §4 spells, which is what §13's cases exist to have *ignored*; `#,##0.00` and `000.00` were standing in for it |
+| `NumberFormatParser` | `text-at-after-colored-literal.fmt` | `spec/fixtures/NUM/bool-error/expected-strings.json`, the `formatCode` of a case there | §14's colour behind a leading quoted literal — a code §13 ignores entirely and §12 would not |
+| `NumberFormatParser` | `text-at-with-color.fmt` | `spec/fixtures/NUM/bool-error/expected-strings.json`, the `formatCode` of a case there | §14's `[Blue]` on a bare `@`, the shortest coloured code, and the only seed reaching that table row |
+| `NumberFormatParser` | `colored-literal-only.fmt` | `spec/fixtures/NUM/bool-error/expected-strings.json`, the `formatCode` of a case there | §14's modifier on a LiteralOnly section — a colour with no placeholder of any kind to carry it |
 
 Reproduce any extracted seed with:
 
@@ -190,7 +202,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Eighty-four of the ninety are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**Ninety-six of the one hundred and two are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -198,15 +210,24 @@ the invariant in the other direction: a NUM fixture that later carries a code wi
 build, which is the moment someone decides whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the nine committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the eleven committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
-fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones and §6/§14's twenty-six more.
+fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones, §6/§14's twenty-six more and §12/§13's twelve.
 Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
 the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
 `color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
 and are **not spec fixtures**: no Excel behaviour is claimed for them, and none is inferred from
 them.
+
+**Twelve of them are the corpus's only text sections.** `@` had been in this corpus since
+`four-section-numeric.fmt`, but only as the fourth section of a code fed a number — a section
+nothing there selects — so no seed reached FS-02 §12's renderer at all. The twelve quoted from
+`NUM/text-at` and `NUM/bool-error` are what put a *selected* text section in front of AFL: §3's
+first-text-section rule, rule 2's `@`-per-copy emission, rule 4's numeric-through-`@` route into
+§11, and — in the three coloured ones — §14's modifier sitting on a section that is not a Number
+one. They are also why `0.00` finally has a seed of its own; the corpus had reached the plainest
+Number section §4 spells only through longer codes that dress it up.
 
 **Why the hostile locale seed uses an LCID no culture has.** `currency-locale.fmt` (`[$€-407]`) was
 this corpus's only W2104 seed, and it stopped being one the day §15.4's culture snapshot landed and

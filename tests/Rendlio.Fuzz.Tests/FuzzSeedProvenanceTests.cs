@@ -67,6 +67,16 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §14's fixture, whose cases carry six colour-modifier codes.</summary>
     private const string ColorsFixture = NumFixtureArea + "/colors/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §12's fixture, whose cases carry nine codes built around the <c>@</c> token.</summary>
+    private const string TextAtFixture = NumFixtureArea + "/text-at/" + ExpectedStringsFile;
+
+    /// <summary>
+    /// FS-02 §13's fixture. Its cases carry five codes, three of them coloured, and
+    /// <c>General</c> — which <see cref="GeneralFixture"/> already seeds, so this fixture
+    /// contributes four rows below rather than five.
+    /// </summary>
+    private const string BoolErrorFixture = NumFixtureArea + "/bool-error/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -240,6 +250,29 @@ public class FuzzSeedProvenanceTests
         new("colorn-lower-bound.fmt", ColorsFixture, "[Color1]0"),
         new("colorn-upper-bound.fmt", ColorsFixture, "[Color56]0"),
 
+        // FS-02 §12's fixture, in its case order. These are the first codes here whose section is
+        // a Text one — `@` had reached this corpus only as the fourth section of
+        // `four-section-numeric.fmt`, where nothing selects it — so they are also the first to put
+        // §4's `@` token, and §3's rule that a section carrying one is a text section however else
+        // it is spelled, in front of AFL as something to mutate.
+        new("text-at-in-fourth-section.fmt", TextAtFixture, "0.00;;;\"--\"@\"--\""),
+        new("text-at-after-literal.fmt", TextAtFixture, "\"Qty: \"@"),
+        new("text-at-twice.fmt", TextAtFixture, "@\"-\"@"),
+        new("fourth-section-literal-only.fmt", TextAtFixture, ";;;\"hidden\""),
+        new("text-at-inside-colored-literals.fmt", TextAtFixture, "[Red]\"(\"@\")\""),
+        new("text-at-then-fill.fmt", TextAtFixture, "@*-"),
+        new("skip-width-then-text-at.fmt", TextAtFixture, "_(@"),
+        new("text-at-alone.fmt", TextAtFixture, "@"),
+
+        // FS-02 §13's fixture, in its case order, minus the `General` its cases share with
+        // `general.fmt` above. `0.00` is quoted from here rather than from §12's fixture, which
+        // also carries it: eighteen of this fixture's twenty-two cells are that code, because §13
+        // ignores the format code entirely and needs one ordinary numeric code to ignore.
+        new("two-fraction-digits.fmt", BoolErrorFixture, "0.00"),
+        new("text-at-after-colored-literal.fmt", BoolErrorFixture, "[Red]\"x\"@"),
+        new("text-at-with-color.fmt", BoolErrorFixture, "[Blue]@"),
+        new("colored-literal-only.fmt", BoolErrorFixture, "[Red]\"n/a\""),
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -372,6 +405,8 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(SectionsFixture);
         fixtures.ShouldContain(ConditionsFixture);
         fixtures.ShouldContain(ColorsFixture);
+        fixtures.ShouldContain(TextAtFixture);
+        fixtures.ShouldContain(BoolErrorFixture);
 
         foreach (string fixture in fixtures)
         {
