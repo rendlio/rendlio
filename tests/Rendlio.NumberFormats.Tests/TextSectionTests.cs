@@ -1,0 +1,193 @@
+using Rendlio.Model;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// FS-02 §12 — text values, the <c>@</c> placeholder and the numeric-through-text route — driven
+/// through the public surface, which is the path FS-03 will call.
+/// </summary>
+/// <remarks>
+/// <para><b>What is here and what is in the fixture.</b> <c>NUM/text-at</c> carries §18 rows 40 and
+/// 41 and one case per clause of §12 that a workbook cell can carry, all asserted through the shared
+/// expected-strings driver; those are not repeated here. This file holds what a fixture case cannot
+/// say: the section shapes <b>OPEN-6</b> leaves unmeasured and which this child therefore ships as
+/// §12's own words rather than as a guess, the degenerate token combinations §12 rule 2's closing
+/// clause resolves, and the argument contract.</para>
+/// <para><b>OPEN-6, and the two questions it owns.</b> "Numeric value through <c>@</c> section: hash
+/// on overflow? ordering rules for multiple text sections (<c>0;@;@</c>)". Neither is decided here:
+/// overflow is settled by §17 rule 1 the only way this module can settle it — class Text means
+/// <c>NumericHashEligible</c> is false, so nothing downstream may hash the cell — and ordering ships
+/// as §3's "text values use the first text section", asserted below so the shipped reading is
+/// visible. A fixture case for an unpinned ordering would read as a measured expectation, which is
+/// why the ordering assertions live here instead.</para>
+/// </remarks>
+public sealed class TextSectionTests
+{
+    private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
+
+    [Fact]
+    public void A_text_value_with_no_text_section_renders_verbatim_and_takes_no_colour()
+    {
+        // §12 rule 1. No section is selected, so §14 — "the selected section's colour lands in
+        // FormatResult.ColorOverride" — has nothing to put there, even though the code names one.
+        FormatResult result = Render("[Red]0.00", CellValue.ForText("abc"));
+
+        result.Segments.ShouldBe([new OutText("abc")]);
+        result.Class.ShouldBe(ValueClass.Text);
+        result.ColorOverride.ShouldBeNull();
+        result.NumericHashEligible.ShouldBeFalse();
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_empty_text_value_renders_no_segment_at_all()
+    {
+        // §18's canonical form carries no empty OutText, on either path into a rendering: verbatim
+        // (rule 1) and through an `@` (rule 2) both produce a segment list with nothing in it.
+        Render("0.00", CellValue.ForText(string.Empty)).Segments.ShouldBeEmpty();
+        Render("@", CellValue.ForText(string.Empty)).Segments.ShouldBeEmpty();
+
+        // …but a literal beside the `@` still emits: what is empty is the substitution, not the
+        // section.
+        Render("\"[\"@\"]\"", CellValue.ForText(string.Empty)).Segments.ShouldBe([new OutText("[]")]);
+    }
+
+    [Fact]
+    public void A_text_value_takes_the_first_text_section_when_a_program_has_two()
+    {
+        // §3: "Text values use the first text section." `0;@;@` is OPEN-6's own example, so this is
+        // the shipped reading rather than a measured one — the second section wins, and if the probe
+        // finds Excel elsewhere, §3 moves and this assertion moves with it.
+        Render("0;\"first\"@;\"second\"@", CellValue.ForText("x"))
+            .Segments.ShouldBe([new OutText("firstx")]);
+
+        // The same program's numeric side is not OPEN-6's: §3 removes *both* text sections from the
+        // positional list, which leaves one unconditional numeric section for §6 step 2.1 to apply.
+        Render("\"n\";\"first\"@;\"second\"@", CellValue.ForNumber(1))
+            .Segments.ShouldBe([new OutText("n")]);
+    }
+
+    [Fact]
+    public void A_number_through_a_text_only_program_substitutes_its_General_string()
+    {
+        // §12 rule 4 and §3: the number becomes its §11 General string, that string substitutes each
+        // `@`, and the class is Text — which is what makes it left-aligned and unhashable.
+        FormatResult result = Render("@\"/\"@", CellValue.ForNumber(0.000012345));
+
+        result.Segments.ShouldBe([new OutText("1.2345E-05/1.2345E-05")]);
+        result.Class.ShouldBe(ValueClass.Text);
+        result.NumericHashEligible.ShouldBeFalse();
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_conditional_text_only_program_still_takes_rule_4()
+    {
+        // §3's "if only text sections exist" is a property of the program, and §6's positional list
+        // is empty here — there is no S[0] for the condition to be evaluated against. So the
+        // condition cannot select anything and rule 4 applies, rather than §6's staged selection.
+        Render("[>1]@", CellValue.ForNumber(5)).Segments.ShouldBe([new OutText("5")]);
+    }
+
+    [Fact]
+    public void The_General_substitution_uses_the_section_culture()
+    {
+        // §15 makes the section culture the section's, and §11 emits that culture's DecimalSep. The
+        // text section is the section, so `[$-407]` moves the point the substitution carries.
+        var engine = new NumberFormatEngine();
+        FormatResult result = engine.Format(
+            CellValue.ForNumber(1234.5),
+            engine.Compile("[$-407]@", CultureSpec.EnUs, date1904: false, Palette));
+
+        result.Segments.ShouldBe([new OutText("1234,5")]);
+    }
+
+    [Fact]
+    public void A_text_section_with_no_at_shows_only_its_literals()
+    {
+        // §12 rule 2's own example, and its consequence: the value is hidden, not blanked — the
+        // class is still Text and the literals are still the cell's display.
+        FormatResult result = Render(";;;\"hidden\"", CellValue.ForText("abc"));
+
+        result.Segments.ShouldBe([new OutText("hidden")]);
+        result.Class.ShouldBe(ValueClass.Text);
+    }
+
+    [Fact]
+    public void A_placeholder_in_the_positional_fourth_section_emits_nothing()
+    {
+        // §3's count table makes the fourth of four sections a text section even without an `@`, so
+        // a fourth section carrying digit or date tokens is a text section carrying them — the shape
+        // the compiler already assigns to OPEN-6. §12 rule 2 is what this ships: the section shows
+        // its literals, and a placeholder with no value to render shows nothing.
+        Render("0;0;0;\"[\"0.00\"]\"", CellValue.ForText("abc"))
+            .Segments.ShouldBe([new OutText("[.]")]);
+        Render("0;0;0;\"<\"yyyy\">\"", CellValue.ForText("abc"))
+            .Segments.ShouldBe([new OutText("<>")]);
+    }
+
+    [Fact]
+    public void A_General_token_beside_an_at_renders_for_a_number_and_not_for_text()
+    {
+        // §4's General row gives the token a position and §11 is a numeric algorithm, so on the
+        // §12 rule 4 route the two tokens agree — both emit the same General string. On a text value
+        // §11 has no reading and §12 rule 2's "only its literals" is what stands.
+        Render("@General", CellValue.ForNumber(5)).Segments.ShouldBe([new OutText("55")]);
+        Render("@General", CellValue.ForText("ab")).Segments.ShouldBe([new OutText("ab")]);
+    }
+
+    [Fact]
+    public void Fills_and_skips_in_a_text_section_break_the_run_the_way_they_do_elsewhere()
+    {
+        // §12 rule 2: "literals/fills/skips emit normally". Layout resolves both by width (§17), so
+        // they cannot be folded into the glyph run beside them.
+        Render("_(\"a\"@\"b\"*-", CellValue.ForText("x")).Segments.ShouldBe(
+        [
+            new OutSkip('('),
+            new OutText("axb"),
+            new OutFill('-'),
+        ]);
+    }
+
+    [Fact]
+    public void A_percent_and_a_decimal_point_in_a_text_section_emit_their_characters()
+    {
+        // §4's own rows: a `%` "emits the literal `%` at its position" and a `.` is "emitted as the
+        // culture's DecimalSep". Both are character emissions rather than value renderings, which is
+        // why they are among §12 rule 2's literals — and the same treatment the literal-only walk
+        // already gives them, so one module does not read §4 two ways.
+        Render("@%", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x%")]);
+        Render("@.", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x.")]);
+    }
+
+    [Fact]
+    public void The_text_sections_colour_lands_in_the_result()
+    {
+        // §14 through §12's selection: the colour of the section §12 selected, not of section 1.
+        Render("[Blue]0.00;;;[Red]@", CellValue.ForText("x")).ColorOverride.ShouldBe(0xFF0000FFu);
+    }
+
+    [Fact]
+    public void A_text_value_without_its_characters_is_a_caller_error()
+    {
+        // CellValue.ForText rejects null, so this shape only arrives from the record constructor.
+        // Rendering it as an empty cell would hide a dropped string; §1 makes Text the carrier.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("@", CultureSpec.EnUs, date1904: false, Palette);
+
+        Should.Throw<ArgumentException>(
+            () => engine.Format(new CellValue(CellValueKind.Text, 0, null, ExcelError.Null, false), compiled))
+            .Message.ShouldContain("CellValue.Text");
+    }
+
+    private static FormatResult Render(string code, CellValue value)
+    {
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
+
+        // A text section that rendered only because the code was rejected would prove nothing, so
+        // every case here asserts its code compiled cleanly first.
+        compiled.Diagnostics.ShouldBeEmpty(code);
+        return engine.Format(value, compiled);
+    }
+}

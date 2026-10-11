@@ -59,7 +59,7 @@ features:
   - { id: F-STY-xf-resolution,        area: STY, title: "cellXfs/cellStyleXfs group resolution + row/col precedence", milestone: M1, fs: FS-01, fixtures: [STY/xf-apply-flags, STY/rowcol-precedence] }
 
   # --- NUM (FS-02) ---
-  - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02, fixtures: [NUM/bool-error] }
   - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02, fixtures: [STY/numfmt-builtin-ids] }
   - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/invalid-formats] }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02, fixtures: [NUM/colors] }
@@ -80,7 +80,7 @@ features:
   - { id: F-NUM-scientific,     area: NUM, title: "E+ E- incl. engineering exponent snapping",          milestone: M1,  fs: FS-02 }
   - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02, fixtures: [NUM/sections-basic] }
   - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
-  - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02, fixtures: [NUM/text-at] }
   - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar",        milestone: OUT, fs: FS-02, fixtures: [NUM/invalid-formats] }
 
   # --- LAY (FS-03) ---

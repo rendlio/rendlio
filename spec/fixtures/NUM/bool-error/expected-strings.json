@@ -1,0 +1,438 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 45,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "boolean",
+        "value": true
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "TRUE"
+          }
+        ],
+        "class": "Boolean",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": 46,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "error",
+        "error": "Div0"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#DIV/0!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "boolean",
+        "value": false
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "FALSE"
+          }
+        ],
+        "class": "Boolean",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "boolean",
+        "value": true
+      },
+      "formatCode": "[Red]\"x\"@",
+      "expect": {
+        "segments": [
+          {
+            "text": "TRUE"
+          }
+        ],
+        "class": "Boolean",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "boolean",
+        "value": false
+      },
+      "formatCode": "General",
+      "expect": {
+        "segments": [
+          {
+            "text": "FALSE"
+          }
+        ],
+        "class": "Boolean",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "error",
+        "error": "Null"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#NULL!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "error",
+        "error": "Value"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#VALUE!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "error",
+        "error": "Ref"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#REF!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "error",
+        "error": "Name"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#NAME?"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "error",
+        "error": "Num"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#NUM!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "error",
+        "error": "NA"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#N/A"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "error",
+        "error": "GettingData"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#GETTING_DATA"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "error",
+        "error": "Spill"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#SPILL!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A14",
+      "value": {
+        "kind": "error",
+        "error": "Calc"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#CALC!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A15",
+      "value": {
+        "kind": "error",
+        "error": "Field"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#FIELD!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A16",
+      "value": {
+        "kind": "error",
+        "error": "Connect"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#CONNECT!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A17",
+      "value": {
+        "kind": "error",
+        "error": "Blocked"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#BLOCKED!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A18",
+      "value": {
+        "kind": "error",
+        "error": "Python"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#PYTHON!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A19",
+      "value": {
+        "kind": "error",
+        "error": "Unknown",
+        "text": "#WHAT!"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#WHAT!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A20",
+      "value": {
+        "kind": "error",
+        "error": "Unknown",
+        "text": "#WHAT!"
+      },
+      "formatCode": "[Blue]@",
+      "expect": {
+        "segments": [
+          {
+            "text": "#WHAT!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A21",
+      "value": {
+        "kind": "blank"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [],
+        "class": "Blank",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A22",
+      "value": {
+        "kind": "blank"
+      },
+      "formatCode": "[Red]\"n/a\"",
+      "expect": {
+        "segments": [],
+        "class": "Blank",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    }
+  ]
+}

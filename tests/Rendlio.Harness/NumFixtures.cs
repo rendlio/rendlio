@@ -50,6 +50,12 @@ internal static class NumFixtures
     /// <summary>FS-02 §14 — the named colours and <c>[ColorN]</c> over a workbook palette override.</summary>
     internal const string Colors = "NUM/colors";
 
+    /// <summary>FS-02 §12 — text values, the <c>@</c> placeholder and numeric-through-text.</summary>
+    internal const string TextAt = "NUM/text-at";
+
+    /// <summary>FS-02 §13 — <c>TRUE</c>/<c>FALSE</c>, the error literals and the blank cell.</summary>
+    internal const string BoolError = "NUM/bool-error";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -119,6 +125,8 @@ internal static class NumFixtures
         SectionsBasic,
         Conditions,
         Colors,
+        TextAt,
+        BoolError,
     ];
 
     /// <summary>
@@ -130,7 +138,7 @@ internal static class NumFixtures
     /// <c>[Fact]</c> rather than this list.
     /// </summary>
     internal static IReadOnlyList<string> FullyAsserted =>
-        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens, SectionsBasic, Conditions, Colors];
+        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens, SectionsBasic, Conditions, Colors, TextAt, BoolError];
 
     /// <summary>
     /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
@@ -213,19 +221,19 @@ internal static class NumFixtures
     /// </summary>
     internal static IReadOnlyList<NumFixtureCell> PlaceholderCells { get; } =
     [
-        new("0", 2.5),
-        new("0", -2.5),
-        new("#,##0.00", 1234.567),
-        new("00000000", 12345),
-        new("\"x\"0.0", -5),
-        new("#.##", 0.5),
-        new("0.0", 9.96),
-        new("??.??", 1.5),
-        new("0\"|\"0", 12345),
-        new("000.00", -5),
-        new("??0.0", -5),
-        new(".00", 1234.5),
-        new("0.0", -0.04),
+        NumFixtureCell.OfNumber("0", 2.5),
+        NumFixtureCell.OfNumber("0", -2.5),
+        NumFixtureCell.OfNumber("#,##0.00", 1234.567),
+        NumFixtureCell.OfNumber("00000000", 12345),
+        NumFixtureCell.OfNumber("\"x\"0.0", -5),
+        NumFixtureCell.OfNumber("#.##", 0.5),
+        NumFixtureCell.OfNumber("0.0", 9.96),
+        NumFixtureCell.OfNumber("??.??", 1.5),
+        NumFixtureCell.OfNumber("0\"|\"0", 12345),
+        NumFixtureCell.OfNumber("000.00", -5),
+        NumFixtureCell.OfNumber("??0.0", -5),
+        NumFixtureCell.OfNumber(".00", 1234.5),
+        NumFixtureCell.OfNumber("0.0", -0.04),
     ];
 
     /// <summary>
@@ -240,12 +248,12 @@ internal static class NumFixtures
     /// </remarks>
     internal static IReadOnlyList<NumFixtureCell> GroupingScalingCells { get; } =
     [
-        new("#,##0,", 1234567),
-        new("0.0,,", 12345678),
-        new("#,##0,,", 1234567890123),
-        new("#,##0", 12345678),
-        new("#,##0", 5),
-        new("0,000", 5),
+        NumFixtureCell.OfNumber("#,##0,", 1234567),
+        NumFixtureCell.OfNumber("0.0,,", 12345678),
+        NumFixtureCell.OfNumber("#,##0,,", 1234567890123),
+        NumFixtureCell.OfNumber("#,##0", 12345678),
+        NumFixtureCell.OfNumber("#,##0", 5),
+        NumFixtureCell.OfNumber("0,000", 5),
     ];
 
     /// <summary>
@@ -255,11 +263,98 @@ internal static class NumFixtures
     /// </summary>
     internal static IReadOnlyList<NumFixtureCell> PercentCells { get; } =
     [
-        new("0%", 0.5),
-        new("0.0%", 0.123),
-        new("0%%", 0.005),
-        new("0.0\"%\"", 0.123),
-        new("%0.0", 0.123),
+        NumFixtureCell.OfNumber("0%", 0.5),
+        NumFixtureCell.OfNumber("0.0%", 0.123),
+        NumFixtureCell.OfNumber("0%%", 0.005),
+        NumFixtureCell.OfNumber("0.0\"%\"", 0.123),
+        NumFixtureCell.OfNumber("%0.0", 0.123),
+    ];
+
+    /// <summary>
+    /// <see cref="TextAt"/>'s cells, one per row from <c>A1</c> down: FS-02 §18 rows 40 and 41
+    /// first, then one cell per clause of §12 that a fixture can observe.
+    /// </summary>
+    /// <remarks>
+    /// §12 makes both halves of a case load-bearing — a text section applies to a text value and to
+    /// a number under a text-only code — so unlike the three fixtures above this one varies the
+    /// value AND the code. The order is the fixture's contract: <c>expected-strings.json</c> binds a
+    /// case to a cell and <c>ExpectedStringsFixtureTests</c> cross-checks the two lists.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> TextAtCells { get; } =
+    [
+        // §18 row 40: selection reaches the fourth section, whose literals surround the text.
+        NumFixtureCell.OfText("0.00;;;\"--\"@\"--\"", "abc"),
+
+        // §18 row 41: a number through a text-only code takes §12 rule 4's General substitution.
+        NumFixtureCell.OfNumber("\"Qty: \"@", 5),
+
+        // §12 rule 2: each `@` emits the text in full, so two emit it twice.
+        NumFixtureCell.OfText("@\"-\"@", "ab"),
+
+        // §12 rule 2's own example: a text section with no `@` shows only its literals.
+        NumFixtureCell.OfText(";;;\"hidden\"", "abc"),
+
+        // §12 rule 1: no text section at all, so the text renders verbatim.
+        NumFixtureCell.OfText("0.00", "abc"),
+
+        // §14 through a text section: the selected section's colour is the cell's.
+        NumFixtureCell.OfText("[Red]\"(\"@\")\"", "abc"),
+
+        // §12 rule 2: fills and skips emit normally, and layout resolves them by width (§17).
+        NumFixtureCell.OfText("@*-", "x"),
+        NumFixtureCell.OfText("_(@", "x"),
+
+        // §12 rule 4 is §11 verbatim: one value per General branch it can reach.
+        NumFixtureCell.OfNumber("@", 1234.567),
+        NumFixtureCell.OfNumber("@", 1234567890123),
+    ];
+
+    /// <summary>
+    /// <see cref="BoolError"/>'s cells, one per row from <c>A1</c> down: FS-02 §18 rows 45 and 46
+    /// first, then the remaining thirteen canonical literals, an <c>Unknown</c> error and a blank.
+    /// </summary>
+    /// <remarks>
+    /// §13 ignores the format code entirely for all three kinds, so some cells carry a code that
+    /// would render something else if it were consulted — a colour modifier, a text section, a
+    /// literal-only section. That is the fixture's second subject: an expectation that holds under
+    /// <c>0.00</c> alone could not tell "the format is ignored" from "the format happened not to
+    /// matter".
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> BoolErrorCells { get; } =
+    [
+        // §18 rows 45 and 46, in order.
+        NumFixtureCell.OfBoolean("0.00", value: true),
+        NumFixtureCell.OfError("0.00", "#DIV/0!"),
+
+        NumFixtureCell.OfBoolean("0.00", value: false),
+
+        // The format ignored "entirely" (§13) reaches the colour modifier too.
+        NumFixtureCell.OfBoolean("[Red]\"x\"@", value: true),
+        NumFixtureCell.OfBoolean("General", value: false),
+
+        // FS-01 §4.3's remaining thirteen canonical literals, in that table's order.
+        NumFixtureCell.OfError("0.00", "#NULL!"),
+        NumFixtureCell.OfError("0.00", "#VALUE!"),
+        NumFixtureCell.OfError("0.00", "#REF!"),
+        NumFixtureCell.OfError("0.00", "#NAME?"),
+        NumFixtureCell.OfError("0.00", "#NUM!"),
+        NumFixtureCell.OfError("0.00", "#N/A"),
+        NumFixtureCell.OfError("0.00", "#GETTING_DATA"),
+        NumFixtureCell.OfError("0.00", "#SPILL!"),
+        NumFixtureCell.OfError("0.00", "#CALC!"),
+        NumFixtureCell.OfError("0.00", "#FIELD!"),
+        NumFixtureCell.OfError("0.00", "#CONNECT!"),
+        NumFixtureCell.OfError("0.00", "#BLOCKED!"),
+        NumFixtureCell.OfError("0.00", "#PYTHON!"),
+
+        // A literal outside the fourteen: FS-01 §4.3 preserves the source text (W1018) and §13
+        // renders that, under an ordinary code and under one that would have rendered otherwise.
+        NumFixtureCell.OfError("0.00", "#WHAT!"),
+        NumFixtureCell.OfError("[Blue]@", "#WHAT!"),
+
+        // §2 and §13: a cell with no `<v>` has empty output whatever its code says.
+        NumFixtureCell.OfBlank("0.00"),
+        NumFixtureCell.OfBlank("[Red]\"n/a\""),
     ];
 
     /// <summary>
@@ -282,45 +377,45 @@ internal static class NumFixtures
     internal static IReadOnlyList<NumFixtureCell> DateTokenCells { get; } =
     [
         // §18's seven date rows.
-        new("yyyy-mm-dd", 44927),
-        new("m/d/yy h:mm AM/PM", 44927.75),
-        new("mmmmm", 45000),
-        new("m/d/yyyy", 60),
-        new("m/d/yyyy", 0),
-        new("hh:mm:ss", 0.5),
-        new("h:mm", 45000.5209),
+        NumFixtureCell.OfNumber("yyyy-mm-dd", 44927),
+        NumFixtureCell.OfNumber("m/d/yy h:mm AM/PM", 44927.75),
+        NumFixtureCell.OfNumber("mmmmm", 45000),
+        NumFixtureCell.OfNumber("m/d/yyyy", 60),
+        NumFixtureCell.OfNumber("m/d/yyyy", 0),
+        NumFixtureCell.OfNumber("hh:mm:ss", 0.5),
+        NumFixtureCell.OfNumber("h:mm", 45000.5209),
 
         // §10.3's matrix, one serial through all four spellings, plus §10.2's rounding.
-        new("h:mm", 44927.3628125),
-        new("mm:ss", 44927.3628125),
-        new("m/d/yyyy h:mm", 44927.3628125),
-        new("yyyy-mm-dd", 44927.3628125),
-        new("h", 44927.3628125),
-        new("hhh:sss", 44927.3628125),
-        new("ddddd mmmmmm", 44927),
+        NumFixtureCell.OfNumber("h:mm", 44927.3628125),
+        NumFixtureCell.OfNumber("mm:ss", 44927.3628125),
+        NumFixtureCell.OfNumber("m/d/yyyy h:mm", 44927.3628125),
+        NumFixtureCell.OfNumber("yyyy-mm-dd", 44927.3628125),
+        NumFixtureCell.OfNumber("h", 44927.3628125),
+        NumFixtureCell.OfNumber("hhh:sss", 44927.3628125),
+        NumFixtureCell.OfNumber("ddddd mmmmmm", 44927),
 
         // §10.1 rule 5's weekday table across the two fictitious dates and their neighbours.
-        new("ddd", 0),
-        new("dddd", 0),
-        new("ddd d mmm yyyy", 59),
-        new("dddd d mmmm yyyy", 60),
-        new("ddd d mmm yyyy", 61),
-        new("dddd, mmmm d, yyyy", 44927),
+        NumFixtureCell.OfNumber("ddd", 0),
+        NumFixtureCell.OfNumber("dddd", 0),
+        NumFixtureCell.OfNumber("ddd d mmm yyyy", 59),
+        NumFixtureCell.OfNumber("dddd d mmmm yyyy", 60),
+        NumFixtureCell.OfNumber("ddd d mmm yyyy", 61),
+        NumFixtureCell.OfNumber("dddd, mmmm d, yyyy", 44927),
 
         // §10.1 rule 1, and the two values that decide whether the ladder reads the rounded serial.
-        new("m/d/yyyy", -1),
-        new("hh:mm", -0.4),
-        new("m/d/yyyy", -0.4),
+        NumFixtureCell.OfNumber("m/d/yyyy", -1),
+        NumFixtureCell.OfNumber("hh:mm", -0.4),
+        NumFixtureCell.OfNumber("m/d/yyyy", -0.4),
 
         // §10.4's switch and its four designator spellings.
-        new("h:mm AM/PM", 44927),
-        new("h:mm AM/PM", 44927.5),
-        new("hh:mm A/P", 44927.25),
-        new("hh:mm A/P", 44927.75),
-        new("hh:mm a/p", 44927.25),
-        new("hh:mm a/p", 44927.75),
-        new("h:mm am/pm", 44927.75),
-        new("h", 44927.75),
+        NumFixtureCell.OfNumber("h:mm AM/PM", 44927),
+        NumFixtureCell.OfNumber("h:mm AM/PM", 44927.5),
+        NumFixtureCell.OfNumber("hh:mm A/P", 44927.25),
+        NumFixtureCell.OfNumber("hh:mm A/P", 44927.75),
+        NumFixtureCell.OfNumber("hh:mm a/p", 44927.25),
+        NumFixtureCell.OfNumber("hh:mm a/p", 44927.75),
+        NumFixtureCell.OfNumber("h:mm am/pm", 44927.75),
+        NumFixtureCell.OfNumber("h", 44927.75),
     ];
 
     /// <summary>
@@ -336,19 +431,19 @@ internal static class NumFixtures
     /// </remarks>
     internal static IReadOnlyList<NumFixtureCell> SectionsBasicCells { get; } =
     [
-        new("#,##0.0;[Red](#,##0.0)", -1234.5),
-        new("#,##0.0", -1234.5),
-        new("0.0;-0.0;\"zero\"", 0),
-        new("0;;", 0),
-        new("0;;", -5),
-        new("0.0;0.0", -5),
-        new("0.0;-0.0", -5),
-        new("0.0;-0.0", 5),
-        new("\"pos\";\"neg\";\"zero\"", 5),
-        new("\"pos\";\"neg\";\"zero\"", -5),
-        new("\"pos\";\"neg\";\"zero\"", 0),
-        new("[Red]0.0;@", -5),
-        new("0.0;-0.0;\"zero\";@", 0),
+        NumFixtureCell.OfNumber("#,##0.0;[Red](#,##0.0)", -1234.5),
+        NumFixtureCell.OfNumber("#,##0.0", -1234.5),
+        NumFixtureCell.OfNumber("0.0;-0.0;\"zero\"", 0),
+        NumFixtureCell.OfNumber("0;;", 0),
+        NumFixtureCell.OfNumber("0;;", -5),
+        NumFixtureCell.OfNumber("0.0;0.0", -5),
+        NumFixtureCell.OfNumber("0.0;-0.0", -5),
+        NumFixtureCell.OfNumber("0.0;-0.0", 5),
+        NumFixtureCell.OfNumber("\"pos\";\"neg\";\"zero\"", 5),
+        NumFixtureCell.OfNumber("\"pos\";\"neg\";\"zero\"", -5),
+        NumFixtureCell.OfNumber("\"pos\";\"neg\";\"zero\"", 0),
+        NumFixtureCell.OfNumber("[Red]0.0;@", -5),
+        NumFixtureCell.OfNumber("0.0;-0.0;\"zero\";@", 0),
     ];
 
     /// <summary>
@@ -361,19 +456,19 @@ internal static class NumFixtures
     /// </summary>
     internal static IReadOnlyList<NumFixtureCell> ConditionCells { get; } =
     [
-        new("[>=100]\"big\";0", -3),
-        new("[<5]\"low\";[<10]\"mid\"", 7),
-        new("[<5]\"low\";[<10]\"mid\"", 12),
-        new("[<5]\"low\";[<10]\"mid\"", 3),
-        new("[<0]0.0;0.0", -5),
-        new("[>100]\"big\";[<0]0.0", -5),
-        new("[>=100]\"big\";[<0]\"neg\";\"other\"", 5),
-        new("[Red][<5]0;[Blue][<10]0", 12),
-        new("[=0]\"zero\";0.0", 0),
-        new("[<>0]0.0;\"zero\"", 0),
-        new("[>=1000]0.0,;\"small\"", 1500),
-        new("[<1]0%;\"big\"", 0.5),
-        new("0.0;[>100]\"big\"", -5),
+        NumFixtureCell.OfNumber("[>=100]\"big\";0", -3),
+        NumFixtureCell.OfNumber("[<5]\"low\";[<10]\"mid\"", 7),
+        NumFixtureCell.OfNumber("[<5]\"low\";[<10]\"mid\"", 12),
+        NumFixtureCell.OfNumber("[<5]\"low\";[<10]\"mid\"", 3),
+        NumFixtureCell.OfNumber("[<0]0.0;0.0", -5),
+        NumFixtureCell.OfNumber("[>100]\"big\";[<0]0.0", -5),
+        NumFixtureCell.OfNumber("[>=100]\"big\";[<0]\"neg\";\"other\"", 5),
+        NumFixtureCell.OfNumber("[Red][<5]0;[Blue][<10]0", 12),
+        NumFixtureCell.OfNumber("[=0]\"zero\";0.0", 0),
+        NumFixtureCell.OfNumber("[<>0]0.0;\"zero\"", 0),
+        NumFixtureCell.OfNumber("[>=1000]0.0,;\"small\"", 1500),
+        NumFixtureCell.OfNumber("[<1]0%;\"big\"", 0.5),
+        NumFixtureCell.OfNumber("0.0;[>100]\"big\"", -5),
     ];
 
     /// <summary>
@@ -391,12 +486,12 @@ internal static class NumFixtures
     /// </remarks>
     internal static IReadOnlyList<NumFixtureCell> ColorCells { get; } =
     [
-        new("[Blue]0\" units\"", 255),
-        new("[Color3]0", 7),
-        new("[color3]0", 7),
-        new("[rED]0", 7),
-        new("[Color1]0", 7),
-        new("[Color56]0", 7),
+        NumFixtureCell.OfNumber("[Blue]0\" units\"", 255),
+        NumFixtureCell.OfNumber("[Color3]0", 7),
+        NumFixtureCell.OfNumber("[color3]0", 7),
+        NumFixtureCell.OfNumber("[rED]0", 7),
+        NumFixtureCell.OfNumber("[Color1]0", 7),
+        NumFixtureCell.OfNumber("[Color56]0", 7),
     ];
 
     /// <summary>
@@ -438,6 +533,8 @@ internal static class NumFixtures
         // §6.7.1's `colors/indexedColors` override is what makes a `[ColorN]` assertion about the
         // workbook's palette rather than about the default table.
         Colors => Package(ColorCells, ColorsPaletteOverride),
+        TextAt => ValuePackage(TextAtCells),
+        BoolError => ValuePackage(BoolErrorCells),
         _ => Package(Cells(fixture)),
     };
 
@@ -461,11 +558,62 @@ internal static class NumFixtures
         SectionsBasic => SectionsBasicCells,
         Conditions => ConditionCells,
         Colors => ColorCells,
+        TextAt => TextAtCells,
+        BoolError => BoolErrorCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
             "Not a NUM fixture this generator produces."),
     };
+
+    /// <summary>
+    /// The distinct format codes of a cell list, in first-appearance order — one <c>numFmt</c> and
+    /// one <c>cellXfs</c> entry each, which is what a cell's <c>s</c> attribute indexes.
+    /// </summary>
+    /// <param name="cells">The cells.</param>
+    /// <returns>The codes.</returns>
+    /// <remarks>
+    /// Deduplicated rather than one entry per cell because these fixtures repeat a code on purpose:
+    /// <c>NUM/bool-error</c> puts eighteen cells under <c>0.00</c>, and eighteen identical
+    /// <c>numFmt</c> elements would be a styles part no writer produces.
+    /// </remarks>
+    internal static IReadOnlyList<string> DistinctCodes(IReadOnlyList<NumFixtureCell> cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+
+        var codes = new List<string>();
+        foreach (NumFixtureCell cell in cells)
+        {
+            if (!codes.Contains(cell.Code, StringComparer.Ordinal))
+            {
+                codes.Add(cell.Code);
+            }
+        }
+
+        return codes;
+    }
+
+    /// <summary>
+    /// The <c>cellXfs</c> index a code landed on — the <c>s</c> attribute of every cell carrying it.
+    /// </summary>
+    /// <param name="codes">The list <see cref="DistinctCodes"/> produced.</param>
+    /// <param name="code">The code.</param>
+    /// <returns>The index.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The code is not one of <paramref name="codes"/>.</exception>
+    internal static int StyleIndex(IReadOnlyList<string> codes, string code)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+
+        for (int index = 0; index < codes.Count; index++)
+        {
+            if (string.Equals(codes[index], code, StringComparison.Ordinal))
+            {
+                return index;
+            }
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(code), code, "Not one of the fixture's codes.");
+    }
 
     /// <summary>The <c>A1</c>-style reference of the cell carrying the code at an index.</summary>
     /// <param name="index">The index into the fixture's code list.</param>
@@ -480,11 +628,11 @@ internal static class NumFixtures
     /// cross-checked against, which is why the code they name is the resolved one.
     /// </summary>
     private static IReadOnlyList<NumFixtureCell> GeneralCells(IReadOnlyList<double> values) =>
-        [.. values.Select(static value => new NumFixtureCell("General", value))];
+        [.. values.Select(static value => NumFixtureCell.OfNumber("General", value))];
 
     /// <summary>Every code of a grammar fixture over the one shared probe value.</summary>
     private static IReadOnlyList<NumFixtureCell> Probes(IReadOnlyList<string> codes) =>
-        [.. codes.Select(static code => new NumFixtureCell(code, GrammarProbeValue))];
+        [.. codes.Select(static code => NumFixtureCell.OfNumber(code, GrammarProbeValue))];
 
     /// <summary>
     /// A workbook with one <c>numFmt</c> per distinct format code, and one <c>cellXfs</c> entry and
@@ -516,6 +664,29 @@ internal static class NumFixtures
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", GeneralStyles()),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(values)));
+
+    /// <summary>
+    /// The same six-part package for a fixture whose cases vary the value as well as the code
+    /// (FS-02 §12, §13): one <c>numFmt</c> and one <c>cellXfs</c> entry per <em>distinct</em> code,
+    /// and one cell per case naming the entry its code landed on.
+    /// </summary>
+    /// <remarks>
+    /// No <c>sharedStrings</c> part: text cells are written as <c>t="inlineStr"</c>, which keeps the
+    /// case's text in the cell a reader is looking at rather than behind an index into a seventh
+    /// part. FS-02 §2 treats <c>s</c>, <c>str</c> and <c>inlineStr</c> as one kind, so the choice is
+    /// invisible to what these fixtures assert.
+    /// </remarks>
+    private static byte[] ValuePackage(IReadOnlyList<NumFixtureCell> cells)
+    {
+        IReadOnlyList<string> codes = DistinctCodes(cells);
+        return ZipBuilder.Build(
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, codes)));
+    }
 
     private static string ContentTypes()
     {
@@ -610,9 +781,54 @@ internal static class NumFixtures
     }
 
     /// <summary>
+    /// The styles part of the other writer family (<see cref="ValuePackage"/>): one <c>numFmt</c>
+    /// and one <c>cellXfs</c> entry per <em>distinct</em> code, shared by every cell carrying it.
+    /// </summary>
+    /// <remarks>
+    /// Not the same table as <see cref="Styles(IReadOnlyList{NumFixtureCell}, IReadOnlyList{string})"/>, which writes one
+    /// entry per cell so a cell's <c>s</c> is its own index. A §12/§13 fixture repeats a code across
+    /// many cells — <see cref="BoolError"/> puts eighteen under <c>0.00</c> — and shares the entry
+    /// instead, so its cells name it through <see cref="StyleIndex"/>. Both shapes are hash-pinned
+    /// in <c>spec/excel-verdicts.json</c>, which is why the two families each keep their own writer.
+    /// </remarks>
+    /// <param name="codes">The list <see cref="DistinctCodes"/> produced.</param>
+    /// <returns>The XML.</returns>
+    private static string Styles(IReadOnlyList<string> codes)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<styleSheet xmlns=\"").Append(Main).Append("\">");
+        xml.Append(CultureInfo.InvariantCulture, $"""<numFmts count="{codes.Count}">""");
+        for (int index = 0; index < codes.Count; index++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<numFmt numFmtId="{FirstCustomNumberFormatId + index}" formatCode="{Escape(codes[index])}"/>""");
+        }
+
+        xml.Append("</numFmts>");
+        xml.Append(
+            """<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>""");
+        xml.Append(
+            """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append("""<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+        xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{codes.Count}">""");
+        for (int index = 0; index < codes.Count; index++)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{FirstCustomNumberFormatId + index}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+        }
+
+        xml.Append("</cellXfs>");
+        xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        xml.Append("""<dxfs count="0"/>""");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
     /// The same styles part with the <c>numFmts</c> element dropped and one <c>cellXfs</c> entry
     /// naming <see cref="GeneralNumberFormatId"/>. Everything else — element order, the single font,
-    /// the two fills — is byte-identical to <see cref="Styles"/>, so the two fixtures differ in the
+    /// the two fills — is byte-identical to both
+    /// <see cref="Styles(IReadOnlyList{NumFixtureCell}, IReadOnlyList{string})"/> overloads, so the fixtures differ in the
     /// number format and in nothing else that could explain a different Excel verdict.
     /// </summary>
     private static string GeneralStyles()
@@ -650,7 +866,7 @@ internal static class NumFixtures
         xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
         for (int index = 0; index < cells.Count; index++)
         {
-            string value = cells[index].Value.ToString("R", CultureInfo.InvariantCulture);
+            string value = cells[index].Number.ToString("R", CultureInfo.InvariantCulture);
             xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}"><c r="{CellReference(index)}" s="{index}"><v>{value}</v></c></row>""");
         }
 
@@ -684,6 +900,33 @@ internal static class NumFixtures
     }
 
     /// <summary>
+    /// One cell per case, each naming the <c>cellXfs</c> entry its format code landed on and
+    /// carrying its own value in the shape FS-01 §4.3 reads that kind from.
+    /// </summary>
+    private static string Sheet(IReadOnlyList<NumFixtureCell> cells, IReadOnlyList<string> codes)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
+        for (int index = 0; index < cells.Count; index++)
+        {
+            NumFixtureCell cell = cells[index];
+            int style = StyleIndex(codes, cell.Code);
+            string body = cell.Body();
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}">""");
+            xml.Append(CultureInfo.InvariantCulture, $"""<c r="{CellReference(index)}" s="{style}"{cell.TypeAttribute}""");
+
+            // A blank cell is an empty element, the way a writer spells "styled, no value" — and
+            // FS-02 §2's Blank row is about the absent `<v>`, so there is nothing to put inside.
+            xml.Append(body.Length == 0 ? "/>" : ">" + body + "</c>");
+            xml.Append("</row>");
+        }
+
+        xml.Append("</sheetData></worksheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
     /// XML attribute escaping. Format codes routinely carry <c>"</c>, <c>&lt;</c> and <c>&gt;</c> —
     /// a quoted literal, a condition modifier — so this is load-bearing rather than defensive.
     /// </summary>
@@ -697,7 +940,107 @@ internal static class NumFixtures
     private static string Hex(int value) => value.ToString("X2", CultureInfo.InvariantCulture);
 }
 
-/// <summary>One cell of a <c>NUM</c> fixture workbook: a format code and the value it is applied to.</summary>
-/// <param name="Code">The <c>numFmt/@formatCode</c>, exactly as a workbook carries it.</param>
-/// <param name="Value">The cell's cached numeric value (<c>c/v</c>).</param>
-internal readonly record struct NumFixtureCell(string Code, double Value);
+/// <summary>Which of FS-01 §4.3's kinds a <see cref="NumFixtureCell"/> carries.</summary>
+internal enum NumFixtureCellKind
+{
+    /// <summary><c>c/@t</c> absent, which FS-02 §2 reads as a Number.</summary>
+    Number,
+
+    /// <summary><c>t="inlineStr"</c> — one of §2's three text spellings.</summary>
+    Text,
+
+    /// <summary><c>t="b"</c>.</summary>
+    Boolean,
+
+    /// <summary><c>t="e"</c>.</summary>
+    Error,
+
+    /// <summary>No <c>&lt;v&gt;</c> at all — §2's Blank.</summary>
+    Blank,
+}
+
+/// <summary>
+/// One cell of a fixture whose cases vary the cached value as well as the format code — FS-02 §12's
+/// and §13's, where the value kind is half of what the case is about.
+/// </summary>
+/// <param name="Code">The format code the cell's <c>cellXfs</c> entry names.</param>
+/// <param name="Kind">Which of FS-01 §4.3's kinds the cell carries.</param>
+/// <param name="Number">The cached value when <paramref name="Kind"/> is Number.</param>
+/// <param name="Text">
+/// The text when <paramref name="Kind"/> is Text, and the literal when it is Error. Null otherwise.
+/// </param>
+/// <param name="Boolean">The value when <paramref name="Kind"/> is Boolean.</param>
+/// <remarks>
+/// A flat record with one factory per kind rather than a hierarchy: the list of these IS the
+/// fixture's contract, and it reads as a table when every entry is one call.
+/// </remarks>
+internal sealed record NumFixtureCell(
+    string Code,
+    NumFixtureCellKind Kind,
+    double Number,
+    string? Text,
+    bool Boolean)
+{
+    /// <summary>A numeric cell.</summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="number">The cached value.</param>
+    /// <returns>The cell.</returns>
+    internal static NumFixtureCell OfNumber(string code, double number) =>
+        new(code, NumFixtureCellKind.Number, number, null, false);
+
+    /// <summary>A text cell, written inline.</summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The cell.</returns>
+    internal static NumFixtureCell OfText(string code, string text) =>
+        new(code, NumFixtureCellKind.Text, 0, text, false);
+
+    /// <summary>A boolean cell.</summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The cell.</returns>
+    internal static NumFixtureCell OfBoolean(string code, bool value) =>
+        new(code, NumFixtureCellKind.Boolean, 0, null, value);
+
+    /// <summary>An error cell.</summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="literal">The error literal, exactly as the file format spells it.</param>
+    /// <returns>The cell.</returns>
+    internal static NumFixtureCell OfError(string code, string literal) =>
+        new(code, NumFixtureCellKind.Error, 0, literal, false);
+
+    /// <summary>A cell with no <c>&lt;v&gt;</c> at all.</summary>
+    /// <param name="code">The format code.</param>
+    /// <returns>The cell.</returns>
+    internal static NumFixtureCell OfBlank(string code) =>
+        new(code, NumFixtureCellKind.Blank, 0, null, false);
+
+    /// <summary>The <c>t</c> attribute, or the empty string for the two kinds that need none.</summary>
+    internal string TypeAttribute => Kind switch
+    {
+        NumFixtureCellKind.Text => " t=\"inlineStr\"",
+        NumFixtureCellKind.Boolean => " t=\"b\"",
+        NumFixtureCellKind.Error => " t=\"e\"",
+        _ => string.Empty,
+    };
+
+    /// <summary>The cell's child elements.</summary>
+    /// <returns>The XML.</returns>
+    internal string Body() => Kind switch
+    {
+        NumFixtureCellKind.Text => $"<is><t>{Escape(Text!)}</t></is>",
+        NumFixtureCellKind.Boolean => Boolean ? "<v>1</v>" : "<v>0</v>",
+        NumFixtureCellKind.Error => $"<v>{Escape(Text!)}</v>",
+        NumFixtureCellKind.Blank => string.Empty,
+        _ => $"<v>{Number.ToString("R", CultureInfo.InvariantCulture)}</v>",
+    };
+
+    /// <summary>
+    /// XML character-data escaping. Narrower than the attribute escaping the styles part needs:
+    /// a quote inside element content is an ordinary character.
+    /// </summary>
+    private static string Escape(string text) => text
+        .Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal);
+}

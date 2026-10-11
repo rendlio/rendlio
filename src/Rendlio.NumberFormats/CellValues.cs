@@ -112,7 +112,12 @@ public readonly record struct CellValue(
         new(CellValueKind.Number, number, null, ExcelError.Null, false);
 
     /// <summary>A text cell.</summary>
-    /// <param name="text">The concatenated text; rich-text runs are re-applied by layout (§12 rule 3).</param>
+    /// <param name="text">
+    /// The concatenated text. A rich-text string (FS-01) reaches this module as its characters and
+    /// nothing more: §12 rule 3 makes that concatenation the <c>@</c> substitution, and keeping the
+    /// runs, re-applying them and demoting them to the cell font when literals surround the <c>@</c>
+    /// are FS-01's and layout's — no <see cref="FormatResult"/> describes a run.
+    /// </param>
     /// <returns>The value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public static CellValue ForText(string text)
