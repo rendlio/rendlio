@@ -14,7 +14,7 @@ Rendlio is a native, self-contained engine that converts `.xlsx`/`.xlsm` workboo
 | Product / brand | **Rendlio** |
 | CLI binary / dotnet tool command | `rendlio` |
 | NuGet packages | `Rendlio.Tool` (global tool, M2) · `Rendlio` (library, M4) |
-| Docker image | `rendlio/rendlio` (Docker Hub) + `ghcr.io/rendlio/rendlio` |
+| Docker image | `ghcr.io/rendlio/rendlio` (registry of record) · the Docker Hub name `rendlio/rendlio` is reserved (name-hold account) and publication there is deferred until an explicit signal — see ops DOCKER-REGISTRY-DECISION.md §5 |
 | GitHub org | `rendlio` |
 | Domains | `rendlio.com` (product, docs, playground) · `rendlio.org` (Rendlio, transparency) |
 | Env var prefix | `RENDLIO_` |

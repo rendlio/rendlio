@@ -19,6 +19,16 @@ namespace Rendlio.Cli.Tests;
 /// exists to catch.
 /// </para>
 /// <para>
+/// FS-00 §2 also fixes the container registry, and that row is prose with a cost attached: GHCR is
+/// the registry of record, the Docker Hub name is a name-hold with nothing published under it, and
+/// the <c>DOCKERHUB_TOKEN</c> secret is deliberately not created. Drift there is not a
+/// documentation nit — an unqualified <c>rendlio/rendlio</c> in FS-10 §1 or <c>CONTRIBUTING.md</c> is a
+/// pull command that fails for whoever copies it, and a workflow that reads the secret is a
+/// request to provision one the decision says to do without.
+/// <see cref="Ghcr_is_the_container_registry_of_record_and_no_workflow_wires_a_hub_secret"/> holds
+/// the four places that have to agree.
+/// </para>
+/// <para>
 /// These tests live in this project for the same reason as <see cref="AdrNumberingTests"/> and
 /// <see cref="RepoBuildConfigurationTests"/>: it is where repo-wide invariants that no single
 /// library owns are asserted.
@@ -28,7 +38,12 @@ public class FamilyContractSpineTests
 {
     private const string Fs00 = "docs/FS/FS-00-architecture.md";
     private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
+    private const string Fs10 = "docs/FS/FS-10-cli.md";
+    private const string ContributingGuide = "CONTRIBUTING.md";
     private const string Registry = "spec/features.yaml";
+
+    /// <summary>The container image's fully qualified name — GHCR is the registry of record.</summary>
+    private const string GhcrImage = "ghcr.io/rendlio/rendlio";
 
     /// <summary>A top-level numbered FS section — <c>## 14. Family-shared contracts</c>.</summary>
     private static readonly Regex NumberedSection = new(@"^##\s+(\d+)\.\s+(.+?)\s*$", RegexOptions.None);
@@ -268,6 +283,97 @@ public class FamilyContractSpineTests
         Assert.Equal(
             "# sibling registry file sharing the AREA vocabulary; F-* ids are unique family-wide.",
             header.ElementAtOrDefault(at + 1));
+    }
+
+    [Fact]
+    public void Ghcr_is_the_container_registry_of_record_and_no_workflow_wires_a_hub_secret()
+    {
+        string[] dockerRow =
+        [
+            .. TableRows(Section(ReadDoc(Fs00), 2))
+                .Where(row => string.Equals(row[0], "Docker image", StringComparison.Ordinal))
+                .Select(row => row[1]),
+        ];
+
+        // Self-check: a retitled "Thing" cell would make every row assertion below vacuous.
+        Assert.Single(dockerRow);
+
+        // Adjacency is the assertion. "(registry of record)" sitting next to the *other* name is
+        // the precise inversion this guards, and from either name alone the two read the same.
+        Assert.Contains(
+            $"`{GhcrImage}` (registry of record)",
+            dockerRow[0],
+            StringComparison.Ordinal);
+
+        // The other half of the decision: Docker Hub is a name-hold, not a publication target.
+        // Losing this clause is how a reserved name comes to read as a shipped one.
+        Assert.Contains("`rendlio/rendlio` is reserved", dockerRow[0], StringComparison.Ordinal);
+        Assert.Contains("deferred", dockerRow[0], StringComparison.Ordinal);
+
+        // FS-10 §1 and CONTRIBUTING.md are where a user and a contributor respectively copy the pull
+        // target from, so an unqualified name in either is the defect that reaches people:
+        // `docker pull rendlio/rendlio` resolves to Docker Hub, where nothing is published.
+        var pullTargets = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [$"{Fs10} §1"] = string.Join('\n', Section(ReadDoc(Fs10), 1)),
+            [ContributingGuide] = ReadDoc(ContributingGuide),
+        };
+
+        foreach ((string where, string text) in pullTargets)
+        {
+            Assert.True(
+                text.Contains($"Docker `{GhcrImage}`", StringComparison.Ordinal),
+                $"{where} no longer names the pull target `{GhcrImage}`. FS-00 §2 makes GHCR the "
+                    + "registry of record; this is one of the two places the name is copied from.");
+
+            Assert.False(
+                text.Contains("Docker `rendlio/rendlio`", StringComparison.Ordinal),
+                $"{where} names the bare Docker Hub image as a pull target. Nothing is published "
+                    + "there — the name is held by a name-hold account only (FS-00 §2) — so the "
+                    + "pull fails for whoever copies it.");
+        }
+
+        string[] workflows =
+        [
+            .. Directory.EnumerateFiles(Path.Combine(RepoRoot(), ".github", "workflows")),
+        ];
+
+        // Self-check: a renamed workflow directory would make the loop below iterate nothing.
+        Assert.NotEmpty(workflows);
+
+        foreach (string workflow in workflows)
+        {
+            string name = Path.GetFileName(workflow);
+
+            // Whole-line comments are dropped, and only they: the release workflow's credential
+            // map has to be free to *name* the secret in order to record that it is deliberately
+            // absent, while an `env:`/`secrets.` wiring of that same name is the thing forbidden.
+            // Dropping only `^\s*#` lines keeps trailing comments in scope, which errs wide.
+            string executable = string.Join(
+                '\n',
+                Lines(File.ReadAllText(workflow))
+                    .Where(line => !line.TrimStart().StartsWith('#')));
+
+            Assert.False(
+                executable.Contains("DOCKERHUB_TOKEN", StringComparison.Ordinal),
+                $".github/workflows/{name} wires DOCKERHUB_TOKEN. That secret is deliberately not "
+                    + "created (FS-00 §2): Docker Hub publication is deferred until an explicit "
+                    + "signal, and a workflow that reads the secret is a request to provision it.");
+
+            Assert.False(
+                executable.Contains("docker.io/rendlio", StringComparison.Ordinal),
+                $".github/workflows/{name} names an explicit docker.io/rendlio target. GHCR is the "
+                    + "registry of record; a Docker Hub step waits for the re-open signal and then "
+                    + "sits behind RELEASE_PACK_ENABLED-style gating, like Pack and Push.");
+        }
+
+        // And the deliberate absence stays documented. Without this the credential map's entry
+        // could be deleted, leaving a future operator to read "no Docker Hub secret" as an
+        // oversight to fix rather than a decision to honour.
+        Assert.Contains(
+            "`DOCKERHUB_TOKEN`",
+            ReadDoc(".github/workflows/release.yml"),
+            StringComparison.Ordinal);
     }
 
     /// <summary>Reads a repo-relative document.</summary>

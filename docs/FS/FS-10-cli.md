@@ -5,7 +5,7 @@
 
 ## 1. Invocation & distribution
 
-- Binary/command name: `rendlio`. Distributed as: .NET global tool `Rendlio.Tool` (M2), self-contained archives per RID (M2), Docker `rendlio/rendlio` (M2).
+- Binary/command name: `rendlio`. Distributed as: .NET global tool `Rendlio.Tool` (M2), self-contained archives per RID (M2), Docker `ghcr.io/rendlio/rendlio` (M2).
 - `rendlio <command> [arguments] [options]`. Commands: `convert`, `diagnose`, `license`, `fonts`, `version`. Unknown command → usage on stderr, exit 3.
 - All human/diagnostic text → **stderr**. **stdout** carries only document bytes when `-o -`. Report JSON goes to the `--report` path (or stderr summary only).
 

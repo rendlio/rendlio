@@ -199,7 +199,7 @@ The oracle is always desktop Excel on Windows with the stock Microsoft font set 
 | Profile | Candidate font set | Mirrors | Runs on |
 |---|---|---|---|
 | `ms-fonts` | Same Microsoft fonts available to Rendlio font resolution | Windows customer with Office fonts | Windows CI runner |
-| `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container customer without Microsoft fonts | Linux CI runner, `rendlio/rendlio` image |
+| `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container customer without Microsoft fonts | Linux CI runner, `ghcr.io/rendlio/rendlio` image |
 
 Each profile directory carries a `fonts.lock.json` (family, file, sha256). Every corpus file yields two `score.json` results, one per profile; the scoreboard publishes both columns. Font substitutions in the `ofl-only` run must appear in the compat report `fonts.substitutions` — absence is an honest-flagging failure (RUBRIC §8).
 
