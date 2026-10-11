@@ -1,0 +1,345 @@
+using System.Text.RegularExpressions;
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Ooxml.Tests;
+
+/// <summary>
+/// G1's honest-flagging criterion over the whole FS-01 detection matrix: for every construct this
+/// front detects and does not render, the report carries an entry with a non-<c>rendered</c> status
+/// and a count of at least one — never <c>rendered</c>, and never absent.
+/// </summary>
+/// <remarks>
+/// <para><b>The matrix is FS-01's own two lists</b>, §2.2's part table and §4.9's content rules, and
+/// each row here is driven rather than described. The sibling suites already assert each row's
+/// wording, severity and count in detail (<see cref="DetectOnlyPartsTests"/>,
+/// <see cref="DetectOnlyContentTests"/>, <see cref="UnrenderedSheetsTests"/>,
+/// <see cref="DetectOnlyFixtureTests"/>); what none of them can assert is the property that makes
+/// G1's criterion a criterion — that the matrix is <em>complete</em>, that no row of it is missing
+/// an entry, and that no row of it is claimed as rendered. A construct is only dishonestly reported
+/// once, and it is at the point somebody adds a detection and forgets the <c>Add</c>.</para>
+/// <para><b>Not one aggregate workbook.</b> Four rows of the matrix are <c>unsupported</c> and would
+/// take a single aggregate off exit 1, which is the claim <c>PARSE/detect-only-parts</c> exists to
+/// make — its README says so, and the four are deliberately absent from it for that reason. So the
+/// inventory is driven one row at a time, over the fixture where the row lives and over an
+/// in-memory package where it does not, and the aggregate assertion is over the <em>union</em> of
+/// what those drives report.</para>
+/// </remarks>
+public sealed partial class Fs01HonestFlaggingTests
+{
+    /// <summary>
+    /// One row per construct FS-01 §2.2 and §4.9 detect without rendering: what it is, the feature
+    /// id it reports under, and the status the FS gives it.
+    /// </summary>
+    /// <remarks>
+    /// <c>Rendered</c> appears nowhere on purpose — a row of these two lists that reported
+    /// <c>rendered</c> would be the exact failure G1 criterion 2 is about.
+    /// </remarks>
+    public static TheoryData<string, string, FeatureStatus> Matrix => new()
+    {
+        // ---- §2.2, the parts ----
+        { "vbaProject", Features.F_PARSE_Macros, FeatureStatus.Skipped },
+        { "externalLink", Features.F_PARSE_ExternalLinksDetect, FeatureStatus.Skipped },
+        { "external-link refresh", Features.F_PARSE_ExternalLinksRefresh, FeatureStatus.Skipped },
+        { "connections", Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped },
+        { "pivotCacheDefinition", Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped },
+        { "customXml", Features.F_PARSE_PivotRefresh, FeatureStatus.Skipped },
+        { "comments", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
+        { "threadedComment", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
+        { "vmlDrawing", Features.F_LAY_CommentsPrint, FeatureStatus.Skipped },
+        { "table", Features.F_PARSE_Tables, FeatureStatus.Unsupported },
+        { "oleObject", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
+        { "control", Features.F_PARSE_EmbeddedObjects, FeatureStatus.Unsupported },
+
+        // ---- §4.9, the content ----
+        { "dataValidations", Features.F_PARSE_DataValidation, FeatureStatus.Skipped },
+        { "hyperlinks", Features.F_PARSE_Hyperlinks, FeatureStatus.Skipped },
+        { "phonetic present", Features.F_PARSE_Phonetic, FeatureStatus.Skipped },
+        { "phonetic displayed", Features.F_PARSE_Phonetic, FeatureStatus.Unsupported },
+        { "chartsheet unselected", Features.F_LAY_Chartsheet, FeatureStatus.Skipped },
+        { "chartsheet selected", Features.F_LAY_Chartsheet, FeatureStatus.Unsupported },
+        { "dialog sheet unselected", Features.F_PARSE_Workbook, FeatureStatus.Skipped },
+        { "dialog sheet selected", Features.F_PARSE_Workbook, FeatureStatus.Unsupported },
+        { "macro sheet unselected", Features.F_PARSE_Workbook, FeatureStatus.Skipped },
+        { "macro sheet selected", Features.F_PARSE_Workbook, FeatureStatus.Unsupported },
+
+        // ---- §2.3, the other construct that is present and not rendered ----
+        { "strict namespace", Features.F_PARSE_StrictOoxml, FeatureStatus.Unsupported },
+        { "AlternateContent with no Choice and no Fallback", Features.F_PARSE_McCompat, FeatureStatus.Skipped },
+    };
+
+    [Theory]
+    [MemberData(nameof(Matrix))]
+    public void Every_construct_the_front_detects_and_does_not_render_is_flagged(
+        string construct,
+        string featureId,
+        FeatureStatus status)
+    {
+        IReadOnlyList<FeatureEntry> features = Drive(construct);
+
+        FeatureEntry entry = features
+            .Where(candidate => string.Equals(candidate.Id, featureId, StringComparison.Ordinal)
+                && candidate.Status == status)
+            .ToList()
+            .ShouldHaveSingleItem($"{construct}: no {featureId}/{status} entry");
+
+        // G1 criterion 2, spelled: an entry, a status that is not `rendered`, and a count that says
+        // the construct was actually there.
+        entry.Status.ShouldNotBe(FeatureStatus.Rendered, construct);
+        entry.Count.ShouldBeGreaterThanOrEqualTo(1, construct);
+        entry.Locations.ShouldNotBeEmpty(construct);
+
+        // And nothing claims the same construct was rendered at the same time. A `rendered`
+        // aggregate beside the honest one would put both sentences in the report, and the reader has
+        // no way to tell which occurrence each covers.
+        features
+            .Where(candidate => string.Equals(candidate.Id, featureId, StringComparison.Ordinal)
+                && candidate.Status == FeatureStatus.Rendered)
+            .ShouldBeEmpty($"{construct}: {featureId} also claims rendered");
+    }
+
+    [Fact]
+    public void The_matrix_still_covers_every_row_of_the_FS_part_table()
+    {
+        // The completeness half. §2.2's table is read out of the normative document and every
+        // relationship-type suffix in it has to appear in the matrix above — except calcChain,
+        // whose own row reads "none / ignored silently".
+        IReadOnlyList<string> rows = PartTableSuffixes();
+
+        rows.Count.ShouldBeGreaterThanOrEqualTo(10, "the §2.2 row parser matched almost nothing");
+        rows.ShouldContain("calcChain");
+
+        foreach (string suffix in rows.Where(static row => !string.Equals(row, "calcChain", StringComparison.Ordinal)))
+        {
+            Matrix.Select(static row => (string)row[0]!).ShouldContain(
+                construct => construct.Contains(suffix, StringComparison.Ordinal),
+                $"§2.2 declares '{suffix}' and the honest-flagging matrix has no row for it");
+        }
+    }
+
+    [Fact]
+    public void The_calc_chain_row_and_the_auto_filter_are_the_only_sanctioned_silences()
+    {
+        // The two constructs FS-01 lets the front say nothing about — §2.2's calcChain row ("none /
+        // ignored silently (no fidelity impact)") and §4.9's autoFilter ("ignored silently — filter
+        // buttons are screen-only") — plus §3's `dimension`, which §3 words as "ignored" and whose
+        // silence is a security property rather than a fidelity one (a file must not be able to
+        // spoof the used range).
+        //
+        // Named here rather than left implicit, because "the front says nothing about this" is the
+        // one shape the theory above cannot audit: an entry that is absent because the FS says so
+        // and one that is absent because somebody forgot look identical in a report.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts));
+
+        foreach (string silent in new[] { "calcChain", "autoFilter", "dimension" })
+        {
+            run.Warnings
+                .Where(warning => warning.Message.Contains(silent, StringComparison.Ordinal))
+                .ShouldBeEmpty(silent);
+
+            run.Features
+                .SelectMany(static entry => entry.Locations)
+                .Where(location => location.ObjectId is not null
+                    && location.ObjectId.Contains(silent, StringComparison.Ordinal))
+                .ShouldBeEmpty(silent);
+        }
+    }
+
+    [Fact]
+    public void The_worksheet_dispatch_seam_carries_no_no_op_handler()
+    {
+        // The seam's own contract: WorksheetChildren replaced the IWorksheetElementHandler /
+        // DeferredWorksheetElements pair, whose whole job was to route §3 elements to modules that
+        // had not landed. §3's list has no such element left, so the placeholder is gone — and this
+        // is what keeps it gone, because a future front reaching for deferral again would otherwise
+        // reintroduce a silent drop with nothing failing.
+        FrontSource.Hits(["IWorksheetElementHandler", "DeferredWorksheetElements"]).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Every_element_section_3_lists_has_an_owner_in_the_dispatch()
+    {
+        // The other half: not "no placeholder" but "no gap". Every element §3's document-order list
+        // names is recognised somewhere in the front's sources, so an element the switch never
+        // learned about — which a forward reader would walk *into*, reading its children as the
+        // sheet's own — cannot sit unnoticed behind a passing suite.
+        string[] section3 =
+        [
+            "sheetPr", "pageSetUpPr", "dimension", "sheetViews", "sheetView", "sheetFormatPr",
+            "cols", "sheetData", "sheetProtection", "autoFilter", "mergeCells",
+            "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
+            "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "drawing", "legacyDrawing",
+            "tableParts", "extLst",
+        ];
+
+        foreach (string element in section3)
+        {
+            FrontSource.Mentioning([$"\"{element}\""]).ShouldNotBeEmpty(
+                $"§3 lists <{element}> and no front source names it");
+        }
+    }
+
+    [Fact]
+    public void Every_M1_feature_FS_01_owns_has_at_least_one_fixture()
+    {
+        // AUDIT 5's last clause, asked of the registry rather than of gen-features' console output:
+        // REG002 is "needs at least one fixture at gate G1", and the fixtures field is what it
+        // reads. Scoped to FS-01's own M1 rows — the registry as a whole is pre-G1 by design and
+        // reporting 129 rows here would say nothing about this front.
+        IReadOnlyList<string> missing =
+        [
+            .. from row in RegistryRows()
+               where string.Equals(row.Fs, "FS-01", StringComparison.Ordinal)
+                  && string.Equals(row.Milestone, "M1", StringComparison.Ordinal)
+                  && !row.HasFixtures
+               select row.Id,
+        ];
+
+        missing.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_registry_reader_this_audit_rests_on_actually_reads_FS_01_s_rows()
+    {
+        // Without this, a regex that matched nothing would report "no FS-01 row is missing a
+        // fixture" and be believed. FS-01's registry table declares 33 ids; the floor is that many
+        // rows found and every one of them carrying a milestone.
+        IReadOnlyList<(string Id, string Fs, string Milestone, bool HasFixtures)> rows =
+            [.. RegistryRows().Where(static row => string.Equals(row.Fs, "FS-01", StringComparison.Ordinal))];
+
+        rows.Count.ShouldBeGreaterThanOrEqualTo(33);
+        rows.ShouldAllBe(row => row.Milestone.Length > 0);
+        rows.Select(static row => row.Id).ShouldContain(Features.F_PARSE_XmlHardening);
+        rows.Where(static row => row.HasFixtures).ShouldNotBeEmpty();
+    }
+
+    /// <summary>Drives one row of the matrix and returns the features it reported.</summary>
+    private static IReadOnlyList<FeatureEntry> Drive(string construct) => construct switch
+    {
+        // Everything the committed detect-only fixture already carries — it is built to hold §2.2's
+        // and §4.9's whole `skipped` half at once.
+        "vbaProject" or "externalLink" or "external-link refresh" or "connections"
+            or "pivotCacheDefinition" or "customXml" or "comments" or "threadedComment"
+            or "vmlDrawing" or "dataValidations" or "hyperlinks" or "phonetic present" =>
+            WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.DetectOnlyParts)).Report.Features,
+
+        // The `unsupported` part rows, which the fixture deliberately leaves out: one relationship
+        // each, because either would take it off its exit-1 claim.
+        "table" => PartRun("table", "xl/tables/table1.xml"),
+        "oleObject" => PartRun("oleObject", "xl/embeddings/oleObject1.bin"),
+        "control" => PartRun("control", "xl/activeX/activeX1.xml"),
+
+        // §4.9's escalation: `c/@ph` on a cell that renders.
+        "phonetic displayed" => WorksheetRun.Build(TestPackage.WithWorksheetBody(
+            """<sheetData><row r="1"><c r="A1" ph="1"><v>1</v></c></row></sheetData>""")).Report.Features,
+
+        "chartsheet unselected" => SheetRun(SheetKind.Chartsheet, selected: false),
+        "chartsheet selected" => SheetRun(SheetKind.Chartsheet, selected: true),
+        "dialog sheet unselected" => SheetRun(SheetKind.DialogSheet, selected: false),
+        "dialog sheet selected" => SheetRun(SheetKind.DialogSheet, selected: true),
+        "macro sheet unselected" => SheetRun(SheetKind.MacroSheet, selected: false),
+        "macro sheet selected" => SheetRun(SheetKind.MacroSheet, selected: true),
+
+        "strict namespace" =>
+            GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace)).Report.Features,
+
+        "AlternateContent with no Choice and no Fallback" =>
+            WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.McAlternateContent)).Report.Features,
+
+        _ => throw new InvalidOperationException(
+            $"'{construct}' is in the matrix with no drive: add one rather than dropping the row."),
+    };
+
+    /// <summary>A workbook whose only extra is one §2.2 relationship.</summary>
+    private static IReadOnlyList<FeatureEntry> PartRun(string suffix, string target) =>
+        WorksheetRun.Build(TestPackage.WithWorkbookRels(
+        [
+            Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
+            new Rel("rId2", RelationshipRegistry.OfficeDocumentPrefix + suffix, target["xl/".Length..]),
+        ],
+            ("xl/worksheets/sheet1.xml", TestPackage.Worksheet()),
+            (target, "<stub/>"))).Report.Features;
+
+    /// <summary>§4.9's unrendered-sheet reporter, over one sheet of one kind.</summary>
+    private static IReadOnlyList<FeatureEntry> SheetRun(SheetKind kind, bool selected)
+    {
+        var builder = new ReportBuilder(GuardedRun.Messages);
+        var sheet = new Sheet(
+            0,
+            null,
+            "Target",
+            kind,
+            SheetVisibility.Visible,
+            RightToLeft: false,
+            SheetFormat.Unspecified,
+            [],
+            [],
+            [],
+            [],
+            [],
+            [],
+            null,
+            SheetDetections.None);
+
+        UnrenderedSheets.Report([sheet], selected ? new HashSet<int> { 0 } : [], builder);
+        return GraphRun.Seal(builder).Features;
+    }
+
+    /// <summary>The relationship-type suffixes FS-01 §2.2's table declares, in document order.</summary>
+    private static IReadOnlyList<string> PartTableSuffixes()
+    {
+        string document = File.ReadAllText(Path.Combine(
+            RepoPaths.Root,
+            "docs",
+            "FS",
+            "FS-01-parsing-model-styles.md"));
+
+        int start = document.IndexOf("### 2.2 Parts detected and reported only", StringComparison.Ordinal);
+        int end = document.IndexOf("### 2.3 ", StringComparison.Ordinal);
+        string section = document[start..end];
+
+        return
+        [
+            .. from Match match in PartRow().Matches(section)
+               // The header row's own cells and the |---|---| separator match the row shape too.
+               where !string.Equals(match.Groups["part"].Value.Trim(), "Part", StringComparison.Ordinal)
+                  && !match.Groups["part"].Value.Contains("---", StringComparison.Ordinal)
+               from name in match.Groups["types"].Value.Split(',')
+               let trimmed = name.Trim().Trim('`').Trim()
+               where trimmed.Length > 0
+               // The table writes some types as bare suffixes (`externalLink`) and some as full
+               // URIs (the vbaProject and threadedComment rows); the suffix is the last segment
+               // either way.
+               select trimmed[(trimmed.LastIndexOf('/') + 1)..],
+        ];
+    }
+
+    /// <summary>Every row of <c>spec/features.yaml</c>: id, owning FS, milestone, has-fixtures.</summary>
+    private static IEnumerable<(string Id, string Fs, string Milestone, bool HasFixtures)> RegistryRows()
+    {
+        foreach (string line in File.ReadLines(Path.Combine(RepoPaths.Root, "spec", "features.yaml")))
+        {
+            Match match = RegistryRow().Match(line);
+            if (match.Success)
+            {
+                yield return (
+                    match.Groups["id"].Value,
+                    match.Groups["fs"].Value,
+                    match.Groups["milestone"].Value,
+                    line.Contains("fixtures:", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    /// <summary>A §2.2 row: the part cell, then the relationship-type cell, of four.</summary>
+    [GeneratedRegex(
+        @"^\|(?<part>[^|]*)\|(?<types>[^|]*)\|[^|]*\|[^|]*\|",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex PartRow();
+
+    /// <summary>A <c>spec/features.yaml</c> entry line.</summary>
+    [GeneratedRegex(
+        @"id:\s*(?<id>F-[A-Za-z0-9-]+).*?milestone:\s*(?<milestone>[A-Za-z0-9]+).*?fs:\s*(?<fs>FS-[0-9]+)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex RegistryRow();
+}
