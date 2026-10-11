@@ -26,7 +26,7 @@ namespace Rendlio.Cli.Tests;
 /// pull command that fails for whoever copies it, and a workflow that reads the secret is a
 /// request to provision one the decision says to do without.
 /// <see cref="Ghcr_is_the_container_registry_of_record_and_no_workflow_wires_a_hub_secret"/> holds
-/// the four places that have to agree.
+/// every place that has to agree.
 /// </para>
 /// <para>
 /// These tests live in this project for the same reason as <see cref="AdrNumberingTests"/> and
@@ -39,6 +39,7 @@ public class FamilyContractSpineTests
     private const string Fs00 = "docs/FS/FS-00-architecture.md";
     private const string Fs08 = "docs/FS/FS-08-layout-ir.md";
     private const string Fs10 = "docs/FS/FS-10-cli.md";
+    private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
     private const string ContributingGuide = "CONTRIBUTING.md";
     private const string Workflows = ".github/workflows";
     private const string ReleaseWorkflow = $"{Workflows}/release.yml";
@@ -334,6 +335,22 @@ public class FamilyContractSpineTests
                     + "there — the name is held by a name-hold account only (FS-00 §2) — so the "
                     + "pull fails for whoever copies it.");
         }
+
+        // FS-13 §2.5's `ofl-only` row names the image that profile's container run happens in.
+        // It is one token inside a font-profile table, which is exactly how it drifts unnoticed —
+        // and a font profile citing a dead pull target sends its reader to Docker Hub for a
+        // container that was never published there.
+        string[] oflOnly =
+        [
+            .. TableRows(Section(ReadDoc(Fs13), 2, "2.5"))
+                .Where(row => string.Equals(row[0], "`ofl-only`", StringComparison.Ordinal))
+                .Select(row => string.Join(" | ", row)),
+        ];
+
+        // Self-check: a renamed profile would make the assertion below vacuous.
+        Assert.Single(oflOnly);
+
+        Assert.Contains($"`{GhcrImage}` image", oflOnly[0], StringComparison.Ordinal);
 
         string[] workflows =
         [
