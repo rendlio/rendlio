@@ -194,6 +194,24 @@ public class NumberFormatParserTargetTests
         "named-colour-mixed-case.fmt",
         "colorn-lower-bound.fmt",
         "colorn-upper-bound.fmt",
+
+        // FS-02 §12's and §13's fixtures, quoted code for code like §7's above. Every one compiles
+        // clean, and together they are this corpus's only Text sections — `four-section-numeric.fmt`
+        // carries an `@` in a section nothing selects, so until these landed no seed reached the
+        // §12 renderer at all. The three coloured ones are also the only seeds where §14's
+        // `[Red]`/`[Blue]` sits on a section that is not a Number one.
+        "text-at-in-fourth-section.fmt",
+        "text-at-after-literal.fmt",
+        "text-at-twice.fmt",
+        "fourth-section-literal-only.fmt",
+        "text-at-inside-colored-literals.fmt",
+        "text-at-then-fill.fmt",
+        "skip-width-then-text-at.fmt",
+        "text-at-alone.fmt",
+        "two-fraction-digits.fmt",
+        "text-at-after-colored-literal.fmt",
+        "text-at-with-color.fmt",
+        "colored-literal-only.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -537,7 +555,7 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other eighty-nine seeds yields at
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other one hundred and one seeds yields at
     /// most a few units of any one character, so <c>0</c> is the only class anything currently
     /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed
