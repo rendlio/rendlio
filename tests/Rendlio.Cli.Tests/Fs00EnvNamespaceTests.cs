@@ -44,6 +44,18 @@ public sealed class Fs00EnvNamespaceTests
         "ops-internal and exempt",
     ];
 
+    /// <summary>
+    /// The subset of <see cref="LoadBearing"/> whose phrase is a bare predicate complement — an
+    /// adjective that a single "not" or "no longer" inverts without disturbing the phrase itself.
+    /// Quoted here with the verb attached, which is the smallest context that makes the negated
+    /// sentence a different string.
+    /// </summary>
+    private static readonly string[] Unreversed =
+    [
+        "variables are family-scoped",
+        "are ops-internal and exempt",
+    ];
+
     [Fact]
     public void Section_2_fixes_the_rendlio_env_namespace_as_family_scoped()
     {
@@ -64,6 +76,46 @@ public sealed class Fs00EnvNamespaceTests
                     + "CI files, Dockerfiles and manifests are written against that rule, and the "
                     + "ignore-unknown half of it ships inside binaries that cannot be amended "
                     + "afterwards — so it changes by RFC, not by editing this paragraph.");
+        }
+    }
+
+    /// <summary>
+    /// The two anchors above that a polarity flip survives, re-read with the words that make each
+    /// an assertion rather than a mention. <c>Contains</c> cannot see a negation: "are no longer
+    /// family-scoped" still contains "family-scoped", and "are not ops-internal and exempt" still
+    /// contains "ops-internal and exempt" — so on those two the phrase list would pass a §2 that
+    /// says the opposite of what it is there to hold. The other three anchor themselves, because
+    /// reversing them has to delete the words ("is not ignored, and is an error", "does not take
+    /// precedence over the family name…"), and
+    /// <see cref="Section_2_fixes_the_rendlio_env_namespace_as_family_scoped"/> catches those.
+    /// <para>
+    /// Measured rather than reasoned. Thirteen mutations were walked through this gate: the
+    /// paragraph deleted, the paragraph moved verbatim into §3, the table row's prefix retitled,
+    /// each of the five phrases softened, each of the four reversible claims negated, and a
+    /// carve-out appended with the rule left intact. Ten came back red. Two are the negations this
+    /// test adds. The thirteenth is the one neither test catches and no phrase list can — the rule
+    /// kept word for word and contradicted by the sentence after it ("An engine MAY reject an
+    /// unrecognised <c>RENDLIO_*</c> variable when…"). Catching that needs §2 pinned as a closed
+    /// set of paragraphs, which would then fail every legitimate edit to the naming table above
+    /// it. So it stays a review obligation, named here to be a known limit rather than an assumed
+    /// absence.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void Section_2_asserts_the_two_reversible_claims_rather_than_mentioning_them()
+    {
+        string section = SectionTwo();
+
+        foreach (string clause in Unreversed)
+        {
+            Assert.True(
+                section.Contains(clause, StringComparison.Ordinal),
+                $"{Fs00} §2 no longer says \"{clause}\". Every word of the rule is still there to "
+                    + "be found one at a time, so the phrase list above stays green; what changed "
+                    + "is the polarity of the claim those words make. A §2 reading \"no longer "
+                    + "family-scoped\", or \"not ops-internal and exempt\", revokes the contract "
+                    + "while keeping its vocabulary — and the revocation reaches user CI "
+                    + "files and already-shipped binaries just as the contract did.");
         }
     }
 
