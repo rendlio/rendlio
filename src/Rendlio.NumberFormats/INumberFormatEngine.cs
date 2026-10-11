@@ -84,7 +84,9 @@ public interface INumberFormatEngine
     /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="value"/> is a <see cref="CellValueKind.Number"/> that is not finite, or its
-    /// <see cref="CellValue.Kind"/> is not one of §2's five.
+    /// <see cref="CellValue.Kind"/> is not one of §2's five, or it is an
+    /// <see cref="CellValueKind.Error"/> whose <see cref="CellValue.Error"/> is not one of FS-01
+    /// §4.3's fifteen kinds.
     /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="value"/> is a <see cref="CellValueKind.Text"/>, or an

@@ -21,8 +21,12 @@ internal static class ErrorLiterals
     /// <returns>The literal.</returns>
     /// <exception cref="InvalidOperationException">
     /// <paramref name="error"/> is <see cref="ExcelError.Unknown"/>, which has no canonical literal,
-    /// or is outside the enum altogether. Both are caller errors this module resolves before it
-    /// asks: <see cref="NumberFormatEngine.Format"/> takes the <c>Unknown</c> branch first.
+    /// or is outside the enum altogether. This throw is a module-internal invariant, not a contract
+    /// with a caller of <see cref="INumberFormatEngine"/>: <see cref="NumberFormatEngine.Format"/>
+    /// resolves <em>both</em> shapes before it asks — an out-of-enum value becomes an
+    /// <see cref="ArgumentOutOfRangeException"/> at that boundary and <c>Unknown</c> takes its own
+    /// branch — so reaching either arm here means this module asked a question it had already
+    /// answered.
     /// </exception>
     internal static string Of(ExcelError error) => error switch
     {
