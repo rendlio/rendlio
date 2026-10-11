@@ -46,18 +46,36 @@ public sealed class Fs01DeterminismTests
     {
         // Every sweep in this file is exactly as wide as this list, and a discovery that narrowed
         // — one glob character, one area name — would still report a green Theory over whatever it
-        // did find. An empty list xunit would call out by itself; a list of three it would not. So
-        // the count is floored at the 31 fixture directories the front committed.
-        FrontFixtureInventory.Inputs.Count.ShouldBeGreaterThanOrEqualTo(31);
+        // did find. An empty list xunit would call out by itself; a list of three it would not.
+        //
+        // Two floors, because the front's tree is two counts and only one of them is this list's:
+        // 31 fixture directories, and 38 workbooks across them. Flooring only at 31 is the bug
+        // this pair replaces — narrowing the glob from `input*.xls*` to `input.xlsx` drops all
+        // seven secondary workbooks, leaves exactly 31, and passes.
+        IReadOnlyList<string> inputs = FrontFixtureInventory.Inputs;
+
+        inputs.Count.ShouldBeGreaterThanOrEqualTo(38);
+
+        inputs.Select(static input => input[..input.LastIndexOf('/')])
+            .Distinct(StringComparer.Ordinal)
+            .Count()
+            .ShouldBeGreaterThanOrEqualTo(31);
+
+        // And the gap between the two floors, named rather than left to arithmetic: a directory
+        // whose subject is its *second* workbook is the case neither generator list carries, and
+        // the case tree-discovery exists for. Counted on its own so it survives the front growing
+        // — seven directories added tomorrow would satisfy the 38 without any secondary at all.
+        inputs.Count(static input => !input.EndsWith("/input.xlsx", StringComparison.Ordinal))
+            .ShouldBeGreaterThanOrEqualTo(7);
 
         foreach (string area in FrontFixtureInventory.Areas)
         {
-            FrontFixtureInventory.Inputs.ShouldContain(
+            inputs.ShouldContain(
                 input => input.StartsWith(area + "/", StringComparison.Ordinal),
                 $"no workbook found under spec/fixtures/{area}");
         }
 
-        foreach (string input in FrontFixtureInventory.Inputs)
+        foreach (string input in inputs)
         {
             File.Exists(FrontFixtureInventory.Absolute(input)).ShouldBeTrue(input);
         }
@@ -66,7 +84,7 @@ public sealed class Fs01DeterminismTests
         // have quietly stopped seeing a directory those lists still name.
         foreach (string fixture in ParseFixtures.All.Concat(StyleFixtures.All))
         {
-            FrontFixtureInventory.Inputs.ShouldContain($"{fixture}/input.xlsx");
+            inputs.ShouldContain($"{fixture}/input.xlsx");
         }
     }
 
@@ -159,7 +177,7 @@ public sealed class Fs01DeterminismTests
         // returned "no difference" for everything — the self-test ValidatorSelfTests does for the
         // schema validator, for the same reason. Against a local shape rather than a model record
         // so the cases stay readable; that the walk copes with the real model's shapes is what the
-        // 37-workbook sweep above demonstrates.
+        // 38-workbook sweep above demonstrates.
         var node = new Node("a", 0, [new Node("b", 1), new Node("c", 2)]);
 
         StructuralEquivalence.FirstDifference(node, node with { }, "same").ShouldBeNull();

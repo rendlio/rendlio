@@ -6,7 +6,7 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// <para><b>Why a source scan on top of the double-run sweep.</b>
-/// <see cref="Fs01DeterminismTests"/> proves the front is deterministic on the 37 workbooks the
+/// <see cref="Fs01DeterminismTests"/> proves the front is deterministic on the 38 workbooks the
 /// front committed, on this machine, in this locale. It cannot prove it on the next workbook or
 /// under the next locale: a read of the ambient culture only diverges once the two runs are in
 /// different cultures, and a clock read only diverges once the two runs straddle whatever boundary

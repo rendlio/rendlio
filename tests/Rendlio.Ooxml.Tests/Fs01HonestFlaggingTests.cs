@@ -11,7 +11,11 @@ namespace Rendlio.Ooxml.Tests;
 /// </summary>
 /// <remarks>
 /// <para><b>The matrix is FS-01's own two lists</b>, §2.2's part table and §4.9's content rules, and
-/// each row here is driven rather than described. The sibling suites already assert each row's
+/// each row here is driven rather than described. Only §2.2 is <em>parsed</em> out of the document
+/// (<see cref="PartTableSuffixes"/>), because it is a table and a table has a row shape; §4.9's
+/// eight bullets are transcribed, so a bullet added there does not arrive here as a failure the way
+/// a part row does. All eight are covered today — the transcription is the thing to re-check when
+/// §4.9 changes. The sibling suites already assert each row's
 /// wording, severity and count in detail (<see cref="DetectOnlyPartsTests"/>,
 /// <see cref="DetectOnlyContentTests"/>, <see cref="UnrenderedSheetsTests"/>,
 /// <see cref="DetectOnlyFixtureTests"/>); what none of them can assert is the property that makes
@@ -294,8 +298,17 @@ public sealed partial class Fs01HonestFlaggingTests
             "FS",
             "FS-01-parsing-model-styles.md"));
 
-        int start = document.IndexOf("### 2.2 Parts detected and reported only", StringComparison.Ordinal);
-        int end = document.IndexOf("### 2.3 ", StringComparison.Ordinal);
+        const string Heading = "### 2.2 Parts detected and reported only";
+        const string NextHeading = "### 2.3 ";
+
+        int start = document.IndexOf(Heading, StringComparison.Ordinal);
+        int end = document.IndexOf(NextHeading, StringComparison.Ordinal);
+
+        // Checked, because an unchecked -1 slices as `document[-1..end]` and the reader gets an
+        // ArgumentOutOfRangeException where they needed the name of the heading that moved.
+        start.ShouldBeGreaterThanOrEqualTo(0, $"FS-01 has no heading '{Heading}'");
+        end.ShouldBeGreaterThan(start, $"FS-01 has no heading '{NextHeading}' after '{Heading}'");
+
         string section = document[start..end];
 
         return

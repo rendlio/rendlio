@@ -315,7 +315,7 @@ public sealed class Fs01OrderingContractTests
     [MemberData(nameof(FrontInputs))]
     public void Feature_entries_come_out_by_id_then_status(string input)
     {
-        // FS-09 §6's other two ordering rules, over the same 37 workbooks: features by id, then by
+        // FS-09 §6's other two ordering rules, over the same 38 workbooks: features by id, then by
         // status in §3's declaration order when one id carries several.
         IReadOnlyList<FeatureEntry> features =
             WorksheetRun.BuildFile(FrontFixtureInventory.Absolute(input)).Report.Features;

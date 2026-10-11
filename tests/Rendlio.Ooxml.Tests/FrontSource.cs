@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
-/// The authored sources of the three <c>src/</c> projects FS-01 owns, for the audits whose subject
-/// is "which files reach this API" rather than "what does this input produce".
+/// The authored sources the FS-01 §7 audits scan, for the questions whose subject is "which files
+/// reach this API" rather than "what does this input produce".
 /// </summary>
 /// <remarks>
 /// Shared by <see cref="Fs01SourcePurityTests"/> (§7's purity clause), <see cref="Fs01ExitMappingTests"/>
@@ -14,7 +14,16 @@ namespace Rendlio.Ooxml.Tests;
 /// </remarks>
 internal static class FrontSource
 {
-    /// <summary>The <c>src/</c> projects FS-01 owns.</summary>
+    /// <summary>
+    /// The projects scanned: the two FS-01 owns, plus <c>Rendlio.Report</c>, which is FS-09's.
+    /// </summary>
+    /// <remarks>
+    /// Wider than the front on purpose, and only in the safe direction. §7's purity clause and its
+    /// "all via the status ladder" are both claims about an <em>absence</em> — a scan that reached
+    /// fewer files could pass by not looking, and one that reaches more cannot. The ladder, the
+    /// builder and the report record live in <c>Rendlio.Report</c>, so a mapping that grew there
+    /// is a mapping this front's verdicts would come out of.
+    /// </remarks>
     internal static IReadOnlyList<string> Projects { get; } = ["Rendlio.Ooxml", "Rendlio.Model", "Rendlio.Report"];
 
     /// <summary>
