@@ -191,10 +191,19 @@ public sealed class BooleanErrorBlankTests
     }
 
     /// <summary>
-    /// §13's "entirely" against the section kinds this front has not landed yet — the consequence
-    /// <see cref="Codes"/> cannot show, because every code there renders for a number as well.
+    /// §13's "entirely" against codes a bypass kind must ignore whole — eight of them carrying a
+    /// section kind this front has not landed yet, which is the consequence <see cref="Codes"/>
+    /// cannot show, because every code there renders for a number as well.
     /// </summary>
-    /// <param name="code">A code whose numeric rendering is staged.</param>
+    /// <remarks>
+    /// The ninth is <c>0.00</c>, whose numeric rendering did land (§7), and it is here for the
+    /// reason it is in
+    /// <see cref="TextSectionTests.A_numeric_only_code_still_renders_a_text_value"/>: it is the
+    /// control that says the bypass is §13 ignoring the code, not a staged throw that happened not
+    /// to be reached. When the last of the eight lands, that is the row this theory keeps.
+    /// </remarks>
+    /// <param name="code">A code a bypass kind must ignore entirely — <c>0.00</c> renders for a
+    /// number, the other eight are staged.</param>
     [Theory]
     [InlineData("0.00")]
     [InlineData("0.00E+00")]
@@ -205,12 +214,12 @@ public sealed class BooleanErrorBlankTests
     [InlineData("[>=100]\"big\";0")]
     [InlineData("0;0;0")]
     [InlineData("[>1]\"big\"")]
-    public void A_staged_numeric_rendering_is_never_reached_by_the_kinds_that_bypass(string code)
+    public void A_numeric_only_code_is_never_reached_by_the_kinds_that_bypass(string code)
     {
         // A boolean in a column formatted `yyyy-mm-dd` is an ordinary workbook, and §13 answers it
         // completely: TRUE, whatever §10 has or has not landed. Reaching the staged throw would fail
         // a conversion FS-02 has a full answer for — the same failure
-        // TextSectionTests.A_staged_numeric_rendering_still_renders_a_text_value pins for §12.
+        // TextSectionTests.A_numeric_only_code_still_renders_a_text_value pins for §12.
         Render(code, CellValue.ForBoolean(true)).Segments.ShouldBe([new OutText("TRUE")], code);
         Render(code, CellValue.ForError(ExcelError.Div0)).Segments.ShouldBe([new OutText("#DIV/0!")], code);
         Render(code, CellValue.Blank).Segments.ShouldBeEmpty(code);

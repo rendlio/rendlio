@@ -181,12 +181,20 @@ public sealed class TextSectionTests
     }
 
     /// <summary>
-    /// The staged section kinds, from a text value's side. <see cref="NumberFormatEngineTests"/>
-    /// asserts each of these codes throws for a <em>number</em>, and its remark says a text value
-    /// renders anyway "because §12 selects for it without reaching §6" — which is a claim about
-    /// dispatch order, and worth a test rather than a sentence.
+    /// The codes carrying no text section at all, from a text value's side.
+    /// <see cref="NumberFormatEngineTests"/> asserts that eight of these nine throw for a
+    /// <em>number</em>, and its remark says a text value renders anyway "because §12 selects for it
+    /// without reaching §6" — which is a claim about dispatch order, and worth a test rather than a
+    /// sentence.
     /// </summary>
-    /// <param name="code">A code whose numeric rendering is staged.</param>
+    /// <remarks>
+    /// <c>0.00</c> is the ninth, and it is here deliberately: §7 landed, so it is the one row whose
+    /// numeric rendering would have succeeded. That makes it the control — without it the theory
+    /// could pass because a staged throw happened not to be reached, which is a weaker claim than
+    /// §12 rule 1 owning the text value whatever the section kind beside it does.
+    /// </remarks>
+    /// <param name="code">A code with no text section in it — <c>0.00</c> renders for a number, the
+    /// other eight are staged.</param>
     [Theory]
     [InlineData("0.00")]
     [InlineData("0.00E+00")]
@@ -197,12 +205,12 @@ public sealed class TextSectionTests
     [InlineData("[>=100]\"big\";0")]
     [InlineData("0;0;0")]
     [InlineData("[>1]\"big\"")]
-    public void A_staged_numeric_rendering_still_renders_a_text_value(string code)
+    public void A_numeric_only_code_still_renders_a_text_value(string code)
     {
-        // None of these carries a text section, so §12 rule 1 is the whole rendering and the staged
-        // renderer is never asked for one. The failure this pins is not cosmetic: a
-        // NotImplementedException here would mean one text cell in a date-formatted column takes
-        // down the conversion of a workbook that FS-02 has a complete answer for.
+        // None of these carries a text section, so §12 rule 1 is the whole rendering and no numeric
+        // renderer — landed or staged — is ever asked for one. The failure this pins is not
+        // cosmetic: a NotImplementedException here would mean one text cell in a date-formatted
+        // column takes down the conversion of a workbook that FS-02 has a complete answer for.
         FormatResult result = Render(code, CellValue.ForText("abc"));
 
         result.Segments.ShouldBe([new OutText("abc")], code);
