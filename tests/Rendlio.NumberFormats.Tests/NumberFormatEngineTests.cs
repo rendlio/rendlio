@@ -152,9 +152,11 @@ public sealed class NumberFormatEngineTests
     /// <c>@</c> — §12 landed, <see cref="TextSectionTests"/> owns it — and with it the whole
     /// value-kind theory that used to sit below: §13's three kinds render, so there is no
     /// unimplemented value kind left to name.</para>
-    /// <para>What remains is the three numeric section kinds below, and nothing else. Every case
-    /// here is a <em>numeric</em> value: a text value under any of these codes renders, because §12
-    /// selects for it without reaching §6.</para>
+    /// <para>What remains is the three numeric section kinds the rows below name — §8, §9 and
+    /// §10.5. §7's rendering landed with <see cref="NumberSectionRenderer"/> and §10's with the date
+    /// renderer, which is why no row here is a plain <c>0.00</c> and none is a date code. Every case
+    /// here is therefore a <em>numeric</em> value: a text value under any of these codes renders,
+    /// because §12 selects for it without reaching §6.</para>
     /// </remarks>
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>

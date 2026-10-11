@@ -220,14 +220,17 @@ the corpus: until they landed the only seeds carrying either were `condition-on-
 and are **not spec fixtures**: no Excel behaviour is claimed for them, and none is inferred from
 them.
 
-**Twelve of them are the corpus's only text sections.** `@` had been in this corpus since
+**Ten of them are the corpus's only text sections.** `@` had been in this corpus since
 `four-section-numeric.fmt`, but only as the fourth section of a code fed a number — a section
-nothing there selects — so no seed reached FS-02 §12's renderer at all. The twelve quoted from
-`NUM/text-at` and `NUM/bool-error` are what put a *selected* text section in front of AFL: §3's
+nothing there selects — so no seed reached FS-02 §12's renderer at all. Those ten, quoted from
+`NUM/text-at` and `NUM/bool-error`, are what put a *selected* text section in front of AFL: §3's
 first-text-section rule, rule 2's `@`-per-copy emission, rule 4's numeric-through-`@` route into
 §11, and — in the three coloured ones — §14's modifier sitting on a section that is not a Number
-one. They are also why `0.00` finally has a seed of its own; the corpus had reached the plainest
-Number section §4 spells only through longer codes that dress it up.
+one. The remaining two of the twelve carry no text section at all, and each closes a different gap:
+`two-fraction-digits.fmt` is why `0.00` finally has a seed of its own, the corpus having reached the
+plainest Number section §4 spells only through longer codes that dress it up, and
+`colored-literal-only.fmt` puts §14's modifier on a LiteralOnly section, which is a colour with no
+placeholder of any kind to carry it.
 
 **Why the hostile locale seed uses an LCID no culture has.** `currency-locale.fmt` (`[$€-407]`) was
 this corpus's only W2104 seed, and it stopped being one the day §15.4's culture snapshot landed and
