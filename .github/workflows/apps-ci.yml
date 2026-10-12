@@ -229,7 +229,9 @@ jobs:
       # (which binary this is, and that it answers), `fixtures` (the fixtures still carry the byte
       # properties the rows depend on) and `roster` (which contracts this leg declines to check).
       # Deliberately NOT `selftest` or `determinism` — both drive a full C1 convert, which a
-      # diagnose-only engine build cannot yet do; they arrive with B2-20.
+      # diagnose-only engine build cannot yet do; they arrive with B2-20. Nor `doc`, which checks
+      # CONFORMANCE.md's own cross-references and so says the same thing on every leg: the stub leg
+      # above runs it on every PR, and running it twice would only cost a second engine build.
       #
       # Rows T8–T10 need no exclusion: they carry [StubOnlyFact] and skip themselves against a real
       # binary with CONFORMANCE.md OPEN-B named in the reason.
