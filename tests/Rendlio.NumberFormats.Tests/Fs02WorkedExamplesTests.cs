@@ -55,32 +55,27 @@ public sealed class Fs02WorkedExamplesTests
     /// </summary>
     private static readonly Regex ExampleRow = new(
         @"^\|\s*(?<number>[0-9]{1,2})\s*\|(?<value>[^|]*)\|(?<code>[^|]*)\|(?<expected>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>A backticked span of a table cell.</summary>
     private static readonly Regex Quoted = new(
         @"`(?<span>[^`]*)`",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>A W-code §18 names in prose, e.g. row 39's <c>W2105</c>.</summary>
     private static readonly Regex WarningCode = new(
         @"W2[0-9]{3}",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>An sRGB triple §18 names in prose, e.g. row 10's <c>#FF0000</c>.</summary>
     private static readonly Regex Srgb = new(
         @"#(?<rgb>[0-9A-Fa-f]{6})\b",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>A value class §18 names in prose, e.g. row 41's <c>class Text</c>.</summary>
     private static readonly Regex ClassName = new(
         @"class (?<name>[A-Z][a-z]+)",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>Every NUM fixture case that claims a §18 row, as (fixture id, case index, row).</summary>
     public static TheoryData<string, int, int> RowClaims

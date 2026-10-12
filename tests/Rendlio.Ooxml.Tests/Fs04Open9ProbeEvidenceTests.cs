@@ -48,13 +48,11 @@ public sealed class Fs04Open9ProbeEvidenceTests
     /// </summary>
     private static readonly Regex Sha256Literal = new(
         @"\b[0-9a-f]{64}\b",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     private static readonly Regex HashRow = new(
         @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>
     /// The five attributes of FS-04 §1's classic default column, the token the FS must state for
@@ -383,8 +381,7 @@ public sealed class Fs04Open9ProbeEvidenceTests
     /// </summary>
     private static readonly Regex Citation = new(
         @"spec/fixtures/[A-Za-z0-9._/-]+\.(?:xlsx|md)|docs/internal/oracle-probes/[A-Za-z0-9._-]+\.md|tools/oracle-probe/[A-Za-z0-9._-]+\.(?:ps1|md)",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// FS-04 §1's classic-default block: the bullet that introduces it through the paragraph that
@@ -420,11 +417,11 @@ public sealed class Fs04Open9ProbeEvidenceTests
         return WhitespaceRun.Replace(source[open..close].Replace("///", " ", StringComparison.Ordinal), " ");
     }
 
-    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None, TimeSpan.FromSeconds(5));
+    private static readonly Regex WhitespaceRun = new(@"\s+", RegexOptions.None);
 
     /// <summary>A top-level numbered list item — one read-out path in the record's §3.</summary>
     private static readonly Regex NumberedPath = new(
-        @"^\d+\. \*\*", RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+        @"^\d+\. \*\*", RegexOptions.Multiline);
 
     /// <summary>
     /// The slice of a document between two markers. Both must be present and in order, so a

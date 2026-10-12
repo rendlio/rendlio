@@ -182,9 +182,9 @@ public sealed partial class ReportTests
         return string.Concat(aggregate.AsSpan(0, from), aggregate.AsSpan(to));
     }
 
-    [GeneratedRegex("`([0-9a-f]{16})`", RegexOptions.None, matchTimeoutMilliseconds: 5000)]
+    [GeneratedRegex("`([0-9a-f]{16})`", RegexOptions.None)]
     private static partial Regex ShortId();
 
-    [GeneratedRegex(@"\| Population hash \| `([0-9a-f-]+)` \|", RegexOptions.None, matchTimeoutMilliseconds: 5000)]
+    [GeneratedRegex(@"\| Population hash \| `([0-9a-f-]+)` \|", RegexOptions.None)]
     private static partial Regex PopulationHash();
 }

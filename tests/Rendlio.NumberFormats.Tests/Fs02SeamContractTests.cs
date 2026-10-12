@@ -51,50 +51,42 @@ public sealed class Fs02SeamContractTests
     /// </summary>
     private static readonly Regex WarningRow = new(
         @"^\|\s*(?<code>W2[0-9]{3})\s*\|\s*(?<severity>[a-z]+)\s*\|(?<template>(?:\\.|[^|\\])*)\|(?<when>(?:\\.|[^|\\])*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>One <c>id</c> + <c>`code`</c> pair of §16's table; each row prints two.</summary>
     private static readonly Regex BuiltInPair = new(
         @"\|\s*(?<id>[0-9]{1,2})\s*\|\s*`(?<code>[^`]+)`",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>§16's reserved-block sentence, where the reserved ranges are declared.</summary>
     private static readonly Regex ReservedBlocks = new(
         @"^Ids (?<a1>[0-9]+)–(?<a2>[0-9]+) and (?<b1>[0-9]+)–(?<b2>[0-9]+) are reserved",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>§16's unpinned-block sentence — the Seam 5 answer.</summary>
     private static readonly Regex UnpinnedBlock = new(
         @"\*\*Ids (?<a>[0-9]+)–(?<b>[0-9]+) have no pinned code in this FS",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status.</summary>
     private static readonly Regex DiagnosticKindMember = new(
         @"^\s{4}(?<member>[A-Za-z][A-Za-z0-9]*)[,\s}]+//\s*(?<code>W2[0-9]{3})\s*\|(?<id>[^|]*)\|(?<status>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>An <c>Open decisions</c> row: <c>| OPEN-n | question | discovery task |</c>.</summary>
     private static readonly Regex OpenRow = new(
         @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>A row of FS-12 §5's registry: <c>| limit | env | cli | default | on breach |</c>.</summary>
     private static readonly Regex LimitRow = new(
         @"^\|\s*(?<limit>[^|]+)\|(?<env>[^|]*)\|(?<cli>[^|]*)\|(?<fallback>[^|]*)\|(?<breach>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>Any <c>RENDLIO_*</c> override name, wherever it is mentioned.</summary>
     private static readonly Regex OverrideName = new(
         @"RENDLIO_[A-Z0-9_]+",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// A <c>{name}</c> or <c>{name:spec}</c> hole as an FS module writes it, against the code's
@@ -103,14 +95,12 @@ public sealed class Fs02SeamContractTests
     /// </summary>
     private static readonly Regex NamedPlaceholder = new(
         @"\{[A-Za-z][A-Za-z0-9]*(?<spec>:[^}]+)?\}",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>A registry feature id, as the FS modules and the registry both spell them.</summary>
     private static readonly Regex FeatureIdReference = new(
         @"(?<![A-Za-z0-9-])F-[A-Z]{2,4}-[a-z0-9]+(?:-[a-z0-9]+)*",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// Every way FS-02 used to refer to §4's unrecognised-bracketed-modifier feature id without
@@ -120,8 +110,7 @@ public sealed class Fs02SeamContractTests
     /// </summary>
     private static readonly Regex DeferredIdSite = new(
         @"§4's new id|new\*{0,2} ?\*{0,2}NUM feature id|against a new id|unregistered modifier id",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// The one published template that is not a valid composite format string. W2110 prints
@@ -256,7 +245,7 @@ public sealed class Fs02SeamContractTests
         string fs02 = RepoPaths.Text(Fs02);
         fs02.ShouldContain("255 UTF-16 units");
         fs02.ShouldContain("10 000-entry cache capacity");
-        Regex.Count(fs02, "FS-12 §5", RegexOptions.None, TimeSpan.FromSeconds(5))
+        Regex.Count(fs02, "FS-12 §5", RegexOptions.None)
             .ShouldBeGreaterThanOrEqualTo(3);
     }
 
@@ -432,7 +421,7 @@ public sealed class Fs02SeamContractTests
         List<string> carried =
         [
             .. CarrierRows().SelectMany(static row =>
-                Regex.Matches(row, "W2[0-9]{3}", RegexOptions.None, TimeSpan.FromSeconds(5))
+                Regex.Matches(row, "W2[0-9]{3}", RegexOptions.None)
                     .Select(static match => match.Value)),
         ];
         carried.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ShouldBe(published);
@@ -777,8 +766,7 @@ public sealed class Fs02SeamContractTests
         string title = Regex.Match(
             RepoPaths.Text(Registry),
             @"id: F-NUM-builtin,\s*area: NUM,\s*title: ""(?<title>[^""]+)""",
-            RegexOptions.None,
-            TimeSpan.FromSeconds(5)).Groups["title"].Value;
+            RegexOptions.None).Groups["title"].Value;
 
         title.ShouldNotBeEmpty();
         RepoPaths.Text(Fs02).ShouldContain($"(\"{title}\")");
@@ -854,8 +842,7 @@ public sealed class Fs02SeamContractTests
         Regex.Match(
                 document,
                 "public enum " + name + @" \{(?<members>[^}]*)\}",
-                RegexOptions.None,
-                TimeSpan.FromSeconds(5))
+                RegexOptions.None)
             .Groups["members"].Value
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -881,7 +868,7 @@ public sealed class Fs02SeamContractTests
         rows.Single(row => string.Equals(row.Groups["number"].Value, number, StringComparison.Ordinal)).Value;
 
     private static int CountedWord(string document, string pattern) =>
-        NumberWords[Regex.Match(document, pattern, RegexOptions.None, TimeSpan.FromSeconds(5))
+        NumberWords[Regex.Match(document, pattern, RegexOptions.None)
             .Groups["count"].Value];
 
     private static string NumberWord(int value) =>

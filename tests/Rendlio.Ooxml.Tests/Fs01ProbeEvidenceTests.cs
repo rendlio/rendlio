@@ -68,8 +68,7 @@ public sealed class Fs01ProbeEvidenceTests
     /// </summary>
     private static readonly Regex HashRow = new(
         @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>
     /// Any probe-record table row that quotes an <c>a:sysClr</c> element. Both §4 tables use
@@ -78,20 +77,17 @@ public sealed class Fs01ProbeEvidenceTests
     /// </summary>
     private static readonly Regex SysClrRow = new(
         @"^\| `<a:sysClr val=""(?<val>[A-Za-z0-9]+)""[^`]*`[^|]*\|(?<tail>.*)$",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
-    private static readonly Regex Rgb = new("`(?<rgb>[0-9A-F]{6})`", RegexOptions.None, TimeSpan.FromSeconds(5));
+    private static readonly Regex Rgb = new("`(?<rgb>[0-9A-F]{6})`", RegexOptions.None);
 
     private static readonly Regex WarningRow = new(
         @"^\| (?<code>W[0-9]{4}) \| (?<severity>[a-z/]+) \|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     private static readonly Regex Citation = new(
         @"spec/fixtures/[A-Za-z0-9._/-]+|docs/internal/oracle-probes/[A-Za-z0-9._/-]+|tests/[A-Za-z0-9._/-]+",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>The six format groups of FS-01 §6.2 and the <c>apply*</c> flag each is gated by.</summary>
     private static readonly (string Group, string Flag)[] FormatGroups =

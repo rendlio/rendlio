@@ -128,8 +128,7 @@ internal static class JsonSchemaValidator
             && !System.Text.RegularExpressions.Regex.IsMatch(
                 value,
                 pattern.GetString()!,
-                System.Text.RegularExpressions.RegexOptions.None,
-                TimeSpan.FromSeconds(2)))
+                System.Text.RegularExpressions.RegexOptions.None))
         {
             errors.Add($"{path}: '{value}' does not match pattern {pattern.GetString()}");
         }

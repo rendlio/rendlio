@@ -18,16 +18,14 @@ public sealed class NumberFormatCompilerTests
     /// <summary>One <c>id</c> + <c>`code`</c> pair of §16's table; each row prints two.</summary>
     private static readonly Regex BuiltInPair = new(
         @"\|\s*(?<id>[0-9]{1,2})\s*\|\s*`(?<code>[^`]+)`",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// One <c>`[Name]`</c> + <c>#RRGGBB</c> pair of §14's colour table; each row prints two.
     /// </summary>
     private static readonly Regex NamedColorPair = new(
         @"\|\s*`\[(?<name>[A-Za-z]+)\]`\s*\|\s*#(?<rgb>[0-9A-Fa-f]{6})",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
