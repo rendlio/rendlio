@@ -212,6 +212,25 @@ public class NumberFormatParserTargetTests
         "text-at-after-colored-literal.fmt",
         "text-at-with-color.fmt",
         "colored-literal-only.fmt",
+
+        // FS-02 §10.5 and §10.6's fixtures: seven clean Elapsed sections and four Date ones. They
+        // are the corpus's reach into §4's bracketed elapsed tokens and its legal subsecond runs —
+        // `date-elapsed-fraction.fmt` above has the only other elapsed section and it is
+        // hand-authored, `subsecond-overlong.fmt` the only other subsecond run and it is the clamped
+        // one. Clean, because §10.5's own rejection (rule 6's calendar field) needs a token none of
+        // these carries: what a byte flip inside them reaches is ScanBracket's five branches and the
+        // `.0` run's two, not a diagnostic.
+        "elapsed-hour-minute.fmt",
+        "elapsed-minute-second.fmt",
+        "elapsed-hour-minute-second.fmt",
+        "elapsed-hour-literals.fmt",
+        "elapsed-hour-padded.fmt",
+        "elapsed-minute-only.fmt",
+        "elapsed-second-only.fmt",
+        "subsecond-two-digits.fmt",
+        "subsecond-one-digit.fmt",
+        "elapsed-subsecond.fmt",
+        "date-time-padded.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>

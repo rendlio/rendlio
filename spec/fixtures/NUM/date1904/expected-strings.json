@@ -1,0 +1,142 @@
+{
+  "engineCulture": "en-US",
+  "date1904": true,
+  "cases": [
+    {
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "yyyy-mm-dd",
+      "expect": {
+        "segments": [
+          {
+            "text": "2027-01-02"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "yyyy-mm-dd",
+      "date1904": false,
+      "expect": {
+        "segments": [
+          {
+            "text": "2023-01-01"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": -1.5
+      },
+      "formatCode": "[h]:mm",
+      "expect": {
+        "segments": [
+          {
+            "text": "-36:00"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": -1.5
+      },
+      "formatCode": "[h]:mm",
+      "date1904": false,
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": ["W2106"]
+      }
+    },
+    {
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": -1
+      },
+      "formatCode": "m/d/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": ["W2111"]
+      }
+    },
+    {
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": -1
+      },
+      "formatCode": "m/d/yyyy",
+      "date1904": false,
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": ["W2106"]
+      }
+    },
+    {
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 0
+      },
+      "formatCode": "dddd d mmmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "Friday 1 January 1904"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}

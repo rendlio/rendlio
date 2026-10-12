@@ -65,8 +65,8 @@ features:
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02, fixtures: [NUM/colors] }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02, fixtures: [NUM/conditions] }
   - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02, fixtures: [NUM/date-tokens] }
-  - { id: F-NUM-date1904,       area: NUM, title: "1904 date system incl. negative elapsed",            milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-elapsed,        area: NUM, title: "[h] [mm] [ss] elapsed with rollover",                milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-date1904,       area: NUM, title: "1904 date system incl. negative elapsed",            milestone: M1,  fs: FS-02, fixtures: [NUM/date1904] }
+  - { id: F-NUM-elapsed,        area: NUM, title: "[h] [mm] [ss] elapsed with rollover",                milestone: M1,  fs: FS-02, fixtures: [NUM/elapsed] }
   - { id: F-NUM-fill-skip,      area: NUM, title: "* fill and _ skip segments",                         milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
   - { id: F-NUM-fraction,       area: NUM, title: "variable and fixed-denominator fractions",           milestone: M1,  fs: FS-02 }
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/general-11char, NUM/invalid-formats] }
@@ -79,7 +79,7 @@ features:
   - { id: F-NUM-scaling,        area: NUM, title: "trailing-comma ÷1000 scaling",                       milestone: M1,  fs: FS-02, fixtures: [NUM/grouping-scaling] }
   - { id: F-NUM-scientific,     area: NUM, title: "E+ E- incl. engineering exponent snapping",          milestone: M1,  fs: FS-02 }
   - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02, fixtures: [NUM/sections-basic] }
-  - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
+  - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02, fixtures: [NUM/subseconds, NUM/invalid-formats] }
   - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02, fixtures: [NUM/text-at] }
   - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar",        milestone: OUT, fs: FS-02, fixtures: [NUM/invalid-formats] }
 

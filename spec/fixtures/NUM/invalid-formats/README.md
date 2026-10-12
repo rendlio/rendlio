@@ -47,6 +47,14 @@ Excel rounds a date-only code's serial at all is **OPEN-20** — the day the pro
 this cell's `05/19/1903` becomes `05/18/1903` and moves with §10.2 step 2. `NUM/date-tokens` `A23` is
 the other site pinning the same reading.
 
+`A6` says it for §10.6, and it is the **only** end-to-end assertion of §4's subsecond clamp in the
+fixture tree: `s.0000` keeps its whole section, so after the clamp the code displays a second and
+exactly **three** fractional digits — `0.000` for the shared value `1234.5`, whose day fraction is
+exactly half a day and therefore a whole number of seconds. Four digits would print `0.0000`, so the
+string is the clamp and not merely a code that compiled. It is here rather than in `NUM/subseconds`
+because a code Excel refuses to load cannot sit in a fixture whose verdict is `opens` without taking
+the whole workbook down with it — the same reason `A9`'s date section lives here.
+
 ## Ground truth
 
 **FS-02 §4, §5 and the Warning-codes table, which are normative.** No oracle reading is involved and

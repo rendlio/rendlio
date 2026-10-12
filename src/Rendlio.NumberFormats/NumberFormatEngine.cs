@@ -14,13 +14,14 @@ namespace Rendlio.NumberFormats;
 /// five value kinds: §13's booleans, error literals and blanks, §12's text sections, §11's
 /// <c>General</c> (which is also the program §5 step 6 substitutes for a rejected code), §7 step
 /// 11's literal-only sections, §7 steps 1–10's plain numeric ones
-/// (<see cref="NumberSectionRenderer"/>) and §10's date sections. What is still staged is the
-/// rendering of the three remaining numeric <see cref="SectionKind"/>s — each throws
-/// <see cref="NotImplementedException"/> naming the FS-02 section that owns it, so a path that is
-/// not built yet fails loudly at the one place it is missing instead of silently producing an empty
-/// cell. This staging is deliberate and pre-approved: no production call site exists until FS-03
-/// wires the engine, the tests here exercise only the implemented kinds, and the front's closing
-/// work item audits that none of these throws remain.</para>
+/// (<see cref="NumberSectionRenderer"/>) and §10 in full — its date sections (§10.1–§10.4) and its
+/// elapsed ones (§10.5–§10.6, <see cref="ElapsedRenderer"/>). What is still staged is the rendering
+/// of the two remaining numeric <see cref="SectionKind"/>s, §8's scientific and §9's fraction —
+/// each throws <see cref="NotImplementedException"/> naming the FS-02 section that owns it, so a
+/// path that is not built yet fails loudly at the one place it is missing instead of silently
+/// producing an empty cell. This staging is deliberate and pre-approved: no production call site
+/// exists until FS-03 wires the engine, the tests here exercise only the implemented kinds, and the
+/// front's closing work item audits that none of these throws remain.</para>
 /// </remarks>
 public sealed class NumberFormatEngine : INumberFormatEngine
 {
@@ -223,6 +224,11 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             return DateRenderer.Render(value.Number, section, format.Date1904);
         }
 
+        if (section.Kind == SectionKind.Elapsed)
+        {
+            return ElapsedRenderer.Render(value.Number, section, format.Date1904);
+        }
+
         IReadOnlyList<OutSegment> segments = section.Kind switch
         {
             SectionKind.LiteralOnly or SectionKind.General => Segments(section, value, selection.Value),
@@ -413,12 +419,10 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     {
         SectionKind.Scientific => "§8",
         SectionKind.Fraction => "§9",
-        SectionKind.Date => "§10",
-        SectionKind.Elapsed => "§10.5",
 
-        // The other four never reach here: §11's General, §7 step 11's literal-only section and §7
-        // steps 1–10's plain numeric one all render above, and a text section is selected by §12
-        // rather than by §6.
+        // The other six never reach here: §11's General, §7 step 11's literal-only section, §7
+        // steps 1–10's plain numeric one, §10.1–§10.4's date section and §10.5–§10.6's elapsed one
+        // all render above, and a text section is selected by §12 rather than by §6.
         _ => throw new InvalidOperationException(
             $"FS-02 stages no renderer for a {kind} section; this engine renders it."),
     };
