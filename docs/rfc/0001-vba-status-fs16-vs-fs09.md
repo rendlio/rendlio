@@ -26,11 +26,13 @@ It states a conflict, quotes the texts on both sides, prices both resolutions ag
 already built, recommends one, and writes out the exact replacement text so that the day a ruling
 lands the edit is mechanical.
 
-It changes nothing. Per the change-control rule it invokes, this lane files and waits: no engine
-code, no test, no fixture, no `spec/` entry, no FS edit, and no stub change. The CLI-conformance
-suite and the stub keep following FS-16's fixture expectation until the ruling arrives; whichever
-text is amended, the conformance rows and the stub change on the same day, in one commit, by a
-follow-up work item in this lane.
+It changes no contract and no behaviour. Per the change-control rule it invokes, this lane files
+and waits: no engine code, no test, no fixture, no `spec/` entry, no FS edit, and no stub change.
+The one edit it makes outside itself is bookkeeping — this RFC's tracker key beside the three open
+rows it answers, in the conformance suite's §4 (see §6). No §2 row moves. The CLI-conformance suite
+and the stub keep following FS-16's fixture expectation until the ruling arrives; whichever text is
+amended, the conformance rows and the stub change on the same day, in one commit, by a follow-up
+work item in this lane.
 
 FS-16 is private (ops repo), so every quotation from it below is reproduced verbatim rather than
 linked — this document has to be readable by someone holding only the engine repo.
@@ -248,7 +250,7 @@ with:
 Then replace the §4 OPEN-A row with its resolved form:
 
 ```text
-| OPEN-A | ~~Cross-FS conflict on the VBA status.~~ **Resolved** by RFC-0001 (`docs/rfc/0001-vba-status-fs16-vs-fs09.md`, Option A): a VBA project is `skipped` with `W1010`, exit 1, per FS-09 §3 and FS-01 §2.2; FS-16 §13's row, T7, T12 and the stub were amended together. |
+| OPEN-A — RE-236 | ~~Cross-FS conflict on the VBA status.~~ **Resolved** by RFC-0001 (`docs/rfc/0001-vba-status-fs16-vs-fs09.md`, Option A): a VBA project is `skipped` with `W1010`, exit 1, per FS-09 §3 and FS-01 §2.2; FS-16 §13's row, T7, T12 and the stub were amended together. |
 ```
 
 **(c) `apps/stub-cli/Program.cs` — two lines, not one.** Replace:
@@ -471,14 +473,19 @@ only consumer today, following FS-16's fixture keeps that consumer correct, and 
 the conflict in code on either side would have made a normative ruling by commit. That is the thing
 FS-00 §14 exists to prevent.
 
-## 6. Filing note — the conformance suite's §4 keys are not in this commit
+## 6. Filing note — the conformance suite's §4 keys
 
 The work item that produced this RFC also asked for a one-line edit to
 `apps/cli-conformance/CONFORMANCE.md` §4, adding this RFC's tracker key beside OPEN-A, OPEN-B and
-OPEN-C. That file does not exist on `main` yet — it arrives with the apps-lane scaffold on branch
-`wi/RE-235-0db21e08`, which has not merged. Editing it from here would mean either forking the
-document or dragging an unrelated scaffold into this commit, and both are worse than waiting, so the
-edit is filed as a follow-up work item that depends on that branch landing.
+OPEN-C. **That edit is in this commit.** The apps-lane scaffold (RE-235) has merged, so the file is
+on `main` and in this tree, and the key could be applied directly instead of deferred. An earlier
+draft of this section deferred it to a follow-up work item on the grounds that the file did not yet
+exist; that reason expired when the scaffold landed, and the follow-up is retired.
 
-Nothing is lost by the delay: this document is self-contained, and it quotes each of the three open
-rows verbatim in the section that answers it.
+The key sits in the table's `#` column rather than inside the issue cells, and that is deliberate:
+§3.1 of this document quotes OPEN-C's issue text verbatim and §2.6 proposes replacement text for
+OPEN-A's, so leaving those cells byte-identical is what keeps both this RFC's quotations and its
+day-of edit exact. §2.6's resolved OPEN-A row carries the key forward for the same reason.
+
+This branch changes nothing else under `apps/` — no stub, no suite expectation, no §2 row. T7 and
+T12 still assert exit 2, which is FS-16's behaviour and stays until the M1 team rules.
