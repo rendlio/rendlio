@@ -146,24 +146,25 @@ public sealed class NumberFormatEngineTests
     /// <para><c>General</c> was on this list and is not any more: §11 landed, so a <c>General</c>
     /// section renders. <see cref="GeneralAlgorithmTests"/> owns it, and the fact that no case here
     /// compiles to <see cref="SectionKind.General"/> is what says the staged path is gone rather
-    /// than moved.</para>
+    /// than moved. <see cref="SectionKind.Elapsed"/> left the list the same way — §10.5 landed,
+    /// and <see cref="ElapsedRenderingTests"/> owns it.</para>
     /// <para>So were <c>0.0;-0.0</c>, <c>[&gt;=100]"big";0</c> and <c>0;0;0</c>, which stood for the
     /// three §6 selection shapes: §6 landed, and <see cref="SectionSelectionTests"/> owns it. So did
     /// <c>@</c> — §12 landed, <see cref="TextSectionTests"/> owns it — and with it the whole
     /// value-kind theory that used to sit below: §13's three kinds render, so there is no
     /// unimplemented value kind left to name.</para>
-    /// <para>What remains is the three numeric section kinds the rows below name — §8, §9 and
-    /// §10.5. §7's rendering landed with <see cref="NumberSectionRenderer"/> and §10's with the date
-    /// renderer, which is why no row here is a plain <c>0.00</c> and none is a date code. Every case
-    /// here is therefore a <em>numeric</em> value: a text value under any of these codes renders,
-    /// because §12 selects for it without reaching §6.</para>
+    /// <para>What remains is the two numeric section kinds the rows below name — §8 and §9. §7's
+    /// rendering landed with <see cref="NumberSectionRenderer"/>, §10.1–§10.4's with the date
+    /// renderer and §10.5–§10.6's with the elapsed one, which is why no row here is a plain
+    /// <c>0.00</c>, a date code or an elapsed one. Every case here is therefore a <em>numeric</em>
+    /// value: a text value under any of these codes renders, because §12 selects for it without
+    /// reaching §6.</para>
     /// </remarks>
     /// <param name="code">A format code whose rendering is not implemented yet.</param>
     /// <param name="section">The FS-02 section the message must name.</param>
     [Theory]
     [InlineData("0.00E+00", "§8")]
     [InlineData("# ?/?", "§9")]
-    [InlineData("[h]:mm", "§10.5")]
     public void An_unimplemented_rendering_throws_naming_the_section_that_lands_it(
         string code,
         string section)

@@ -486,22 +486,17 @@ public sealed class DateRenderingTests
     }
 
     /// <summary>
-    /// §10.5 is the sibling's, and its sections are a different kind — so an elapsed code still
-    /// names the section that lands it rather than falling into the date renderer.
+    /// §10.5's sections are a different kind and a different renderer, so an elapsed code does not
+    /// fall into this one: <c>[h]</c> absorbs the day the date renderer would have printed, which is
+    /// the one difference visible from here. <see cref="ElapsedRenderingTests"/> owns the rest.
     /// </summary>
     [Fact]
-    public void An_elapsed_section_is_still_staged()
+    public void An_elapsed_section_does_not_come_through_the_date_renderer()
     {
-        var engine = new NumberFormatEngine();
-        CompiledFormat compiled = engine.Compile(
-            "[h]:mm",
-            CultureSpec.EnUs,
-            date1904: false,
-            Palette);
+        Render("[h]:mm", 1.5, date1904: false).Segments.ShouldBe([new OutText("36:00")]);
 
-        Should.Throw<NotImplementedException>(
-            () => engine.Format(CellValue.ForNumber(1.5), compiled))
-            .Message.ShouldContain("FS-02 §10.5");
+        // The same value through a date section, where the day is a serial and not 24 more hours.
+        Render("hh:mm", 1.5, date1904: false).Segments.ShouldBe([new OutText("12:00")]);
     }
 
     // ---- the claims the fixture and the tests above still leave unpinned ----

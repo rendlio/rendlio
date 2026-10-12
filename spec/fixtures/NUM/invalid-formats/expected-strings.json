@@ -121,6 +121,14 @@
       },
       "formatCode": "s.0000",
       "expect": {
+        "segments": [
+          {
+            "text": "0.000"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
         "warnings": [
           "W2107"
         ]

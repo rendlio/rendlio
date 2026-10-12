@@ -56,6 +56,15 @@ internal static class NumFixtures
     /// <summary>FS-02 §13 — <c>TRUE</c>/<c>FALSE</c>, the error literals and the blank cell.</summary>
     internal const string BoolError = "NUM/bool-error";
 
+    /// <summary>FS-02 §10.5 — the elapsed tokens' absorb/modulo/zero-pad math and the 1900 sign.</summary>
+    internal const string Elapsed = "NUM/elapsed";
+
+    /// <summary>FS-02 §10.6 — fractional seconds, and the §10.2 step 2 rounding they rest on.</summary>
+    internal const string SubSeconds = "NUM/subseconds";
+
+    /// <summary>FS-02 §10.1's 1904 rows and §10.5 rule 4 — the only workbook here with <c>date1904</c>.</summary>
+    internal const string Date1904 = "NUM/date1904";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -127,6 +136,9 @@ internal static class NumFixtures
         Colors,
         TextAt,
         BoolError,
+        Elapsed,
+        SubSeconds,
+        Date1904,
     ];
 
     /// <summary>
@@ -138,7 +150,28 @@ internal static class NumFixtures
     /// <c>[Fact]</c> rather than this list.
     /// </summary>
     internal static IReadOnlyList<string> FullyAsserted =>
-        [InvalidFormats, Placeholders, GroupingScaling, Percent, DateTokens, SectionsBasic, Conditions, Colors, TextAt, BoolError];
+    [
+        InvalidFormats,
+        Placeholders,
+        GroupingScaling,
+        Percent,
+        DateTokens,
+        SectionsBasic,
+        Conditions,
+        Colors,
+        TextAt,
+        BoolError,
+        Elapsed,
+        SubSeconds,
+        Date1904,
+    ];
+
+    /// <summary>
+    /// The fixtures whose workbook declares <c>workbookPr/@date1904</c> (FS-01 §4.4). Exactly one
+    /// does: FS-02 §10.1's two systems are a property of the workbook, so the only way a fixture can
+    /// assert the 1904 half is to be a 1904 workbook.
+    /// </summary>
+    internal static IReadOnlyList<string> Date1904Workbooks => [Date1904];
 
     /// <summary>
     /// <see cref="General11Char"/>'s values, one per cell from <c>A1</c> down. Every cell carries
@@ -518,6 +551,95 @@ internal static class NumFixtures
             .Select(static index => "FF0A" + Hex(index) + Hex(index)),
     ];
 
+    /// <summary>
+    /// <see cref="Elapsed"/>'s cells: FS-02 §18 rows 32, 33 and 36, then the cases §10.5's own rules
+    /// state and no §18 row reaches — rule 2's full modulo chain, rule 3's pad against its own
+    /// one-letter contrast, rule 1 at each of its three units, and rule 4's 1900 half on an elapsed
+    /// section rather than on row 36's date one.
+    /// </summary>
+    /// <remarks>
+    /// <c>1.3628125</c> is 32:42:27 and <c>0.25</c>, <c>0.75</c> and <c>1.5</c> are exact quarter
+    /// days, so every expectation here is a whole number of seconds and nothing rests on a value
+    /// that only nearly lands on the second it claims. The same serial appears at two displayed
+    /// units on purpose: <c>[h]:mm:ss</c> rounds it at the second and <c>[h]"h "mm"m"</c> at the
+    /// minute, which is §10.2 step 1 deciding the unit from the display alone.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> ElapsedCells { get; } =
+    [
+        // §18's three elapsed rows. Row 36's code is a date section, not an elapsed one — it is
+        // here because FS-02's Fixtures table puts it here, beside the elapsed sign rule it shares.
+        NumFixtureCell.OfNumber("[h]:mm", 1.5),
+        NumFixtureCell.OfNumber("[mm]:ss", 0.75),
+        NumFixtureCell.OfNumber("hh:mm", -0.25),
+
+        // Rules 1 and 2: one value through the whole chain, and the same value one unit coarser.
+        NumFixtureCell.OfNumber("[h]:mm:ss", 1.3628125),
+        NumFixtureCell.OfNumber("[h]\"h \"mm\"m\"", 1.3628125),
+
+        // Rule 3's zero-pad, against the one-letter form over the same value.
+        NumFixtureCell.OfNumber("[hh]:mm", 0.25),
+        NumFixtureCell.OfNumber("[h]:mm", 0.25),
+
+        // Rule 1 at its other two units.
+        NumFixtureCell.OfNumber("[m]", 1.5),
+        NumFixtureCell.OfNumber("[s]", 0.75),
+
+        // Rule 4's 1900 half, on an elapsed section.
+        NumFixtureCell.OfNumber("[h]:mm", -1.5),
+    ];
+
+    /// <summary>
+    /// <see cref="SubSeconds"/>'s cells: FS-02 §18 row 34, the midnight rollover §10.2 step 2 exists
+    /// for, the value that tells flooring the seconds from rounding them (§10.6), and a subsecond
+    /// field on an elapsed section.
+    /// </summary>
+    /// <remarks>
+    /// No code here spells more than three subsecond digits. §4's clamp is W2107 and its cell is
+    /// <see cref="InvalidFormats"/>'s <c>s.0000</c>, where FS-02's Fixtures table puts it — and that
+    /// is also the fixture whose subject is Excel refusing to load such a code, which this one's
+    /// cells must not inherit.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> SubSecondCells { get; } =
+    [
+        // §18 row 34.
+        NumFixtureCell.OfNumber("hh:mm:ss.00", 0.00001),
+
+        // §10.2 step 2's own example: 1900-01-01 23:59:59.6 displayed at the minute rolls into the
+        // next day, and the second cell is where that becomes visible as a calendar day.
+        NumFixtureCell.OfNumber("hh:mm", 1.99999537037037),
+        NumFixtureCell.OfNumber("yyyy-mm-dd hh:mm", 1.99999537037037),
+
+        // §10.6: 2.7 s exactly. The seconds field floors, so it prints 2 — rounding it to an
+        // integer would print 3 and the already-rounded tenth beside it.
+        NumFixtureCell.OfNumber("hh:mm:ss.0", 0.00003125),
+
+        // §10.6 on an elapsed section: 64 800.86 s, so the two-letter bracket form emits wider than
+        // its pad and the fraction is row 34's own.
+        NumFixtureCell.OfNumber("[ss].00", 0.75001),
+    ];
+
+    /// <summary>
+    /// <see cref="Date1904"/>'s cells. The workbook declares <c>date1904="1"</c>, and four of the
+    /// six cases override it back to 1900 on the same cell — the shape
+    /// <see cref="GroupingScaling"/> already uses for its two cultures, so the only thing that
+    /// differs between a pair of expectations is the date system.
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> Date1904Cells { get; } =
+    [
+        // The 1 462-day offset: one serial, both systems.
+        NumFixtureCell.OfNumber("yyyy-mm-dd", 44927),
+
+        // §10.5 rule 4's two halves: the minus under 1904, the hash fill under 1900.
+        NumFixtureCell.OfNumber("[h]:mm", -1.5),
+
+        // §10.1 rule 6 against rule 1: a negative serial in a DATE section is W2111 under 1904 and
+        // W2106 under 1900 — two rules, two codes, one cell.
+        NumFixtureCell.OfNumber("m/d/yyyy", -1),
+
+        // The 1904 epoch itself, which is a real date where the 1900 system's serial 0 is not.
+        NumFixtureCell.OfNumber("dddd d mmmm yyyy", 0),
+    ];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
@@ -535,7 +657,7 @@ internal static class NumFixtures
         Colors => Package(ColorCells, ColorsPaletteOverride),
         TextAt => ValuePackage(TextAtCells),
         BoolError => ValuePackage(BoolErrorCells),
-        _ => Package(Cells(fixture)),
+        _ => Package(Cells(fixture), date1904: Date1904Workbooks.Contains(fixture)),
     };
 
     /// <summary>
@@ -560,6 +682,9 @@ internal static class NumFixtures
         Colors => ColorCells,
         TextAt => TextAtCells,
         BoolError => BoolErrorCells,
+        Elapsed => ElapsedCells,
+        SubSeconds => SubSecondCells,
+        Date1904 => Date1904Cells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -641,11 +766,12 @@ internal static class NumFixtures
     /// </summary>
     private static byte[] Package(
         IReadOnlyList<NumFixtureCell> cells,
-        IReadOnlyList<string>? paletteOverride = null) =>
+        IReadOnlyList<string>? paletteOverride = null,
+        bool date1904 = false) =>
         ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(cells, paletteOverride)),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells)));
@@ -660,7 +786,7 @@ internal static class NumFixtures
         ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", GeneralStyles()),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(values)));
@@ -682,7 +808,7 @@ internal static class NumFixtures
         return ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", Workbook()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, codes)));
@@ -710,8 +836,16 @@ internal static class NumFixtures
     private static string PackageRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RelationshipsPrefix}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
 
-    private static string Workbook() =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsPrefix}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
+    /// <summary>
+    /// The workbook part. FS-01 §4.4 reads the date system off <c>workbookPr/@date1904</c>, and the
+    /// element is written only for a 1904 fixture: omitting it entirely is what an ordinary
+    /// 1900-system workbook does, so the fixtures that came before this parameter are
+    /// byte-identical to what they were.
+    /// </summary>
+    /// <param name="date1904">Whether to declare the 1904 date system.</param>
+    /// <returns>The XML.</returns>
+    private static string Workbook(bool date1904) =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsPrefix}">{(date1904 ? """<workbookPr date1904="1"/>""" : string.Empty)}<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>""";
 
     private static string WorkbookRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{RelationshipsPrefix}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{RelationshipsPrefix}/styles" Target="styles.xml"/></Relationships>""";

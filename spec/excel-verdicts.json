@@ -66,6 +66,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/date1904/input.xlsx",
+      "sha256": "c2521babe5227510bace0491a7df5ae1b0be41e68cc850b9a480255fbb5350f5",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/date1904/README.md §\"Excel verdict\" — the only workbook in the repo declaring workbookPr/@date1904, which is an ordinary workbook setting Excel writes itself; four numeric cells under four ordinary date and elapsed codes (yyyy-mm-dd, [h]:mm, m/d/yyyy, dddd d mmmm yyyy), two of the values negative, which is a value a cell may hold whatever the format does with it. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expected strings are FS-02 §10.1's 1904 rows and §10.5 rule 4, not Excel's rendering, and for the two negative serials what Excel prints is FS-02 OPEN-19, unmeasured.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/elapsed/input.xlsx",
+      "sha256": "45b79e932b3c82da2e4d89531ec3396bc896b9334cd7ea91d0d04d482bbe4dd1",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/elapsed/README.md §\"Excel verdict\" — ten numeric cells over seven distinct ordinary Excel elapsed-time codes ([h]:mm, [mm]:ss, [h]:mm:ss, [hh]:mm, [m], [s], [h]\"h \"mm\"m\") plus hh:mm, and nothing outside the schema. Unlike this area's NUM/invalid-formats and NUM/cache-determinism it is not a refusal fixture. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the fixture asserts FS-02 §18 rows 32, 33 and 36 and §10.5's numbered rules, not Excel's rendering.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/general-11char/input.xlsx",
       "sha256": "17132f5879608979aaf9e4706b92476ecaa0aa212eab86091e3429a1562a3620",
       "verdict": "opens",
@@ -111,6 +127,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/sections-basic/README.md §\"Excel verdict\" — eight distinct ordinary custom number-format codes over thirteen numeric cells, every one an Excel-accepted spelling of §3's section grammar (`#,##0.0;[Red](#,##0.0)`, `0;;`, `0.0;-0.0`, `\"pos\";\"neg\";\"zero\"`, `[Red]0.0;@`, `0.0;-0.0;\"zero\";@`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the expected strings come from FS-02 §18 rows 10–12 and §6 step 2, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/subseconds/input.xlsx",
+      "sha256": "37dc7b1abfecb7f2a8b22ba7ac84d3964dab975c182cd73f36ca5d0c1be29fd1",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/subseconds/README.md §\"Excel verdict\" — five numeric cells over five ordinary Excel time codes, three of them carrying the fractional-second shape FS-02 §16 pins numFmtId 47 to (hh:mm:ss.00, hh:mm:ss.0, [ss].00). No code here spells more than three subsecond digits, deliberately: s.0000 is one of the eight codes docs/internal/oracle-probes/FS-02-num-fixture-load.md §4 measured Excel refusing, and its cell stays in NUM/invalid-formats. Observed opening in desktop Excel by a tools/fixture-verdicts probe run on the build named below; the expectations are FS-02 §18 row 34 and §10.2/§10.6, not Excel's rendering.",
       "excelBuild": "16.0.20326"
     },
     {

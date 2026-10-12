@@ -319,6 +319,19 @@ internal static class NumberFormatCompiler
             ? Spec(items, zones, scaling, fractionSlash)
             : null;
 
+        if (build.Kind == SectionKind.Elapsed && Array.Exists(build.Tokens, IsCalendarField))
+        {
+            // §10.5 rule 6. Rule 1's first elapsed token absorbs every unit above its own, so a
+            // year, month, day-of-month or weekday token asks to display days the section has
+            // already counted into its hours, minutes or seconds — the same value twice, with no
+            // W21xx code that says so, which FS-00 §3 forbids. It is checked after
+            // DisambiguateMonthMinute so an `m` run is judged as the field §10.3 made it: the `mm`
+            // of `[h]:mm` is minutes and stays, and the `mm` of `[s]:mm` is a month and does not.
+            // OPEN-22 carries the probe for what Excel prints.
+            build.Failure = "calendar date field in an elapsed section";
+            return build;
+        }
+
         if (build.Kind == SectionKind.Scientific && build.Number!.IntPlaceholders == 0)
         {
             // §8 step 3 is `exp = i × floor(e0 / i)` with `i = IntPlaceholders`, so a scientific
@@ -330,6 +343,24 @@ internal static class NumberFormatCompiler
 
         return build;
     }
+
+    /// <summary>
+    /// Whether a token names a day on a calendar rather than a length of time (§10.5 rule 6). The
+    /// hour, minute, second and subsecond fields are deliberately absent: those are the units
+    /// §10.5 rules 2 and 5 render modulo their parent.
+    /// </summary>
+    private static bool IsCalendarField(FormatToken token) =>
+        token is DateToken
+        {
+            Field: DateField.Year
+                or DateField.MonthNum
+                or DateField.MonthAbbr
+                or DateField.MonthFull
+                or DateField.MonthInitial
+                or DateField.DayNum
+                or DateField.DayAbbr
+                or DateField.DayFull,
+        };
 
     /// <summary>
     /// Whether the section carries a second §10.6 subsecond field. Any second one counts, equal

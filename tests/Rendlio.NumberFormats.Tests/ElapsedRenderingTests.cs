@@ -1,0 +1,451 @@
+using Rendlio.Model;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// FS-02 §10.5 and §10.6, the parts <c>spec/fixtures/NUM/{elapsed,subseconds,date1904}</c> cannot
+/// reach: the rules that need a culture other than en-US, the readings §10.5 rules 5 and 7 ship
+/// while OPEN-22 is owed, rule 6's rejection, and the boundaries of the arithmetic.
+/// </summary>
+/// <remarks>
+/// §18 rows 32, 33, 34 and 36, rule 1 at each of its three units, rule 2's modulo chain, rule 3's
+/// zero-pad and rule 4's two halves are asserted by those three fixtures and their shared driver,
+/// so they are deliberately not repeated here — a second copy of an expectation is a second thing
+/// to keep in step.
+/// </remarks>
+public sealed class ElapsedRenderingTests
+{
+    private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
+
+    // ---- §10.5 rules 1 and 2: one count, read at three scales ----
+
+    /// <summary>
+    /// Rule 2's fields are rule 1's counts reduced, and the reduction is what a plain token would
+    /// have produced on its own: <c>[h]:mm:ss</c>, <c>[m]:ss</c> and <c>[s]</c> over one value agree
+    /// on every field they share. Without this the three units could each be right alone and
+    /// disagree about the same second.
+    /// </summary>
+    [Fact]
+    public void The_three_units_of_rule_1_agree_on_the_fields_they_share()
+    {
+        // 1.3628125 days = 117 747 s = 32:42:27.
+        const double Value = 1.3628125;
+
+        Render("[h]:mm:ss", Value, date1904: false).Segments.ShouldBe([new OutText("32:42:27")]);
+        Render("[m]:ss", Value, date1904: false).Segments.ShouldBe([new OutText("1962:27")]);
+        Render("[s]", Value, date1904: false).Segments.ShouldBe([new OutText("117747")]);
+
+        // And the same three fields through the plain spellings, which rule 5 sends to §10.2 step 4:
+        // the elapsed hours modulo the day is the hour of day, so one arithmetic answers both.
+        Render("hh:mm:ss", Value, date1904: false).Segments.ShouldBe([new OutText("08:42:27")]);
+    }
+
+    /// <summary>
+    /// Rule 1 is the <b>first</b> elapsed token in source order, not the largest unit the section
+    /// spells. Rule 2 then reduces every later one, which is the reading §10.5 rule 5 ships and
+    /// OPEN-22 owns: <c>[mm]:[h]</c> counts all the minutes and reads the hours modulo the day.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="expected">What rules 1 and 2 make of 1.3628125 days.</param>
+    [Theory]
+    [InlineData("[h]:[mm]", "32:42")]
+    [InlineData("[h]:[mm]:[ss]", "32:42:27")]
+    [InlineData("[mm]:[h]", "1962:8")]
+    [InlineData("[s]:[mm]:[h]", "117747:42:8")]
+    // A plain token before the first elapsed one is reduced too — it is not the absorbing one.
+    [InlineData("h:[mm]", "8:1962")]
+    public void Only_the_first_elapsed_token_absorbs(string code, string expected) =>
+        Render(code, 1.3628125, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
+
+    /// <summary>
+    /// Rule 3's pad is §4's run length and nothing else, so a one-letter form never pads and a
+    /// two-letter one pads to two and then emits in full. Row 32 (<c>[h]:mm</c> on 1.5) and row 33
+    /// (<c>[mm]:ss</c> on 0.75) are the fixture's; the boundary between padding and not is here.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The cached value.</param>
+    /// <param name="expected">The rendering.</param>
+    [Theory]
+    [InlineData("[h]", 0.25, "6")]
+    [InlineData("[hh]", 0.25, "06")]
+    [InlineData("[hh]", 1.5, "36")]
+    [InlineData("[m]", 0.001, "1")]
+    [InlineData("[mm]", 0.001, "01")]
+    [InlineData("[s]", 0.00001, "1")]
+    [InlineData("[ss]", 0.00001, "01")]
+    // Zero is the case a pad could hide: `[h]` on nothing is one digit, not none.
+    [InlineData("[h]", 0, "0")]
+    [InlineData("[hh]", 0, "00")]
+    public void Rule_3_pads_to_the_run_length_and_no_further(
+        string code,
+        double value,
+        string expected) =>
+        Render(code, value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
+
+    // ---- §10.5 rule 4: the sign, and the two systems ----
+
+    /// <summary>
+    /// Rule 4's 1904 half puts the minus ahead of the <b>whole</b> rendering, not in front of the
+    /// first field — so a section opening with a literal still renders the minus first. That is the
+    /// only reading of "emit `-` then rules 1–3 on |t|", and it is invisible in the fixture, whose
+    /// codes all open with their elapsed token.
+    /// </summary>
+    [Fact]
+    public void The_1904_minus_is_emitted_ahead_of_the_whole_rendering()
+    {
+        Render("\"T\"[h]:mm", -1.5, date1904: true).Segments.ShouldBe([new OutText("-T36:00")]);
+
+        // And the magnitude behind it is |t|, so it matches the positive value exactly.
+        Render("\"T\"[h]:mm", 1.5, date1904: true).Segments.ShouldBe([new OutText("T36:00")]);
+    }
+
+    /// <summary>
+    /// A fill or a skip breaks the run in an elapsed section as it does anywhere else, and the minus
+    /// belongs to the run before them rather than to the section as a whole.
+    /// </summary>
+    [Fact]
+    public void A_fill_or_a_skip_breaks_the_run_around_the_sign() =>
+        Render("[h]*-_)mm", -1.5, date1904: true).Segments.ShouldBe(
+        [
+            new OutText("-36"),
+            new OutFill('-'),
+            new OutSkip(')'),
+            new OutText("00"),
+        ]);
+
+    /// <summary>
+    /// Rule 4's 1900 half is §10.1 rule 1: hash fill, W2106, hash-eligible, class Date — the same
+    /// report the date renderer makes, because it is the same decision. The value carries no
+    /// argument, because W2106's published template has no hole.
+    /// </summary>
+    [Fact]
+    public void A_negative_elapsed_value_under_1900_hashes_with_W2106()
+    {
+        FormatResult result = Render("[h]:mm", -1.5, date1904: false);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Class.ShouldBe(ValueClass.Date);
+        result.NumericHashEligible.ShouldBeTrue();
+        FormatDiagnostic diagnostic = result.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+        diagnostic.Kind.ShouldBe(DiagnosticKind.NegativeDateUnder1900);
+        diagnostic.Status.ShouldBeNull();
+        diagnostic.MessageArgs.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The hash fill carries the section's colour here too — §14's override covers the whole cell
+    /// text, the <c>#</c> fill included.
+    /// </summary>
+    [Fact]
+    public void The_hash_fill_keeps_the_sections_colour() =>
+        Render("[Red][h]:mm", -1.5, date1904: false).ColorOverride.ShouldBe(0xFF0000FFu);
+
+    /// <summary>
+    /// Rule 4 tests the <b>rounded</b> count, not the value: a value just below zero rounds to a
+    /// negative unit count and hashes, and a shade less rounds to zero and renders. This is §10.2
+    /// step 2 before rule 4, the same order §10.1 rule 1 is read in.
+    /// </summary>
+    [Fact]
+    public void The_sign_is_read_off_the_rounded_count()
+    {
+        Render("[h]:mm", -0.0004, date1904: false).Segments.ShouldBe([new OutFill('#')]);
+        Render("[h]:mm", -0.0003, date1904: false).Segments.ShouldBe([new OutText("0:00")]);
+
+        // Under 1904 the same two values are a minus and no minus, which is what says the sign is
+        // the count's and not the double's.
+        Render("[h]:mm", -0.0004, date1904: true).Segments.ShouldBe([new OutText("-0:01")]);
+        Render("[h]:mm", -0.0003, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
+    }
+
+    // ---- §10.5 rule 7: what bounds an elapsed section ----
+
+    /// <summary>
+    /// Rule 7: §10.1 rule 6's 9999-12-31 bound is not reached from an elapsed section, because
+    /// rule 6 words a serial with no <em>calendar date</em> and rule 6's rejection leaves an elapsed
+    /// section with no calendar field to want one. A serial the date renderer hashes therefore
+    /// renders here, in full, however wide the count is.
+    /// </summary>
+    [Fact]
+    public void Rule_7_does_not_bound_an_elapsed_section_at_the_calendar()
+    {
+        const double PastTheBound = 3_000_000;
+
+        // The date section's answer, for contrast: past FS-01 §4.4's bound there is no date.
+        Render("yyyy-mm-dd", PastTheBound, date1904: false).Segments.ShouldBe([new OutFill('#')]);
+
+        Render("[h]", PastTheBound, date1904: false).Segments
+            .ShouldBe([new OutText("72000000")]);
+        Render("[h]", DateSerial.MaxSerial1900 + 1, date1904: false).Segments
+            .ShouldBe([new OutText("71003184")]);
+    }
+
+    /// <summary>
+    /// What rule 7 does leave: a value §10.2 step 2's arithmetic cannot count at all is the hash
+    /// fill and W2111 §10.1 rule 6 gives a serial it cannot map. Under 1900 a negative one is still
+    /// rule 4's W2106, because rule 4 words the sign before anything else does.
+    /// </summary>
+    /// <param name="value">A value with no unit count.</param>
+    /// <param name="date1904">The date system.</param>
+    /// <param name="code">The W21xx code the value must report.</param>
+    [Theory]
+    [InlineData(1e15, false, "W2111")]
+    [InlineData(1e15, true, "W2111")]
+    [InlineData(-1e15, true, "W2111")]
+    [InlineData(-1e15, false, "W2106")]
+    public void A_value_with_no_unit_count_hashes(double value, bool date1904, string code)
+    {
+        FormatResult result = Render("[h]:mm", value, date1904);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(code);
+    }
+
+    // ---- §10.6, and the tokens rule 5 sends to §10.2 step 4 ----
+
+    /// <summary>
+    /// §10.6: the subsecond field emits the section culture's decimal separator, not a literal dot.
+    /// The fixture is en-US and cannot see which one comes out, so that half is pinned here — on an
+    /// elapsed section, where the seconds beside it are a count rather than a field of a clock.
+    /// </summary>
+    [Fact]
+    public void A_subsecond_field_emits_the_section_cultures_separator()
+    {
+        Render("[ss].00", 0.75001, date1904: false).Segments
+            .ShouldBe([new OutText("64800.86")]);
+
+        RenderIn(Comma(), "[ss].00", 0.75001).Segments.ShouldBe([new OutText("64800,86")]);
+    }
+
+    /// <summary>
+    /// §10.6's other half: with a subsecond token present the seconds do not round to an integer.
+    /// 2.7 s prints <c>2.7</c>; a renderer rounding the seconds would print <c>3.7</c>, a whole
+    /// second out, and one rounding them and then re-deriving the fraction would print <c>3.0</c>.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="expected">The rendering of 2.7 s.</param>
+    [Theory]
+    [InlineData("[ss].0", "02.7")]
+    [InlineData("hh:mm:ss.0", "00:00:02.7")]
+    // The clamp end-to-end: §4 clamps a run longer than three to three (W2107) and the rendering
+    // emits exactly three digits of the value it rounded at 10⁻³ s.
+    [InlineData("hh:mm:ss.0000", "00:00:02.700")]
+    [InlineData("[ss].0000", "02.700")]
+    public void The_seconds_do_not_round_when_a_subsecond_field_is_present(
+        string code,
+        string expected) =>
+        Render(code, 0.00003125, date1904: false).Segments
+            .ShouldBe([new OutText(expected)], code);
+
+    /// <summary>
+    /// The W2107 the two clamped codes above must carry, so the rendering and the report are pinned
+    /// together rather than the digits alone.
+    /// </summary>
+    /// <param name="code">A code spelling more than three subsecond digits.</param>
+    [Theory]
+    [InlineData("hh:mm:ss.0000")]
+    [InlineData("[ss].0000")]
+    public void A_clamped_subsecond_run_reports_W2107(string code)
+    {
+        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+        FormatDiagnostic diagnostic = compiled.Diagnostics.ShouldHaveSingleItem();
+        diagnostic.Code.ShouldBe(NumberFormatWarnings.SubSecondClamped, code);
+        diagnostic.Kind.ShouldBe(DiagnosticKind.SubSecondPrecisionClamped, code);
+        diagnostic.Status.ShouldBeNull(code);
+    }
+
+    /// <summary>
+    /// Rule 5's designator reading, which OPEN-22 owns: §10.4's <c>h12</c> is defined on <c>h24</c>
+    /// and rule 1's absorbing count is not it, so an elapsed token is never 12-hour switched while
+    /// the designator and a plain hour token beside it are. Nothing is lost either way — both
+    /// numbers are the value — so there is no W-code to emit and none is.
+    /// </summary>
+    [Fact]
+    public void An_elapsed_token_is_never_twelve_hour_switched()
+    {
+        // 1.75 days = 42 h elapsed, and 18:00 on the day.
+        Render("[h]:mm AM/PM", 1.75, date1904: false).Segments
+            .ShouldBe([new OutText("42:00 PM")]);
+        Render("[h]:mm A/P", 1.75, date1904: false).Segments
+            .ShouldBe([new OutText("42:00 P")]);
+
+        // The plain hour beside it does switch, which is what makes the sentence above a difference
+        // between the two spellings rather than a claim that §10.4 never runs here.
+        Render("[h] h:mm AM/PM", 1.75, date1904: false).Segments
+            .ShouldBe([new OutText("42 6:00 PM")]);
+        Render("[h] h:mm", 1.75, date1904: false).Segments
+            .ShouldBe([new OutText("42 18:00")]);
+    }
+
+    /// <summary>
+    /// A <c>%</c> in an elapsed section emits its literal and scales nothing, for the reason it
+    /// scales nothing in a date section: §10.2 step 2's formula reads <c>v</c>, and §4 puts the
+    /// <c>%</c> at its position.
+    /// </summary>
+    [Fact]
+    public void A_percent_in_an_elapsed_section_emits_its_literal_and_scales_nothing()
+    {
+        Compile("[h]%", CultureSpec.EnUs, date1904: false).Sections[0].Kind
+            .ShouldBe(SectionKind.Elapsed);
+
+        Render("[h]%", 1.5, date1904: false).Segments.ShouldBe([new OutText("36%")]);
+    }
+
+    // ---- §10.5 rule 6: the calendar fields an elapsed section may not carry ----
+
+    /// <summary>
+    /// Rule 6: a year, month, day-of-month or weekday token in an elapsed section is W2101 →
+    /// General. Rule 1's first elapsed token has already counted those days into its own unit, so
+    /// rendering the field too would show the same days twice with no W21xx code able to report it —
+    /// the shape OPEN-15's rejections have, and OPEN-22 carries the probe.
+    /// </summary>
+    /// <param name="code">A code carrying both an elapsed token and a calendar field.</param>
+    [Theory]
+    [InlineData("[h] yyyy")]
+    [InlineData("[h] yy")]
+    [InlineData("[h] d")]
+    [InlineData("[h] dd")]
+    [InlineData("[h] ddd")]
+    [InlineData("[h] dddd")]
+    [InlineData("[h] mmm")]
+    [InlineData("[h] mmmm")]
+    [InlineData("[h] mmmmm")]
+    // §10.3 makes this `mm` a month: the nearest field before it is a seconds token, not an hour,
+    // and there is none after it. So the rejection reads the field §10.3 decided, not the spelling.
+    [InlineData("[s]:mm")]
+    [InlineData("yyyy [h]")]
+    public void Rule_6_rejects_a_calendar_field_in_an_elapsed_section(string code)
+    {
+        CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+
+        compiled.Sections[0].Kind.ShouldBe(SectionKind.General, code);
+        compiled.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+    }
+
+    /// <summary>
+    /// The shapes rule 6 must not reach. The hour, minute, second and subsecond fields are the units
+    /// rules 2 and 5 render, an <c>m</c> beside an elapsed hour is minutes and not a month (§10.3),
+    /// a date section keeps every calendar field it ever had, and the fourth section of four is Text
+    /// however it is spelled (§3's count table).
+    /// </summary>
+    /// <param name="code">A code rule 6 may not reject.</param>
+    [Theory]
+    [InlineData("[h]:mm:ss")]
+    [InlineData("[h]:mm:ss.0")]
+    [InlineData("[mm]:ss")]
+    [InlineData("h:mm [h]")]
+    [InlineData("[h]:mm AM/PM")]
+    [InlineData("yyyy-mm-dd hh:mm:ss")]
+    [InlineData("0;0;0;[h] yyyy")]
+    public void Rule_6_reaches_neither_a_time_field_nor_a_date_section_nor_the_text_section(
+        string code) =>
+        Compile(code, CultureSpec.EnUs, date1904: false).Diagnostics.ShouldBeEmpty(code);
+
+    /// <summary>
+    /// And what rule 6 buys: <see cref="ElapsedRenderer"/> is total over the token stream a
+    /// compiled elapsed section can hold. The sweep compiles every date field beside an elapsed
+    /// token and asserts each code either renders or is rejected — never throws — because a token
+    /// the renderer cannot switch over is the failure rule 6 exists to prevent.
+    /// </summary>
+    [Fact]
+    public void Every_date_field_beside_an_elapsed_token_either_renders_or_is_rejected()
+    {
+        int rendered = 0;
+        int rejected = 0;
+        foreach (string field in Fields)
+        {
+            foreach (string code in new[] { "[h] " + field, field + " [h]", "[s]:" + field })
+            {
+                CompiledFormat compiled = Compile(code, CultureSpec.EnUs, date1904: false);
+                FormatResult result = new NumberFormatEngine()
+                    .Format(CellValue.ForNumber(1.5), compiled);
+
+                if (compiled.Sections[0].Kind == SectionKind.General)
+                {
+                    compiled.Diagnostics.ShouldHaveSingleItem().Code
+                        .ShouldBe(NumberFormatWarnings.InvalidFormatCode, code);
+                    rejected++;
+                    continue;
+                }
+
+                compiled.Sections[0].Kind.ShouldBe(SectionKind.Elapsed, code);
+                result.Segments.ShouldNotBeEmpty(code);
+                rendered++;
+            }
+        }
+
+        // A sweep that only rejected, or only rendered, would say nothing about the split.
+        rendered.ShouldBeGreaterThan(0);
+        rejected.ShouldBeGreaterThan(0);
+    }
+
+    // ---- the seam: §10.2 step 1 is one function for both renderers ----
+
+    /// <summary>
+    /// §10.2 step 1 words one displayed unit per <b>section</b>, and §10.5's tokens are the same
+    /// hour, minute and second fields seen from further up — so an elapsed token sets the unit
+    /// exactly as its plain spelling would. Rounding is what makes that observable: the same value
+    /// rounds to a different place under each code.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="expected">What 1900-01-01 23:59:59.6 renders as.</param>
+    [Theory]
+    [InlineData("[ss].0", "172799.6")]
+    [InlineData("[ss]", "172800")]
+    [InlineData("[mm]", "2880")]
+    [InlineData("[h]", "48")]
+    // A bracketed token and a plain one of the same unit choose the same unit, so the pair below
+    // rounds at the minute and the pair above it at the second.
+    [InlineData("[h]:mm", "48:00")]
+    [InlineData("[h]:mm:ss", "48:00:00")]
+    public void The_displayed_unit_is_the_finest_the_section_shows_bracketed_or_not(
+        string code,
+        string expected)
+    {
+        // Serial 1 (1900-01-01) plus 86 399.6 / 86 400 of a day, to the fifteen digits decimal15
+        // keeps — the same value §10.2 step 2's own example uses.
+        const double Value = 1.99999537037037;
+
+        Render(code, Value, date1904: false).Segments.ShouldBe([new OutText(expected)], code);
+    }
+
+    private static CompiledFormat Compile(string code, CultureSpec culture, bool date1904) =>
+        new NumberFormatEngine().Compile(code, culture, date1904, Palette);
+
+    private static FormatResult Render(string code, double value, bool date1904) =>
+        RenderIn(CultureSpec.EnUs, code, value, date1904);
+
+    private static FormatResult RenderIn(
+        CultureSpec culture,
+        string code,
+        double value,
+        bool date1904 = false)
+    {
+        var engine = new NumberFormatEngine();
+        return engine.Format(
+            CellValue.ForNumber(value),
+            engine.Compile(code, culture, date1904, Palette));
+    }
+
+    /// <summary>
+    /// en-US with a comma decimal separator. A fresh engine per render keeps the §5 memo out of it:
+    /// the tag is still <c>en-US</c>, so a shared engine would hand back the other spec's program.
+    /// </summary>
+    private static CultureSpec Comma() => CultureSpec.EnUs with { DecimalSep = "," };
+
+    /// <summary>
+    /// Every date-field spelling §4's table admits outside the bracket forms, one per row of it, so
+    /// the sweep above covers the whole vocabulary rather than the fields somebody remembered.
+    /// </summary>
+    private static IReadOnlyList<string> Fields =>
+    [
+        "y", "yy", "yyy", "yyyy",
+        "m", "mm", "mmm", "mmmm", "mmmmm", "mmmmmm",
+        "d", "dd", "ddd", "dddd", "ddddd",
+        "h", "hh", "hhh",
+        "s", "ss", "sss", "ss.0", "ss.000",
+        "AM/PM", "am/pm", "A/P", "a/p",
+    ];
+}

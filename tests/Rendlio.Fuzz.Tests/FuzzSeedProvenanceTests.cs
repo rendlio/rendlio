@@ -77,6 +77,19 @@ public class FuzzSeedProvenanceTests
     /// </summary>
     private const string BoolErrorFixture = NumFixtureArea + "/bool-error/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §10.5's fixture, whose cases carry seven elapsed codes and one date code.</summary>
+    private const string ElapsedFixture = NumFixtureArea + "/elapsed/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §10.6's fixture, whose cases carry four subsecond and rounding codes.</summary>
+    private const string SubSecondFixture = NumFixtureArea + "/subseconds/" + ExpectedStringsFile;
+
+    /// <summary>
+    /// FS-02 §10.1's 1904 fixture. Every code it carries is already seeded from another fixture —
+    /// the date system is a workbook property, not part of the code — so it contributes no row to
+    /// the table below and is named here only so the discovery sweep can be checked against it.
+    /// </summary>
+    private const string Date1904Fixture = NumFixtureArea + "/date1904/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -273,6 +286,30 @@ public class FuzzSeedProvenanceTests
         new("text-at-with-color.fmt", BoolErrorFixture, "[Blue]@"),
         new("colored-literal-only.fmt", BoolErrorFixture, "[Red]\"n/a\""),
 
+        // FS-02 §10.5's fixture, in its case order. `date-elapsed-fraction.fmt` below has carried
+        // the corpus's only elapsed section since the start, and it is hand-authored and buried in a
+        // three-section code: these are the first bracketed tokens a fixture stands behind, and the
+        // first at all in a section of their own. §4's `[…]` bracket is the character whose meaning
+        // depends most on its content — a colour, a condition, a locale, an elapsed unit or a
+        // dropped modifier — so a byte flip inside one of these walks between five branches of
+        // ScanBracket that no other seed reaches from an elapsed starting point.
+        new("elapsed-hour-minute.fmt", ElapsedFixture, "[h]:mm"),
+        new("elapsed-minute-second.fmt", ElapsedFixture, "[mm]:ss"),
+        new("elapsed-hour-minute-second.fmt", ElapsedFixture, "[h]:mm:ss"),
+        new("elapsed-hour-literals.fmt", ElapsedFixture, "[h]\"h \"mm\"m\""),
+        new("elapsed-hour-padded.fmt", ElapsedFixture, "[hh]:mm"),
+        new("elapsed-minute-only.fmt", ElapsedFixture, "[m]"),
+        new("elapsed-second-only.fmt", ElapsedFixture, "[s]"),
+
+        // FS-02 §10.6's fixture, the same way. `subsecond-overlong.fmt` above is the corpus's only
+        // other subsecond code and it is the clamped one, so these three are what make a *legal*
+        // `.0`–`.000` run reachable — including the one spelling where the run follows a bracket
+        // rather than an `ss`, which is a different branch of the tokenizer.
+        new("subsecond-two-digits.fmt", SubSecondFixture, "hh:mm:ss.00"),
+        new("subsecond-one-digit.fmt", SubSecondFixture, "hh:mm:ss.0"),
+        new("elapsed-subsecond.fmt", SubSecondFixture, "[ss].00"),
+        new("date-time-padded.fmt", SubSecondFixture, "yyyy-mm-dd hh:mm"),
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -407,6 +444,12 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(ColorsFixture);
         fixtures.ShouldContain(TextAtFixture);
         fixtures.ShouldContain(BoolErrorFixture);
+        fixtures.ShouldContain(ElapsedFixture);
+        fixtures.ShouldContain(SubSecondFixture);
+
+        // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
+        // it: without this line the sweep could stop discovering it and nothing would say so.
+        fixtures.ShouldContain(Date1904Fixture);
 
         foreach (string fixture in fixtures)
         {

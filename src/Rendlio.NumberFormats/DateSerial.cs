@@ -112,6 +112,48 @@ internal readonly record struct DateSerialParts(
     long SubSecond);
 
 /// <summary>
+/// §10.2 step 2's rounded count of the section's displayed unit, before step 3 splits it into a
+/// serial and a day fraction. §10.5 rules 1–3 read the count whole — the first elapsed token
+/// absorbs every unit above its own — so the two decompositions branch here rather than one
+/// re-deriving the other's arithmetic.
+/// </summary>
+/// <param name="Status">
+/// <see cref="DateSerialStatus.Mapped"/> when <paramref name="Units"/> means anything.
+/// </param>
+/// <param name="Units">The signed count of the section's displayed unit.</param>
+internal readonly record struct UnitCount(DateSerialStatus Status, long Units);
+
+/// <summary>
+/// One value, decomposed for FS-02 §10.5. The three counts are rule 1's absorbing totals —
+/// <c>floor(t × 24)</c>, <c>floor(t × 1440)</c>, <c>floor(t × 86400)</c> — and rule 2's
+/// modulo-their-parent fields are those same counts reduced at the token, which is what keeps one
+/// arithmetic for both rules.
+/// </summary>
+/// <remarks>
+/// Every count is of <c>|t|</c>: rule 4 moves the sign out in front of the whole rendering, so the
+/// counts never carry one and <paramref name="Negative"/> is what the renderer emits it from.
+/// </remarks>
+/// <param name="Status">Whether the fields below mean anything.</param>
+/// <param name="Negative">
+/// Whether rule 4's leading <c>-</c> is owed — true only under the 1904 system, because the 1900
+/// system's negative values never reach a rendering at all.
+/// </param>
+/// <param name="Hours">Elapsed whole hours, <c>floor(|t| × 24)</c>.</param>
+/// <param name="Minutes">Elapsed whole minutes, <c>floor(|t| × 1440)</c>.</param>
+/// <param name="Seconds">Elapsed whole seconds, <c>floor(|t| × 86400)</c>.</param>
+/// <param name="SubSecond">
+/// The fractional second as an integer count of 10⁻ⁿ s, where n is the section's subsecond digit
+/// count; zero when the section displays none (§10.2 step 4, §10.6).
+/// </param>
+internal readonly record struct ElapsedParts(
+    DateSerialStatus Status,
+    bool Negative,
+    long Hours,
+    long Minutes,
+    long Seconds,
+    long SubSecond);
+
+/// <summary>
 /// FS-02 §10.1's serial mapping and §10.2's rounding and decomposition — the single function both
 /// date systems go through.
 /// </summary>
@@ -181,38 +223,13 @@ internal static class DateSerial
     /// </returns>
     internal static DateSerialParts Decompose(double value, DisplayUnit unit, bool date1904)
     {
-        if (!Decimal15.TryFromDouble(value, out Decimal15 exact))
+        UnitCount count = Units(value, unit);
+        if (count.Status != DateSerialStatus.Mapped)
         {
-            // Not finite, so it has no decimal expansion and no place on a calendar. Nothing
-            // reaches this through Format, which refuses a non-finite Number at the module
-            // boundary, before any section dispatch and whatever the section kind (and FS-01
-            // §4.3 keeps such a `v` from arriving there at all: Text(raw) + W1019). The branch is
-            // this decomposer's own domain completeness — a value with no decimal expansion lies
-            // outside every serial either system can represent — and claims nothing about Format.
-            return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
+            return new DateSerialParts { Status = count.Status };
         }
 
-        if (exact.MagnitudeExponent >= MagnitudeLimit)
-        {
-            return new DateSerialParts
-            {
-                Status = exact.IsNegative ? DateSerialStatus.Negative : DateSerialStatus.OutOfRange,
-            };
-        }
-
-        // §10.2 step 2, exactly: t = roundHalfAway(v × 86400 / u) × u / 86400, held as the integer
-        // count of units rather than as t itself, so steps 3 and 4 are integer arithmetic.
-        Decimal15 scaled = exact
-            .MultiplyByInteger(unit.CoarseFactor)
-            .MultiplyByPowerOfTen(unit.PowerOfTen)
-            .RoundToFractionDigits(0);
-        if (!scaled.TryToInt64(out long units))
-        {
-            // Unreachable while MagnitudeLimit holds: |v| < 10⁷ and the largest unit count is
-            // 86 400 000 per day, so the product is below 10¹⁵. Answered rather than asserted,
-            // because the alternative to a status here is a wrong date.
-            return new DateSerialParts { Status = DateSerialStatus.OutOfRange };
-        }
+        long units = count.Units;
 
         // §10.2 step 3.
         long serial = FloorDiv(units, unit.UnitsPerDay);
@@ -243,6 +260,152 @@ internal static class DateSerial
             (int)(ticks / (60 * ticksPerSecond) % 60),
             (int)(ticks / ticksPerSecond % 60),
             ticks % ticksPerSecond);
+    }
+
+    /// <summary>
+    /// §10.5 rules 1 and 4: round at the section's finest displayed unit as §10.2 step 2 says, take
+    /// the sign out in front, and count the whole magnitude in hours, minutes and seconds.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>§10.2 step 3's mapping through §10.1 is not run, and rule 6's bound therefore is not
+    /// reached.</b> §10.5 rule 6 leaves an elapsed section with no calendar field to render, so the
+    /// serial step 3 would take is a value nothing in the section can display: §10.1 rule 6 words a
+    /// serial with <em>no calendar date</em> and gives as its reason a year no year token could
+    /// print, and rules 1–3 print their count however wide it is. What remains is this module's own
+    /// domain — a value §10.2 step 2's arithmetic cannot count at all — and that is
+    /// <see cref="DateSerialStatus.OutOfRange"/>, the same treatment §10.1 rule 6 gives a serial it
+    /// cannot map. §10.5 rule 7 states the composition; OPEN-22 owns what Excel does.</para>
+    /// <para>Rule 4's two halves are the sign: under 1900 a negative value is §10.1 rule 1's hash
+    /// fill and never renders, so it is reported as <see cref="DateSerialStatus.Negative"/> here;
+    /// under 1904 the magnitude renders behind a <c>-</c>.</para>
+    /// </remarks>
+    /// <param name="value">The cell's cached value, in days.</param>
+    /// <param name="unit">The section's finest displayed unit (§10.2 step 1).</param>
+    /// <param name="date1904">The workbook's date system.</param>
+    /// <returns>
+    /// The decomposition, or a <see cref="ElapsedParts.Status"/> saying why there is none.
+    /// </returns>
+    internal static ElapsedParts DecomposeElapsed(double value, DisplayUnit unit, bool date1904)
+    {
+        UnitCount count = Units(value, unit);
+        if (count.Status != DateSerialStatus.Mapped)
+        {
+            return new ElapsedParts { Status = count.Status };
+        }
+
+        bool negative = count.Units < 0;
+        if (negative && !date1904)
+        {
+            return new ElapsedParts { Status = DateSerialStatus.Negative };
+        }
+
+        // Rule 4: rules 1–3 run on |t|. The negation cannot overflow — MagnitudeLimit keeps the
+        // count three orders of magnitude inside long — and neither can the multiply below, which
+        // is |t| × TicksPerDay ≤ 10⁷ × 8.64 × 10⁷.
+        long magnitude = negative ? -count.Units : count.Units;
+        long ticksPerSecond = unit.TicksPerSecond;
+        long ticks = magnitude * (unit.TicksPerDay / unit.UnitsPerDay);
+
+        return new ElapsedParts(
+            DateSerialStatus.Mapped,
+            negative,
+            ticks / (3600 * ticksPerSecond),
+            ticks / (60 * ticksPerSecond),
+            ticks / ticksPerSecond,
+            ticks % ticksPerSecond);
+    }
+
+    /// <summary>
+    /// §10.2 step 1: the finest unit any token in the section displays, elapsed tokens included —
+    /// §10.2 words one unit per <em>section</em>, and §10.5's are the same hour, minute and second
+    /// fields seen from further up. Only the display decides it, which is what makes step 2's
+    /// rounding visible rather than academic.
+    /// </summary>
+    /// <param name="tokens">The section's tokens.</param>
+    /// <returns>The unit.</returns>
+    internal static DisplayUnit FinestUnit(FormatToken[] tokens)
+    {
+        bool second = false;
+        bool minute = false;
+        bool hour = false;
+        foreach (FormatToken token in tokens)
+        {
+            if (token is not DateToken field)
+            {
+                continue;
+            }
+
+            switch (field.Field)
+            {
+                case DateField.SubSecond:
+                    // Nothing a date or elapsed section can display is finer, so the scan stops
+                    // here — and there is no second subsecond field to reach: the compiler rejects
+                    // a section carrying one (OPEN-15), which is what makes stopping at the first
+                    // token the section's unit rather than one of two answers.
+                    return DisplayUnit.SubSecond(field.Length);
+
+                case DateField.Second or DateField.ElapsedSecond:
+                    second = true;
+                    break;
+
+                case DateField.Minute or DateField.ElapsedMinute:
+                    minute = true;
+                    break;
+
+                case DateField.Hour or DateField.ElapsedHour:
+                    hour = true;
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        return second ? DisplayUnit.Second
+            : minute ? DisplayUnit.Minute
+            : hour ? DisplayUnit.Hour
+            : DisplayUnit.Day;
+    }
+
+    /// <summary>
+    /// §10.2 step 2, exactly: <c>t = roundHalfAway(v × 86400 / u) × u / 86400</c>, held as the
+    /// integer count of units rather than as <c>t</c> itself, so everything downstream is integer
+    /// arithmetic.
+    /// </summary>
+    /// <param name="value">The cell's cached value, in days.</param>
+    /// <param name="unit">The section's finest displayed unit (§10.2 step 1).</param>
+    /// <returns>The count, or a status saying why there is none.</returns>
+    private static UnitCount Units(double value, DisplayUnit unit)
+    {
+        if (!Decimal15.TryFromDouble(value, out Decimal15 exact))
+        {
+            // Not finite, so it has no decimal expansion and no place on a calendar. Nothing
+            // reaches this through Format, which refuses a non-finite Number at the module
+            // boundary, before any section dispatch and whatever the section kind (and FS-01
+            // §4.3 keeps such a `v` from arriving there at all: Text(raw) + W1019). The branch is
+            // this decomposer's own domain completeness — a value with no decimal expansion lies
+            // outside every serial either system can represent — and claims nothing about Format.
+            return new UnitCount(DateSerialStatus.OutOfRange, 0);
+        }
+
+        if (exact.MagnitudeExponent >= MagnitudeLimit)
+        {
+            return new UnitCount(
+                exact.IsNegative ? DateSerialStatus.Negative : DateSerialStatus.OutOfRange,
+                0);
+        }
+
+        Decimal15 scaled = exact
+            .MultiplyByInteger(unit.CoarseFactor)
+            .MultiplyByPowerOfTen(unit.PowerOfTen)
+            .RoundToFractionDigits(0);
+
+        // The false branch is unreachable while MagnitudeLimit holds: |v| < 10⁷ and the largest
+        // unit count is 86 400 000 per day, so the product is below 10¹⁵. Answered rather than
+        // asserted, because the alternative to a status here is a wrong date.
+        return scaled.TryToInt64(out long units)
+            ? new UnitCount(DateSerialStatus.Mapped, units)
+            : new UnitCount(DateSerialStatus.OutOfRange, 0);
     }
 
     /// <summary>

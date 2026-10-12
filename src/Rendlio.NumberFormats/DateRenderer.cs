@@ -13,7 +13,10 @@ namespace Rendlio.NumberFormats;
 /// <see cref="DateField.Minute"/>. §10.4's twelve-hour switch is a section-level flag for the same
 /// reason — the designator that causes it may sit after the hour it changes.</para>
 /// <para>Elapsed sections (§10.5) are <see cref="SectionKind.Elapsed"/> and do not come here: their
-/// first token absorbs all higher units, so they never map a serial to a calendar date at all.</para>
+/// first token absorbs all higher units, so they never map a serial to a calendar date at all.
+/// <see cref="ElapsedRenderer"/> renders those, and shares this type's zero-padding, designator and
+/// hash-fill decisions rather than restating them — §10.5 rule 3 is one sentence about the padding
+/// §4 already gives every field, and rule 4's 1900 half is §10.1 rule 1.</para>
 /// </remarks>
 internal static class DateRenderer
 {
@@ -24,11 +27,11 @@ internal static class DateRenderer
     /// <returns>The display, its class, and any per-occurrence diagnostic.</returns>
     internal static FormatResult Render(double value, FormatSection section, bool date1904)
     {
-        DisplayUnit unit = FinestUnit(section.Tokens);
+        DisplayUnit unit = DateSerial.FinestUnit(section.Tokens);
         DateSerialParts parts = DateSerial.Decompose(value, unit, date1904);
         if (parts.Status != DateSerialStatus.Mapped)
         {
-            return Hashed(value, section, parts.Status, date1904);
+            return HashFill(value, section, parts.Status, date1904);
         }
 
         var segments = new List<OutSegment>();
@@ -82,55 +85,6 @@ internal static class DateRenderer
             Diagnostics: []);
     }
 
-    /// <summary>
-    /// §10.2 step 1: the finest unit any token in the section displays. Only the display decides
-    /// it — a section showing hours and no minutes rounds to the hour, which is what makes the
-    /// rounding of step 2 visible rather than academic.
-    /// </summary>
-    private static DisplayUnit FinestUnit(FormatToken[] tokens)
-    {
-        bool second = false;
-        bool minute = false;
-        bool hour = false;
-        foreach (FormatToken token in tokens)
-        {
-            if (token is not DateToken field)
-            {
-                continue;
-            }
-
-            switch (field.Field)
-            {
-                case DateField.SubSecond:
-                    // Nothing a date section can display is finer, so the scan stops here — and
-                    // there is no second subsecond field to reach: the compiler rejects a section
-                    // carrying one (OPEN-15), which is what makes stopping at the first token the
-                    // section's unit rather than one of two answers.
-                    return DisplayUnit.SubSecond(field.Length);
-
-                case DateField.Second:
-                    second = true;
-                    break;
-
-                case DateField.Minute:
-                    minute = true;
-                    break;
-
-                case DateField.Hour:
-                    hour = true;
-                    break;
-
-                default:
-                    break;
-            }
-        }
-
-        return second ? DisplayUnit.Second
-            : minute ? DisplayUnit.Minute
-            : hour ? DisplayUnit.Hour
-            : DisplayUnit.Day;
-    }
-
     /// <summary>One date field, rendered (§4's token table, §10.1, §10.4, §10.6).</summary>
     private static string Field(DateToken token, DateSerialParts parts, FormatSection section)
     {
@@ -157,7 +111,7 @@ internal static class DateRenderer
             DateField.DayAbbr => culture.DayAbbr[parts.Weekday],
             DateField.DayFull => culture.DayNames[parts.Weekday],
 
-            DateField.Hour => Pad(Hour(parts.Hour24, section.TwelveHour), token.Length),
+            DateField.Hour => Pad(DisplayedHour(parts.Hour24, section.TwelveHour), token.Length),
             DateField.Minute => Pad(parts.Minute, token.Length),
             DateField.Second => Pad(parts.Second, token.Length),
 
@@ -182,11 +136,17 @@ internal static class DateRenderer
     }
 
     /// <summary>§10.4: <c>h12 = ((h24 + 11) mod 12) + 1</c> when the section carries a designator.</summary>
-    private static int Hour(int hour24, bool twelveHour) =>
+    /// <param name="hour24">The hour of the day, 0–23.</param>
+    /// <param name="twelveHour">Whether the section carries a designator.</param>
+    /// <returns>The hour to display.</returns>
+    internal static int DisplayedHour(int hour24, bool twelveHour) =>
         twelveHour ? ((hour24 + 11) % 12) + 1 : hour24;
 
     /// <summary>The <c>A/P</c> letter for the hour, in the case the code wrote the AM letter in.</summary>
-    private static string Designator(char am, int hour24) =>
+    /// <param name="am">The AM letter as the code writes it.</param>
+    /// <param name="hour24">The hour of the day, 0–23.</param>
+    /// <returns>The letter.</returns>
+    internal static string Designator(char am, int hour24) =>
         hour24 < 12 ? am.ToString() : (am == 'a' ? "p" : "P");
 
     /// <summary>
@@ -197,15 +157,29 @@ internal static class DateRenderer
     private static string FirstGrapheme(string name) =>
         name.Length == 0 ? string.Empty : StringInfo.GetNextTextElement(name, 0);
 
-    /// <summary>A field zero-padded to its token's run length; wider values emit in full.</summary>
-    private static string Pad(long value, int width) =>
+    /// <summary>
+    /// A field zero-padded to its token's run length; wider values emit in full. It is also §10.5
+    /// rule 3's whole content, which is why the elapsed renderer shares it rather than restating
+    /// the same sentence about a two-letter bracket form.
+    /// </summary>
+    /// <param name="value">The field.</param>
+    /// <param name="width">The token's run length.</param>
+    /// <returns>The digits.</returns>
+    internal static string Pad(long value, int width) =>
         value.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
 
     /// <summary>
     /// §10.1 rule 1 and OPEN-19: the whole cell is a hash fill, hash-eligible, and the class is
     /// still Date because §2's biconditional is about the applied section, not about the outcome.
+    /// §10.5 rule 4's 1900 half is the same decision reached from the elapsed renderer, which is
+    /// why the choice between W2106 and W2111 lives here once.
     /// </summary>
-    private static FormatResult Hashed(
+    /// <param name="value">The cached value, for W2111's <c>{value}</c> hole.</param>
+    /// <param name="section">The selected section, whose colour covers the fill too.</param>
+    /// <param name="status">Why there is no rendering.</param>
+    /// <param name="date1904">The workbook's date system.</param>
+    /// <returns>The hash fill and its diagnostic.</returns>
+    internal static FormatResult HashFill(
         double value,
         FormatSection section,
         DateSerialStatus status,

@@ -1,0 +1,102 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 34,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 0.00001
+      },
+      "formatCode": "hh:mm:ss.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "00:00:00.86"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 1.99999537037037
+      },
+      "formatCode": "hh:mm",
+      "expect": {
+        "segments": [
+          {
+            "text": "00:00"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1.99999537037037
+      },
+      "formatCode": "yyyy-mm-dd hh:mm",
+      "expect": {
+        "segments": [
+          {
+            "text": "1900-01-02 00:00"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 0.00003125
+      },
+      "formatCode": "hh:mm:ss.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "00:00:02.7"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 0.75001
+      },
+      "formatCode": "[ss].00",
+      "expect": {
+        "segments": [
+          {
+            "text": "64800.86"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}
