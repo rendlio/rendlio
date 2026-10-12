@@ -101,7 +101,7 @@ This is not a conflict between two unimplemented texts. One side ships today:
 | `spec/fixtures/PARSE/detect-only-parts/README.md` | the fixture's whole claim is "every status `skipped` with count ≥ 1 and **exit 1**"; its README says a single `unsupported` occurrence would take it "to exit 2" and break the claim |
 | `tests/Rendlio.Ooxml.Tests/DetectOnlyPartsTests.cs:28-31` | the §2.2 row asserted cell for cell: `VbaProjectPresent`, `Warn`, `F_PARSE_Macros`, `FeatureStatus.Skipped` |
 | `tests/Rendlio.Ooxml.Tests/DetectOnlyFixtureTests.cs:27,43,91-98` | the fixture run: W1010 warn ×1, macros entry ×1, `ReportStatus.Warnings`, exit **1** |
-| `tests/Rendlio.Ooxml.Tests/Fs01OrderingContractTests.cs:73` | W1010's place in the one engine-wide ordering (the FS-01 OPEN-36 resolution) |
+| `tests/Rendlio.Ooxml.Tests/Fs01OrderingContractTests.cs` — `The_detect_only_fixture_comes_out_in_the_order_both_modules_now_state` | W1010's place in the one engine-wide ordering (the FS-01 OPEN-36 resolution): `ParseWarnings.VbaProjectPresent` heads the `warnings.Select(…).ShouldBe([…])` list |
 | `tests/Rendlio.Report.Tests/DiagnoseAndPrivacyTests.cs:174`, `SchemaConformanceTests.cs:24`, `SerializerTests.cs:95` | `F_PARSE_Macros` + `Skipped` used as **the** canonical `skipped` sample across the report suite |
 | `tests/Rendlio.Report.Tests/ReportStatusLadderTests.cs:69-80` | `A_skipped_feature_alone_is_not_a_deviation` — a lone `skipped` gives `ReportStatus.Success`, exit **0** |
 
@@ -109,6 +109,11 @@ That last row matters twice over and is the finding this RFC would not have with
 code: **a `skipped` feature carries no exit code of its own.** What lifts a real-CLI run on
 `vba.xlsm` to exit 1 is W1010, not the feature entry. Any change that flips a status without
 carrying the warning changes the exit code by accident — see §2.6(c).
+
+*Line numbers in the table above are as-resolved when each row was written; the backticked
+symbol on each row is the durable half of the citation. `Fs01OrderingContractTests` is cited by
+test name and no line because the RE-35 series moved that assertion twelve lines mid-review — if
+a number here has since drifted, search the symbol rather than trusting the number.*
 
 The ops side, by contrast, is one fixture expectation and one stub branch
 (`apps/stub-cli/Program.cs`, the `if (hasVba)` block, which its author already flagged in a trailing
@@ -314,8 +319,10 @@ The premise needs one correction, and it makes the row more urgent rather than l
 leave the behaviour unpinned — it pins it the other way, in a comment:
 
 - FS-09 §2's shape block reads
-  `"input": { "sha256": "…64 hex…", "sizeBytes": 183422, "fileName": "invoice.xlsx" }, // fileName? omitted for stdin`.
-  "Omitted for stdin" says, by contraposition, *present for a file*.
+  `"input":  { "sha256": "…64 hex…", "sizeBytes": 183422, "fileName": "invoice.xlsx" }, // fileName? omitted for stdin`.
+  "Omitted for stdin" singles out stdin as *the* exemption, so a file input carries the field.
+  (Contraposition alone would give only "present ⇒ not stdin"; what settles the file direction is
+  the implementation below.)
 - `src/Rendlio.Report/CompatibilityReport.cs:17-18` implements that reading:
   `InputInfo(string Sha256, long SizeBytes, string? FileName)`, documented "File name, or `null` when
   the input came from stdin."
