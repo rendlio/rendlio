@@ -179,6 +179,13 @@
         "warnings": [
           "W2102",
           "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
         ]
       }
     },
@@ -201,6 +208,13 @@
         "numericHashEligible": true,
         "warnings": [
           "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
         ]
       }
     },
@@ -223,6 +237,13 @@
         "numericHashEligible": true,
         "warnings": [
           "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-lang-modifier",
+            "status": "Unsupported",
+            "count": 1
+          }
         ]
       }
     },

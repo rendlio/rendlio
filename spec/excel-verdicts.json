@@ -42,6 +42,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/cjk-era-detect/input.xlsx",
+      "sha256": "12043e35e35e17b099daf842e0f234e7edbf3f0bd15be9d140a395163d7ad780",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-era-fixture-load.md §3 and §4 item 1 — six of the twenty format codes this fixture carries are codes Excel itself refuses to load: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids), and §4's unrecognised-bracketed-modifier row with its two boundaries ([ENG]0, [XYZ]0, [123]0, [Color99]0). Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own, measured one code per workbook against an interleaved 0.00 control. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/colors/input.xlsx",
       "sha256": "62f100ec747a1e0249712e0cd0e816284e8bbd76bf69072bb84efd642604696e",
       "verdict": "opens",

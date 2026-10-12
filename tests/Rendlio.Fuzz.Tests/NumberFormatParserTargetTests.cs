@@ -81,6 +81,27 @@ public class NumberFormatParserTargetTests
                 + "list in tools/gen-cultures), or '[$-…]' stopped scanning as a locale modifier at "
                 + "all. The seed this one replaced, currency-locale.fmt, expired the first way."),
         new("unterminated-quote.fmt", NumberFormatWarnings.InvalidFormatCode),
+
+        // spec/fixtures/NUM/cjk-era-detect's sixteen own codes. All of them arrive at the same
+        // W2102, which is the point: §4's modifier rows are one warning over three feature ids
+        // and eleven spellings, and a corpus reaching that code from one spelling would have AFL
+        // mutating from one starting point for all of them.
+        new("bracket-typo-letters.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum-repeated-with-thai.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum1-number.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum2-grouping.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum3-forced-fraction.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("dbnum4-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-and-thai-calendar.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-ee-literal.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-g-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-gg-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-ggg-e-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-ggg-ee-date.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-overlong-run.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("era-with-colour.fmt", NumberFormatWarnings.UnsupportedModifier),
+        new("thai-calendar-b1-iso.fmt", NumberFormatWarnings.UnsupportedModifier),
     ];
 
     /// <summary>The seeds that compile with no diagnostic at all.</summary>

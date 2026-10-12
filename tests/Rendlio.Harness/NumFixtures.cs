@@ -65,6 +65,9 @@ internal static class NumFixtures
     /// <summary>FS-02 §10.1's 1904 rows and §10.5 rule 4 — the only workbook here with <c>date1904</c>.</summary>
     internal const string Date1904 = "NUM/date1904";
 
+    /// <summary>FS-02 §4's era/calendar rows — the M5 and OUT modifiers, detected and dropped.</summary>
+    internal const string CjkEraDetect = "NUM/cjk-era-detect";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -121,6 +124,13 @@ internal static class NumFixtures
     /// </summary>
     private const double GrammarProbeValue = 1234.5;
 
+    /// <summary>
+    /// The serial every date-bearing cell of <see cref="CjkEraDetect"/> carries: 2023-01-01, a whole
+    /// day with no time fraction, so nothing there rests on §10.2's rounding.
+    /// <see cref="DateTokenCells"/> uses the same one.
+    /// </summary>
+    private const double EraProbeSerial = 44927;
+
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -139,6 +149,7 @@ internal static class NumFixtures
         Elapsed,
         SubSeconds,
         Date1904,
+        CjkEraDetect,
     ];
 
     /// <summary>
@@ -164,6 +175,7 @@ internal static class NumFixtures
         Elapsed,
         SubSeconds,
         Date1904,
+        CjkEraDetect,
     ];
 
     /// <summary>
@@ -528,6 +540,73 @@ internal static class NumFixtures
     ];
 
     /// <summary>
+    /// <see cref="CjkEraDetect"/>'s cells: FS-02 §4's three modifier rows, one cell per spelling the
+    /// table names — <c>g</c>, <c>gg</c>, <c>ggg</c>, <c>e</c>, <c>ee</c>, <c>[DBNum1]</c>–
+    /// <c>[DBNum4]</c>, <c>B1</c>, <c>B2</c> and two letters-only bracketed modifiers — each beside
+    /// enough of a section for "the token is dropped and the rest renders" to be a rendered string
+    /// rather than a claim about a compiled shape, plus the two boundaries §4's note draws.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>No <c>[$-411]</c>, deliberately.</b> §4's era row and §15's locale modifier are two
+    /// different token families and two different features; a Japanese LCID beside an era token
+    /// would make every case here depend on §15's culture resolution as well. These codes render
+    /// under the engine culture, and the <c>"年"</c>/<c>"月"</c>/<c>"日"</c> literals are quoted
+    /// literals like any other.</para>
+    /// <para><b>The date-bearing codes share one serial</b> (<see cref="EraProbeSerial"/>) and the
+    /// number-bearing ones share <see cref="GrammarProbeValue"/>, so a difference between two cells
+    /// of the same kind is attributable to the code and nothing else.</para>
+    /// <para><b>Excel refuses this workbook, and exactly two of its own codes are why</b> — the two
+    /// that put an era token and a <c>B1</c>/<c>B2</c> in one code
+    /// (<c>docs/internal/oracle-probes/FS-02-era-fixture-load.md</c> §3). Every other era,
+    /// <c>[DBNumN]</c> and Buddhist-calendar spelling above opens on its own; the four §4-boundary
+    /// codes at the end are Excel-refused too and were already so before this fixture existed
+    /// (<c>FS-02-num-fixture-load.md</c> §4). The fixture README says what that costs and what it
+    /// does not.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> CjkEraDetectCells { get; } =
+    [
+        // §4's era row, one cell per spelling the table names, over a date section that survives it.
+        NumFixtureCell.OfNumber("ggge\"年\"m\"月\"d\"日\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("gge\"年\"m\"月\"d\"日\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("ge\"年\"m\"月\"d\"日\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("gggee\"年\"m\"月\"d\"日\"", EraProbeSerial),
+
+        // The section that is nothing but the era token and a literal, and the one that is nothing
+        // but the era token: §4's "detected, dropped" taken to both of its ends.
+        NumFixtureCell.OfNumber("ee\"年\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("gggg\"年\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("ggg", EraProbeSerial),
+
+        // §4's [DBNumN] half, over the section kinds a numeral shaper can precede.
+        NumFixtureCell.OfNumber("[DBNum1]0", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[DBNum2]#,##0.0", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[DBNum3]0.00", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[DBNum4]m/d/yyyy", EraProbeSerial),
+
+        // §4's B1/B2 row.
+        NumFixtureCell.OfNumber("B2mm/dd/yyyy", EraProbeSerial),
+        NumFixtureCell.OfNumber("B1yyyy-mm-dd", EraProbeSerial),
+
+        // Two ids from one code, and a repetition, so the report's (id, status) aggregation is
+        // exercised at a count above one from a single cell.
+        NumFixtureCell.OfNumber("ggge\"年\"B2m\"月\"d\"日\"", EraProbeSerial),
+        NumFixtureCell.OfNumber("[DBNum1]B1[DBNum2]0", GrammarProbeValue),
+
+        // §14's colour modifier survives the drop: the two families are independent.
+        NumFixtureCell.OfNumber("[Red]ggge\"年\"m\"月\"d\"日\"", EraProbeSerial),
+
+        // §4's unrecognised-bracketed-modifier row and the two boundaries its note draws, which
+        // FS-02's Fixtures table asks this fixture for: two letters-only spellings take the era
+        // rows' treatment, while a non-letters-only bracket and a recognised form with a bad
+        // operand stay malformed codes. All four are also in InvalidFormats, deliberately — the
+        // note's point is where the line falls, and a line has to be seen from both sides.
+        NumFixtureCell.OfNumber("[ENG]0", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[XYZ]0", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[123]0", GrammarProbeValue),
+        NumFixtureCell.OfNumber("[Color99]0", GrammarProbeValue),
+    ];
+
+    /// <summary>
     /// The <c>colors/indexedColors/rgbColor/@rgb</c> entries <see cref="Colors"/>'s styles part
     /// declares, in file order — one per index 0–55, which is the range a <c>[ColorN]</c> modifier
     /// can name (FS-02 §14).
@@ -685,6 +764,7 @@ internal static class NumFixtures
         Elapsed => ElapsedCells,
         SubSeconds => SubSecondCells,
         Date1904 => Date1904Cells,
+        CjkEraDetect => CjkEraDetectCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,

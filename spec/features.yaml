@@ -61,7 +61,7 @@ features:
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02, fixtures: [NUM/bool-error] }
   - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02, fixtures: [STY/numfmt-builtin-ids] }
-  - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/invalid-formats] }
+  - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02, fixtures: [NUM/colors] }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02, fixtures: [NUM/conditions] }
   - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02, fixtures: [NUM/date-tokens] }
@@ -72,7 +72,7 @@ features:
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/general-11char, NUM/invalid-formats] }
   - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02, fixtures: [NUM/grouping-scaling] }
   - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02 }
-  - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/invalid-formats] }
+  - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02 }
   - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02, fixtures: [NUM/percent] }
   - { id: F-NUM-placeholders,   area: NUM, title: "0 # ? digit placeholders, decimal point",            milestone: M1,  fs: FS-02, fixtures: [NUM/placeholders] }
@@ -81,7 +81,7 @@ features:
   - { id: F-NUM-sections,       area: NUM, title: "1–4 section selection incl. empty sections",         milestone: M1,  fs: FS-02, fixtures: [NUM/sections-basic] }
   - { id: F-NUM-subsecond,      area: NUM, title: "fractional seconds s.0–ss.000",                      milestone: M1,  fs: FS-02, fixtures: [NUM/subseconds, NUM/invalid-formats] }
   - { id: F-NUM-text,           area: NUM, title: "@ text sections, numeric-through-text",              milestone: M1,  fs: FS-02, fixtures: [NUM/text-at] }
-  - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar",        milestone: OUT, fs: FS-02, fixtures: [NUM/invalid-formats] }
+  - { id: F-NUM-thai-calendar,  area: NUM, title: "B1/B2 Buddhist calendar",        milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
 
   # --- LAY (FS-03) ---
   - { id: F-LAY-background,      area: LAY, title: "sheet background image (detected, never printed)",  milestone: M1,  fs: FS-03 }

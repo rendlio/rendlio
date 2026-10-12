@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rendlio.Model;
+using Rendlio.Report;
 
 namespace Rendlio.NumberFormats.Tests;
 
@@ -69,6 +70,7 @@ public sealed class ExpectedStringsFixtureTests
             item.Date1904 ?? file.Date1904,
             palette);
 
+        var raised = new List<FormatDiagnostic>(compiled.Diagnostics);
         var produced = new List<string>(compiled.Diagnostics.Select(static entry => entry.Code));
 
         // §5 step 6, asserted for every rejecting case in every fixture rather than case by case:
@@ -82,6 +84,7 @@ public sealed class ExpectedStringsFixtureTests
         if (expect.Segments is not null)
         {
             FormatResult result = engine.Format(ExpectedStrings.Cell(item.Value), compiled);
+            raised.AddRange(result.Diagnostics);
             produced.AddRange(result.Diagnostics.Select(static entry => entry.Code));
             AssertRendering(expect, result);
         }
@@ -96,6 +99,8 @@ public sealed class ExpectedStringsFixtureTests
                 + $"('{item.FormatCode}') produced [{string.Join(", ", produced)}] and the fixture "
                 + $"states [{string.Join(", ", expect.Warnings)}]. `warnings` is the exact multiset "
                 + "the case must produce; an empty array means the case must be silent.");
+
+        AssertReport(fixture, index, item, raised);
     }
 
     /// <summary>
@@ -303,6 +308,64 @@ public sealed class ExpectedStringsFixtureTests
                 break;
         }
     }
+
+    /// <summary>
+    /// The other half of "no silent approximation": what the compat report will <em>say</em> about
+    /// the case, not only what the engine returned. FS-02 §1's seam is executed by
+    /// <see cref="Fs02ReportAdapter"/> and the resulting <c>features</c> array is compared against
+    /// the fixture's, exhaustively — a case stating none must record none.
+    /// </summary>
+    /// <param name="fixture">The fixture id, for the failure message.</param>
+    /// <param name="index">The case index, for the failure message.</param>
+    /// <param name="item">The case.</param>
+    /// <param name="raised">Every diagnostic the case produced, compile-time and per-occurrence.</param>
+    private static void AssertReport(
+        string fixture,
+        int index,
+        ExpectedStringsCase item,
+        IReadOnlyList<FormatDiagnostic> raised)
+    {
+        ExpectedStringsFeature[] stated = item.Expect.Features ?? [];
+        foreach (ExpectedStringsFeature entry in stated)
+        {
+            Features.IsRegistered(entry.Id).ShouldBeTrue(
+                customMessage: $"'{entry.Id}' is not in spec/features.yaml; a fixture may only name "
+                    + "an id the registry carries.");
+            entry.Count.ShouldBeGreaterThan(0, entry.Id);
+        }
+
+        CompatibilityReport report = Fs02ReportAdapter.BuildReport(item.FormatCode, raised);
+
+        report.Features.Select(static entry => Describe(entry.Id, entry.Status.ToString(), entry.Count))
+            .ShouldBe(
+                stated.Select(static entry => Describe(entry.Id, entry.Status, entry.Count)),
+                customMessage: $"{fixture} case {index.ToString(CultureInfo.InvariantCulture)} "
+                    + $"('{item.FormatCode}') reports "
+                    + $"[{string.Join(", ", report.Features.Select(static e => Describe(e.Id, e.Status.ToString(), e.Count)))}] "
+                    + "through FS-02 §1's seam and the fixture states "
+                    + $"[{string.Join(", ", stated.Select(static e => Describe(e.Id, e.Status, e.Count)))}]. "
+                    + "`features` is the exact set, ordered by (id, status); absent means none.");
+
+        // FS-09 §4's ladder, as the report itself resolves it. An `unsupported` occurrence outranks
+        // every warning, and FS-00 §8 maps that verdict to exit code 2 — the consequence the
+        // detect-and-report contract exists to produce, asserted wherever a case records one rather
+        // than in one place that could stop covering the cases.
+        bool unsupported = report.Features.Any(
+            static entry => entry.Status == FeatureStatus.Unsupported);
+        if (unsupported)
+        {
+            report.Result.Status.ShouldBe(ReportStatus.UnsupportedContent, item.FormatCode);
+            report.Result.ExitCode.ShouldBe(2, item.FormatCode);
+        }
+        else
+        {
+            report.Result.Status.ShouldNotBe(ReportStatus.UnsupportedContent, item.FormatCode);
+            report.Result.ExitCode.ShouldNotBe(2, item.FormatCode);
+        }
+    }
+
+    private static string Describe(string id, string status, int count) =>
+        $"{id} {status} x{count.ToString(CultureInfo.InvariantCulture)}";
 
     private static void AssertRendering(ExpectedStringsExpectation expect, FormatResult result)
     {
