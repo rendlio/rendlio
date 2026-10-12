@@ -499,6 +499,53 @@ public sealed class DateRenderingTests
         Render("hh:mm", 1.5, date1904: false).Segments.ShouldBe([new OutText("12:00")]);
     }
 
+    /// <summary>
+    /// §6 step 2 decides which value a date section is <em>applied</em> to, and §10.1 rule 1 reads
+    /// that value rather than the cell's. Under a two-or-three-section code step 2.2 hands the
+    /// negative branch <c>|v|</c> — "no auto minus; sign must come from section literals" — so the
+    /// serial the ladder sees is positive and there is nothing for rule 1 or rule 6 to hash.
+    /// </summary>
+    /// <remarks>
+    /// Every date fixture and every other test here is a one-section code, where §6's value and the
+    /// cell's are the same number; this is the only case that can tell them apart. It is asserted
+    /// beside <see cref="ElapsedRenderingTests"/>'s twin on purpose — the two renderers must not
+    /// disagree about which <c>v</c> §6 hands them.
+    /// </remarks>
+    /// <param name="code">A multi-section code whose negative branch is a date section.</param>
+    /// <param name="date1904">The date system.</param>
+    /// <param name="expected">What §6 step 2.2 plus §10.1 render.</param>
+    [Theory]
+    [InlineData("m/d/yyyy;m/d/yyyy", false, "1/1/1900")]
+    [InlineData("m/d/yyyy;m/d/yyyy", true, "1/2/1904")]
+    [InlineData("m/d/yyyy;\"was \"m/d/yyyy", false, "was 1/1/1900")]
+    [InlineData("m/d/yyyy;m/d/yyyy;m/d/yyyy", false, "1/1/1900")]
+    public void A_date_section_renders_the_value_S6_applied_it_to(
+        string code,
+        bool date1904,
+        string expected)
+    {
+        FormatResult result = Render(code, -1, date1904);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+
+        // Silently: no serial was ever negative, so neither rule 1's W2106 nor rule 6's W2111 fires.
+        result.Diagnostics.ShouldBeEmpty(code);
+    }
+
+    /// <summary>
+    /// The control for the theory above: a <b>one</b>-section code is §6 step 2.1, which hands the
+    /// section the value as it stands, so the negative serial still hashes with the code its own
+    /// system words. This is the pair that says the fix was to §6's value and not to §10.1's ladder.
+    /// </summary>
+    [Fact]
+    public void A_one_section_date_code_still_hashes_a_negative_serial()
+    {
+        Render("m/d/yyyy", -1, date1904: false).Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+        Render("m/d/yyyy", -1, date1904: true).Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+    }
+
     // ---- the claims the fixture and the tests above still leave unpinned ----
 
     /// <summary>

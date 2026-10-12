@@ -204,11 +204,23 @@ internal static class DateSerial
     private static readonly long Epoch1904 = DaysFromCivil(1904, 1, 1);
 
     /// <summary>
-    /// Above this many decimal places the value is past both systems' bounds whatever the rounding
-    /// does, so it is rejected before §10.2's multiply rather than after. 10⁷ is the first power of
-    /// ten above <see cref="MaxSerial1900"/>; keeping the magnitude under it also keeps
-    /// <c>|v| × 86 400 000</c> three orders of magnitude inside <see cref="long"/>.
+    /// Above this many decimal places the value is rejected before §10.2's multiply rather than
+    /// after.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Two independent reasons, and the two callers lean on different ones.</b> For a date
+    /// section 10⁷ is the first power of ten above <see cref="MaxSerial1900"/>, so the value is past
+    /// both systems' bounds whatever the rounding does. For an elapsed section that reason does not
+    /// apply at all — §10.5 rule 7 says rule 6's calendar bound is not reached from there — and what
+    /// holds is the second one: the count is exact only while <c>|v| × 86 400 000</c>, the finest
+    /// unit's units-per-day, stays inside <see cref="Decimal15"/>'s fifteen digits, and 10⁷ is the
+    /// largest power of ten that does. That is the bound §10.5 rule 7 states, and it is the
+    /// arithmetic's rather than Excel's — <b>OPEN-22</b>.</para>
+    /// <para>The gate is deliberately <em>not</em> varied by unit even though a coarse unit could
+    /// count further: one bound is one thing to reason about, and a unit-dependent ceiling would make
+    /// the same value renderable under <c>[h]</c> and hashed under <c>[h]:mm:ss.000</c> with no FS
+    /// sentence behind either.</para>
+    /// </remarks>
     private const int MagnitudeLimit = 7;
 
     /// <summary>
@@ -271,21 +283,28 @@ internal static class DateSerial
     /// reached.</b> §10.5 rule 6 leaves an elapsed section with no calendar field to render, so the
     /// serial step 3 would take is a value nothing in the section can display: §10.1 rule 6 words a
     /// serial with <em>no calendar date</em> and gives as its reason a year no year token could
-    /// print, and rules 1–3 print their count however wide it is. What remains is this module's own
-    /// domain — a value §10.2 step 2's arithmetic cannot count at all — and that is
-    /// <see cref="DateSerialStatus.OutOfRange"/>, the same treatment §10.1 rule 6 gives a serial it
-    /// cannot map. §10.5 rule 7 states the composition; OPEN-22 owns what Excel does.</para>
+    /// print, and rules 1–3 print their count past that bound. What bounds it instead is
+    /// <see cref="MagnitudeLimit"/>'s magnitude gate — the range §10.2 step 2's arithmetic is exact
+    /// over — and past it the value is <see cref="DateSerialStatus.OutOfRange"/>, the same treatment
+    /// §10.1 rule 6 gives a serial it cannot map. §10.5 rule 7 states both halves; OPEN-22 owns what
+    /// Excel does.</para>
     /// <para>Rule 4's two halves are the sign: under 1900 a negative value is §10.1 rule 1's hash
     /// fill and never renders, so it is reported as <see cref="DateSerialStatus.Negative"/> here;
     /// under 1904 the magnitude renders behind a <c>-</c>.</para>
     /// </remarks>
     /// <param name="value">The cell's cached value, in days.</param>
     /// <param name="unit">The section's finest displayed unit (§10.2 step 1).</param>
-    /// <param name="date1904">The workbook's date system.</param>
+    /// <param name="negatable">
+    /// Rule 4's choice, as FS-02 §5 precomputes it in
+    /// <see cref="FormatSection.Elapsed1904Negatable"/>: whether a negative value renders behind a
+    /// <c>-</c> rather than hashing. It is the flag rather than the date system because §5 declares
+    /// the flag for exactly this decision — on an elapsed section the two are the same bit, and
+    /// taking the one §5 published is what keeps it from being a field nothing reads.
+    /// </param>
     /// <returns>
     /// The decomposition, or a <see cref="ElapsedParts.Status"/> saying why there is none.
     /// </returns>
-    internal static ElapsedParts DecomposeElapsed(double value, DisplayUnit unit, bool date1904)
+    internal static ElapsedParts DecomposeElapsed(double value, DisplayUnit unit, bool negatable)
     {
         UnitCount count = Units(value, unit);
         if (count.Status != DateSerialStatus.Mapped)
@@ -294,7 +313,7 @@ internal static class DateSerial
         }
 
         bool negative = count.Units < 0;
-        if (negative && !date1904)
+        if (negative && !negatable)
         {
             return new ElapsedParts { Status = DateSerialStatus.Negative };
         }

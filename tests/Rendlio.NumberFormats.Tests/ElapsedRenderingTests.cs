@@ -158,26 +158,110 @@ public sealed class ElapsedRenderingTests
         Render("[h]:mm", -0.0003, date1904: true).Segments.ShouldBe([new OutText("0:00")]);
     }
 
+    /// <summary>
+    /// §6 step 2 decides which value an elapsed section is <em>applied</em> to, and rule 4 reads that
+    /// value rather than the cell's. Under a two-or-three-section code step 2.2 hands the negative
+    /// branch <c>|v|</c> and requires the section to supply its own sign — "no auto minus" — so rule
+    /// 4 must not fire there at all: <c>[h]:mm;[Red]-[h]:mm</c> is the ordinary way to spell a
+    /// negative duration, and it has to print once under 1900, where a one-section code hashes.
+    /// </summary>
+    /// <remarks>
+    /// The 1904 row is the one that shows why this is not merely a missing render: rule 4's minus and
+    /// the section's own literal would both fire, printing the sign twice — the double-count step
+    /// 2.2's clause exists to prevent. §18 row 36 and the three fixtures are all one-section codes,
+    /// where §6's value and the cell's are the same number, so nothing there can see this.
+    /// </remarks>
+    /// <param name="code">A multi-section code whose negative branch is an elapsed section.</param>
+    /// <param name="date1904">The date system.</param>
+    /// <param name="expected">What §6 step 2.2 plus §10.5 rules 1–3 render.</param>
+    [Theory]
+    [InlineData("[h]:mm;[h]:mm", false, "36:00")]
+    [InlineData("[h]:mm;[h]:mm", true, "36:00")]
+    [InlineData("[h]:mm;-[h]:mm", false, "-36:00")]
+    [InlineData("[h]:mm;\"minus \"[h]:mm", true, "minus 36:00")]
+    [InlineData("[h]:mm;[h]:mm;[h]:mm", false, "36:00")]
+    [InlineData("[h]:mm:ss;[h]:mm:ss", false, "36:00:00")]
+    public void An_elapsed_section_renders_the_value_S6_applied_it_to(
+        string code,
+        bool date1904,
+        string expected)
+    {
+        FormatResult result = Render(code, -1.5, date1904);
+
+        result.Segments.ShouldBe([new OutText(expected)], code);
+
+        // And silently: rule 4 never ran, so there is no W2106 to report.
+        result.Diagnostics.ShouldBeEmpty(code);
+    }
+
+    /// <summary>
+    /// The same rule with the colour §6 carries out of the selected section, on the spelling the
+    /// review named: <c>[h]:mm;[Red]-[h]:mm</c>. Separate from the theory above because the
+    /// assertion is the override rather than the digits.
+    /// </summary>
+    [Fact]
+    public void The_negative_branch_of_an_elapsed_code_keeps_its_own_colour_and_sign()
+    {
+        FormatResult result = Render("[h]:mm;[Red]-[h]:mm", -1.5, date1904: false);
+
+        result.Segments.ShouldBe([new OutText("-36:00")]);
+        result.ColorOverride.ShouldBe(0xFF0000FFu);
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The control that keeps the theory above from passing for the wrong reason: a <b>one</b>-section
+    /// code is §6 step 2.1, which hands the section the value as it stands, so rule 4 does fire and
+    /// the 1900 half still hashes. Both readings agree on every positive value, and this is where
+    /// they part.
+    /// </summary>
+    [Fact]
+    public void A_one_section_elapsed_code_still_takes_rule_4()
+    {
+        Render("[h]:mm", -1.5, date1904: false).Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+        Render("[h]:mm", -1.5, date1904: true).Segments.ShouldBe([new OutText("-36:00")]);
+    }
+
     // ---- §10.5 rule 7: what bounds an elapsed section ----
 
     /// <summary>
-    /// Rule 7: §10.1 rule 6's 9999-12-31 bound is not reached from an elapsed section, because
-    /// rule 6 words a serial with no <em>calendar date</em> and rule 6's rejection leaves an elapsed
-    /// section with no calendar field to want one. A serial the date renderer hashes therefore
-    /// renders here, in full, however wide the count is.
+    /// Rule 7, both halves. §10.1 rule 6's 9999-12-31 bound is not reached from an elapsed section,
+    /// because rule 6 words a serial with no <em>calendar date</em> and rule 6's rejection leaves an
+    /// elapsed section with no calendar field to want one — so a serial the date renderer hashes
+    /// renders here. What bounds it instead is a magnitude: <c>|v| &lt; 10⁷</c>, the range §10.2 step
+    /// 2's arithmetic is exact over, which is why the edge below sits four orders of magnitude above
+    /// the calendar one and is a bound of this module rather than of Excel (OPEN-22).
     /// </summary>
+    /// <remarks>
+    /// The two neighbouring values are the point: without them "past rule 6's bound it prints" and
+    /// "past 10⁷ it hashes" are two claims with an unpinned gap between them, and rule 7's sentence
+    /// would be checkable only against prose.
+    /// </remarks>
     [Fact]
-    public void Rule_7_does_not_bound_an_elapsed_section_at_the_calendar()
+    public void Rule_7_bounds_an_elapsed_section_by_magnitude_not_by_the_calendar()
     {
-        const double PastTheBound = 3_000_000;
+        const double PastTheCalendar = 3_000_000;
 
         // The date section's answer, for contrast: past FS-01 §4.4's bound there is no date.
-        Render("yyyy-mm-dd", PastTheBound, date1904: false).Segments.ShouldBe([new OutFill('#')]);
+        Render("yyyy-mm-dd", PastTheCalendar, date1904: false).Segments
+            .ShouldBe([new OutFill('#')]);
 
-        Render("[h]", PastTheBound, date1904: false).Segments
+        Render("[h]", PastTheCalendar, date1904: false).Segments
             .ShouldBe([new OutText("72000000")]);
         Render("[h]", DateSerial.MaxSerial1900 + 1, date1904: false).Segments
             .ShouldBe([new OutText("71003184")]);
+
+        // The magnitude edge itself, either side of 10⁷ days. 9 999 999 × 24 hours is not a number
+        // the arithmetic struggles with — it is nine digits — so what stops the next one is the
+        // exactness of `|v| × 86 400 000` at the finest unit, not this section's own width.
+        Render("[h]", 9_999_999, date1904: false).Segments.ShouldBe([new OutText("239999976")]);
+
+        FormatResult past = Render("[h]", 10_000_000, date1904: false);
+
+        past.Segments.ShouldBe([new OutFill('#')]);
+        past.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
     }
 
     /// <summary>
