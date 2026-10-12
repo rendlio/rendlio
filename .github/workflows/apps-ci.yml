@@ -11,7 +11,14 @@
 # This workflow needs NO secrets and NO Azure login, and it must stay that way. Everything it does
 # is local: storage is Azurite in a service container, signing is the test-only local signer, and
 # no test may reach a cloud endpoint. Anything needing a real subscription belongs in the ops repo's
-# own pipelines, not here.
+# own pipelines, not here — deploys run from Rendlio/ops through its own gh-ops-main / gh-ops-pr
+# identities (AZURE-CI-WIRING §8). A PR that adds a credential to this file is rejected.
+#
+# Why each lane brings a standalone solution rather than a solution filter on rendlio.sln:
+# apps/README.md, "[B2-OPEN-6]". Short version — a .slnf can only filter projects that are already
+# members of rendlio.sln, and that membership would drag every apps project into the engine's
+# build-test job, its dotnet format gate, its SBOM, and its test-gate manifest
+# (spec/test-assemblies.json, an M1-owned file).
 
 name: apps-ci
 
@@ -34,6 +41,7 @@ on:
 permissions:
   contents: read
 
+# Supersede stale runs on a PR; never cancel a run on main.
 concurrency:
   group: apps-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -94,5 +102,66 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apps-test-results-licence-service
+          path: artifacts/apps-test-results
+          retention-days: 30
+
+  apps-build-test:
+    name: apps-build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The SDK version is pinned by global.json at the repo root, the same one the engine uses.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # RestoreLockedMode is on under GITHUB_ACTIONS (root Directory.Build.props), so a lock file
+      # that drifted from the pins fails here rather than resolving something else silently.
+      - name: Restore
+        run: dotnet restore apps/apps.sln
+
+      # TreatWarningsAsErrors is already repo-wide; -warnaserror re-asserts it so a local override
+      # in this lane could never slip through.
+      - name: Build (warnings are errors)
+        run: dotnet build apps/apps.sln -c Release --no-restore -warnaserror
+
+      # The file-level .editorconfig rules the compiler cannot see — charset (no UTF-8 BOM), LF
+      # endings, final newline, trailing whitespace. Same discipline as build.yml's gate, scoped to
+      # this lane. Fix a failure with `dotnet format apps/apps.sln`.
+      - name: Format check (.editorconfig)
+        run: dotnet format apps/apps.sln --verify-no-changes --no-restore
+
+      # The conformance suite runs against a PUBLISHED binary, never `dotnet run`: swap day
+      # replaces one file in the worker image, so the suite has to be able to point at any file
+      # (CONFORMANCE.md header). --no-build publishes exactly what the step above verified.
+      - name: Publish the stub CLI
+        run: dotnet publish apps/stub-cli -c Release -o artifacts/stub --no-build
+
+      # The seam, made explicit. CLI_UNDER_TEST / CLI_UNDER_TEST_KIND are deliberately NOT in the
+      # RENDLIO_* family — that namespace is the engine's (FS-00 §2, CONFORMANCE.md §3). At swap
+      # day this job gains a second leg with the real binary and KIND=real; the suite is unchanged.
+      - name: CLI conformance suite (stub leg)
+        env:
+          CLI_UNDER_TEST_KIND: stub
+        run: |
+          CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/stub/rendlio"
+          test -x "$CLI_UNDER_TEST" || {
+            echo "::error::the published stub apphost is not at $CLI_UNDER_TEST"
+            exit 1
+          }
+          export CLI_UNDER_TEST
+          dotnet test apps/apps.sln -c Release --no-build \
+            --logger trx \
+            --results-directory artifacts/apps-test-results
+
+      # Uploaded on failure as well as success: a red run whose results cannot be read costs
+      # another push to diagnose.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-test-results
           path: artifacts/apps-test-results
           retention-days: 30

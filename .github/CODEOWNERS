@@ -57,3 +57,9 @@
 /docs/FS/                       @rendlio-engine-lead
 /.github/                       @rendlio-engine-lead
 /src/Rendlio.Analyzers/         @rendlio-engine-lead
+
+# Lane B (M2 services) — apps/ is Lane B territory; engine reviewers are never pulled in.
+/apps/playground-api/    @Rendlio/team-playground
+/apps/converter-worker/  @Rendlio/team-playground
+/apps/stub-cli/          @Rendlio/team-playground
+/apps/cli-conformance/   @Rendlio/team-playground

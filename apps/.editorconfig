@@ -1,0 +1,25 @@
+# .editorconfig — apps/ (Lane B). NOT a root config: `root = true` lives in the repo's own
+# .editorconfig and everything there still applies here. This file adds one thing and weakens
+# nothing else.
+#
+# Why it exists: the root file grants `Given_When_Then` test-method names to `[tests/**.cs]` and
+# again to `[tools/*.Tests/**.cs]` ("Tool test suites live beside their tool rather than under
+# tests/ ... so they need the same relaxation"). Lane B test suites live beside their lane
+# directory for the same reason — apps/README.md's nested-tests convention — so they are the third
+# instance of that same layout, and they need the same two lines. Without them CA1707 fails the
+# build on every test in the conformance suite.
+#
+# Deliberately NOT here: anything touching warnings-as-errors, the analysis level, the culture
+# analyzers, the RENDLIO00x rules, or the file-level charset/EOL rules. apps/ inherits all of
+# those from the root, and a lane that quietly lowered the engine's bar would be worse than one
+# that never had it.
+
+[*/*.Tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.CA1707.severity = none
+
+# The other shape of the same convention: apps/<lane>/tests/... (apps/converter-worker/tests/,
+# apps/playground-api/tests/).
+[*/tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.CA1707.severity = none

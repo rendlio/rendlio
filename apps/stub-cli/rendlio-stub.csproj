@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- rendlio-stub: contract-exact stand-in for the Rendlio CLI (FS-10) used by the FS-16
+       converter-worker until M1 delivers the real binary. BCL only — zero NuGet dependencies,
+       by design (PARALLEL-WORK-2026-10-07.md, "FS-16 stub contract").
+       AssemblyName is "rendlio" so the worker's child-process invocation line (FS-16 §5 step 3)
+       is byte-identical against stub and real CLI. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>rendlio</AssemblyName>
+    <RootNamespace>Rendlio.StubCli</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>0.0.1-stub</Version>
+  </PropertyGroup>
+
+</Project>

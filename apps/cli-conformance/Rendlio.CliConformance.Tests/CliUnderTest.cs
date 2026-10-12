@@ -1,0 +1,195 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+
+namespace Rendlio.CliConformance.Tests;
+
+/// <summary>
+/// The binary under test, and how this suite runs it. Selected by <c>CLI_UNDER_TEST</c> (absolute
+/// path) with <c>CLI_UNDER_TEST_KIND</c> saying which triggers apply — both deliberately outside
+/// the <c>RENDLIO_*</c> family, which belongs to the engine (CONFORMANCE.md header, FS-00 §2).
+/// </summary>
+/// <remarks>
+/// <para>A <em>published</em> binary path from day one, never <c>dotnet run</c>: swap day replaces
+/// one file in the worker image, so the suite has to be able to point at any file. When
+/// <c>CLI_UNDER_TEST</c> is unset the fallback is the stub's own build output beside this suite's,
+/// which is what makes a bare <c>dotnet test apps/apps.sln</c> meaningful on a developer machine.
+/// </para>
+/// <para>The child's environment is scrubbed of every inherited <c>RENDLIO_*</c> and <c>PLAY_*</c>
+/// variable before each run. Without that, a developer with <c>RENDLIO_SANDBOX</c> or
+/// <c>PLAY_STUB_EXIT</c> exported would get different exit codes from the same fixture, and the
+/// suite would be reporting on their shell rather than on the contract.</para>
+/// </remarks>
+internal static class CliUnderTest
+{
+    /// <summary>How long any single invocation may take. T9 sleeps 1.5 s on purpose.</summary>
+    private const int PatienceMilliseconds = 60_000;
+
+    /// <summary>The kind of binary this suite's stub triggers are written for.</summary>
+    internal const string StubKind = "stub";
+
+    private static readonly Lazy<string> LazyPath = new(Resolve);
+
+    /// <summary>The absolute path of the binary under test.</summary>
+    internal static string Path => LazyPath.Value;
+
+    /// <summary>
+    /// The value of <c>CLI_UNDER_TEST_KIND</c>, defaulting to <see cref="StubKind"/>. Rows select
+    /// their trigger per binary from this (CONFORMANCE.md §3).
+    /// </summary>
+    internal static string Kind =>
+        Environment.GetEnvironmentVariable("CLI_UNDER_TEST_KIND") is { Length: > 0 } kind
+            ? kind
+            : StubKind;
+
+    /// <summary>The outcome of one invocation.</summary>
+    /// <param name="ExitCode">The process exit code.</param>
+    /// <param name="StdOut">Everything the process wrote to stdout.</param>
+    /// <param name="StdErr">Everything the process wrote to stderr.</param>
+    /// <param name="CommandLine">The invocation, for failure messages.</param>
+    internal sealed record Result(int ExitCode, string StdOut, string StdErr, string CommandLine);
+
+    /// <summary>
+    /// Runs the binary under test. <c>RENDLIO_SANDBOX=1</c> is set on every row (CONFORMANCE.md
+    /// §1), so it is the default here rather than repeated at each call site.
+    /// </summary>
+    /// <param name="arguments">The argument vector, exactly as CONFORMANCE.md §1 spells it.</param>
+    /// <param name="environment">Extra variables — the <c>PLAY_*</c> stub hooks of §3.</param>
+    /// <returns>The exit code and both streams.</returns>
+    internal static Result Run(
+        IReadOnlyList<string> arguments,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var startInfo = new ProcessStartInfo(Path)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = false,
+            UseShellExecute = false,
+            // The engine writes report JSON as UTF-8 and its stderr summary carries non-ASCII
+            // (the `→` in the FS-10 §6 summary line), so decoding both streams as anything else
+            // would corrupt the text the assertions read.
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+
+        foreach (string argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        foreach (string name in InheritedEngineAndLaneVariables())
+        {
+            startInfo.Environment.Remove(name);
+        }
+
+        startInfo.Environment["RENDLIO_SANDBOX"] = "1";
+        if (environment is not null)
+        {
+            foreach ((string name, string value) in environment)
+            {
+                startInfo.Environment[name] = value;
+            }
+        }
+
+        string commandLine = $"{Path} {string.Join(' ', arguments)}";
+        using var process = new Process { StartInfo = startInfo };
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stdout.AppendLine(e.Data);
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stderr.AppendLine(e.Data);
+            }
+        };
+
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+
+        if (!process.WaitForExit(PatienceMilliseconds))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail(
+                $"'{commandLine}' did not exit within "
+                + $"{PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)} ms — killed.");
+        }
+
+        // WaitForExit(int) does not guarantee the async readers have drained; the parameterless
+        // overload does, and after the timed wait returned true it cannot block indefinitely.
+        process.WaitForExit();
+
+        return new Result(process.ExitCode, stdout.ToString(), stderr.ToString(), commandLine);
+    }
+
+    /// <summary>
+    /// Every inherited variable that could change a run's verdict: the engine's own family and
+    /// this lane's hooks.
+    /// </summary>
+    /// <returns>The names to strip from the child's environment.</returns>
+    private static IEnumerable<string> InheritedEngineAndLaneVariables() =>
+        Environment.GetEnvironmentVariables()
+            .Keys
+            .Cast<string>()
+            .Where(static name =>
+                name.StartsWith("RENDLIO_", StringComparison.Ordinal)
+                || name.StartsWith("PLAY_", StringComparison.Ordinal));
+
+    /// <summary>
+    /// <c>CLI_UNDER_TEST</c> when set, otherwise the stub's build output beside this suite's own.
+    /// Never falls back silently to "not found": a suite that cannot locate its binary must fail,
+    /// not skip, because a skipped contract reads as a kept one.
+    /// </summary>
+    /// <returns>The absolute path of an existing file.</returns>
+    private static string Resolve()
+    {
+        string? configured = Environment.GetEnvironmentVariable("CLI_UNDER_TEST");
+        if (configured is { Length: > 0 })
+        {
+            File.Exists(configured).ShouldBeTrue(
+                $"CLI_UNDER_TEST points at '{configured}', which does not exist.");
+            return System.IO.Path.GetFullPath(configured);
+        }
+
+        // bin/<Configuration>/<TFM>/ is pinned repo-wide by Directory.Build.props (FS-00 §5), and
+        // both projects are net10.0 members of apps/apps.sln, so the stub's output sits at the
+        // same Configuration and TFM as this suite's.
+        DirectoryInfo tfm = new(AppContext.BaseDirectory);
+        DirectoryInfo configuration = Parent(tfm, "the Configuration directory");
+        DirectoryInfo bin = Parent(configuration, "bin");
+        DirectoryInfo project = Parent(bin, "the test project directory");
+        DirectoryInfo laneDirectory = Parent(project, "apps/cli-conformance");
+        DirectoryInfo apps = Parent(laneDirectory, "apps");
+
+        bin.Name.ShouldBe("bin", $"Unexpected output layout under '{AppContext.BaseDirectory}'.");
+        apps.Name.ShouldBe("apps", $"Unexpected output layout under '{AppContext.BaseDirectory}'.");
+
+        string fallback = System.IO.Path.Combine(
+            apps.FullName,
+            "stub-cli",
+            "bin",
+            configuration.Name,
+            tfm.Name,
+            OperatingSystem.IsWindows() ? "rendlio.exe" : "rendlio");
+
+        File.Exists(fallback).ShouldBeTrue(
+            $"CLI_UNDER_TEST is unset and the stub's own binary is not at '{fallback}'. Build "
+            + "apps/apps.sln first, or export CLI_UNDER_TEST with an absolute path to the binary "
+            + "under test (which is what apps-ci.yml does).");
+
+        return fallback;
+    }
+
+    private static DirectoryInfo Parent(DirectoryInfo directory, string expected) =>
+        directory.Parent
+        ?? throw new InvalidOperationException(
+            $"'{directory.FullName}' has no parent, so {expected} cannot be resolved.");
+}
