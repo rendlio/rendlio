@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 
 namespace Rendlio.Playground.Api.Tests;
@@ -23,7 +24,7 @@ namespace Rendlio.Playground.Api.Tests;
 /// <para><c>PLAY_*</c> values are supplied as in-memory configuration rather than as process
 /// environment variables. Environment variables are process-global, so two tests with different
 /// kill-switch settings would race; configuration added by
-/// <see cref="PlaygroundApiHost.Build(string[], Action{IConfigurationBuilder}?)"/> is per-instance
+/// <see cref="PlaygroundApiHost.Build"/> is per-instance
 /// and, being added last, also overrides anything the ambient environment happens to define.</para>
 /// </remarks>
 internal sealed class PlaygroundServer : IAsyncDisposable
@@ -45,7 +46,19 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// present-and-empty, which is how the "unset" cases are expressed.
     /// </param>
     /// <returns>The running server.</returns>
-    internal static async Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings)
+    internal static Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings) =>
+        StartAsync(null, settings);
+
+    /// <summary>Boots the service with extra routes and the given configuration.</summary>
+    /// <param name="configureRoutes">
+    /// Extra routes, mapped after the real ones. Used only to reach the exception handler, which
+    /// nothing on the deployed surface can trigger.
+    /// </param>
+    /// <param name="settings">Configuration entries, highest precedence.</param>
+    /// <returns>The running server.</returns>
+    internal static async Task<PlaygroundServer> StartAsync(
+        Action<IEndpointRouteBuilder>? configureRoutes,
+        params (string Key, string? Value)[] settings)
     {
         var configuration = settings
             .Where(setting => setting.Value is not null)
@@ -56,7 +69,8 @@ internal sealed class PlaygroundServer : IAsyncDisposable
 
         WebApplication app = PlaygroundApiHost.Build(
             [],
-            builder => builder.AddInMemoryCollection(configuration));
+            builder => builder.AddInMemoryCollection(configuration),
+            configureRoutes);
 
         try
         {

@@ -25,7 +25,10 @@ internal static class ApiErrors
     /// <summary>A route reserved for a later work item's ladder.</summary>
     internal const string NotImplemented = "not_implemented";
 
-    /// <summary>Anything else that would otherwise answer with an empty body.</summary>
+    /// <summary>
+    /// An unhandled exception (500), or any other status that would otherwise answer with an empty
+    /// body. See <see cref="WriteUnexpectedAsync"/> and <see cref="WriteEnvelopeAsync"/>.
+    /// </summary>
     internal const string Unexpected = "error";
 
     /// <summary>
@@ -42,12 +45,45 @@ internal static class ApiErrors
             statusCode: StatusCodes.Status503ServiceUnavailable);
 
     /// <summary>A route that exists in the grammar but whose ladder has not landed yet.</summary>
-    /// <param name="workItem">The work item that implements it, for the caller's log.</param>
+    /// <remarks>
+    /// The message names no work item. Which item implements the route is planning metadata, and
+    /// <c>api.rendlio.com</c> is not where a caller should read our backlog; the ladder logs it
+    /// instead (<see cref="Endpoints.PlaygroundEndpoints"/>).
+    /// </remarks>
     /// <returns>The 501 result.</returns>
-    internal static IResult NotImplementedResult(string workItem) =>
+    internal static IResult NotImplementedResult() =>
         Results.Json(
-            new ErrorEnvelope(NotImplemented, "This endpoint is not implemented yet (" + workItem + ")."),
+            new ErrorEnvelope(NotImplemented, "This endpoint is not implemented yet."),
             statusCode: StatusCodes.Status501NotImplemented);
+
+    /// <summary>
+    /// The envelope for an unhandled exception: 500 <c>error</c>, and nothing about what threw.
+    /// </summary>
+    /// <remarks>
+    /// <para>Wired through <c>UseExceptionHandler</c>, which is a different mechanism from
+    /// <see cref="WriteEnvelopeAsync"/> and is needed as well as it. <c>UseStatusCodePages</c> only
+    /// inspects the response AFTER the rest of the pipeline returns, so it never sees an exception —
+    /// that unwinds straight past it to Kestrel, which answers 500 with an empty body. An empty body
+    /// is not the FS-16 §3 envelope, and this service is the base B2-08 and B2-10 plug genuinely
+    /// throwing paths into (a storage timeout, a siteverify failure): the island would be handed a
+    /// bodiless 500 to read <c>error.code</c> out of during exactly the incident the envelope exists
+    /// for.</para>
+    /// <para>The body says nothing about the exception. The exception itself is already logged by
+    /// the exception-handler middleware at Error level, which is where a stack trace belongs — and a
+    /// message echoing it could echo request content, which this lane never returns.</para>
+    /// </remarks>
+    /// <param name="context">The request being failed.</param>
+    /// <returns>A task that completes when the envelope has been written.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is null.</exception>
+    internal static Task WriteUnexpectedAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        return context.Response.WriteAsJsonAsync(
+            new ErrorEnvelope(Unexpected, "The request could not be completed."),
+            context.RequestAborted);
+    }
 
     /// <summary>
     /// Fills in the envelope for a response the framework would otherwise return with no body —

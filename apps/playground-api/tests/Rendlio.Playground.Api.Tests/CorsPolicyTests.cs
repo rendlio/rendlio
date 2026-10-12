@@ -114,6 +114,40 @@ public sealed class CorsPolicyTests
     }
 
     [Fact]
+    public async Task The_kill_switch_503_carries_the_allow_origin_header()
+    {
+        // The single most load-bearing cross-origin fact in this work item: the island reads
+        // killSwitch: true out of a CROSS-ORIGIN response. Without the allow-origin header the
+        // browser drops the body and the island never reaches the gallery — and every other CORS
+        // test here would stay green, because they all assert on GET /v1/samples and on preflight.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            (PlaygroundSettings.EnabledKey, "false"));
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("/v1/conversions", UriKind.Relative));
+        request.Headers.Add("Origin", "https://rendlio.com");
+
+        using HttpResponseMessage response = await server.Client.SendAsync(request);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        Header(response, "Access-Control-Allow-Origin").ShouldBe("https://rendlio.com");
+    }
+
+    [Fact]
+    public async Task The_gallery_response_varies_by_origin()
+    {
+        // A single-origin policy makes ASP.NET Core omit Vary, and this response genuinely varies by
+        // Origin. Behind Cloudflare that is a shared cache away from serving the island a response
+        // with no allow-origin header — breaking the gallery exactly when the kill switch sent the
+        // island to it.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        using HttpResponseMessage response = await GetWithOrigin(server, "/v1/samples", "https://rendlio.com");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        Header(response, "Vary").ShouldNotBeNull().ShouldContain("Origin");
+    }
+
+    [Fact]
     public async Task Credentials_are_never_allowed()
     {
         // This API takes no cookie and no browser-managed auth, so allowing credentials would
