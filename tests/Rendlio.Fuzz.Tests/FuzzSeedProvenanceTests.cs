@@ -318,11 +318,13 @@ public class FuzzSeedProvenanceTests
 
         // FS-02 §4's era/calendar fixture, in its case order. Its four §4-boundary codes are
         // already above, quoted from the grammar fixture that carries them too; these sixteen are
-        // the ones only this fixture has. What they add is the one W2102 shape the three seeds
-        // above cannot reach: a dropped token whose section still compiles to a Date or a Number
-        // program. `cjk-era.fmt` and `thai-calendar-bare.fmt` both leave a LiteralOnly section
-        // behind and `lang-modifier.fmt` a bare `0`, so until now a byte flip inside a W2102 seed
-        // could not land beside a date field or a grouping comma at all.
+        // the ones only this fixture has. What they add is the one W2102 shape the corpus's three
+        // older W2102 seeds cannot reach: a dropped token beside a date field or a grouping comma.
+        // Two of those three are above — `cjk-era.fmt` and `lang-modifier.fmt`, both quoted from
+        // the grammar fixture; the third, `thai-calendar-bare.fmt`, is in the hand-authored block
+        // below. `cjk-era.fmt` and `thai-calendar-bare.fmt` leave a LiteralOnly section behind and
+        // `lang-modifier.fmt` a bare `0`, so until now a byte flip inside a W2102 seed could not
+        // land beside a date field or a grouping comma at all.
         new("era-ggg-e-date.fmt", EraFixture, "ggge\"年\"m\"月\"d\"日\""),
         new("era-gg-e-date.fmt", EraFixture, "gge\"年\"m\"月\"d\"日\""),
         new("era-g-e-date.fmt", EraFixture, "ge\"年\"m\"月\"d\"日\""),
