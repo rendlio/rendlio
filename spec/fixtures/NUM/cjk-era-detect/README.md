@@ -116,15 +116,17 @@ code per workbook, against a `0.00` control opened immediately before each:
 `docs/internal/oracle-probes/FS-02-era-fixture-load.md` §3.
 
 The six are `ggge"年"B2m"月"d"日"` and `[DBNum1]B1[DBNum2]0` — the two that put an era token and a
-`B1`/`B2` in one code — plus the four §4-boundary codes at `A17`–`A20`, three of which the earlier
-record had already measured as refused (`FS-02-num-fixture-load.md` §4). `spec/excel-verdicts.json`
-records the row as `refuses-by-design` on that evidence.
+`B1`/`B2` in one code — plus the four §4-boundary codes at `A17`–`A20`. Every one of the six is
+measured, and the two records split them: `[ENG]0`, `[123]0` and `[Color99]0` were already refused in
+`FS-02-num-fixture-load.md` §4, and the other three (`A18`'s `[XYZ]0` included) are rows of
+`FS-02-era-fixture-load.md` §3. `spec/excel-verdicts.json` records the row as `refuses-by-design` on
+that evidence.
 
 **Every other era, `[DBNumN]` and Buddhist-calendar spelling in this workbook opens on its own**, and
 that is the useful half of the measurement: an Excel-readable era workbook is buildable, and the
-probe record's §3 is the list to build it from. A later child that needs an oracle for what Excel
-*prints* — an M5 era-rendering child, or OPEN-11's probe — does not have to re-measure the load
-verdicts first.
+probe record's §3 is the list to build it from — the fifteen opening era rows there. A later child
+that needs an oracle for what Excel *prints* — an M5 era-rendering child, or OPEN-11's probe — does
+not have to re-measure the load verdicts first.
 
 What the refusal costs this fixture: nothing it asserts. Its ground truth is FS-02's text, not
 Excel's rendering, and the later end-to-end tier reads these codes out of the workbook with
@@ -147,9 +149,23 @@ Each case asserts, in one place:
 | the feature id, status and occurrence count the compat report will carry | `expect.features` — the exact set, through FS-02 §1's reporting seam |
 | exit code 2 for a case recording `unsupported`, and not 2 otherwise | the driver, from the built report's own `result` |
 
-`CjkEraDetectFixtureTests` adds the three properties a per-case golden cannot state: that two runs
-over the whole fixture are identical, that both feature ids are reached with a count of at least one
-across the fixture as a whole, and that era tokens mixed with every other token family §4 defines
-never crash the compiler — a sweep of every era spelling against every other family, in both orders,
-asserting no throw and a stable result rather than a golden string, because the combinations' Excel
-behaviour is unmeasured and pinning an output for them would be a guess.
+`CjkEraDetectFixtureTests` adds what a per-case golden cannot state:
+
+- **Coverage is §4's, not this fixture's.** Every era and calendar spelling §4's two rows name is
+  read out of the FS text and required to be carried by a cell, so a row gaining a spelling reds the
+  suite instead of going quietly unasserted. The helper that decides "carries it *as a token*" has
+  its own contract pinned too — a letter run inside `[…]` or `"…"` does not count, or `[Red]ggge…`
+  would satisfy the spelling `e` on the strength of a colour name.
+- **All three ids are reached** with a count of at least one when the cells are accumulated into one
+  `ReportBuilder`, the way a conversion accumulates them, and that report resolves to exit code 2.
+- **The W2102 wording is FS-02's.** Every warning is matched against the template parsed out of the
+  Warning-codes table, and the token in the hole is checked to be a token of the code that raised it
+  — the message is the only place the report says *which* modifier was unsupported.
+- **No era text.** Every rendered character is either an ASCII digit, a culture separator, or a
+  character of the code itself — which falsifies "the engine printed an era name" without this repo
+  ever naming an era.
+- **Two runs over the whole fixture are identical**, per FS-00 §3 R4.
+- **Era tokens beside every other token family §4 defines never crash the compiler** — every era
+  spelling against one fragment per family, in both orders, over four values. It asserts no throw and
+  a stable result rather than a golden string: those combinations' Excel behaviour is unmeasured
+  (`FS-02-era-fixture-load.md` §5) and pinning an output for them would be a guess.
