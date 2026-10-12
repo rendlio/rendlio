@@ -176,7 +176,7 @@ island switches state on the member's presence, so an ordinary failure must not 
 | `not_implemented` | 501 | A route whose ladder lands in a later work item. |
 | `not_found` | 404 | No route matched. |
 | `method_not_allowed` | 405 | The path exists; that method does not. |
-| `error` | 4xx/5xx | Anything else that would otherwise answer with an empty body. |
+| `error` | 500 | An unhandled exception. Also the fallback for any other status that would otherwise answer with an empty body. |
 
 An error message says nothing about the request that produced it. Nothing content-derived leaves
 this service, in a body or in a log.

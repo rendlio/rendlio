@@ -25,10 +25,19 @@ internal static class PlaygroundApiHost
     /// Optional extra configuration, applied last so it wins. The test suite uses it to pin a
     /// loopback port and the <c>PLAY_*</c> values under test; nothing in the deployed path passes it.
     /// </param>
+    /// <param name="configureRoutes">
+    /// Optional extra routes, mapped after the real ones. Exists for one reason: the exception
+    /// handler above can only be tested by something that throws, and the deployed surface has no
+    /// such route — deliberately. Nothing in the deployed path passes it, so the pipeline under test
+    /// is still the pipeline that ships.
+    /// </param>
     /// <returns>The built application, not yet started.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A <c>PLAY_*</c> setting or the gallery document is malformed.</exception>
-    internal static WebApplication Build(string[] args, Action<IConfigurationBuilder>? configure = null)
+    internal static WebApplication Build(
+        string[] args,
+        Action<IConfigurationBuilder>? configure = null,
+        Action<IEndpointRouteBuilder>? configureRoutes = null)
     {
         ArgumentNullException.ThrowIfNull(args);
 
@@ -74,12 +83,27 @@ internal static class PlaygroundApiHost
 
         app.UseCors(CorsPolicyName);
 
-        // FS-16 §3 promises JSON errors. A 404 for an unmatched path or a 405 for the wrong verb
-        // would otherwise come back with no body at all, which is not the envelope.
+        // FS-16 §3 promises JSON errors, and it takes BOTH of these to keep that promise. The
+        // exception handler catches; the status-code pages do not — they only inspect the response
+        // after the pipeline returns, so an exception unwinds straight past them to Kestrel and
+        // answers 500 with an empty body. Outermost of the two, so a throw inside the status-code
+        // handler is enveloped as well.
+        app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            ExceptionHandler = ApiErrors.WriteUnexpectedAsync,
+
+            // The handler owns the status code it writes, so the middleware must not treat a 404
+            // reaching it as "not handled" and rethrow.
+            AllowStatusCode404Response = true,
+        });
+
+        // A 404 for an unmatched path or a 405 for the wrong verb would otherwise come back with no
+        // body at all, which is also not the envelope.
         app.UseStatusCodePages(ApiErrors.WriteEnvelopeAsync);
 
         HealthEndpoint.Map(app);
-        PlaygroundEndpoints.Map(app, app.Configuration, gallery);
+        PlaygroundEndpoints.Map(app, app.Configuration, gallery, app.Logger);
+        configureRoutes?.Invoke(app);
 
         return app;
     }

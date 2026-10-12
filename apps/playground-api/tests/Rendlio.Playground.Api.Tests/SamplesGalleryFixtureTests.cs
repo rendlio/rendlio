@@ -37,8 +37,8 @@ public sealed class SamplesGalleryFixtureTests
         // "static JSON served in both cases" — not merely two successful responses, the same
         // document. A gallery that quietly degraded under the kill switch would still pass a
         // status-code check.
-        string enabled = await GalleryBodyAsync("true").ConfigureAwait(true);
-        string disabled = await GalleryBodyAsync("false").ConfigureAwait(true);
+        string enabled = await GalleryBodyAsync("true");
+        string disabled = await GalleryBodyAsync("false");
 
         disabled.ShouldBe(enabled);
     }

@@ -112,6 +112,51 @@ public sealed class ApiContractTests
     }
 
     [Fact]
+    public async Task An_unhandled_exception_still_answers_in_the_envelope()
+    {
+        // UseStatusCodePages does not catch — it inspects the response after the pipeline returns,
+        // so an exception unwinds past it to Kestrel and answers 500 with an EMPTY body. That is not
+        // the envelope, and this service is the base B2-08 and B2-10 plug genuinely throwing paths
+        // into: the island would be handed a bodiless 500 to read error.code out of, during exactly
+        // the incident the envelope exists for. The throwing route is a test-only seam; the deployed
+        // surface has none, which is why it takes a seam to test at all.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            routes => routes.MapGet(
+                "/v1/throws",
+                void () => throw new InvalidOperationException("a deliberate failure")));
+
+        using HttpResponseMessage response = await server.Client.GetAsync(new Uri("/v1/throws", UriKind.Relative));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/json");
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(response);
+        body.RootElement.EnumerateObject().Select(property => property.Name).ShouldBe(["error"]);
+        body.RootElement.GetProperty("error").GetProperty("code").GetString().ShouldBe("error");
+        body.RootElement.TryGetProperty("killSwitch", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_unhandled_exception_says_nothing_about_what_threw()
+    {
+        // A stack trace or an exception message on api.rendlio.com would be an unauthenticated read
+        // of the service internals, and the message could carry request content — which this lane
+        // never returns. The exception-handler middleware logs it at Error level; that is where it
+        // belongs.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            routes => routes.MapGet(
+                "/v1/throws",
+                void () => throw new InvalidOperationException("a-caller-chose-this-word")));
+
+        using HttpResponseMessage response = await server.Client.GetAsync(new Uri("/v1/throws", UriKind.Relative));
+        string json = await response.Content.ReadAsStringAsync();
+
+        json.ShouldNotContain("a-caller-chose-this-word", Case.Insensitive);
+        json.ShouldNotContain("InvalidOperationException", Case.Insensitive);
+        json.ShouldNotContain("Rendlio.Playground", Case.Insensitive);
+    }
+
+    [Fact]
     public async Task An_error_response_says_nothing_about_the_request_that_caused_it()
     {
         // Lane rule: nothing content-derived leaves this service. An error message that echoed the
