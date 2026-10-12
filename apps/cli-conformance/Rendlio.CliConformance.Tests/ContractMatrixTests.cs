@@ -456,23 +456,15 @@ public sealed class ContractMatrixTests
     }
 
     /// <summary>
-    /// A hook that exists only on the stub (CONFORMANCE.md §3). Asserts the binary under test is
-    /// the stub before using it, so pointing <c>CLI_UNDER_TEST</c> at the real CLI fails these
-    /// rows loudly instead of running a stub trigger against a binary that ignores it.
+    /// A hook that exists only on the stub (CONFORMANCE.md §3), guarded so that pointing
+    /// <c>CLI_UNDER_TEST</c> at the real CLI fails these rows loudly. Lives on
+    /// <see cref="CliUnderTest"/> because <see cref="StubHookTests"/> needs the same guard.
     /// </summary>
     /// <param name="name">The <c>PLAY_*</c> variable.</param>
     /// <param name="value">Its value.</param>
     /// <returns>The environment overlay for the run.</returns>
-    private static Dictionary<string, string> StubOnlyHook(string name, string value)
-    {
-        CliUnderTest.Kind.ShouldBe(
-            CliUnderTest.StubKind,
-            $"'{name}' is a stub-only hook, and CLI_UNDER_TEST_KIND says the binary under test is "
-            + $"'{CliUnderTest.Kind}'. The real-CLI triggers for rows T8-T10 are CONFORMANCE.md "
-            + "OPEN-B and arrive with the binary-agnostic suite, not here.");
-
-        return new Dictionary<string, string>(StringComparer.Ordinal) { [name] = value };
-    }
+    private static Dictionary<string, string> StubOnlyHook(string name, string value) =>
+        CliUnderTest.StubOnlyHook(name, value);
 
     private static string Sha256Of(string path) =>
         Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
