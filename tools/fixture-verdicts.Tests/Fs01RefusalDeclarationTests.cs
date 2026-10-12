@@ -71,8 +71,7 @@ public sealed class Fs01RefusalDeclarationTests
     /// </summary>
     private static readonly Regex Citation = new(
         @"(?:spec|docs|tools|tests|src)/[A-Za-z0-9._/-]+",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>One probe-record table row whose last cell is Excel's verdict.</summary>
     /// <param name="Label">The variant, as the row's first cell names it.</param>

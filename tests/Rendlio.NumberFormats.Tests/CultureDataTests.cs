@@ -27,14 +27,12 @@ public sealed class CultureDataTests
     /// <summary>The §15.4 sentence that lists the snapshot's coverage.</summary>
     private static readonly Regex CoverageSentence = new(
         @"Snapshot coverage \(M1\):(?<list>.*?)Others fall to rule 3\.",
-        RegexOptions.Singleline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Singleline);
 
     /// <summary>One <c>LCID tag</c> pair of §15.4's list.</summary>
     private static readonly Regex CoveragePair = new(
         @"(?<lcid>[0-9A-F]{4}) (?<tag>[a-z]{2}-[A-Z]{2})",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     [Fact]
     public void The_snapshot_covers_exactly_the_26_pairs_FS02_15_4_lists()

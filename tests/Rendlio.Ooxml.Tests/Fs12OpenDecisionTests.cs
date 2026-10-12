@@ -39,8 +39,7 @@ public sealed class Fs12OpenDecisionTests
     /// </summary>
     private static readonly Regex WarningRow = new(
         @"^\|\s*(?<code>W[0-9]{4})\s*\|\s*(?<severity>[a-z/]+)\s*\|\s*""(?<template>[^""]*)""\s*\|(?<when>[^|]*)\|(?<exit>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>
     /// A row of the Open-decisions register:
@@ -48,20 +47,17 @@ public sealed class Fs12OpenDecisionTests
     /// </summary>
     private static readonly Regex OpenRow = new(
         @"^\|\s*(?<id>OPEN-(?<number>[0-9]+))\s*\|(?<state>[^|]*)\|(?<owner>[^|]*)\|(?<decision>[^|]*)\|(?<task>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>A <c>{name}</c> placeholder as the FS writes it, against the code's <c>{0}</c>.</summary>
     private static readonly Regex NamedPlaceholder = new(
         @"\{[A-Za-z][A-Za-z0-9]*\}",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>Any repo-relative path the decision record and its documents cite.</summary>
     private static readonly Regex Citation = new(
         @"(?:spec|docs|tools|tests|src|\.github)/[A-Za-z0-9._*/-]+",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// The three states the register's own legend declares. The legend is main's: `open`

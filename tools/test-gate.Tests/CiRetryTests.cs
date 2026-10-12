@@ -413,7 +413,7 @@ public sealed partial class CiRetryTests
         return (Compile(match.Groups["trigger"].Value), Compile(match.Groups["blocking"].Value));
 
         static Regex Compile(string pattern) =>
-            new(pattern, RegexOptions.Multiline, TimeSpan.FromSeconds(5));
+            new(pattern, RegexOptions.Multiline);
     }
 
     // A finding as the tool writes one: the code at the start of the line, then a colon.

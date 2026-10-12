@@ -123,7 +123,7 @@ public sealed class SchemaConformanceTests
             .GetProperty("properties").GetProperty("schemaVersion").GetProperty("pattern").GetString()!;
 
         System.Text.RegularExpressions.Regex
-            .IsMatch(CompatibilityReport.SchemaVersion, pattern, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(2))
+            .IsMatch(CompatibilityReport.SchemaVersion, pattern, System.Text.RegularExpressions.RegexOptions.None)
             .ShouldBeTrue();
     }
 
@@ -135,7 +135,7 @@ public sealed class SchemaConformanceTests
             .GetProperty("properties").GetProperty("id").GetProperty("pattern").GetString()!;
 
         string[] offenders = [.. Features.All.Where(id => !System.Text.RegularExpressions.Regex
-            .IsMatch(id, pattern, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(2)))];
+            .IsMatch(id, pattern, System.Text.RegularExpressions.RegexOptions.None))];
 
         offenders.ShouldBeEmpty();
     }

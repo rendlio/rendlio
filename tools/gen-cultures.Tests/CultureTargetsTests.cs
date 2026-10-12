@@ -14,13 +14,11 @@ public sealed class CultureTargetsTests
 
     private static readonly Regex CoverageSentence = new(
         @"Snapshot coverage \(M1\):(?<list>.*?)Others fall to rule 3\.",
-        RegexOptions.Singleline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Singleline);
 
     private static readonly Regex CoveragePair = new(
         @"(?<lcid>[0-9A-F]{4}) (?<tag>[a-z]{2}-[A-Z]{2})",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     [Fact]
     public void The_target_list_is_FS02_15_4s_list_pair_for_pair_and_in_its_order()

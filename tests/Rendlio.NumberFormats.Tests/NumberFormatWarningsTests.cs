@@ -23,18 +23,15 @@ public sealed class NumberFormatWarningsTests
     /// </summary>
     private static readonly Regex CodeRow = new(
         @"^\|\s*(?<code>W2[0-9]{3})\s*\|\s*(?<severity>[a-z]+)\s*\|(?<template>(?:\\.|[^|\\])*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     private static readonly Regex CodeRowStart = new(
         @"^\|\s*W2[0-9]{3}\s*\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     private static readonly Regex NamedPlaceholder = new(
         @"\{[A-Za-z][A-Za-z0-9]*(?<spec>:[^}]+)?\}",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// A member line of §1's <c>DiagnosticKind</c> index: member, code, feature id, status, and the
@@ -50,26 +47,22 @@ public sealed class NumberFormatWarningsTests
     /// </remarks>
     private static readonly Regex FsIndexMember = new(
         "^[ ]{4}(?<member>[A-Za-z][A-Za-z0-9]*)[, }]+//[ ]*(?<code>W2[0-9]{3})[ ]*[|](?<id>[^|]*)[|](?<status>[^|]*)[|](?<anchor>.*)$",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>The <c>W21xx | id | status | §</c> tuple inside one member's flattened comment.</summary>
     private static readonly Regex IndexTuple = new(
         "(?<code>W2[0-9]{3})[ ]*[|](?<id>[^|]*)[|](?<status>[^|]*)[|](?<anchor>.*)$",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>An enum member line — a bare identifier and its comma.</summary>
     private static readonly Regex MemberLine = new(
         "^(?<member>[A-Za-z][A-Za-z0-9]*),$",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>Any XML doc tag, so a <c>&lt;c&gt;</c>-wrapped id compares against a bare one.</summary>
     private static readonly Regex Markup = new(
         "</?[A-Za-z][^>]*>|///",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     /// <summary>
     /// The one published row that is not a valid composite format string. FS-02 prints W2110's
@@ -296,7 +289,7 @@ public sealed class NumberFormatWarningsTests
     }
 
     private static int Holes(string template) =>
-        Regex.Matches(template, @"\{[0-9]", RegexOptions.None, TimeSpan.FromSeconds(5))
+        Regex.Matches(template, @"\{[0-9]", RegexOptions.None)
             .Select(static match => match.Value[1] - '0')
             .DefaultIfEmpty(-1)
             .Max() + 1;
