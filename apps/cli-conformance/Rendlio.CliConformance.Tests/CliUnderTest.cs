@@ -131,6 +131,27 @@ internal static class CliUnderTest
     }
 
     /// <summary>
+    /// An environment overlay for a hook that exists only on the stub (CONFORMANCE.md §3). Asserts
+    /// the binary under test is the stub before handing the variable over, so pointing
+    /// <c>CLI_UNDER_TEST</c> at the real CLI fails those rows loudly instead of sending a
+    /// <c>PLAY_*</c> variable to a binary that ignores it and asserting an outcome it never
+    /// produces.
+    /// </summary>
+    /// <param name="name">The <c>PLAY_*</c> variable.</param>
+    /// <param name="value">Its value.</param>
+    /// <returns>The environment overlay for the run.</returns>
+    internal static Dictionary<string, string> StubOnlyHook(string name, string value)
+    {
+        Kind.ShouldBe(
+            StubKind,
+            $"'{name}' is a stub-only hook, and CLI_UNDER_TEST_KIND says the binary under test is "
+            + $"'{Kind}'. The real-CLI triggers for rows T8-T10 are CONFORMANCE.md OPEN-B and "
+            + "arrive with the binary-agnostic suite, not here.");
+
+        return new Dictionary<string, string>(StringComparer.Ordinal) { [name] = value };
+    }
+
+    /// <summary>
     /// Every inherited variable that could change a run's verdict: the engine's own family and
     /// this lane's hooks.
     /// </summary>
