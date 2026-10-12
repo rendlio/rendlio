@@ -219,13 +219,13 @@ with:
 **(b) `apps/cli-conformance/CONFORMANCE.md` §2 — rows T7 and T12.** Replace T7:
 
 ```text
-| T7 | xlsm with VBA | `vba.xlsm` (contains `xl/vbaProject.bin`) | C1 | **2** | output written; `features[]` has a VBA entry, `count` >= 1; status `unsupported-content` — per FS-16 §13 `play-xlsm-with-vba` | same file (entry detection) | same file — **but see OPEN-A** |
+| T7 | xlsm with VBA | `vba.xlsm` (contains `xl/vbaProject.bin`) | C1 | **2** | output written; `features[]` has a VBA entry, `count` ≥ 1; status `unsupported-content` — per FS-16 §13 `play-xlsm-with-vba` | same file (entry detection) | same file — **but see OPEN-A** |
 ```
 
 with:
 
 ```text
-| T7 | xlsm with VBA | `vba.xlsm` (contains `xl/vbaProject.bin`) | C1 | **1** | output written; `features[]` has a VBA entry with status `skipped`, `count` >= 1; `warnings[]` carries `W1010` "VBA project present; macros are never executed."; status `warnings` — per FS-01 §2.2 and the FS-09 §4 ladder (RFC-0001) | same file (entry detection) | same file |
+| T7 | xlsm with VBA | `vba.xlsm` (contains `xl/vbaProject.bin`) | C1 | **1** | output written; `features[]` has a VBA entry with status `skipped`, `count` ≥ 1; `warnings[]` carries `W1010` "VBA project present; macros are never executed."; status `warnings` — per FS-01 §2.2 and the FS-09 §4 ladder (RFC-0001) | same file (entry detection) | same file |
 ```
 
 and replace T12:
