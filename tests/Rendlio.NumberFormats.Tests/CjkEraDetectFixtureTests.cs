@@ -82,8 +82,7 @@ public sealed class CjkEraDetectFixtureTests
     /// <summary>The era row of §4's table, as the FS prints its two backticked spelling groups.</summary>
     private static readonly Regex EraRow = new(
         @"^\|\s*`(?<runs>[a-z ]+)`,\s*`\[DBNum(?<first>[0-9])\.\.(?<last>[0-9])\]`\s*\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>
     /// A row of FS-02's Warning-codes table: <c>| code | severity | template | when |</c>. FS-02
@@ -97,14 +96,12 @@ public sealed class CjkEraDetectFixtureTests
     /// </remarks>
     private static readonly Regex WarningRow = new(
         @"^\|\s*(?<code>W2[0-9]{3})\s*\|\s*(?<severity>[a-z]+)\s*\|(?<template>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>The <c>B1</c>/<c>B2</c> row of §4's table.</summary>
     private static readonly Regex CalendarRow = new(
         @"^\|\s*`(?<runs>B1 B2)`\s*\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>Every era and calendar spelling §4's two rows name, read out of the FS.</summary>
     public static TheoryData<string> Spellings
@@ -241,8 +238,7 @@ public sealed class CjkEraDetectFixtureTests
         literal.Length.ShouldBe(2, row.Value);
         var worded = new Regex(
             "^" + Regex.Escape(literal[0]) + "(?<token>.*)" + Regex.Escape(literal[1]) + "$",
-            RegexOptions.None,
-            TimeSpan.FromSeconds(5));
+            RegexOptions.None);
 
         int checkedWarnings = 0;
         foreach (NumFixtureCell cell in NumFixtures.Cells(NumFixtures.CjkEraDetect))
