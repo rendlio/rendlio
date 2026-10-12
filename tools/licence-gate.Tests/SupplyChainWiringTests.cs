@@ -28,6 +28,61 @@ public sealed class SupplyChainWiringTests
         ["bin", "obj", ".git", ".vs", "artifacts", "node_modules"];
 
     [Fact]
+    public void Every_restore_target_in_the_build_workflow_exists()
+    {
+        // The Restore step is the only place engine CI names a lane solution, and a path typo
+        // there fails as a restore error rather than a gate finding — seconds to catch here,
+        // a red main to catch on the runner.
+        string[] targets = RestoreTargets();
+
+        targets.ShouldNotBeEmpty(
+            "the Restore step names nothing to restore, so the gate below it would run on an "
+            + "empty NuGet cache and report DEP013 for the whole repo");
+
+        targets
+            .Where(target => !File.Exists(Absolute(target)))
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_restore_step_warms_every_project_whose_lock_file_the_gate_reads()
+    {
+        // --require-nuspec turns "this package is not in the local NuGet cache" into DEP013, and a
+        // CI runner's cache starts empty. So the Restore step's solution list is what makes the
+        // cross-check possible at all: a project whose lock file the gate reads, but whose
+        // packages nothing restored, fails the gate on the runner however green it looks on a warm
+        // developer machine. apps/** is deliberately outside rendlio.sln (its CI is apps-ci.yml),
+        // so each lane solution needs a restore line of its own, and this is what notices when the
+        // list stops keeping up with the tree.
+        //
+        // Overlap is not coverage: before ADR-010 the apps/apps.sln graph happened to be a subset
+        // of rendlio.sln's, so omitting its line passed — by coincidence of the two graphs, not by
+        // construction, and the first lane-only package would have ended it.
+        var restored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string target in RestoreTargets())
+        {
+            foreach (string directory in RestoredProjectDirectories(target))
+            {
+                restored.Add(directory);
+            }
+        }
+
+        string[] unwarmed =
+        [
+            .. RepoScanner.FindLockFiles(RepoRoot.Path)
+                .Select(ProjectDirectoryOf)
+                .Where(directory => !restored.Contains(directory))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        unwarmed.ShouldBeEmpty(
+            "the licence gate reads these projects' lock files, but nothing in build.yml's "
+            + "Restore step restores them — on a cold runner every package they name is DEP013. "
+            + "Add a `dotnet restore <their solution>` line to that step.");
+    }
+
+    [Fact]
     public void Build_ci_runs_both_gate_verbs_before_the_build()
     {
         string workflow = Read(BuildWorkflow);
@@ -270,6 +325,82 @@ public sealed class SupplyChainWiringTests
             line => line.TrimStart().StartsWith("- name:", StringComparison.Ordinal));
         return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
     }
+
+    /// <summary>The targets of every <c>dotnet restore</c> line in the workflow's Restore step.</summary>
+    private static string[] RestoreTargets() =>
+    [
+        .. Regex
+            .Matches(StepBody(Read(BuildWorkflow), "Restore"), @"dotnet restore (\S+)")
+            .Select(match => match.Groups[1].Value),
+    ];
+
+    /// <summary>
+    /// Repo-relative directories of every project one <c>dotnet restore &lt;target&gt;</c> warms:
+    /// the solution's own members plus their project-reference closure, which restore walks too —
+    /// so a project that is only reachable through a <c>ProjectReference</c> counts as covered.
+    /// </summary>
+    private static IEnumerable<string> RestoredProjectDirectories(string target)
+    {
+        var pending = new Stack<string>(SolutionMembers(target));
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        while (pending.Count > 0)
+        {
+            string project = pending.Pop();
+            if (!seen.Add(project) || !File.Exists(project))
+            {
+                continue;
+            }
+
+            string directory = Path.GetDirectoryName(project)!;
+            yield return Relative(directory);
+
+            foreach (XElement reference in XDocument.Load(project).Descendants().Where(element =>
+                string.Equals(element.Name.LocalName, "ProjectReference", StringComparison.Ordinal)))
+            {
+                if (reference.Attribute("Include")?.Value is { Length: > 0 } include)
+                {
+                    pending.Push(Path.GetFullPath(Path.Combine(directory, Native(include))));
+                }
+            }
+        }
+    }
+
+    /// <summary>Absolute paths of a restore target's <c>.csproj</c> members — the target itself when it is one.</summary>
+    private static string[] SolutionMembers(string target)
+    {
+        string absolute = Absolute(target);
+        if (target.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            return [absolute];
+        }
+
+        target.EndsWith(".sln", StringComparison.OrdinalIgnoreCase).ShouldBeTrue(
+            $"build.yml restores '{target}', which this test can only read as a .sln or a .csproj");
+
+        // Hand-parsed for SupplyChainWiringTests' stated reason: a solution parser would be a new
+        // package reference in the project that polices package references.
+        string directory = Path.GetDirectoryName(absolute)!;
+        return
+        [
+            .. Regex
+                .Matches(File.ReadAllText(absolute), @"^Project\(""\{[^}]+}""\)\s*=\s*""[^""]*"",\s*""([^""]+)""",
+                    RegexOptions.Multiline)
+                .Select(match => match.Groups[1].Value)
+                .Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                .Select(path => Path.GetFullPath(Path.Combine(directory, Native(path)))),
+        ];
+    }
+
+    /// <summary>The project directory of a repo-relative lock-file path, in <see cref="RepoScanner"/>'s form.</summary>
+    private static string ProjectDirectoryOf(string lockFile)
+    {
+        int slash = lockFile.LastIndexOf('/');
+        return slash < 0 ? "." : lockFile[..slash];
+    }
+
+    /// <summary>A solution- or csproj-authored relative path in this platform's separator form.</summary>
+    private static string Native(string path) => path.Replace('\\', Path.DirectorySeparatorChar);
 
     /// <summary>Every tracked <c>*.csproj</c>, build output excluded.</summary>
     private static List<string> ProjectFiles() => Walk(RepoRoot.Path, "*.csproj");
