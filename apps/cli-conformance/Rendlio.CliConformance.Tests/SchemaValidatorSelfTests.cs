@@ -59,6 +59,90 @@ public sealed class SchemaValidatorSelfTests
         JsonSchemaValidator.Validate(CompatReport.Schema, RealReport().Root).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void The_schema_asks_for_no_keyword_the_validator_would_silently_ignore()
+    {
+        // The failure mode the mutation theory below cannot reach. Every case there breaks a
+        // keyword the validator already implements; none of them can notice a keyword it does
+        // not. JsonSchemaValidator walks a fixed vocabulary and ignores anything outside it in
+        // silence — so the day the engine lane adds `minItems`, `oneOf` or `dependentRequired` to
+        // schemas/compat-report.v1.schema.json, that part of the report stops being checked here
+        // with every row still green, and CONFORMANCE.md §1 assertion 1 quietly means less than it
+        // says. The validator's own remarks ask for this ("Keep the two in step when the schema's
+        // vocabulary grows"); until now nothing held anyone to it.
+        string[] found = [.. Keywords().Select(static keyword => keyword.Key).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+        // Non-vacuity, and specifically of the descent rather than of the read: `$ref` and
+        // `maxItems` occur only under features.items.properties.locations, and `minProperties`
+        // only inside $defs. A walker that stopped at the envelope would miss all three and this
+        // fact would then hold for any vocabulary at all.
+        string[] onlyReachableByDescending = ["$ref", "maxItems", "minProperties"];
+        foreach (string deep in onlyReachableByDescending)
+        {
+            found.ShouldContain(
+                deep,
+                $"The schema walk found no '{deep}', which the committed schema does use — so the "
+                + "walk is not reaching the nested subschemas and this comparison proves nothing.");
+        }
+
+        string[] ignored =
+        [
+            .. found.Where(static keyword =>
+                !Implemented.Contains(keyword, StringComparer.Ordinal)
+                && !Annotations.Contains(keyword, StringComparer.Ordinal)),
+        ];
+
+        ignored.ShouldBeEmpty(
+            "schemas/compat-report.v1.schema.json uses JSON Schema keywords JsonSchemaValidator "
+            + "does not implement, so it ignores them: a report breaking one of them would validate "
+            + "here and every CONFORMANCE.md §1 assertion-1 claim about it would be vacuous. "
+            + $"Implement the keyword (and a mutation case for it), or — if it constrains nothing "
+            + $"this suite needs — add it to {nameof(Annotations)} with a note saying why. The "
+            + "schema is the engine lane's file and is consumed verbatim; this suite's job is to "
+            + "notice when it grows past the validator copied beside it.");
+    }
+
+    [Fact]
+    public void The_schema_uses_format_and_additionalProperties_only_in_the_forms_the_validator_acts_on()
+    {
+        // Two keywords the validator implements by *value* rather than by name, so the fact above
+        // cannot see them going out of range:
+        //
+        //   `format` — only `date` is checked; every other value falls through the `if` and is
+        //   ignored. `format: "uri"` would read as enforced and be nothing.
+        //
+        //   `additionalProperties` — only the literal `false` closes an object. Given a subschema
+        //   (`additionalProperties: { "type": "string" }`) the validator both allows the unknown
+        //   member AND never applies the subschema to it, which is the exact opposite of the
+        //   intent. CONFORMANCE.md §1 assertion 1 names this keyword by hand ("additionalProperties
+        //   enforced"), so it is the one least affordable to have silently off.
+        foreach ((string keyword, JsonElement value) in Keywords())
+        {
+            switch (keyword)
+            {
+                case "format":
+                    value.GetString().ShouldBe(
+                        "date",
+                        "JsonSchemaValidator checks `format: date` and ignores every other format, "
+                        + "so any other value in the schema is an annotation this suite would read "
+                        + "as a constraint.");
+                    break;
+
+                case "additionalProperties":
+                    value.ValueKind.ShouldBe(
+                        JsonValueKind.False,
+                        "JsonSchemaValidator treats anything but the literal `false` as "
+                        + "\"additional members allowed\", and never applies a subschema given "
+                        + "here. CONFORMANCE.md §1 assertion 1 requires additionalProperties "
+                        + "enforced.");
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+
     [Theory]
     // DisableDiscoveryEnumeration for the reason spelled out on the same attribute in
     // StandingAssertionsSelfTests: this factory drives a real C1 convert, and a [MemberData]
@@ -108,6 +192,118 @@ public sealed class SchemaValidatorSelfTests
         };
 
         return data;
+    }
+
+    /// <summary>
+    /// The keywords <see cref="JsonSchemaValidator"/> actually implements — its own summary list,
+    /// as one array so a test can compare against it.
+    /// </summary>
+    /// <remarks>
+    /// <c>format</c> and <c>additionalProperties</c> are here because the validator reads them, and
+    /// are pinned by <em>value</em> as well in
+    /// <see cref="The_schema_uses_format_and_additionalProperties_only_in_the_forms_the_validator_acts_on"/>:
+    /// only <c>format: date</c> and <c>additionalProperties: false</c> do anything.
+    /// </remarks>
+    private static readonly string[] Implemented =
+    [
+        "$ref", "type", "required", "properties", "additionalProperties", "items", "enum", "const",
+        "pattern", "minimum", "maximum", "maxItems", "minProperties", "format",
+    ];
+
+    /// <summary>
+    /// Keywords that constrain no instance, so a validator ignoring them ignores nothing. Anything
+    /// added here needs a reason: the point of the list it is subtracted from is that silence about
+    /// a keyword is indistinguishable from enforcement of it.
+    /// </summary>
+    /// <remarks>
+    /// <c>$defs</c> is an annotation in this sense — it holds subschemas, and what enforces them is
+    /// the <c>$ref</c> that reaches one. The walk descends into it all the same, so the keywords
+    /// inside a definition are collected whether or not anything references it yet.
+    /// </remarks>
+    private static readonly string[] Annotations =
+    [
+        "$schema", "$id", "$comment", "$defs", "title", "description", "default", "examples",
+        "deprecated",
+    ];
+
+    /// <summary>
+    /// Every keyword the committed schema uses, with the value it was given, in document order and
+    /// with repeats — one entry per occurrence, because the value matters at each of them.
+    /// </summary>
+    /// <returns>Keyword name and value, per occurrence.</returns>
+    private static List<KeyValuePair<string, JsonElement>> Keywords()
+    {
+        var found = new List<KeyValuePair<string, JsonElement>>();
+        Walk(CompatReport.Schema, found);
+        return found;
+    }
+
+    /// <summary>
+    /// Collects the keywords of one subschema and descends into the subschemas it contains.
+    /// </summary>
+    /// <remarks>
+    /// The descent has to know which members are subschemas and which are instance data, because
+    /// the names under <c>properties</c> and <c>$defs</c> are the report's own member names — a
+    /// naive recursion would collect <c>sheets</c> and <c>timings</c> as JSON Schema keywords and
+    /// report them as unimplemented. The applicator keywords the validator does <em>not</em>
+    /// implement (<c>allOf</c>, <c>oneOf</c>, <c>not</c>, …) are descended into anyway: the
+    /// keyword itself is already recorded as unimplemented, and descending means the failure names
+    /// every keyword underneath it rather than only the outermost one.
+    /// </remarks>
+    /// <param name="schema">A subschema. Anything that is not an object is a leaf.</param>
+    /// <param name="found">The accumulator.</param>
+    private static void Walk(JsonElement schema, List<KeyValuePair<string, JsonElement>> found)
+    {
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        foreach (JsonProperty member in schema.EnumerateObject())
+        {
+            found.Add(new KeyValuePair<string, JsonElement>(member.Name, member.Value));
+
+            switch (member.Name)
+            {
+                // A map of name to subschema, where the names are the instance's, not ours.
+                case "properties":
+                case "$defs":
+                case "patternProperties":
+                    foreach (JsonProperty child in member.Value.EnumerateObject())
+                    {
+                        Walk(child.Value, found);
+                    }
+
+                    break;
+
+                // One subschema. `additionalProperties: false` lands here and returns above.
+                case "items":
+                case "additionalProperties":
+                case "propertyNames":
+                case "not":
+                case "if":
+                case "then":
+                case "else":
+                case "contains":
+                    Walk(member.Value, found);
+                    break;
+
+                // A list of subschemas.
+                case "allOf":
+                case "anyOf":
+                case "oneOf":
+                case "prefixItems":
+                    foreach (JsonElement child in member.Value.EnumerateArray())
+                    {
+                        Walk(child, found);
+                    }
+
+                    break;
+
+                default:
+                    break;
+            }
+        }
     }
 
     /// <summary>

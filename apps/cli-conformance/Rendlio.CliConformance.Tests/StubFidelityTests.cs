@@ -27,6 +27,16 @@ namespace Rendlio.CliConformance.Tests;
 /// <see cref="CliUnderTest.Run"/> documents: the published apphost writes stderr in the console OEM
 /// code page on Windows, so the § of "FS-12 §16" and the arrow of the FS-10 §6 summary line do
 /// not survive the round trip. Measured, not assumed.</para>
+/// <para>One test here has a different subject: the environment scrub in
+/// <see cref="CliUnderTest.Run"/> is a claim about the <em>suite</em> rather than about either
+/// binary, but the only channel that makes an inherited variable's arrival observable is the stub's
+/// own <c>RENDLIO_SANDBOX</c> acknowledgement — unpinned for the real CLI, so the same ground as
+/// the notes above, and the same rostered reason. It lives in this class rather than beside the
+/// scrub because it exports a variable into the test process, and xUnit runs a class's tests
+/// sequentially: sharing a class with the one other invocation that passes <c>sandbox: false</c>
+/// is what keeps the export from racing it. Every other row sets <c>RENDLIO_SANDBOX=1</c> itself
+/// after the scrub, so the export cannot change what they see. A future <c>sandbox: false</c>
+/// invocation belongs in this class for that reason.</para>
 /// </remarks>
 public sealed class StubFidelityTests
 {
@@ -35,6 +45,12 @@ public sealed class StubFidelityTests
 
     /// <summary>FS-12 §14 states the cap in bytes, so the template multiplies by this.</summary>
     private const long BytesPerMegabyte = 1048576;
+
+    /// <summary>
+    /// The engine variable CONFORMANCE.md §1 sets on every row, and the one inherited name whose
+    /// arrival in the child is observable.
+    /// </summary>
+    private const string SandboxVariable = "RENDLIO_SANDBOX";
 
     [StubOnlyFact(RealLegGaps.StubFidelityNotes)]
     [Trait("Row", "fidelity")]
@@ -137,5 +153,52 @@ public sealed class StubFidelityTests
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
         report.Option("sandbox").GetBoolean().ShouldBeFalse(
             "options echoes the effective values (FS-10 §7), and the sandbox was not requested.");
+    }
+
+    [StubOnlyFact(RealLegGaps.StubFidelityNotes)]
+    [Trait("Row", "fidelity")]
+    public void An_inherited_engine_variable_does_not_reach_the_binary_under_test()
+    {
+        CliUnderTest.RequireStubBinary("The child-environment scrub");
+
+        using var scratch = ScratchDirectory.ForRow("fidelity-inherited-env");
+        string output = scratch.File("out.pdf");
+        string reportPath = scratch.File("report.json");
+
+        // The test above is this one's control run, and the difference between them is the whole
+        // subject: it proves the acknowledgement is caused by the variable, and this proves the
+        // variable is caused by the suite. CliUnderTest.Run strips every inherited RENDLIO_* and
+        // PLAY_* name from the child before each invocation, and its remarks say why — "a developer
+        // with RENDLIO_SANDBOX or PLAY_STUB_EXIT exported would get different exit codes from the
+        // same fixture, and the suite would be reporting on their shell rather than on the
+        // contract". Nothing held it to that. A scrub that silently stopped working would leave
+        // this suite green on the machine that has none of those variables set, which is CI, and
+        // arbitrary on the machine that has one, which is somebody's laptop on swap day.
+        string? inherited = Environment.GetEnvironmentVariable(SandboxVariable);
+        Environment.SetEnvironmentVariable(SandboxVariable, "1");
+        try
+        {
+            CliUnderTest.Result run = CliUnderTest.Run(
+                Invocations.C1(RepoPaths.Fixture(Fixtures.Valid), output, reportPath),
+                sandbox: false);
+
+            run.ExitCode.ShouldBe(1, run.StdErr);
+            run.StdErr.ShouldNotContain(
+                SandboxVariable,
+                Case.Sensitive,
+                $"{SandboxVariable} was exported into the test process and the binary under test "
+                + "acknowledged it, so CliUnderTest.Run's environment scrub did not happen. Every "
+                + "row in this suite would then depend on the shell that started it.");
+
+            var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
+            report.Option("sandbox").GetBoolean().ShouldBeFalse(
+                $"The run did not ask for the sandbox, and an inherited {SandboxVariable} is not "
+                + "the run asking for it.");
+        }
+        finally
+        {
+            // Restored, not cleared: a developer who really has it exported keeps it.
+            Environment.SetEnvironmentVariable(SandboxVariable, inherited);
+        }
     }
 }
