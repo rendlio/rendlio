@@ -103,6 +103,34 @@ public sealed class BooleanErrorBlankTests
     }
 
     [Fact]
+    public void The_error_kinds_are_value_for_value_FS01s_own_CellError()
+    {
+        // <see cref="ExcelError"/>'s own summary: the list is spelled in this module because
+        // Rendlio.NumberFormats is a leaf library and cannot name Rendlio.Model.CellError (FS-00
+        // §4), and "the two enums are value-for-value the same list, in the same order". That is a
+        // public claim about the mapping FS-03 has to make when it wires the engine, and nothing
+        // measured it. The two pins that exist are each one-sided: ModelRecordTests spells
+        // CellError's names in order, and the theory above ties each ExcelError member to its
+        // literal BY NAME — so reordering or renumbering ExcelError alone leaves both green while
+        // the correspondence is gone.
+        //
+        // The failure that hides is silent and total. A call site that casts one enum to the other,
+        // which is what "value-for-value" invites, would then render `#N/A` for a `#GETTING_DATA`
+        // cell: no warning, no crash, the wrong literal in the PDF. Only this project can state the
+        // relation — the module under test is on the wrong side of the FS-00 §4 layering to say it
+        // about itself.
+        Enum.GetNames<ExcelError>().ShouldBe(Enum.GetNames<CellError>());
+
+        // Names in value order agreeing is membership and order; the numbers agreeing is what a
+        // cast actually rides on, and an explicit `= 7` on one side would move that alone.
+        foreach (string name in Enum.GetNames<ExcelError>())
+        {
+            ((int)Enum.Parse<ExcelError>(name, ignoreCase: false))
+                .ShouldBe((int)Enum.Parse<CellError>(name, ignoreCase: false), name);
+        }
+    }
+
+    [Fact]
     public void An_Unknown_error_renders_the_source_text_FS01_preserved()
     {
         // §13: "kind Unknown renders the source text preserved by FS-01 (§4.3, W1018)". The carrier
