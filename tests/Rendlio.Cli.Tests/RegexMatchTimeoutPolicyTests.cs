@@ -204,6 +204,50 @@ public sealed partial class RegexMatchTimeoutPolicyTests
     }
 
     /// <summary>
+    /// The whole pipeline — enumerate, read, detect, report — driven against files on disk.
+    /// <para>
+    /// The two tests above leave one seam between them.
+    /// <see cref="The_detector_recognises_every_shape_that_arms_the_hazard"/> feeds
+    /// <see cref="Offends"/> short literals this file owns, and
+    /// <see cref="No_test_or_tool_source_puts_a_wall_clock_budget_on_a_regex"/> asserts an empty
+    /// offender list — which is what a clean tree produces and equally what a detector that has
+    /// stopped detecting produces. So neither demands that a real source, read off disk at its real
+    /// size, still comes back armed; a change to <see cref="Offends"/> that only ever fires on the
+    /// controls would leave both green and the tree unpoliced.
+    /// </para>
+    /// <para>
+    /// This file is the one place that can demand it without writing a probe into a tree the scan
+    /// is walking — a file dropped under <c>tests/</c> or <c>tools/</c> to be found would be left
+    /// behind by a crash and break the next build, which is the harm class this pin exists to
+    /// remove. It carries every banned shape verbatim, which is exactly why the scan exempts it, so
+    /// running the scan with that exemption lifted gives the pipeline precisely one thing to find.
+    /// Finding it is the fact the clean-tree assertion cannot state about itself.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void The_scan_still_recognises_the_shapes_in_the_one_real_file_that_carries_them()
+    {
+        List<string> found =
+        [
+            .. ScannedTrees
+                .SelectMany(static tree => AuthoredSources(tree))
+                .Where(static source => Offends(File.ReadAllText(source)))
+                .Select(static source => Path.GetRelativePath(RepoRoot(), source)),
+        ];
+
+        found.ShouldContain(
+            static path => string.Equals(Path.GetFileName(path), ThisFile, StringComparison.Ordinal),
+            $"The scan read {ThisFile}, which carries every banned shape verbatim, and came back "
+                + "with nothing. The detector no longer bites on a real source at its real size, so "
+                + "the empty offender list the test above asserts says nothing about the tree.");
+
+        found.Count.ShouldBe(
+            1,
+            $"Only {ThisFile} is exempt, so it should be the only source that offends. Found: "
+                + string.Join(", ", found));
+    }
+
+    /// <summary>
     /// True when <paramref name="source"/> arms a wall-clock budget on a regex. Four shapes, which
     /// is every way the API offers one: the <c>matchTimeout</c> argument (<see cref="TimeSpan"/>) on
     /// a constructor or a static call, the <c>[GeneratedRegex]</c> attribute's
