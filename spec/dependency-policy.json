@@ -79,6 +79,13 @@
       "why": "Transitive via Azure.Identity: the Azure SDK pipeline (retries, auth policies, HTTP) every Azure client is built on."
     },
     {
+      "id": "Azure.Data.Tables",
+      "licence": "MIT",
+      "evidence": "nuspec 12.12.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Job-status table for the FS-16 playground API (Lane B)."
+    },
+    {
       "id": "Azure.Identity",
       "licence": "MIT",
       "evidence": "nuspec 1.17.0: license type=expression value=MIT",
@@ -91,11 +98,95 @@
       "why": "Transitive via Microsoft.Azure.Functions.Worker.ApplicationInsights, and the credential chain FS-18 §1 requires for the app's managed identity — identity-based storage and Key Vault signing, so no key or connection string exists to leak."
     },
     {
+      "id": "Azure.Monitor.OpenTelemetry.Exporter",
+      "licence": "MIT",
+      "evidence": "nuspec 1.8.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Candidate App Insights sink for the Lane B OpenTelemetry pipeline; see ADR-010."
+    },
+    {
+      "id": "Azure.Storage.Blobs",
+      "licence": "MIT",
+      "evidence": "nuspec 12.29.1: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Upload and artefact storage for the FS-16 playground API (Lane B)."
+    },
+    {
+      "id": "Azure.Storage.Common",
+      "licence": "MIT",
+      "evidence": "nuspec 12.28.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues."
+    },
+    {
+      "id": "Azure.Storage.Queues",
+      "licence": "MIT",
+      "evidence": "nuspec 12.27.1: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker."
+    },
+    {
+      "id": "BouncyCastle.Cryptography",
+      "licence": "MIT",
+      "evidence": "nuspec 2.7.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via SSH.NET, itself transitive via Testcontainers."
+    },
+    {
       "id": "DiffEngine",
       "licence": "MIT",
       "evidence": "nuspec 11.3.0: license type=expression value=MIT",
       "restriction": "not-in-src",
       "why": "Transitive via Shouldly — diff-tool launcher for failed assertions."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Testcontainers — its maintained fork of the Docker daemon client."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.Handler.Abstractions",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.LegacyHttp",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.NPipe",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced (Windows named-pipe daemon transport)."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.NativeHttp",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.Unix",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced (Unix-socket daemon transport)."
+    },
+    {
+      "id": "Docker.DotNet.Enhanced.X509",
+      "licence": "MIT",
+      "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Docker.DotNet.Enhanced (TLS client certificates for a remote daemon)."
     },
     {
       "id": "EmptyFiles",
@@ -382,6 +473,13 @@
       "why": "Transitive via Microsoft.NET.Test.Sdk."
     },
     {
+      "id": "Microsoft.Extensions.Azure",
+      "licence": "MIT",
+      "evidence": "nuspec 1.14.1: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "AddAzureClients registration for the Lane B services."
+    },
+    {
       "id": "Microsoft.Extensions.Configuration",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
@@ -418,6 +516,48 @@
       "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions."
     },
     {
+      "id": "Microsoft.Extensions.Configuration.CommandLine",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Configuration.FileExtensions",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Configuration.Json",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Configuration.UserSecrets",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
       "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
@@ -428,6 +568,13 @@
         "apps/licence-service/tests/Rendlio.Commerce.Tests"
       ],
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on."
+    },
+    {
+      "id": "Microsoft.Extensions.Diagnostics",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Diagnostics.Abstractions",
@@ -454,6 +601,27 @@
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
     {
+      "id": "Microsoft.Extensions.FileProviders.Physical",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.FileSystemGlobbing",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Hosting",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Generic host for the Lane B converter worker, which runs the CLI as a child process (FS-00 §4)."
+    },
+    {
       "id": "Microsoft.Extensions.Hosting.Abstractions",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
@@ -466,6 +634,13 @@
       "why": "OptionsBuilder.ValidateOnStart, which is what turns a missing FS-18 app setting into a boot error rather than a mint-time surprise (§2 rule 5)."
     },
     {
+      "id": "Microsoft.Extensions.Logging",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
       "id": "Microsoft.Extensions.Logging.Abstractions",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
@@ -476,6 +651,41 @@
         "apps/licence-service/tests/Rendlio.Commerce.Tests"
       ],
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use."
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.Configuration",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.Console",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.Debug",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.EventLog",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting; Windows-only and unreached on the Linux runner."
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.EventSource",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Options",
@@ -592,6 +802,62 @@
       "why": "Transitive via Microsoft.TestPlatform.TestHost. The engine's own JSON is System.Text.Json (FS-08)."
     },
     {
+      "id": "OpenTelemetry",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Tracing and metrics pipeline for the Lane B services; see ADR-010."
+    },
+    {
+      "id": "OpenTelemetry.Api",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via OpenTelemetry."
+    },
+    {
+      "id": "OpenTelemetry.Api.ProviderBuilderExtensions",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via OpenTelemetry.Extensions.Hosting."
+    },
+    {
+      "id": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Candidate OTLP sink for the Lane B OpenTelemetry pipeline; see ADR-010."
+    },
+    {
+      "id": "OpenTelemetry.Extensions.Hosting",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Hosted-service wiring for the Lane B OpenTelemetry pipeline."
+    },
+    {
+      "id": "OpenTelemetry.Instrumentation.AspNetCore",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Request instrumentation for the FS-16 playground API."
+    },
+    {
+      "id": "OpenTelemetry.PersistentStorage.Abstractions",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
+    },
+    {
+      "id": "OpenTelemetry.PersistentStorage.FileSystem",
+      "licence": "Apache-2.0",
+      "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
+    },
+    {
       "id": "PDFsharp",
       "licence": "MIT",
       "evidence": "nuspec 6.2.0: license type=expression value=MIT",
@@ -609,6 +875,13 @@
       "why": "FS-00 §5 exception: PDF *reading* for structural assertions in the corpus harness only. The engine writes PDFs, it never reads them. Nothing project-references the harness, so the graph restriction is exact; add any future referencing project to `projects` if that changes."
     },
     {
+      "id": "SSH.NET",
+      "licence": "MIT",
+      "evidence": "nuspec 2026.0.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Testcontainers — reaching a remote Docker daemon over SSH."
+    },
+    {
       "id": "SharpFuzz",
       "licence": "MIT",
       "evidence": "nuspec 2.3.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git. Read from the restored package on disk and independently from nuget.org, not transcribed from docs/adr/005-sharpfuzz-fuzzing.md.",
@@ -621,6 +894,13 @@
       "evidence": "nuspec 2.2.0: license type=expression value=MIT; repository https://github.com/Metalnem/sharpfuzz.git; declares no dependencies of its own",
       "restriction": "not-in-src",
       "why": "Transitive via SharpFuzz — the shared trace-bits surface between the instrumented assembly and the runtime."
+    },
+    {
+      "id": "SharpZipLib",
+      "licence": "MIT",
+      "evidence": "nuspec 1.4.2: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via SSH.NET. MIT from 1.0 onward; the pre-1.0 GPL-with-exception licence is why the version is stated here."
     },
     {
       "id": "Shouldly",
@@ -675,6 +955,20 @@
       "evidence": "nuspec 9.0.0: license type=expression value=MIT; repository https://github.com/dotnet/runtime",
       "restriction": "none",
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "System.Diagnostics.EventLog",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Microsoft.Extensions.Logging.EventLog; Windows-only and unreached on the Linux runner."
+    },
+    {
+      "id": "System.IO.Hashing",
+      "licence": "MIT",
+      "evidence": "nuspec 10.0.3: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation)."
     },
     {
       "id": "System.Management",
@@ -748,6 +1042,20 @@
       "evidence": "nuspec 4.5.4 declares no SPDX expression, only licenseUrl https://github.com/dotnet/corefx/blob/master/LICENSE.TXT, which is the MIT text. Read from the restored package on disk and independently from nuget.org; both agree there is no expression, so DEP011 cannot cross-check this entry and the attestation is the whole record. Reviewer attestation, 2026-10-02.",
       "restriction": "none",
       "why": "Roslyn analyzer graph: transitive via Microsoft.CodeAnalysis.CSharp into src/Rendlio.Analyzers, which implements RENDLIO001-005."
+    },
+    {
+      "id": "Testcontainers",
+      "licence": "MIT",
+      "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "Azurite-backed integration tests for the Lane B services; test-only."
+    },
+    {
+      "id": "Testcontainers.Azurite",
+      "licence": "MIT",
+      "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
+      "restriction": "not-in-src",
+      "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only."
     },
     {
       "id": "YamlDotNet",
