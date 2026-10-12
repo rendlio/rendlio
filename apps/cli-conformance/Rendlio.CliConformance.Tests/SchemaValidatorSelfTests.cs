@@ -60,7 +60,11 @@ public sealed class SchemaValidatorSelfTests
     }
 
     [Theory]
-    [MemberData(nameof(BrokenReports))]
+    // DisableDiscoveryEnumeration for the reason spelled out on the same attribute in
+    // StandingAssertionsSelfTests: this factory drives a real C1 convert, and a [MemberData]
+    // factory runs at discovery, before --filter — so a leg that excludes `Row=selftest` would
+    // convert anyway and swallow the failure when it could not.
+    [MemberData(nameof(BrokenReports), DisableDiscoveryEnumeration = true)]
     public void A_deliberately_broken_report_fails_validation(string mutation, string json)
     {
         IReadOnlyList<string> errors =
@@ -127,7 +131,7 @@ public sealed class SchemaValidatorSelfTests
     private static string Without(string json, string member)
     {
         using var document = JsonDocument.Parse(json);
-        var buffer = new MemoryStream();
+        using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
         {
             writer.WriteStartObject();

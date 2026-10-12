@@ -76,9 +76,16 @@ public sealed class ContractMatrixTests
         run.ExitCode.ShouldBe(1, run.StdErr);
         AssertStreamContract(run, output);
 
+        // "as T1" is the whole of this row's Report-assertions cell bar the format echo, so it is
+        // spelled out rather than left to the reader: a PDF/A request must not quietly cost a page
+        // or an option echo. PdfStructure below only compares the PDF to the report, so a report
+        // claiming 0 pages beside a 0-page document would satisfy it on its own.
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
+        report.PageCount.ShouldBeGreaterThanOrEqualTo(1);
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
         report.InputSha256.ShouldBe(Sha256Of(input));
+        report.Option("deterministic").GetBoolean().ShouldBeTrue();
+        report.Option("timeout").GetInt32().ShouldBe(60);
 
         // The row's own assertion: "options echoes format pdfa". There is no --pdfa flag.
         report.Option("format").GetString().ShouldBe("pdfa");
