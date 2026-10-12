@@ -46,7 +46,7 @@
       "sha256": "12043e35e35e17b099daf842e0f234e7edbf3f0bd15be9d140a395163d7ad780",
       "verdict": "refuses-by-design",
       "unsafeToProbe": false,
-      "evidence": "docs/internal/oracle-probes/FS-02-era-fixture-load.md §3 and §4 item 1 — six of the twenty format codes this fixture carries are codes Excel itself refuses to load: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids), and §4's unrecognised-bracketed-modifier row with its two boundaries ([ENG]0, [XYZ]0, [123]0, [Color99]0). Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own, measured one code per workbook against an interleaved 0.00 control. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
+      "evidence": "docs/internal/oracle-probes/FS-02-era-fixture-load.md §3 and §4 item 1, with FS-02-num-fixture-load.md §4 for three of the codes — six of the twenty format codes this fixture carries are codes Excel itself refuses to load, every one of them measured. The era record's §3 carries three: the two that put an era token and a B1/B2 in one code (ggge\"年\"B2m\"月\"d\"日\" and [DBNum1]B1[DBNum2]0, the two cells that make one code report against two feature ids) and the [XYZ]0 of §4's unrecognised-bracketed-modifier row; the earlier record's §4 carries that row's other three, [ENG]0, [123]0 and [Color99]0. Every other era, [DBNumN] and Buddhist-calendar spelling §4 names opens on its own — 23 variants, one code per workbook, each behind a fresh 0.00 control that opened 22 times out of 22. Declared in spec/fixtures/NUM/cjk-era-detect/README.md §\"Excel verdict\".",
       "excelBuild": "16.0.20326"
     },
     {

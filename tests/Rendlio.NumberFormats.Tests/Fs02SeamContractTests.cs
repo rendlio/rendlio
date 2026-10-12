@@ -448,7 +448,6 @@ public sealed class Fs02SeamContractTests
         }
     }
 
-
     [Fact]
     public void The_report_adapters_lookup_is_FS02s_own_DiagnosticKind_index()
     {

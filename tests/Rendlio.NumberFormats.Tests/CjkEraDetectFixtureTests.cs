@@ -6,10 +6,12 @@ using Rendlio.Report;
 namespace Rendlio.NumberFormats.Tests;
 
 /// <summary>
-/// <c>spec/fixtures/NUM/cjk-era-detect</c>'s three fixture-wide properties, the ones a per-case
-/// golden cannot state: that the whole fixture is coverage of FS-02 §4's own rows rather than of a
-/// list this file invented, that two runs over it are identical, and that era tokens mixed with
-/// every other token family §4 defines never crash the compiler.
+/// <c>spec/fixtures/NUM/cjk-era-detect</c>'s fixture-wide properties, the ones a per-case golden
+/// cannot state: that the whole fixture is coverage of FS-02 §4's own rows rather than of a list this
+/// file invented, that the report it produces names all three ids and exits 2, that the W2102 wording
+/// is the FS's, that nothing renders a character the code and culture cannot account for, that two
+/// runs over it are identical, and that era tokens mixed with every other token family §4 defines
+/// never crash the compiler.
 /// </summary>
 /// <remarks>
 /// <para>The per-case assertions — segments, class, colour, the W2102 multiset, and the feature
@@ -141,13 +143,41 @@ public sealed class CjkEraDetectFixtureTests
     }
 
     /// <summary>
-    /// Both ids the WI evidences reach an <c>unsupported</c> occurrence with a count of at least one
-    /// when the fixture's cells are accumulated the way a conversion accumulates them — one
-    /// <see cref="ReportBuilder"/> for the whole workbook. That is the shape a corpus gate scores:
-    /// per-cell entries aggregate into one <c>(id, status, count)</c> row per id.
+    /// The coverage theory above is only as good as <see cref="Carries"/>, and the way it goes wrong
+    /// is silently: a helper that counted the <c>e</c> of <c>[Red]</c> would report the fixture as
+    /// covering a spelling no cell exercises, and the theory would stay green while the guarantee
+    /// evaporated. So the helper's own contract is pinned here — a letter run counts only where §4
+    /// tokenizes, and never inside <c>[…]</c>, <c>"…"</c> or behind a <c>\</c>.
     /// </summary>
     [Fact]
-    public void The_whole_fixture_reports_both_era_ids_unsupported_and_exits_two()
+    public void A_letter_run_inside_a_bracket_or_a_quote_is_not_a_token()
+    {
+        // The three regions §4 does not tokenize in.
+        Carries("[Red]0", "e").ShouldBeFalse("the `e` of a colour name is not an era token");
+        Carries("\"end\"0", "e").ShouldBeFalse("a quoted literal is not tokenized");
+        Carries("\\e0", "e").ShouldBeFalse("§4's escape makes the next character a literal");
+
+        // And the cell that made the false positive reachable: it carries `ggg` and a real `e`, so
+        // the fix must not have cost it either token.
+        Carries("[Red]ggge\"年\"m\"月\"d\"日\"", "ggg").ShouldBeTrue();
+        Carries("[Red]ggge\"年\"m\"月\"d\"日\"", "e").ShouldBeTrue();
+
+        // §4's longest-match rule, in both directions, across a skipped region.
+        Carries("ggg", "g").ShouldBeFalse("`ggg` is one run of three, not a run of one");
+        Carries("gggg\"年\"", "ggg").ShouldBeFalse("`gggg` is one run of four");
+        Carries("[DBNum1]gg0", "gg").ShouldBeTrue();
+        Carries("[DBNum1]0", "[DBNum1]").ShouldBeTrue("a bracketed spelling IS a substring match");
+    }
+
+    /// <summary>
+    /// All three ids FS-02's Fixtures row names for this fixture reach an <c>unsupported</c>
+    /// occurrence with a count of at least one when the fixture's cells are accumulated the way a
+    /// conversion accumulates them — one <see cref="ReportBuilder"/> for the whole workbook. That is
+    /// the shape a corpus gate scores: per-cell entries aggregate into one
+    /// <c>(id, status, count)</c> row per id.
+    /// </summary>
+    [Fact]
+    public void The_whole_fixture_reports_all_three_modifier_ids_unsupported_and_exits_two()
     {
         var builder = new ReportBuilder(Fs02ReportAdapter.Messages);
         foreach (NumFixtureCell cell in NumFixtures.Cells(NumFixtures.CjkEraDetect))
@@ -239,12 +269,12 @@ public sealed class CjkEraDetectFixtureTests
                 }
 
                 warning.Severity.ShouldBe(WarningSeverity.Warn, cell.Code);
-                Match worded_ = worded.Match(warning.Message);
-                worded_.Success.ShouldBeTrue(
+                Match matched = worded.Match(warning.Message);
+                matched.Success.ShouldBeTrue(
                     customMessage: $"'{cell.Code}' raised \"{warning.Message}\", which is not "
                         + $"FS-02's W2102 wording \"{row.Groups["template"].Value.Trim()}\".");
 
-                string token = worded_.Groups["token"].Value;
+                string token = matched.Groups["token"].Value;
                 token.ShouldNotBeEmpty(cell.Code);
                 cell.Code.ShouldContain(
                     token,
@@ -472,6 +502,14 @@ public sealed class CjkEraDetectFixtureTests
     /// <param name="code">The format code.</param>
     /// <param name="spelling">The spelling.</param>
     /// <returns>True when the code carries it.</returns>
+    /// <remarks>
+    /// A letter run inside <c>[…]</c> or <c>"…"</c> does not count, because §4 does not tokenize
+    /// there: the <c>e</c> of <c>[Red]</c> and the <c>d</c> of a quoted <c>"日"</c>-style literal are
+    /// not era or date tokens. Without the skip, <c>[Red]ggge"年"m"月"d"日"</c> would satisfy the
+    /// spelling <c>e</c> on the strength of a colour name, and the guarantee this helper exists for —
+    /// that a spelling §4 gains is carried by a cell that really exercises it — would be weaker than
+    /// it reads.
+    /// </remarks>
     private static bool Carries(string code, string spelling)
     {
         if (!char.IsAsciiLetterLower(spelling[0]))
@@ -482,6 +520,25 @@ public sealed class CjkEraDetectFixtureTests
         char run = spelling[0];
         for (int index = 0; index < code.Length; index++)
         {
+            switch (code[index])
+            {
+                case '[':
+                    index = Skip(code, index, ']');
+                    continue;
+
+                case '"':
+                    index = Skip(code, index, '"');
+                    continue;
+
+                case '\\':
+                    // §4's escape: the next character is a literal whatever it is.
+                    index++;
+                    continue;
+
+                default:
+                    break;
+            }
+
             if (code[index] != run || (index > 0 && code[index - 1] == run))
             {
                 continue;
@@ -497,9 +554,26 @@ public sealed class CjkEraDetectFixtureTests
             {
                 return true;
             }
+
+            index = end - 1;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// The index of a region's closing delimiter, or the last index when the code does not close it —
+    /// an unterminated region is §4's own W2101, and for this helper's purposes it tokenizes nothing
+    /// either way.
+    /// </summary>
+    /// <param name="code">The format code.</param>
+    /// <param name="open">The index of the opening delimiter.</param>
+    /// <param name="close">The closing delimiter.</param>
+    /// <returns>The index to continue the scan from.</returns>
+    private static int Skip(string code, int open, char close)
+    {
+        int end = code.IndexOf(close, open + 1);
+        return end < 0 ? code.Length - 1 : end;
     }
 
     /// <summary>One line per cell: the segments, the class, the colour and the diagnostics.</summary>

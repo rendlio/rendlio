@@ -555,13 +555,14 @@ internal static class NumFixtures
     /// <para><b>The date-bearing codes share one serial</b> (<see cref="EraProbeSerial"/>) and the
     /// number-bearing ones share <see cref="GrammarProbeValue"/>, so a difference between two cells
     /// of the same kind is attributable to the code and nothing else.</para>
-    /// <para><b>Excel refuses this workbook, and exactly two of its own codes are why</b> — the two
-    /// that put an era token and a <c>B1</c>/<c>B2</c> in one code
+    /// <para><b>Excel refuses this workbook, and exactly two of the era/calendar codes are why</b> —
+    /// the two that put an era token and a <c>B1</c>/<c>B2</c> in one code
     /// (<c>docs/internal/oracle-probes/FS-02-era-fixture-load.md</c> §3). Every other era,
-    /// <c>[DBNumN]</c> and Buddhist-calendar spelling above opens on its own; the four §4-boundary
-    /// codes at the end are Excel-refused too and were already so before this fixture existed
-    /// (<c>FS-02-num-fixture-load.md</c> §4). The fixture README says what that costs and what it
-    /// does not.</para>
+    /// <c>[DBNumN]</c> and Buddhist-calendar spelling above opens on its own. The four §4-boundary
+    /// codes at the end are Excel-refused too, measured across both records: <c>[ENG]0</c>,
+    /// <c>[123]0</c> and <c>[Color99]0</c> in <c>FS-02-num-fixture-load.md</c> §4, and
+    /// <c>[XYZ]0</c> — which is this fixture's own spelling — in the era record's §3. The fixture
+    /// README says what the refusal costs and what it does not.</para>
     /// </remarks>
     internal static IReadOnlyList<NumFixtureCell> CjkEraDetectCells { get; } =
     [
