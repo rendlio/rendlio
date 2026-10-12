@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace Rendlio.CliConformance.Tests;
 
@@ -38,7 +39,10 @@ public sealed class RealLegRosterTests
         ($"{nameof(ContractMatrixTests)}.T9_a_timeout_reports_resource_limit_and_carries_W8109",
             RealLegGaps.OpenB),
 
-        // CONFORMANCE.md §2's stub sandbox/limit fidelity notes.
+        // CONFORMANCE.md §2's stub sandbox/limit fidelity notes, plus the environment scrub, whose
+        // only observable channel is the same stub-only acknowledgement.
+        ($"{nameof(StubFidelityTests)}.An_inherited_engine_variable_does_not_reach_the_binary_under_test",
+            RealLegGaps.StubFidelityNotes),
         ($"{nameof(StubFidelityTests)}.The_forced_resource_limit_reports_W8110_with_the_FS12_byte_template",
             RealLegGaps.StubFidelityNotes),
         ($"{nameof(StubFidelityTests)}.The_sandbox_acknowledgement_is_caused_by_the_env_var_and_not_a_constant",
@@ -154,6 +158,79 @@ public sealed class RealLegRosterTests
     }
 
     [Fact]
+    public void The_real_leg_s_row_filter_names_only_traits_this_suite_carries()
+    {
+        // The third way a contract vanishes quietly, and the only one that leaves no trace in this
+        // assembly at all: the real leg selects its rows with `--filter "Row=…|Row=…"` in
+        // apps-ci.yml, and that expression is a hand-kept copy of the vocabulary above with nothing
+        // comparing the two. Retire or rename a trait and the facts above force the suite to stay
+        // consistent with itself — while the workflow goes on naming a value no test carries, VSTest
+        // matches nothing for it, and the leg reports green over a smaller set of rows than the one
+        // whoever flipped `if: false` believes they enabled. The engine lane holds fuzz-nightly.yml
+        // to FS-12 §14.1 the same way, for the same reason.
+        string[] expressions = RealLegRowFilters();
+
+        // Zero is not a failure: an unfiltered leg runs every row, which is what B2-20 is for and
+        // is more coverage rather than less. What would be a failure is a filter this test could no
+        // longer see, so the slice it was read from is checked instead.
+        foreach (string expression in expressions)
+        {
+            string[] tokens =
+                [.. expression.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
+
+            tokens.ShouldNotBeEmpty($"'{expression}' in {RealLegJobHeader} selects nothing.");
+
+            string[] notRowTraits =
+                [.. tokens.Where(static token => !token.StartsWith(RowTraitPrefix, StringComparison.Ordinal))];
+
+            notRowTraits.ShouldBeEmpty(
+                $"The real leg's filter '{expression}' has a clause that is not a `Row` trait. The "
+                + "row subset is selected through that trait and nothing else (CONFORMANCE.md §5), "
+                + "so a clause on any other property is one this test cannot hold to the "
+                + "vocabulary.");
+
+            string[] values = [.. tokens.Select(static token => token[RowTraitPrefix.Length..])];
+
+            string[] unknown =
+                [.. values.Where(static value => !KnownRowTraits.Contains(value, StringComparer.Ordinal))
+                    .Order(StringComparer.Ordinal)];
+
+            unknown.ShouldBeEmpty(
+                $"{RepoPaths.AppsWorkflow} selects rows by `Row` trait values this suite does not "
+                + "carry, so VSTest matches nothing for them and the real leg silently runs a "
+                + "smaller set than it appears to. Either the trait was renamed here and not there, "
+                + "or the filter has a typo. The vocabulary is "
+                + $"[{string.Join(", ", KnownRowTraits)}].");
+
+            // And the row-id half against §2 itself, the same authority the vocabulary is anchored
+            // to above — so a filter naming a row the table no longer declares is caught even if
+            // the vocabulary entry outlived it.
+            string[] declared = ConformanceDocument.ContractTableRowIds();
+            string[] retired =
+                [.. values.Where(ConformanceDocument.IsRowId)
+                    .Where(value => !declared.Contains(value, StringComparer.Ordinal))
+                    .Order(StringComparer.Ordinal)];
+
+            retired.ShouldBeEmpty(
+                $"{RepoPaths.AppsWorkflow} selects rows CONFORMANCE.md §2 no longer declares.");
+
+            // The three groups the workflow's own comment calls "the trait groups every leg needs".
+            // Without `seam` the leg would not check which binary it is even testing; without
+            // `roster` it would not check which contracts it is declining to check; without
+            // `fixtures` the rows it does run could be asserting a different input class than they
+            // name. Each is cheap and each is the reason the others can be trusted.
+            foreach (string group in AlwaysSelected)
+            {
+                values.ShouldContain(
+                    group,
+                    $"The real leg's filter drops `Row={group}`. CONFORMANCE.md §5 narrows the leg "
+                    + "by input-class row, not by the checks that say the leg ran against the right "
+                    + "binary over the right fixtures and declined only the rostered rows.");
+            }
+        }
+    }
+
+    [Fact]
     public void No_test_in_this_suite_is_skipped_unconditionally()
     {
         // The other way to make a contract vanish quietly: `[Fact(Skip = "...")]`. A skip that is
@@ -200,6 +277,61 @@ public sealed class RealLegRosterTests
         skipped.ShouldBeEmpty(
             "CLI_UNDER_TEST_KIND=stub is the leg every row was written for, so no row may skip on "
             + "it.");
+    }
+
+    /// <summary>The <c>--filter</c> clause prefix that selects on the <c>Row</c> trait.</summary>
+    private const string RowTraitPrefix = "Row=";
+
+    /// <summary>The real leg's job header in <c>apps-ci.yml</c>, at YAML job indentation.</summary>
+    private const string RealLegJobHeader = "  playground-real-cli:";
+
+    /// <summary>
+    /// The trait groups the real leg selects whatever row subset CONFORMANCE.md §5 gives it — the
+    /// three the workflow's own comment names.
+    /// </summary>
+    private static readonly string[] AlwaysSelected = ["seam", "fixtures", "roster"];
+
+    /// <summary>
+    /// Every <c>--filter</c> expression inside the real-CLI job of <c>apps-ci.yml</c>.
+    /// </summary>
+    /// <remarks>
+    /// Scoped to that job on purpose: the stub leg deliberately runs unfiltered ("a row this leg
+    /// does not run is a row nothing runs"), so a filter appearing there would be a different
+    /// finding, and the licence-service job's steps are another lane's.
+    /// </remarks>
+    /// <returns>The quoted expressions, in file order; empty when the leg is unfiltered.</returns>
+    private static string[] RealLegRowFilters()
+    {
+        string workflow = File.ReadAllText(RepoPaths.AppsWorkflow);
+
+        int header = workflow.IndexOf($"\n{RealLegJobHeader}", StringComparison.Ordinal);
+        header.ShouldBeGreaterThan(
+            -1,
+            $"{RepoPaths.AppsWorkflow} has no '{RealLegJobHeader.Trim()}' job. It is the real-CLI "
+            + "leg of this suite (CONFORMANCE.md §5); renaming it is fine, but leaving this test "
+            + "reading nothing is how the filter below stops being checked.");
+
+        // From the line after the header to the next job at the same indentation, or the end of
+        // the file — the real leg is last today, so usually the latter.
+        int body = workflow.IndexOf('\n', header + 1) + 1;
+        Match next = Regex.Match(
+            workflow[body..],
+            @"^  [A-Za-z][A-Za-z0-9_.-]*:",
+            RegexOptions.Multiline);
+        string job = next.Success ? workflow[body..(body + next.Index)] : workflow[body..];
+
+        // Non-vacuity: prove the slice is the real leg and that it still runs the suite, so a
+        // reformatted workflow cannot leave this test quietly reading an empty string.
+        job.ShouldContain(
+            $"CLI_UNDER_TEST_KIND: {CliUnderTest.RealKind}",
+            Case.Sensitive,
+            $"The '{RealLegJobHeader.Trim()}' slice does not set CLI_UNDER_TEST_KIND=real, so it is "
+            + "not the leg this test is about.");
+        job.ShouldContain("dotnet test", Case.Sensitive);
+
+        return
+            [.. Regex.Matches(job, @"--filter\s+""(?<expression>[^""]*)""")
+                .Select(static match => match.Groups["expression"].Value)];
     }
 
     /// <summary>The stub-only tests and the reason each claims, ordered by name.</summary>
