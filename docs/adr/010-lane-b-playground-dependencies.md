@@ -118,26 +118,30 @@ matches nothing is invisible to the gate (there is no staleness check on that li
 
 ## What still has to land, and why it could not land here
 
-The closure of the twelve direct packages is 64 ids, not 44. The other 20 —
-`Azure.Core`, `Azure.Identity`, `System.ClientModel`, `System.Memory.Data`,
+The closure of the twelve direct packages is **63** ids at the versions pinned above — 12 `Direct`
+plus 51 transitive — so 44 of it is pinned here and the other **19** are not:
+`Azure.Core`, `System.ClientModel`, `System.Memory.Data`,
 `System.Security.Cryptography.ProtectedData`, `Microsoft.Bcl.AsyncInterfaces`,
 `Microsoft.Identity.Client`, `Microsoft.Identity.Client.Extensions.Msal`,
-`Microsoft.IdentityModel.Abstractions` and eleven shared `Microsoft.Extensions.*` members — are
+`Microsoft.IdentityModel.Abstractions` and eleven shared `Microsoft.Extensions.*` members. All 19 are
 were first resolved by the earlier service's lock files (that service was later removed), and they
 mechanisms:
 
-1. **Seventeen of them cannot be pinned** (the other three — `Microsoft.Extensions.Hosting.Abstractions`,
+1. **Sixteen of them cannot be pinned** (the other three — `Microsoft.Extensions.Hosting.Abstractions`,
    `Microsoft.Extensions.Logging.Abstractions`, `Microsoft.Extensions.Options.ConfigurationExtensions` —
    ADR-009 already pinned, and the lane shares those as they stand).
    Pinning an id that an existing lock file resolves transitively is
    `NU1004` — *"transitive dependency `X` moved to be centrally managed invalidated the lock
-   file"* — and it fails that lane's locked-mode restore. Measured, on this branch: pinning
-   `Azure.Identity` at **1.17.0**, byte-identical to what the licence-service already resolves,
-   reddened `dotnet restore apps/licence-service/Rendlio.Commerce.sln --locked-mode` for two of its
-   three projects. It is the management flip that invalidates the lock file, not the version, so
-   there is no safe version to choose. The fix is a lock-file regeneration in
-   `apps/licence-service/**` — B3's tree, and not this item's to edit.
-2. **Their policy rows are scoped away from Lane B.** ADR-009 recorded all 20 with
+   file"* — and it fails that lane's locked-mode restore. It is the management flip that invalidates
+   the lock file, not the version, so there is no safe version to choose; the fix is a lock-file
+   regeneration in every lane tree that resolves the id. **`Azure.Identity` itself is not in this closure**, and
+   that is worth stating because it is the id one expects to find: none of the five Azure-family
+   packages pinned above declares a dependency on it, and `Microsoft.Identity.Client` — the member
+   that suggests otherwise — arrives through `Azure.Core` 1.62.0, which depends on MSAL directly. A
+   playground project that wants `DefaultAzureCredential` will reference `Azure.Identity` directly
+   and needs a pin for it, and that pin is the follow-up's to add under mechanism 1 above; it is not
+   a gap in this closure.
+2. **Their policy rows are scoped away from Lane B.** ADR-009 recorded all 19 with
    `"restriction": "projects-only"` naming exactly the three licence-service project directories.
    The moment a playground lock file resolves any of them the gate fires **DEP008**, which is the
    containment mechanism working as designed. Extending each row's `projects` list is a one-line
@@ -145,10 +149,10 @@ mechanisms:
    paragraph above will not guess them.
 
 So the first playground PR still needs a companion M1-queue item, and that item is small,
-mechanical, and knowable only once the lane's project directories are real: extend the 20 shared
+mechanical, and knowable only once the lane's project directories are real: extend the 19 shared
 rows' `projects` lists, tighten these 44 from `not-in-src` to `projects-only`, and pin `Azure.Core`
-and `Azure.Identity` (regenerating the three licence-service lock files, versions unchanged) if the
-lane wants those two pinned rather than floating. Filed as a follow-up work item on this one.
+(regenerating the three licence-service lock files, versions unchanged) if the lane wants it pinned
+rather than floating. Filed as a follow-up work item on this one.
 
 ## Consequences
 

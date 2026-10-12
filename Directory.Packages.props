@@ -178,9 +178,11 @@
          pins would be DEP010-stale. The versions are the ones a scratch restore of the direct set
          below actually resolved on net10.0, so the lane gets this graph and not a drifted one.
 
-         WHY THE CLOSURE STOPS WHERE IT DOES. Twenty further ids in this closure — Azure.Core,
-         Azure.Identity, System.ClientModel, System.Memory.Data, Microsoft.Bcl.AsyncInterfaces,
-         Microsoft.Identity.Client*, Microsoft.IdentityModel.Abstractions and the shared
+         WHY THE CLOSURE STOPS WHERE IT DOES. The closure of the twelve direct packages below is 63
+         ids; 44 are pinned here. The other nineteen — Azure.Core, System.ClientModel,
+         System.Memory.Data, System.Security.Cryptography.ProtectedData,
+         Microsoft.Bcl.AsyncInterfaces, Microsoft.Identity.Client*,
+         Microsoft.IdentityModel.Abstractions and the shared
          Microsoft.Extensions.* abstractions — are already resolved by the licence-service lock
          files, and pinning one there is NU1004 ("transitive dependency … moved to be centrally
          managed invalidated the lock file"), measured: it reddens that lane's locked-mode restore

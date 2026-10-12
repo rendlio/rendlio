@@ -59,11 +59,13 @@ jobs:
       # apps/, so the engine's build, format, test and SBOM scope stay engine-only.
       #
       # apps/apps.sln joins the list with ADR-010, which pins the first Lane B packages the engine
-      # does not itself use. Until then every package/version pair in that solution also appeared
-      # in a rendlio.sln project's lock file, so `dotnet restore rendlio.sln` warmed all of them
-      # and the line would have been inert (apps/README.md, "Dependencies", says exactly that and
-      # names this as the change that ends it). It is here BEFORE the first B2 reference rather
-      # than in the PR that adds one, because that PR is a Lane B PR and may not edit this file.
+      # does not itself use. This line is still INERT and deliberately so: those 44 ids are pins
+      # only, no apps/ lock file names one yet, and every package/version pair in apps/apps.sln also
+      # appears in a rendlio.sln project's lock file — so `dotnet restore rendlio.sln` still warms
+      # all of them (apps/README.md, "Dependencies", explains how to re-check that). It stops being
+      # inert when the first playground project joins apps.sln and references one of the pins. It is
+      # here BEFORE that reference rather than in the PR that adds one, because that PR is a Lane B
+      # PR and may not edit this file.
       #
       # The coupling this creates is real and belongs to the lane: RestoreLockedMode is on in CI
       # (Directory.Build.props), so a drifted apps lock file now fails the ENGINE's restore, not
