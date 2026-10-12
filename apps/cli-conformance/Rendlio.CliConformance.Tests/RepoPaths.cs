@@ -43,6 +43,14 @@ internal static class RepoPaths
     internal static string Fixtures => Path.Combine(Apps, "cli-conformance", "fixtures");
 
     /// <summary>
+    /// CONFORMANCE.md itself — the document this suite executes. Read by
+    /// <see cref="ConformanceDocumentTests"/>, which holds the few claims §4 makes <em>about</em>
+    /// the suite to the suite.
+    /// </summary>
+    internal static string ConformanceDocument =>
+        Path.Combine(Apps, "cli-conformance", "CONFORMANCE.md");
+
+    /// <summary>
     /// The FS-09 report schema, consumed verbatim from the engine lane and never mutated
     /// (CONFORMANCE.md §1 standing assertion 1).
     /// </summary>

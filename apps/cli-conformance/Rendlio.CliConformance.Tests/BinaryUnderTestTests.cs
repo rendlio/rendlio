@@ -5,6 +5,12 @@ namespace Rendlio.CliConformance.Tests;
 /// for. Swap day replaces one file in the worker image and re-runs this suite, so "which binary"
 /// has to be an assertion rather than an assumption.
 /// </summary>
+/// <remarks>
+/// Every leg runs this class, whichever row subset it selects (CONFORMANCE.md §5), which is why its
+/// <c>Row</c> trait is <c>seam</c> rather than a row id: a filtered leg that excluded these would
+/// lose the one place that says the binary and the kind agree.
+/// </remarks>
+[Trait("Row", "seam")]
 public sealed class BinaryUnderTestTests
 {
     [Fact]
@@ -13,6 +19,20 @@ public sealed class BinaryUnderTestTests
         // Resolving through the property is the test: it fails with the remedy in the message when
         // CLI_UNDER_TEST is wrong and when the fallback build output is absent.
         File.Exists(CliUnderTest.Path).ShouldBeTrue(CliUnderTest.Path);
+    }
+
+    [Fact]
+    public void The_kind_of_binary_under_test_is_one_this_suite_knows()
+    {
+        // The failure this prevents is silent and total. `CLI_UNDER_TEST_KIND=Stub` — or `reaL`, or
+        // a trailing space — is not `real`, so RealLegGaps skips nothing and the stub-only rows run;
+        // and it is not `stub` either, so StubOnlyHook fails them all with a confusing message. A
+        // typo is a misconfigured leg, and this is the one test that says so in those words.
+        CliUnderTest.KnownKinds.ShouldContain(
+            CliUnderTest.Kind,
+            $"CLI_UNDER_TEST_KIND is '{CliUnderTest.Kind}'. The suite knows "
+            + $"'{CliUnderTest.StubKind}' and '{CliUnderTest.RealKind}' (the WI's stub|real), and "
+            + "the value is compared case-sensitively.");
     }
 
     [Fact]

@@ -74,6 +74,19 @@ All three are carried by **RE-236**, which files them as RFC-0001
 §4 OPEN-B, and §5 states what the M1 team is asked to return. The tracker key sits in the `#`
 column because RFC-0001 quotes these issue cells verbatim.
 
+Nothing in RFC-0001 is applied yet; until each answer lands, the rows above stand exactly as
+written and the suite follows them. Where each ruling lands in the suite — stated here rather than
+in a third column, because those cells stay byte-identical for the RFC's quotations:
+
+- **OPEN-A** — rows T7 and T12 state these expectations only through the suite's `VbaContract`,
+  so the ruling is one edit there.
+- **OPEN-B** — RFC-0001 §4 also carries the correction that T8's cited `SEC-zip-bomb` does not
+  exist. Until it is answered, rows T8–T10 skip against `CLI_UNDER_TEST_KIND=real` naming OPEN-B,
+  and the skips are rostered in the suite's `RealLegRosterTests`.
+- **OPEN-C** — RFC-0001 §3 corrects this row's premise: FS-09 §2's shape block and
+  `src/Rendlio.Report` already pin the field *present* for file inputs, so the real leg fails here
+  by default rather than by chance.
+
 ## 5. Progressive integration (dispatch requirement 2)
 
 `diagnose` needs parsing + reporting only — no layout, no emit. As soon as the engine's `F-PARSE-diagnose` lands (well before `convert`), CI adds a third suite leg: **real CLI, rows T4–T6, T11–T13** (`CLI_UNDER_TEST` → the engine build's binary). The worker image then carries the real binary for `mode: "diagnose"` queue messages and the stub for `mode: "convert"`; the worker reads `PLAY_CLI_CONVERT` / `PLAY_CLI_DIAGNOSE` (both default `rendlio`; PLAY_* like the FS-16 kill switch, never `RENDLIO_*` — that family is the engine's) so the image can point them at different binaries during the transition and back to one at swap day. That is the entire "diagnose-goes-real" path: no code change in the worker, two config values and an image rebuild.
