@@ -103,6 +103,17 @@ public sealed class Fs02SeamContractTests
         RegexOptions.None);
 
     /// <summary>
+    /// A row of FS-02's §Fixtures table: <c>| NUM/name | the ids it evidences | what it asserts |</c>.
+    /// The second cell is prose for the two rows that carry no id (<c>NUM/invalid-formats</c> is
+    /// "grammar, and every compile-time diagnostic"), which is why the ids are extracted from it
+    /// with <see cref="FeatureIdReference"/> rather than split on the comma.
+    /// </summary>
+    private static readonly Regex FixtureRow = new(
+        @"^\|\s*(?<fixture>NUM/[a-z0-9-]+)\s*\|(?<ids>[^|]*)\|",
+        RegexOptions.Multiline,
+        TimeSpan.FromSeconds(5));
+
+    /// <summary>
     /// Every way FS-02 used to refer to §4's unrecognised-bracketed-modifier feature id without
     /// naming it, kept as a regression guard now that the id is registered and spelled. A
     /// placeholder here is a reference §1's index cannot answer, and REG001 cannot catch it: the
@@ -684,6 +695,52 @@ public sealed class Fs02SeamContractTests
     }
 
     [Fact]
+    public void Every_id_FS02s_Fixtures_table_names_for_a_landed_fixture_is_linked_to_it()
+    {
+        // REG006 fires when a fixture directory is listed by NO registry entry, and that is the only
+        // thing standing between spec/features.yaml and a silently lost `fixtures:` link. It is not
+        // enough for a fixture more than one id evidences: drop NUM/cjk-era-detect from two of its
+        // three ids and the directory is still listed by the third, so the gate stays green while
+        // two ids stop pointing at the file that evidences them — and RUBRIC §8's gate-2 criterion
+        // reads the registry to know which files must report unsupported content. That failure is
+        // not hypothetical: main carries a commit whose subject is "the rebase reverted a
+        // features.yaml link", and this branch's own rebase had to resolve that same conflict by
+        // hand. So FS-02's Fixtures table is read as the claim and the registry has to honour it,
+        // per id rather than per directory.
+        //
+        // Scoped to fixtures that exist on disk, because the table also names fixtures a later
+        // child owes (NUM/scientific, NUM/hash-fill, …) and for those the row is a plan rather than
+        // a statement about this tree. REG003 covers the converse — a registry row naming a
+        // directory that is not there.
+        string registry = RepoPaths.Text(Registry);
+        int pairs = 0;
+
+        foreach (Match row in FixtureRow.Matches(RepoPaths.Text(Fs02)))
+        {
+            string fixture = row.Groups["fixture"].Value;
+            if (!Directory.Exists(RepoPaths.Fixture(fixture)))
+            {
+                continue;
+            }
+
+            foreach (Match id in FeatureIdReference.Matches(row.Groups["ids"].Value))
+            {
+                pairs++;
+                ListedFixtures(registry, id.Value).ShouldContain(
+                    fixture,
+                    customMessage: $"FS-02's Fixtures table names {id.Value} for the committed "
+                        + $"fixture {fixture}, and that id's `fixtures:` list in "
+                        + $"{Registry} does not carry it.");
+            }
+        }
+
+        // Non-vacuity, and a shrink guard: fourteen (id, fixture) pairs are landed today and the
+        // count only grows as the fixtures the table already names arrive. A FixtureRow that
+        // stopped matching — or a table row that lost its ids — would otherwise assert nothing.
+        pairs.ShouldBeGreaterThanOrEqualTo(14, "FS-02's Fixtures table rows whose fixture exists.");
+    }
+
+    [Fact]
     public void S4s_row_reports_against_one_registered_id_named_at_every_site()
     {
         // The row's id was decided by this reconciliation but could not be spelled until it was
@@ -925,6 +982,30 @@ public sealed class Fs02SeamContractTests
         start.ShouldBeGreaterThanOrEqualTo(0, from);
         int end = document.IndexOf(to, start, StringComparison.Ordinal);
         return end < 0 ? document[start..] : document[start..end];
+    }
+
+    private static IReadOnlyList<string> ListedFixtures(string registry, string id)
+    {
+        Match row = Regex.Match(
+            registry,
+            @"^\s*-\s*\{\s*id:\s*" + Regex.Escape(id) + @"\s*,(?<body>[^}]*)\}",
+            RegexOptions.Multiline,
+            TimeSpan.FromSeconds(5));
+        row.Success.ShouldBeTrue(customMessage: $"{Registry} carries no row for '{id}'.");
+
+        // A row with no `fixtures:` key at all lists none — REG002 is what decides whether that is
+        // allowed for the row's milestone, not this helper.
+        Match fixtures = Regex.Match(
+            row.Groups["body"].Value,
+            @"fixtures:\s*\[(?<list>[^\]]*)\]",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(5));
+
+        return fixtures.Success
+            ? [.. fixtures.Groups["list"].Value.Split(
+                ',',
+                StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)]
+            : [];
     }
 
     private static string Line(string relative, Func<string, bool> predicate) =>
