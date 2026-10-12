@@ -90,6 +90,12 @@ public class FuzzSeedProvenanceTests
     /// </summary>
     private const string Date1904Fixture = NumFixtureArea + "/date1904/" + ExpectedStringsFile;
 
+    /// <summary>
+    /// FS-02 §4's era/calendar fixture, whose cases carry twenty codes — sixteen of them new to
+    /// this corpus, four already seeded from <see cref="InvalidFixture"/>.
+    /// </summary>
+    private const string EraFixture = NumFixtureArea + "/cjk-era-detect/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -310,6 +316,30 @@ public class FuzzSeedProvenanceTests
         new("elapsed-subsecond.fmt", SubSecondFixture, "[ss].00"),
         new("date-time-padded.fmt", SubSecondFixture, "yyyy-mm-dd hh:mm"),
 
+        // FS-02 §4's era/calendar fixture, in its case order. Its four §4-boundary codes are
+        // already above, quoted from the grammar fixture that carries them too; these sixteen are
+        // the ones only this fixture has. What they add is the one W2102 shape the three seeds
+        // above cannot reach: a dropped token whose section still compiles to a Date or a Number
+        // program. `cjk-era.fmt` and `thai-calendar-bare.fmt` both leave a LiteralOnly section
+        // behind and `lang-modifier.fmt` a bare `0`, so until now a byte flip inside a W2102 seed
+        // could not land beside a date field or a grouping comma at all.
+        new("era-ggg-e-date.fmt", EraFixture, "ggge\"年\"m\"月\"d\"日\""),
+        new("era-gg-e-date.fmt", EraFixture, "gge\"年\"m\"月\"d\"日\""),
+        new("era-g-e-date.fmt", EraFixture, "ge\"年\"m\"月\"d\"日\""),
+        new("era-ggg-ee-date.fmt", EraFixture, "gggee\"年\"m\"月\"d\"日\""),
+        new("era-ee-literal.fmt", EraFixture, "ee\"年\""),
+        new("era-overlong-run.fmt", EraFixture, "gggg\"年\""),
+        new("era-bare.fmt", EraFixture, "ggg"),
+        new("dbnum1-number.fmt", EraFixture, "[DBNum1]0"),
+        new("dbnum2-grouping.fmt", EraFixture, "[DBNum2]#,##0.0"),
+        new("dbnum3-forced-fraction.fmt", EraFixture, "[DBNum3]0.00"),
+        new("dbnum4-date.fmt", EraFixture, "[DBNum4]m/d/yyyy"),
+        new("thai-calendar-b1-iso.fmt", EraFixture, "B1yyyy-mm-dd"),
+        new("era-and-thai-calendar.fmt", EraFixture, "ggge\"年\"B2m\"月\"d\"日\""),
+        new("dbnum-repeated-with-thai.fmt", EraFixture, "[DBNum1]B1[DBNum2]0"),
+        new("era-with-colour.fmt", EraFixture, "[Red]ggge\"年\"m\"月\"d\"日\""),
+        new("bracket-typo-letters.fmt", EraFixture, "[XYZ]0"),
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -446,6 +476,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(BoolErrorFixture);
         fixtures.ShouldContain(ElapsedFixture);
         fixtures.ShouldContain(SubSecondFixture);
+        fixtures.ShouldContain(EraFixture);
 
         // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
         // it: without this line the sweep could stop discovering it and nothing would say so.

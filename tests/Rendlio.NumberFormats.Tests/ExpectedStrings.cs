@@ -139,6 +139,23 @@ internal sealed record ExpectedStringsExpectation
     [JsonPropertyName("warnings")]
     public string[] Warnings { get; init; } = [];
 
+    /// <summary>
+    /// The exact feature entries the case's diagnostics must produce once FS-02 §1's reporting seam
+    /// has mapped them (<see cref="Fs02ReportAdapter"/>), ordered as FS-09 §6 orders them — by id,
+    /// then status. Absent means <b>none</b>: a case that states nothing here must record no feature
+    /// occurrence at all.
+    /// </summary>
+    /// <remarks>
+    /// Exhaustive rather than opt-in, deliberately. Most W21xx paths carry
+    /// <see cref="FormatDiagnostic.Status"/> <see langword="null"/> and grade no feature, so for
+    /// almost every case the right answer is "absent" — and stating it by omission is what makes a
+    /// case that silently <em>gained</em> an <c>unsupported</c> occurrence fail. That miss is exactly
+    /// what a corpus gate scoring "every file carrying unsupported content reports it" cannot afford
+    /// to have modelled as unasserted.
+    /// </remarks>
+    [JsonPropertyName("features")]
+    public ExpectedStringsFeature[]? Features { get; init; }
+
     /// <summary>Whether the JSON stated a <c>colorOverride</c> key at all.</summary>
     /// <remarks>
     /// <see cref="ColorOverride"/> cannot tell "absent" from "null" on its own, and the difference
@@ -163,6 +180,25 @@ internal sealed record ExpectedStringsSegment
     /// <summary>An <see cref="OutSkip"/>'s character.</summary>
     [JsonPropertyName("skip")]
     public string? Skip { get; init; }
+}
+
+/// <summary>
+/// One expected feature entry of a case's report — FS-09 §2's <c>(id, status, count)</c> aggregate,
+/// reached through FS-02 §1's reporting seam.
+/// </summary>
+internal sealed record ExpectedStringsFeature
+{
+    /// <summary>The registered feature id, e.g. <c>F-NUM-cjk-era</c>.</summary>
+    [JsonPropertyName("id")]
+    public string Id { get; init; } = string.Empty;
+
+    /// <summary>The <c>FeatureStatus</c> name, e.g. <c>Unsupported</c>.</summary>
+    [JsonPropertyName("status")]
+    public string Status { get; init; } = string.Empty;
+
+    /// <summary>How many occurrences the case records under that (id, status).</summary>
+    [JsonPropertyName("count")]
+    public int Count { get; init; }
 }
 
 /// <summary>Reads and interprets an <c>expected-strings.json</c>.</summary>

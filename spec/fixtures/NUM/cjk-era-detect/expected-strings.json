@@ -1,0 +1,588 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "gge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "ge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "gggee\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "ee\"年\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "gggg\"年\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "ggg",
+      "expect": {
+        "segments": [],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum1]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum2]#,##0.0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.5"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum3]0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.50"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[DBNum4]m/d/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "1/1/2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "B2mm/dd/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "01/01/2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "B1yyyy-mm-dd",
+      "expect": {
+        "segments": [
+          {
+            "text": "2023-01-01"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A14",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "ggge\"年\"B2m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          },
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A15",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[DBNum1]B1[DBNum2]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          },
+          {
+            "id": "F-NUM-thai-calendar",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A16",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[Red]ggge\"年\"m\"月\"d\"日\"",
+      "expect": {
+        "segments": [
+          {
+            "text": "年1月1日"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": "#FF0000FF",
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102",
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-cjk-era",
+            "status": "Unsupported",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A17",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[ENG]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-lang-modifier",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A18",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[XYZ]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1235"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2102"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-lang-modifier",
+            "status": "Unsupported",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A19",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[123]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.5"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2101"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A20",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[Color99]0",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.5"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2101"
+        ]
+      }
+    }
+  ]
+}

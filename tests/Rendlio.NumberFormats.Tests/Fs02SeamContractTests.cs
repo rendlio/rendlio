@@ -448,6 +448,73 @@ public sealed class Fs02SeamContractTests
         }
     }
 
+
+    [Fact]
+    public void The_report_adapters_lookup_is_FS02s_own_DiagnosticKind_index()
+    {
+        // §1 consequence 1: "the adapter looks it up, it never derives it", and §1's DiagnosticKind
+        // comments are where it is written down. Fs02ReportAdapter.FeatureId is that table in C#,
+        // and this is the double entry between the two — without it, a member whose id moved in the
+        // FS would keep being reported against the old one and every fixture asserting the old id
+        // would agree.
+        string fs02 = RepoPaths.Text(Fs02);
+        MatchCollection members = DiagnosticKindMember.Matches(fs02);
+        members.Count.ShouldBe(Enum.GetValues<DiagnosticKind>().Length);
+
+        var seen = new List<DiagnosticKind>();
+        foreach (Match member in members)
+        {
+            string name = member.Groups["member"].Value;
+            DiagnosticKind kind = Enum.Parse<DiagnosticKind>(name, ignoreCase: false);
+            seen.Add(kind);
+
+            string stated = member.Groups["id"].Value.Trim();
+            string? mapped = Fs02ReportAdapter.FeatureId(kind);
+
+            if (stated.Contains("no id", StringComparison.Ordinal))
+            {
+                mapped.ShouldBeNull(
+                    customMessage: $"§1's index marks {name} \"no id\" and the adapter reports it "
+                        + $"against '{mapped}'.");
+                continue;
+            }
+
+            mapped.ShouldBe(
+                stated,
+                customMessage: $"§1's index reports {name} against '{stated}' and the adapter "
+                    + $"against '{mapped}'.");
+
+            // An id §1 names has to be one the registry carries, or the ReportBuilder.Add the
+            // adapter performs would throw at the decision point rather than record it.
+            Features.IsRegistered(stated).ShouldBeTrue(stated);
+        }
+
+        // Exhaustive both ways: an enum member §1 does not index has no id decided anywhere.
+        seen.Order().ShouldBe(Enum.GetValues<DiagnosticKind>().Order());
+    }
+
+    [Fact]
+    public void The_report_adapter_spells_a_compile_time_location_the_way_FS02_pins_it()
+    {
+        // FormatDiagnostic's own remarks pin the spelling — `numFmt:<code>` truncated to
+        // NumberFormatLimits.DiagnosticCodeExcerptLength — precisely so every caller renders the
+        // same string. There is one caller today and it is a test one, which is exactly when a
+        // pinned spelling drifts unnoticed.
+        string source = RepoPaths.Text("src/Rendlio.NumberFormats/FormatDiagnostic.cs");
+        source.ShouldContain("ReportLocation.ForObject(null, \"numFmt:&lt;code&gt;\")");
+        source.ShouldContain("DiagnosticCodeExcerptLength");
+
+        ReportLocation shortCode = Fs02ReportAdapter.Location("ggg0");
+        shortCode.Sheet.ShouldBeNull();
+        shortCode.Ref.ShouldBeNull();
+        shortCode.ObjectId.ShouldBe("numFmt:ggg0");
+
+        int limit = NumberFormatLimits.DiagnosticCodeExcerptLength;
+        string longCode = new('0', limit + 10);
+        Fs02ReportAdapter.Location(longCode).ObjectId
+            .ShouldBe(Fs02ReportAdapter.LocationPrefix + new string('0', limit));
+    }
+
     [Fact]
     public void FS02s_diagnostic_vocabularies_are_the_FS09_subsets_it_claims()
     {
