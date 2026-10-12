@@ -1,0 +1,74 @@
+# CLI conformance suite — the swap-day contract
+
+**What this is.** The executable definition of the seam between the playground worker and the `rendlio` CLI. Per PARALLEL-WORK-2026-10-07 ("FS-16 stub contract", requirement 1), this suite — not folklore — is what both binaries must pass: the stub (`apps/stub-cli`) today, the real CLI at M1. Swap day is proven by replacing one binary in the worker image and re-running this suite green. Where this file and an FS disagree, the FS governs (FS-10 for the CLI contract, FS-09/schema v1 for the report, FS-16 for the worker's use of both).
+
+**Monorepo home:** `apps/cli-conformance/` — a test project (xUnit, .NET 10) plus the fixture files below. The binary under test is selected by the `CLI_UNDER_TEST` environment variable (absolute path; deliberately NOT in the `RENDLIO_*` family — that namespace belongs to the engine, FS-00 §2 / WI-F); CI runs the suite twice at swap time, once per binary, and always at least against the binary baked into the current worker image.
+
+## 1. The exact command matrix (FS-16 §5; syntax per FS-10 §2)
+
+These are the only invocation shapes the worker ever produces. The suite executes each shape verbatim (paths substituted):
+
+| # | Invocation | Env | Used for |
+|---|---|---|---|
+| C1 | `rendlio convert {in}.xlsx -o {out}.pdf --deterministic --timeout 60 --max-memory 3072 --report {report}.json` | `RENDLIO_SANDBOX=1` | every convert job (FS-16 §5 step 3) |
+| C2 | C1 + `--format pdfa` | `RENDLIO_SANDBOX=1` | convert job with `options.pdfa` (there is no `--pdfa` flag — FS-16 §5) |
+| C3 | `rendlio convert {in}.xlsx -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"` | `RENDLIO_SANDBOX=1` | thumbnails after a successful convert (FS-16 §5 step 5) |
+| C4 | `rendlio diagnose {in}.xlsx --report {report}.json` | `RENDLIO_SANDBOX=1` | diagnose-only privacy jobs (FS-16 §3.4/§5) |
+
+Standing assertions on every run of every row, both binaries:
+
+1. **Schema:** if `--report` was given and exit ≤ 4 from a run that **reached input processing** (rows T1–T12, T14), `report.json` exists and validates against `schemas/compat-report.v1.schema.json` (JSON Schema draft 2020-12, `additionalProperties` enforced). Usage-error invocations (T13) are **exempt**: the FS-10 exit-3 class covers both invalid input and invalid usage, and only the former produces a report (no pipeline ever ran on a usage error). T4–T6 are the invalid-input report coverage.
+2. **Consistency:** `result.exitCode` == process exit code; `result.status` matches the FS-09 §4 ladder for that code; `mode` matches the verb.
+3. **Streams:** stdout carries nothing unless `-o -` (FS-10 §1); human text is on stderr only.
+4. **No partial output:** on exit 3/4/5 the document output path does not exist (FS-10 §4).
+5. *Retired.* There is no licence-dependent output to assert. A clean convert has an empty `warnings[]` and exits 0.
+6. **Filename privacy:** every report produced by the worker-shaped invocations (C1–C4) has `input.fileName` **absent** — FS-16 §3.1 step 10: "the report's optional `input.fileName` stays absent (privacy)". The field is schema-optional, so the stub simply never emits it. If the real CLI turns out to emit it for file inputs, that is a cross-FS conflict (FS-16 §3.1 vs FS-09's unpinned optionality) — file it as a spine RFC alongside OPEN-A (see OPEN-C), never solve it stub-side or by silently stripping in the worker without an FS-16 §5 amendment.
+
+## 2. Contract table by input class
+
+"Stub trigger" = how the fixture produces the class on the stub; "Real trigger" = on the real CLI. Rows whose two triggers are the same file are the strongest contract rows — same bytes in, same code out.
+
+| Row | Input class | Fixture | Invocation | Exit | Report assertions | Stub trigger | Real trigger |
+|---|---|---|---|---|---|---|---|
+| T1 | valid xlsx, no licence | `valid.xlsx` (2 sheets) | C1 | **1** | status `warnings`; `W9001` present; `pages.count` ≥ 1; `sheets[]` names `Summary`,`Data`; `input.sha256` = actual SHA-256 of fixture; `options` echoes `deterministic:true`, timeout 60 | same file | same file |
+| T2 | valid xlsx, PDF/A requested | `valid.xlsx` | C2 | **1** | as T1; `options` echoes format `pdfa` | same file | same file |
+| T3 | thumbnails | `valid.xlsx` | C3 | **1** | `thumb-1.png`..`thumb-N.png` exist (N ≤ 3), each a valid PNG (signature + decode) | same file | same file |
+| T4 | not-a-zip | `notazip.xlsx` (random bytes) | C1 | **3** | status `invalid-input`; no output file; stderr names the problem and remedy | same file (magic check) | same file (FS-01 W1001) |
+| T5 | encrypted CFB | `encrypted.xlsx` (D0 CF 11 E0 A1 B1 1A E1 header) | C1 | **3** | status `invalid-input`; stderr message mentions password removal | same file (magic check) | same file (FS-01 W1002 / FS-12 SEC-encrypted-cfb) |
+| T6 | ZIP but not a workbook | `renamed.xlsx` (docx bytes) | C1 | **3** | status `invalid-input`; no output — this is FS-16 §13 `play-renamed-zip`: passes the API's magic check, fails in the engine | same file (no `xl/workbook.xml`) | same file |
+| T7 | xlsm with VBA | `vba.xlsm` (contains `xl/vbaProject.bin`) | C1 | **2** | output written; `features[]` has a VBA entry, `count` ≥ 1; status `unsupported-content` — per FS-16 §13 `play-xlsm-with-vba` | same file (entry detection) | same file — **but see OPEN-A** |
+| T8 | oversize / hostile (resource limit) | zip bomb | C1 | **4** | status `resource-limit`; no output file; worker maps to `failed/resource_limit` (FS-16 §5 step 4) | `PLAY_STUB_EXIT=4` on `valid.xlsx` (stub hook — the stub does not inflate archives) | FS-12 `SEC-zip-bomb` fixture, once available from the engine repo's `spec/fixtures/SEC/` |
+| T9 | timeout | slow conversion + `--timeout 1` | C1 with `--timeout 1` | **4** | status `resource-limit`; `warnings[]` contains `W8109` whose message names the timeout — this is what lets the worker distinguish `failed/timeout` from `failed/resource_limit` (FS-16 §5 step 4) | `PLAY_STUB_SLEEP_MS=1500` on `valid.xlsx` | **[OPEN — decide via issue]** the real CLI has no test hook; candidate: reuse the engine's generated `SEC-timeout-1m-rows` fixture (FS-12) with `--timeout 2`. Needs M1-team confirmation that the apps lane may consume generated SEC fixtures — file the issue before swap day |
+| T10 | internal error | crash injection | C1 | **5** | worker maps to `failed/internal_error` + ops alert; message asks for an issue with `--verbose` | `PLAY_STUB_EXIT=5` | **[OPEN — decide via issue]** no defined way to force exit 5 on the real binary; acceptable to leave real-CLI T10 untested and rely on the worker-side poison/hard-kill integration tests (`play-poison-message`) |
+| T11 | diagnose, clean file | `valid.xlsx` | C4 | **0** | mode `diagnose`; `pages.count` == 0 (FS-09 §5); `rendered` entries present (diagnose-only, FS-09 §3); **no document written anywhere**; no cell content in any string (sentinel leak check, ENG-12) | same file | same file |
+| T12 | diagnose, VBA file | `vba.xlsm` | C4 | **2** | as T11 plus the VBA `unsupported` entry; still no document | same file | same file |
+| T13 | usage errors | n/a | unknown command; missing `-o`; `--recalculate strict-v1`; unknown `--sheets` name | **3** each | usage/message on stderr; no output; no report required | same commands | same commands |
+| T14 | sandbox acknowledgement | `valid.xlsx` | C1 (`RENDLIO_SANDBOX=1` is set on every row already) | as row | run does not fail because of the env var; real CLI additionally hard-disables fonts-dir/system fonts/strict-v1 (FS-12 §16) — asserted by the engine's own `SEC-sandbox-options` fixture, not re-tested here | acknowledge no-op | FS-12 §16 |
+
+The API-level 10 MB cap (`413 file_too_large`) is deliberately **not** in this table: the worker never sees an oversize upload — that check is FS-16 §3.1 step 2 and is covered by the service integration tests (`play-oversized-11mb`), not by the CLI seam.
+
+**Stub sandbox/limit fidelity notes (T8/T14 surface, written down so no deviation is silent):** the stub's forced exit-4 path emits W8110 with the FS-12 §14 normative byte template ("Memory use exceeded the {max}-byte cap", cap = `--max-memory` MB × 1048576; the "simulated" marker goes to stderr, never into the report message); and under `RENDLIO_SANDBOX=1` the stub rejects **both** `--fonts-dir` and `--use-system-fonts` with the W8112 wording, exit 3 (FS-12 §16 hard-disables the fonts directory and system-font enumeration in sandbox mode). Neither path is exercised by the four worker invocation shapes; the engine's own `SEC-sandbox-options` fixture is the authority for the real CLI (T14).
+
+## 3. Stub-only hooks (never on the real CLI)
+
+| Hook | Effect | Used by |
+|---|---|---|
+| `PLAY_STUB_EXIT=1` | force one `warn` warning → status `warnings`, exit 1 | worker tests of the exit-1 `done` path |
+| `PLAY_STUB_EXIT=2` | force one `unsupported` feature entry → exit 2 | worker exit-mapping tests without an .xlsm fixture |
+| `PLAY_STUB_EXIT=4` | simulate resource limit: no outputs, report `resource-limit/4` | T8; worker `failed/resource_limit` path |
+| `PLAY_STUB_EXIT=5` | simulate internal error: exit 5, no report | T10; worker `failed/internal_error` + alert path |
+| `PLAY_STUB_SLEEP_MS=n` | sleep n ms before finishing, so a real `--timeout` fires | T9; worker 90 s hard-kill backstop test (set sleep > 90 000) |
+
+The hooks live in the `PLAY_*` family this lane already owns (like `PLAY_CLI_CONVERT`/`PLAY_CLI_DIAGNOSE` and the kill switch) — deliberately **not** in `RENDLIO_*`, which is the engine's namespace (FS-00 §2), same rule as `CLI_UNDER_TEST` above. They therefore cannot collide with any engine-defined variable, and asserting they are inert on the real CLI is unnecessary: the real CLI never reads `PLAY_*` vars. Conformance rows select the trigger per binary via `CLI_UNDER_TEST_KIND=stub|real`.
+
+## 4. Open rows
+
+| # | Issue |
+|---|---|
+| OPEN-A | **Cross-FS conflict, needs a spine RFC to the M1 team (dispatch rule 3):** FS-16 §13 (`play-xlsm-with-vba`) expects the VBA feature as `unsupported` → exit 2, but FS-09 §3 classifies a VBA project as `skipped` ("intentionally outside conversion semantics"), which per the FS-09 §4 ladder would NOT produce exit 2. The stub follows FS-16's fixture expectation for now (playground is its consumer); whichever text the RFC amends, row T7 and the stub change the same day. |
+| OPEN-B | T9/T10 real-CLI triggers (see rows) — file the fixture-reuse issue with the M1 team before swap day. |
+| OPEN-C | **`input.fileName` on the real CLI (standing assertion 6):** FS-16 §3.1 step 10 requires the field absent in playground reports, but FS-09 leaves the CLI's own emission behaviour for file inputs unpinned. If the real CLI emits it, assertion 6 fails at swap day by design — the resolution is a spine RFC to the M1 team (pin FS-09/FS-10 behaviour, or amend FS-16 §5 with a worker-side strip), never a local workaround. |
+
+## 5. Progressive integration (dispatch requirement 2)
+
+`diagnose` needs parsing + reporting only — no layout, no emit. As soon as the engine's `F-PARSE-diagnose` lands (well before `convert`), CI adds a third suite leg: **real CLI, rows T4–T6, T11–T13** (`CLI_UNDER_TEST` → the engine build's binary). The worker image then carries the real binary for `mode: "diagnose"` queue messages and the stub for `mode: "convert"`; the worker reads `PLAY_CLI_CONVERT` / `PLAY_CLI_DIAGNOSE` (both default `rendlio`; PLAY_* like the FS-16 kill switch, never `RENDLIO_*` — that family is the engine's) so the image can point them at different binaries during the transition and back to one at swap day. That is the entire "diagnose-goes-real" path: no code change in the worker, two config values and an image rebuild.

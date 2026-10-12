@@ -1,0 +1,169 @@
+# `apps/` — Lane B services (M2)
+
+`apps/` is the M2 service lane's own top-level directory in the engine monorepo (FS-00 §4). It
+holds the playground service; it holds no engine code and never will.
+
+**Contracts of record for everything here:** FS-16 (playground service), FS-10 (the CLI seam),
+`schemas/compat-report.v1.schema.json` (the report), and `PARALLEL-WORK-2026-10-07` in
+`Rendlio/ops` (the lane seams — normative).
+
+## The lane map
+
+| Directory | Team | Lifetime | What it is |
+|---|---|---|---|
+| `apps/playground-api/` | B2 (playground) | permanent | the FS-16 HTTP surface: upload, job status, artefact download |
+| `apps/converter-worker/` | B2 (playground) | permanent | the queue worker that runs the `rendlio` CLI as a child process (FS-00 §4, FS-16 §1) |
+| `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
+| `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
+
+Only `apps/stub-cli/` and `apps/cli-conformance/` exist today; the rest arrive with their own work
+items. Review routing for all five is the block at the end of `.github/CODEOWNERS` — per-directory
+lines, never a bare `/apps/` catch-all (CODEOWNERS is last-match-wins, and a catch-all would claim
+the other lane's directory). The team slugs in that block are placeholders, exactly like the
+`@rendlio-…` handles the rest of the file carries; the real slugs are decided once at kickoff and
+substituted in one edit. **A GitHub team without write access to the repo is silently ignored by
+CODEOWNERS**, so creating the teams is part of substituting the slugs, not a later step.
+
+## Rule 1 — the engine's surface is not ours
+
+`PARALLEL-WORK-2026-10-07`, binding: the engine's `src/`, `tests/`, `spec/` and the FS-01..FS-13
+texts under `docs/FS/` belong to the M1 queue **exclusively**. A Lane B PR that touches any of them
+is rejected on sight, whatever it fixes.
+
+Anything this lane needs from the engine contract — a flag, a report field, a changed exit code —
+is a **spine RFC to the M1 team** (FS-00 §14), never a local patch and never an improvised
+addition to the stub. That is not bureaucracy: the CLI seam is the only thing holding the two lanes
+together while they are built in parallel, and a contract that either side can edit unilaterally is
+not a contract.
+
+Conversely `apps/` is ours: engine reviewers are never pulled into a PR that touches only this
+tree.
+
+## The `PLAY_*` environment namespace
+
+`RENDLIO_*` is the **engine's** family (FS-00 §2, FS-10 §7). This lane's own switches live in
+`PLAY_*` and are ops-internal: `PLAY_CLI_CONVERT`, `PLAY_CLI_DIAGNOSE`, the FS-16 kill switch, and
+the stub's test hooks `PLAY_STUB_EXIT` / `PLAY_STUB_SLEEP_MS` (CONFORMANCE.md §3). The suite's own
+`CLI_UNDER_TEST` / `CLI_UNDER_TEST_KIND` are in the same category.
+
+Two consequences worth stating: a `PLAY_*` variable can never collide with an engine-defined one,
+and the real CLI reads none of them — so "the hooks are inert on the real binary" needs no test.
+
+The one `RENDLIO_*` variable this lane sets is `RENDLIO_SANDBOX=1`, which is the engine's own
+playground-hardening switch (FS-10 §7, FS-12 §16) and is set on every conformance row.
+
+## Where tests live
+
+Tests and jobs live **inside** their lane directory, not in a top-level `tests/`:
+
+```
+apps/cli-conformance/Rendlio.CliConformance.Tests/
+apps/converter-worker/tests/
+apps/playground-api/tests/
+```
+
+Two reasons. The repo's `tests/` tree is M1-exclusive under rule 1, so a Lane B suite could not go
+there. And a fifth top-level `apps/<x>/` directory for tests would fall outside the CODEOWNERS
+block above and route this lane's reviews to the engine lead.
+
+Test suites here get the same `Given_When_Then` method-name relaxation the root `.editorconfig`
+grants `tests/**` and `tools/*.Tests/**`; it is in `apps/.editorconfig`, which weakens nothing else.
+
+## Dependencies — read this before adding a `PackageReference`
+
+Central package management is repo-wide, and it is policed:
+
+- Versions come from the root `Directory.Packages.props`. Project files carry **no** `Version`
+  attribute (`ManagePackageVersionsCentrally`, plus transitive pinning).
+- `tools/licence-gate` reads **every** `packages.lock.json` in the repo — this lane's included,
+  direct dependencies and transitive alike — against `spec/dependency-policy.json`, and runs in
+  `build.yml` on every PR. A package with no policy entry fails the build.
+- Both of those files are in `spec/` and the repo root: **engine surface, M1-only under rule 1.**
+
+Therefore: **this lane may reference only packages that are already pinned *and* already recorded.**
+A new package is a three-part change to files we may not touch — a root pin, policy rows for the
+package *and its whole transitive closure*, and an ADR under `docs/adr/` — so it goes through an
+M1-queue item **before** the Lane B PR that references it. Filing the lane PR first just makes the
+engine's CI red for everyone.
+
+The practical effect is a bias toward the BCL, and it is a healthy one: the conformance suite's
+JSON-Schema validator, PDF cross-reference reader and PNG decoder are all in-repo and BCL-only, for
+exactly this reason. `apps/cli-conformance/Rendlio.CliConformance.Tests/JsonSchemaValidator.cs` is a
+copy of the engine's own test helper — copying a test helper is not linking engine code, and it
+avoids coupling this solution to the engine's.
+
+`apps/` also inherits the root `Directory.Build.props` in full: warnings-as-errors,
+`AnalysisLevel latest-Recommended`, the culture analyzers as errors, `InvariantGlobalization`,
+committed lock files, and the `Platform=AnyCPU` pin (**never pass `-p:Platform=…`** — it overrides
+the pin and splits the output tree in two). Do not add an `apps/Directory.Build.props` that weakens
+any of it.
+
+## `[B2-OPEN-6]` — decided: a standalone `apps/apps.sln`, not a filter on `rendlio.sln`
+
+The B2 plan names "a solution filter `apps.slnf`". A `.slnf` can only filter projects that are
+already **members** of the solution it filters, so that spelling requires adding every apps project
+to `rendlio.sln` — and that membership has three consequences nobody asked for:
+
+1. every apps project joins the engine's `build-test` job (`dotnet build/test rendlio.sln`);
+2. `tools/test-gate` fails with `TRN007` ("results for an assembly the manifest does not declare")
+   until `spec/test-assemblies.json` — an M1 file — is edited;
+3. apps lands under the engine's `dotnet format rendlio.sln` gate and its SBOM.
+
+**Decision for this lane: `apps/apps.sln` is a real, standalone solution** listing only apps
+projects, and the plan's `apps.slnf` is read as "the lane's own solution entry point". The lane's
+CI is `.github/workflows/apps-ci.yml`; the engine's `build.yml` still runs on every PR, so an
+apps PR is checked by both and neither workflow needs to know about the other.
+
+If the M1 lead prefers `rendlio.sln` membership after all, that is an M1-queue change (it edits
+`spec/test-assemblies.json` and `rendlio.sln`), not a Lane B one.
+
+## The stub, and how it goes away
+
+`apps/stub-cli/` compiles to a binary named **`rendlio`** (pinned `AssemblyName`, so the worker's
+child-process invocation line is byte-identical against stub and real CLI) implementing exactly the
+FS-10 surface the worker uses. Zero NuGet dependencies, by design.
+
+```
+dotnet run --project apps/stub-cli -- convert in.xlsx -o out.pdf --report report.json
+```
+
+behaves per the FS-10 §4 exit-code table, writes a schema-valid `report.json`, emits a parseable
+placeholder PDF, and acknowledges `RENDLIO_SANDBOX=1`. A clean convert reports no warnings and
+clean convert reports no warnings and exits 0.
+
+**Rules of the stub:**
+
+1. The stub never grows behaviour FS-10 does not define. A flag or report field the playground
+   turns out to need is a spine RFC to the M1 team, never an improvised stub addition.
+2. Any stub change must keep `apps/cli-conformance` green — the suite is the contract, the stub is
+   just its cheapest implementation.
+
+**Provenance.** `rendlio-stub.csproj` and `Program.cs` came from
+`Rendlio/ops` `bootstrap/apps/playground/stub-cli/` and were applied without a behaviour change.
+The bootstrap source predates this repo's style gate, so it needed conforming: braces on every
+statement (`IDE0011`), explicit types where the type is not on the line (`IDE0008`), disposing the
+stdin stream (`CA2000`), and two top-level local constants renamed to camelCase (in a top-level
+program `const string StubVersion` is a *local*, so the root `.editorconfig`'s
+`locals_are_camelcase` rule applies). Every emitted string and every numeric constant is identical
+to the bootstrap file; the seventeen conformance rows are what hold that claim up.
+
+**Swap day** (bootstrap README §3, CONFORMANCE.md §5). Two steps, and the first one is months
+earlier than the second:
+
+1. When the engine lands `F-PARSE-diagnose`, point `PLAY_CLI_DIAGNOSE` at the real binary —
+   diagnose needs parsing and reporting only, no layout or emit, so diagnose jobs go real long
+   before convert does. The stub shrinks to convert-only. No worker code changes: two config
+   values and an image rebuild.
+2. Swap day itself: run `apps/cli-conformance` against the real CLI
+   (`CLI_UNDER_TEST=<real binary>`, `CLI_UNDER_TEST_KIND=real`) with every CONFORMANCE.md §2 row
+   green — including the `[OPEN]` rows, which must be resolved first (§4). Then flip the worker
+   Dockerfile to the real publish output, and **delete `apps/stub-cli/` in the same PR**, its
+   CODEOWNERS line with it. A stub that lingers past swap day silently becomes the thing CI tests
+   instead of the product.
+
+## Deploys
+
+Nothing in this repo deploys anything. `apps-ci.yml` has no `azure/login`, no secrets and no vault
+access, and it must stay that way — deploys run from `Rendlio/ops` under its own `gh-ops-main` /
+`gh-ops-pr` identities (AZURE-CI-WIRING §8), and Bicep lives in `ops`, never in the
+public-at-M2 engine repo.

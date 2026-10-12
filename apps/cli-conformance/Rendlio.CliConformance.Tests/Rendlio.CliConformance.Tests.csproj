@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The CLI-contract suite of CONFORMANCE.md. Deliberately has NO ProjectReference to
+       apps/stub-cli: the binary under test is selected at run time by CLI_UNDER_TEST, because
+       the same suite must run against the real CLI at swap day (CONFORMANCE.md, header). A
+       ProjectReference would compile one particular binary into the contract. -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Only packages already pinned in the root Directory.Packages.props AND recorded in
+       spec/dependency-policy.json — both are engine-lane files, so a new package here is a
+       spine item for the M1 queue first (apps/README.md, "Dependencies"). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+</Project>
