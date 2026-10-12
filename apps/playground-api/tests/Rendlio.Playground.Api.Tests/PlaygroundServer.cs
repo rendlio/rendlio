@@ -40,6 +40,18 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// <summary>A client whose base address is the running server.</summary>
     internal HttpClient Client { get; }
 
+    /// <summary>
+    /// The running application's configuration root, so a test can change a setting on a server
+    /// that is already serving.
+    /// </summary>
+    /// <remarks>
+    /// FS-16 §8.3 bounds a kill-switch flip at 30 seconds and this service caches nothing, so the
+    /// requirement is about ONE running instance answering differently — not about two servers
+    /// booted with two values. Assigning through this indexer is what a reloading configuration
+    /// provider does to the same root at run time.
+    /// </remarks>
+    internal IConfiguration Configuration => _app.Configuration;
+
     /// <summary>Boots the service with the given configuration.</summary>
     /// <param name="settings">
     /// Configuration entries, highest precedence. A null value leaves the key absent rather than

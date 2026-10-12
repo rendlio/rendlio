@@ -119,6 +119,61 @@ public sealed class KillSwitchBodyFixtureTests
             .ShouldBe(["service", "status", "version"]);
     }
 
+    [Fact]
+    public async Task A_flip_takes_effect_on_the_next_request_without_a_restart()
+    {
+        // FS-16 §8.3's "within 30 s" is a statement about ONE running instance: the service caches
+        // nothing, so the same process must answer differently the moment its configuration does.
+        // Nothing pinned that over HTTP — every other test here boots a server with a fixed value,
+        // so a handler that had evaluated the switch ONCE at map time (a closure over a bool rather
+        // than over the configuration root) would pass all of them and still leave the operator's
+        // abuse-response lever dead until a redeploy.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            (PlaygroundSettings.EnabledKey, "true"));
+
+        using HttpResponseMessage open = await Post(server, "/v1/conversions");
+        open.StatusCode.ShouldBe(HttpStatusCode.NotImplemented);
+
+        server.Configuration[PlaygroundSettings.EnabledKey] = "false";
+
+        using HttpResponseMessage closed = await Post(server, "/v1/conversions");
+        closed.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(closed);
+        body.RootElement.GetProperty("killSwitch").GetBoolean().ShouldBeTrue();
+        body.RootElement.GetProperty("error").GetProperty("code").GetString()
+            .ShouldBe("temporarily_disabled");
+
+        // And back: a lever that only ever closes is not the lever §8.3 describes — the runbook
+        // flips it off during an abuse incident and on again afterwards.
+        server.Configuration[PlaygroundSettings.EnabledKey] = "true";
+
+        using HttpResponseMessage reopened = await Post(server, "/v1/conversions");
+        reopened.StatusCode.ShouldBe(HttpStatusCode.NotImplemented);
+    }
+
+    [Fact]
+    public async Task The_gallery_is_unaffected_by_a_flip_on_a_running_server()
+    {
+        // The other half of the same instant: §3.3's gallery "keeps working when
+        // PLAY_ENABLED=false", and the island is sent there BY the flip — so the surface it falls
+        // back to must not move at the moment the surface it left does.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            (PlaygroundSettings.EnabledKey, "true"));
+
+        using HttpResponseMessage before = await server.Client.GetAsync(new Uri("/v1/samples", UriKind.Relative));
+        string beforeBody = await before.Content.ReadAsStringAsync();
+
+        server.Configuration[PlaygroundSettings.EnabledKey] = "false";
+
+        using HttpResponseMessage after = await server.Client.GetAsync(new Uri("/v1/samples", UriKind.Relative));
+        string afterBody = await after.Content.ReadAsStringAsync();
+
+        before.StatusCode.ShouldBe(HttpStatusCode.OK);
+        after.StatusCode.ShouldBe(HttpStatusCode.OK);
+        afterBody.ShouldBe(beforeBody);
+    }
+
     private static Task<HttpResponseMessage> Post(PlaygroundServer server, string path) =>
         server.Client.PostAsync(new Uri(path, UriKind.Relative), content: null);
 }

@@ -176,6 +176,77 @@ public sealed class CorsPolicyTests
         thrown.Message.ShouldContain(PlaygroundSettings.CorsOriginsKey);
     }
 
+    [Theory]
+    [InlineData("https://rendlio.com,not-a-url")]
+    [InlineData("not-a-url,https://rendlio.com")]
+    [InlineData("https://rendlio.com,https://rendlio.com/playground")]
+    public async Task A_malformed_entry_anywhere_in_the_list_fails_the_boot(string origins)
+    {
+        // The single-entry cases above only ever exercise the first position. A list whose FIRST
+        // entry is valid is the realistic shape of this mistake — somebody appends a staging origin
+        // to a working production value — and a validator that stopped at the first entry would let
+        // the rest through to match nothing.
+        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
+            () => PlaygroundServer.StartAsync((PlaygroundSettings.CorsOriginsKey, origins)));
+
+        thrown.Message.ShouldContain(PlaygroundSettings.CorsOriginsKey);
+    }
+
+    [Theory]
+    [InlineData(",")]
+    [InlineData(" , ")]
+    [InlineData(",,")]
+    public async Task A_list_of_nothing_but_separators_fails_the_boot(string origins)
+    {
+        // Not the same as unset: a set-but-empty value is a deploy that MEANT to configure origins.
+        // Falling back to the flagship default there would silently re-allow an origin the operator
+        // was in the middle of removing, so it fails instead.
+        InvalidOperationException thrown = await Should.ThrowAsync<InvalidOperationException>(
+            () => PlaygroundServer.StartAsync((PlaygroundSettings.CorsOriginsKey, origins)));
+
+        thrown.Message.ShouldContain(PlaygroundSettings.CorsOriginsKey);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task An_unset_or_blank_list_falls_back_to_the_flagship_origin(string? configured)
+    {
+        // The README's Settings table publishes https://rendlio.com as the default. A revision that
+        // never set PLAY_CORS_ORIGINS still has to serve the island, so this is the shape production
+        // runs in until an environment needs more.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            (PlaygroundSettings.CorsOriginsKey, configured));
+
+        using HttpResponseMessage response = await GetWithOrigin(server, "/v1/samples", "https://rendlio.com");
+
+        Header(response, "Access-Control-Allow-Origin").ShouldBe(PlaygroundSettings.DefaultCorsOrigins);
+    }
+
+    [Fact]
+    public async Task Every_origin_in_a_configured_list_is_allowed_not_just_the_first()
+    {
+        // The existing multi-origin test asserts the first entry and that the default is not
+        // implied; the second entry is never checked. A canonicalisation loop that overwrote rather
+        // than filled its array — or a WithOrigins call handed only origins[0] — would leave the
+        // staging origin silently blocked, which is a CORS failure only that environment sees.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync(
+            (PlaygroundSettings.CorsOriginsKey,
+             "https://rendlio.com, https://rendlio.pages.dev, https://staging.rendlio.com"));
+
+        foreach (string origin in new[]
+        {
+            "https://rendlio.com",
+            "https://rendlio.pages.dev",
+            "https://staging.rendlio.com",
+        })
+        {
+            using HttpResponseMessage response = await GetWithOrigin(server, "/v1/samples", origin);
+            Header(response, "Access-Control-Allow-Origin").ShouldBe(origin);
+        }
+    }
+
     private static async Task<HttpResponseMessage> GetWithOrigin(PlaygroundServer server, string path, string origin)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
