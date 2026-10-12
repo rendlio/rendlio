@@ -110,8 +110,7 @@ public sealed class Fs02SeamContractTests
     /// </summary>
     private static readonly Regex FixtureRow = new(
         @"^\|\s*(?<fixture>NUM/[a-z0-9-]+)\s*\|(?<ids>[^|]*)\|",
-        RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.Multiline);
 
     /// <summary>
     /// Every way FS-02 used to refer to §4's unrecognised-bracketed-modifier feature id without
@@ -989,8 +988,7 @@ public sealed class Fs02SeamContractTests
         Match row = Regex.Match(
             registry,
             @"^\s*-\s*\{\s*id:\s*" + Regex.Escape(id) + @"\s*,(?<body>[^}]*)\}",
-            RegexOptions.Multiline,
-            TimeSpan.FromSeconds(5));
+            RegexOptions.Multiline);
         row.Success.ShouldBeTrue(customMessage: $"{Registry} carries no row for '{id}'.");
 
         // A row with no `fixtures:` key at all lists none — REG002 is what decides whether that is
@@ -998,8 +996,7 @@ public sealed class Fs02SeamContractTests
         Match fixtures = Regex.Match(
             row.Groups["body"].Value,
             @"fixtures:\s*\[(?<list>[^\]]*)\]",
-            RegexOptions.None,
-            TimeSpan.FromSeconds(5));
+            RegexOptions.None);
 
         return fixtures.Success
             ? [.. fixtures.Groups["list"].Value.Split(
