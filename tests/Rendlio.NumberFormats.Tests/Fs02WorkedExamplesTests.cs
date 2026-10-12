@@ -190,26 +190,26 @@ public sealed class Fs02WorkedExamplesTests
                 break;
 
             case "boolean":
-            {
-                // §13: TRUE and FALSE are invariant literals, so §18's column is the cell's value
-                // spelled the one way §13 admits. Compared in that direction — value to column —
-                // like the error row below, so a column this reader cannot spell fails loudly.
-                CellValue boolean = ExpectedStrings.Cell(item.Value);
-                (boolean.Boolean ? "TRUE" : "FALSE").ShouldBe(cell.Trim(), where);
-                break;
-            }
+                {
+                    // §13: TRUE and FALSE are invariant literals, so §18's column is the cell's value
+                    // spelled the one way §13 admits. Compared in that direction — value to column —
+                    // like the error row below, so a column this reader cannot spell fails loudly.
+                    CellValue boolean = ExpectedStrings.Cell(item.Value);
+                    (boolean.Boolean ? "TRUE" : "FALSE").ShouldBe(cell.Trim(), where);
+                    break;
+                }
 
             case "error":
-            {
-                // §13: the column is the canonical literal FS-01 §4.3 pins for the kind — and for
-                // Unknown, the source text FS-01 preserved, which is what §13 renders in its place.
-                CellValue error = ExpectedStrings.Cell(item.Value);
-                string literal = error.Error == ExcelError.Unknown
-                    ? error.Text ?? string.Empty
-                    : ErrorLiterals.Of(error.Error);
-                literal.ShouldBe(cell.Trim(), where);
-                break;
-            }
+                {
+                    // §13: the column is the canonical literal FS-01 §4.3 pins for the kind — and for
+                    // Unknown, the source text FS-01 preserved, which is what §13 renders in its place.
+                    CellValue error = ExpectedStrings.Cell(item.Value);
+                    string literal = error.Error == ExcelError.Unknown
+                        ? error.Text ?? string.Empty
+                        : ErrorLiterals.Of(error.Error);
+                    literal.ShouldBe(cell.Trim(), where);
+                    break;
+                }
 
             default:
                 throw new InvalidOperationException(
