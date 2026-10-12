@@ -43,9 +43,9 @@ public sealed partial class RegexMatchTimeoutPolicyTests
     private static readonly string[] ScannedTrees = ["tests", "tools"];
 
     /// <summary>
-    /// This file. It carries both banned shapes verbatim in the positive control below, so it is
+    /// This file. It carries every banned shape verbatim in the positive control below, so it is
     /// the one source the scan cannot read at face value.
-    /// <see cref="The_detector_recognises_every_shape_the_sweep_removed"/> is what stops that
+    /// <see cref="The_detector_recognises_every_shape_that_arms_the_hazard"/> is what stops that
     /// exemption from hiding a detector that has stopped detecting.
     /// </summary>
     private const string ThisFile = "RegexMatchTimeoutPolicyTests.cs";
@@ -99,13 +99,18 @@ public sealed partial class RegexMatchTimeoutPolicyTests
     }
 
     [Fact]
-    public void The_detector_recognises_every_shape_the_sweep_removed()
+    public void The_detector_recognises_every_shape_that_arms_the_hazard()
     {
-        // One per shape that was actually in the tree: the wrapped declaration, the one-liner, a
-        // static call, the [GeneratedRegex] attribute's named form, and a call whose budget sat
-        // behind a fully-qualified RegexOptions. Without this, the exemption this file grants
-        // itself would let a detector that matches nothing report a clean tree forever.
-        string[] removed =
+        // The first six were actually in the tree: the wrapped declaration, the one-liner, a static
+        // call, the [GeneratedRegex] attribute's named form, a call whose budget sat behind a
+        // fully-qualified RegexOptions, and — since a generous budget is still a wall-clock budget
+        // — the tempting middle answer. Without this, the exemption this file grants itself would
+        // let a detector that matches nothing report a clean tree forever.
+        //
+        // The rest were never in the tree and are the ways back in. The positional attribute form
+        // is the same constructor as the named one with the name dropped, so it is one keystroke
+        // away from a copy of tools/zoo-sweep.Tests/ReportTests.cs as it stood before this commit.
+        string[] armed =
         [
             """
             private static readonly Regex Citation = new(
@@ -117,21 +122,39 @@ public sealed partial class RegexMatchTimeoutPolicyTests
             """Regex.Count(fs02, "cache capacity", RegexOptions.None, TimeSpan.FromSeconds(5))""",
             """[GeneratedRegex("x", RegexOptions.None, matchTimeoutMilliseconds: 5000)]""",
             """.IsMatch(id, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(2)))""",
-
-            // A generous budget is still a wall-clock budget, so the rule has to reject the
-            // tempting middle answer too.
             """new(pattern, RegexOptions.Multiline, TimeSpan.FromMinutes(1));""",
+
+            // The attribute's timeout given positionally, plain and then with a pattern full of
+            // parens and digits, which is what a real one looks like.
+            """
+            [GeneratedRegex("x", RegexOptions.None, 5000)]
+            private static partial Regex ShortId();
+            """,
+            """
+            [GeneratedRegex(@"\|\s*(?<index>[0-9]{1,2})\s*\|", RegexOptions.None, 5000)]
+            private static partial Regex PaletteCell();
+            """,
+            """[GeneratedRegex("x", RegexOptions.None, 5000, "en-US")]""",
+
+            // An options expression built with '|' still puts the budget in the same place.
+            """new(p, RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));""",
+
+            // One line in one fixture would re-arm every timeout-less regex in the host at once,
+            // which makes it the only shape that could silently undo the whole sweep.
+            """AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromSeconds(5));""",
         ];
 
-        foreach (string shape in removed)
+        foreach (string shape in armed)
         {
             Offends(shape).ShouldBeTrue(shape);
         }
 
-        // Negative controls. The first two are the only TimeSpan.FromSeconds(5) left in the repo —
-        // a real resource limit and the test that pins it — and must never read as regex budgets.
-        // The last is the boundary the detector rests on: a regex and an unrelated TimeSpan in
-        // separate statements are not a budget, and the statement terminator is what says so.
+        // Negative controls, because a pin that over-fires reds the gate for a defect that is not
+        // there — exactly the harm this file exists to remove. The first two are the only
+        // TimeSpan.FromSeconds(5) left in the repo, a real resource limit and the test that pins
+        // it. The last three are the boundary the detector rests on, checked in the direction it
+        // could go wrong: a regex and an unrelated TimeSpan are not a budget whether a ';', a
+        // brace, or nothing at all sits between them.
         string[] allowed =
         [
             """limits.Timeout.ShouldBe(TimeSpan.FromSeconds(5));""",
@@ -142,10 +165,36 @@ public sealed partial class RegexMatchTimeoutPolicyTests
                 RegexOptions.None);
             """,
             """[GeneratedRegex(@"^W[0-9]{4}$", RegexOptions.CultureInvariant)]""",
+
+            // The attribute's culture overload takes a string in the same position, and is fine.
+            """[GeneratedRegex("x", RegexOptions.None, "en-US")]""",
+
+            // A real pair of budget-free attributes, whose patterns are full of the digits the
+            // positional-timeout rule keys on.
+            """
+            [GeneratedRegex(@"\|\s*(?<id>[0-9]{1,2})\s*\|", RegexOptions.None)]
+            private static partial Regex A();
+
+            [GeneratedRegex(@"^W[0-9]{4}$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+            private static partial Regex B();
+            """,
+
             """
             var citation = new Regex("a", RegexOptions.None);
             var cooldown = TimeSpan.FromSeconds(5);
             """,
+
+            // A regex match in a condition, with the duration inside the guarded block.
+            // tests/Rendlio.Report.Tests/JsonSchemaValidator.cs is already this shape.
+            """
+            if (Regex.IsMatch(x, p, RegexOptions.None))
+            {
+                elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(1));
+            }
+            """,
+
+            // One statement, so no ';' separates the two at all.
+            """Regex.Matches(log, p, RegexOptions.None).Select(m => TimeSpan.Parse(m.Value))""",
         ];
 
         foreach (string shape in allowed)
@@ -155,30 +204,60 @@ public sealed partial class RegexMatchTimeoutPolicyTests
     }
 
     /// <summary>
-    /// True when <paramref name="source"/> hands a regex a wall-clock budget. Two shapes, one per
-    /// way the API takes one: a <see cref="TimeSpan"/> in the same statement as a
-    /// <see cref="RegexOptions"/> — <c>matchTimeout</c> is always the last argument, so that is the
-    /// only place it can be — and the <c>[GeneratedRegex]</c> attribute's named equivalent.
+    /// True when <paramref name="source"/> arms a wall-clock budget on a regex. Four shapes, which
+    /// is every way the API offers one: the <c>matchTimeout</c> argument (<see cref="TimeSpan"/>) on
+    /// a constructor or a static call, the <c>[GeneratedRegex]</c> attribute's
+    /// <c>matchTimeoutMilliseconds</c> in either its named or its positional spelling, and the
+    /// process-wide <c>REGEX_DEFAULT_MATCH_TIMEOUT</c> app-domain datum, which puts a budget on
+    /// every timeout-less regex in the host and so could undo this pin wholesale from one line in a
+    /// fixture.
     /// <para>
     /// Textual, so it is bounded by what text can show: a budget held in a named field
-    /// (<c>new(pattern, options, Budget)</c>) reads as an ordinary identifier and is not caught.
-    /// That shape has never been in this tree — all 56 sites this pin followed were one of the two
-    /// above — and catching it would need a Roslyn pass over every test project for a hazard
-    /// nobody has written.
+    /// (<c>new(pattern, options, Budget)</c>) reads as an ordinary identifier and is not caught, and
+    /// neither is one whose regex pattern literal happens to contain a <c>;</c> ahead of the
+    /// attribute's third argument. Neither shape has ever been in this tree, and catching them would
+    /// need a Roslyn pass over every test project for a hazard nobody has written.
     /// </para>
     /// </summary>
     private static bool Offends(string source) =>
         source.Contains("matchTimeoutMilliseconds", StringComparison.Ordinal)
-        || ConstructorBudget().IsMatch(source);
+        || source.Contains("REGEX_DEFAULT_MATCH_TIMEOUT", StringComparison.Ordinal)
+        || ConstructorBudget().IsMatch(source)
+        || AttributeBudget().IsMatch(source);
 
     /// <summary>
-    /// A <see cref="TimeSpan"/> reachable from a <see cref="RegexOptions"/> without crossing a
-    /// statement terminator. A negated character class matches newlines, so this spans a
-    /// declaration wrapped over four lines, and it still cannot run past the <c>;</c> into an
-    /// unrelated statement.
+    /// A <see cref="TimeSpan"/> in the argument position immediately after a
+    /// <see cref="RegexOptions"/> expression. Adjacency is what makes it a budget:
+    /// <c>matchTimeout</c> follows the options in every overload that takes one, so nothing else
+    /// can be there.
+    /// <para>
+    /// Deliberately not "a <see cref="TimeSpan"/> before the next <c>;</c>", which was this
+    /// detector's first shape and false-positived twice over — on a regex match in an <c>if</c>
+    /// whose guarded block asserts a duration, and on a single statement that matches text and then
+    /// parses durations out of it. A false red on the suite-wide gate, carrying a message about a
+    /// timeout the named file does not contain, is the same harm this file exists to remove. Both
+    /// shapes are negative controls below.
+    /// </para>
     /// </summary>
-    [GeneratedRegex(@"RegexOptions\.[^;]*TimeSpan\.", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"RegexOptions\.[A-Za-z]+(?:\s*\|\s*RegexOptions\.[A-Za-z]+)*\s*,\s*TimeSpan\.",
+        RegexOptions.CultureInvariant)]
     private static partial Regex ConstructorBudget();
+
+    /// <summary>
+    /// The <c>[GeneratedRegex]</c> attribute's timeout given positionally, as
+    /// <c>[GeneratedRegex(pattern, options, 5000)]</c> — the same constructor two of the swept sites
+    /// used with the argument merely named, so nothing but the name distinguishes them.
+    /// <para>
+    /// The digit after the options is what separates a timeout from the culture overload
+    /// (<c>[GeneratedRegex(pattern, options, "en-US")]</c>), which is legitimate and is a negative
+    /// control below. Bounded by the statement terminator rather than a closing paren because a
+    /// regex pattern is full of parens of its own; an attribute plus the partial declaration it sits
+    /// on holds exactly one <c>;</c>, at the end.
+    /// </para>
+    /// </summary>
+    [GeneratedRegex(@"GeneratedRegex\([^;]*RegexOptions\.[A-Za-z|. ]+,\s*[0-9]", RegexOptions.CultureInvariant)]
+    private static partial Regex AttributeBudget();
 
     /// <summary>
     /// Authored <c>*.cs</c> under one repo tree. <c>bin/</c> and <c>obj/</c> hold SDK- and
