@@ -13,6 +13,7 @@ namespace Rendlio.CliConformance.Tests;
 /// silently depends on, so fixture rot is a failure rather than a change of meaning. This is also
 /// the machine-readable half of <c>fixtures/README.md</c>.
 /// </remarks>
+[Trait("Row", "fixtures")]
 public sealed class FixtureIntegrityTests
 {
     private static readonly byte[] ZipLocalFileHeader = [0x50, 0x4B, 0x03, 0x04];

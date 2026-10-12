@@ -13,6 +13,7 @@ namespace Rendlio.CliConformance.Tests;
 /// from a genuine document rather than a hand-written one is the point: it proves the mutation is
 /// what fails, not some other difference between a synthetic sample and a real report.
 /// </remarks>
+[Trait("Row", "selftest")]
 public sealed class SchemaValidatorSelfTests
 {
     [Fact]
@@ -27,6 +28,29 @@ public sealed class SchemaValidatorSelfTests
             .ShouldBe("https://json-schema.org/draft/2020-12/schema");
         schema.GetProperty("additionalProperties").GetBoolean().ShouldBeFalse(
             "additionalProperties is enforced (CONFORMANCE.md §1 assertion 1).");
+    }
+
+    [Fact]
+    public void The_FS09_ladder_covers_exactly_the_statuses_the_schema_enumerates()
+    {
+        // Fs09Ladder is the table standing assertion 2 looks up, and it is hand-transcribed from
+        // FS-09 §4's pseudocode. A status the schema allows but the ladder does not know would make
+        // every report carrying it fail assertion 2 for the wrong reason; one the ladder knows but
+        // the schema forbids would be a row that can never pass. The schema is the artefact both
+        // lanes share, so it is the side to check against.
+        string[] schemaStatuses =
+            [.. CompatReport.Schema
+                .GetProperty("properties").GetProperty("result")
+                .GetProperty("properties").GetProperty("status")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(static status => status.GetString()!)
+                .Order(StringComparer.Ordinal)];
+
+        Fs09Ladder.StatusByCode.Values.Order(StringComparer.Ordinal).ShouldBe(schemaStatuses);
+
+        // And the codes are the FS-10 §4 table's, contiguous from 0.
+        Fs09Ladder.StatusByCode.Keys.Order().ShouldBe([0, 1, 2, 3, 4, 5]);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Rendlio.CliConformance.Tests;
 
@@ -9,22 +10,29 @@ namespace Rendlio.CliConformance.Tests;
 /// shapes verbatim with paths substituted, each with <c>RENDLIO_SANDBOX=1</c>.
 /// </summary>
 /// <remarks>
-/// <para>The suite is the swap-day proof, so it asserts the <em>contract</em> and nothing about
-/// how the stub implements it: exit codes, report content, output presence, stream discipline.
-/// Rows T8, T9 and T10 are the exception, and deliberately so — the table gives them a stub-only
-/// trigger because the real CLI has no way to force those outcomes (OPEN-B), so they assert
-/// through <see cref="StubOnlyHook"/>, which fails rather than passes if the binary under test is
-/// not the stub.</para>
-/// <para>Every row's standing assertions (schema validity, exit-code consistency, absent
-/// <c>input.fileName</c>) run inside
-/// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only
-/// what §2's "Report assertions" column says.</para>
+/// <para>Binary-agnostic: the same rows run against the stub today and the real CLI at swap day,
+/// selected by <c>CLI_UNDER_TEST</c>, with <c>CLI_UNDER_TEST_KIND</c> choosing the per-row trigger
+/// from §2's two trigger columns. Most rows have the same trigger on both binaries — §2 calls those
+/// "the strongest contract rows … same bytes in, same code out" — and their bodies never mention a
+/// kind. Three do not: T8, T9 and T10 have a stub-only trigger because the real CLI offers no way to
+/// force those outcomes, so they carry <see cref="StubOnlyFactAttribute"/> and skip against the real
+/// binary with the reason CONFORMANCE.md gives (<see cref="RealLegGaps"/>). T14's two triggers
+/// differ in what they assert rather than in whether they run, and
+/// <see cref="AssertTheSandboxWasAcknowledged"/> is the switch.</para>
+/// <para>Every row's standing assertions (schema validity, exit-code and ladder consistency,
+/// absent <c>input.fileName</c>) run inside
+/// <see cref="CompatReport.ReadAndAssertStandingAssertions"/>, so a row's own body carries only what
+/// §2's "Report assertions" column says that the standing four do not already cover.</para>
+/// <para>The <c>Row</c> trait carries each row's id, which is how a leg selects a row subset:
+/// CONFORMANCE.md §5's progressive leg is "real CLI, rows T4–T6, T11–T13", i.e. a
+/// <c>--filter</c> expression rather than an edit to this file.</para>
 /// </remarks>
 public sealed class ContractMatrixTests
 {
     // ---- T1: valid xlsx -> exit 0 -----------------------------------------------------------
 
     [Fact]
+    [Trait("Row", "T1")]
     public void T1_valid_workbook_converts_with_the_watermark_warning_and_exits_1()
     {
         using var scratch = ScratchDirectory.ForRow("T1");
@@ -37,15 +45,9 @@ public sealed class ContractMatrixTests
         run.ExitCode.ShouldBe(1, run.StdErr);
         AssertStreamContract(run, output);
 
+        // W9001, its `warn` severity and the exit >= 1 they force are §1 assertion 5, so they are
+        // asserted for this row and every other convert row inside the call below.
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("warnings");
-
-        // Assertion 5 — watermark honesty. The playground runs licence-less by design (FS-16 §1),
-        // so a convert that reported no W9001 would mean a licence leaked into this lane.
-        report.WarningCodes.ShouldContain("W9001");
-        report.Root.GetProperty("warnings").EnumerateArray()
-            .Single(w => w.GetProperty("code").GetString() == "W9001")
-            .GetProperty("severity").GetString().ShouldBe("warn");
 
         report.PageCount.ShouldBeGreaterThanOrEqualTo(1);
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
@@ -61,6 +63,7 @@ public sealed class ContractMatrixTests
     // ---- T2: valid xlsx, PDF/A requested -> exit 1 -------------------------------------------
 
     [Fact]
+    [Trait("Row", "T2")]
     public void T2_pdfa_is_requested_through_format_and_the_options_echo_says_so()
     {
         using var scratch = ScratchDirectory.ForRow("T2");
@@ -74,8 +77,6 @@ public sealed class ContractMatrixTests
         AssertStreamContract(run, output);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("warnings");
-        report.WarningCodes.ShouldContain("W9001");
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
         report.InputSha256.ShouldBe(Sha256Of(input));
 
@@ -88,6 +89,7 @@ public sealed class ContractMatrixTests
     // ---- T3: thumbnails -> exit 1 ------------------------------------------------------------
 
     [Fact]
+    [Trait("Row", "T3")]
     public void T3_thumbnails_are_written_one_png_per_selected_page()
     {
         using var scratch = ScratchDirectory.ForRow("T3");
@@ -119,19 +121,23 @@ public sealed class ContractMatrixTests
             height.ShouldBeGreaterThan(0);
         }
 
-        // No report is requested by C3, so nothing may appear beside the images.
+        // No report is requested by C3, so nothing may appear beside the images. C3 is also the one
+        // §2 row exempt from assertion 1 for that reason rather than T13's: the pipeline ran, it was
+        // simply never asked for a report.
         written.ShouldAllBe(file => file.EndsWith(".png", StringComparison.Ordinal));
     }
 
     // ---- T4/T5/T6: the invalid-input class -> exit 3, report written -------------------------
 
     [Fact]
+    [Trait("Row", "T4")]
     public void T4_a_file_that_is_not_a_zip_is_invalid_input()
     {
         AssertInvalidInput("T4", Fixtures.NotAZip);
     }
 
     [Fact]
+    [Trait("Row", "T5")]
     public void T5_an_encrypted_cfb_container_is_invalid_input_and_the_message_names_the_remedy()
     {
         CliUnderTest.Result run = AssertInvalidInput("T5", Fixtures.Encrypted);
@@ -142,6 +148,7 @@ public sealed class ContractMatrixTests
     }
 
     [Fact]
+    [Trait("Row", "T6")]
     public void T6_a_zip_that_is_not_a_workbook_is_invalid_input()
     {
         AssertInvalidInput("T6", Fixtures.Renamed);
@@ -150,7 +157,8 @@ public sealed class ContractMatrixTests
     // ---- T7: xlsm with VBA -> exit 2, output written -----------------------------------------
 
     [Fact]
-    public void T7_a_workbook_with_a_vba_project_converts_and_reports_unsupported_content()
+    [Trait("Row", "T7")]
+    public void T7_a_workbook_with_a_vba_project_converts_and_reports_the_vba_contract()
     {
         using var scratch = ScratchDirectory.ForRow("T7");
         string input = RepoPaths.Fixture(Fixtures.Vba);
@@ -159,24 +167,23 @@ public sealed class ContractMatrixTests
 
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C1(input, output, reportPath));
 
-        // Per FS-16 §13 `play-xlsm-with-vba`. CONFORMANCE.md OPEN-A records that FS-09 §3 would
-        // classify a VBA project as `skipped`, which the §4 ladder would NOT turn into exit 2:
-        // the conflict is a spine RFC to the M1 team, and this row moves the day that text does.
-        run.ExitCode.ShouldBe(2, run.StdErr);
+        // Every expectation this row has of a VBA workbook comes from VbaContract, and nothing else
+        // in this file states any of it: CONFORMANCE.md OPEN-A says these values move the day the
+        // RFC is ruled on, and both rows have to move with them in one edit.
+        run.ExitCode.ShouldBe(VbaContract.ExitCode, run.StdErr);
         AssertStreamContract(run, output);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("unsupported-content");
+        AssertVbaContract(report);
 
         // "output written" — exit <= 2 means the document exists (FS-10 §4 scripting contract).
         PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
-
-        JsonUnsupportedVbaEntry(report);
     }
 
     // ---- T8: resource limit -> exit 4, no output ---------------------------------------------
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.OpenBZipBombFixture)]
+    [Trait("Row", "T8")]
     public void T8_a_resource_limit_deletes_the_output_and_reports_resource_limit()
     {
         using var scratch = ScratchDirectory.ForRow("T8");
@@ -190,13 +197,14 @@ public sealed class ContractMatrixTests
         run.ExitCode.ShouldBe(4, run.StdErr);
         AssertStreamContract(run, output);
 
-        var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("resource-limit");
+        // status `resource-limit` is §1 assertion 2's ladder value for exit 4, asserted centrally.
+        CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
     }
 
     // ---- T9: timeout -> exit 4 with W8109 ---------------------------------------------------
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.OpenB)]
+    [Trait("Row", "T9")]
     public void T9_a_timeout_reports_resource_limit_and_carries_W8109()
     {
         using var scratch = ScratchDirectory.ForRow("T9");
@@ -211,7 +219,6 @@ public sealed class ContractMatrixTests
         AssertStreamContract(run, output);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("resource-limit");
 
         // W8109 is what lets the worker tell `failed/timeout` from `failed/resource_limit`
         // (FS-16 §5 step 4) — the two share exit 4, so the code is the only discriminator.
@@ -222,7 +229,8 @@ public sealed class ContractMatrixTests
 
     // ---- T10: internal error -> exit 5, no report --------------------------------------------
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.OpenB)]
+    [Trait("Row", "T10")]
     public void T10_an_internal_error_exits_5_and_asks_for_an_issue()
     {
         using var scratch = ScratchDirectory.ForRow("T10");
@@ -241,7 +249,8 @@ public sealed class ContractMatrixTests
         run.StdErr.ShouldContain("--verbose", Case.Sensitive);
 
         // §3's hook table: exit 5 produces no report. The worker maps this to
-        // failed/internal_error plus an ops alert on the strength of the exit code alone.
+        // failed/internal_error plus an ops alert on the strength of the exit code alone. This is
+        // also why exit 5 is outside assertion 1's "exit <= 4" scope.
         File.Exists(reportPath).ShouldBeFalse(
             "PLAY_STUB_EXIT=5 simulates a crash, and a crashed run has no report to write.");
     }
@@ -249,6 +258,7 @@ public sealed class ContractMatrixTests
     // ---- T11: diagnose, clean file -> exit 0 -------------------------------------------------
 
     [Fact]
+    [Trait("Row", "T11")]
     public void T11_diagnose_on_a_clean_file_exits_0_writes_no_document_and_leaks_no_cell_text()
     {
         using var scratch = ScratchDirectory.ForRow("T11");
@@ -258,10 +268,9 @@ public sealed class ContractMatrixTests
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C4(input, reportPath));
 
         run.ExitCode.ShouldBe(0, run.StdErr);
-        run.StdOut.ShouldBeEmpty("FS-10 §1: stdout carries document bytes only, and only for -o -.");
+        AssertStreamContract(run, documentPath: null);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "diagnose");
-        report.Status.ShouldBe("success");
         report.PageCount.ShouldBe(0, "FS-09 §5: diagnose paginates nothing.");
         report.SheetNames.ShouldBe(Fixtures.ValidSheetNames);
 
@@ -284,7 +293,8 @@ public sealed class ContractMatrixTests
     // ---- T12: diagnose, VBA file -> exit 2 --------------------------------------------------
 
     [Fact]
-    public void T12_diagnose_on_a_vba_file_exits_2_and_still_writes_no_document()
+    [Trait("Row", "T12")]
+    public void T12_diagnose_on_a_vba_file_reports_the_vba_contract_and_still_writes_no_document()
     {
         using var scratch = ScratchDirectory.ForRow("T12");
         string reportPath = scratch.File("report.json");
@@ -292,13 +302,17 @@ public sealed class ContractMatrixTests
         CliUnderTest.Result run = CliUnderTest.Run(
             Invocations.C4(RepoPaths.Fixture(Fixtures.Vba), reportPath));
 
-        run.ExitCode.ShouldBe(2, run.StdErr);
-        run.StdOut.ShouldBeEmpty();
+        // Same single source as T7: OPEN-A moves both rows or neither.
+        run.ExitCode.ShouldBe(VbaContract.ExitCode, run.StdErr);
+        AssertStreamContract(run, documentPath: null);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "diagnose");
-        report.Status.ShouldBe("unsupported-content");
         report.PageCount.ShouldBe(0);
-        JsonUnsupportedVbaEntry(report);
+        AssertVbaContract(report);
+
+        // "as T11 plus the VBA entry" — including T11's sentinel check, because diagnose is the
+        // privacy mode (FS-09 §5) whichever fixture it is pointed at.
+        report.Json.ShouldNotContain(Fixtures.CellSentinel, Case.Sensitive);
 
         Directory.EnumerateFileSystemEntries(scratch.Path)
             .Select(Path.GetFileName)
@@ -314,6 +328,7 @@ public sealed class ContractMatrixTests
     /// </summary>
     /// <param name="label">Which usage error, for the scratch directory name.</param>
     [Theory]
+    [Trait("Row", "T13")]
     [InlineData("unknown-command")]
     [InlineData("missing-output")]
     [InlineData("strict-v1")]
@@ -354,6 +369,7 @@ public sealed class ContractMatrixTests
     // ---- T14: sandbox acknowledgement -------------------------------------------------------
 
     [Fact]
+    [Trait("Row", "T14")]
     public void T14_the_sandbox_env_var_is_acknowledged_and_does_not_fail_the_run()
     {
         using var scratch = ScratchDirectory.ForRow("T14");
@@ -362,23 +378,49 @@ public sealed class ContractMatrixTests
         string reportPath = scratch.File("report.json");
 
         // RENDLIO_SANDBOX=1 is set on every row already (CliUnderTest.Run); this row exists to
-        // assert the run does not fail *because of* the variable, and that it is acknowledged
-        // rather than ignored.
+        // assert the run does not fail *because of* the variable. Its Exit cell says "as row", so
+        // the T1 outcome is the assertion.
         CliUnderTest.Result run = CliUnderTest.Run(Invocations.C1(input, output, reportPath));
 
         run.ExitCode.ShouldBe(1, run.StdErr);
-        run.StdErr.ShouldContain("RENDLIO_SANDBOX=1", Case.Sensitive);
         AssertStreamContract(run, output);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("warnings");
+        PdfStructure.ReadAndAssertParseable(output).ShouldHavePageCount(report.PageCount);
 
-        // FS-12 §16's hard-disabling of --fonts-dir / --use-system-fonts / strict-v1 under the
-        // sandbox is asserted by the engine's own SEC-sandbox-options fixture, not re-tested here.
-        report.Option("sandbox").GetBoolean().ShouldBeTrue();
+        AssertTheSandboxWasAcknowledged(run, report);
     }
 
     // ---- helpers ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// Row T14's per-binary trigger — the one §2 row whose two trigger cells ask for different
+    /// assertions rather than the same ones twice.
+    /// </summary>
+    /// <remarks>
+    /// The stub's cell is "acknowledge no-op", and the acknowledgement is observable: a line on
+    /// stderr and <c>sandbox: true</c> in the free-form <c>options</c> echo. Neither is pinned for
+    /// the real CLI — FS-10 §7 says the effective values are echoed but names no key, and no FS
+    /// pins a wording — so asserting them against the real binary would be this suite inventing
+    /// contract. The real cell instead reads "FS-12 §16 … asserted by the engine's own
+    /// SEC-sandbox-options fixture, not re-tested here", which leaves the row's own claim as the
+    /// exit code the caller already asserted: the variable does not fail the run.
+    /// </remarks>
+    /// <param name="run">The invocation's outcome.</param>
+    /// <param name="report">Its report.</param>
+    private static void AssertTheSandboxWasAcknowledged(CliUnderTest.Result run, CompatReport report)
+    {
+        if (!string.Equals(CliUnderTest.Kind, CliUnderTest.StubKind, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        run.StdErr.ShouldContain("RENDLIO_SANDBOX=1", Case.Sensitive);
+
+        // Non-vacuous only because StubFidelityTests runs the same invocation without the variable
+        // and asserts this reads false; on its own, a constant would satisfy it.
+        report.Option("sandbox").GetBoolean().ShouldBeTrue();
+    }
 
     /// <summary>
     /// Rows T4, T5 and T6 differ only in which fixture produces the class, so the shared part is
@@ -401,9 +443,9 @@ public sealed class ContractMatrixTests
         run.StdErr.ShouldNotBeEmpty("FS-10 §4: stderr names the problem and the remedy.");
 
         // T4-T6 are the invalid-input report coverage (assertion 1): the pipeline did reach input
-        // processing, so unlike T13 there IS a report.
+        // processing, so unlike T13 there IS a report, and status `invalid-input` is the ladder's
+        // value for exit 3 (assertion 2, asserted centrally).
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("invalid-input");
         report.InputSha256.ShouldBe(Sha256Of(input));
 
         return run;
@@ -414,14 +456,18 @@ public sealed class ContractMatrixTests
     /// document at the output path once the exit code is 3, 4 or 5.
     /// </summary>
     /// <param name="run">The invocation's outcome.</param>
-    /// <param name="documentPath">The <c>-o</c> path the invocation was given.</param>
-    private static void AssertStreamContract(CliUnderTest.Result run, string documentPath)
+    /// <param name="documentPath">
+    /// The <c>-o</c> path the invocation was given, or <see langword="null"/> for the diagnose rows,
+    /// which take no <c>-o</c> at all. Assertion 3 applies either way, which is why they call this
+    /// rather than checking stdout themselves.
+    /// </param>
+    private static void AssertStreamContract(CliUnderTest.Result run, string? documentPath)
     {
         run.StdOut.ShouldBeEmpty(
             $"'{run.CommandLine}' wrote to stdout. FS-10 §1: stdout carries only document bytes, "
             + "and only when -o is '-'; human text is on stderr.");
 
-        if (run.ExitCode < 3)
+        if (documentPath is null || run.ExitCode < 3)
         {
             return;
         }
@@ -438,27 +484,39 @@ public sealed class ContractMatrixTests
     }
 
     /// <summary>
-    /// The VBA <c>unsupported</c> entry rows T7 and T12 both require: present, <c>count</c> at
-    /// least 1, and a registry-shaped id.
+    /// Everything rows T7 and T12 require of the report, stated only through
+    /// <see cref="VbaContract"/>.
     /// </summary>
     /// <param name="report">The report to inspect.</param>
-    private static void JsonUnsupportedVbaEntry(CompatReport report)
+    private static void AssertVbaContract(CompatReport report)
     {
-        System.Text.Json.JsonElement[] unsupported = report.FeaturesWithStatus("unsupported");
-        unsupported.ShouldNotBeEmpty("status is unsupported-content, so features[] must say why.");
+        // The row's own cell names the status, and the standing ladder check derives it
+        // independently from the exit code — so an edit that moved VbaContract.ExitCode without
+        // moving VbaContract.Status makes both rows red rather than one of them wrong.
+        report.Status.ShouldBe(VbaContract.Status);
 
-        System.Text.Json.JsonElement vba = unsupported.ShouldHaveSingleItem();
+        JsonElement[] matching = report.FeaturesWithStatus(VbaContract.FeatureStatus);
+        matching.ShouldNotBeEmpty(
+            $"result.status is '{VbaContract.Status}', so features[] must say why.");
+
+        JsonElement vba = matching.ShouldHaveSingleItem();
         vba.GetProperty("id").GetString().ShouldBe(
-            "F-PARSE-macros",
+            VbaContract.FeatureId,
             "The VBA row's feature id is the registered one from spec/features.yaml — the report "
             + "is a machine contract, so an ad-hoc id would be unresolvable to a consumer.");
         vba.GetProperty("count").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+
+        foreach (string code in VbaContract.RequiredWarningCodes)
+        {
+            report.WarningCodes.ShouldContain(code);
+        }
     }
 
     /// <summary>
-    /// A hook that exists only on the stub (CONFORMANCE.md §3), guarded so that pointing
-    /// <c>CLI_UNDER_TEST</c> at the real CLI fails these rows loudly. Lives on
-    /// <see cref="CliUnderTest"/> because <see cref="StubHookTests"/> needs the same guard.
+    /// A hook that exists only on the stub (CONFORMANCE.md §3), guarded so that a row reaching one
+    /// without <see cref="StubOnlyFactAttribute"/> fails loudly rather than sending a
+    /// <c>PLAY_*</c> variable to a binary that ignores it. Lives on <see cref="CliUnderTest"/>
+    /// because <see cref="StubHookTests"/> needs the same guard.
     /// </summary>
     /// <param name="name">The <c>PLAY_*</c> variable.</param>
     /// <param name="value">Its value.</param>

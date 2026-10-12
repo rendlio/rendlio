@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Rendlio.CliConformance.Tests;
@@ -13,6 +14,12 @@ namespace Rendlio.CliConformance.Tests;
 /// </remarks>
 internal sealed class CompatReport
 {
+    /// <summary>
+    /// FS-15 §9's watermark warning — CONFORMANCE.md §1 standing assertion 5. Named here because
+    /// the assertion is standing: no row spells the code itself.
+    /// </summary>
+    internal const string WatermarkWarningCode = "W9001";
+
     private static readonly Lazy<JsonDocument> LazySchema = new(static () =>
         JsonDocument.Parse(File.ReadAllText(RepoPaths.ReportSchema)));
 
@@ -39,9 +46,15 @@ internal sealed class CompatReport
 
     /// <summary>
     /// Reads a report the run was asked to write and asserts CONFORMANCE.md §1's standing
-    /// assertions 1, 2 and 6 on it: schema-valid, consistent with the process exit code, and no
-    /// <c>input.fileName</c>.
+    /// assertions 1, 2, 5 and 6 on it: schema-valid, consistent with the process exit code and the
+    /// FS-09 §4 ladder, and free of <c>input.fileName</c>.
     /// </summary>
+    /// <remarks>
+    /// Every row goes through here, which is what makes these <em>standing</em> assertions rather
+    /// than a checklist each row is trusted to have kept. Assertions 3 and 4 are about the streams
+    /// and the filesystem rather than the report, so they live in the row helper next to the
+    /// invocation.
+    /// </remarks>
     /// <param name="path">The <c>--report</c> path the invocation was given.</param>
     /// <param name="run">The invocation's outcome.</param>
     /// <param name="expectedMode">The verb — <c>convert</c> or <c>diagnose</c>.</param>
@@ -49,7 +62,8 @@ internal sealed class CompatReport
     internal static CompatReport ReadAndAssertStandingAssertions(
         string path,
         CliUnderTest.Result run,
-        string expectedMode)
+        string expectedMode,
+        bool licensedRun = false)
     {
         File.Exists(path).ShouldBeTrue(
             $"'{run.CommandLine}' was given --report but wrote no file. CONFORMANCE.md §1 "
@@ -63,12 +77,41 @@ internal sealed class CompatReport
         string.Join("; ", errors).ShouldBeEmpty(
             $"'{path}' does not validate against schemas/compat-report.v1.schema.json.");
 
-        // Assertion 2 — consistency. The ladder itself is asserted per row; what is universal is
-        // that the report's own exit code is the process's, and that mode matches the verb.
+        // Assertion 2 — consistency, all three clauses of it.
         report.ExitCode.ShouldBe(
             run.ExitCode,
             $"result.exitCode disagrees with the process exit code for '{run.CommandLine}'.");
         report.Mode.ShouldBe(expectedMode);
+        report.Status.ShouldBe(
+            Fs09Ladder.StatusFor(run.ExitCode),
+            $"'{run.CommandLine}' exited "
+            + $"{run.ExitCode.ToString(CultureInfo.InvariantCulture)} and reported status "
+            + $"'{report.Status}'. FS-09 §4 derives status and exit code from one ladder, so the "
+            + "pair is fixed; a report whose halves disagree tells the worker's exit-code mapping "
+            + "(FS-16 §5 step 4) one thing and a human another.");
+
+        // Assertion 5 — watermark honesty (FS-15 §9). Scoped to a convert that produced a document:
+        // exit >= 3 wrote none, and diagnose never writes one, so neither is a "convert-mode
+        // success" the licence question applies to.
+        if (!licensedRun
+            && string.Equals(expectedMode, "convert", StringComparison.Ordinal)
+            && run.ExitCode <= 2)
+        {
+            report.WarningCodes.ShouldContain(
+                WatermarkWarningCode,
+                $"'{run.CommandLine}' converted without a licence and reported no "
+                + $"{WatermarkWarningCode}. The playground runs licence-less by design (FS-16 §1), "
+                + "so a missing watermark warning means a licence reached this lane.");
+
+            report.WarningSeverity(WatermarkWarningCode).ShouldBe(
+                "warn",
+                $"{WatermarkWarningCode} carries severity 'warn', which is what puts the run at "
+                + "exit >= 1 under the FS-09 §4 ladder.");
+
+            run.ExitCode.ShouldBeGreaterThanOrEqualTo(
+                1,
+                $"{WatermarkWarningCode} is in warnings[], so exit cannot be 0.");
+        }
 
         // Assertion 6 — filename privacy (FS-16 §3.1 step 10). Schema-optional, so only an
         // assertion can hold it; see CONFORMANCE.md OPEN-C for the real-CLI case.
@@ -120,11 +163,12 @@ internal sealed class CompatReport
     /// <summary>One warning's message.</summary>
     /// <param name="code">The <c>WNNNN</c> code.</param>
     /// <returns>The message text.</returns>
-    internal string WarningMessage(string code) =>
-        Root.GetProperty("warnings").EnumerateArray()
-            .Single(w => string.Equals(w.GetProperty("code").GetString(), code, StringComparison.Ordinal))
-            .GetProperty("message")
-            .GetString()!;
+    internal string WarningMessage(string code) => Warning(code).GetProperty("message").GetString()!;
+
+    /// <summary>One warning's severity.</summary>
+    /// <param name="code">The <c>WNNNN</c> code.</param>
+    /// <returns>The severity — <c>info</c>, <c>warn</c> or <c>error</c>.</returns>
+    internal string WarningSeverity(string code) => Warning(code).GetProperty("severity").GetString()!;
 
     /// <summary>One value from the free-form <c>options</c> echo (FS-10 §7).</summary>
     /// <param name="name">The option key as the report spells it.</param>
@@ -137,4 +181,11 @@ internal sealed class CompatReport
             + "report.options.");
         return value;
     }
+
+    /// <summary>The single <c>warnings[]</c> entry carrying a code.</summary>
+    /// <param name="code">The <c>WNNNN</c> code.</param>
+    /// <returns>The entry.</returns>
+    private JsonElement Warning(string code) =>
+        Root.GetProperty("warnings").EnumerateArray()
+            .Single(w => string.Equals(w.GetProperty("code").GetString(), code, StringComparison.Ordinal));
 }

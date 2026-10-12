@@ -28,6 +28,15 @@ internal static class CliUnderTest
     /// <summary>The kind of binary this suite's stub triggers are written for.</summary>
     internal const string StubKind = "stub";
 
+    /// <summary>
+    /// The other kind: the real CLI. Rows whose CONFORMANCE.md §2 "Real trigger" cell is open skip
+    /// against it rather than assert a stub-only trigger — see <see cref="RealLegGaps"/>.
+    /// </summary>
+    internal const string RealKind = "real";
+
+    /// <summary>The two values <c>CLI_UNDER_TEST_KIND</c> may take (the WI's <c>stub|real</c>).</summary>
+    internal static readonly string[] KnownKinds = [StubKind, RealKind];
+
     private static readonly Lazy<string> LazyPath = new(Resolve);
 
     /// <summary>The absolute path of the binary under test.</summary>
@@ -157,6 +166,12 @@ internal static class CliUnderTest
     /// <c>PLAY_*</c> variable to a binary that ignores it and asserting an outcome it never
     /// produces.
     /// </summary>
+    /// <remarks>
+    /// A test that reaches this on the real leg has forgotten its
+    /// <see cref="StubOnlyFactAttribute"/>, which is exactly the case this guard is here for: the
+    /// attribute skips the row with the reason CONFORMANCE.md gives, and this catches the row that
+    /// does not carry one. Both, not either — <see cref="RealLegRosterTests"/> is the third.
+    /// </remarks>
     /// <param name="name">The <c>PLAY_*</c> variable.</param>
     /// <param name="value">Its value.</param>
     /// <returns>The environment overlay for the run.</returns>
@@ -165,25 +180,27 @@ internal static class CliUnderTest
         Kind.ShouldBe(
             StubKind,
             $"'{name}' is a stub-only hook, and CLI_UNDER_TEST_KIND says the binary under test is "
-            + $"'{Kind}'. The real-CLI triggers for rows T8-T10 are CONFORMANCE.md OPEN-B and "
-            + "arrive with the binary-agnostic suite, not here.");
+            + $"'{Kind}'. A row that uses one needs [StubOnlyFact]/[StubOnlyTheory] so it skips with "
+            + "the reason CONFORMANCE.md gives (RealLegGaps) instead of sending a PLAY_* variable to "
+            + "a binary that ignores it and asserting an outcome it never produces.");
 
         return new Dictionary<string, string>(StringComparer.Ordinal) { [name] = value };
     }
 
     /// <summary>
-    /// Asserts the binary under test is the stub, for a row that pins stub-only <em>behaviour</em>
-    /// rather than a stub-only hook. Same loud-failure contract as <see cref="StubOnlyHook"/>: a
-    /// row whose subject the real CLI does not have must fail rather than skip, because a skipped
-    /// contract reads as a kept one. The real leg runs a filtered row set (CONFORMANCE.md §5).
+    /// Asserts the binary under test is the stub, for a test that pins stub-only <em>behaviour</em>
+    /// rather than a stub-only hook. Same defence-in-depth role as <see cref="StubOnlyHook"/>: the
+    /// attribute is what skips the test on the real leg, and this is what catches one that does not
+    /// carry it.
     /// </summary>
     /// <param name="what">What the caller is pinning, named in the failure message.</param>
     internal static void RequireStubBinary(string what) =>
         Kind.ShouldBe(
             StubKind,
             $"{what} is stub-only behaviour recorded in CONFORMANCE.md §2, and "
-            + $"CLI_UNDER_TEST_KIND says the binary under test is '{Kind}'. The real CLI's authority "
-            + "for the same ground is the engine's own SEC-sandbox-options fixture (FS-12 §16).");
+            + $"CLI_UNDER_TEST_KIND says the binary under test is '{Kind}'. Give the test "
+            + "[StubOnlyFact(RealLegGaps.StubFidelityNotes)]: the real CLI's authority for the same "
+            + "ground is the engine's own SEC-sandbox-options fixture (FS-12 §16).");
 
     /// <summary>
     /// Every inherited variable that could change a run's verdict: the engine's own family and

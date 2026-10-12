@@ -20,6 +20,7 @@ namespace Rendlio.CliConformance.Tests;
 /// definition (FS-09), so a byte-identical report is not a contract anyone should write down; what
 /// the worker hands a user, and what an output-cache would key on, is the document.</para>
 /// </remarks>
+[Trait("Row", "determinism")]
 public sealed class DeterminismTests
 {
     [Fact]

@@ -144,8 +144,11 @@ jobs:
         run: dotnet publish apps/stub-cli -c Release -o artifacts/stub --no-build
 
       # The seam, made explicit. CLI_UNDER_TEST / CLI_UNDER_TEST_KIND are deliberately NOT in the
-      # RENDLIO_* family — that namespace is the engine's (FS-00 §2, CONFORMANCE.md §3). At swap
-      # day this job gains a second leg with the real binary and KIND=real; the suite is unchanged.
+      # RENDLIO_* family — that namespace is the engine's (FS-00 §2, CONFORMANCE.md §3).
+      #
+      # The WHOLE suite, no --filter: the stub is the binary every row was written for, so a row
+      # this leg does not run is a row nothing runs. `RealLegRosterTests` asserts the same thing
+      # from inside — nothing may skip when KIND=stub — so a green count here is a complete one.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub
@@ -167,5 +170,88 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apps-test-results-playground
+          path: artifacts/apps-test-results
+          retention-days: 30
+
+  # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. Present and skipped.
+  #
+  # CONFORMANCE.md §5 ("Progressive integration") describes it: "As soon as the engine's
+  # F-PARSE-diagnose lands ... CI adds a third suite leg: real CLI, rows T4–T6, T11–T13". Today
+  # src/Rendlio.Cli/Program.cs is a one-line placeholder, so there is no binary to point
+  # CLI_UNDER_TEST at and the leg can only be skipped — but it is written out here rather than
+  # deferred, because the shape of it is what makes the suite's binary-agnosticism checkable: the
+  # row subset is a --filter expression over the `Row` trait, and enabling the leg is a switch plus
+  # whatever the engine build then needs. No change to the suite.
+  #
+  # ┌─ THE ONE LINE THAT ENABLES IT ────────────────────────────────────────────────────────────┐
+  # │ `if: false` skips the job on every run. B2-PROG replaces it with `true` when a diagnose-   │
+  # │ capable engine build exists (and widens --filter as rows come in; B2-20 drops it entirely, │
+  # │ leaving only the stub-only roster of RealLegRosterTests behind).                           │
+  # │                                                                                            │
+  # │ Flip the `paths:` filter at the top in the same commit. This leg exists to catch ENGINE    │
+  # │ drift, and today the workflow only triggers on apps/** — so enabled but unwidened it would │
+  # │ run on every change except the ones it is for. Add `src/**` and `schemas/**`.              │
+  # └───────────────────────────────────────────────────────────────────────────────────────────┘
+  #
+  # Caveat, stated rather than discovered later: a skipped job's steps never execute, so nothing
+  # below this line is exercised by CI until that switch flips. Keep it a near-copy of the stub
+  # leg's steps so the diff that enables it stays small and reviewable.
+  playground-real-cli:
+    name: playground (real CLI leg)
+    if: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      # Both solutions: the binary under test comes from the engine's, the suite from this lane's.
+      # Restoring rendlio.sln is the only thing this job does that reaches outside apps/, and it is
+      # read-only — rule 1 forbids editing the engine tree, not building it.
+      - name: Restore
+        run: |
+          dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
+
+      # Published, not `dotnet run` — same reason as the stub leg (CONFORMANCE.md header). The
+      # apphost name is the engine's to decide; FS-10 §1 names the command `rendlio`, and the guard
+      # below is what says so out loud if the build produces something else.
+      - name: Publish the engine CLI
+        run: dotnet publish src/Rendlio.Cli -c Release -o artifacts/engine-cli
+
+      - name: Build the conformance suite
+        run: dotnet build apps/apps.sln -c Release --no-restore -warnaserror
+
+      # The row subset is CONFORMANCE.md §5's, plus the three trait groups every leg needs: `seam`
+      # (which binary this is, and that it answers), `fixtures` (the fixtures still carry the byte
+      # properties the rows depend on) and `roster` (which contracts this leg declines to check).
+      # Deliberately NOT `selftest` or `determinism` — both drive a full C1 convert, which a
+      # diagnose-only engine build cannot yet do; they arrive with B2-20.
+      #
+      # Rows T8–T10 need no exclusion: they carry [StubOnlyFact] and skip themselves against a real
+      # binary with CONFORMANCE.md OPEN-B named in the reason.
+      - name: CLI conformance suite (real leg — diagnose rows, CONFORMANCE.md §5)
+        env:
+          CLI_UNDER_TEST_KIND: real
+        run: |
+          CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/engine-cli/rendlio"
+          test -x "$CLI_UNDER_TEST" || {
+            echo "::error::the published engine apphost is not at $CLI_UNDER_TEST — FS-10 §1 names the command 'rendlio'; check src/Rendlio.Cli's AssemblyName"
+            exit 1
+          }
+          export CLI_UNDER_TEST
+          dotnet test apps/apps.sln -c Release --no-build \
+            --filter "Row=seam|Row=fixtures|Row=roster|Row=T4|Row=T5|Row=T6|Row=T11|Row=T12|Row=T13" \
+            --logger trx \
+            --results-directory artifacts/apps-test-results
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-test-results-playground-real-cli
           path: artifacts/apps-test-results
           retention-days: 30

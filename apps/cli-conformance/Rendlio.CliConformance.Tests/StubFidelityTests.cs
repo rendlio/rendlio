@@ -15,8 +15,10 @@ namespace Rendlio.CliConformance.Tests;
 /// acknowledgement line appears — so today every one of those sentences could stop being true
 /// with the whole repo still green, and the next reader would take the paragraph at its word.
 /// "Written down so no deviation is silent" is the claim; a test is what makes it one.</para>
-/// <para>Stub-only, so each row goes through a guard that fails loudly against the real CLI rather
-/// than passing vacuously: the hook row through <see cref="CliUnderTest.StubOnlyHook"/>, the
+/// <para>Stub-only, so each row carries <see cref="StubOnlyFactAttribute"/> or
+/// <see cref="StubOnlyTheoryAttribute"/> and skips against the real CLI with §2's own paragraph as
+/// the named reason, rather than passing vacuously. The in-body guards stay as the backstop for a
+/// row that forgets the attribute: the hook row through <see cref="CliUnderTest.StubOnlyHook"/>, the
 /// behaviour rows through <see cref="CliUnderTest.RequireStubBinary"/>. FS-12 §16 is the real
 /// CLI's authority for the same ground, via the engine's own SEC-sandbox-options fixture, and
 /// whether it spends exit 3 or a warning there is the engine's call to make — not something this
@@ -34,7 +36,8 @@ public sealed class StubFidelityTests
     /// <summary>FS-12 §14 states the cap in bytes, so the template multiplies by this.</summary>
     private const long BytesPerMegabyte = 1048576;
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.StubFidelityNotes)]
+    [Trait("Row", "fidelity")]
     public void The_forced_resource_limit_reports_W8110_with_the_FS12_byte_template()
     {
         using var scratch = ScratchDirectory.ForRow("fidelity-w8110");
@@ -48,7 +51,6 @@ public sealed class StubFidelityTests
         run.ExitCode.ShouldBe(4, run.StdErr);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("resource-limit");
 
         // "the FS-12 §14 normative byte template (\"Memory use exceeded the {max}-byte cap\",
         // cap = --max-memory MB x 1048576)". The cap is the load-bearing half: a template that
@@ -75,7 +77,8 @@ public sealed class StubFidelityTests
     /// </summary>
     /// <param name="option">The option under test.</param>
     /// <param name="value">Its value, or <see langword="null"/> for the valueless flag.</param>
-    [Theory]
+    [StubOnlyTheory(RealLegGaps.StubFidelityNotes)]
+    [Trait("Row", "fidelity")]
     [InlineData("--fonts-dir", "fonts")]
     [InlineData("--use-system-fonts", null)]
     public void The_sandbox_refuses_the_font_options_with_the_W8112_wording(
@@ -110,7 +113,8 @@ public sealed class StubFidelityTests
             "The option is refused before input processing, so there is nothing to report on.");
     }
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.StubFidelityNotes)]
+    [Trait("Row", "fidelity")]
     public void The_sandbox_acknowledgement_is_caused_by_the_env_var_and_not_a_constant()
     {
         CliUnderTest.RequireStubBinary("The RENDLIO_SANDBOX=1 acknowledgement line");
@@ -131,8 +135,6 @@ public sealed class StubFidelityTests
         run.StdErr.ShouldNotContain("RENDLIO_SANDBOX", Case.Sensitive);
 
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("warnings");
-        report.WarningCodes.ShouldContain("W9001");
         report.Option("sandbox").GetBoolean().ShouldBeFalse(
             "options echoes the effective values (FS-10 §7), and the sandbox was not requested.");
     }

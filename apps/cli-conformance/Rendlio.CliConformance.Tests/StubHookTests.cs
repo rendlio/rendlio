@@ -14,13 +14,15 @@ namespace Rendlio.CliConformance.Tests;
 /// <para>The three hooks §2 <em>does</em> use (<c>PLAY_STUB_EXIT=4</c>, <c>=5</c> and
 /// <c>PLAY_STUB_SLEEP_MS</c>) stay in <see cref="ContractMatrixTests"/> as rows T8, T10 and T9;
 /// this file deliberately does not restate them.</para>
-/// <para>Stub-only, so both tests go through <see cref="CliUnderTest.StubOnlyHook"/> and fail
-/// rather than pass when the binary under test is the real CLI — which never reads
-/// <c>PLAY_*</c>.</para>
+/// <para>Stub-only, so both carry <see cref="StubOnlyFactAttribute"/> and skip — naming
+/// CONFORMANCE.md §3 as the reason — when the binary under test is the real CLI, which never reads
+/// <c>PLAY_*</c>. <see cref="CliUnderTest.StubOnlyHook"/> stays the backstop for a hook row that
+/// forgets the attribute.</para>
 /// </remarks>
 public sealed class StubHookTests
 {
-    [Fact]
+    [StubOnlyFact(RealLegGaps.PlayHooks)]
+    [Trait("Row", "hook")]
     public void PLAY_STUB_EXIT_0_simulates_a_licensed_clean_run_with_no_watermark_warning()
     {
         using var scratch = ScratchDirectory.ForRow("hook-exit-0");
@@ -35,8 +37,10 @@ public sealed class StubHookTests
         run.ExitCode.ShouldBe(0, run.StdErr);
         run.StdOut.ShouldBeEmpty("FS-10 §1: human text is on stderr.");
 
-        var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("success");
+        // licensedRun: this is the one invocation in the suite that simulates a licence, so it is
+        // the one exempt from CONFORMANCE.md §1 assertion 5 — and the exemption is the subject.
+        var report = CompatReport.ReadAndAssertStandingAssertions(
+            reportPath, run, "convert", licensedRun: true);
 
         // The whole point of the hook. Exit 0 is only reachable with an empty warnings[] under the
         // FS-09 §4 ladder, so a W9001 that survived here would be a contradiction the worker's
@@ -50,7 +54,8 @@ public sealed class StubHookTests
         report.PageCount.ShouldBeGreaterThanOrEqualTo(1);
     }
 
-    [Fact]
+    [StubOnlyFact(RealLegGaps.PlayHooks)]
+    [Trait("Row", "hook")]
     public void PLAY_STUB_EXIT_2_forces_one_unsupported_feature_entry()
     {
         using var scratch = ScratchDirectory.ForRow("hook-exit-2");
@@ -66,8 +71,8 @@ public sealed class StubHookTests
         run.ExitCode.ShouldBe(2, run.StdErr);
         run.StdOut.ShouldBeEmpty();
 
+        // status `unsupported-content` is the ladder's value for exit 2 (§1 assertion 2, central).
         var report = CompatReport.ReadAndAssertStandingAssertions(reportPath, run, "convert");
-        report.Status.ShouldBe("unsupported-content");
 
         // §3: "force ONE unsupported feature entry". The count is the contract — a hook that
         // forced two would still exit 2 and still read as working.
