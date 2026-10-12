@@ -88,10 +88,19 @@ public sealed class StandingAssertionsSelfTests
     /// <param name="assertion">Which standing assertion the mutation breaks.</param>
     /// <param name="json">The mutated report.</param>
     [Theory]
-    [MemberData(nameof(BrokenReports))]
+    // DisableDiscoveryEnumeration, and it is load-bearing: BrokenReports drives a real C1 convert,
+    // and xUnit calls a [MemberData] factory at DISCOVERY, which happens before VSTest applies
+    // --filter. Without this the convert runs on every leg — including the real-CLI leg, whose
+    // whole reason for excluding `Row=selftest` is that a diagnose-only engine build cannot convert
+    // (.github/workflows/apps-ci.yml). Measured: with the binary unavailable the factory threw
+    // during discovery, xUnit fell back to a single non-pre-enumerated case, and the row filter
+    // then dropped it — a swallowed failure reading as a green leg. Deferred to execution, the
+    // filter reaches the theory first and the factory never runs. The stub leg, which excludes
+    // nothing, is unaffected: the cases still run and still report one result each.
+    [MemberData(nameof(BrokenReports), DisableDiscoveryEnumeration = true)]
     public void A_report_that_breaks_one_standing_assertion_is_rejected(string assertion, string json)
     {
-        using var scratch = ScratchDirectory.ForRow($"standing-{assertion.GetHashCode(StringComparison.Ordinal)}");
+        using var scratch = ScratchDirectory.ForRow($"standing-{PathSafe(assertion)}");
         string path = Write(scratch, json);
 
         Record.Exception(() => CompatReport.ReadAndAssertStandingAssertions(
@@ -142,6 +151,22 @@ public sealed class StandingAssertionsSelfTests
         };
     }
 
+    /// <summary>
+    /// A case label as a directory name: everything that is not a letter or a digit becomes a
+    /// hyphen.
+    /// </summary>
+    /// <remarks>
+    /// The label rather than its hash, because <see cref="string.GetHashCode()"/> is randomised per
+    /// process and this suite's scratch paths are meant to be reproducible — the same case gets the
+    /// same directory on every run, which is also what makes the stale-directory delete in
+    /// <see cref="ScratchDirectory.ForRow"/> mean anything.
+    /// </remarks>
+    /// <param name="label">The case label, e.g. <c>assertion 1 (schema)</c>.</param>
+    /// <returns>The sanitised name.</returns>
+    private static string PathSafe(string label) =>
+        string.Concat(label.Select(static character =>
+            char.IsAsciiLetterOrDigit(character) ? character : '-'));
+
     /// <summary>A run outcome with nothing in it but the exit code the assertions read.</summary>
     /// <param name="exitCode">The process exit code.</param>
     /// <returns>The synthetic result.</returns>
@@ -159,7 +184,7 @@ public sealed class StandingAssertionsSelfTests
     private static string WithoutTheWatermarkWarning(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var buffer = new MemoryStream();
+        using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
         {
             writer.WriteStartObject();

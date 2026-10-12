@@ -12,9 +12,11 @@ namespace Rendlio.CliConformance.Tests;
 /// trigger, and the <c>PLAY_*</c> hooks have no subject on the real binary at all). Without a
 /// roster, a red row on the real leg could be quieted by adding an attribute, and swap day would be
 /// proven by a suite that had stopped asserting the thing that failed.</para>
-/// <para>So the exemption list is data, in one place, and the two tests below hold it from both
+/// <para>So the exemption list is data, in one place, and the tests below hold it from both
 /// sides: nothing may be exempt that is not on this list, and every entry must still exist. Adding
-/// a skip means editing a list a reviewer reads, which is the point.</para>
+/// a skip means editing a list a reviewer reads, which is the point. The <c>Row</c> trait
+/// vocabulary below is the same argument for the other list this class owns — which rows exist at
+/// all — and is held the same way.</para>
 /// <para>Reflection rather than a hand-kept count: a new stub-only test in any class lands here
 /// whether or not its author thought about the real leg.</para>
 /// </remarks>
@@ -65,6 +67,14 @@ public sealed class RealLegRosterTests
     /// The <c>Row</c> trait vocabulary. <c>T1</c>–<c>T14</c> are CONFORMANCE.md §2's row ids; the
     /// rest name the things this suite asserts that §2 does not have a row for.
     /// </summary>
+    /// <remarks>
+    /// Held from three sides, because a vocabulary checked in one direction only is a list that can
+    /// shrink: every test claims an entry
+    /// (<see cref="Every_test_carries_exactly_one_known_Row_trait"/>), every entry is claimed by a
+    /// test (<see cref="Every_known_Row_trait_is_carried_by_at_least_one_test"/>), and the row-id
+    /// half is CONFORMANCE.md §2's own
+    /// (<see cref="The_row_id_vocabulary_is_exactly_the_one_CONFORMANCE_md_section_2_declares"/>).
+    /// </remarks>
     private static readonly string[] KnownRowTraits =
     [
         "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12", "T13", "T14",
@@ -99,6 +109,48 @@ public sealed class RealLegRosterTests
         wrong.ShouldBeEmpty(
             "Each test needs exactly one [Trait(\"Row\", …)] — on the method, or once on its class — "
             + $"with a value from RealLegRosterTests.KnownRowTraits ({string.Join(", ", KnownRowTraits)}).");
+    }
+
+    [Fact]
+    public void Every_known_Row_trait_is_carried_by_at_least_one_test()
+    {
+        // The other direction, and the one that was missing. The test above proves every *test*
+        // claims a known row; nothing proved every *row* is claimed by a test — so a row's method
+        // could be deleted or renamed with nothing in the repo turning red. The stub leg would
+        // simply count one lower (this assembly has no test-gate floor; spec/test-assemblies.json
+        // is the engine manifest and does not cover apps/), the real leg selects by trait rather
+        // than by name, and the roster above pins method names for T8–T10 only.
+        //
+        // Equality rather than containment, so it holds both ways: a row that loses its last test
+        // is a contract nothing checks, and a trait retired from the vocabulary must lose its tests
+        // in the same edit. Same shape as FixtureIntegrityTests' both-directions check on the
+        // fixture set, for the same reason.
+        TraitsInUse().ShouldBe(
+            [.. KnownRowTraits.Order(StringComparer.Ordinal)],
+            "The Row trait vocabulary and the traits the tests actually carry have diverged. A "
+            + "CONFORMANCE.md §2 row with no test is a contract nothing checks — the seam is a test "
+            + "suite, not folklore — and a vocabulary entry with no test is that one step earlier.");
+    }
+
+    [Fact]
+    public void The_row_id_vocabulary_is_exactly_the_one_CONFORMANCE_md_section_2_declares()
+    {
+        // What anchors the fact above to something outside the suite. On its own, retiring a row is
+        // two deletions inside this assembly — the method and the vocabulary entry — and §2 goes on
+        // claiming the row. With this, the authority is the normative table itself: a row leaves the
+        // suite only when it leaves the document that defines the seam, in a diff that says so.
+        string[] declared =
+            [.. ConformanceDocument.ContractTableRowIds().Order(StringComparer.Ordinal)];
+
+        declared.ShouldNotBeEmpty(
+            "§2's contract table parsed to no row ids at all, so this comparison would hold for any "
+            + "vocabulary. Check the table's shape before trusting a green here.");
+
+        KnownRowIds().ShouldBe(
+            declared,
+            "CONFORMANCE.md §2's row ids and RealLegRosterTests.KnownRowTraits have diverged. A row "
+            + "added to the table needs a test carrying its id; a row deleted from the table needs "
+            + "its test and its vocabulary entry to go with it.");
     }
 
     [Fact]
@@ -158,6 +210,22 @@ public sealed class RealLegRosterTests
             .Where(static pair => pair.Reason is not null)
             .Select(static pair => (Name(pair.Method), pair.Reason!))
             .OrderBy(static entry => entry.Item1, StringComparer.Ordinal)];
+
+    /// <summary>The distinct <c>Row</c> trait values the assembly's tests actually carry.</summary>
+    /// <returns>The values, ordered.</returns>
+    private static string[] TraitsInUse() =>
+        [.. TestMethods()
+            .SelectMany(RowTraits)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The row-id half of <see cref="KnownRowTraits"/> — the entries that name a CONFORMANCE.md §2
+    /// row rather than something the suite asserts on its own account.
+    /// </summary>
+    /// <returns>The ids, ordered.</returns>
+    private static string[] KnownRowIds() =>
+        [.. KnownRowTraits.Where(ConformanceDocument.IsRowId).Order(StringComparer.Ordinal)];
 
     /// <summary>The reason a method claims, or <see langword="null"/> if it is not stub-only.</summary>
     private static string? StubOnlyReason(MethodInfo method) =>

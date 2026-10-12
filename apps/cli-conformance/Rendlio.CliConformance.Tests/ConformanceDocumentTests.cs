@@ -23,24 +23,13 @@ public sealed class ConformanceDocumentTests
     /// <summary>The tracker key of the work item that filed it.</summary>
     private const string WorkItem = "RE-236";
 
-    private static readonly Lazy<string> LazyOpenRows = new(static () =>
-    {
-        string document = File.ReadAllText(RepoPaths.ConformanceDocument);
-
-        int start = document.IndexOf("## 4. Open rows", StringComparison.Ordinal);
-        start.ShouldBeGreaterThan(-1, $"'{RepoPaths.ConformanceDocument}' has no §4 heading.");
-
-        int end = document.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
-        return end < 0 ? document[start..] : document[start..end];
-    });
-
     [Theory]
     [InlineData("OPEN-A")]
     [InlineData("OPEN-B")]
     [InlineData("OPEN-C")]
     public void Every_open_row_names_the_rfc_and_the_work_item_it_is_filed_as(string row)
     {
-        string section = LazyOpenRows.Value;
+        string section = OpenRows();
 
         section.ShouldContain(row, Case.Sensitive);
         section.ShouldContain(Rfc, Case.Sensitive);
@@ -61,6 +50,11 @@ public sealed class ConformanceDocumentTests
     public void Every_suite_construct_section_4_names_still_exists_under_that_name(Type construct)
     {
         // The pointer direction the compiler cannot check: §4 cites these by name in prose.
-        LazyOpenRows.Value.ShouldContain(construct.Name, Case.Sensitive);
+        OpenRows().ShouldContain(construct.Name, Case.Sensitive);
     }
+
+    /// <summary>§4, sliced out of the document.</summary>
+    /// <returns>The section text.</returns>
+    private static string OpenRows() =>
+        ConformanceDocument.Section(ConformanceDocument.OpenRowsHeading);
 }

@@ -9,8 +9,8 @@ namespace Rendlio.CliConformance.Tests;
 /// <c>unsupported</c> → exit 2, but FS-09 §3 classifies a VBA project as <c>skipped</c> …
 /// The stub follows FS-16's fixture expectation for now (playground is its consumer); whichever text
 /// the RFC amends, row T7 and the stub change the same day." The RFC is filed — RFC-0001, work item
-/// RE-236 (`docs/rfc/`) — and recommends the FS-09 side, which would make this
-/// <c>ExitCode = 1</c>, <c>Status = "warnings"</c>, <c>FeatureStatus = "skipped"</c> and
+/// RE-236 — and recommends the FS-09 side, which would make this <c>ExitCode = 1</c>,
+/// <c>Status = "warnings"</c>, <c>FeatureStatus = "skipped"</c> and
 /// <c>RequiredWarningCodes = ["W1010"]</c>.</para>
 /// <para>So the members below are deliberately the only place either row states any of it. That is
 /// the point of the type: the day the ruling lands, this file changes and the rows do not. Nothing

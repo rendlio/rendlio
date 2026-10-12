@@ -233,6 +233,13 @@ jobs:
       # CONFORMANCE.md's own cross-references and so says the same thing on every leg: the stub leg
       # above runs it on every PR, and running it twice would only cost a second engine build.
       #
+      # The `selftest` exclusion only holds because those two theories carry
+      # `DisableDiscoveryEnumeration = true`: a [MemberData] factory otherwise runs at DISCOVERY,
+      # before --filter is applied, and both of these factories convert. Measured with the binary
+      # missing: the factory threw during discovery, xUnit fell back to a non-pre-enumerated case
+      # and the filter dropped it, so the leg stayed green over a swallowed failure. Take the flag
+      # off and this exclusion buys nothing.
+      #
       # Rows T8–T10 need no exclusion: they carry [StubOnlyFact] and skip themselves against a real
       # binary with CONFORMANCE.md OPEN-B named in the reason.
       - name: CLI conformance suite (real leg — diagnose rows, CONFORMANCE.md §5)

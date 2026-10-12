@@ -64,10 +64,7 @@ public sealed class FixtureIntegrityTests
         // Without the sentinel in the workbook, T11's "no cell content in any string" assertion
         // would hold for a report that leaked everything the workbook happened not to contain.
         using ZipArchive zip = Open(Fixtures.Valid);
-        ZipArchiveEntry strings = zip.GetEntry("xl/sharedStrings.xml").ShouldNotBeNull();
-
-        using var reader = new StreamReader(strings.Open());
-        reader.ReadToEnd().ShouldContain(Fixtures.CellSentinel, Case.Sensitive);
+        SharedStrings(zip).ShouldContain(Fixtures.CellSentinel, Case.Sensitive);
     }
 
     [Fact]
@@ -84,6 +81,11 @@ public sealed class FixtureIntegrityTests
 
         // Same sheet list as valid.xlsx, so T7/T12 differ from T1/T11 in exactly one property.
         SheetNames(zip).ShouldBe(Fixtures.ValidSheetNames);
+
+        // And the same sentinel, for the same reason the valid.xlsx test gives: T12 runs T11's leak
+        // check against this fixture ("as T11 plus the VBA entry"), and a regeneration that dropped
+        // the string would leave that check unfailable with everything green.
+        SharedStrings(zip).ShouldContain(Fixtures.CellSentinel, Case.Sensitive);
     }
 
     [Fact]
@@ -124,6 +126,17 @@ public sealed class FixtureIntegrityTests
 
     private static ZipArchive Open(string fixture) =>
         ZipFile.OpenRead(RepoPaths.Fixture(fixture));
+
+    /// <summary>The raw text of <c>xl/sharedStrings.xml</c> — where a workbook's cell text lives.</summary>
+    /// <param name="zip">An open fixture.</param>
+    /// <returns>The part's text.</returns>
+    private static string SharedStrings(ZipArchive zip)
+    {
+        ZipArchiveEntry strings = zip.GetEntry("xl/sharedStrings.xml").ShouldNotBeNull();
+
+        using var reader = new StreamReader(strings.Open());
+        return reader.ReadToEnd();
+    }
 
     /// <summary>The sheet names <c>xl/workbook.xml</c> declares, in document order.</summary>
     private static string[] SheetNames(ZipArchive zip)
