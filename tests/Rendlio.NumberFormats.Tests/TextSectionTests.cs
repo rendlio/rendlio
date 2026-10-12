@@ -124,6 +124,19 @@ public sealed class TextSectionTests
             .Segments.ShouldBe([new OutText("[.]")]);
         Render("0;0;0;\"<\"yyyy\">\"", CellValue.ForText("abc"))
             .Segments.ShouldBe([new OutText("<>")]);
+
+        // The other two value-rendering tokens §3 can strand in a fourth section, and the reason
+        // they are named separately: the walk lists the kinds it silences, so a token missing from
+        // that list is not "emits nothing" but the walk's own "a Text section cannot carry a …"
+        // throw. The workbook that would hit it is ordinary — one text cell in a column formatted
+        // with a four-section code whose last section is scientific or a fraction — and the
+        // conversion would fail on it, which is the failure §12 rule 2 has a complete answer for.
+        // The decimal point is not silenced and is not meant to be: §4 makes it a character
+        // emission, so it lands in the exponent case's `[.]` exactly as it does above.
+        Render("0;0;0;\"[\"0.00E+00\"]\"", CellValue.ForText("abc"))
+            .Segments.ShouldBe([new OutText("[.]")]);
+        Render("0;0;0;\"[\"?/?\"]\"", CellValue.ForText("abc"))
+            .Segments.ShouldBe([new OutText("[]")]);
     }
 
     [Fact]
@@ -158,6 +171,19 @@ public sealed class TextSectionTests
         // already gives them, so one module does not read §4 two ways.
         Render("@%", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x%")]);
         Render("@.", CellValue.ForText("x")).Segments.ShouldBe([new OutText("x.")]);
+    }
+
+    [Fact]
+    public void A_percent_beside_an_at_scales_no_number_on_the_rule_4_route()
+    {
+        // The other half of §4's `%` row, and the half a text value cannot reach: the ×100. Rule 4
+        // fixes what an `@` emits — "substitute the number's General string (§11)" — and §11 renders
+        // the value rather than a hundred times it, so the scaling has nothing to act on and the `%`
+        // is the character emission the case above already pins. The production remark beside the
+        // token justifies this by a literal-only section showing no value at all, which stopped
+        // being the whole story when rule 4 gave a text section a number to show; half a percent
+        // reading `50%` is what an inherited ×100 would look like.
+        Render("@%", CellValue.ForNumber(0.5)).Segments.ShouldBe([new OutText("0.5%")]);
     }
 
     [Fact]
