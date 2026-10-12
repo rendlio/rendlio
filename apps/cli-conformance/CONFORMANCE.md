@@ -65,9 +65,14 @@ The hooks live in the `PLAY_*` family this lane already owns (like `PLAY_CLI_CON
 
 | # | Issue |
 |---|---|
-| OPEN-A | **Cross-FS conflict, needs a spine RFC to the M1 team (dispatch rule 3):** FS-16 §13 (`play-xlsm-with-vba`) expects the VBA feature as `unsupported` → exit 2, but FS-09 §3 classifies a VBA project as `skipped` ("intentionally outside conversion semantics"), which per the FS-09 §4 ladder would NOT produce exit 2. The stub follows FS-16's fixture expectation for now (playground is its consumer); whichever text the RFC amends, row T7 and the stub change the same day. |
-| OPEN-B | T9/T10 real-CLI triggers (see rows) — file the fixture-reuse issue with the M1 team before swap day. |
-| OPEN-C | **`input.fileName` on the real CLI (standing assertion 6):** FS-16 §3.1 step 10 requires the field absent in playground reports, but FS-09 leaves the CLI's own emission behaviour for file inputs unpinned. If the real CLI emits it, assertion 6 fails at swap day by design — the resolution is a spine RFC to the M1 team (pin FS-09/FS-10 behaviour, or amend FS-16 §5 with a worker-side strip), never a local workaround. |
+| OPEN-A — RE-236 | **Cross-FS conflict, needs a spine RFC to the M1 team (dispatch rule 3):** FS-16 §13 (`play-xlsm-with-vba`) expects the VBA feature as `unsupported` → exit 2, but FS-09 §3 classifies a VBA project as `skipped` ("intentionally outside conversion semantics"), which per the FS-09 §4 ladder would NOT produce exit 2. The stub follows FS-16's fixture expectation for now (playground is its consumer); whichever text the RFC amends, row T7 and the stub change the same day. |
+| OPEN-B — RE-236 | T9/T10 real-CLI triggers (see rows) — file the fixture-reuse issue with the M1 team before swap day. |
+| OPEN-C — RE-236 | **`input.fileName` on the real CLI (standing assertion 6):** FS-16 §3.1 step 10 requires the field absent in playground reports, but FS-09 leaves the CLI's own emission behaviour for file inputs unpinned. If the real CLI emits it, assertion 6 fails at swap day by design — the resolution is a spine RFC to the M1 team (pin FS-09/FS-10 behaviour, or amend FS-16 §5 with a worker-side strip), never a local workaround. |
+
+All three are carried by **RE-236**, which files them as RFC-0001
+(`docs/rfc/0001-vba-status-fs16-vs-fs09.md`) in the engine repo: §2 answers OPEN-A, §3 OPEN-C,
+§4 OPEN-B, and §5 states what the M1 team is asked to return. The tracker key sits in the `#`
+column because RFC-0001 quotes these issue cells verbatim.
 
 ## 5. Progressive integration (dispatch requirement 2)
 
