@@ -1,0 +1,93 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+
+namespace Rendlio.Playground.Api.Tests;
+
+/// <summary>
+/// The real service, booted on a loopback port and driven over HTTP.
+/// </summary>
+/// <remarks>
+/// <para>The FS-16 §13 rows this suite exists for — <c>play-samples-gallery</c> and
+/// <c>play-killswitch-body</c> — are statements about HTTP responses: a status code, a content type,
+/// a JSON body, a CORS header. Calling the handler delegates directly would assert none of those,
+/// because the routing table, the CORS middleware, the status-code-pages middleware and the JSON
+/// options are all part of the answer. So the suite starts Kestrel on <c>127.0.0.1:0</c> and asks
+/// the questions with an <see cref="HttpClient"/>.</para>
+/// <para>Loopback only, and no package to do it: <c>WebApplicationFactory</c> lives in
+/// <c>Microsoft.AspNetCore.Mvc.Testing</c>, which this lane may not reference (apps/README.md,
+/// "Dependencies"). Kestrel and <see cref="HttpClient"/> are both in the shared framework, so this
+/// costs nothing and — unlike a <c>TestServer</c> — exercises real sockets and real header
+/// handling. Port 0 means the OS picks a free port, so parallel test classes never collide.</para>
+/// <para><c>PLAY_*</c> values are supplied as in-memory configuration rather than as process
+/// environment variables. Environment variables are process-global, so two tests with different
+/// kill-switch settings would race; configuration added by
+/// <see cref="PlaygroundApiHost.Build(string[], Action{IConfigurationBuilder}?)"/> is per-instance
+/// and, being added last, also overrides anything the ambient environment happens to define.</para>
+/// </remarks>
+internal sealed class PlaygroundServer : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+
+    private PlaygroundServer(WebApplication app, HttpClient client)
+    {
+        _app = app;
+        Client = client;
+    }
+
+    /// <summary>A client whose base address is the running server.</summary>
+    internal HttpClient Client { get; }
+
+    /// <summary>Boots the service with the given configuration.</summary>
+    /// <param name="settings">
+    /// Configuration entries, highest precedence. A null value leaves the key absent rather than
+    /// present-and-empty, which is how the "unset" cases are expressed.
+    /// </param>
+    /// <returns>The running server.</returns>
+    internal static async Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings)
+    {
+        var configuration = settings
+            .Where(setting => setting.Value is not null)
+            .ToDictionary(setting => setting.Key, setting => setting.Value, StringComparer.Ordinal);
+
+        // Port 0: the OS assigns. Read back from app.Urls once the server has bound.
+        configuration[WebHostDefaults.ServerUrlsKey] = "http://127.0.0.1:0";
+
+        WebApplication app = PlaygroundApiHost.Build(
+            [],
+            builder => builder.AddInMemoryCollection(configuration));
+
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single(), UriKind.Absolute) };
+        return new PlaygroundServer(app, client);
+    }
+
+    /// <summary>Stops the server and disposes the client.</summary>
+    /// <returns>A task that completes once the port is released.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Reads a response body as a JSON document, for assertions on the wire shape.</summary>
+    /// <param name="response">The response to read.</param>
+    /// <returns>The parsed body. The caller owns it.</returns>
+    internal static async Task<JsonDocument> BodyAsync(HttpResponseMessage response)
+    {
+        string json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+        json.ShouldNotBeNullOrEmpty(
+            "FS-16 §3 promises a JSON body; an empty one is not the envelope");
+        return JsonDocument.Parse(json);
+    }
+}

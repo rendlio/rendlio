@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "The FS-16 §3.3 sample gallery: static metadata for the pre-converted public-fixture demo, and",
+    "the content the site island falls back to when the kill switch is on (PLAY-40, FS-17 §6).",
+    "",
+    "THIS DOCUMENT IS A PLACEHOLDER. B2-17 regenerates it at release time from real CLI output",
+    "(watermark mode) and replaces every entry below. Until it does, no entry here describes a real",
+    "conversion, and none of it is ever shown as real output on the public site before swap day —",
+    "which is why every description starts with the marker Rendlio.Playground.Api.Tests pins.",
+    "",
+    "Asset references are PATHS, relative to PLAY_SAMPLES_BASE_URL, not absolute URLs: FS-16 §3.3",
+    "says the assets live in a public-read `samples` blob container but does not name that",
+    "container's public host, so the origin is ops' to configure and this file stays host-free.",
+    "A path may not be absolute, may not start with '/', and may not contain '..'."
+  ],
+  "samples": [
+    {
+      "id": "invoice-3p",
+      "title": "Invoice (3 pages)",
+      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
+      "thumbnailPath": "invoice-3p/thumbnail.png",
+      "resultPath": "invoice-3p/result.pdf",
+      "reportPath": "invoice-3p/report.json"
+    },
+    {
+      "id": "budget-charts",
+      "title": "Budget with charts",
+      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
+      "thumbnailPath": "budget-charts/thumbnail.png",
+      "resultPath": "budget-charts/result.pdf",
+      "reportPath": "budget-charts/report.json"
+    },
+    {
+      "id": "timesheet-wide",
+      "title": "Wide timesheet",
+      "description": "PLACEHOLDER — not a real conversion. B2-17 replaces this document with the release-time gallery; nothing here is shown as real output on the public site before swap day.",
+      "thumbnailPath": "timesheet-wide/thumbnail.png",
+      "resultPath": "timesheet-wide/result.pdf",
+      "reportPath": "timesheet-wide/report.json"
+    }
+  ]
+}

@@ -16,8 +16,11 @@ holds the playground service; it holds no engine code and never will.
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 
-`apps/stub-cli/`, `apps/cli-conformance/` and `apps/licence-service/` exist today; the two
-playground services arrive with their own work items. Review routing for all five is the block at
+`apps/stub-cli/`, `apps/cli-conformance/`, `apps/licence-service/` and `apps/playground-api/` exist
+today; `apps/converter-worker/` arrives with its own work item. `apps/playground-api/` is the FS-16
+§3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
+first rung of the two POST ladders; B2-08, B2-09 and B2-10 plug the rest of those ladders into it.
+Review routing for all five is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
 slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file
