@@ -183,7 +183,7 @@ public sealed class NumberFormatEngine : INumberFormatEngine
                 + "it reaches this module, and FS-02 §7's decimal15 is defined for finite values only.");
         }
 
-        if (SectionSelector.NumericSectionCount(format) == 0)
+        if (EverySectionIsText(format))
         {
             // §3 and §12 rule 4: only text sections exist, so the number is converted to its
             // General string (§11) and that string substitutes each `@`. §6 is not consulted — it
@@ -243,6 +243,30 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             ValueClass.Number,
             NumericHashEligible: true,
             Diagnostics: []);
+    }
+
+    /// <summary>
+    /// §3's "if only text sections exist": whether the program's positional numeric list is empty,
+    /// which is what routes a number to §12 rule 4 rather than to §6.
+    /// </summary>
+    /// <remarks>
+    /// Every text section is removed, not just the one §12 selects, which is why this is not
+    /// <see cref="SectionSelector.NumericSectionCount"/>: that excludes only the section at
+    /// <see cref="CompiledFormat.TextSectionIndex"/>, because §6's positional list is the question
+    /// it answers. <c>"first"@;"second"@</c> is a text-only program holding two text sections, and
+    /// §12 rule 4 renders it through the first — OPEN-6, shipped as §3's words.
+    /// </remarks>
+    private static bool EverySectionIsText(CompiledFormat format)
+    {
+        foreach (FormatSection section in format.Sections)
+        {
+            if (section.Kind != SectionKind.Text)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
