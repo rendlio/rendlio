@@ -66,9 +66,18 @@ internal static class CliUnderTest
             RedirectStandardError = true,
             RedirectStandardInput = false,
             UseShellExecute = false,
-            // The engine writes report JSON as UTF-8 and its stderr summary carries non-ASCII
-            // (the `→` in the FS-10 §6 summary line), so decoding both streams as anything else
-            // would corrupt the text the assertions read.
+            // UTF-8 because that is what a redirected .NET child writes on the Linux CI leg, and
+            // what any binary that sets its own console encoding writes everywhere.
+            //
+            // It is NOT a guarantee that non-ASCII survives, and no assertion may assume it does:
+            // measured on Windows, the PUBLISHED apphost writes stderr in the console OEM code page
+            // (CP850/437), under both file and pipe redirection, so the `→` and ` · ` of the
+            // FS-10 §6 summary line decode to U+FFFD here. `dotnet run` does not reproduce it —
+            // the SDK host forces UTF-8 — which is why a manual smoke looks fine while the
+            // published binary does not. EVERY stderr assertion in this suite is therefore an
+            // ASCII substring on purpose. A binary's console encoding is a host property no FS
+            // pins, so it is not part of the CLI contract this suite exists to police; asserting
+            // on it would make the swap-day verdict depend on which machine ran it. RE-281.
             StandardOutputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = new UTF8Encoding(false),
         };
