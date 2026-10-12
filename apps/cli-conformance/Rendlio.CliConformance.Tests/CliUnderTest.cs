@@ -55,10 +55,16 @@ internal static class CliUnderTest
     /// </summary>
     /// <param name="arguments">The argument vector, exactly as CONFORMANCE.md §1 spells it.</param>
     /// <param name="environment">Extra variables — the <c>PLAY_*</c> stub hooks of §3.</param>
+    /// <param name="sandbox">
+    /// Whether to set <c>RENDLIO_SANDBOX=1</c>. Every §2 row does, so <see langword="true"/> is the
+    /// default; <see langword="false"/> exists so a row can prove the variable is what <em>causes</em>
+    /// the sandbox behaviour rather than a constant the binary would report anyway.
+    /// </param>
     /// <returns>The exit code and both streams.</returns>
     internal static Result Run(
         IReadOnlyList<string> arguments,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        bool sandbox = true)
     {
         var startInfo = new ProcessStartInfo(Path)
         {
@@ -92,7 +98,12 @@ internal static class CliUnderTest
             startInfo.Environment.Remove(name);
         }
 
-        startInfo.Environment["RENDLIO_SANDBOX"] = "1";
+        // Already stripped by the loop above, so "not set" needs no further work here.
+        if (sandbox)
+        {
+            startInfo.Environment["RENDLIO_SANDBOX"] = "1";
+        }
+
         if (environment is not null)
         {
             foreach ((string name, string value) in environment)
@@ -159,6 +170,20 @@ internal static class CliUnderTest
 
         return new Dictionary<string, string>(StringComparer.Ordinal) { [name] = value };
     }
+
+    /// <summary>
+    /// Asserts the binary under test is the stub, for a row that pins stub-only <em>behaviour</em>
+    /// rather than a stub-only hook. Same loud-failure contract as <see cref="StubOnlyHook"/>: a
+    /// row whose subject the real CLI does not have must fail rather than skip, because a skipped
+    /// contract reads as a kept one. The real leg runs a filtered row set (CONFORMANCE.md §5).
+    /// </summary>
+    /// <param name="what">What the caller is pinning, named in the failure message.</param>
+    internal static void RequireStubBinary(string what) =>
+        Kind.ShouldBe(
+            StubKind,
+            $"{what} is stub-only behaviour recorded in CONFORMANCE.md §2, and "
+            + $"CLI_UNDER_TEST_KIND says the binary under test is '{Kind}'. The real CLI's authority "
+            + "for the same ground is the engine's own SEC-sandbox-options fixture (FS-12 §16).");
 
     /// <summary>
     /// Every inherited variable that could change a run's verdict: the engine's own family and
