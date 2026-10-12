@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -10,6 +11,9 @@ namespace Rendlio.Playground.Api.Tests;
 /// </summary>
 public sealed class SamplesGalleryFixtureTests
 {
+    /// <summary>What minimal APIs serialise with, and therefore what a consumer must read with.</summary>
+    private static readonly JsonSerializerOptions WebDefaults = new(JsonSerializerDefaults.Web);
+
     [Theory]
     [InlineData(null)]
     [InlineData("true")]
@@ -108,6 +112,84 @@ public sealed class SamplesGalleryFixtureTests
             () => PlaygroundServer.StartAsync((PlaygroundSettings.SamplesBaseUrlKey, "https://example.test/samples")));
 
         thrown.Message.ShouldContain(PlaygroundSettings.SamplesBaseUrlKey);
+    }
+
+    [Fact]
+    public async Task The_cacheable_no_origin_variant_declares_Vary_Origin_too()
+    {
+        // CorsPolicyTests pins Vary on a request that HAS an Origin. This is the other variant, and
+        // it is the one that matters: a shared cache stores the response with no allow-origin header
+        // and, without Vary, would then hand it to the island. That breaks the gallery in the
+        // browser precisely when the kill switch has sent the island to it (PLAY-40), and no
+        // Origin-carrying request would ever reveal it.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        using HttpResponseMessage response = await server.Client.GetAsync(new Uri("/v1/samples", UriKind.Relative));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.Contains("Access-Control-Allow-Origin").ShouldBeFalse(
+            "a request with no Origin is the variant a cache stores");
+        response.Headers.TryGetValues("Vary", out IEnumerable<string>? vary).ShouldBeTrue(
+            "without Vary a shared cache has one entry for two genuinely different responses");
+        string.Join(", ", vary ?? []).ShouldContain("Origin");
+    }
+
+    [Fact]
+    public async Task Serving_the_startup_composed_response_does_not_change_it()
+    {
+        // §3.3's document is composed once at startup and handed to every request, so it is shared
+        // state on the hot path — and this is the surface that has to keep answering while the
+        // playground is disabled and the site is pointing everyone at it. Eight requests to the SAME
+        // server catch the two ways serving it could stop being idempotent: a later change that
+        // resolved asset URLs per request, or one that accumulated onto the response object instead
+        // of onto the per-request response headers.
+        //
+        // Sequential on purpose. An earlier version of this test issued the eight requests
+        // simultaneously, and that destabilised the whole assembly: sixteen in-flight loopback
+        // requests on top of xUnit's parallel collections starved the process badly enough to stall
+        // unrelated tests on other servers into HttpClient's 100-second timeout, roughly two runs in
+        // five. Concurrency safety here is a property of an immutable record handed to
+        // TypedResults.Ok — the framework's, not this code's — so buying it with a flaky suite was a
+        // bad trade. Idempotence is the part that is ours, and it does not need parallelism to show.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        var bodies = new List<string>(8);
+        for (int i = 0; i < 8; i++)
+        {
+            using HttpResponseMessage response = await server.Client.GetAsync(new Uri("/v1/samples", UriKind.Relative));
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            bodies.Add(await response.Content.ReadAsStringAsync());
+        }
+
+        bodies.Distinct(StringComparer.Ordinal).Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_served_body_round_trips_into_the_contract_it_was_serialised_from()
+    {
+        // The existing assertions read the JSON member by member; this reads it the way a consumer
+        // does. B1's island and every later WI in this lane deserialise this body into the shape the
+        // service serialised, and a name that matched on only one side of that pair — a JSON
+        // attribute added to one record, a naming policy changed on one side — would still pass a
+        // member-name assertion while handing a consumer nulls.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        using HttpResponseMessage response = await server.Client.GetAsync(new Uri("/v1/samples", UriKind.Relative));
+        string json = await response.Content.ReadAsStringAsync();
+
+        SampleGalleryResponse? parsed = JsonSerializer.Deserialize<SampleGalleryResponse>(json, WebDefaults);
+
+        parsed.ShouldNotBeNull();
+        parsed.Samples.ShouldNotBeEmpty();
+        foreach (GallerySample sample in parsed.Samples)
+        {
+            sample.Id.ShouldNotBeNullOrWhiteSpace();
+            sample.Title.ShouldNotBeNullOrWhiteSpace();
+            sample.Description.ShouldNotBeNullOrWhiteSpace();
+            sample.ThumbnailUrl.ShouldStartWith("https://");
+            sample.ResultUrl.ShouldStartWith("https://");
+            sample.ReportUrl.ShouldStartWith("https://");
+        }
     }
 
     private static async Task<string> GalleryBodyAsync(string enabled)

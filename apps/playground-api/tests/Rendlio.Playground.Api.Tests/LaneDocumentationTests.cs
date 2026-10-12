@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -84,6 +85,34 @@ public sealed class LaneDocumentationTests
         readme.ShouldContain("https://api.rendlio.com", Case.Sensitive);
         readme.ShouldNotContain("api-playground.", Case.Insensitive);
         readme.ShouldNotContain("playground.rendlio.com", Case.Insensitive);
+    }
+
+    [Fact]
+    public void The_readmes_gallery_example_is_a_sample_the_service_actually_serves()
+    {
+        // The member NAMES are pinned above; these are the VALUES. The README's block is what
+        // somebody copies to see what a caller receives, and it hard-codes both a sample id and
+        // three absolute URLs built from the default PLAY_SAMPLES_BASE_URL — so a renamed id or a
+        // changed default would leave the copy-pasteable example describing a response nobody gets.
+        // B2-17 regenerates the document; this is what makes it regenerate the README with it.
+        JsonElement documented = ReadmeJsonBlockContaining("\"samples\"").RootElement
+            .GetProperty("samples").EnumerateArray().First();
+
+        SampleGalleryResponse served = SampleGallery.Load(new Uri(PlaygroundSettings.DefaultSamplesBaseUrl));
+
+        string id = documented.GetProperty("id").GetString().ShouldNotBeNull();
+        GallerySample? sample = served.Samples.SingleOrDefault(candidate => candidate.Id == id);
+
+        sample.ShouldNotBeNull($"the README documents the sample '{id}', which the gallery does not serve");
+        sample.Title.ShouldBe(documented.GetProperty("title").GetString());
+        sample.ThumbnailUrl.ShouldBe(documented.GetProperty("thumbnailUrl").GetString());
+        sample.ResultUrl.ShouldBe(documented.GetProperty("resultUrl").GetString());
+        sample.ReportUrl.ShouldBe(documented.GetProperty("reportUrl").GetString());
+
+        // The description is abridged in the README, so it is not compared — but it must carry the
+        // same marker, or the README would be presenting placeholder metadata as real output.
+        documented.GetProperty("description").GetString().ShouldNotBeNull()
+            .ShouldContain("PLACEHOLDER", Case.Sensitive);
     }
 
     /// <summary>
