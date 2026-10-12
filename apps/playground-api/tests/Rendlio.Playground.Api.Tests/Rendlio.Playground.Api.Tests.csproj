@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-api/tests/Rendlio.Playground.Api.Tests — the lane's fixture suite for the
+    FS-16 §13 rows play-samples-gallery and play-killswitch-body.
+
+    Nested under the lane directory, not under the repo's tests/ tree: that tree is M1-exclusive
+    (apps/README.md rule 1), and apps/.editorconfig grants Given_When_Then method names to exactly
+    this layout. NOT a member of rendlio.sln either — the engine's test-gate floors come from
+    spec/test-assemblies.json, so a lane-B assembly joining it would redden the engine's own suite
+    with TRN007. The lane runs under apps/apps.sln in .github/workflows/apps-ci.yml.
+
+    The ASP.NET Core shared framework arrives as a FrameworkReference, which is what lets these
+    tests boot the real Kestrel host on a loopback port instead of asserting against a copy of the
+    pipeline. Every package below is already pinned in the root Directory.Packages.props and
+    recorded in spec/dependency-policy.json with restriction not-in-src; a new one would be an
+    M1-queue item first (apps/README.md, "Dependencies").
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Api.Tests</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Api.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Playground.Api\Rendlio.Playground.Api.csproj" />
+  </ItemGroup>
+
+</Project>

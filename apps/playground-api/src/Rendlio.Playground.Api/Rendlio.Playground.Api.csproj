@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    apps/playground-api/src/Rendlio.Playground.Api — the FS-16 §3 HTTP surface: an ACA app,
+    .NET 10 minimal API (FS-16 §1 component row, no exceptions). B2-07 ships the error
+    envelope, the sample gallery, the kill switch and the ladder's first step; the real
+    conversion and diagnose ladders arrive with B2-08 and B2-10.
+
+    Framework references only — the ASP.NET Core shared framework, which the Web SDK adds
+    implicitly. Zero NuGet packages, and that is a rule rather than a coincidence: the pins in
+    the root Directory.Packages.props and the rows in spec/dependency-policy.json are engine-lane
+    files (apps/README.md, "Dependencies"), so a package here is an M1-queue item first. CORS,
+    the status-code-pages middleware and System.Text.Json are all in the shared framework.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full
+    (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
+    files, the Platform=AnyCPU pin); src/Directory.Build.props does not reach here, so the
+    RENDLIO001-005 engine analyzers are absent — but the determinism rule behind them still holds
+    for anything this service returns.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Api</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Api</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      The FS-16 §3.3 sample gallery, embedded so the document ships inside the assembly rather
+      than beside it: the gallery is the kill-switch fallback content (PLAY-40), so an endpoint
+      that could fail to find its own document would take the fallback down with it.
+
+      The Web SDK includes **/*.json as Content by default, which would make this file both
+      Content and EmbeddedResource; the two Remove lines below are what stop that.
+
+      LogicalName is pinned rather than derived from RootNamespace and the folder, so moving the
+      file cannot silently rename the resource SampleGallery looks for.
+    -->
+    <Content Remove="Samples\samples.v1.json" />
+    <None Remove="Samples\samples.v1.json" />
+    <EmbeddedResource Include="Samples\samples.v1.json" LogicalName="Rendlio.Playground.Api.Samples.samples.v1.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Playground.Api.Tests" />
+  </ItemGroup>
+
+</Project>
