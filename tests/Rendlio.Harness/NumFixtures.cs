@@ -619,10 +619,10 @@ internal static class NumFixtures
     ];
 
     /// <summary>
-    /// <see cref="Date1904"/>'s cells. The workbook declares <c>date1904="1"</c>, and four of the
-    /// six cases override it back to 1900 on the same cell — the shape
-    /// <see cref="GroupingScaling"/> already uses for its two cultures, so the only thing that
-    /// differs between a pair of expectations is the date system.
+    /// <see cref="Date1904"/>'s cells: four of them, carrying seven cases. The workbook declares
+    /// <c>date1904="1"</c>, and three of those cases override it back to 1900 on a cell that also
+    /// has a 1904 one — the shape <see cref="GroupingScaling"/> already uses for its two cultures,
+    /// so the only thing that differs between a pair of expectations is the date system.
     /// </summary>
     internal static IReadOnlyList<NumFixtureCell> Date1904Cells { get; } =
     [

@@ -215,18 +215,22 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             return NoConditionalSectionMatched(value.Number, format);
         }
 
+        // Both of these take `selection.Value`, not `value.Number`, for the reason every kind below
+        // does: §6 step 2.2 hands the negative branch of a two-or-more-section code `|v|` and
+        // requires the section to supply its own sign, so `[h]:mm;[Red]-[h]:mm` — the ordinary way
+        // to spell a negative duration — must reach §10.2 step 2 as a positive value. Rendering the
+        // cell's own value here instead would fire §10.5 rule 4 on a section §6 already negated for:
+        // a hash fill and a W2106 under 1900, and a minus printed twice under 1904.
         if (section.Kind == SectionKind.Date)
         {
             // §10 renders the whole section itself — serial decomposition and the token walk — so it
-            // returns a FormatResult rather than segments for the switch below. The serial it reads
-            // is the cell's, not §6's: §10.1 rule 1 answers a negative serial with the hash fill,
-            // which is a different question from the |v| the numeric renderers are handed.
-            return DateRenderer.Render(value.Number, section, format.Date1904);
+            // returns a FormatResult rather than segments for the switch below.
+            return DateRenderer.Render(selection.Value, section, format.Date1904);
         }
 
         if (section.Kind == SectionKind.Elapsed)
         {
-            return ElapsedRenderer.Render(value.Number, section, format.Date1904);
+            return ElapsedRenderer.Render(selection.Value, section, format.Date1904);
         }
 
         IReadOnlyList<OutSegment> segments = section.Kind switch

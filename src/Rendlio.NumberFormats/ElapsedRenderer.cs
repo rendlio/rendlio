@@ -29,7 +29,13 @@ internal static class ElapsedRenderer
     internal static FormatResult Render(double value, FormatSection section, bool date1904)
     {
         DisplayUnit unit = DateSerial.FinestUnit(section.Tokens);
-        ElapsedParts parts = DateSerial.DecomposeElapsed(value, unit, date1904);
+
+        // Rule 4's sign is decided from §5's own precompute rather than from the date system: on an
+        // elapsed section `Elapsed1904Negatable` IS `date1904` (Compile sets it from that input and
+        // the program is immutable), and FS-02 §5 declares the flag for exactly this decision.
+        // `date1904` is still needed below, where §10.1 rule 1's W2106 and rule 6's W2111 are told
+        // apart — that choice is the date system's and not this flag's.
+        ElapsedParts parts = DateSerial.DecomposeElapsed(value, unit, section.Elapsed1904Negatable);
         if (parts.Status != DateSerialStatus.Mapped)
         {
             return DateRenderer.HashFill(value, section, parts.Status, date1904);

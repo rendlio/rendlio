@@ -48,7 +48,9 @@ Two readings this fixture deliberately does **not** exercise, because they are r
   owns what Excel does.
 - **What bounds an elapsed section.** §10.5 rule 7: §10.1 rule 6's 9999-12-31 bound is not reached
   from here, because rule 6 words a serial with no *calendar date* and rule 6's own rejection leaves
-  an elapsed section with no calendar field to want one. Also **OPEN-22**.
+  an elapsed section with no calendar field to want one. What bounds it instead is `|v| < 10⁷`, the
+  magnitude §10.2 step 2's arithmetic is exact over — a bound of this module and not a measured Excel
+  ceiling. Also **OPEN-22**, whose probe row carries both edges.
 
 ## Provenance
 
