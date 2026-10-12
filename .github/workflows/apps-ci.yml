@@ -105,8 +105,12 @@ jobs:
           path: artifacts/apps-test-results
           retention-days: 30
 
-  apps-build-test:
-    name: apps-build-test
+  # One job per lane solution, named after the lane so the check list says which lane is red — the
+  # convention the licence-service job above set. This one is B2's `apps/apps.sln`: today the stub
+  # CLI and the conformance suite, later playground-api and converter-worker. The stub disappears
+  # at swap day; the job does not.
+  playground:
+    name: playground
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -162,6 +166,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apps-test-results
+          name: apps-test-results-playground
           path: artifacts/apps-test-results
           retention-days: 30
