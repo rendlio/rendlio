@@ -54,12 +54,25 @@ jobs:
       # The lane applications under apps/ are NOT members of rendlio.sln (their own CI is
       # apps-ci.yml), but the licence gate below scans every packages.lock.json in the repo —
       # apps/ included — and --require-nuspec needs each of those packages restored into the local
-      # cache to cross-check its declared licence. Without this line the gate would report DEP013
+      # cache to cross-check its declared licence. Without these lines the gate would report DEP013
       # for the whole Lane B graph on a cold runner. Restore only: nothing here builds or tests
       # apps/, so the engine's build, format, test and SBOM scope stay engine-only.
+      #
+      # apps/apps.sln joins the list with ADR-010, which pins the first Lane B packages the engine
+      # does not itself use. Until then every package/version pair in that solution also appeared
+      # in a rendlio.sln project's lock file, so `dotnet restore rendlio.sln` warmed all of them
+      # and the line would have been inert (apps/README.md, "Dependencies", says exactly that and
+      # names this as the change that ends it). It is here BEFORE the first B2 reference rather
+      # than in the PR that adds one, because that PR is a Lane B PR and may not edit this file.
+      #
+      # The coupling this creates is real and belongs to the lane: RestoreLockedMode is on in CI
+      # (Directory.Build.props), so a drifted apps lock file now fails the ENGINE's restore, not
+      # just apps-ci.yml. Keeping apps lock files fresh (`dotnet restore <lane solution>` after any
+      # PackageReference change, lock file committed) is the lane's job.
       - name: Restore
         run: |
           dotnet restore rendlio.sln
+          dotnet restore apps/apps.sln
 
       # Dependency licence-policy gate (FS-00 §5, FS-12 §15.6; contract in
       # tools/licence-gate/README.md). Deliberately placed BEFORE the build: a banned

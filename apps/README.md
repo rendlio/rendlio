@@ -96,13 +96,21 @@ engine's CI red for everyone.
 package's declared licence against the copy in the runner's NuGet cache, so a package named in an
 `apps/` lock file but never restored is `DEP013`, not a pass. That is why `build.yml` restores
 `apps/licence-service/Rendlio.Commerce.sln` next to `rendlio.sln`: B3's Azure Functions graph exists
-nowhere else in the repo. `apps/apps.sln` needs no line of its own, and the reason is checkable
-rather than hopeful — every package/version pair in the conformance suite's lock file also appears
-in a `rendlio.sln` project's lock file, so `dotnet restore rendlio.sln` already warms all of them.
-The first B2 package the engine does not itself use ends that, and the restore line is then an
-M1-queue change like the pin and the policy rows. Check it the way this claim was checked: compare
-the `resolved` versions in this lane's `packages.lock.json` against the ones under `src/`, `tests/`
-and `tools/`.
+nowhere else in the repo. `apps/apps.sln` used to need no line of its own, and the reason was
+checkable rather than hopeful — every package/version pair in the conformance suite's lock file also
+appeared in a `rendlio.sln` project's lock file, so `dotnet restore rendlio.sln` already warmed all
+of them. **ADR-010 ended that**: it pins the first B2 packages the engine does not itself use
+(`Azure.Storage.*`, `Microsoft.Extensions.Hosting`, `OpenTelemetry*`, `Testcontainers*`), so
+`build.yml` now restores `apps/apps.sln` too. Two consequences for this lane. `RestoreLockedMode` is
+on in CI, so a drifted lock file under `apps/` fails the **engine's** restore and not only
+`apps-ci.yml` — restore the lane solution and commit the lock file with any `PackageReference`
+change. And the B2 set is now pinned *and* recorded ahead of the services that will use it, so
+referencing one of those ids is a lane-local PR; check what is available in the
+`apps/playground-api + apps/converter-worker` group of the root `Directory.Packages.props` before
+assuming a package needs an M1-queue item at all. Note the 20 shared ids ADR-010 §"What still has to
+land" could not cover — `Azure.Core`, `Azure.Identity` and the `Microsoft.Extensions.*` abstractions
+the licence service already resolves are scoped `projects-only` to B3's three directories, so the
+first playground PR that resolves one needs its companion M1-queue item to widen that list.
 
 The practical effect is a bias toward the BCL, and it is a healthy one: the conformance suite's
 JSON-Schema validator, PDF cross-reference reader and PNG decoder are all in-repo and BCL-only, for
