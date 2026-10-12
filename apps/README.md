@@ -16,13 +16,14 @@ holds the playground service; it holds no engine code and never will.
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 
-Only `apps/stub-cli/` and `apps/cli-conformance/` exist today; the rest arrive with their own work
-items. Review routing for all five is the block at the end of `.github/CODEOWNERS` — per-directory
-lines, never a bare `/apps/` catch-all (CODEOWNERS is last-match-wins, and a catch-all would claim
-the other lane's directory). The team slugs in that block are placeholders, exactly like the
-`@rendlio-…` handles the rest of the file carries; the real slugs are decided once at kickoff and
-substituted in one edit. **A GitHub team without write access to the repo is silently ignored by
-CODEOWNERS**, so creating the teams is part of substituting the slugs, not a later step.
+`apps/stub-cli/`, `apps/cli-conformance/` and `apps/licence-service/` exist today; the two
+playground services arrive with their own work items. Review routing for all five is the block at
+the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
+(CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
+slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file
+carries; the real slugs are decided once at kickoff and substituted in one edit. **A GitHub team
+without write access to the repo is silently ignored by CODEOWNERS**, so creating the teams is
+part of substituting the slugs, not a later step.
 
 ## Rule 1 — the engine's surface is not ours
 
@@ -68,6 +69,8 @@ block above and route this lane's reviews to the engine lead.
 
 Test suites here get the same `Given_When_Then` method-name relaxation the root `.editorconfig`
 grants `tests/**` and `tools/*.Tests/**`; it is in `apps/.editorconfig`, which weakens nothing else.
+Its two sections cover both layouts above — `apps/<lane>/tests/**` and `apps/<lane>/*.Tests/**` —
+so a new lane needs no `.editorconfig` of its own.
 
 ## Dependencies — read this before adding a `PackageReference`
 
@@ -85,6 +88,18 @@ A new package is a three-part change to files we may not touch — a root pin, p
 package *and its whole transitive closure*, and an ADR under `docs/adr/` — so it goes through an
 M1-queue item **before** the Lane B PR that references it. Filing the lane PR first just makes the
 engine's CI red for everyone.
+
+**Sometimes there is a fourth part, and it is easy to miss.** `--require-nuspec` cross-checks each
+package's declared licence against the copy in the runner's NuGet cache, so a package named in an
+`apps/` lock file but never restored is `DEP013`, not a pass. That is why `build.yml` restores
+`apps/licence-service/Rendlio.Commerce.sln` next to `rendlio.sln`: B3's Azure Functions graph exists
+nowhere else in the repo. `apps/apps.sln` needs no line of its own, and the reason is checkable
+rather than hopeful — every package/version pair in the conformance suite's lock file also appears
+in a `rendlio.sln` project's lock file, so `dotnet restore rendlio.sln` already warms all of them.
+The first B2 package the engine does not itself use ends that, and the restore line is then an
+M1-queue change like the pin and the policy rows. Check it the way this claim was checked: compare
+the `resolved` versions in this lane's `packages.lock.json` against the ones under `src/`, `tests/`
+and `tools/`.
 
 The practical effect is a bias toward the BCL, and it is a healthy one: the conformance suite's
 JSON-Schema validator, PDF cross-reference reader and PNG decoder are all in-repo and BCL-only, for
@@ -113,6 +128,12 @@ to `rendlio.sln` — and that membership has three consequences nobody asked for
 projects, and the plan's `apps.slnf` is read as "the lane's own solution entry point". The lane's
 CI is `.github/workflows/apps-ci.yml`; the engine's `build.yml` still runs on every PR, so an
 apps PR is checked by both and neither workflow needs to know about the other.
+
+**One solution per lane, not one for all of `apps/`.** `apps/apps.sln` lists the B2 projects and
+nothing else. `apps-ci.yml` follows from it — one job per lane solution, added
+to the shared workflow rather than forked into a second one ("add a job, do not fork the workflow",
+that file's own header). So the lanes never wait on each other's restore, and a red lane names
+itself in the check list.
 
 If the M1 lead prefers `rendlio.sln` membership after all, that is an M1-queue change (it edits
 `spec/test-assemblies.json` and `rendlio.sln`), not a Lane B one.
