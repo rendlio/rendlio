@@ -60,7 +60,7 @@ features:
 
   # --- NUM (FS-02) ---
   - { id: F-NUM-bool-error,     area: NUM, title: "TRUE/FALSE and error literal passthrough",           milestone: M1,  fs: FS-02, fixtures: [NUM/bool-error] }
-  - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02, fixtures: [STY/numfmt-builtin-ids] }
+  - { id: F-NUM-builtin,        area: NUM, title: "built-in numFmtId 0–58 table incl. reserved fallback", milestone: M1,  fs: FS-02, fixtures: [NUM/builtins, STY/numfmt-builtin-ids] }
   - { id: F-NUM-cjk-era,        area: NUM, title: "Era tokens g/e, [DBNum1..4]", milestone: M5,  fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-color,          area: NUM, title: "[Red] named + [ColorN] indexed colours",             milestone: M1,  fs: FS-02, fixtures: [NUM/colors] }
   - { id: F-NUM-condition,      area: NUM, title: "[>=100] conditions and fallback rules",              milestone: M1,  fs: FS-02, fixtures: [NUM/conditions] }

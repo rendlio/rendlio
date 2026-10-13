@@ -282,6 +282,37 @@ public class NumberFormatParserTargetTests
         "skip-then-paren-negative.fmt",
         "accounting-currency-fill.fmt",
         "date-with-fill-and-skips.fmt",
+
+        // FS-02 §16's fixture — the sixteen codes only it carries, all clean. That they compile
+        // without a diagnostic is not a choice this table made: fifteen of the sixteen are codes
+        // §16 itself publishes, and FS-02 publishing a code Rendlio then rejects would be a defect
+        // in one of the two. `BuiltInFormatCodesTests.Every_pinned_code_compiles_without_a_diagnostic`
+        // asserts that for the whole table; these rows are the same claim reached through the seed
+        // bytes, which is what makes the corpus half of it falsifiable.
+        //
+        // The eight accounting ones are the corpus's first two-section codes whose second section
+        // is a live branch — `four-section-numeric.fmt` is hand-authored and four sections deep —
+        // so §3's 2-section rule, §4's `_)` skip and §14's modifier finally sit in a code with one
+        // section boundary for a byte flip to move. Four pairs differ by the `[Red]` alone and two
+        // by a single literal space, which gives AFL adjacent seeds to walk between.
+        // `minute-second-subsecond-unseparated.fmt` is the one §16 code with no separator between
+        // two date fields, so `mmss` is four letters the tokenizer has to split unaided.
+        "accounting-currency.fmt",
+        "accounting-currency-red.fmt",
+        "accounting-currency-cents.fmt",
+        "accounting-currency-cents-red.fmt",
+        "percent-two-fraction-digits.fmt",
+        "date-day-month-year-abbrev.fmt",
+        "date-day-month-abbrev.fmt",
+        "date-month-year-abbrev.fmt",
+        "time-12-hour-seconds.fmt",
+        "time-hour-minute-second.fmt",
+        "date-us-short-year-time.fmt",
+        "accounting-plain.fmt",
+        "accounting-plain-red.fmt",
+        "accounting-plain-cents.fmt",
+        "accounting-plain-cents-red.fmt",
+        "minute-second-subsecond-unseparated.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>

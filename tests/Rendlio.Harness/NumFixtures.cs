@@ -79,6 +79,9 @@ internal static class NumFixtures
     /// <summary>FS-02 §17 rule 1 — which value kinds the column-too-narrow rule may hash.</summary>
     internal const string HashFill = "NUM/hash-fill";
 
+    /// <summary>FS-02 §16 — every implicit built-in id, rendered through the code §16 gives it.</summary>
+    internal const string Builtins = "NUM/builtins";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -169,6 +172,71 @@ internal static class NumFixtures
     /// </summary>
     private const double EraProbeSerial = 44927;
 
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for every id whose §16 code is a plain Number section — the
+    /// pinned 0–4, and every id taking §16's <c>General</c> fallback. The same value the two grammar
+    /// fixtures use, for the same reason: the fixture is about the id, so one value across its
+    /// number cells makes a difference between two of them attributable to the id and nothing else.
+    /// </summary>
+    private const double BuiltinNumberProbe = 1234.5;
+
+    /// <summary>
+    /// The negative half of <see cref="BuiltinNumberProbe"/>, carried by a second cell for each of
+    /// §16's eight two-section ids (5–8, 37–40). §3's 2-section rule renders it through section 2
+    /// on <c>|v|</c> with no automatic minus, which is the only way those codes' parenthesised shape
+    /// — and the <c>[Red]</c> four of them carry — is reached at all.
+    /// </summary>
+    private const double BuiltinNegativeProbe = -1234.5;
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for ids 9 and 10. A fraction rather than
+    /// <see cref="BuiltinNumberProbe"/> so §7 step 3's ×100 lands inside two digits, and one whose
+    /// hundredths differ from its rounded units (45.67 → <c>46%</c>), so <c>0%</c> and <c>0.00%</c>
+    /// cannot agree by accident.
+    /// </summary>
+    private const double BuiltinPercentProbe = 0.4567;
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for ids 11 and 48 — <c>NUM/scientific</c>'s own value, so the
+    /// engineering snap §8 step 3 makes at <c>i = 3</c> is read here against the same number the
+    /// fixture that owns §8 reads it against.
+    /// </summary>
+    private const double BuiltinScientificProbe = 12200000;
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for ids 12 and 13 — <c>NUM/fractions</c>' π, whose two digit
+    /// budgets give two different convergents (<c>3 1/7</c> and <c>3 14/99</c>). A value that gave
+    /// both ids the same fraction would not tell <c>?/?</c> from <c>??/??</c>.
+    /// </summary>
+    private const double BuiltinFractionProbe = 3.14159;
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for every id whose §16 code is a Date section: the pinned
+    /// 14–22, 45 and 46, and the reserved date ids 27–36 and 50–58 taking §16's <c>m/d/yyyy</c>
+    /// fallback. 2023-01-01 08:42:27 — <see cref="EraProbeSerial"/>'s day carrying
+    /// <c>NUM/elapsed</c>'s time of day, so every field §16's date codes can name (year, month, day,
+    /// hour, minute, second, and the 12-hour switch) is a different number.
+    /// </summary>
+    private const double BuiltinDateProbe = 44927.3628125;
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s probe for id 47 alone: 2023-01-01 08:42:48.6, the same day with a
+    /// non-zero tenth of a second. <c>mmss.0</c> is the one §16 code with a subsecond field, and on
+    /// <see cref="BuiltinDateProbe"/> its digit would be <c>0</c> — which cannot tell a rendered
+    /// remainder from a hard-coded zero.
+    /// </summary>
+    private const double BuiltinSubSecondProbe = 44927.3630625;
+
+    /// <summary>
+    /// The value on <see cref="Builtins"/>' second cell for id 30 — 2023-03-15, a different date
+    /// from <see cref="BuiltinDateProbe"/> so the two cells cannot be told apart only by their id.
+    /// Two cells on one reserved id is what makes §16's "emit W2103 once per id" falsifiable.
+    /// </summary>
+    private const double BuiltinRepeatedReservedProbe = 45000;
+
+    /// <summary>The text <see cref="Builtins"/>' id-49 cell carries — §16's only text code, <c>@</c>.</summary>
+    private const string BuiltinTextProbe = "abc";
+
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
     [
@@ -192,6 +260,7 @@ internal static class NumFixtures
         Fractions,
         FillSkip,
         HashFill,
+        Builtins,
     ];
 
     /// <summary>
@@ -222,6 +291,7 @@ internal static class NumFixtures
         Fractions,
         FillSkip,
         HashFill,
+        Builtins,
     ];
 
     /// <summary>
@@ -906,6 +976,149 @@ internal static class NumFixtures
         NumFixtureCell.OfNumber("# ?/?", -0.5),
     ];
 
+    /// <summary>
+    /// The <c>numFmt</c> elements <see cref="Builtins"/>' styles part declares — exactly one, on
+    /// id <b>58</b>. §16's closing sentence is "a workbook that redefines a built-in id via an
+    /// explicit <c>numFmt</c> element wins over this table", and this is that workbook: id 58 is a
+    /// reserved id whose §16 fallback is <c>m/d/yyyy</c> + W2103, and the cell carrying it renders
+    /// the declared code instead, silently.
+    /// </summary>
+    /// <remarks>
+    /// The id is deliberately outside the 0–49 sweep and off the reserved id the sweep's neighbour
+    /// case uses (50): a <c>numFmt</c> collides on the id, so overriding one the sweep asserts would
+    /// replace that id's §16 code everywhere and the sweep would stop being about §16. 58 is the
+    /// last id §16's index reaches, which leaves the whole rest of the table untouched.
+    /// </remarks>
+    internal static IReadOnlyDictionary<int, string> BuiltinOverrides { get; } =
+        new Dictionary<int, string> { [58] = "yyyy-mm-dd" };
+
+    /// <summary>
+    /// <see cref="Builtins"/>'s cells, one per row from <c>A1</c> down, each bound to the built-in
+    /// <c>numFmtId</c> its <c>cellXfs</c> entry names.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The order is the fixture's contract</b>, the same way every list here is: rows 1–50
+    /// are ids 0–49 ascending — §16's "ids 0–49 are implicit" swept whole — then the negative half
+    /// of the eight two-section ids, then the three cells that reach past the sweep (a reserved id
+    /// from 50–58, a second cell on one reserved id, and the explicit override).</para>
+    /// <para><b>Why the codes are spelled here.</b> The workbook carries <em>ids</em>: apart from
+    /// <see cref="BuiltinOverrides"/> its styles part declares no <c>numFmt</c> at all, which is what
+    /// makes these cells implicit ids rather than custom formats. A cell's <c>Code</c> is therefore
+    /// not what the file says — it is the code FS-02 §16 resolves that cell's id to, transcribed
+    /// from the section, and it is here because <c>expected-strings.json</c> binds a case to a code
+    /// and the driver cross-checks the two. That this transcription equals the engine's own table is
+    /// asserted by <c>BuiltinsFixtureTests</c>; this project references no engine project on purpose
+    /// (<see cref="LegacyPaletteEntryCount"/> says why), so the two lists are independent and their
+    /// agreement is a fact rather than a tautology.</para>
+    /// <para><b>Ids 41–44 carry <c>General</c> and no invented code.</b> §16 pins no code for them
+    /// and tracks the transcription as OPEN-12; asserting a code string for those four is the error
+    /// that open decision exists to prevent.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumBuiltinCase> BuiltinCases { get; } =
+    [
+        // Ids 0–4: §16's plain Number codes, over one probe.
+        NumBuiltinCase.OfNumber(0, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(1, "0", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(2, "0.00", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(3, "#,##0", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(4, "#,##0.00", BuiltinNumberProbe),
+
+        // Ids 5–8: the accounting block's positive half — section 1, including the `_)` skip
+        // segment that keeps a positive number's right edge level with a parenthesised negative's.
+        NumBuiltinCase.OfNumber(5, "$#,##0_);($#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(6, "$#,##0_);[Red]($#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(7, "$#,##0.00_);($#,##0.00)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(8, "$#,##0.00_);[Red]($#,##0.00)", BuiltinNumberProbe),
+
+        // Ids 9–13, 48: the remaining Number-section kinds §16 reaches — percent, scientific at
+        // both mantissa widths, and the two fraction budgets.
+        NumBuiltinCase.OfNumber(9, "0%", BuiltinPercentProbe),
+        NumBuiltinCase.OfNumber(10, "0.00%", BuiltinPercentProbe),
+        NumBuiltinCase.OfNumber(11, "0.00E+00", BuiltinScientificProbe),
+        NumBuiltinCase.OfNumber(12, "# ?/?", BuiltinFractionProbe),
+        NumBuiltinCase.OfNumber(13, "# ??/??", BuiltinFractionProbe),
+
+        // Ids 14–22: §16's date and date-time codes, over one serial.
+        NumBuiltinCase.OfNumber(14, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(15, "d-mmm-yy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(16, "d-mmm", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(17, "mmm-yy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(18, "h:mm AM/PM", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(19, "h:mm:ss AM/PM", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(20, "h:mm", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(21, "h:mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(22, "m/d/yy h:mm", BuiltinDateProbe),
+
+        // Ids 23–26: §16's reserved non-date block — General, and a number to render through it.
+        NumBuiltinCase.OfNumber(23, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(24, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(25, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(26, "General", BuiltinNumberProbe),
+
+        // Ids 27–36: §16's reserved CJK date block — m/d/yyyy, so a serial.
+        NumBuiltinCase.OfNumber(27, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(28, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(29, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(30, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(31, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(32, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(33, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(34, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(35, "m/d/yyyy", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(36, "m/d/yyyy", BuiltinDateProbe),
+
+        // Ids 37–40: the second accounting block's positive half. 37 and 38 carry a literal space
+        // before the `;` and 39 and 40 do not — §16's own text, and a rendering difference.
+        NumBuiltinCase.OfNumber(37, "#,##0 ;(#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(38, "#,##0 ;[Red](#,##0)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(39, "#,##0.00;(#,##0.00)", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(40, "#,##0.00;[Red](#,##0.00)", BuiltinNumberProbe),
+
+        // Ids 41–44: no pinned code (OPEN-12), so §16's General fallback and a number — the same
+        // treatment 23–26 take, and no code string of their own.
+        NumBuiltinCase.OfNumber(41, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(42, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(43, "General", BuiltinNumberProbe),
+        NumBuiltinCase.OfNumber(44, "General", BuiltinNumberProbe),
+
+        // Ids 45–47: the time-only block. 45 and 47 are both §10.3 cases — an `mm` run whose
+        // nearest following date field is `ss`, so minutes — and 46 is §16's one elapsed code.
+        NumBuiltinCase.OfNumber(45, "mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(46, "[h]:mm:ss", BuiltinDateProbe),
+        NumBuiltinCase.OfNumber(47, "mmss.0", BuiltinSubSecondProbe),
+
+        // Ids 48–49: the engineering exponent, and §16's only text code.
+        NumBuiltinCase.OfNumber(48, "##0.0E+0", BuiltinScientificProbe),
+        NumBuiltinCase.OfText(49, "@", BuiltinTextProbe),
+
+        // The negative half of the two-section ids. Section 2 renders |v| with no automatic minus
+        // (§3), so the parentheses are the sign — and four of the eight put the value in [Red].
+        NumBuiltinCase.OfNumber(5, "$#,##0_);($#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(6, "$#,##0_);[Red]($#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(7, "$#,##0.00_);($#,##0.00)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(8, "$#,##0.00_);[Red]($#,##0.00)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(37, "#,##0 ;(#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(38, "#,##0 ;[Red](#,##0)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(39, "#,##0.00;(#,##0.00)", BuiltinNegativeProbe),
+        NumBuiltinCase.OfNumber(40, "#,##0.00;[Red](#,##0.00)", BuiltinNegativeProbe),
+
+        // Past the sweep. §16 indexes 0–58, so one id from the half of the reserved date block
+        // that sits above 49 is here to show the table does not stop where the implicit ids do.
+        NumBuiltinCase.OfNumber(50, "m/d/yyyy", BuiltinDateProbe),
+
+        // A second cell on id 30, which is what makes "emit W2103 once per id" falsifiable: two
+        // referencing xfs, one warning.
+        NumBuiltinCase.OfNumber(30, "m/d/yyyy", BuiltinRepeatedReservedProbe),
+
+        // §16's closing sentence: the declared numFmt on id 58 wins over the fallback that id
+        // would otherwise take, and takes its W2103 with it.
+        NumBuiltinCase.OfNumber(58, "yyyy-mm-dd", BuiltinDateProbe),
+    ];
+
+    /// <summary><see cref="BuiltinCases"/> as the cell list every driver reads.</summary>
+    internal static IReadOnlyList<NumFixtureCell> BuiltinCells { get; } =
+        [.. BuiltinCases.Select(static one => one.Cell)];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
@@ -932,6 +1145,9 @@ internal static class NumFixtures
         FillSkip => Package(FillSkipCells, columnWidth: FillSkipColumnWidth),
         HashFill => ValuePackage(HashFillCells, HashFillColumnWidth),
 
+        // §16's ids are implicit, so this workbook's cells name them directly and its styles part
+        // declares only the one numFmt that overrides one — a shape neither other writer produces.
+        Builtins => BuiltinPackage(),
         _ => Package(Cells(fixture), date1904: Date1904Workbooks.Contains(fixture)),
     };
 
@@ -965,6 +1181,7 @@ internal static class NumFixtures
         Fractions => FractionCells,
         FillSkip => FillSkipCells,
         HashFill => HashFillCells,
+        Builtins => BuiltinCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -1095,6 +1312,90 @@ internal static class NumFixtures
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
             ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, codes, columnWidth)));
+    }
+
+    /// <summary>
+    /// The same six-part package for <see cref="Builtins"/>: one <c>cellXfs</c> entry per case
+    /// naming that case's <b>built-in</b> <c>numFmtId</c>, and a <c>numFmts</c> element carrying
+    /// only <see cref="BuiltinOverrides"/>.
+    /// </summary>
+    /// <remarks>
+    /// A third writer family rather than a parameter on the other two, because it keys the styles
+    /// part by id where they key it by code. §16's fallbacks map several ids onto one code — nine of
+    /// this workbook's ids resolve to <c>General</c> and twelve to <c>m/d/yyyy</c> — so a code-keyed
+    /// table would collapse each group into one <c>cellXfs</c> entry and the workbook would no longer
+    /// say which id each cell used, which is the only thing this fixture is about.
+    /// </remarks>
+    /// <returns>The container bytes.</returns>
+    private static byte[] BuiltinPackage() =>
+        ZipBuilder.Build(
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text("xl/styles.xml", BuiltinStyles()),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", BuiltinSheet()));
+
+    /// <summary>
+    /// <see cref="Builtins"/>' styles part. Element order, the single font and the two fills are
+    /// byte-identical to the other two writers', so the fixtures differ in the number format and in
+    /// nothing else that could explain a different Excel verdict.
+    /// </summary>
+    /// <returns>The XML.</returns>
+    private static string BuiltinStyles()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<styleSheet xmlns=\"").Append(Main).Append("\">");
+
+        // The overrides only. Every other id this workbook names is implicit (§16), and declaring
+        // one would be exactly the collision §16's closing sentence is about.
+        xml.Append(CultureInfo.InvariantCulture, $"""<numFmts count="{BuiltinOverrides.Count}">""");
+        foreach ((int id, string code) in BuiltinOverrides.OrderBy(static entry => entry.Key))
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<numFmt numFmtId="{id}" formatCode="{Escape(code)}"/>""");
+        }
+
+        xml.Append("</numFmts>");
+        xml.Append(
+            """<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>""");
+        xml.Append(
+            """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append("""<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+        xml.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{BuiltinCases.Count}">""");
+        foreach (NumBuiltinCase one in BuiltinCases)
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<xf numFmtId="{one.Id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""");
+        }
+
+        xml.Append("</cellXfs>");
+        xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        xml.Append("""<dxfs count="0"/>""");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// <see cref="Builtins"/>' sheet: one cell per case, each naming its own <c>cellXfs</c> entry,
+    /// each carrying its value in the shape FS-01 §4.3 reads that kind from.
+    /// </summary>
+    /// <returns>The XML.</returns>
+    private static string BuiltinSheet()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
+        for (int index = 0; index < BuiltinCases.Count; index++)
+        {
+            NumFixtureCell cell = BuiltinCases[index].Cell;
+            xml.Append(CultureInfo.InvariantCulture, $"""<row r="{index + 1}">""");
+            xml.Append(CultureInfo.InvariantCulture, $"""<c r="{CellReference(index)}" s="{index}"{cell.TypeAttribute}>""");
+            xml.Append(cell.Body()).Append("</c></row>");
+        }
+
+        xml.Append("</sheetData></worksheet>");
+        return xml.ToString();
     }
 
     private static string ContentTypes()
@@ -1492,4 +1793,40 @@ internal sealed record NumFixtureCell(
         .Replace("&", "&amp;", StringComparison.Ordinal)
         .Replace("<", "&lt;", StringComparison.Ordinal)
         .Replace(">", "&gt;", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// One cell of <see cref="NumFixtures.Builtins"/>: a built-in <c>numFmtId</c>, the code FS-02 §16
+/// resolves it to, and the value to render through it.
+/// </summary>
+/// <param name="Id">
+/// The <c>numFmtId</c> the cell's <c>cellXfs</c> entry names. Implicit — the styles part declares no
+/// <c>numFmt</c> for it — unless <see cref="NumFixtures.BuiltinOverrides"/> carries it.
+/// </param>
+/// <param name="Cell">
+/// The cell. Its <c>Code</c> is the code §16 resolves <paramref name="Id"/> to (or, for an
+/// overridden id, the code the workbook declares), transcribed from the section rather than read off
+/// the engine — see <see cref="NumFixtures.BuiltinCases"/>.
+/// </param>
+/// <remarks>
+/// A pair rather than a sixth member on <see cref="NumFixtureCell"/>: an id is meaningful for exactly
+/// one fixture, and every other cell list would carry a field it has nothing to put in.
+/// </remarks>
+internal sealed record NumBuiltinCase(int Id, NumFixtureCell Cell)
+{
+    /// <summary>A numeric cell under a built-in id.</summary>
+    /// <param name="id">The <c>numFmtId</c>.</param>
+    /// <param name="code">The code §16 resolves it to.</param>
+    /// <param name="number">The cached value.</param>
+    /// <returns>The case.</returns>
+    internal static NumBuiltinCase OfNumber(int id, string code, double number) =>
+        new(id, NumFixtureCell.OfNumber(code, number));
+
+    /// <summary>A text cell under a built-in id.</summary>
+    /// <param name="id">The <c>numFmtId</c>.</param>
+    /// <param name="code">The code §16 resolves it to.</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The case.</returns>
+    internal static NumBuiltinCase OfText(int id, string code, string text) =>
+        new(id, NumFixtureCell.OfText(code, text));
 }
