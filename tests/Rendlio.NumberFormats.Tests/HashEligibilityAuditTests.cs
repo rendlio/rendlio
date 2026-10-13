@@ -10,8 +10,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// <remarks>
 /// <para><b>Why an audit rather than more per-kind tests.</b> <see cref="FormatResult.Class"/> and
 /// <see cref="FormatResult.NumericHashEligible"/> are decided at nine separate construction sites
-/// across four files — <c>NumberFormatEngine</c>'s five, <c>DateRenderer</c>'s two, and the two
-/// hash routes — each landed by a different child of the FS-02 front against the section of the FS
+/// across three files — <c>NumberFormatEngine</c>'s six, <c>DateRenderer</c>'s two and
+/// <c>ElapsedRenderer</c>'s one, two of them the hash routes §17 rule 1's parenthetical names —
+/// each landed by a different child of the FS-02 front against the section of the FS
 /// that child was implementing. Every one of those children asserted its own site. Nothing until
 /// now read the nine together against §17 rule 1 and §2's class table, which is the only place the
 /// answer is stated as one rule: hashing "applies only when <c>NumericHashEligible</c> (class
@@ -49,13 +50,18 @@ public sealed class HashEligibilityAuditTests
             var data = new TheoryData<string, string, ValueClass, bool>();
 
             // §2's Number row through every section kind that renders: §7's plain numeric section,
-            // §11's General, §7 step 11's literal-only one, and §10's date. Each is a distinct
-            // construction site, and the first three all answer Number/true.
+            // §11's General, §7 step 11's literal-only one, §10's date and §10.5's elapsed. Each is
+            // a distinct construction site, and the first three all answer Number/true.
             data.Add("§7 steps 1–10, plain numeric section", "number:0.00", ValueClass.Number, true);
             data.Add("§11 General, asked for by name", "number:General", ValueClass.Number, true);
             data.Add("§7 step 11, literal-only section", "number:\"n/a\"", ValueClass.Number, true);
             data.Add("§3's empty section hides the value", "number0:0;;", ValueClass.Number, true);
             data.Add("§10 date section, §2's biconditional", "number44927:yyyy-mm-dd", ValueClass.Date, true);
+
+            // §2's biconditional reads "a date/elapsed section", so §5's separately spelled Elapsed
+            // kind answers Date as well. The sweep below cannot show that — class Number satisfies
+            // §17 rule 1 just as well — so the class needs a row of its own.
+            data.Add("§10.5 elapsed section, §2's biconditional", "number1.3628125:[h]:mm", ValueClass.Date, true);
 
             // §17 rule 1's own parenthetical — "and per §6/§10 the hash-fill cases". Both are
             // renderings that ARE a hash fill, and both stay eligible so §17 rule 4 may still
@@ -202,9 +208,9 @@ public sealed class HashEligibilityAuditTests
         //
         // Elapsed was in `staged` until RE-134 landed §10.5 on the base this branch was rebased
         // onto. It moved here rather than being deleted from the partition: `[h]:mm` is one of
-        // SweepCodes, so the sweep above already audits Elapsed's outputs against §17 rule 1's
-        // biconditional. It has no Ledger row yet — that row states the class §2 gives an elapsed
-        // rendering, which is §10.5's decision to make, not this file's.
+        // SweepCodes, so the sweep above audits Elapsed's outputs against §17 rule 1's
+        // biconditional, and the Ledger's §10.5 row pins the class §2's "a date/elapsed section"
+        // gives it — which the biconditional alone cannot, Number satisfying it just as well.
         SectionKind[] staged = [SectionKind.Scientific, SectionKind.Fraction];
         SectionKind[] audited =
         [
