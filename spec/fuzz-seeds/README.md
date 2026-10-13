@@ -254,7 +254,7 @@ fixture that later carries a code with no seed fails the build, which is the mom
 whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the eighteen committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the twenty committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
 fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,
