@@ -38,6 +38,15 @@ The driver's value encoding for the Unknown rows is the convention §13's carrie
 `{"kind":"error","error":"Unknown","text":"#WHAT!"}`. The fourteen spelled kinds carry no `text`,
 because their literal is not data — it is what §13 says they render.
 
+**Where the `text` comes from in a real conversion.** This driver states it, because a
+`spec/fixtures/NUM/*` case is an engine-tier expectation and the engine is a leaf (FS-00 §4) — so
+these cases cannot show that a *parse* supplies it, and for a while nothing did: FS-01 §4.1 had no
+member for an unrecognised literal, and the composition §13 describes was unbuildable (FS-01
+**OPEN-30 (e)**). It is settled: `CellValue.Error.Literal` is the model half, and
+`Fs01Fs02ErrorLiteralCompositionTests` parses **this workbook** and formats `A19`/`A20` through the
+real engine with nothing but what the reader produced. Whichever tier you are reading, that suite is
+the one that ties the `text` field here to a file on disk.
+
 ## Ground truth
 
 **FS-02 §13 and §2's table, which are normative, plus §18 rows 45 and 46, which are Excel-verified.**

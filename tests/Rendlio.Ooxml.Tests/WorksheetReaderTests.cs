@@ -716,6 +716,59 @@ public sealed class WorksheetReaderTests
 
     [Theory]
 
+    // The shape the fixture carries, so the two drives agree on it.
+    [InlineData("#WHAT!")]
+
+    // A literal that only nearly misses one of the fourteen. `#N/A ` (trailing space) and a
+    // case fold are separate strings under the reader's ordinal lookup, and both have to survive
+    // as themselves rather than being normalised into the kind they resemble.
+    [InlineData("#n/a")]
+    [InlineData("#REF!!")]
+
+    // `<v></v>` on a t="e" cell: the file states characters, and §4.3 renders what it carries.
+    // Zero of them is still a literal — the invariant is "non-null iff Unknown", not
+    // "non-empty" — and refusing it here would turn a documented fallback into an exit-5 crash
+    // on a one-cell workbook. Distinct from an absent `v`, which §4.3 makes Blank.
+    [InlineData("")]
+    public void An_unknown_error_literal_reaches_the_model_as_its_own_text(string literal)
+    {
+        // §4.3: "anything else → Unknown carrying that text on CellValue.Error.Literal, which
+        // FS-02 §13 renders" — OPEN-30 (e), settled. The warning quoted the literal before this
+        // member existed; what the member adds is that the characters leave the parse on the
+        // *value*, where a formatter can reach them, rather than only on a diagnostics channel.
+        WorksheetRunResult run = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<sheetData><row r="1"><c r="A1" t="e"><v>{literal}</v></c></row></sheetData>"""));
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(new CellValue.Error(CellError.Unknown, literal));
+
+        // One warning naming the literal, one approximated occurrence, exit 1 — the same shape
+        // every other §4.3 failure branch reports with, and unchanged by the new carrier.
+        run.Count(ParseWarnings.UnknownErrorLiteral).ShouldBe(1);
+        run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Approximated)
+            .Locations.Select(static location => location.Ref).ShouldContain("A1");
+        run.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_t_e_cell_with_no_value_is_blank_rather_than_an_empty_literal()
+    {
+        // The control the theory above needs: §4.3 gives an absent `v` no error at all, so this
+        // cell is Blank and silent. Without it, "" and "no v" would be one case and a reader that
+        // collapsed them could not be caught — and collapsing them the other way would report
+        // W1018 for a cell that states no literal.
+        WorksheetRunResult run = Run(
+            """<sheetData><row r="1"><c r="A1" t="e"/></row></sheetData>""");
+
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Cells.ShouldHaveSingleItem()
+            .Value.ShouldBe(CellValue.Blank.Instance);
+        run.Has(ParseWarnings.UnknownErrorLiteral).ShouldBeFalse();
+    }
+
+    [Theory]
+
     // The attribute half of the same defect. A non-finite row height or column width names no
     // measurable geometry, and FS-03 consumes both — so it is reported and defaulted with every
     // other value outside an attribute's declared set (W2010, FS-01 OPEN-19).

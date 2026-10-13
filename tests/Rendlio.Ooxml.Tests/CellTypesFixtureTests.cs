@@ -166,14 +166,22 @@ public sealed class CellTypesFixtureTests
     [Fact]
     public void An_error_literal_outside_the_fourteen_is_Unknown_and_W1018()
     {
-        // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The literal
-        // survives in the warning — CellValue.Error carries a CellError and no text, which is
-        // FS-01 OPEN-30 (e).
+        // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The literal is on
+        // the model, not only in the warning — OPEN-30 (e), settled — so this asserts the whole
+        // value rather than the kind: an Unknown that lost its text is a different record and
+        // fails here, which is what makes FS-02 §13's composition buildable from the parse alone.
         WorksheetRunResult run = Run();
 
         Cell(run, Reference(ValueFixtures.ErrorLiterals.Count + 1, 2))
-            .Value.ShouldBe(new CellValue.Error(CellError.Unknown));
+            .Value.ShouldBe(
+                new CellValue.Error(CellError.Unknown, ValueFixtures.UnknownErrorLiteral));
         run.Warning(ParseWarnings.UnknownErrorLiteral).Message.ShouldContain(ValueFixtures.UnknownErrorLiteral);
+
+        // And the status the row now states: approximated, because nothing measures what Excel
+        // would display for a literal it refuses to load (§4.3's `e` row, OPEN-30 (e)).
+        run.Feature(Features.F_PARSE_CellValues, FeatureStatus.Approximated)
+            .Locations.Select(static location => location.Ref)
+            .ShouldContain(Reference(ValueFixtures.ErrorLiterals.Count + 1, 2));
     }
 
     [Fact]

@@ -66,9 +66,9 @@ internal interface ICellValueReader
 /// <see cref="CellFormula.HasCachedValue"/>.</para>
 /// <para>The readings §4.3 does not state are recorded as FS-01 <b>OPEN-30</b>: a <c>t="b"</c>
 /// value outside {0,1}, a <c>t="d"</c> value that is not ISO 8601 at all, a <c>t="s"</c> index
-/// that is not a number, a <c>@t</c> outside the seven rows, the literal text of an unknown error
-/// literal — which <see cref="CellValue.Error"/> has nowhere to hold — and an <c>is</c> on a cell
-/// that is not an inline string.</para>
+/// that is not a number, a <c>@t</c> outside the seven rows, and an <c>is</c> on a cell that is
+/// not an inline string. Its sixth reading — where an unknown error literal's text lives — is
+/// <b>settled</b>: <see cref="CellValue.Error.Literal"/> carries it (§4.1, §4.3).</para>
 /// </remarks>
 internal sealed class TypedCellValueReader : ICellValueReader
 {
@@ -353,14 +353,15 @@ internal sealed class TypedCellValueReader : ICellValueReader
             return new CellValue.Error(known);
         }
 
-        // §4.3: "anything else → Unknown, rendered as the literal text, W1018". The kind is
-        // recorded; the literal itself has nowhere to live — §4.1's CellValue.Error carries a
-        // CellError and no text — so the characters survive only in the warning. Recorded as
-        // OPEN-30 (e), because FS-02 owns the display-text rules for error literals and has no
-        // entry to print for Unknown.
+        // §4.3: "anything else → Unknown, rendered as the literal text, W1018" — and §4.1 gives
+        // the kind somewhere to hold that text, so the characters reach FS-02 §13 as data rather
+        // than surviving only in the warning (OPEN-30 (e), settled). Still `approximated`: the
+        // literal prints, but the file names an error kind this engine has no semantics for, and
+        // NUM/bool-error's probe records that Excel refuses to load such a cell at all — so
+        // nothing measures what it would display and `rendered` would be a claim, not a reading.
         Warn(ParseWarnings.UnknownErrorLiteral, [raw], location);
         _report.Add(Features.F_PARSE_CellValues, FeatureStatus.Approximated, location, ApproximatedDetail);
-        return new CellValue.Error(CellError.Unknown);
+        return new CellValue.Error(CellError.Unknown, raw);
     }
 
     private CellValue IsoDate(string? raw, ReportLocation location)
