@@ -60,6 +60,18 @@ public sealed class FractionSectionRenderingTests
     [InlineData("# ?/?", -0.5, " -1/2")]
     [InlineData("0 ?/?", -0.5, "-0 1/2")]
 
+    // …and the third site is the only one step 6's improper mode has, because that mode is defined
+    // by there being no integer digit placeholder at all. The rows above reach it through a `#` that
+    // shows nothing; these reach it through a section that has no integer field to begin with, which
+    // is a different way into the same clause and the one no §18 row and no row above covers. The
+    // pad row is OPEN-16's shipped placement — the minus after the numerator's `?` pads, before its
+    // first digit, exactly as `??0.0E+0` on −12200000 places it — and `?/2` on −0.8 is OPEN-22's
+    // no-carry reading wearing a sign: `num = den` and the value stays in the fraction.
+    [InlineData("?/?", -3.5, "-7/2")]
+    [InlineData("??/??", -3.5, " -7/2 ")]
+    [InlineData("0/0", -3.5, "-7/2")]
+    [InlineData("?/2", -0.8, "-2/2")]
+
     // §7 steps 1–4's scaling reaches §9 too: `v'` is the scaled value.
     [InlineData("# ?/?%", 0.005, " 1/2%")]
     [InlineData("0 ?/?,", 2500, "2 1/2")]
@@ -404,6 +416,83 @@ public sealed class FractionSectionRenderingTests
         // here: the row is falsifiable, and a later change to either string has to say so.
         Render("?.?/?", 2.5).Segments.ShouldBe([new OutText("2.1/2")]);
         Render("# ?/?.0", 0.5).Segments.ShouldBe([new OutText(" 1/ .2")]);
+    }
+
+    [Fact]
+    public void The_rejection_is_scoped_to_the_section_and_replaces_the_whole_program()
+    {
+        // A new compile-time rejection is the risky half of the rule above — it turns a code that
+        // rendered into `General` — so where it stops is worth stating as loudly as where it fires.
+        // It is per-section, as every §5 step 6 rejection but the whole-code ones is: it reads one
+        // section's own point and slash. So a decimal point in the *number* section beside a
+        // fraction section is untouched, and each section keeps rendering its own kind — §6 picking
+        // the second for a negative value and negating it first.
+        Render("0.00;# ?/?", 1.5).Segments.ShouldBe([new OutText("1.50")]);
+        Render("0.00;# ?/?", -1.5).Segments.ShouldBe([new OutText("1 1/2")]);
+
+        // …and when the offending shape *is* one of the sections, §5 step 6 replaces the whole
+        // program rather than that section, which is what `A_rejected_code_carries_only_its_
+        // rejection` states in general and what makes this guard's blast radius a code-level
+        // decision the caller sees once.
+        CompiledFormat rejected = new NumberFormatEngine()
+            .Compile("# ?/?;0.0 ?/?", CultureSpec.EnUs, date1904: false, Palette);
+        rejected.Sections[0].Kind.ShouldBe(SectionKind.General);
+        rejected.Diagnostics.ShouldHaveSingleItem().Code.ShouldBe(NumberFormatWarnings.InvalidFormatCode);
+    }
+
+    [Fact]
+    public void A_slash_bearing_date_code_with_a_subsecond_point_is_still_a_date()
+    {
+        // The shape that looks like it should have been caught: a date section is full of slashes
+        // and §10.6 spells `ss.00`, so Excel's own built-in date-times (§16's id 22 and its
+        // seconds-bearing siblings) carry a slash and a `.` in one section. Three independent things
+        // keep the rule above off them — §4 scopes the point to the numeric body, §10.6's `.` is
+        // folded into the subsecond field before the compiler classifies at all, and a slash needs
+        // digit placeholders on both sides to be a separator, which a date section may not have —
+        // and each is asserted somewhere on its own (`A_dot_in_a_date_section_is_a_literal_not_the_
+        // decimal_point`, `The_rule_above_does_not_reach_a_subsecond_separator`, the `d/16` row of
+        // `A_grammar_violation_becomes_W2101_and_the_General_substitute`). What none of them covers
+        // is the *combination*, which is the spelling a real workbook writes: measured, all three
+        // hold at once, so this is the outcome rather than a fourth mechanism. `DateRenderingTests`
+        // owns what these print; this states that §9's guard is not what decides it.
+        foreach (string code in new[] { "m/d/yy h:mm:ss.00", "m/d/yy h:mm", "[$-409]m/d/yy h:mm:ss.000" })
+        {
+            CompiledFormat compiled = new NumberFormatEngine()
+                .Compile(code, CultureSpec.EnUs, date1904: false, Palette);
+
+            compiled.Sections[0].Kind.ShouldBe(SectionKind.Date, code);
+            compiled.Sections[0].Tokens.ShouldNotContain(
+                static token => token is DecimalPointToken,
+                code);
+            compiled.Diagnostics.ShouldBeEmpty(code);
+        }
+
+        Render("m/d/yy h:mm:ss.00", 1.5).Segments.ShouldBe([new OutText("1/1/00 12:00:00.00")]);
+    }
+
+    [Fact]
+    public void The_point_a_fraction_section_may_keep_is_the_section_cultures_separator()
+    {
+        // The two legal points above are drawn characters, so they are §15's question rather than
+        // §9's: the separator is the *section's* culture's, never the ambient one's, exactly as
+        // `The_decimal_point_is_the_section_cultures_separator` states for §8. Both sites — step 8's
+        // second sign site and the point between the integer part and the numerator — and the
+        // denominator's, which is a third place a `.` can survive in a fraction section.
+        Render("?.?/?", 2.5, Culture("de-DE")).Segments.ShouldBe([new OutText("2,1/2")]);
+        Render("#. ?/?", -0.5, Culture("de-DE")).Segments.ShouldBe([new OutText("-, 1/2")]);
+        Render("# ?/?.0", 0.5, Culture("de-DE")).Segments.ShouldBe([new OutText(" 1/ ,2")]);
+
+        // And step 4's blanking reserves the separator the same way it reserves every other
+        // character of the area — one skip carrying the culture's own character, so the blanked
+        // column is as wide as the drawn one in either culture. That the point between the integer
+        // part and the numerator is inside the blanked area at all is a detail §9 step 4's list
+        // ("numerator, `/`, denominator, surrounding `?`") does not name, so it belongs to OPEN-15's
+        // point-in-a-fraction row with the two strings above; it is pinned here to keep the row
+        // falsifiable, and the width it keeps is what step 4 asks the blanking for.
+        Render("?.?/?", 2.04).Segments
+            .ShouldBe([new OutText("2"), new OutSkip('.'), new OutSkip('?'), new OutSkip('/'), new OutSkip('?')]);
+        Render("?.?/?", 2.04, Culture("de-DE")).Segments
+            .ShouldBe([new OutText("2"), new OutSkip(','), new OutSkip('?'), new OutSkip('/'), new OutSkip('?')]);
     }
 
     [Fact]
