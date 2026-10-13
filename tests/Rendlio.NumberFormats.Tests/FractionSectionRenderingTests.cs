@@ -630,6 +630,28 @@ public sealed class FractionSectionRenderingTests
             () => engine.Format(CellValue.ForNumber(double.PositiveInfinity), compiled));
     }
 
+    [Fact]
+    public void A_text_section_between_the_numeric_ones_does_not_move_which_section_a_negative_takes()
+    {
+        // §9 step 1 reads `v'` from §6, over the list §3 builds: "text sections are removed from the
+        // numeric positional list; numeric selection runs over the remaining sections in order". The
+        // `@` is therefore not S[1] — the fraction section is — and §6 step 2.2 hands it |v|, which
+        // is why the minus is gone and §18 row 20's string comes back out. The positive row is the
+        // discriminator: were the text section counted, k would be 3 and step 2.3 would route a
+        // negative elsewhere.
+        //
+        // Worth its own case because the dispatch this exercises is the *merged* one — §12's text
+        // arm and §9's arrived from different work items — and every other selection case in this
+        // file writes a code with no text section in it.
+        Render("0;@;# ?/?", -2.5).Segments.ShouldBe([new OutText("2 1/2")]);
+        Render("0;@;# ?/?", 2.5).Segments.ShouldBe([new OutText("3")]);
+
+        // Blanking survives the same route, segment for segment: |v| is a whole number, so step 4
+        // zeroes the numerator and the whole fraction area becomes skips (§18 row 23's shape).
+        Render("0;@;# ?/?", -5).Segments.ShouldBe(
+            [new OutText("5"), new OutSkip(' '), new OutSkip('?'), new OutSkip('/'), new OutSkip('?')]);
+    }
+
     private static FormatResult Render(string code, double value, CultureSpec? culture = null)
     {
         var engine = new NumberFormatEngine();

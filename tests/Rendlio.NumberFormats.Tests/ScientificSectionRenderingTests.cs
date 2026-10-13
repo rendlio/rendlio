@@ -269,6 +269,31 @@ public sealed class ScientificSectionRenderingTests
             () => engine.Format(CellValue.ForNumber(double.NegativeInfinity), compiled));
     }
 
+    [Fact]
+    public void A_text_section_between_the_numeric_ones_does_not_move_which_section_a_negative_takes()
+    {
+        // §8 step 1 reads `v'`, and which section supplies it is §6's answer over the list §3 builds:
+        // "text sections are removed from the numeric positional list; numeric selection runs over
+        // the remaining sections in order". So the `@` here is not S[1] — the scientific section is,
+        // and §6 step 2.2 hands it |v|. The positive row is the discriminator: if the text section
+        // were counted, k would be 3 and step 2.3 would send a negative somewhere else entirely.
+        //
+        // Worth its own case because the dispatch this exercises is the *merged* one — §12's text
+        // arm and §8's arrived from different work items — and every other selection case in this
+        // file writes a code with no text section in it at all.
+        Render("0;@;0.00E+00", -12200000).Segments.ShouldBe([new OutText("1.22E+07")]);
+        Render("0;@;0.00E+00", 12200000).Segments.ShouldBe([new OutText("12200000")]);
+
+        // And the section really is being selected rather than the text one silently rendering: a
+        // text *value* under the same program takes the `@` section, which is §12's route and not
+        // §6's, so the two live side by side.
+        new NumberFormatEngine()
+            .Format(
+                CellValue.ForText("txt"),
+                new NumberFormatEngine().Compile("0;@;0.00E+00", CultureSpec.EnUs, date1904: false, Palette))
+            .Segments.ShouldBe([new OutText("txt")]);
+    }
+
     private static FormatResult Render(string code, double value, CultureSpec? culture = null)
     {
         var engine = new NumberFormatEngine();
