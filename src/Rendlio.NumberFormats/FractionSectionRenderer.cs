@@ -23,7 +23,7 @@ namespace Rendlio.NumberFormats;
 /// assignment (which is what makes a numerator's <c>?</c> pads land on the left, step 5's rule),
 /// the sign is §7 step 8's, and both live in <see cref="NumericFields"/> so §7, §8 and §9 cannot
 /// drift apart. Only the denominator is this section's own: step 5 pads it on the right, except that
-/// a <c>0</c> placeholder pulls the digit run over to cover it (OPEN-20).</para>
+/// a <c>0</c> placeholder pulls the digit run over to cover it (OPEN-24).</para>
 /// </remarks>
 internal static class FractionSectionRenderer
 {
@@ -254,7 +254,7 @@ internal static class FractionSectionRenderer
             (best, bestDenominator) = Approximate(numerator, denominator, limit);
         }
 
-        // Steps 2 and 3.5's carry, which only an integer part can receive. OPEN-19 owns the improper
+        // Steps 2 and 3.5's carry, which only an integer part can receive. OPEN-23 owns the improper
         // case: step 6 puts the whole value in the fraction and leaves the carry nowhere to go, so
         // it does not run there and `?/2` on 0.8 renders `2/2` rather than losing the value to a
         // carry no placeholder shows.
@@ -368,7 +368,7 @@ internal static class FractionSectionRenderer
     /// there, which is not the same as how many <c>0</c>s the field has: <c>?0</c> has one forced
     /// zero and one digit, so a count-based pad leaves the digit in slot 0 and the <c>0</c> in slot
     /// 1 pads — printing <c>1/20</c>, the very value this method exists to prevent.</para>
-    /// <para><b>OPEN-20</b> owns how far the run shifts and what the slots left of it emit. The
+    /// <para><b>OPEN-24</b> owns how far the run shifts and what the slots left of it emit. The
     /// minimal shift ships, each remaining placeholder padding per its own character (step 5's own
     /// vocabulary: <c>?</c> a space, <c>#</c> nothing, <c>0</c> a zero), so <c>?/?0</c> on 0.5 is
     /// <c>1/·2</c> and <c>#/#0</c> is <c>1/2</c>; right-aligning the whole field whenever it carries

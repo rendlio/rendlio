@@ -115,7 +115,7 @@ public sealed class FractionSectionRenderingTests
     [Fact]
     public void Improper_mode_keeps_the_whole_value_in_the_fraction_rather_than_carrying()
     {
-        // OPEN-19. Steps 2 and 3.5 write `i += 1`, and step 6's mode has no integer placeholder for
+        // OPEN-23. Steps 2 and 3.5 write `i += 1`, and step 6's mode has no integer placeholder for
         // `i` to reach — so running the carry there would print `0/2` for 0.8 and nothing at all for
         // 1.0. The carry does not run, and the fraction keeps the value.
         Render("?/2", 0.8).Segments.ShouldBe([new OutText("2/2")]);
@@ -173,7 +173,7 @@ public sealed class FractionSectionRenderingTests
         // improper mode reaches the same field.
         Render("?/? 0", 0.5).Segments.ShouldBe([new OutText("1/  2")]);
 
-        // OPEN-20 is what these two spell: the run shifts by the minimum that covers the rightmost
+        // OPEN-24 is what these two spell: the run shifts by the minimum that covers the rightmost
         // `0`, and every placeholder it does not reach pads per its own character — `?` a space,
         // `#` nothing. Right-aligning the whole field whenever it holds a `0` would print `1/02`
         // for both of the rows above and would move this one too; it keeps the value as well, which
