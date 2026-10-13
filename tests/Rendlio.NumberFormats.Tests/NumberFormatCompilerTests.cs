@@ -67,6 +67,12 @@ public sealed class NumberFormatCompilerTests
     [InlineData("[Red][Blue]0", "more than one colour")]
     [InlineData("0E+0E+0", "more than one exponent")]
     [InlineData("0/0/0", "more than one fraction separator")]
+
+    // §5 step 3 classifies a section carrying both a slash and a marker as a fraction, and §9's six
+    // steps have no exponent for the marker to land in — the same one-slot argument as the two
+    // rows above. OPEN-15.
+    [InlineData("0E+0 ?/?", "exponent marker in a fraction section")]
+    [InlineData("# ?/?E+0", "exponent marker in a fraction section")]
     [InlineData("0*", "'*' at section end")]
     [InlineData("0_", "'_' at section end")]
     [InlineData("YYYY", "unexpected character 'Y'")]

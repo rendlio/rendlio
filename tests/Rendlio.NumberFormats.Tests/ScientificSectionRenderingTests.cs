@@ -1,0 +1,190 @@
+using Rendlio.Model;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// FS-02 §8's render steps for a <see cref="SectionKind.Scientific"/> section, step by step.
+/// </summary>
+/// <remarks>
+/// <para>The normative assertions are the fixture — <c>NUM/scientific</c> carries §18's rows 17, 18
+/// and 48 verbatim through <see cref="ExpectedStringsFixtureTests"/>. This file is the other half:
+/// the mechanics of each numbered step in isolation, and the cases no §18 row reaches — the snap at
+/// both signs of the exponent, the re-round overflow's neighbours, the exponent field's two padding
+/// rules, and the double-range extremes.</para>
+/// <para>Every expectation here is read off §8's own text, never off an Excel observation.</para>
+/// </remarks>
+public sealed class ScientificSectionRenderingTests
+{
+    private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
+
+    /// <param name="code">The format code.</param>
+    /// <param name="value">The cell value.</param>
+    /// <param name="expected">The one coalesced text run §18's canonical form expects.</param>
+    [Theory]
+
+    // Steps 2–4 with i = 1: plain normalised scientific, the mantissa rounded at f.
+    [InlineData("0.00E+00", 12200000, "1.22E+07")]
+    [InlineData("0.0E+0", 12200000, "1.2E+7")]
+    [InlineData("0E+0", 12200000, "1E+7")]
+    [InlineData("0.00E+00", 1, "1.00E+00")]
+    [InlineData("0.00E+00", 0.0000122, "1.22E-05")]
+    [InlineData("0.000E+00", 1.2345e7, "1.235E+07")]
+
+    // Step 3's snap with i = 3 and i = 2, above and below 1. Every leading placeholder counts
+    // towards i, so `#0` snaps to even exponents and `##0` to multiples of three. floor(e0 / i)
+    // is a floor: below 1 a truncating division answers one step higher and moves a whole
+    // exponent — 1.22e-5 under `#0.0E+0` would be `0.1E-4` rather than `12.2E-6`.
+    [InlineData("##0.0E+0", 12200000, "12.2E+6")]
+    [InlineData("##0.0E+0", 1220000, "1.2E+6")]
+    [InlineData("##0.0E+0", 122000000, "122.0E+6")]
+    [InlineData("##0.0E+0", 0.0000122, "12.2E-6")]
+    [InlineData("##0.0E+0", 0.00122, "1.2E-3")]
+    [InlineData("##0.0E+0", 0.122, "122.0E-3")]
+    [InlineData("#0.0E+0", 0.0000122, "12.2E-6")]
+    [InlineData("#0.0E+0", 0.000122, "1.2E-4")]
+
+    // Step 5: the rounding that pushes the mantissa to 10^i, and its neighbours on both sides.
+    [InlineData("0.0E+0", 9.999, "1.0E+1")]
+    [InlineData("0.0E+0", 9.94, "9.9E+0")]
+    [InlineData("0.0E+0", 9.95, "1.0E+1")]
+    [InlineData("0E+0", 9.5, "1E+1")]
+    [InlineData("##0.0E+0", 999.99, "1.0E+3")]
+
+    // Step 6's sign rule, both markers and both signs of the exponent.
+    [InlineData("0.00E-00", 12200000, "1.22E07")]
+    [InlineData("0.00E-00", 0.0000122, "1.22E-05")]
+    [InlineData("0.00e+00", 12200000, "1.22e+07")]
+    [InlineData("0.00e-00", 0.0000122, "1.22e-05")]
+
+    // Step 6's exponent width: zero-padded to the placeholder count, wider when it must be.
+    [InlineData("0.0E+000", 12200000, "1.2E+007")]
+    [InlineData("0.0E+0", 1.22e100, "1.2E+100")]
+    [InlineData("0.0E+0", 1.22e-100, "1.2E-100")]
+    [InlineData("0.0E+0000", 1.22e100, "1.2E+0100")]
+
+    // Step 1's zero, at every mantissa and exponent width.
+    [InlineData("0.00E+00", 0, "0.00E+00")]
+    [InlineData("##0.0E+0", 0, "0.0E+0")]
+    [InlineData("0.00E-00", 0, "0.00E00")]
+
+    // Step 6's "per §7 steps 6–9": the mantissa's pads and sign are §7's.
+    [InlineData("0.00E+00", -12200000, "-1.22E+07")]
+    [InlineData("##0.0E+0", -12200000, "-12.2E+6")]
+    [InlineData("0.0##E+0", 1.2e7, "1.2E+7")]
+    [InlineData("0.0??E+0", 1.2e7, "1.2  E+7")]
+    [InlineData("??0.0E+0", 12200000, " 12.2E+6")]
+    public void A_scientific_section_renders_what_the_step_states(string code, double value, string expected) =>
+        Render(code, value).Segments.ShouldBe([new OutText(expected)]);
+
+    [Fact]
+    public void The_exponent_comes_off_the_decimal_digits_rather_than_a_floating_logarithm()
+    {
+        // Step 2 says so in as many words. A value whose binary log10 lands a hair under an integer
+        // is where the two disagree: 1e23 is not exactly representable, and Math.Log10 of the
+        // nearest double answers 23 only because it rounds — the digits answer it outright.
+        Render("0.00E+00", 1e23).Segments.ShouldBe([new OutText("1.00E+23")]);
+        Render("0.00E+00", 1e-23).Segments.ShouldBe([new OutText("1.00E-23")]);
+
+        // The extremes of the double range, where a logarithm has the least room left.
+        Render("0.00E+00", double.MaxValue).Segments.ShouldBe([new OutText("1.80E+308")]);
+        // decimal15 starts from the "R" round-trip string, so the smallest subnormal enters as
+        // its shortest round-trippable spelling — 5E-324, not the exact 4.94065...E-324 — and
+        // §8 renders that. The exponent is still the digits' own (§7's decimal15, §8 step 2).
+        Render("0.00E+00", double.Epsilon).Segments.ShouldBe([new OutText("5.00E-324")]);
+    }
+
+    [Fact]
+    public void The_engineering_snap_holds_across_a_whole_run_of_exponents()
+    {
+        // Step 3 with i = 3 partitions the exponents into runs of three, and the mantissa's integer
+        // digit count is what moves inside a run. Walking a decade at a time is what shows the
+        // partition rather than one point of it.
+        Render("##0.0E+0", 1e0).Segments.ShouldBe([new OutText("1.0E+0")]);
+        Render("##0.0E+0", 1e1).Segments.ShouldBe([new OutText("10.0E+0")]);
+        Render("##0.0E+0", 1e2).Segments.ShouldBe([new OutText("100.0E+0")]);
+        Render("##0.0E+0", 1e3).Segments.ShouldBe([new OutText("1.0E+3")]);
+        Render("##0.0E+0", 1e-1).Segments.ShouldBe([new OutText("100.0E-3")]);
+        Render("##0.0E+0", 1e-2).Segments.ShouldBe([new OutText("10.0E-3")]);
+        Render("##0.0E+0", 1e-3).Segments.ShouldBe([new OutText("1.0E-3")]);
+        Render("##0.0E+0", 1e-4).Segments.ShouldBe([new OutText("100.0E-6")]);
+    }
+
+    [Fact]
+    public void The_scaling_of_step_1_is_seven_steps_1_to_4()
+    {
+        // Step 1 is "the value after §7 steps 1–4", so the trailing commas and the percents scale
+        // the value before the exponent is taken off it — and they compose into one exact shift.
+        Render("0.0E+0%", 0.0122).Segments.ShouldBe([new OutText("1.2E+0%")]);
+        Render("0.0E+0,", 12200000).Segments.ShouldBe([new OutText("1.2E+4")]);
+        Render("0.0E+0,,", 12200000).Segments.ShouldBe([new OutText("1.2E+1")]);
+
+        // A hostile scaling run may leave the double range in either direction; the shift is on the
+        // decimal triple, so neither end wraps or loses a digit.
+        Render("0.0E+0" + new string(',', 40), 1e300).Segments.ShouldBe([new OutText("1.0E+180")]);
+        Render("0.0E+0" + new string('%', 40), 1e-300).Segments.ShouldBe(
+            [new OutText("1.0E-220" + new string('%', 40))]);
+    }
+
+    [Fact]
+    public void Literals_fills_and_skips_keep_their_token_positions()
+    {
+        // §7 step 10 with §17, which §8 inherits by walking the same token stream.
+        Render("\"x\"0.0E+0\" u\"", 12200000).Segments.ShouldBe([new OutText("x1.2E+7 u")]);
+        Render("*-0.0E+0_)", 12200000).Segments.ShouldBe(
+        [
+            new OutFill('-'),
+            new OutText("1.2E+7"),
+            new OutSkip(')'),
+        ]);
+    }
+
+    [Fact]
+    public void A_scientific_section_reports_nothing_and_stays_a_hash_eligible_Number()
+    {
+        // §8 has no W21xx row of its own: a faithful rendering emits no diagnostic at all (§1).
+        FormatResult result = Render("0.00E+00", 12200000);
+
+        result.Diagnostics.ShouldBeEmpty();
+        result.Class.ShouldBe(ValueClass.Number);
+        result.NumericHashEligible.ShouldBeTrue();
+        result.ColorOverride.ShouldBeNull();
+
+        // §14 still applies: the selected section's colour rides out on the result.
+        Render("[Red]0.00E+00", 12200000).ColorOverride.ShouldBe(0xFF0000FFu);
+    }
+
+    [Fact]
+    public void The_decimal_point_is_the_section_cultures_separator()
+    {
+        // §4: the `.` token emits DecimalSep wherever it sits, the exponent marker included.
+        Render("0.00E+00", 12200000, Culture("de-DE")).Segments.ShouldBe([new OutText("1,22E+07")]);
+    }
+
+    [Fact]
+    public void One_compiled_program_renders_the_same_thing_from_every_thread()
+    {
+        // §5's memo hands one CompiledFormat to every render thread (§1: the engine is free of
+        // ambient state), and §8's renderer holds none of its own.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("##0.0E+0", CultureSpec.EnUs, date1904: false, Palette);
+        string[] rendered = new string[256];
+
+        Parallel.For(0, rendered.Length, index =>
+        {
+            FormatResult result = engine.Format(CellValue.ForNumber(0.0000122), compiled);
+            rendered[index] = ExpectedStrings.Describe(result.Segments);
+        });
+
+        rendered.ShouldAllBe(entry => entry == "text(12.2E-6)");
+    }
+
+    private static FormatResult Render(string code, double value, CultureSpec? culture = null)
+    {
+        var engine = new NumberFormatEngine();
+        return engine.Format(
+            CellValue.ForNumber(value),
+            engine.Compile(code, culture ?? CultureSpec.EnUs, date1904: false, Palette));
+    }
+
+    private static CultureSpec Culture(string tag) => ExpectedStrings.Culture(tag);
+}
