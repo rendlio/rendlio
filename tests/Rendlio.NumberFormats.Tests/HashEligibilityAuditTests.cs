@@ -18,13 +18,13 @@ namespace Rendlio.NumberFormats.Tests;
 /// Number or Date, and per §6/§10 the hash-fill cases). Text is never hashed — it clips or spills
 /// per FS-03. Booleans are never hashed; errors per OPEN-5 (M1: clip)."</para>
 /// <para><b>What this covers, and what it cannot.</b> It is a drift check over what exists, not a
-/// completeness certificate. The three section kinds whose rendering is still staged —
-/// <see cref="SectionKind.Scientific"/> (§8), <see cref="SectionKind.Fraction"/> (§9) and
-/// <see cref="SectionKind.Elapsed"/> (§10.5) — have no outputs to audit, and
+/// completeness certificate. The two section kinds whose rendering is still staged —
+/// <see cref="SectionKind.Scientific"/> (§8) and <see cref="SectionKind.Fraction"/> (§9) — have no
+/// outputs to audit, and
 /// <c>NumberFormatEngineTests.An_unimplemented_rendering_throws_naming_the_section_that_lands_it</c>
 /// is what pins that boundary; <see cref="The_audit_covers_every_section_kind_that_renders_today"/>
 /// below names them so the scope is in the code rather than in a commit message. The front's
-/// closing work item re-audits the whole ledger once those three land.</para>
+/// closing work item re-audits the whole ledger once those two land.</para>
 /// <para><b>OPEN-5 is not settled here and this file must not read as settling it.</b> "Error
 /// values in too-narrow columns: hash, clip, or shrink" is unmeasured; §13's "M1 default: clip,
 /// never hash" is what ships, and <c>NumericHashEligible = false</c> is the whole of how this
@@ -170,7 +170,7 @@ public sealed class HashEligibilityAuditTests
                 }
                 catch (NotImplementedException)
                 {
-                    // §8, §9 and §10.5 land these; the audit's scope note says so and
+                    // §8 and §9 land these; the audit's scope note says so and
                     // The_audit_covers_every_section_kind_that_renders_today names them.
                     staged++;
                     continue;
@@ -189,24 +189,30 @@ public sealed class HashEligibilityAuditTests
         // Non-vacuity in the direction that can go wrong: a sweep that swallowed everything as
         // staged would pass while asserting nothing at all.
         audited.ShouldBeGreaterThanOrEqualTo(150);
-        staged.ShouldBeGreaterThan(0, "§8, §9 and §10.5 are still staged, so some combination throws.");
+        staged.ShouldBeGreaterThan(0, "§8 and §9 are still staged, so some combination throws.");
     }
 
     [Fact]
     public void The_audit_covers_every_section_kind_that_renders_today()
     {
         // The scope statement, in the code rather than in a commit message. Six of FS-02 §5's eight
-        // section kinds render and are audited above; the other two — plus Elapsed, which §5 spells
-        // separately from Date — are staged, and this list is what makes the audit's boundary
-        // visible. When §8, §9 or §10.5 lands, its kind leaves this list and gains a Ledger row; the
-        // front's closing work item re-audits the whole set.
-        SectionKind[] staged = [SectionKind.Scientific, SectionKind.Fraction, SectionKind.Elapsed];
+        // section kinds render and are audited above; the other two are staged, and this list is
+        // what makes the audit's boundary visible. When §8 or §9 lands, its kind leaves this list
+        // and gains a Ledger row; the front's closing work item re-audits the whole set.
+        //
+        // Elapsed was in `staged` until RE-134 landed §10.5 on the base this branch was rebased
+        // onto. It moved here rather than being deleted from the partition: `[h]:mm` is one of
+        // SweepCodes, so the sweep above already audits Elapsed's outputs against §17 rule 1's
+        // biconditional. It has no Ledger row yet — that row states the class §2 gives an elapsed
+        // rendering, which is §10.5's decision to make, not this file's.
+        SectionKind[] staged = [SectionKind.Scientific, SectionKind.Fraction];
         SectionKind[] audited =
         [
             SectionKind.Number,
             SectionKind.General,
             SectionKind.LiteralOnly,
             SectionKind.Date,
+            SectionKind.Elapsed,
             SectionKind.Text,
         ];
 
@@ -276,7 +282,6 @@ public sealed class HashEligibilityAuditTests
     {
         SectionKind.Scientific => "0.00E+00",
         SectionKind.Fraction => "# ?/?",
-        SectionKind.Elapsed => "[h]:mm",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a staged kind."),
     };
 
