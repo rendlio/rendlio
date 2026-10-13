@@ -477,7 +477,7 @@ public class NumberFormatParserTargetTests
         // narrower than a type check: NotImplementedException from anywhere but NumberFormatEngine's
         // staged throws is a finding, and tolerating the bare type would swallow it.
         NumberFormatParse
-            .IsStagedFormatPath(new NotImplementedException("Rendering a Scientific section is not implemented yet: FS-02 §8 lands it."))
+            .IsStagedFormatPath(new NotImplementedException("Rendering a Elapsed section is not implemented yet: FS-02 §10.5 lands it."))
             .ShouldBeTrue();
 
         NumberFormatParse.IsStagedFormatPath(new NotImplementedException()).ShouldBeFalse();
@@ -489,12 +489,12 @@ public class NumberFormatParserTargetTests
     [Fact]
     public void The_staged_message_this_target_matches_is_still_the_one_the_engine_throws()
     {
-        // The predicate above is only as good as its anchor. Every one of §2's value kinds
-        // renders now, so the staged throws left are the four numeric section kinds: §8 has not
-        // landed, so rendering a scientific section is one today — and if its wording moves, every
-        // fuzz iteration reports a crash. Better to fail here, with the new message in the failure,
-        // than at 21:00 UTC on the first armed night.
-        CompiledFormat compiled = Compile("0.00E+00");
+        // The predicate above is only as good as its anchor. Every one of §2's value kinds renders
+        // now, and so do §7's, §8's and §9's section kinds, so the staged throw left is §10.5's
+        // elapsed section — and if its wording moves, every fuzz iteration reports a crash. Better
+        // to fail here, with the new message in the failure, than at 21:00 UTC on the first armed
+        // night.
+        CompiledFormat compiled = Compile("[h]:mm");
 
         NotImplementedException staged = Should.Throw<NotImplementedException>(
             () => new NumberFormatEngine().Format(CellValue.ForNumber(1234.5), compiled));
