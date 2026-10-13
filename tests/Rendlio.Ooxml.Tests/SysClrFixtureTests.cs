@@ -12,8 +12,10 @@ namespace Rendlio.Ooxml.Tests;
 /// <remarks>
 /// <para>The fixture's own README deferred its assertions 1, 2, 4, 5 and 6 to "when theme-colour
 /// resolution lands", which is here. Assertion 3 — that a slot resolves identically as a fill
-/// <c>fgColor</c> and as a font <c>color</c> — still waits for a reader of <c>styles.xml</c>, and is
-/// the styles-core child's.</para>
+/// <c>fgColor</c> and as a font <c>color</c> — waited on a reader of <c>styles.xml</c>; that reader
+/// is <see cref="StyleTableReader"/>, so
+/// <see cref="A_slot_resolves_the_same_as_a_fill_and_as_a_font_colour"/> reads the paired rows
+/// through it and all six of the README's assertions now run.</para>
 /// <para>Every expectation is read out of the committed theme part rather than hard-coded, the same
 /// discipline <see cref="Fs01ProbeFixturePackageTests"/> states: the slot's <c>@val</c> comes from
 /// the file and its expected colour from §6.7.2's pinned table, which
@@ -23,15 +25,23 @@ namespace Rendlio.Ooxml.Tests;
 public sealed partial class SysClrFixtureTests
 {
     private const string Fixture = "STY/theme-sysclr-no-lastclr";
+
+    /// <summary>The only one of the three whose <c>styles.xml</c> carries the paired rows.</summary>
+    private const string PairedWorkbook = "input.xlsx";
+
+    private const string RareNamesWorkbook = "input-rare-names.xlsx";
     private const string OutOfEnumWorkbook = "input-out-of-enum.xlsx";
     private const string OutOfEnumValue = "notARealColour";
 
     /// <summary>The two workbooks whose every slot is a name §6.7.2's table holds.</summary>
-    public static TheoryData<string> ValidWorkbooks => new() { "input.xlsx", "input-rare-names.xlsx" };
+    public static TheoryData<string> ValidWorkbooks => new() { PairedWorkbook, RareNamesWorkbook };
 
     /// <summary>All three, including the one Excel refuses to open.</summary>
     public static TheoryData<string> AllWorkbooks =>
-        new() { "input.xlsx", "input-rare-names.xlsx", OutOfEnumWorkbook };
+        new() { PairedWorkbook, RareNamesWorkbook, OutOfEnumWorkbook };
+
+    /// <summary>One row per <c>@theme</c> index the paired rows use — §6.7.2's whole table.</summary>
+    public static TheoryData<int> ThemeIndexes => new(Enumerable.Range(0, ResolvedTheme.SlotCount));
 
     [Theory]
     [MemberData(nameof(ValidWorkbooks))]
@@ -81,6 +91,34 @@ public sealed partial class SysClrFixtureTests
             fromVal.ShouldNotBe(lastColor, $"{workbook} {slot.Name}");
             run.Theme.Color(slot.Slot).ShouldBe(fromVal, $"{workbook} {slot.Name}");
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(ThemeIndexes))]
+    public void A_slot_resolves_the_same_as_a_fill_and_as_a_font_colour(int themeIndex)
+    {
+        // README assertion 3 — the one this fixture carried rows for and nothing read, because it
+        // needed a reader of xl/styles.xml. StyleTableReader is that reader, so the run here is
+        // StyleRun's rather than ThemeRun's: the pairing lives in the style part, where input.xlsx
+        // names every slot twice — once as a solid fill's fgColor (row 2) and once as a font colour
+        // (row 3). The two therefore descend §6.7's ladder in different ColorContexts, and the
+        // residual risk this pins is one of them acquiring a context-specific default.
+        //
+        // The expectation is neither path's answer but the committed theme part's own declaration
+        // resolved through §6.7.2's pinned table, so two paths that drifted together could not
+        // agree their way past it.
+        StyleRunResult run = StyleRun.BuildFile(Path.Combine(RepoPaths.Fixture(Fixture), PairedWorkbook));
+
+        run.Fault.ShouldBeNull();
+        run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
+
+        (Rgba[] fills, Rgba[] fonts) = PairedSlots(run);
+        ThemeColorSlot slot = ThemeColors.ThemeIndexSlots[themeIndex];
+        string name = ThemeSlotNames.NameOf(slot);
+        Rgba expected = PinnedValue(slot);
+
+        fills[themeIndex].ShouldBe(expected, name);
+        fonts[themeIndex].ShouldBe(expected, name);
     }
 
     [Theory]
@@ -191,6 +229,54 @@ public sealed partial class SysClrFixtureTests
         bool IsSystem,
         string Value,
         string? LastColor);
+
+    /// <summary>
+    /// The paired declarations of <see cref="PairedWorkbook"/>'s <c>styles.xml</c>: every solid
+    /// fill's <c>fgColor</c> and every font <c>color</c>, each in declaration order, so index
+    /// <c>i</c> of either array is the slot <c>@theme="i"</c> addresses. The other two workbooks each
+    /// declare a single colourless font and so carry no rows for this assertion.
+    /// </summary>
+    private static (Rgba[] Fills, Rgba[] Fonts) PairedSlots(StyleRunResult run)
+    {
+        Rgba[] fills =
+        [
+            .. run.Table.Fills.OfType<Fill.Pattern>()
+                .Where(static fill => fill.Type == PatternType.Solid)
+                .Select(static fill => fill.Foreground),
+        ];
+        Rgba[] fonts =
+        [
+            .. run.Table.Fonts
+                .Where(static font => font.Color is not null)
+                .Select(static font => font.Color!.Value),
+        ];
+
+        // Both halves whole, or a shrunken fixture would leave a row asserting nothing — and not
+        // one colour twelve times over, or the equality would also hold for a reader that never
+        // read @theme at all.
+        fills.Length.ShouldBe(ResolvedTheme.SlotCount);
+        fonts.Length.ShouldBe(ResolvedTheme.SlotCount);
+        fills.Distinct().Count().ShouldBeGreaterThan(1);
+
+        return (fills, fonts);
+    }
+
+    /// <summary>
+    /// What §6.7.2 pins for a slot, given what the committed theme part declares it as: the table's
+    /// value for an <c>a:sysClr</c> name, or the literal of an <c>a:srgbClr</c> tripwire.
+    /// </summary>
+    private static Rgba PinnedValue(ThemeColorSlot slot)
+    {
+        SchemeSlot declared = Slots(PairedWorkbook).Single(one => one.Slot == slot);
+        if (declared.IsSystem)
+        {
+            ThemeColors.TryGetSystemColor(declared.Value, out Rgba fromTable).ShouldBeTrue(declared.Value);
+            return fromTable;
+        }
+
+        Rgba.TryParseRgb(declared.Value, out Rgba literal).ShouldBeTrue(declared.Value);
+        return literal;
+    }
 
     private static Rgba? Resolve(ResolvedTheme theme, int themeIndex) =>
         ColorResolver.Resolve(

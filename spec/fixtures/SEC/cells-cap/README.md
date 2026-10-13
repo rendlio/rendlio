@@ -6,7 +6,8 @@ Threat **T9** (huge used range: dimension spoofing, 1M-row sheets).
 **Registered under:** `F-SEC-limits` (FS-12 — "quantitative resource-limit registry").
 
 **Expected outcome:** **W8108**, `result.status = "resource-limit"`, **exit 4**, **graceful — no
-crash**, no output — once FS-01's dimension accounting enforces the cap. See *Enforcement* below.
+crash**, no output. FS-01's dimension accounting enforces the cap, so the trip is asserted against
+the real parse of the real package; see *Enforcement* below for what remains owed.
 
 **Generated, not committed.** FS-12 §Fixtures marks this row "(generated)", and its input is a
 parameter set rather than a payload: two numbers, `16384 × 3663`. See *Why generated* below.
@@ -84,28 +85,40 @@ dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 - `The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner` — without it the fixture would spoof
   the dimension and nothing more, and a parser recomputing the extent would let it through.
 - `The_generated_input_crosses_no_other_cap` — the container-level FS-12 §5 quantities.
-- `The_abort_each_fixture_is_built_for_is_already_wired` — the half of the trip FS-12 owns:
-  `ResourceLimitException` for this cap already carries **W8108** at error severity, exit 4,
+- `The_abort_each_fixture_is_built_for_is_already_wired` — the half FS-12 owns whichever reader
+  throws: `ResourceLimitException` for this cap carries **W8108** at error severity, exit 4,
   `resource-limit`, and a message naming the variable that tunes it (§10.4), built from this
-  fixture's own measured quantity. What FS-01 adds is the `throw`.
+  fixture's own measured quantity.
+- `The_cells_cap_fixture_really_trips_W8108_at_the_sheet_parse` — the trip itself, at full scale
+  through the whole parse composition: W8108 at error severity, `ResourceLimitException` with
+  `LimitKind.UsedRangeCells`, `resource-limit`, exit 4, **no worksheet content and a workbook total
+  still at zero** (so the extent was tested as it grew, not totalled after the fact), and a message
+  quoting `60014592`, the 50 M cap and `RENDLIO_MAX_CELLS`. `WorksheetReaderTests` pins the
+  accounting on a lowered cap; what the real package adds is *graceful* — the 1.6 KB file asking
+  for sixty million cells comes back as a report rather than as an `OutOfMemoryException`. Full
+  scale is free here, which is the asymmetry the threat is made of.
 - `The_package_walks_clean_at_a_legible_scale` — through the real guarded walk. This fixture is
   1.6 KB at full scale, so unlike its three siblings the walk is of the fixture itself.
 
-## Enforcement — owned by FS-01
+## Enforcement — owned by FS-01, and landed
 
 FS-12 owns the *limit* (§5) and the *fixture*; the dimension accounting that totals used-range
-cells during the parse and throws `ResourceLimitException` belongs to FS-01, which does not exist
-yet. The W8108 code, its message template and its `RENDLIO_MAX_CELLS` row are already in place
-(`SecurityWarnings`, `ResourceLimitRegistry`, `ResourceLimits`).
+cells during the parse and throws `ResourceLimitException` belongs to FS-01. **It exists now** —
+`UsedRangeBudget`, spent by `WorksheetReader` (FS-01 §3), which tests the extent the sheet spans so
+far after every `row` element rather than once at the end. That ordering is what makes the refusal
+graceful: this sheet's second row widens the extent to 60,014,592 and is refused there, so the
+cells behind the breach are never allocated. The budget is a *workbook* total, which is why the
+assertion also pins it at zero after the abort — the sheet was never committed.
 
-The trip assertion — W8108, exit 4, `result.status = "resource-limit"`, graceful, no output and no
-`.rendlio-partial` — is therefore **pending that accounting**, not silently dropped, and is written
-out above so it can be added as one theory row when FS-01 lands. It is deliberately not asserted
-against today's pipeline: what an unguarded parser happens to do with this file is not a
-requirement, and "graceful" is precisely the property an unguarded parser would fail.
+`dimension` itself is ignored (FS-01 §3: the used range is "computed from actual cells"), so the
+real cell in the far corner is what makes this file hostile rather than merely mendacious.
+
+What is still pending is FS-12 §10's *output* half — that no output file and no `.rendlio-partial`
+remains — which needs the CLI front and cannot be asserted from `Rendlio.Ooxml.Tests`. It is
+written out below rather than silently dropped.
 
 ## Expectation once the pipeline lands
 
-W8108 during dimension accounting, exit 4, no crash, plus the FS-12 §10 assertion that no output
-file and no `.rendlio-partial` remains. `SEC/timeout-1m-rows` is the companion for the other half of
-T9 — a dense sheet that is *inside* the cell cap and outside the time budget.
+The FS-12 §10 assertion that no output file and no `.rendlio-partial` remains, on top of the W8108
+exit-4 refusal the parse already produces. `SEC/timeout-1m-rows` is the companion for the other half
+of T9 — a dense sheet that is *inside* the cell cap and outside the time budget.

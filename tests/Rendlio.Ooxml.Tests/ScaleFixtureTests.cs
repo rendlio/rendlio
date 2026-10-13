@@ -15,25 +15,32 @@ namespace Rendlio.Ooxml.Tests;
 /// here at test run.
 /// </summary>
 /// <remarks>
-/// <para><b>What is asserted and what is not.</b> The FS-12 §5 caps these fixtures cross are
-/// enforced by FS-01's part parsers — the ones that count <c>si</c> entries, <c>cellXfs</c>
-/// records, <c>mergeCell</c> entries and used-range cells — and no such parser exists at this
-/// commit. So the trip itself (W8101/W8103/W8104/W8108, exit 4,
-/// <c>result.status = "resource-limit"</c>, no output) is pending FS-01, written out in each
-/// fixture's README, and deliberately not asserted against today's pipeline: what an unguarded
-/// parser happens to do with these files is not a requirement, and pinning it would make the
-/// eventual enforcement look like a regression.</para>
-/// <para>What lands active is everything else the fixtures owe: the generated shape, the
+/// <para><b>What is asserted.</b> The FS-12 §5 caps these fixtures cross are enforced by FS-01's
+/// part parsers — the ones that count <c>si</c> entries, <c>cellXfs</c> records,
+/// <c>mergeCell</c> entries and used-range cells — and all four of those exist now:
+/// <see cref="SharedStringReader"/> (W8101), <see cref="StyleTableReader"/> (W8103),
+/// <see cref="MergedCellsReader"/> (W8104), and the <see cref="UsedRangeBudget"/> that
+/// <see cref="WorksheetReader"/> spends as a sheet's extent grows (W8108). So each fixture's trip
+/// is asserted against the real parse of the real package — W81xx,
+/// <c>result.status = "resource-limit"</c>, exit 4, and nothing materialised behind the refusal —
+/// one test per fixture, each named in its README.</para>
+/// <para><b>What is still not.</b> FS-12 §10's output half — that no output file and no
+/// <c>.rendlio-partial</c> remains after the abort — is the engine's output protocol rather than a
+/// parser's, needs the CLI front, and so cannot be asserted from this assembly. It stays written
+/// out in each fixture's README rather than silently dropped.</para>
+/// <para>Everything else the fixtures owe lands here too: the generated shape, the
 /// <c>gen.json</c> contract, the quantity each input really carries measured out of the generated
 /// bytes, the proof that no <em>other</em> FS-12 §5 cap fires first, the guarded walk over the
-/// same package at a legible scale, and the abort a parser will raise — which
-/// <see cref="ResourceLimitException"/> already builds end to end from a
-/// <see cref="LimitKind"/>.</para>
+/// same package at a legible scale, and — by construction, because it is the half FS-12 owns
+/// whichever reader ends up throwing — the abort <see cref="ResourceLimitException"/> builds end
+/// to end from a <see cref="LimitKind"/>.</para>
 /// <para><b>Why the guarded walk runs at 1,000 rather than at 3,000,000.</b> The walk tests the
 /// package's <i>shape</i> — part names, declarations, element depth, text-node lengths — and none
 /// of that changes with the count. Walking the full shared-strings fixture costs about 4 s on
 /// net10.0 and 15 s on net8.0, both of which this project pays twice; the quantities that do
-/// change with the count are asserted numerically instead, at full scale.</para>
+/// change with the count are asserted numerically instead, at full scale. The four trips are the
+/// converse case and do run at full scale, because there the count <em>is</em> the subject: what
+/// they pin is that the real composition refuses the real package.</para>
 /// </remarks>
 public sealed class ScaleFixtureTests
 {
@@ -287,8 +294,7 @@ public sealed class ScaleFixtureTests
         // The trip SEC/styles-overflow was built for, at full scale and through the real reader.
         // Its README wrote this out as "pending that parser" because FS-01's styles.xml counter did
         // not exist; it does now, so the assertion is the fixture's rather than a description of
-        // one. The sibling rows stay on the wired-abort assertion above — sharedStrings, merged
-        // ranges and the used-range budget are other fronts' counters.
+        // one. Each of the four scale fixtures has its own trip test, this being styles'.
         StyleRunResult run = StyleRun.Build(Input(HostileFileFactory.StylesOverflow));
 
         run.FaultCode.ShouldBe(SecurityWarnings.StylesExceeded);
@@ -318,6 +324,42 @@ public sealed class ScaleFixtureTests
     }
 
     [Fact]
+    public void The_shared_strings_explosion_fixture_really_trips_W8101_at_the_table_parse()
+    {
+        // The trip SEC/sharedstrings-explosion was built for, now that SharedStringReader counts
+        // `si` entries against the cap. Through WorksheetRun rather than a reader call, because the
+        // claim is about the composition: the workbook is read, the theme is read, and the table is
+        // refused — so nothing downstream of the sst ever gets the chance to hold three million
+        // strings. SharedStringReaderTests pins the counter itself, on a four-entry part at a cap
+        // of three; what only the real package can show is that no earlier guard fires first and
+        // that the abort lands on entry 2,000,001 of a genuine 66 MiB explosion.
+        //
+        // At full scale deliberately, and it is the most expensive assertion in this file: roughly
+        // a few seconds per target framework — it about triples this class's own run time — at a
+        // transient managed heap measured near 0.5 GB. A lowered cap would have cost nothing and
+        // proved only the wiring, which the reader's own tests already prove; the count is this
+        // fixture's whole subject, so full scale is what there is to assert.
+        WorksheetRunResult run = WorksheetRun.Build(Input(HostileFileFactory.SharedStringsExplosion));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.SharedStringsExceeded);
+        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.SharedStrings);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.ExitCode.ShouldBe(4);
+        run.Warning(SecurityWarnings.SharedStringsExceeded).Severity.ShouldBe(WarningSeverity.Error);
+
+        // Refused, not merely reported: the parse never reached a worksheet, so no cell resolved an
+        // index into a table that was abandoned mid-read (threat T7's whole point).
+        run.Contents.ShouldBeEmpty();
+
+        // The abort happens on the entry that would pass the cap, so the message quotes the cap and
+        // names the variable that tunes it (FS-12 §10.4) rather than the count of a table the
+        // reader deliberately stopped materialising.
+        run.Warning(SecurityWarnings.SharedStringsExceeded).Message.ShouldBe(
+            FormattableString.Invariant(
+                $"Shared string count exceeds {ResourceLimits.Defaults.MaxSharedStrings} (RENDLIO_MAX_SHARED_STRINGS)"));
+    }
+
+    [Fact]
     public void The_cells_cap_fixture_puts_a_real_cell_in_the_far_corner()
     {
         // Without a cell at the far corner the fixture would spoof `dimension` and nothing more,
@@ -330,6 +372,36 @@ public sealed class ScaleFixtureTests
 
         sheet.ShouldContain($"{DimensionOpen}A1:{corner}\"/>");
         sheet.ShouldContain($"<c r=\"{corner}\" ");
+    }
+
+    [Fact]
+    public void The_cells_cap_fixture_really_trips_W8108_at_the_sheet_parse()
+    {
+        // The trip SEC/cells-cap was built for, now that WorksheetReader spends a UsedRangeBudget
+        // as each row widens the extent. Full scale costs nothing here — the fixture is 1.6 KB, and
+        // that asymmetry *is* threat T9 — so this is the whole 60,014,592-cell demand through the
+        // real parse. WorksheetReaderTests pins the accounting on a lowered cap; what the real
+        // package adds is the property the README calls graceful: a 1.6 KB file asking for sixty
+        // million cells comes back as a report rather than as an OutOfMemoryException.
+        WorksheetRunResult run = WorksheetRun.Build(Input(HostileFileFactory.CellsCap));
+
+        run.FaultCode.ShouldBe(SecurityWarnings.UsedRangeCellsExceeded);
+        run.Fault.ShouldBeOfType<ResourceLimitException>().Kind.ShouldBe(LimitKind.UsedRangeCells);
+        run.Status.ShouldBe(ReportStatus.ResourceLimit);
+        run.ExitCode.ShouldBe(4);
+        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Severity.ShouldBe(WarningSeverity.Error);
+
+        // Refused before the sheet was spent, not after: no content came back and the workbook
+        // total is still zero, so the extent was tested as it grew rather than totalled at the end.
+        run.Contents.ShouldBeEmpty();
+        run.Budget.Committed.ShouldBe(0);
+
+        // §10.4: the message quotes the extent the sheet actually spanned — recovered from the
+        // generated bytes by `The_generated_input_really_exceeds_its_cap`, not restated here — the
+        // cap that refused it, and the variable that tunes it.
+        run.Warning(SecurityWarnings.UsedRangeCellsExceeded).Message.ShouldBe(
+            FormattableString.Invariant(
+                $"Used range totals {HostileFileFactory.UsedRangeCells} cells; limit is {ResourceLimits.Defaults.MaxUsedRangeCells} (RENDLIO_MAX_CELLS)"));
     }
 
     [Theory]
@@ -407,9 +479,8 @@ public sealed class ScaleFixtureTests
     {
         // The half `The_abort_each_fixture_is_built_for_is_already_wired` could only assert by
         // construction, now that FS-01 §4.7's counter exists: the full-scale package through the
-        // real parse, refused at the cap rather than after 150,000 ranges were built. The merged
-        // ranges are the one of the four scale fixtures whose counter has landed; the other three
-        // stay on the constructed assertion until their parsers do.
+        // real parse, refused at the cap rather than after 150,000 ranges were built. This is the
+        // merged-ranges trip of the four; W8101, W8103 and W8108 have theirs.
         //
         // FS-12 §10's other half — that no output file and no `.rendlio-partial` remains — needs
         // the CLI and is not this assembly's to make.
