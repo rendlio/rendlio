@@ -40,6 +40,57 @@ public sealed class HashEligibilityAuditTests
     /// once, which is what no per-kind test could show.
     /// </summary>
     /// <remarks>
+    /// Typed rather than written straight into <see cref="Ledger"/> so that
+    /// <see cref="Every_section_kind_that_renders_today_has_a_Ledger_row_naming_it"/> can read the
+    /// codes back without indexing into theory columns.
+    /// </remarks>
+    private static IReadOnlyList<LedgerRow> Rows { get; } =
+    [
+        // §2's Number row through every section kind that renders: §7's plain numeric section,
+        // §11's General, §7 step 11's literal-only one, §10's date and §10.5's elapsed. Each is
+        // a distinct construction site, and the first three all answer Number/true.
+        new("§7 steps 1–10, plain numeric section", "number:0.00", ValueClass.Number, true),
+        new("§11 General, asked for by name", "number:General", ValueClass.Number, true),
+        new("§7 step 11, literal-only section", "number:\"n/a\"", ValueClass.Number, true),
+        new("§3's empty section hides the value", "number0:0;;", ValueClass.Number, true),
+        new("§10 date section, §2's biconditional", "number44927:yyyy-mm-dd", ValueClass.Date, true),
+
+        // §2's biconditional reads "a date/elapsed section", so §5's separately spelled Elapsed
+        // kind answers Date as well. The sweep below cannot show that — class Number satisfies
+        // §17 rule 1 just as well — so the class needs a row of its own.
+        new("§10.5 elapsed section, §2's biconditional", "number1.3628125:[h]:mm", ValueClass.Date, true),
+
+        // §17 rule 1's own parenthetical — "and per §6/§10 the hash-fill cases". Both are
+        // renderings that ARE a hash fill, and both stay eligible so §17 rule 4 may still
+        // narrow them.
+        new("§6 step 1.4, no conditional section matched", "number12:[<5]\"low\";[<10]\"mid\"", ValueClass.Number, true),
+        new("§10.1 rule 1, negative serial under 1900", "number-1:m/d/yyyy", ValueClass.Date, true),
+        new("§10.1 rule 6, serial past 9999-12-31", "number2958466:m/d/yyyy", ValueClass.Date, true),
+
+        // §17 rule 1: "Text is never hashed — it clips or spills per FS-03." Three sites: §12
+        // rule 1's verbatim text, §12 rule 2's selected text section, and §12 rule 4's number
+        // routed through a text-only code, which §12 calls class Text however numeric its value.
+        new("§12 rule 1, text with no text section", "text:0.00", ValueClass.Text, false),
+        new("§12 rule 2, selected text section", "text:\"[\"@\"]\"", ValueClass.Text, false),
+        new("§12 rule 4, number through a text-only code", "number:\"Qty: \"@", ValueClass.Text, false),
+
+        // §13: "Boolean … Never hash-filled", and the format code is ignored entirely — so a
+        // code that would have hashed a number does not hash a boolean either.
+        new("§13 boolean, format ignored", "true:0.00", ValueClass.Boolean, false),
+        new("§13 boolean under a hashing code", "false:[<5]\"low\";[<10]\"mid\"", ValueClass.Boolean, false),
+
+        // §13's error row and OPEN-5's M1 default: clip, never hash.
+        new("§13 error, OPEN-5 M1 clip", "error:0.00", ValueClass.Error, false),
+        new("§13 error under a date code", "error:m/d/yyyy", ValueClass.Error, false),
+
+        // §13's blank: empty output, class Blank — "no content" under §17's alignment clause,
+        // and nothing for rule 4 to replace.
+        new("§13 blank, empty output", "blank:0.00", ValueClass.Blank, false),
+        new("§13 blank under a literal-only code", "blank:\"n/a\"", ValueClass.Blank, false),
+    ];
+
+    /// <summary>The <see cref="Rows"/>, as theory data.</summary>
+    /// <remarks>
     /// The label is the FS clause the row comes from, and it is the theory's display name, so a
     /// failure names the sentence that was broken rather than a row index.
     /// </remarks>
@@ -48,48 +99,10 @@ public sealed class HashEligibilityAuditTests
         get
         {
             var data = new TheoryData<string, string, ValueClass, bool>();
-
-            // §2's Number row through every section kind that renders: §7's plain numeric section,
-            // §11's General, §7 step 11's literal-only one, §10's date and §10.5's elapsed. Each is
-            // a distinct construction site, and the first three all answer Number/true.
-            data.Add("§7 steps 1–10, plain numeric section", "number:0.00", ValueClass.Number, true);
-            data.Add("§11 General, asked for by name", "number:General", ValueClass.Number, true);
-            data.Add("§7 step 11, literal-only section", "number:\"n/a\"", ValueClass.Number, true);
-            data.Add("§3's empty section hides the value", "number0:0;;", ValueClass.Number, true);
-            data.Add("§10 date section, §2's biconditional", "number44927:yyyy-mm-dd", ValueClass.Date, true);
-
-            // §2's biconditional reads "a date/elapsed section", so §5's separately spelled Elapsed
-            // kind answers Date as well. The sweep below cannot show that — class Number satisfies
-            // §17 rule 1 just as well — so the class needs a row of its own.
-            data.Add("§10.5 elapsed section, §2's biconditional", "number1.3628125:[h]:mm", ValueClass.Date, true);
-
-            // §17 rule 1's own parenthetical — "and per §6/§10 the hash-fill cases". Both are
-            // renderings that ARE a hash fill, and both stay eligible so §17 rule 4 may still
-            // narrow them.
-            data.Add("§6 step 1.4, no conditional section matched", "number12:[<5]\"low\";[<10]\"mid\"", ValueClass.Number, true);
-            data.Add("§10.1 rule 1, negative serial under 1900", "number-1:m/d/yyyy", ValueClass.Date, true);
-            data.Add("§10.1 rule 6, serial past 9999-12-31", "number2958466:m/d/yyyy", ValueClass.Date, true);
-
-            // §17 rule 1: "Text is never hashed — it clips or spills per FS-03." Three sites: §12
-            // rule 1's verbatim text, §12 rule 2's selected text section, and §12 rule 4's number
-            // routed through a text-only code, which §12 calls class Text however numeric its value.
-            data.Add("§12 rule 1, text with no text section", "text:0.00", ValueClass.Text, false);
-            data.Add("§12 rule 2, selected text section", "text:\"[\"@\"]\"", ValueClass.Text, false);
-            data.Add("§12 rule 4, number through a text-only code", "number:\"Qty: \"@", ValueClass.Text, false);
-
-            // §13: "Boolean … Never hash-filled", and the format code is ignored entirely — so a
-            // code that would have hashed a number does not hash a boolean either.
-            data.Add("§13 boolean, format ignored", "true:0.00", ValueClass.Boolean, false);
-            data.Add("§13 boolean under a hashing code", "false:[<5]\"low\";[<10]\"mid\"", ValueClass.Boolean, false);
-
-            // §13's error row and OPEN-5's M1 default: clip, never hash.
-            data.Add("§13 error, OPEN-5 M1 clip", "error:0.00", ValueClass.Error, false);
-            data.Add("§13 error under a date code", "error:m/d/yyyy", ValueClass.Error, false);
-
-            // §13's blank: empty output, class Blank — "no content" under §17's alignment clause,
-            // and nothing for rule 4 to replace.
-            data.Add("§13 blank, empty output", "blank:0.00", ValueClass.Blank, false);
-            data.Add("§13 blank under a literal-only code", "blank:\"n/a\"", ValueClass.Blank, false);
+            foreach (LedgerRow row in Rows)
+            {
+                data.Add(row.Clause, row.Spec, row.Class, row.Eligible);
+            }
 
             return data;
         }
@@ -231,7 +244,7 @@ public sealed class HashEligibilityAuditTests
         foreach (SectionKind kind in staged)
         {
             CompiledFormat compiled = engine.Compile(
-                StagedCode(kind),
+                CodeOf(kind),
                 CultureSpec.EnUs,
                 date1904: false,
                 Palette);
@@ -241,6 +254,88 @@ public sealed class HashEligibilityAuditTests
                 () => engine.Format(CellValue.ForNumber(1.5), compiled),
                 customMessage: kind.ToString());
         }
+
+        // The same partition in the other direction, which is the one that was open. `staged` is
+        // held against the engine by the loop above; `audited` was only a list, so a kind moved
+        // here early — in anticipation of §8 or §9, the way Elapsed was moved once §10.5 really
+        // had landed — would make this file's scope note claim coverage the audit does not have.
+        // That is the one thing this child is told not to do, and RE-139's closing re-audit reads
+        // this note, so the list is stated to the engine and not only to a reader.
+        foreach (SectionKind kind in audited)
+        {
+            CompiledFormat compiled = engine.Compile(
+                CodeOf(kind),
+                CultureSpec.EnUs,
+                date1904: false,
+                Palette);
+
+            compiled.Sections[0].Kind.ShouldBe(kind);
+            Should.NotThrow(
+                () => engine.Format(CellValue.ForNumber(1.5), compiled),
+                customMessage: $"FS-02 §5's {kind} sections are named audited above, so this file "
+                    + $"claims their outputs are read against §17 rule 1 — and '{CodeOf(kind)}' is "
+                    + "one of them. A kind whose rendering still throws belongs in `staged`.");
+        }
+    }
+
+    [Fact]
+    public void Every_section_kind_that_renders_today_has_a_Ledger_row_naming_it()
+    {
+        // The other half of the protocol the test above states in words — a kind that leaves the
+        // staged list "gains a Ledger row" — which until now nothing enforced. The omission is not
+        // hypothetical: RE-134 landed §10.5 on the base this branch was rebased onto, Elapsed left
+        // `staged` in one commit and its Ledger row arrived in the next, and only the row pins the
+        // class — the sweep's biconditional is satisfied by class Number just as well.
+        //
+        // Derived from the engine rather than from that test's two lists, so this is a second
+        // opinion on the partition and not a restatement of it: a kind renders when Format does not
+        // throw for its representative code, and it is covered when some Ledger row compiles to a
+        // program carrying a section of that kind.
+        var engine = new NumberFormatEngine();
+
+        HashSet<SectionKind> covered = [];
+        foreach (LedgerRow row in Rows)
+        {
+            foreach (FormatSection section in Compile(engine, row.Spec).Sections)
+            {
+                covered.Add(section.Kind);
+            }
+        }
+
+        int renders = 0;
+        foreach (SectionKind kind in Enum.GetValues<SectionKind>())
+        {
+            CompiledFormat compiled = engine.Compile(
+                CodeOf(kind),
+                CultureSpec.EnUs,
+                date1904: false,
+                Palette);
+
+            compiled.Sections[0].Kind.ShouldBe(kind);
+
+            Exception? thrown = Record.Exception(
+                () => engine.Format(CellValue.ForNumber(1.5), compiled));
+            if (thrown is NotImplementedException)
+            {
+                // Staged, so no row is owed — the test above is what holds that boundary. Stated
+                // one-directionally on purpose: "renders implies a row" is the protocol, and the
+                // converse would red-flag a row whose code merely carries a staged section
+                // somewhere without selecting it.
+                continue;
+            }
+
+            thrown.ShouldBeNull(kind.ToString());
+            covered.ShouldContain(
+                kind,
+                customMessage: $"FS-02 §5's {kind} sections render, so the Ledger owes them a row "
+                    + $"stating the class and the eligibility §17 rule 1 and §2 give one. A code "
+                    + $"carrying a {kind} section — '{CodeOf(kind)}' is one — is what a row needs.");
+            renders++;
+        }
+
+        // Non-vacuity, and a floor rather than an equality: §8 or §9 landing only raises it, and
+        // making that land here as well would duplicate the tripwire above rather than add one.
+        renders.ShouldBeGreaterThanOrEqualTo(6);
     }
 
     [Fact]
@@ -284,11 +379,24 @@ public sealed class HashEligibilityAuditTests
     }
 
     /// <summary>A section of the named kind, spelled the way §4 spells it.</summary>
-    private static string StagedCode(SectionKind kind) => kind switch
+    /// <remarks>
+    /// One representative per kind rather than per <em>staged</em> kind, because both tests that
+    /// reach §5's kinds by name need one — and each asserts <c>Sections[0].Kind</c> before using it,
+    /// so a representative that stopped being of its kind fails rather than misdirects.
+    /// </remarks>
+    /// <param name="kind">§5's section kind.</param>
+    /// <returns>A format code whose first section is of that kind.</returns>
+    private static string CodeOf(SectionKind kind) => kind switch
     {
+        SectionKind.Number => "0.00",
         SectionKind.Scientific => "0.00E+00",
         SectionKind.Fraction => "# ?/?",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a staged kind."),
+        SectionKind.Date => "yyyy-mm-dd",
+        SectionKind.Elapsed => "[h]:mm",
+        SectionKind.Text => "@",
+        SectionKind.General => "General",
+        SectionKind.LiteralOnly => "\"n/a\"",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not one of FS-02 §5's kinds."),
     };
 
     /// <summary>
@@ -297,15 +405,19 @@ public sealed class HashEligibilityAuditTests
     /// </summary>
     private static FormatResult Render(string spec)
     {
-        int split = spec.IndexOf(':', StringComparison.Ordinal);
-        string value = spec[..split];
-        string code = spec[(split + 1)..];
-
         var engine = new NumberFormatEngine();
-        return engine.Format(
-            Cell(value),
-            engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette));
+        return engine.Format(Cell(spec[..Split(spec)]), Compile(engine, spec));
     }
+
+    /// <summary>A row's code, compiled the way <see cref="Render"/> compiles it.</summary>
+    /// <param name="engine">The engine, so a caller compiling several rows reuses one.</param>
+    /// <param name="spec">The row's <c>&lt;value&gt;:&lt;code&gt;</c>.</param>
+    /// <returns>The compiled program.</returns>
+    private static CompiledFormat Compile(NumberFormatEngine engine, string spec) =>
+        engine.Compile(spec[(Split(spec) + 1)..], CultureSpec.EnUs, date1904: false, Palette);
+
+    /// <summary>Where a spec's value ends and its code begins.</summary>
+    private static int Split(string spec) => spec.IndexOf(':', StringComparison.Ordinal);
 
     private static CellValue Cell(string value) => value switch
     {
@@ -318,4 +430,11 @@ public sealed class HashEligibilityAuditTests
         _ => CellValue.ForNumber(
             double.Parse(value["number".Length..], System.Globalization.CultureInfo.InvariantCulture)),
     };
+
+    /// <summary>One row of the <see cref="Rows"/> ledger.</summary>
+    /// <param name="Clause">The FS-02 clause the row comes from, and the theory's display name.</param>
+    /// <param name="Spec">The value and the code, as <c>&lt;value&gt;:&lt;code&gt;</c>.</param>
+    /// <param name="Class">The class §2 and §12 give it.</param>
+    /// <param name="Eligible">Whether §17 rule 1 lets layout hash it.</param>
+    private sealed record LedgerRow(string Clause, string Spec, ValueClass Class, bool Eligible);
 }

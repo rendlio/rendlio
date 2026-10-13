@@ -134,7 +134,12 @@ public sealed class SegmentFillResolverSeamTests
         {
             if (item.Expect.Segments is not null && Render(file, item).OfType<OutFill>().Any())
             {
-                carryingAFill.Add(item.Cell!);
+                // Asserted rather than suppressed: `cell` is optional on a case, and a fill-bearing
+                // one that stopped naming its cell would put a null into the comparison below and
+                // fail it with a message about the wrong thing.
+                carryingAFill.Add(item.Cell.ShouldNotBeNull(
+                    $"'{item.FormatCode}' produces a fill, so §17 resolves it and its case has to "
+                    + "name the workbook cell this file's table binds a row to."));
             }
         }
 
