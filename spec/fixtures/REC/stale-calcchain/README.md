@@ -65,6 +65,10 @@ What `input-foreign-sheet.xlsx` is for is narrower, and it holds — see below.
   location model for a part-level finding).
 - No W1009 for the chain and no warning for its presence: FS-01 §2.2 gives `calcChain` the
   warning "none", and §2.3 reads its content without changing that.
+- **Exit 1**, status `warnings` — W6002 is the run's only entry and FS-09 §4's ladder gates on a
+  warning being present, not on its severity (FS-11 **OPEN-8**). `input-consistent.xlsx` and
+  `input-absent.xlsx` raise nothing and therefore exit **0**, which is what makes the exit code a
+  usable second signal that the chain check fired at all.
 - `formulas` = `{ cellsTotal: 3, cachedMissing: 0, recalcMode: "off" }`.
 
 ## Excel ground truth
@@ -104,4 +108,5 @@ the chain), zip timestamps pinned to 1980-01-01. `calcChain/c/@r`, `@i` are ECMA
 
 ## Assertions
 
-`tests/Rendlio.Ooxml.Tests/StalenessFixtureTests.cs`, which runs all three files.
+`tests/Rendlio.Ooxml.Tests/StalenessFixtureTests.cs`, which runs all seven files, and
+`tests/Rendlio.Ooxml.Tests/Fs11ExitContractTests.cs` for the exit-code half.

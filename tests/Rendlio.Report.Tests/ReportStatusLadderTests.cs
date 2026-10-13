@@ -79,6 +79,39 @@ public sealed class ReportStatusLadderTests
         result.ExitCode.ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData(WarningSeverity.Error)]
+    [InlineData(WarningSeverity.Warn)]
+    [InlineData(WarningSeverity.Info)]
+    public void Any_severity_of_warning_alone_is_exit_one(WarningSeverity severity)
+    {
+        // §4's second disjunct is "any warning", with no severity in it, and the `info` row is the
+        // one that has been read the other way: FS-11 §2.3 once promised that its own info-only
+        // W6002 left the exit code alone (FS-11 OPEN-8, resolved in this ladder's favour). Three
+        // rows rather than one because "info gates too" only means something beside the severities
+        // nobody disputed.
+        ReportBuilder builder = ReportFactory.Builder();
+        builder.Warn("W1011", severity, []);
+
+        ConversionResult result = builder.Build(ReportFactory.Envelope()).Result;
+
+        result.Status.ShouldBe(ReportStatus.Warnings);
+        result.ExitCode.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Severity_is_a_presentation_key_and_reaches_the_verdict_only_as_a_count()
+    {
+        // The structural half of the row above. A severity filter added to `Resolve` would be
+        // caught there by three assertions; this one says why there is no argument to add it to —
+        // the ladder is handed a bool, so the report's severities are not in scope at all, and
+        // reintroducing the filter is a signature change and a review, not an edit.
+        ReportStatusLadder.Resolve(TerminalCondition.None, false, false, true)
+            .ShouldBe(ReportStatus.Warnings);
+        ReportStatusLadder.Resolve(TerminalCondition.None, false, false, false)
+            .ShouldBe(ReportStatus.Success);
+    }
+
     [Fact]
     public void A_rendered_feature_hidden_by_the_convert_filter_does_not_change_the_verdict()
     {
