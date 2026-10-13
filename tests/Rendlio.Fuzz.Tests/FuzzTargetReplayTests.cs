@@ -84,9 +84,11 @@ public class FuzzTargetReplayTests
         // corpus that never reaches the code past the guard.
         //
         // One row per byte target and none for NumberFormatParser, which is not a gap: that target
-        // has no guard in front of it and every one of its one hundred and two seeds completes, so the row worth
-        // pinning is a specific outcome line rather than "one of them gets through". It lives in
+        // has no guard in front of it and every one of its seeds completes, so the row worth pinning
+        // is a specific outcome line rather than "one of them gets through". It lives in
         // NumberFormatParserTargetTests, beside the diagnostics each seed is expected to produce.
+        // Stated without a count deliberately — the corpus grows with every NUM fixture, and a
+        // number here would be a claim nothing checks.
         string outcome = Replay(
             Target(targetName),
             RepoTree.Absolute($"{RepoTree.SeedsDirectory}/{targetName}/{seed}"));
