@@ -487,21 +487,32 @@ public class NumberFormatParserTargetTests
     }
 
     [Fact]
-    public void The_staged_message_this_target_matches_is_still_the_one_the_engine_throws()
+    public void No_staged_format_path_is_reachable_from_the_engine_any_more()
     {
-        // The predicate above is only as good as its anchor. Every one of §2's value kinds renders
-        // now, and so do §7's, §8's and §9's section kinds, so the staged throw left is §10.5's
-        // elapsed section — and if its wording moves, every fuzz iteration reports a crash. Better
-        // to fail here, with the new message in the failure, than at 21:00 UTC on the first armed
-        // night.
-        CompiledFormat compiled = Compile("[h]:mm");
+        // The predicate above is only as good as its anchor, and there is nothing left to anchor it
+        // to: §7, §8, §9, §10, §11, §12 and §13 have all landed, so no section kind makes the
+        // engine throw NotImplementedException. Asserting that directly is what keeps the tolerance
+        // above honest — it is provably vestigial now rather than merely unused. Two rebases
+        // re-anchored this test on a kind that had not landed yet (§8, then §10.5); this one had
+        // nowhere left to move it. Retiring the tolerance and its unit row together is the front's
+        // closing work item's, which NumberFormatEngine's own remarks name.
+        //
+        // One single-section code per kind §6 can select. A text section is left out on purpose:
+        // §12 selects it without reaching §6, and a *second* text section reaches the dispatch's
+        // `_` arm through a defect that is `main`'s and filed separately.
+        string[] codes = ["0.00", "0.00E+00", "# ?/?", "yyyy-mm-dd", "[h]:mm", "General", "\"n/a\""];
 
-        NotImplementedException staged = Should.Throw<NotImplementedException>(
-            () => new NumberFormatEngine().Format(CellValue.ForNumber(1234.5), compiled));
+        var engine = new NumberFormatEngine();
 
-        NumberFormatParse.IsStagedFormatPath(staged).ShouldBeTrue(
-            $"NumberFormatEngine's staged throw now reads '{staged.Message}', which "
-                + $"{nameof(NumberFormatParse)}.{nameof(NumberFormatParse.IsStagedFormatPath)} no longer matches.");
+        foreach (string code in codes)
+        {
+            CompiledFormat compiled = Compile(code);
+
+            Should.NotThrow(
+                () => engine.Format(CellValue.ForNumber(1234.5), compiled),
+                $"'{code}' still reaches a staged throw, so this target's "
+                    + $"{nameof(NumberFormatParse.IsStagedFormatPath)} tolerance is load-bearing again.");
+        }
     }
 
     [Fact]
