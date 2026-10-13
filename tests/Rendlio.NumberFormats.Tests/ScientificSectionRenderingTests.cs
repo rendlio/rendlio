@@ -50,6 +50,22 @@ public sealed class ScientificSectionRenderingTests
     [InlineData("0E+0", 9.5, "1E+1")]
     [InlineData("##0.0E+0", 999.99, "1.0E+3")]
 
+    // Step 5 where the snap put the exponent below zero, which is the one place the step's two
+    // clauses interact with step 6's sign: `exp += i` moves the exponent by a whole snap step, so it
+    // can cross zero and change which of step 6's two sign rules fires. 0.999999 under `##0.0E+0`
+    // has e0 = −1 and exp = −3, the mantissa rounds from 999.999 to 1000.0, and the bump lands the
+    // exponent on exactly 0 — where `E+` prints a `+` for what a moment earlier was negative. The
+    // rows below it are the two neighbours that say the crossing is the step and not the sign: one
+    // overflow that stays negative, and one that does not overflow at all.
+    [InlineData("##0.0E+0", 0.999999, "1.0E+0")]
+    [InlineData("##0.0E+0", 0.000999999, "1.0E-3")]
+    [InlineData("##0.0E+0", 0.0999999, "100.0E-3")]
+    [InlineData("##0.0E+0", -0.999999, "-1.0E+0")]
+
+    // …and the bound step 5 tests is 10^i rather than 10, so a wider mantissa overflows later:
+    // 0.99999999 under four integer placeholders rounds to 10000.0 and divides by 10^4.
+    [InlineData("###0.0E+0", 0.99999999, "1.0E+0")]
+
     // Step 6's sign rule, both markers and both signs of the exponent.
     [InlineData("0.00E-00", 12200000, "1.22E07")]
     [InlineData("0.00E-00", 0.0000122, "1.22E-05")]
@@ -159,6 +175,28 @@ public sealed class ScientificSectionRenderingTests
     {
         // §4: the `.` token emits DecimalSep wherever it sits, the exponent marker included.
         Render("0.00E+00", 12200000, Culture("de-DE")).Segments.ShouldBe([new OutText("1,22E+07")]);
+    }
+
+    [Fact]
+    public void Step_1s_value_is_section_6s_and_not_the_cells()
+    {
+        // Step 1 opens on `v'`, and §6 — not §8 — is what makes `v'` differ from the cell's number:
+        // in positional mode the second of two sections renders the *negated* value, so the minus is
+        // gone before step 1 ever runs and the section shows a magnitude. Every other case in this
+        // file writes one section, where the two coincide; this is the one that says which of them
+        // step 1 means, and the sections either side of the code say it is positional §6 doing the
+        // negating rather than the section's own index.
+        Render("0.00E+00;0.00E+00", -12200000).Segments.ShouldBe([new OutText("1.22E+07")]);
+        Render("0.00E+00;0.00E+00", 12200000).Segments.ShouldBe([new OutText("1.22E+07")]);
+        Render("# ?/?;0.00E+00", -12200000).Segments.ShouldBe([new OutText("1.22E+07")]);
+
+        // The minus a negative section shows is therefore the code's own literal, not the value's.
+        Render("0.00E+00;-0.00E+00", -12200000).Segments.ShouldBe([new OutText("-1.22E+07")]);
+
+        // And the contrast that keeps this about §6 rather than about section order: §6's
+        // *conditional* mode negates nothing, so the same second section keeps the sign — which is
+        // also why the negation cannot be folded into §8 step 1 itself.
+        Render("[>1]0.00E+00;##0.0E+0", -12200000).Segments.ShouldBe([new OutText("-12.2E+6")]);
     }
 
     [Fact]
