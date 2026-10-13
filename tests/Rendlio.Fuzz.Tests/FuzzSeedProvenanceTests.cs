@@ -104,6 +104,14 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §17's fill/skip fixture, whose cases carry four codes built around <c>*</c> and <c>_</c>.</summary>
     private const string FillSkipFixture = NumFixtureArea + "/fill-skip/" + ExpectedStringsFile;
 
+    /// <summary>
+    /// FS-02 §16's fixture, whose 61 cases carry 33 codes — the ones §16 pins, plus the two
+    /// fallbacks — sixteen of them new to this corpus. It is the only NUM fixture whose codes are
+    /// not chosen: they are whatever ECMA-376 §18.8.30 assigns the ids, which is why it brings in
+    /// shapes no rendering fixture had a reason to write.
+    /// </summary>
+    private const string BuiltinsFixture = NumFixtureArea + "/builtins/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -387,6 +395,46 @@ public class FuzzSeedProvenanceTests
         // Every_format_code_in_the_NUM_fixtures_has_a_seed, which discovers the fixtures rather than
         // listing them — so the reuse is checked rather than assumed.
 
+        // FS-02 §16's fixture, in its case order — the sixteen codes only it carries. Every other
+        // NUM fixture picks its codes to reach a rule; this one is handed them by ECMA-376
+        // §18.8.30, and what that turns up is shapes nothing else had a reason to write. Three
+        // groups, each a first for this corpus:
+        //
+        //  - The eight accounting ids, which are the first *two-section* codes here whose second
+        //    section is a live branch rather than decoration. `four-section-numeric.fmt` has
+        //    carried the only `_)`/`[Red]`/parenthesis shape since the start, hand-authored and
+        //    four sections deep; these put §3's 2-section rule, §4's skip token and §14's modifier
+        //    in a two-section code where a byte flip has one boundary to move rather than three.
+        //    Four of the eight differ from their twin by the `[Red]` alone, and 37/38 by a single
+        //    literal space from 39/40 — adjacent seeds a mutation can walk between.
+        //  - Five date and time codes whose separator is `-` or whose fields stop one token short
+        //    of a seeded twin: `d-mmm`, `mmm-yy` and `d-mmm-yy` are the corpus's first hyphenated
+        //    date codes with a *month-name* run beside the hyphen (`date-iso.fmt`'s hyphens sit
+        //    between numeric fields), and `h:mm:ss`/`h:mm:ss AM/PM` its first unpadded hour with a
+        //    seconds field — §10.3's disambiguation reads the tokens on both sides of every `m`
+        //    run, so each of these is a different walk through that step.
+        //  - `mmss.0`, which is the one §16 code with no separator at all between two date fields.
+        //    Every other subsecond seed spells `hh:mm:ss.0`, where the run boundaries are punctuated;
+        //    here `mmss` is four letters the tokenizer has to split by itself, and the `.0` follows
+        //    it directly. `percent-two-fraction-digits.fmt` is the plainest of the sixteen and is
+        //    here for completeness: §16 assigns it to id 10 and the invariant admits no exceptions.
+        new("accounting-currency.fmt", BuiltinsFixture, "$#,##0_);($#,##0)"),
+        new("accounting-currency-red.fmt", BuiltinsFixture, "$#,##0_);[Red]($#,##0)"),
+        new("accounting-currency-cents.fmt", BuiltinsFixture, "$#,##0.00_);($#,##0.00)"),
+        new("accounting-currency-cents-red.fmt", BuiltinsFixture, "$#,##0.00_);[Red]($#,##0.00)"),
+        new("percent-two-fraction-digits.fmt", BuiltinsFixture, "0.00%"),
+        new("date-day-month-year-abbrev.fmt", BuiltinsFixture, "d-mmm-yy"),
+        new("date-day-month-abbrev.fmt", BuiltinsFixture, "d-mmm"),
+        new("date-month-year-abbrev.fmt", BuiltinsFixture, "mmm-yy"),
+        new("time-12-hour-seconds.fmt", BuiltinsFixture, "h:mm:ss AM/PM"),
+        new("time-hour-minute-second.fmt", BuiltinsFixture, "h:mm:ss"),
+        new("date-us-short-year-time.fmt", BuiltinsFixture, "m/d/yy h:mm"),
+        new("accounting-plain.fmt", BuiltinsFixture, "#,##0 ;(#,##0)"),
+        new("accounting-plain-red.fmt", BuiltinsFixture, "#,##0 ;[Red](#,##0)"),
+        new("accounting-plain-cents.fmt", BuiltinsFixture, "#,##0.00;(#,##0.00)"),
+        new("accounting-plain-cents-red.fmt", BuiltinsFixture, "#,##0.00;[Red](#,##0.00)"),
+        new("minute-second-subsecond-unseparated.fmt", BuiltinsFixture, "mmss.0"),
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -527,6 +575,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(ScientificFixture);
         fixtures.ShouldContain(FractionsFixture);
         fixtures.ShouldContain(FillSkipFixture);
+        fixtures.ShouldContain(BuiltinsFixture);
 
         // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
         // it: without this line the sweep could stop discovering it and nothing would say so.

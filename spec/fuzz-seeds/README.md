@@ -200,6 +200,22 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `accounting-currency-fill.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | §4's `*x` fill inside a *numeric* section, between a currency literal and a grouped body, with a skip either side |
 | `NumberFormatParser` | `two-fills-with-skips.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | §4's `*x` row again — W2108, reached from a section that also carries two skips, where `two-fill-tokens.fmt` reaches it from a bare code |
 | `NumberFormatParser` | `date-with-fill-and-skips.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | the only seed here carrying a fill or a skip in a **Date** section, whose token walk is `DateRenderer`'s rather than §7's |
+| `NumberFormatParser` | `accounting-currency.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 5 — the first two-section code here whose section 2 is a live branch, and §4's `_)` skip in one |
+| `NumberFormatParser` | `accounting-currency-red.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 6 — the same code plus §14's modifier, so a flip can walk between the two |
+| `NumberFormatParser` | `accounting-currency-cents.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 7 — the same shape with a fraction zone in both sections |
+| `NumberFormatParser` | `accounting-currency-cents-red.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 8 — and its coloured twin |
+| `NumberFormatParser` | `percent-two-fraction-digits.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 10 — §7 step 3's scale with a fraction zone to land in; the plainest of the sixteen, here because the invariant admits no exceptions |
+| `NumberFormatParser` | `date-day-month-year-abbrev.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 15 — the corpus's first hyphenated date code with a month-**name** run beside the hyphen |
+| `NumberFormatParser` | `date-day-month-abbrev.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 16 — the same, one field shorter, so §10.3 reads a run with nothing after it |
+| `NumberFormatParser` | `date-month-year-abbrev.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 17 — and with nothing before it |
+| `NumberFormatParser` | `time-12-hour-seconds.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 19 — §10.4's designators over an unpadded hour with a seconds field |
+| `NumberFormatParser` | `time-hour-minute-second.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 21 — the same without them, which is the other side of §10.4's switch |
+| `NumberFormatParser` | `date-us-short-year-time.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 22 — §10.3's two-run case: one `m` a month, the next minutes, in one code |
+| `NumberFormatParser` | `accounting-plain.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 37 — the literal space §16 prints before the `;`, which §17 reads as content |
+| `NumberFormatParser` | `accounting-plain-red.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 38 — the same space with a colour behind the separator |
+| `NumberFormatParser` | `accounting-plain-cents.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 39 — the one that carries **no** such space, one byte from its neighbour |
+| `NumberFormatParser` | `accounting-plain-cents-red.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 40 — and its coloured twin |
+| `NumberFormatParser` | `minute-second-subsecond-unseparated.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 47 — the only §16 code with no separator between two date fields, and a `.0` run directly after them |
 
 Reproduce any extracted seed with:
 
@@ -245,7 +261,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**One hundred and thirty-nine of the one hundred and forty-five are quoted from the NUM fixtures.**
+**One hundred and fifty-five of the one hundred and sixty-one are quoted from the NUM fixtures.**
 FS-12 §14.2 seeds from `spec/fixtures/**`, and for this target the unit that crosses is a
 `formatCode` rather than a part, so the seed is checked by decoding it and comparing the code — a
 byte comparison would be comparing an encoding against a JSON string literal.
@@ -254,7 +270,7 @@ fixture that later carries a code with no seed fails the build, which is the mom
 whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the twenty committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the twenty-one committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
 fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,

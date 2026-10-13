@@ -34,6 +34,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/builtins/input.xlsx",
+      "sha256": "59de5ff3df20ad97d7f05f0d60f1b925b46ca16f3918b80991ddb05828559bf6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §11 — the third styles.xml family this file records: a workbook whose 61 cellXfs entries name built-in numFmtIds directly (0–50 and 58) with a single numFmt redefining one of them, rather than one numFmt per code (§2) or per distinct code (§9.1). Every code in it is one FS-02 §16 publishes and §4 already opened; the shape is what needed the verdict, and it opens whole. §11.2 records what the row does NOT say: nothing about the strings Excel displays, and in particular no evidence about ids 41–44, whose transcription is FS-02 OPEN-12's. Declared in spec/fixtures/NUM/builtins/README.md §\"Excel verdict\".",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/cache-determinism/input.xlsx",
       "sha256": "af065e47120b9a1679a114020e22dc5153651d0cc2b1cb752815f25fc7910e96",
       "verdict": "refuses-by-design",
