@@ -345,11 +345,183 @@ public sealed class FractionSectionRenderingTests
         rendered.ShouldAllBe(entry => entry == "text(3 14/99)");
     }
 
-    private static FormatResult Render(string code, double value)
+    [Fact]
+    public void The_integer_part_is_grouped_by_the_section_culture()
+    {
+        // §9's integer part is §7 step 6's field, so step 7's grouping reaches it — and the
+        // separator is the section culture's, never the ambient one's (§15). Nothing groups the
+        // numerator or the denominator: step 7 counts "the emitted integer digits", and neither of
+        // those two is one.
+        Render("#,##0 ?/?", 1234.5).Segments.ShouldBe([new OutText("1,234 1/2")]);
+        Render("#,##0 ?/?", 1234.5, Culture("de-DE")).Segments.ShouldBe([new OutText("1.234 1/2")]);
+
+        // The control, so the rows above are about the comma and not about the width: the same value
+        // under a code with no grouping comma emits its integer digits unbroken.
+        Render("# ??/??", 1234.5).Segments.ShouldBe([new OutText("1234  1/2 ")]);
+    }
+
+    [Fact]
+    public void The_sign_lands_at_the_decimal_point_when_the_section_writes_one()
+    {
+        // §7 step 8's parenthetical names two sites and §9 step 1 adds a third; this is the
+        // parenthetical's *second* one — "the decimal point when no integer digit" — which a
+        // fraction can reach, because a section may write a point and still show no integer digit.
+        // The minus then precedes the point rather than the numerator, so step 1's third site is the
+        // fallback for the shape that has neither and not a blanket rule for §9.
+        Render("#. ?/?", -0.5).Segments.ShouldBe([new OutText("-. 1/2")]);
+        Render(".?/?", -0.5).Segments.ShouldBe([new OutText("-.1/2")]);
+
+        // The positive controls, so the two rows above are about the sign and not about the point.
+        Render("#. ?/?", 0.5).Segments.ShouldBe([new OutText(". 1/2")]);
+        Render(".?/?", 0.5).Segments.ShouldBe([new OutText(".1/2")]);
+
+        // And the parenthetical's first site for contrast: a `0` pad IS an emitted integer digit, so
+        // the minus precedes it and the point is untouched.
+        Render("0. ?/?", -0.5).Segments.ShouldBe([new OutText("-0. 1/2")]);
+    }
+
+    [Fact]
+    public void A_multi_character_fixed_denominator_reserves_every_character_it_would_have_drawn()
+    {
+        // Step 4 replaces the area with "OutSkip segments of the corresponding characters", and a
+        // literal denominator is as many characters as the code wrote — two for `16`. §18 row 23's
+        // denominator is a single placeholder, so nothing there tells one skip from two.
+        Render("# ?/16", 5).Segments.ShouldBe(
+        [
+            new OutText("5"),
+            new OutSkip(' '),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('1'),
+            new OutSkip('6'),
+        ]);
+
+        // Improper mode reaches the same area, and with no integer placeholder in front of it the
+        // cell is nothing but reserved width: step 2 rounds 0.02 × 16 = 0.32 to a numerator of 0.
+        Render("?/16", 0.02).Segments.ShouldBe(
+            [new OutSkip('?'), new OutSkip('/'), new OutSkip('1'), new OutSkip('6')]);
+    }
+
+    [Fact]
+    public void A_value_the_denominator_budget_cannot_reach_still_renders_as_step_4_says()
+    {
+        // Step 4 is stated over the numerator rather than over the value, and the two part company
+        // below the budget: 0.04's best approximation under `Dmax = 9` is 0/1 — |0 − 0.04| = 0.04
+        // beats |1/9 − 0.04| ≈ 0.071 — so the numerator is zero and a `?` fraction blanks even
+        // though the value is not. The whole cell is then reserved width, which is the consequence
+        // worth pinning: it reads like a dropped value and is what §9 step 4 states.
+        Render("# ?/?", 0.04).Segments.ShouldBe(
+            [new OutSkip(' '), new OutSkip('?'), new OutSkip('/'), new OutSkip('?')]);
+        Render("# ??/??", 0.005).Segments.ShouldBe(
+        [
+            new OutSkip(' '),
+            new OutSkip('?'),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('?'),
+            new OutSkip('?'),
+        ]);
+
+        // A `0` placeholder forces the same numerator to print, which is step 4's other half.
+        Render("# 0/0", 0.04).Segments.ShouldBe([new OutText(" 0/1")]);
+
+        // And step 4's parenthetical — "including `f` = 0" — over the value zero itself, which no
+        // other case here reaches: §18 rows 23 and 49 both carry 5.
+        Render("# 0/0", 0).Segments.ShouldBe([new OutText(" 0/1")]);
+        Render("# ?/?", 0).Segments.ShouldBe(
+            [new OutSkip(' '), new OutSkip('?'), new OutSkip('/'), new OutSkip('?')]);
+    }
+
+    /// <summary>
+    /// The precondition §9 step 3's search rests on and nothing else states: a Fraction section
+    /// always has a denominator budget of at least one digit.
+    /// </summary>
+    /// <remarks>
+    /// Step 3.3 divides by the convergent's denominator <c>q1</c>, which is non-zero only because
+    /// the loop shifts at least once, which holds only because <c>Dmax = 10^DenDigits − 1</c> is at
+    /// least 9. A Fraction section with neither a denominator placeholder nor a literal denominator
+    /// would make <c>Dmax</c> zero, break on the first term with <c>q1 = 0</c>, and divide by zero —
+    /// so the budget is a grammar property rather than a comment's assumption. §4 is what supplies
+    /// it: a <c>/</c> is a fraction separator only with a digit placeholder before it AND a
+    /// placeholder or a literal denominator after it, so <c>#&#160;?/</c> is a Number section whose
+    /// slash is a literal. Relaxing that classifier would turn a hostile format code into a crash,
+    /// which is why every spelling's kind is asserted here rather than assumed.
+    /// </remarks>
+    /// <param name="code">A format code carrying a slash.</param>
+    /// <param name="kind">The section kind §5 step 3 classifies it as.</param>
+    [Theory]
+
+    // A slash with nothing §4 accepts as a denominator after it: a literal, a quoted digit run, a
+    // percent, a skip, a fill, or the section end. None of these is a fraction.
+    [InlineData("# ?/", SectionKind.Number)]
+    [InlineData("# ?/-", SectionKind.Number)]
+    [InlineData("# ?/\"16\"", SectionKind.Number)]
+    [InlineData("# ?/%", SectionKind.Number)]
+    [InlineData("# ?/_x", SectionKind.Number)]
+    [InlineData("# ?/*x", SectionKind.Number)]
+    [InlineData("# 0/", SectionKind.Number)]
+    [InlineData("?/", SectionKind.Number)]
+    [InlineData("0/", SectionKind.Number)]
+
+    // A digit run is a fixed denominator only immediately after the slash (§4), so a placeholder in
+    // front of one is not a code §4 spells at all: W2101 → General, not a fraction with `Dmax = 0`.
+    [InlineData("# ?/01", SectionKind.General)]
+
+    // And the spellings that ARE fractions, each with a budget the search can use.
+    [InlineData("# ?/?", SectionKind.Fraction)]
+    [InlineData("# ??/??", SectionKind.Fraction)]
+    [InlineData("# ?/16", SectionKind.Fraction)]
+    [InlineData("# ?/0", SectionKind.Fraction)]
+    [InlineData("# ?/ ?", SectionKind.Fraction)]
+    [InlineData("# ?/16?", SectionKind.Fraction)]
+    [InlineData("?/?", SectionKind.Fraction)]
+    [InlineData("0/0", SectionKind.Fraction)]
+    public void Every_fraction_section_the_compiler_builds_has_a_denominator_the_search_can_use(
+        string code,
+        SectionKind kind)
+    {
+        FormatSection section = new NumberFormatEngine()
+            .Compile(code, CultureSpec.EnUs, date1904: false, Palette)
+            .Sections[0];
+
+        section.Kind.ShouldBe(kind, code);
+        if (kind != SectionKind.Fraction)
+        {
+            return;
+        }
+
+        FractionSpec geometry = section.Number.ShouldNotBeNull().Fraction.ShouldNotBeNull();
+        (geometry.DenDigits > 0 || geometry.FixedDenominator is not null).ShouldBeTrue(code);
+
+        // And the search itself, over a value with a fractional part to approximate: a `Dmax` of
+        // zero would surface here as a DivideByZeroException rather than as a wrong string.
+        Render(code, 0.26).Segments.ShouldNotBeEmpty(code);
+    }
+
+    [Fact]
+    public void A_non_finite_value_is_a_broken_caller_contract_rather_than_a_rendering()
+    {
+        // FS-01 §4.3 admits a numeric cell only on a round-trip finite parse (W1019 otherwise), so
+        // §9 has no reading for NaN or ±∞ and no rule to fall back on. The guard lives once at the
+        // module boundary rather than inside each renderer, which is why the case is worth stating
+        // for §9's kind too: `NumberSectionRenderingTests`' copy would still pass if the guard moved
+        // into §7's renderer alone.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("# ?/?", CultureSpec.EnUs, date1904: false, Palette);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(CellValue.ForNumber(double.NaN), compiled));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(CellValue.ForNumber(double.PositiveInfinity), compiled));
+    }
+
+    private static FormatResult Render(string code, double value, CultureSpec? culture = null)
     {
         var engine = new NumberFormatEngine();
         return engine.Format(
             CellValue.ForNumber(value),
-            engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette));
+            engine.Compile(code, culture ?? CultureSpec.EnUs, date1904: false, Palette));
     }
+
+    private static CultureSpec Culture(string tag) => ExpectedStrings.Culture(tag);
 }
