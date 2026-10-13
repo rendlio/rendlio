@@ -67,11 +67,11 @@ features:
   - { id: F-NUM-date,           area: NUM, title: "date/time tokens incl. m/mm disambiguation",         milestone: M1,  fs: FS-02, fixtures: [NUM/date-tokens] }
   - { id: F-NUM-date1904,       area: NUM, title: "1904 date system incl. negative elapsed",            milestone: M1,  fs: FS-02, fixtures: [NUM/date1904] }
   - { id: F-NUM-elapsed,        area: NUM, title: "[h] [mm] [ss] elapsed with rollover",                milestone: M1,  fs: FS-02, fixtures: [NUM/elapsed] }
-  - { id: F-NUM-fill-skip,      area: NUM, title: "* fill and _ skip segments",                         milestone: M1,  fs: FS-02, fixtures: [NUM/invalid-formats] }
+  - { id: F-NUM-fill-skip,      area: NUM, title: "* fill and _ skip segments",                         milestone: M1,  fs: FS-02, fixtures: [NUM/fill-skip, NUM/invalid-formats] }
   - { id: F-NUM-fraction,       area: NUM, title: "variable and fixed-denominator fractions",           milestone: M1,  fs: FS-02, fixtures: [NUM/fractions] }
   - { id: F-NUM-general,        area: NUM, title: "exact General algorithm",                            milestone: M1,  fs: FS-02, fixtures: [NUM/general-11char, NUM/invalid-formats] }
   - { id: F-NUM-grouping,       area: NUM, title: "thousands grouping incl. culture group sizes",       milestone: M1,  fs: FS-02, fixtures: [NUM/grouping-scaling] }
-  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02 }
+  - { id: F-NUM-hash-fill,      area: NUM, title: "##### too-narrow fill for numerics",                 milestone: M1,  fs: FS-02, fixtures: [NUM/hash-fill] }
   - { id: F-NUM-lang-modifier,  area: NUM, title: "[ENG]-style and other unrecognised bracketed modifiers (detected, dropped)", milestone: OUT, fs: FS-02, fixtures: [NUM/cjk-era-detect, NUM/invalid-formats] }
   - { id: F-NUM-locale,         area: NUM, title: "[$cur-LCID] culture + currency literal",             milestone: M1,  fs: FS-02 }
   - { id: F-NUM-percent,        area: NUM, title: "% scaling and literal",                              milestone: M1,  fs: FS-02, fixtures: [NUM/percent] }

@@ -73,6 +73,12 @@ internal static class NumFixtures
     /// <summary>FS-02 §9 — continued-fraction convergents, fixed denominators, blanking, improper.</summary>
     internal const string Fractions = "NUM/fractions";
 
+    /// <summary>FS-02 §17 — the <c>*</c> fill and <c>_</c> skip segments, and §18 row 50.</summary>
+    internal const string FillSkip = "NUM/fill-skip";
+
+    /// <summary>FS-02 §17 rule 1 — which value kinds the column-too-narrow rule may hash.</summary>
+    internal const string HashFill = "NUM/hash-fill";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -107,6 +113,33 @@ internal static class NumFixtures
     /// engine project: a fixture whose bytes followed a production constant could not falsify it.
     /// </remarks>
     internal const int LegacyPaletteEntryCount = 56;
+
+    /// <summary>
+    /// The <c>col/@width</c> <see cref="HashFill"/> declares for column A — narrow enough that
+    /// every rendering in it overflows, which is the geometry FS-02 §17 rules 2–4 need.
+    /// </summary>
+    /// <remarks>
+    /// The unit is ECMA-376's: multiples of the normal font's maximum digit width, the number Excel
+    /// shows in its own column-width box. Three of them hold nothing this fixture renders —
+    /// <c>1234.57</c> is seven characters, <c>1/1/2023</c> eight, <c>#DIV/0!</c> seven — so the
+    /// numeric and date cells are the too-narrow case and the text cells are the clip-or-spill one,
+    /// side by side under one width. The engine tier asserts none of that (the engine returns an
+    /// unhashed rendering and a flag); it is what the FS-03/FS-06 tier will read.
+    /// </remarks>
+    internal const double HashFillColumnWidth = 3;
+
+    /// <summary>
+    /// The <c>col/@width</c> <see cref="FillSkip"/> declares for column A — wide, for the opposite
+    /// reason.
+    /// </summary>
+    /// <remarks>
+    /// §17 resolves a fill to <c>floor((A − W) / advance(ch))</c>, so a column that only just holds
+    /// the fixed segments resolves every fill in this fixture to nothing, and a narrower one sends
+    /// the cell to rule 4's hash — which is <see cref="HashFill"/>'s subject. Twenty leaves room for
+    /// the widest code here (<c>_($* #,##0.00_)</c>, eleven characters of fixed segments) and a
+    /// visible run of fill beside it.
+    /// </remarks>
+    internal const double FillSkipColumnWidth = 20;
 
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
@@ -157,6 +190,8 @@ internal static class NumFixtures
         CjkEraDetect,
         Scientific,
         Fractions,
+        FillSkip,
+        HashFill,
     ];
 
     /// <summary>
@@ -185,6 +220,8 @@ internal static class NumFixtures
         CjkEraDetect,
         Scientific,
         Fractions,
+        FillSkip,
+        HashFill,
     ];
 
     /// <summary>
@@ -617,6 +654,100 @@ internal static class NumFixtures
     ];
 
     /// <summary>
+    /// <see cref="FillSkip"/>'s cells, one per row from <c>A1</c> down: FS-02 §18 row 50 first, then
+    /// the shapes §17's two paragraphs need a workbook to show — the negative arm row 50's skip
+    /// exists to line up with, the accounting code that puts a fill and two skips in one section,
+    /// the second <c>*</c> §4 drops (W2108), and a date section carrying both.
+    /// </summary>
+    /// <remarks>
+    /// <para>Every cell is a number, so this fixture takes the one-<c>xf</c>-per-cell writer the §7
+    /// fixtures take rather than §12/§13's shared-entry one.</para>
+    /// <para><b>The column is deliberately WIDE (<see cref="FillSkipColumnWidth"/>).</b> A fill's
+    /// count is <c>floor((A − W) / advance(ch))</c> (§17), so a column only just wide enough for the
+    /// fixed segments resolves every one of these fills to nothing — and a column narrower than that
+    /// sends the whole cell to §17 rule 4's hash instead, which is
+    /// <see cref="HashFill"/>'s subject and not this one. The width is what makes the later
+    /// FS-03/FS-06 tier able to observe a fill at all; the engine tier asserted here is
+    /// width-independent, because the engine returns the fill unresolved.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> FillSkipCells { get; } =
+    [
+        // §18 row 50: `1234.57` + ⌴()). The skip is the accounting idiom — it reserves the width of
+        // the `)` the negative section below spends on a real one.
+        NumFixtureCell.OfNumber("0.00_);(0.00)", 1234.567),
+
+        // …and that negative section, over the same magnitude, so the two cells are the pair the
+        // skip exists for: §6 step 2.2 hands S[1] |v| with no automatic minus.
+        NumFixtureCell.OfNumber("0.00_);(0.00)", -1234.567),
+
+        // The accounting shape FS-02's Fixtures table names for this fixture: one section carrying a
+        // skip, a currency literal, a fill and a second skip, in that order.
+        NumFixtureCell.OfNumber("_($* #,##0.00_)", 1234.567),
+
+        // §4's `*x` row: "Only the first `*` per section is honoured; later ones emit nothing
+        // (W2108)". Asserted end to end here — the fill that survives is the FIRST one, and the
+        // dropped one leaves no segment behind.
+        NumFixtureCell.OfNumber("_(* #,##0.00*-_)", 1234.567),
+
+        // §10 renders its own section, so its fill and skip handling is a second code path from
+        // §7's. Same three segment kinds, same order, a Date class.
+        NumFixtureCell.OfNumber("_(m/d/yyyy*-_)", 44927),
+    ];
+
+    /// <summary>
+    /// <see cref="HashFill"/>'s cells, one per row from <c>A1</c> down: one per value kind §17 rule
+    /// 1 rules on, plus the two renderings that already ARE a hash fill (§6 step 1.4 and §10.1
+    /// rule 1).
+    /// </summary>
+    /// <remarks>
+    /// <para>§17 rule 1 is a rule about the <em>value kind</em> — "Text is never hashed … Booleans
+    /// are never hashed; errors per OPEN-5" — so like §13's fixture this one varies the value as
+    /// well as the code, and four of its cells carry the same <c>0.00</c> on purpose: an expectation
+    /// that changed the code as well as the kind could not tell "text is never hashed" from "that
+    /// code does not hash".</para>
+    /// <para><b>The column is deliberately NARROW (<see cref="HashFillColumnWidth"/>)</b>, which is
+    /// the geometry the later FS-03/FS-06 tier needs and which the engine tier asserted today cannot
+    /// see: the engine returns an unhashed rendering and a flag, and §17 rules 2–4 run in layout. The
+    /// fixture README records that deferral.</para>
+    /// <para>Every error literal here is one desktop Excel loads from a cached <c>t="e"</c> cell
+    /// (<c>docs/internal/oracle-probes/FS-02-num-fixture-load.md</c> §9.2), so unlike
+    /// <see cref="BoolError"/> this workbook is not a refusal fixture — §13's full list is that
+    /// fixture's subject, and §17 rule 1 needs one error and not fifteen.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> HashFillCells { get; } =
+    [
+        // §17 rule 1's Number half: an ordinary numeric rendering, which layout may replace.
+        NumFixtureCell.OfNumber("0.00", 1234.567),
+
+        // Its Date half — §2's biconditional makes the class Date and §1 makes it eligible.
+        NumFixtureCell.OfNumber("m/d/yyyy", 44927),
+
+        // "Text is never hashed", on both routes into a text rendering: §12 rule 1's verbatim text
+        // under a numeric code, and §12 rule 2's selected text section.
+        NumFixtureCell.OfText("0.00", "abc"),
+        NumFixtureCell.OfText("@", "abc"),
+
+        // §12 rule 4: a number through a text-only code is class Text, so not even a numeric value
+        // is hashed once it has been routed through an `@`.
+        NumFixtureCell.OfNumber("@", 1234.567),
+
+        // §13: "Booleans are never hashed", under the same code the numeric cell above hashes.
+        NumFixtureCell.OfBoolean("0.00", value: true),
+
+        // §13 and OPEN-5's M1 default — clip, never hash. `#DIV/0!` rather than one of the six
+        // dynamic-array literals, because those are the ones Excel will not load (§9.2).
+        NumFixtureCell.OfError("0.00", "#DIV/0!"),
+
+        // §13's blank: no content at all, so there is nothing for rule 4 to replace.
+        NumFixtureCell.OfBlank("0.00"),
+
+        // §17 rule 1's parenthetical, "and per §6/§10 the hash-fill cases". Both of these render a
+        // hash fill whatever the column is, and both stay eligible so rule 4 can still narrow them.
+        NumFixtureCell.OfNumber("[<5]\"low\";[<10]\"mid\"", 12),
+        NumFixtureCell.OfNumber("m/d/yyyy", -1),
+    ];
+
+    /// <summary>
     /// The <c>colors/indexedColors/rgbColor/@rgb</c> entries <see cref="Colors"/>'s styles part
     /// declares, in file order — one per index 0–55, which is the range a <c>[ColorN]</c> modifier
     /// can name (FS-02 §14).
@@ -792,6 +923,15 @@ internal static class NumFixtures
         Colors => Package(ColorCells, ColorsPaletteOverride),
         TextAt => ValuePackage(TextAtCells),
         BoolError => ValuePackage(BoolErrorCells),
+
+        // §17's two fixtures each declare a column width, in opposite directions and for the same
+        // reason: the count a fill or a hash resolves to is a function of it. The engine tier reads
+        // neither — layout owns §17 rules 2–4 — so the widths are what makes the deferred
+        // FS-03/FS-06 tier able to observe anything at all. HashFill's cases vary the value kind, so
+        // it takes §12/§13's shared-entry writer; FillSkip's are all numbers and take §7's.
+        FillSkip => Package(FillSkipCells, columnWidth: FillSkipColumnWidth),
+        HashFill => ValuePackage(HashFillCells, HashFillColumnWidth),
+
         _ => Package(Cells(fixture), date1904: Date1904Workbooks.Contains(fixture)),
     };
 
@@ -823,6 +963,8 @@ internal static class NumFixtures
         CjkEraDetect => CjkEraDetectCells,
         Scientific => ScientificCells,
         Fractions => FractionCells,
+        FillSkip => FillSkipCells,
+        HashFill => HashFillCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,
@@ -905,14 +1047,15 @@ internal static class NumFixtures
     private static byte[] Package(
         IReadOnlyList<NumFixtureCell> cells,
         IReadOnlyList<string>? paletteOverride = null,
-        bool date1904 = false) =>
+        bool date1904 = false,
+        double? columnWidth = null) =>
         ZipBuilder.Build(
             ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(cells, paletteOverride)),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells)));
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, columnWidth)));
 
     /// <summary>
     /// The same six-part package with the two lists swapped: one <c>cellXfs</c> entry naming
@@ -940,7 +1083,9 @@ internal static class NumFixtures
     /// part. FS-02 §2 treats <c>s</c>, <c>str</c> and <c>inlineStr</c> as one kind, so the choice is
     /// invisible to what these fixtures assert.
     /// </remarks>
-    private static byte[] ValuePackage(IReadOnlyList<NumFixtureCell> cells)
+    private static byte[] ValuePackage(
+        IReadOnlyList<NumFixtureCell> cells,
+        double? columnWidth = null)
     {
         IReadOnlyList<string> codes = DistinctCodes(cells);
         return ZipBuilder.Build(
@@ -949,7 +1094,7 @@ internal static class NumFixtures
             ZipEntrySpec.Text("xl/workbook.xml", Workbook(date1904: false)),
             ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
             ZipEntrySpec.Text("xl/styles.xml", Styles(codes)),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, codes)));
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Sheet(cells, codes, columnWidth)));
     }
 
     private static string ContentTypes()
@@ -1131,11 +1276,13 @@ internal static class NumFixtures
     /// FS-01 §4.3 parses <c>c/v</c> with, so the double a case names and the double the workbook
     /// carries are the same bits.
     /// </remarks>
-    private static string Sheet(IReadOnlyList<NumFixtureCell> cells)
+    private static string Sheet(IReadOnlyList<NumFixtureCell> cells, double? columnWidth = null)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
+        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\">");
+        Columns(xml, columnWidth);
+        xml.Append("<sheetData>");
         for (int index = 0; index < cells.Count; index++)
         {
             string value = cells[index].Number.ToString("R", CultureInfo.InvariantCulture);
@@ -1175,11 +1322,16 @@ internal static class NumFixtures
     /// One cell per case, each naming the <c>cellXfs</c> entry its format code landed on and
     /// carrying its own value in the shape FS-01 §4.3 reads that kind from.
     /// </summary>
-    private static string Sheet(IReadOnlyList<NumFixtureCell> cells, IReadOnlyList<string> codes)
+    private static string Sheet(
+        IReadOnlyList<NumFixtureCell> cells,
+        IReadOnlyList<string> codes,
+        double? columnWidth = null)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\"><sheetData>");
+        xml.Append("<worksheet xmlns=\"").Append(Main).Append("\">");
+        Columns(xml, columnWidth);
+        xml.Append("<sheetData>");
         for (int index = 0; index < cells.Count; index++)
         {
             NumFixtureCell cell = cells[index];
@@ -1196,6 +1348,31 @@ internal static class NumFixtures
 
         xml.Append("</sheetData></worksheet>");
         return xml.ToString();
+    }
+
+    /// <summary>
+    /// The <c>cols</c> element declaring column A's width, or nothing at all when the fixture takes
+    /// the default.
+    /// </summary>
+    /// <remarks>
+    /// <para>Only FS-02 §17's two fixtures name a width, and each names it because §17 makes the
+    /// count of characters a cell shows a function of it. Every other fixture here asserts a
+    /// rendering the column cannot change, so it declares no <c>cols</c> and its bytes are what they
+    /// were before this element existed.</para>
+    /// <para>Every cell these fixtures write is in column A (<see cref="CellReference"/>), so one
+    /// <c>col</c> spanning <c>min="1" max="1"</c> is the whole geometry there is to declare.
+    /// <c>customWidth="1"</c> is what tells a reader the width is the file's rather than the
+    /// application default. CT_Worksheet's sequence puts <c>cols</c> before <c>sheetData</c>, so it
+    /// goes here or nowhere.</para>
+    /// </remarks>
+    private static void Columns(StringBuilder xml, double? width)
+    {
+        if (width is not double points)
+        {
+            return;
+        }
+
+        xml.Append(CultureInfo.InvariantCulture, $"""<cols><col min="1" max="1" width="{points.ToString("R", CultureInfo.InvariantCulture)}" customWidth="1"/></cols>""");
     }
 
     /// <summary>

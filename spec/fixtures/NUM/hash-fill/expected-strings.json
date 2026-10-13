@@ -1,0 +1,205 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": null,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.57"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "m/d/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "1/1/2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "abc"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "text",
+        "text": "abc"
+      },
+      "formatCode": "@",
+      "expect": {
+        "segments": [
+          {
+            "text": "abc"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "@",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.567"
+          }
+        ],
+        "class": "Text",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "boolean",
+        "value": true
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "TRUE"
+          }
+        ],
+        "class": "Boolean",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "error",
+        "error": "Div0"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "#DIV/0!"
+          }
+        ],
+        "class": "Error",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "blank"
+      },
+      "formatCode": "0.00",
+      "expect": {
+        "segments": [],
+        "class": "Blank",
+        "colorOverride": null,
+        "numericHashEligible": false,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 12
+      },
+      "formatCode": "[<5]\"low\";[<10]\"mid\"",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2105"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": -1
+      },
+      "formatCode": "m/d/yyyy",
+      "expect": {
+        "segments": [
+          {
+            "fill": "#"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2106"
+        ]
+      }
+    }
+  ]
+}
