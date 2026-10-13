@@ -98,10 +98,15 @@ checked against what it actually says.
 **Assertion 3 runs as `A_slot_resolves_the_same_as_a_fill_and_as_a_font_colour`**, one theory row
 per `@theme` index: `input.xlsx`'s twelve solid-fill `fgColor`s (row 2) and its twelve font `color`s
 (row 3) are read out of the style table and each compared to the same pinned value, so the two
-paths are held to §6.7.2 rather than merely to each other. The residual risk it pins is a
-context-specific default (`ColorContext` fill vs text) creeping into one path and not the other.
-Only `input.xlsx` carries rows for it: the other two workbooks each declare a single colourless
-font and no font colours at all.
+paths are held to §6.7.2 rather than merely to each other. What it pins is the half of each path
+that is not shared — `FillReader` drafting the `fgColor` child, `StyleTableReader` drafting the
+font's `color` child, each filing its resolved colour on its own table row — and, because the
+expectation is the theme part's declaration rather than the other path's answer, both drifting
+together through the shared `ColorReader` / `ColorResolver` ladder. It does not pin a `ColorContext`
+divergence: both paths pass `TextOrBorder` by design, and the context enters the ladder only at the
+defaults it names and at palette index 64, so a resolvable `@theme` never consults it — pinning that
+would need a row whose colour is absent or unresolvable, and this fixture carries none. Only `input.xlsx` carries rows for it at all: the other two workbooks
+each declare a single colourless font and no font colours.
 
 Package integrity continues alongside, in
 `tests/Rendlio.Ooxml.Tests/Fs01ProbeFixturePackageTests.cs`: that the bare `a:sysClr` slots, the
