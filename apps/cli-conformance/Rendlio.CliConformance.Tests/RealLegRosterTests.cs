@@ -231,6 +231,38 @@ public sealed class RealLegRosterTests
     }
 
     [Fact]
+    public void The_stub_leg_runs_the_whole_suite_rather_than_a_row_subset()
+    {
+        // The same hazard as the fact above, on the leg that carries this WI's acceptance criterion
+        // ("suite green vs stub in CI on every PR"). The stub is the binary every row was written
+        // for, so — in the stub leg's own words — "a row this leg does not run is a row nothing
+        // runs". That was a comment, and until now only a comment: measured, adding
+        // `--filter "Row=T1"` to the stub leg leaves all 74 tests green and nothing in the repo
+        // says the other thirteen rows stopped being CI's business.
+        //
+        // Not symmetric with the real leg, and deliberately so. There a filter is CONFORMANCE.md
+        // §5's progressive slice and the check is that its clauses name traits that exist; here any
+        // filter at all is the finding.
+        string job = JobSlice(StubLegJobHeader);
+
+        job.ShouldContain(
+            $"CLI_UNDER_TEST_KIND: {CliUnderTest.StubKind}",
+            Case.Sensitive,
+            $"The '{StubLegJobHeader.Trim()}' slice does not set CLI_UNDER_TEST_KIND=stub, so it is "
+            + "not the leg this test is about.");
+        job.ShouldContain("dotnet test", Case.Sensitive);
+
+        string[] filters =
+            [.. Regex.Matches(job, RowFilterPattern).Select(static match => match.Groups["expression"].Value)];
+
+        filters.ShouldBeEmpty(
+            $"{RepoPaths.AppsWorkflow}'s stub leg has acquired a --filter. It is the only leg that "
+            + "runs on every PR, and a filtered one reports green over a subset while every row "
+            + "outside it stops being checked anywhere — including, if the filter excludes "
+            + "`Row=roster`, this test. Scope with --filter locally; leave the leg whole.");
+    }
+
+    [Fact]
     public void No_test_in_this_suite_is_skipped_unconditionally()
     {
         // The other way to make a contract vanish quietly: `[Fact(Skip = "...")]`. A skip that is
@@ -285,6 +317,12 @@ public sealed class RealLegRosterTests
     /// <summary>The real leg's job header in <c>apps-ci.yml</c>, at YAML job indentation.</summary>
     private const string RealLegJobHeader = "  playground-real-cli:";
 
+    /// <summary>The stub leg's job header — the one CI runs on every PR.</summary>
+    private const string StubLegJobHeader = "  playground:";
+
+    /// <summary>A quoted VSTest <c>--filter</c> expression.</summary>
+    private const string RowFilterPattern = @"--filter\s+""(?<expression>[^""]*)""";
+
     /// <summary>
     /// The trait groups the real leg selects whatever row subset CONFORMANCE.md §5 gives it — the
     /// three the workflow's own comment names.
@@ -296,29 +334,13 @@ public sealed class RealLegRosterTests
     /// </summary>
     /// <remarks>
     /// Scoped to that job on purpose: the stub leg deliberately runs unfiltered ("a row this leg
-    /// does not run is a row nothing runs"), so a filter appearing there would be a different
-    /// finding, and the licence-service job's steps are another lane's.
+    /// does not run is a row nothing runs"), which is a different question and has its own fact in
+    /// <see cref="The_stub_leg_runs_the_whole_suite_rather_than_a_row_subset"/>.
     /// </remarks>
     /// <returns>The quoted expressions, in file order; empty when the leg is unfiltered.</returns>
     private static string[] RealLegRowFilters()
     {
-        string workflow = File.ReadAllText(RepoPaths.AppsWorkflow);
-
-        int header = workflow.IndexOf($"\n{RealLegJobHeader}", StringComparison.Ordinal);
-        header.ShouldBeGreaterThan(
-            -1,
-            $"{RepoPaths.AppsWorkflow} has no '{RealLegJobHeader.Trim()}' job. It is the real-CLI "
-            + "leg of this suite (CONFORMANCE.md §5); renaming it is fine, but leaving this test "
-            + "reading nothing is how the filter below stops being checked.");
-
-        // From the line after the header to the next job at the same indentation, or the end of
-        // the file — the real leg is last today, so usually the latter.
-        int body = workflow.IndexOf('\n', header + 1) + 1;
-        Match next = Regex.Match(
-            workflow[body..],
-            @"^  [A-Za-z][A-Za-z0-9_.-]*:",
-            RegexOptions.Multiline);
-        string job = next.Success ? workflow[body..(body + next.Index)] : workflow[body..];
+        string job = JobSlice(RealLegJobHeader);
 
         // Non-vacuity: prove the slice is the real leg and that it still runs the suite, so a
         // reformatted workflow cannot leave this test quietly reading an empty string.
@@ -330,8 +352,41 @@ public sealed class RealLegRosterTests
         job.ShouldContain("dotnet test", Case.Sensitive);
 
         return
-            [.. Regex.Matches(job, @"--filter\s+""(?<expression>[^""]*)""")
+            [.. Regex.Matches(job, RowFilterPattern)
                 .Select(static match => match.Groups["expression"].Value)];
+    }
+
+    /// <summary>
+    /// One job's body in <c>apps-ci.yml</c>, from the line after its header to the next job at the
+    /// same indentation (or the end of the file).
+    /// </summary>
+    /// <remarks>
+    /// Shared by both legs' facts: the two ask opposite questions of the same file — the real leg's
+    /// filter must name traits that exist, the stub leg must have no filter — and a second reading
+    /// of the same YAML is how the two would come to disagree about where a job ends. The header
+    /// match includes the leading newline and the trailing colon, so <c>playground:</c> cannot
+    /// match <c>playground-real-cli:</c>.
+    /// </remarks>
+    /// <param name="jobHeader">The job's header line, at YAML job indentation.</param>
+    /// <returns>The job body.</returns>
+    private static string JobSlice(string jobHeader)
+    {
+        string workflow = File.ReadAllText(RepoPaths.AppsWorkflow);
+
+        int header = workflow.IndexOf($"\n{jobHeader}", StringComparison.Ordinal);
+        header.ShouldBeGreaterThan(
+            -1,
+            $"{RepoPaths.AppsWorkflow} has no '{jobHeader.Trim()}' job. It is one of this suite's "
+            + "two legs (CONFORMANCE.md §5); renaming it is fine, but leaving this test reading "
+            + "nothing is how what it checks stops being checked.");
+
+        int body = workflow.IndexOf('\n', header + 1) + 1;
+        Match next = Regex.Match(
+            workflow[body..],
+            @"^  [A-Za-z][A-Za-z0-9_.-]*:",
+            RegexOptions.Multiline);
+
+        return next.Success ? workflow[body..(body + next.Index)] : workflow[body..];
     }
 
     /// <summary>The stub-only tests and the reason each claims, ordered by name.</summary>
