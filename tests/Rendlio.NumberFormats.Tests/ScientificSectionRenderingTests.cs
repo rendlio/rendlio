@@ -73,6 +73,7 @@ public sealed class ScientificSectionRenderingTests
     [InlineData("0.0##E+0", 1.2e7, "1.2E+7")]
     [InlineData("0.0??E+0", 1.2e7, "1.2  E+7")]
     [InlineData("??0.0E+0", 12200000, " 12.2E+6")]
+    [InlineData("??0.0E+0", -12200000, " -12.2E+6")]
     public void A_scientific_section_renders_what_the_step_states(string code, double value, string expected) =>
         Render(code, value).Segments.ShouldBe([new OutText(expected)]);
 
@@ -176,6 +177,46 @@ public sealed class ScientificSectionRenderingTests
         });
 
         rendered.ShouldAllBe(entry => entry == "text(12.2E-6)");
+    }
+
+    [Fact]
+    public void The_mantissa_is_grouped_by_the_section_culture()
+    {
+        // Step 6 emits the mantissa "per §7 steps 6–9", and step 7 of those four is grouping — so a
+        // mantissa wide enough to cross a group boundary carries the separator. `#,##0.0E+0` is what
+        // makes it that wide: the comma sits between two digit placeholders, so §4 reads it as
+        // grouping rather than as scaling, and step 3's `i` counts all four placeholders — exponents
+        // snap to multiples of four and the mantissa runs to four integer digits.
+        Render("#,##0.0E+0", 12200000).Segments.ShouldBe([new OutText("1,220.0E+4")]);
+
+        // Grouping enabled and no separator emitted, which is the half that says the positions come
+        // from step 7 rather than from the comma's own site: `i` is 5 here, so the mantissa is three
+        // digits and no boundary falls inside it.
+        Render("##,##0.0E+0", 12200000).Segments.ShouldBe([new OutText("122.0E+5")]);
+
+        // §7 step 8's minus lands inside the grouped field, immediately before the first digit.
+        Render("#,##0.0E+0", -12200000).Segments.ShouldBe([new OutText("-1,220.0E+4")]);
+
+        // Both separators are the section culture's, never the ambient one's (§15).
+        Render("#,##0.0E+0", 12200000, Culture("de-DE")).Segments
+            .ShouldBe([new OutText("1.220,0E+4")]);
+    }
+
+    [Fact]
+    public void A_non_finite_value_is_a_broken_caller_contract_rather_than_a_rendering()
+    {
+        // FS-01 §4.3 admits a numeric cell only on a round-trip finite parse (W1019 otherwise), so
+        // §8 has no reading for NaN or ±∞ and no rule to fall back on. The guard lives once at the
+        // module boundary rather than inside each renderer, which is exactly why this case is worth
+        // stating for §8's kind too: `NumberSectionRenderingTests`' copy would still pass if the
+        // guard moved into §7's renderer alone.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("0.00E+00", CultureSpec.EnUs, date1904: false, Palette);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(CellValue.ForNumber(double.NaN), compiled));
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => engine.Format(CellValue.ForNumber(double.NegativeInfinity), compiled));
     }
 
     private static FormatResult Render(string code, double value, CultureSpec? culture = null)
