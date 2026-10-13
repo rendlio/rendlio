@@ -19,13 +19,14 @@ namespace Rendlio.NumberFormats.Tests;
 /// Number or Date, and per §6/§10 the hash-fill cases). Text is never hashed — it clips or spills
 /// per FS-03. Booleans are never hashed; errors per OPEN-5 (M1: clip)."</para>
 /// <para><b>What this covers, and what it cannot.</b> It is a drift check over what exists, not a
-/// completeness certificate. The two section kinds whose rendering is still staged —
-/// <see cref="SectionKind.Scientific"/> (§8) and <see cref="SectionKind.Fraction"/> (§9) — have no
-/// outputs to audit, and
-/// <c>NumberFormatEngineTests.An_unimplemented_rendering_throws_naming_the_section_that_lands_it</c>
-/// is what pins that boundary; <see cref="The_audit_covers_every_section_kind_that_renders_today"/>
-/// below names them so the scope is in the code rather than in a commit message. The front's
-/// closing work item re-audits the whole ledger once those two land.</para>
+/// completeness certificate. Every one of FS-02 §5's eight section kinds renders today:
+/// <see cref="SectionKind.Scientific"/> (§8) and <see cref="SectionKind.Fraction"/> (§9) were the
+/// last two staged, and RE-132 landed them on the base this branch was rebased onto — which also
+/// removed the engine test this paragraph used to cite for the boundary, there being no staged
+/// rendering left for it to pin. So the staged list in
+/// <see cref="The_audit_covers_every_section_kind_that_renders_today"/> is empty and every kind
+/// has a Ledger row. What the audit still cannot do is certify completeness: it reads the sites
+/// this module constructs, and the front's closing work item re-audits the whole ledger.</para>
 /// <para><b>OPEN-5 is not settled here and this file must not read as settling it.</b> "Error
 /// values in too-narrow columns: hash, clip, or shrink" is unmeasured; §13's "M1 default: clip,
 /// never hash" is what ships, and <c>NumericHashEligible = false</c> is the whole of how this
@@ -47,12 +48,21 @@ public sealed class HashEligibilityAuditTests
     private static IReadOnlyList<LedgerRow> Rows { get; } =
     [
         // §2's Number row through every section kind that renders: §7's plain numeric section,
-        // §11's General, §7 step 11's literal-only one, §10's date and §10.5's elapsed. Each is
-        // a distinct construction site, and the first three all answer Number/true.
+        // §11's General, §7 step 11's literal-only one, §8's scientific, §9's fraction, §10's
+        // date and §10.5's elapsed. Each is a distinct construction site, and the first three all
+        // answer Number/true.
         new("§7 steps 1–10, plain numeric section", "number:0.00", ValueClass.Number, true),
         new("§11 General, asked for by name", "number:General", ValueClass.Number, true),
         new("§7 step 11, literal-only section", "number:\"n/a\"", ValueClass.Number, true),
         new("§3's empty section hides the value", "number0:0;;", ValueClass.Number, true),
+
+        // §8 and §9 came in with RE-132 through the numeric construction site above rather than
+        // bringing their own, so what these two rows add is §2's biconditional read the other way:
+        // "a Number becomes class Date iff the applied section is a date/elapsed section", and
+        // neither of these is one. Both stay class Number, and §17 rule 1 therefore hashes both.
+        new("§8 scientific section, §2's biconditional", "number:0.00E+00", ValueClass.Number, true),
+        new("§9 fraction section, §2's biconditional", "number:# ?/?", ValueClass.Number, true),
+
         new("§10 date section, §2's biconditional", "number44927:yyyy-mm-dd", ValueClass.Date, true),
 
         // §2's biconditional reads "a date/elapsed section", so §5's separately spelled Elapsed
@@ -174,7 +184,6 @@ public sealed class HashEligibilityAuditTests
         // a site that sets them independently. Driven over the cross product rather than a hand-made
         // list because the failure this guards against is a NEW site, not a known one.
         int audited = 0;
-        int staged = 0;
         var engine = new NumberFormatEngine();
 
         foreach (string code in SweepCodes)
@@ -182,18 +191,11 @@ public sealed class HashEligibilityAuditTests
             CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
             foreach (CellValue value in SweepValues)
             {
-                FormatResult result;
-                try
-                {
-                    result = engine.Format(value, compiled);
-                }
-                catch (NotImplementedException)
-                {
-                    // §8 and §9 land these; the audit's scope note says so and
-                    // The_audit_covers_every_section_kind_that_renders_today names them.
-                    staged++;
-                    continue;
-                }
+                // Nothing is skipped any more. This used to swallow a NotImplementedException
+                // and count it as staged, which was the one way the sweep could pass while
+                // asserting almost nothing; §8 and §9 landing removed the last kind that threw, so
+                // a throw here is a failure now and is meant to be.
+                FormatResult result = engine.Format(value, compiled);
 
                 result.NumericHashEligible.ShouldBe(
                     result.Class is ValueClass.Number or ValueClass.Date,
@@ -205,31 +207,35 @@ public sealed class HashEligibilityAuditTests
             }
         }
 
-        // Non-vacuity in the direction that can go wrong: a sweep that swallowed everything as
-        // staged would pass while asserting nothing at all.
-        audited.ShouldBeGreaterThanOrEqualTo(150);
-        staged.ShouldBeGreaterThan(0, "§8 and §9 are still staged, so some combination throws.");
+        // Non-vacuity, and an equality rather than a floor now that the sweep cannot skip a
+        // combination: the count that proves it ran is the whole cross product, and written this
+        // way it stays right as either list grows.
+        audited.ShouldBe(SweepCodes.Count * SweepValues.Count);
     }
 
     [Fact]
     public void The_audit_covers_every_section_kind_that_renders_today()
     {
-        // The scope statement, in the code rather than in a commit message. Six of FS-02 §5's eight
-        // section kinds render and are audited above; the other two are staged, and this list is
-        // what makes the audit's boundary visible. When §8 or §9 lands, its kind leaves this list
-        // and gains a Ledger row; the front's closing work item re-audits the whole set.
+        // The scope statement, in the code rather than in a commit message. All eight of FS-02
+        // §5's section kinds render and are audited above, so `staged` is empty. Scientific and
+        // Fraction were the last two in it, and RE-132 landed §8 and §9 on the base this branch
+        // was rebased onto — a base after RE-134's §10.5 had moved Elapsed the same way. Each
+        // moved here rather than being deleted from the partition: every kind's representative
+        // code is among SweepCodes, so the sweep above reads its outputs against §17 rule 1's
+        // biconditional, and the Ledger's row pins the class the biconditional alone cannot —
+        // Number satisfies it as well as Date does.
         //
-        // Elapsed was in `staged` until RE-134 landed §10.5 on the base this branch was rebased
-        // onto. It moved here rather than being deleted from the partition: `[h]:mm` is one of
-        // SweepCodes, so the sweep above audits Elapsed's outputs against §17 rule 1's
-        // biconditional, and the Ledger's §10.5 row pins the class §2's "a date/elapsed section"
-        // gives it — which the biconditional alone cannot, Number satisfying it just as well.
-        SectionKind[] staged = [SectionKind.Scientific, SectionKind.Fraction];
+        // The empty list stays rather than going with them. It is one half of a partition over
+        // SectionKind, and the assertion below is what a ninth kind added later fails, being in
+        // neither. The front's closing work item re-audits the whole set.
+        SectionKind[] staged = [];
         SectionKind[] audited =
         [
             SectionKind.Number,
             SectionKind.General,
             SectionKind.LiteralOnly,
+            SectionKind.Scientific,
+            SectionKind.Fraction,
             SectionKind.Date,
             SectionKind.Elapsed,
             SectionKind.Text,
@@ -320,7 +326,8 @@ public sealed class HashEligibilityAuditTests
                 // Staged, so no row is owed — the test above is what holds that boundary. Stated
                 // one-directionally on purpose: "renders implies a row" is the protocol, and the
                 // converse would red-flag a row whose code merely carries a staged section
-                // somewhere without selecting it.
+                // somewhere without selecting it. Unreachable since §8 and §9 landed, and kept
+                // for the next kind FS-02 stages rather than deleted: the protocol is the test.
                 continue;
             }
 
@@ -333,9 +340,10 @@ public sealed class HashEligibilityAuditTests
             renders++;
         }
 
-        // Non-vacuity, and a floor rather than an equality: §8 or §9 landing only raises it, and
-        // making that land here as well would duplicate the tripwire above rather than add one.
-        renders.ShouldBeGreaterThanOrEqualTo(6);
+        // Non-vacuity, and a floor rather than an equality: §8's and §9's landing has raised it
+        // from six to eight, and making a ninth kind land here as well would duplicate the
+        // partition tripwire above rather than add one.
+        renders.ShouldBeGreaterThanOrEqualTo(8);
     }
 
     [Fact]
