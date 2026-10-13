@@ -245,20 +245,22 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**One hundred and eight of the one hundred and fourteen are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
-`spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
-so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
-an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
-the invariant in the other direction: a NUM fixture that later carries a code with no seed fails the
-build, which is the moment someone decides whether the corpus should follow.
+**One hundred and thirty-nine of the one hundred and forty-five are quoted from the NUM fixtures.**
+FS-12 §14.2 seeds from `spec/fixtures/**`, and for this target the unit that crosses is a
+`formatCode` rather than a part, so the seed is checked by decoding it and comparing the code — a
+byte comparison would be comparing an encoding against a JSON string literal.
+`Every_format_code_in_the_NUM_fixtures_has_a_seed` holds the invariant in the other direction: a NUM
+fixture that later carries a code with no seed fails the build, which is the moment someone decides
+whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the thirteen committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the eighteen committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
 fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,
-§6/§14's twenty-six more, §12/§13's twelve, §8's and §9's twelve after that — the first
-single-section seeds to carry an exponent marker or a fraction slash at all — and §17's four.
+§6/§14's twenty-six more, §12/§13's twelve, §10.5–§10.6's eleven, §4's sixteen, §8's and §9's
+twelve — the first single-section seeds to carry an exponent marker or a fraction slash at all —
+and §17's four.
 Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
 the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
 `color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
