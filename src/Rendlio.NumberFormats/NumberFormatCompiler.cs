@@ -283,6 +283,17 @@ internal static class NumberFormatCompiler
             return build;
         }
 
+        if (exponent >= 0 && fractionSlash >= 0)
+        {
+            // §5 step 3 classifies a section carrying both a fraction slash and an exponent marker
+            // as a fraction, and §9 has no exponent anywhere in its six steps — so the marker is a
+            // token that section's algorithm has no reading of, exactly like the second marker
+            // above. Rejecting it reports the code; compiling it would leave §9 emitting a token it
+            // cannot place. OPEN-15 carries the probe.
+            build.Failure = "exponent marker in a fraction section";
+            return build;
+        }
+
         // §4 scopes the decimal point to "the numeric body", and a date section has none: its `.`
         // is a literal. §18 row 27 is what makes this observable rather than cosmetic —
         // `[$-407]dddd, d. mmmm yyyy` prints `Sonntag, 1. Januar 2023`, and de-DE's DecimalSep is a

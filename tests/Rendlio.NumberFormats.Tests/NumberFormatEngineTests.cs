@@ -138,45 +138,59 @@ public sealed class NumberFormatEngineTests
     }
 
     /// <summary>
-    /// The staged paths. Each throws rather than returning something plausible, and the message
-    /// names the FS-02 section that lands it — a silently empty cell is the failure mode this
-    /// staging exists to avoid.
+    /// The staged paths, and there are none left. Every section kind §6 can select now renders, so
+    /// what this used to assert — that an unbuilt path throws naming the FS-02 section that lands it
+    /// — has no subject any more: §8's scientific and §9's fraction were the last two to land.
     /// </summary>
     /// <remarks>
-    /// <para><c>General</c> was on this list and is not any more: §11 landed, so a <c>General</c>
-    /// section renders. <see cref="GeneralAlgorithmTests"/> owns it, and the fact that no case here
-    /// compiles to <see cref="SectionKind.General"/> is what says the staged path is gone rather
-    /// than moved. <see cref="SectionKind.Elapsed"/> left the list the same way — §10.5 landed,
-    /// and <see cref="ElapsedRenderingTests"/> owns it.</para>
+    /// <para><c>General</c>, <c>Scientific</c>, <c>Fraction</c> and <c>Elapsed</c> were on this list
+    /// and are not any more: §11, §8, §9 and §10.5 landed, so those sections render.
+    /// <see cref="GeneralAlgorithmTests"/>, <see cref="ScientificSectionRenderingTests"/>,
+    /// <see cref="FractionSectionRenderingTests"/> and <see cref="ElapsedRenderingTests"/> own them,
+    /// and the fact that nothing here throws is what says the staged paths are gone rather than
+    /// moved.</para>
     /// <para>So were <c>0.0;-0.0</c>, <c>[&gt;=100]"big";0</c> and <c>0;0;0</c>, which stood for the
     /// three §6 selection shapes: §6 landed, and <see cref="SectionSelectionTests"/> owns it. So did
     /// <c>@</c> — §12 landed, <see cref="TextSectionTests"/> owns it — and with it the whole
     /// value-kind theory that used to sit below: §13's three kinds render, so there is no
     /// unimplemented value kind left to name.</para>
-    /// <para>What remains is the two numeric section kinds the rows below name — §8 and §9. §7's
-    /// rendering landed with <see cref="NumberSectionRenderer"/>, §10.1–§10.4's with the date
-    /// renderer and §10.5–§10.6's with the elapsed one, which is why no row here is a plain
-    /// <c>0.00</c>, a date code or an elapsed one. Every case here is therefore a <em>numeric</em>
-    /// value: a text value under any of these codes renders, because §12 selects for it without
-    /// reaching §6.</para>
+    /// <para>Nothing remains. §7's rendering landed with <see cref="NumberSectionRenderer"/>, §8's
+    /// with <see cref="ScientificSectionRenderer"/>, §9's with
+    /// <see cref="FractionSectionRenderer"/>, §10.1–§10.4's with the date renderer and
+    /// §10.5–§10.6's with the elapsed one. So the theory that named a staged section becomes the
+    /// fact that none is staged — the same turn
+    /// <see cref="Every_value_kind_FS02_S2_admits_now_renders"/> took when §13 landed. The engine's
+    /// <c>Owner</c>/<c>Staged</c> scaffolding is unreachable from every kind now, and the front's
+    /// closing work item owns removing it.</para>
     /// </remarks>
-    /// <param name="code">A format code whose rendering is not implemented yet.</param>
-    /// <param name="section">The FS-02 section the message must name.</param>
-    [Theory]
-    [InlineData("0.00E+00", "§8")]
-    [InlineData("# ?/?", "§9")]
-    public void An_unimplemented_rendering_throws_naming_the_section_that_lands_it(
-        string code,
-        string section)
+    [Fact]
+    public void Every_section_kind_FS02_admits_now_renders()
     {
         var engine = new NumberFormatEngine();
-        CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
 
-        NotImplementedException thrown = Should.Throw<NotImplementedException>(
-            () => engine.Format(CellValue.ForNumber(1), compiled));
+        foreach (SectionKind kind in Enum.GetValues<SectionKind>())
+        {
+            // One single-section code per kind, driven off the enum so a kind added later cannot
+            // slip through unrendered. §12 selects a text section without reaching §6, which is why
+            // that row carries a text value where the rest carry a number.
+            (string code, CellValue value) = kind switch
+            {
+                SectionKind.Number => ("0.00", CellValue.ForNumber(1)),
+                SectionKind.Scientific => ("0.00E+00", CellValue.ForNumber(1)),
+                SectionKind.Fraction => ("# ?/?", CellValue.ForNumber(1)),
+                SectionKind.Date => ("yyyy-mm-dd", CellValue.ForNumber(1)),
+                SectionKind.Elapsed => ("[h]:mm", CellValue.ForNumber(1)),
+                SectionKind.Text => ("@", CellValue.ForText("abc")),
+                SectionKind.General => ("General", CellValue.ForNumber(1)),
+                SectionKind.LiteralOnly => ("\"n/a\"", CellValue.ForNumber(1)),
+                _ => throw new InvalidOperationException($"No code stands for {kind}."),
+            };
 
-        thrown.Message.ShouldContain("FS-02 " + section);
-        thrown.Message.ShouldContain("not implemented yet");
+            CompiledFormat compiled = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
+
+            compiled.Sections[0].Kind.ShouldBe(kind, code);
+            engine.Format(value, compiled).ShouldNotBeNull(code);
+        }
     }
 
     [Fact]

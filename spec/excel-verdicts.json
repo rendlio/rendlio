@@ -90,6 +90,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/fractions/input.xlsx",
+      "sha256": "cd95bd8a22866617faad5c0b18341e64bb285f6b7e8cbcac4aa16b7b802736f9",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/fractions/README.md §\"Excel verdict\" — seven distinct ordinary custom number-format codes over twelve numeric cells (`# ?/?`, `# ??/??`, `# ?/16`, `# 0/0`, `?/?`, `# 0/2`, `# ?/2`), every one a spelling §4's fraction row and Excel both accept, one `numFmt` per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 19–23 and 49 plus §9's own steps, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/general-11char/input.xlsx",
       "sha256": "17132f5879608979aaf9e4706b92476ecaa0aa212eab86091e3429a1562a3620",
       "verdict": "opens",
@@ -127,6 +135,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/placeholders/README.md §\"Excel verdict\" — eleven distinct ordinary custom number-format codes over thirteen numeric cells, one numFmt per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 7, 8, 9, 24 and 47 plus §7's own steps, not from Excel.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/scientific/input.xlsx",
+      "sha256": "442cdecbb4c9a4db8152e95d85153da811d74b586ec02ce7bcec3af847b1439b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/scientific/README.md §\"Excel verdict\" — five distinct ordinary custom number-format codes over ten numeric cells (`0.00E+00`, `##0.0E+0`, `0.0E+0`, `0.00E-00`, `0.0E+000`), every one a spelling §4's exponent row and Excel both accept, one `numFmt` per distinct code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what distinguishes this fixture from NUM/invalid-formats; the expected strings come from FS-02 §18 rows 17, 18 and 48 plus §8's own steps, not from Excel.",
       "excelBuild": "16.0.20326"
     },
     {

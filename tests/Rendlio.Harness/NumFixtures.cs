@@ -67,6 +67,11 @@ internal static class NumFixtures
 
     /// <summary>FS-02 §4's era/calendar rows — the M5 and OUT modifiers, detected and dropped.</summary>
     internal const string CjkEraDetect = "NUM/cjk-era-detect";
+    /// <summary>FS-02 §8 — the engineering snap, the re-round overflow, and the exponent field.</summary>
+    internal const string Scientific = "NUM/scientific";
+
+    /// <summary>FS-02 §9 — continued-fraction convergents, fixed denominators, blanking, improper.</summary>
+    internal const string Fractions = "NUM/fractions";
 
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
@@ -150,6 +155,8 @@ internal static class NumFixtures
         SubSeconds,
         Date1904,
         CjkEraDetect,
+        Scientific,
+        Fractions,
     ];
 
     /// <summary>
@@ -176,6 +183,8 @@ internal static class NumFixtures
         SubSeconds,
         Date1904,
         CjkEraDetect,
+        Scientific,
+        Fractions,
     ];
 
     /// <summary>
@@ -720,6 +729,52 @@ internal static class NumFixtures
         NumFixtureCell.OfNumber("dddd d mmmm yyyy", 0),
     ];
 
+    /// <summary>
+    /// <see cref="Scientific"/>'s cells: FS-02 §18 rows 17, 18 and 48, then the halves of §8 step 6
+    /// no §18 row reaches — <c>E-</c>'s sign suppression in both directions, the exponent's
+    /// minimum width and its overflow past it, step 1's zero, and step 6's sign on the mantissa.
+    /// </summary>
+    /// <remarks>
+    /// <c>##0.0E+0</c> appears twice, over a value in the millions and over one at 10⁻⁵, because the
+    /// engineering snap is the one place step 3's <c>floor</c> and a truncating division disagree:
+    /// they answer alike above 1 and differ by a whole exponent step below it.
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> ScientificCells { get; } =
+    [
+        NumFixtureCell.OfNumber("0.00E+00", 12200000),
+        NumFixtureCell.OfNumber("##0.0E+0", 12200000),
+        NumFixtureCell.OfNumber("0.0E+0", 9.999),
+        NumFixtureCell.OfNumber("0.00E-00", 12200000),
+        NumFixtureCell.OfNumber("0.00E-00", 0.0000122),
+        NumFixtureCell.OfNumber("##0.0E+0", 0.0000122),
+        NumFixtureCell.OfNumber("0.0E+000", 12200000),
+        NumFixtureCell.OfNumber("0.0E+0", 1.22e100),
+        NumFixtureCell.OfNumber("0.00E+00", 0),
+        NumFixtureCell.OfNumber("0.00E+00", -12200000),
+    ];
+
+    /// <summary>
+    /// <see cref="Fractions"/>'s cells: FS-02 §18 rows 19–23 and 49, then the shapes §9's steps
+    /// state and no §18 row reaches — step 6's improper mode with and without a numerator past its
+    /// budget, step 2's fixed-denominator carry under both placeholder spellings, and §7 step 8's
+    /// sign with and without an integer digit in front of it.
+    /// </summary>
+    internal static IReadOnlyList<NumFixtureCell> FractionCells { get; } =
+    [
+        NumFixtureCell.OfNumber("# ?/?", 0.5),
+        NumFixtureCell.OfNumber("# ?/?", 2.5),
+        NumFixtureCell.OfNumber("# ??/??", 3.14159),
+        NumFixtureCell.OfNumber("# ?/16", 0.26),
+        NumFixtureCell.OfNumber("# ?/?", 5),
+        NumFixtureCell.OfNumber("# 0/0", 5),
+        NumFixtureCell.OfNumber("?/?", 3.5),
+        NumFixtureCell.OfNumber("?/?", 12.5),
+        NumFixtureCell.OfNumber("# 0/2", 2.8),
+        NumFixtureCell.OfNumber("# ?/2", 2.8),
+        NumFixtureCell.OfNumber("# ?/?", -2.5),
+        NumFixtureCell.OfNumber("# ?/?", -0.5),
+    ];
+
     /// <summary>Builds a fixture's <c>input.xlsx</c>.</summary>
     /// <param name="fixture">One of <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
@@ -766,6 +821,8 @@ internal static class NumFixtures
         SubSeconds => SubSecondCells,
         Date1904 => Date1904Cells,
         CjkEraDetect => CjkEraDetectCells,
+        Scientific => ScientificCells,
+        Fractions => FractionCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,

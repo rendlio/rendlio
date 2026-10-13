@@ -1,0 +1,237 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 19,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 0.5
+      },
+      "formatCode": "# ?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": " 1/2"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 20,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 2.5
+      },
+      "formatCode": "# ?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": "2 1/2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 21,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 3.14159
+      },
+      "formatCode": "# ??/??",
+      "expect": {
+        "segments": [
+          {
+            "text": "3 14/99"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 22,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 0.26
+      },
+      "formatCode": "# ?/16",
+      "expect": {
+        "segments": [
+          {
+            "text": " 4/16"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 23,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "# ?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": "5"
+          },
+          {
+            "skip": " "
+          },
+          {
+            "skip": "?"
+          },
+          {
+            "skip": "/"
+          },
+          {
+            "skip": "?"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": 49,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 5
+      },
+      "formatCode": "# 0/0",
+      "expect": {
+        "segments": [
+          {
+            "text": "5 0/1"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 3.5
+      },
+      "formatCode": "?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": "7/2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 12.5
+      },
+      "formatCode": "?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": "25/2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 2.8
+      },
+      "formatCode": "# 0/2",
+      "expect": {
+        "segments": [
+          {
+            "text": "3 0/2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 2.8
+      },
+      "formatCode": "# ?/2",
+      "expect": {
+        "segments": [
+          {
+            "text": "3"
+          },
+          {
+            "skip": " "
+          },
+          {
+            "skip": "?"
+          },
+          {
+            "skip": "/"
+          },
+          {
+            "skip": "2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": -2.5
+      },
+      "formatCode": "# ?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": "-2 1/2"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": -0.5
+      },
+      "formatCode": "# ?/?",
+      "expect": {
+        "segments": [
+          {
+            "text": " -1/2"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}
