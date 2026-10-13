@@ -69,14 +69,26 @@
     {
       "id": "Azure.Core",
       "licence": "MIT",
-      "evidence": "nuspec 1.49.0: license type=expression value=MIT",
+      "evidence": "nuspec 1.62.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
         "apps/licence-service/src/Rendlio.Commerce.Functions",
         "apps/licence-service/tests/Rendlio.Commerce.Tests"
       ],
-      "why": "Transitive via Azure.Identity: the Azure SDK pipeline (retries, auth policies, HTTP) every Azure client is built on."
+      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables, whose 12.12.0 floor is what moved the resolved version from 1.49.0 to 1.62.0, and under Azure.Identity in the two projects that still take the App Insights chain."
+    },
+    {
+      "id": "Azure.Data.Tables",
+      "licence": "MIT",
+      "evidence": "nuspec 12.12.0: license type=expression value=MIT",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/licence-service/src/Rendlio.Commerce.Core",
+        "apps/licence-service/src/Rendlio.Commerce.Functions",
+        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+      ],
+      "why": "The Azure Table Storage client behind the five FS-18 section 6 tables. Direct in Rendlio.Commerce.Core, whose repositories are the only code that talks to a table; the other two projects see it through that project reference. Chosen over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
     },
     {
       "id": "Azure.Data.Tables",
@@ -428,7 +440,7 @@
     {
       "id": "Microsoft.Bcl.AsyncInterfaces",
       "licence": "MIT",
-      "evidence": "nuspec 10.0.0: license type=expression value=MIT",
+      "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
@@ -726,7 +738,7 @@
     {
       "id": "Microsoft.Identity.Client",
       "licence": "MIT",
-      "evidence": "nuspec 4.76.0: license type=expression value=MIT",
+      "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
@@ -738,7 +750,7 @@
     {
       "id": "Microsoft.Identity.Client.Extensions.Msal",
       "licence": "MIT",
-      "evidence": "nuspec 4.76.0: license type=expression value=MIT",
+      "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
@@ -750,7 +762,7 @@
     {
       "id": "Microsoft.IdentityModel.Abstractions",
       "licence": "MIT",
-      "evidence": "nuspec 6.35.0: license type=expression value=MIT",
+      "evidence": "nuspec 8.14.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
@@ -933,7 +945,7 @@
     {
       "id": "System.ClientModel",
       "licence": "MIT",
-      "evidence": "nuspec 1.7.0: license type=expression value=MIT",
+      "evidence": "nuspec 1.15.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
@@ -987,7 +999,7 @@
     {
       "id": "System.Memory.Data",
       "licence": "MIT",
-      "evidence": "nuspec 8.0.1: license type=expression value=MIT",
+      "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
         "apps/licence-service/src/Rendlio.Commerce.Core",
