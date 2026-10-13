@@ -259,6 +259,44 @@ public sealed class NumberFormatCultureInvarianceTests
         InTurkishCulture(() => RunCase(fixture, index)).ShouldBe(host, label);
     }
 
+    // ---- §17: the width-resolved segments ----
+
+    /// <summary>
+    /// <see cref="SegmentFillResolver"/> is the module's second public surface and its arithmetic is
+    /// over <see cref="double"/>s, so it gets the same pin as the renderer: the count a width
+    /// resolves to does not move with the host.
+    /// </summary>
+    /// <remarks>
+    /// <para>Nothing in §17's arithmetic converts a number to text — <see cref="Math.Floor(double)"/>
+    /// and <c>new string(char, int)</c> are both culture-blind, and the two exception messages name
+    /// <see cref="FormattableString.Invariant"/> explicitly — so this test is expected to be
+    /// invariant by construction. That is exactly why it is worth having: it is cheap, and the
+    /// change that would break it is a later maintainer reaching for a bare interpolated hole or a
+    /// <c>ToString()</c> on a width. The fractional widths are deliberate; an integral one could not
+    /// observe a leaked separator at all.</para>
+    /// <para>Both hostile cultures, for the same reason the rest of the file uses both: the
+    /// comma-decimal clone catches the numeric class and <c>tr-TR</c> catches the casing class,
+    /// which a clone cannot reach.</para>
+    /// </remarks>
+    [Fact]
+    public void A_width_resolves_to_the_same_count_under_a_hostile_ambient_culture()
+    {
+        IReadOnlyList<OutSegment> display =
+            [new OutSkip('('), new OutText("1,234.57"), new OutFill('*'), new OutSkip(')')];
+
+        static string Resolve(IReadOnlyList<OutSegment> display, double width) =>
+            ExpectedStrings.Describe(SegmentFillResolver.Resolve(display, width, static _ => 5.5))
+            + " | " + ExpectedStrings.Describe(SegmentFillResolver.HashFill(width, static _ => 5.5));
+
+        foreach (double width in new[] { 100.5, 5.25, 0.5, -12.75 })
+        {
+            string host = Resolve(display, width);
+
+            InCommaDecimalCulture(() => Resolve(display, width)).ShouldBe(host, host);
+            InTurkishCulture(() => Resolve(display, width)).ShouldBe(host, host);
+        }
+    }
+
     /// <summary>
     /// One fixture case, compiled and — where the case states a rendering — formatted, rendered to
     /// the canonical description the cache tests already compare programs by.
