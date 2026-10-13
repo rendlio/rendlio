@@ -37,6 +37,22 @@ internal static class CliUnderTest
     /// <summary>The two values <c>CLI_UNDER_TEST_KIND</c> may take (the WI's <c>stub|real</c>).</summary>
     internal static readonly string[] KnownKinds = [StubKind, RealKind];
 
+    /// <summary>
+    /// The sandbox acknowledgement variable, and the value CONFORMANCE.md §1's Env column sets it
+    /// to on every one of the four shapes.
+    /// </summary>
+    /// <remarks>
+    /// One spelling, because two places need it to agree: <see cref="Run"/> sets it on every
+    /// invocation, and
+    /// <see cref="InvocationShapeTests.Every_shape_in_section_1_runs_in_the_environment_this_suite_sets"/>
+    /// holds that default to the Env cell. A hard-coded literal in each would let the document ask
+    /// for one environment while the suite ran another.
+    /// </remarks>
+    internal const string SandboxVariable = "RENDLIO_SANDBOX";
+
+    /// <summary>The value <see cref="SandboxVariable"/> is set to.</summary>
+    internal const string SandboxValue = "1";
+
     private static readonly Lazy<string> LazyPath = new(Resolve);
 
     /// <summary>The absolute path of the binary under test.</summary>
@@ -110,7 +126,7 @@ internal static class CliUnderTest
         // Already stripped by the loop above, so "not set" needs no further work here.
         if (sandbox)
         {
-            startInfo.Environment["RENDLIO_SANDBOX"] = "1";
+            startInfo.Environment[SandboxVariable] = SandboxValue;
         }
 
         if (environment is not null)
