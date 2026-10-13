@@ -260,6 +260,207 @@ public sealed class SegmentFillResolverSeamTests
             .ShouldBe("text(#)", clause);
     }
 
+    /// <summary>
+    /// The premise <see cref="SegmentFillResolver.Resolve"/>'s two-fill refusal rests on, stated to
+    /// every renderer that emits a fill rather than to the compiler alone: each of FS-02 §5's eight
+    /// section kinds puts its <c>*</c> where §17 can resolve it, and no display the engine produces
+    /// carries a second one.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why this is not <see cref="SegmentFillResolverTests.A_second_fill_in_one_display_is_refused_rather_than_resolved"/>
+    /// again.</b> That test states the refusal over a hand-made display. What it cannot say is that
+    /// the refusal stays <em>unreachable</em>, which is what the resolver's own documentation claims
+    /// — "§4 emits a token for the first <c>*</c> of a section only and §6 applies one section". That
+    /// claim is about the compiler, but the segments are built by six sites across five renderers,
+    /// and two of those renderers — <see cref="SectionKind.Scientific"/>'s and
+    /// <see cref="SectionKind.Fraction"/>'s — landed with RE-132 on the base this branch was rebased
+    /// onto, after this file was written. §9's blanking is a second fill-emitting site inside one of
+    /// them. A renderer that emitted a section's fill twice would turn a documented-unreachable
+    /// <see cref="ArgumentException"/> into a production throw with nothing on the §17 side to say
+    /// so, and the eligibility half of this work item's audit noticed the two new kinds while this
+    /// half did not.</para>
+    /// <para><b>Derived, not pinned.</b> With every glyph 5 pt, §17 rule 2's <c>W</c> is the fixed
+    /// characters' count times 5 — counted here off the display the engine returned, so this asserts
+    /// §17's arithmetic (the fill at 0, a skip at its own width) without restating what any other
+    /// work item's rendering ground truth says those characters are. The one-fill-per-kind assertion
+    /// is what keeps it non-vacuous: a kind whose renderer stopped emitting its fill fails there
+    /// rather than quietly resolving nothing.</para>
+    /// </remarks>
+    [Fact]
+    public void Every_section_kind_puts_its_fill_where_section_17_resolves_it_and_never_puts_two()
+    {
+        var engine = new NumberFormatEngine();
+
+        foreach (SectionKind kind in Enum.GetValues<SectionKind>())
+        {
+            string code = FilledCodeOf(kind);
+            CompiledFormat compiled = engine.Compile(
+                code,
+                CultureSpec.EnUs,
+                date1904: false,
+                DefaultPalette);
+
+            // The representative has to still be of its kind, or the sweep below states §17 over a
+            // section FS-02 §5 classifies somewhere else.
+            compiled.Sections[0].Kind.ShouldBe(kind, code);
+
+            // Non-vacuity, per kind and in the direction that rots: the value that selects this
+            // kind's own section has to produce a display with the fill in it. Eight kinds, and
+            // this is the assertion a ninth one's renderer has to satisfy.
+            IReadOnlyList<OutSegment> own = engine.Format(SelectingValueFor(kind), compiled).Segments;
+            own.OfType<OutFill>().Count().ShouldBe(
+                1,
+                $"FS-02 §5's {kind} sections carry a `*` in '{code}', so §17 has one to resolve.");
+
+            foreach (CellValue value in FillSweepValues)
+            {
+                Section17Resolves(
+                    engine.Format(value, compiled).Segments,
+                    $"'{code}' over a {value.Kind}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// §9 step 4's blanked fraction area reaches §17 as skips — the newest producer of the segment
+    /// kind rule 2 subtracts, and the only one that emits a run of them for a <em>value</em> rather
+    /// than for a <c>_</c> token.
+    /// </summary>
+    /// <remarks>
+    /// §9 step 4 blanks the fraction area of <c>5</c> under <c># ?/?</c> and the renderer spends that
+    /// as one <see cref="OutSkip"/> per character "so the column keeps the width the fraction would
+    /// have taken (§9 step 4, §17)". §17 is where the reservation is actually paid for: rule 2's
+    /// <c>W</c> counts every one of those skips, so the fill in the same display gets that much less
+    /// width. The code carries no <c>_</c> at all, which is what makes the skip run the renderer's
+    /// own rather than the compiler's.
+    /// </remarks>
+    [Fact]
+    public void A_blanked_fraction_area_reaches_section_17_as_skips_and_takes_width_from_the_fill()
+    {
+        const string Code = "# ?/?*-";
+        Code.ShouldNotContain("_");
+
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile(
+            Code,
+            CultureSpec.EnUs,
+            date1904: false,
+            DefaultPalette);
+        IReadOnlyList<OutSegment> blanked = engine.Format(CellValue.ForNumber(5), compiled).Segments;
+
+        // The premise: §9 step 4 really did blank, and it blanked into skips.
+        blanked.OfType<OutSkip>().Count().ShouldBeGreaterThanOrEqualTo(
+            3,
+            "§9 step 4 blanks `# ?/?` on 5, and the renderer reserves the width as one skip per "
+            + "character the code wrote — the numerator, the slash and the denominator at least.");
+        blanked.OfType<OutFill>().Count().ShouldBe(1);
+
+        // And the resolution, whose count is only right because those skips were measured.
+        Section17Resolves(blanked, Code);
+    }
+
+    /// <summary>
+    /// §17's fill rule over one display the engine really produced, with the count derived from the
+    /// display rather than pinned: skips survive it, and the fill becomes exactly the glyphs the
+    /// width left over holds.
+    /// </summary>
+    /// <remarks>
+    /// The derivation is the uniform stub's whole point: every glyph is 5 pt, so rule 2's <c>W</c> is
+    /// <c>5 ×</c> the fixed characters — an <see cref="OutText"/>'s length and one per
+    /// <see cref="OutSkip"/>, the fill itself at 0 — and the count is <c>floor((A − W) / 5)</c>, not
+    /// below zero. A resolver that measured a skip at nothing, or the fill at its own width, lands a
+    /// different count here.
+    /// </remarks>
+    /// <param name="display">The display <see cref="INumberFormatEngine.Format"/> returned.</param>
+    /// <param name="where">What produced it, for the failure message.</param>
+    private static void Section17Resolves(IReadOnlyList<OutSegment> display, string where)
+    {
+        // The refusal's premise. Asserted before Resolve is called, so a display with two fills
+        // fails as the invariant it is rather than as an ArgumentException out of the resolver.
+        display.OfType<OutFill>().Count().ShouldBeLessThanOrEqualTo(
+            1,
+            $"{where} produced two fills. FS-02 §4 emits a token for the first `*` of a section only "
+            + "(the rest are W2108) and §6 applies one section, which is the whole of why "
+            + "SegmentFillResolver.Resolve is allowed to refuse a second — OPEN-8.");
+
+        IReadOnlyList<OutSegment> resolved = SegmentFillResolver.Resolve(display, Wide, UniformAdvance);
+
+        // §17 "Skip": no glyphs, so never expanded, never dropped, never reordered.
+        resolved.OfType<OutSkip>().Select(static skip => skip.Ch).ShouldBe(
+            display.OfType<OutSkip>().Select(static skip => skip.Ch),
+            customMessage: where);
+
+        if (!display.OfType<OutFill>().Any())
+        {
+            resolved.ShouldBeSameAs(display, where);
+            return;
+        }
+
+        int text = display.OfType<OutText>().Sum(static run => run.Text.Length);
+        int fixedCharacters = text + display.OfType<OutSkip>().Count();
+        int expected = Math.Max(0, (int)Math.Floor((Wide - (fixedCharacters * Glyph)) / Glyph));
+
+        resolved.OfType<OutText>().Sum(static run => run.Text.Length).ShouldBe(
+            text + expected,
+            customMessage: $"{where}: §17 rule 2 measures {fixedCharacters} fixed characters at "
+                + $"{Glyph}pt with the fill at 0, so A = {Wide} leaves the fill {expected} copies.");
+    }
+
+    /// <summary>Each of FS-02 §5's kinds, spelled with a fill and a skip in it.</summary>
+    /// <remarks>
+    /// <see cref="HashEligibilityAuditTests"/>'s representatives with <c>*-</c> and <c>_)</c>
+    /// appended — the same two tokens <c>NUM/fill-skip</c>'s accounting shapes carry, so a failure
+    /// here reads against §4's fill and skip rows rather than against a code invented for the test.
+    /// Each is asserted to still be of its own kind where it is used.
+    /// </remarks>
+    /// <param name="kind">§5's section kind.</param>
+    /// <returns>A format code whose first section is of that kind and carries a fill and a skip.</returns>
+    private static string FilledCodeOf(SectionKind kind) => kind switch
+    {
+        SectionKind.Number => "0.00*-_)",
+        SectionKind.Scientific => "0.00E+00*-_)",
+        SectionKind.Fraction => "# ?/?*-_)",
+        SectionKind.Date => "yyyy-mm-dd*-_)",
+        SectionKind.Elapsed => "[h]:mm*-_)",
+        SectionKind.Text => "@*-_)",
+        SectionKind.General => "General*-_)",
+        SectionKind.LiteralOnly => "\"n/a\"*-_)",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not one of FS-02 §5's kinds."),
+    };
+
+    /// <summary>A value that selects a section of the named kind rather than routing past it.</summary>
+    /// <remarks>
+    /// §12 rule 1 sends a text value to a text rendering whatever the code says, so a number is the
+    /// value for every kind but <see cref="SectionKind.Text"/> — which is the one kind a number
+    /// reaches only through §12 rule 4, and then as class Text.
+    /// </remarks>
+    /// <param name="kind">§5's section kind.</param>
+    /// <returns>The value whose rendering goes through that kind's renderer.</returns>
+    private static CellValue SelectingValueFor(SectionKind kind) => kind switch
+    {
+        SectionKind.Text => CellValue.ForText("abc"),
+        _ => CellValue.ForNumber(1234.567),
+    };
+
+    /// <summary>Every value each filled code above is driven with — §2's five kinds.</summary>
+    /// <remarks>
+    /// The point of the sweep is the paths a code does <em>not</em> select: §12 rule 1's text
+    /// rendering and §13's booleans, errors and blank all reach a display from somewhere else in the
+    /// engine, and a fill emitted twice there resolves no better. <c>5</c> is in the list for §9
+    /// step 4's blanking, which turns the fraction representative's display into a skip run.
+    /// </remarks>
+    private static IReadOnlyList<CellValue> FillSweepValues =>
+    [
+        CellValue.ForNumber(1234.567),
+        CellValue.ForNumber(5),
+        CellValue.ForNumber(-1234.567),
+        CellValue.ForNumber(0),
+        CellValue.ForText("abc"),
+        CellValue.ForBoolean(true),
+        CellValue.ForError(ExcelError.Div0),
+        CellValue.Blank,
+    ];
+
     /// <summary>Every case of both §17 fixtures, with the file its defaults come from.</summary>
     private static IEnumerable<(ExpectedStringsFile File, ExpectedStringsCase Item)> Fixtures()
     {
