@@ -1016,7 +1016,7 @@ public sealed class Fs02SeamContractTests
         // Read before anything is compared against it: a map that found nothing would make the
         // sweep below pass vacuously, which is the one failure this test cannot afford.
         pinned.Count.ShouldBe(3);
-        pinned["22"].ShouldBe("ElapsedRenderingTests");
+        pinned["22"].ShouldBe(nameof(ElapsedRenderingTests));
         pinned["23"].ShouldBe(nameof(FractionSectionRenderingTests));
         pinned["24"].ShouldBe(nameof(FractionSectionRenderingTests));
 

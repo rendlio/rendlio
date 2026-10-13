@@ -322,6 +322,71 @@ public sealed class FractionSectionRenderingTests
             new OutSkip('/'),
             new OutSkip('?'),
         ]);
+
+        // And the skip inside the area, which the row above's `_)` does not reach — it sits right of
+        // the denominator and so is outside it. An `_` is already an OutSkip of the character it
+        // measures (§17), so blanking it is the identity: one skip of `x`, not a skip of `_` and not
+        // a dropped token. Both spellings, because the area's left edge is the last integer
+        // placeholder rather than the literal after it: `0_x ?/?` puts the skip immediately inside.
+        Render("0 _x?/?", 5).Segments.ShouldBe(
+        [
+            new OutText("5"),
+            new OutSkip(' '),
+            new OutSkip('x'),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('?'),
+        ]);
+        Render("0_x ?/?", 5).Segments.ShouldBe(
+        [
+            new OutText("5"),
+            new OutSkip('x'),
+            new OutSkip(' '),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('?'),
+        ]);
+    }
+
+    [Fact]
+    public void A_blanked_percent_still_scales_the_value_it_no_longer_draws()
+    {
+        // A `%` is two things at once and only one of them is inside step 4's area: §4 scales the
+        // value once per `%` — §7 step 1, which §9 step 1 inherits by working on `v'` — and §7 step
+        // 10 draws the glyph. So the scaling stands and the glyph is reserved. 0.05 under `0 %?/?`
+        // is a `v'` of 5, whose fraction part is zero, so the cell is a `5` and five reserved
+        // characters. Were the blanking to swallow the scaling too the integer part would read `0`,
+        // and were the `%` outside the area it would draw — the two ways this can go wrong differ
+        // from each other and from the right answer in different segments.
+        Render("0 %?/?", 0.05).Segments.ShouldBe(
+        [
+            new OutText("5"),
+            new OutSkip(' '),
+            new OutSkip('%'),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('?'),
+        ]);
+
+        // The control, so the row above is about the blanking rather than about the scaling: the
+        // same code on a value whose fraction part survives step 3 draws every one of them.
+        Render("0 %?/?", 0.025).Segments.ShouldBe([new OutText("2 %1/2")]);
+
+        // The right edge, which is what makes the `%` above a member of the area rather than merely
+        // adjacent to it: the same token one place further right is outside, so it draws while the
+        // fraction beside it is reserved. Which characters the area covers is a reading §9 step 4's
+        // list ("numerator, `/`, denominator, surrounding `?`") does not spell out — §18 row 23 is
+        // what fixes it, by blanking the literal space its list does not name either — so these two
+        // rows pin the shipped span rather than a rule the step states.
+        Render("0 ?/?%", 5).Segments.ShouldBe(
+        [
+            new OutText("500"),
+            new OutSkip(' '),
+            new OutSkip('?'),
+            new OutSkip('/'),
+            new OutSkip('?'),
+            new OutText("%"),
+        ]);
     }
 
     [Fact]
