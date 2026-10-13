@@ -381,6 +381,32 @@ public sealed class FractionSectionRenderingTests
     }
 
     [Fact]
+    public void An_integer_placeholder_right_of_the_decimal_point_is_rejected_rather_than_misplaced()
+    {
+        // The point the test above writes is legal because no *integer* placeholder stands right of
+        // it. One that does is a different shape: §9's six steps have no decimal point, and the
+        // compiler splits a section's zones on the point only when it has no slash, so such a
+        // placeholder still counts into `IntPlaceholders` and §7 step 6's right-to-left assignment
+        // fills it — putting the integer digits on the wrong side of the separator. 2.5 under
+        // `0.0 ?/?` would render `0.2 1/2` and 1234.5 under `#,##0.00 ?/?` would render
+        // `1,2.34 1/2`: a different number with no W21xx code to report it, which FS-00 §3 forbids.
+        // §5 step 6's W2101 → General is the documented fallback, so the value survives; OPEN-15
+        // owns the probe for what Excel accepts here.
+        Render("0.0 ?/?", 2.5).Segments.ShouldBe([new OutText("2.5")]);
+        Render("#,##0.00 ?/?", 1234.5).Segments.ShouldBe([new OutText("1234.5")]);
+        Render("0.0 ?/?", -2.5).Segments.ShouldBe([new OutText("-2.5")]);
+
+        // The rejected shape *moves* a digit between slots; a point that only sits between two
+        // fields does not, so it keeps compiling wherever the code wrote it. `?.?/?` puts every
+        // digit in its own slot and the separator between the integer part and the numerator, and a
+        // point inside the denominator field leaves step 5's pad and digit where step 5 put them and
+        // draws the separator between them. Both are stated in OPEN-15's row, so both are pinned
+        // here: the row is falsifiable, and a later change to either string has to say so.
+        Render("?.?/?", 2.5).Segments.ShouldBe([new OutText("2.1/2")]);
+        Render("# ?/?.0", 0.5).Segments.ShouldBe([new OutText(" 1/ .2")]);
+    }
+
+    [Fact]
     public void A_multi_character_fixed_denominator_reserves_every_character_it_would_have_drawn()
     {
         // Step 4 replaces the area with "OutSkip segments of the corresponding characters", and a
