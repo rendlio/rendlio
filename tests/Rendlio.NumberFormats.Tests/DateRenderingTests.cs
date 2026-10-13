@@ -546,6 +546,79 @@ public sealed class DateRenderingTests
             .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
     }
 
+    /// <summary>
+    /// The same rule with the colour §14 carries out of the section §6 selected, on the spelling a
+    /// workbook actually writes: <c>m/d/yyyy;[Red]m/d/yyyy</c>. Separate from the theory above
+    /// because the assertion is the override rather than the digits — and it is the negative branch
+    /// that owns the colour here, so a rendering that reached §10 through <c>S[0]</c> would carry
+    /// none.
+    /// </summary>
+    [Fact]
+    public void The_negative_branch_of_a_date_code_keeps_its_own_colour()
+    {
+        FormatResult result = Render("m/d/yyyy;[Red]m/d/yyyy", -1, date1904: false);
+
+        result.Segments.ShouldBe([new OutText("1/1/1900")]);
+        result.ColorOverride.ShouldBe(0xFF0000FFu);
+        result.Diagnostics.ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// §6 step 2.3's three-way split with a date section on two of its arms, spelled so the arms can be
+    /// told apart: the theory above pins <c>k ≥ 3</c> with <c>m/d/yyyy</c> three times, where any
+    /// of the three renders the string the case expects. Here <c>S[1]</c> is a different code from
+    /// <c>S[0]</c>, so the negative row says both halves of step 2.3's middle arm — the section it
+    /// picks <em>and</em> the <c>|v|</c> it hands it.
+    /// </summary>
+    /// <param name="value">The cell value, one per arm of step 2.3.</param>
+    /// <param name="expected">The section step 2.3 selects, applied to the value it hands it.</param>
+    [Theory]
+    [InlineData(1, "1/1/1900")]
+    [InlineData(-1, "Jan-00")]
+    [InlineData(0, "zero")]
+    public void A_three_section_date_code_splits_the_way_S6_step_2_3_words_it(
+        double value,
+        string expected)
+    {
+        FormatResult result = Render("m/d/yyyy;mmm-yy;\"zero\"", value, date1904: false);
+
+        // −1 is `Jan-00` and not `#`: `S[1]` was applied to 1, the serial §10.1 rule 2 maps to
+        // 1900-01-01, so the two-digit year is the epoch's own `00`.
+        result.Segments.ShouldBe([new OutText(expected)], expected);
+        result.Diagnostics.ShouldBeEmpty(expected);
+    }
+
+    /// <summary>
+    /// The other half of the claim, and the case that says the fix was to read §6's value rather
+    /// than to take <c>|v|</c> wherever a date section meets a negative: §6 step 1 is
+    /// <b>conditional</b> mode, where "the value is never negated by selection" whatever the
+    /// selected section's kind is. So a negative reaches §10 signed even under a two-section code,
+    /// and hashes with the diagnostic its own system words — the pair the one-section control above
+    /// asserts, now with a second section present to make the mode the only difference.
+    /// </summary>
+    /// <remarks>
+    /// A <c>Math.Abs</c> inside <see cref="DateRenderer"/>, or one applied in the engine on section
+    /// count alone, renders <c>1/1/1900</c> here and passes every other case in this file.
+    /// </remarks>
+    [Fact]
+    public void A_conditional_mode_date_code_reaches_S10_sign_preserved()
+    {
+        FormatResult under1900 = Render("[<0]m/d/yyyy;m/d/yyyy", -1, date1904: false);
+        under1900.Segments.ShouldBe([new OutFill('#')]);
+        under1900.Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(NumberFormatWarnings.NegativeDateUnder1900);
+
+        FormatResult under1904 = Render("[<0]m/d/yyyy;m/d/yyyy", -1, date1904: true);
+        under1904.Segments.ShouldBe([new OutFill('#')]);
+        under1904.Diagnostics.ShouldHaveSingleItem()
+            .Code.ShouldBe(NumberFormatWarnings.DateSerialOutOfRange);
+
+        // And the condition is doing the selecting, not merely making the code hash: the same
+        // program on a value `C0` rejects takes step 1.3's unconditional `S[1]`, sign-preserved.
+        Render("[<0]m/d/yyyy;m/d/yyyy", 1, date1904: false).Segments
+            .ShouldBe([new OutText("1/1/1900")]);
+    }
+
     // ---- the claims the fixture and the tests above still leave unpinned ----
 
     /// <summary>
