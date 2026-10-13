@@ -65,7 +65,7 @@ public sealed class FractionSectionRenderingTests
     // shows nothing; these reach it through a section that has no integer field to begin with, which
     // is a different way into the same clause and the one no §18 row and no row above covers. The
     // pad row is OPEN-16's shipped placement — the minus after the numerator's `?` pads, before its
-    // first digit, exactly as `??0.0E+0` on −12200000 places it — and `?/2` on −0.8 is OPEN-22's
+    // first digit, exactly as `??0.0E+0` on −12200000 places it — and `?/2` on −0.8 is OPEN-23's
     // no-carry reading wearing a sign: `num = den` and the value stays in the fraction.
     [InlineData("?/?", -3.5, "-7/2")]
     [InlineData("??/??", -3.5, " -7/2 ")]
