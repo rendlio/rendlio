@@ -195,7 +195,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `fraction-forced-placeholders.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | §18 row 49 — step 4's forced `0/1`, the branch a `?`-spelled fraction blanks instead |
 | `NumberFormatParser` | `fraction-improper.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 6's improper mode — no integer placeholder, so the numerator may exceed its digit budget |
 | `NumberFormatParser` | `fraction-fixed-halves-forced.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 2's carry — `num = den` becomes `0` and `i += 1`, with a `0` placeholder to show it |
-| `NumberFormatParser` | `fraction-fixed-halves.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | the same carry with `?` instead, so step 4 blanks it — and OPEN-19's control, where an integer placeholder exists to carry into |
+| `NumberFormatParser` | `fraction-fixed-halves.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | the same carry with `?` instead, so step 4 blanks it — and OPEN-23's control, where an integer placeholder exists to carry into |
 
 Reproduce any extracted seed with:
 

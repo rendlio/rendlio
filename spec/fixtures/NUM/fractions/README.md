@@ -70,7 +70,7 @@ Four readings are worth naming, because the code takes one of each and the fixtu
   fraction and nothing else. `FractionSectionRenderingTests` carries `# ??/??` for the padding.
 - **`A7`/`A8` — improper mode does not carry.** Steps 2 and 3.5 carry into `i`, and step 6's mode
   has no integer placeholder for `i` to reach: `?/2` on 0.8 would lose the value outright. The
-  carry is therefore skipped there, and `?/2` on 0.8 renders `2/2`. That is **OPEN-19** in FS-02's
+  carry is therefore skipped there, and `?/2` on 0.8 renders `2/2`. That is **OPEN-23** in FS-02's
   Open-decisions table; the probe measures what Excel prints, and if it prints something else the
   FS row moves and `FractionSectionRenderingTests` moves with it. No cell here reaches the shape —
   it needs a value that rounds to exactly 1 — so nothing in this fixture rests on it.
