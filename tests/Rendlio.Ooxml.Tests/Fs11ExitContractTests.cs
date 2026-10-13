@@ -25,6 +25,10 @@ public sealed class Fs11ExitContractTests
     /// <summary>The clause OPEN-8 withdrew, quoted so the history is legible at the gate.</summary>
     private const string WithdrawnClause = "does not change rendering, statuses, or the exit code";
 
+    /// <summary>The two fixture READMEs that carried the withdrawn claim beside FS-11 §2.3.</summary>
+    private const string StaleFullCalcReadme = "spec/fixtures/REC/stale-fullcalc/README.md";
+    private const string StaleCalcChainReadme = "spec/fixtures/REC/stale-calcchain/README.md";
+
     /// <summary>
     /// Ways §2.3 could claim exemption from FS-09 §4 again. A gate on the withdrawn sentence alone
     /// would not have held: any of these phrasings reinstates the conflict while leaving every
@@ -162,6 +166,41 @@ public sealed class Fs11ExitContractTests
         foreach (string row in (string[])["| REC-stale-fullcalc |", "| REC-stale-calcchain |"])
         {
             Row(row).ShouldContain("exit 1");
+        }
+    }
+
+    /// <summary>
+    /// The third surface, and the one every gate above is blind to. Both fixture READMEs carried
+    /// the withdrawn claim — stale-fullcalc's in as many words ("Exit code unchanged by W6002"),
+    /// stale-calcchain's by leaning on §2.3's sentence — and both now name exit 1. Nothing in the
+    /// build ever read them, so reverting either would restore the documented contradiction with
+    /// every other assertion in this file still green. A fixture README is the first thing the next
+    /// implementer of this area reads, which makes it a front rather than a footnote.
+    /// </summary>
+    [Theory]
+    [InlineData(StaleFullCalcReadme)]
+    [InlineData(StaleCalcChainReadme)]
+    public void Both_REC_staleness_READMEs_name_the_exit_code_and_claim_no_exemption(string readme)
+    {
+        string text = Doc(readme);
+
+        text.ShouldContain(
+            "exit 1",
+            Case.Insensitive,
+            $"{readme} must name the exit code the theory above asserts for its own input.");
+        text.ShouldContain(
+            "OPEN-8",
+            Case.Sensitive,
+            $"{readme} must point at the adjudication rather than restate the ladder.");
+
+        foreach (string phrase in ExemptionVocabulary)
+        {
+            text.ShouldNotContain(
+                phrase,
+                Case.Insensitive,
+                $"{readme} must claim no exemption from FS-09 §4's ladder, and '{phrase}' is one. "
+                + "This README was one of the three surfaces OPEN-8 found promising exit 0; the "
+                + "same wording here is the same conflict, one directory further from the FS.");
         }
     }
 
