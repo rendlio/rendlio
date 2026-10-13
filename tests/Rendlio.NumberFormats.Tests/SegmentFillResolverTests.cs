@@ -130,6 +130,16 @@ public sealed class SegmentFillResolverTests
         // §17 "Skip": layout advances the pen and draws nothing — "no glyphs, no underline/
         // strikethrough coverage". Expanding it into spaces would draw an underline where Excel
         // draws none, so the segment survives resolution even though a fill beside it does not.
+        //
+        // The display carries a fill deliberately. Without one, §17 has nothing to resolve and
+        // `Resolve` returns the list untouched on its fast path, never reaching the segment loop at
+        // all — so a fill-free display would make this assertion true of a resolver that expanded
+        // every skip it ever looked at. W = 5 + 5 + 5 = 15, leaving 25 of A = 40 for the fill.
+        Resolve([new OutSkip('('), new OutText("x"), new OutFill('-'), new OutSkip(')')], 40)
+            .ShouldBe([new OutSkip('('), new OutText("x-----"), new OutSkip(')')]);
+
+        // And on the fast path beside it, so both routes through the member are stated rather than
+        // one standing in for the other.
         Resolve([new OutSkip('('), new OutText("x"), new OutSkip(')')], 40)
             .ShouldBe([new OutSkip('('), new OutText("x"), new OutSkip(')')]);
     }
@@ -139,7 +149,7 @@ public sealed class SegmentFillResolverTests
     {
         // The consequence of §17's two paragraphs read together: a skip's advance is part of rule
         // 2's W, so it is width the fill cannot have. Two skips and one glyph is W = 15, leaving
-        // 25 of A = 40 — five copies — where dropping the skips from W would have bought eight.
+        // 25 of A = 40 — five copies — where dropping the skips from W would have bought seven.
         Resolve([new OutSkip('('), new OutFill('-'), new OutText("x"), new OutSkip(')')], 40)
             .ShouldBe([new OutSkip('('), new OutText("-----x"), new OutSkip(')')]);
     }
@@ -170,14 +180,17 @@ public sealed class SegmentFillResolverTests
     [Fact]
     public void The_width_is_the_sum_of_each_characters_advance_and_not_a_character_count()
     {
-        // With `.` at 2 pt and the digits at 5, `1.5` is 12 pt rather than 15 — so an A of 40 buys
-        // five copies of a 5 pt fill, where a count-times-width reading would have bought four.
+        // A count-times-width reading of W is the plausible wrong one, so the display is chosen to
+        // make the two readings give different answers: `1,234.5` is seven characters, and with `,`
+        // and `.` at 2 pt its real width is 29 pt rather than 35. An A of 50 therefore leaves 21,
+        // which buys FOUR copies of a 5 pt fill where the wrong reading's 15 would have bought three.
         // Nothing about the fill character's own advance changes: §4 admits one code unit for it.
-        Resolve([new OutText("1.5"), new OutFill('-')], 40, VariableAdvance)
-            .ShouldBe([new OutText("1.5-----")]);
+        Resolve([new OutText("1,234.5"), new OutFill('-')], 50, VariableAdvance)
+            .ShouldBe([new OutText("1,234.5----")]);
 
-        // And the fill's own advance is read from the same function: a 2 pt `.` fills 14 slots
-        // where the 5 pt `-` above filled 5.
+        // And the fill's own advance is read from the same function rather than assumed: with `1.5`
+        // at 12 pt, an A of 40 leaves 28, so a 2 pt `.` fills fourteen slots — where the wrong
+        // reading's 25 would have shown twelve.
         Resolve([new OutText("1.5"), new OutFill('.')], 40, VariableAdvance)
             .ShouldBe([new OutText("1.5..............")]);
     }
@@ -303,10 +316,63 @@ public sealed class SegmentFillResolverTests
             () => Resolve([new OutFill('-')], width))
             .ParamName.ShouldBe("availableWidth");
 
-        // The boundary itself is a width no cell has and is still resolvable, which is what makes
-        // the refusal above a statement about the arithmetic rather than about a chosen limit.
+        // The refusal is the far end of the range and nothing nearer: an ordinary width beside it
+        // still resolves normally, so what is asserted above is the arithmetic running out rather
+        // than a ceiling this module imposes. The exact boundary — a count of `int.MaxValue`, which
+        // `Count` admits — cannot be asserted at all, because reaching the assertion would allocate
+        // a ~4 GB string; a width that far out is 1.07e10 pt, which is not a column.
         Resolve([new OutText("ab"), new OutFill('-')], (10.0 * Glyph) + 10)
             .ShouldBe([new OutText("ab" + new string('-', 10))]);
+    }
+
+    [Fact]
+    public void A_surrogate_pair_is_measured_as_the_two_code_units_it_is()
+    {
+        // The contract `Resolve`'s `advance` parameter states: "Called per UTF-16 code unit, so the
+        // two halves of a surrogate pair are two calls whose advances sum." A quoted literal (§4)
+        // admits any character, so an astral one reaches here. Pinned because the plausible
+        // alternative — enumerating runes and asking once — is a different W and therefore a
+        // different count: 3 + 4 = 7 pt of W leaves 33 of A = 40 and buys six copies, where asking
+        // for the high surrogate alone would leave 37 and buy seven.
+        var asked = new List<char>();
+        double Advance(char ch)
+        {
+            asked.Add(ch);
+            return ch switch { '\uD83D' => 3, '\uDE00' => 4, _ => Glyph };
+        }
+
+        Resolve([new OutText("😀"), new OutFill('-')], 40, Advance)
+            .ShouldBe([new OutText("😀" + new string('-', 6))]);
+
+        // Both halves were asked about, which is what makes the count above a statement about the
+        // sum rather than a coincidence of the widths chosen.
+        asked.ShouldContain('\uD83D');
+        asked.ShouldContain('\uDE00');
+    }
+
+    [Fact]
+    public void Both_members_are_safe_to_call_from_many_threads_at_once()
+    {
+        // The type documents itself "Pure, deterministic and thread-safe", and FS-03 will call it
+        // once per cell across a sheet. Both members are static, so the shape that would break this
+        // is shared state — a cached builder or a static StringBuilder — which
+        // Resolution_is_deterministic_and_holds_no_state_between_calls catches only in sequence. A
+        // torn shared buffer shows up as a wrong or a duplicated run, so the results are compared
+        // rather than merely awaited.
+        IReadOnlyList<OutSegment> display = [new OutText("ab"), new OutFill('-'), new OutSkip(')')];
+        string[] resolved = new string[64];
+        string[] hashed = new string[64];
+
+        Parallel.For(0, resolved.Length, index =>
+        {
+            resolved[index] = ExpectedStrings.Describe(Resolve(display, 40));
+            hashed[index] = ExpectedStrings.Describe(SegmentFillResolver.HashFill(52.5, UniformAdvance));
+        });
+
+        // W = "ab" + the skip = 15 pt, so A = 40 leaves 25 and buys five; HashFill divides the whole
+        // 52.5 and buys ten.
+        resolved.Distinct(StringComparer.Ordinal).ShouldBe(["text(ab-----) skip())"]);
+        hashed.Distinct(StringComparer.Ordinal).ShouldBe(["text(##########)"]);
     }
 
     /// <summary>Every glyph 5 pt — see the class remarks.</summary>
