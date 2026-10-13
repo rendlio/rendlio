@@ -36,6 +36,17 @@ public sealed class Fs02SeamContractTests
     private const string ReportProject = "src/Rendlio.Report/Rendlio.Report.csproj";
     private const string NumberFormatsSources = "src/Rendlio.NumberFormats";
 
+    /// <summary>§9's render suite — the site FS-02's OPEN-23 and OPEN-24 rows name.</summary>
+    private const string FractionTests =
+        "tests/Rendlio.NumberFormats.Tests/FractionSectionRenderingTests.cs";
+
+    /// <summary>§8's render suite, swept beside §9's because the renumber reached both files.</summary>
+    private const string ScientificTests =
+        "tests/Rendlio.NumberFormats.Tests/ScientificSectionRenderingTests.cs";
+
+    /// <summary>The fixture README OPEN-23's task names alongside the suite.</summary>
+    private const string FractionReadme = "spec/fixtures/NUM/fractions/README.md";
+
     /// <summary>The sentence FS-12 §5 rests its no-override ruling on.</summary>
     private const string OverrideUniversal = "Every override in the rows above decides";
 
@@ -77,6 +88,30 @@ public sealed class Fs02SeamContractTests
     private static readonly Regex OpenRow = new(
         @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
         RegexOptions.Multiline);
+
+    /// <summary>
+    /// A test class an Open-decisions row names as the site that pins the reading it ships — the
+    /// <c>the pinned sites are …</c> and <c>re-point … at it</c> clauses. Backtick-bounded, so prose
+    /// that merely mentions a suite in passing does not make it that row's pinned site, and the
+    /// member is captured separately because one of the three rows names a single test method.
+    /// </summary>
+    private static readonly Regex PinnedTestClass = new(
+        @"`(?<class>[A-Za-z][A-Za-z0-9]*Tests)(?<member>\.[A-Za-z_][A-Za-z0-9_]*)?`",
+        RegexOptions.None);
+
+    /// <summary>An <c>OPEN-n</c> citation, wherever a source file or a fixture README makes one.</summary>
+    private static readonly Regex OpenCitation = new(
+        @"OPEN-(?<number>[0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>
+    /// An Open-decisions row identified by its number alone, for the reads that need the row's whole
+    /// line. <see cref="OpenRow"/> splits the row into cells and cannot be used where the text may
+    /// contain a pipe of its own — OPEN-22's <c>|v|</c> is one.
+    /// </summary>
+    private static readonly Regex OpenLine = new(
+        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|",
+        RegexOptions.None);
 
     /// <summary>A row of FS-12 §5's registry: <c>| limit | env | cli | default | on breach |</c>.</summary>
     private static readonly Regex LimitRow = new(
@@ -943,6 +978,79 @@ public sealed class Fs02SeamContractTests
                 + $"them {NumberWord(oneSlot)} + {NumberWord(wrongAlgorithm)}.");
         CountedWord(row, @"All (?<count>[A-Za-z]+) are implemented as W2101").ShouldBe(lead);
         CountedWord(row, @"probed none of these (?<count>[A-Za-z]+)").ShouldBe(lead);
+    }
+
+    [Fact]
+    public void The_open_rows_pinned_to_a_test_class_are_cited_from_that_class_and_no_other()
+    {
+        // The hazard this register has already been through three times. `main` takes the next free
+        // OPEN number while a branch holds two of its own, so every citation on the branch shifts by
+        // one — and a citation that misses the shift does not dangle, it lands on somebody else's
+        // row and reads as deliberate, which is strictly worse than a broken link.
+        // The_two_new_open_rows_… above cannot see it: that test asserts the register's *shape* —
+        // contiguous, every row with a question and a task — and never whether a citation points at
+        // the row it means.
+        //
+        // The rows are their own oracle. Three of the twenty-four name the suite that pins the
+        // reading they ship, in a "the pinned sites are …" or "re-point … at it" clause, so a
+        // citation of one of those three from a different suite is provably stale. Rows that name no
+        // suite — OPEN-2's tie rule, OPEN-15's rejection list, §7's OPEN-16/17/18 — are citable from
+        // anywhere and are deliberately left alone.
+        // Whole lines rather than OpenRow's cells, and the reason is load-bearing: OPEN-22's
+        // question writes the magnitude bound as `|v|`, so a cell regex bounded by `[^|]*` stops
+        // there and never reaches the "the pinned sites are …" clause at the end of its task. Read
+        // that way the map would silently hold two rows instead of three, and the sweep below would
+        // stop being able to see a citation of OPEN-22 at all — which is the one it exists for. Each
+        // row is a single markdown line, so a line is the safe unit.
+        Dictionary<string, string> pinned = [];
+        foreach (string line in RepoPaths.Lines(Fs02))
+        {
+            Match row = OpenLine.Match(line);
+            Match named = PinnedTestClass.Match(line);
+            if (row.Success && named.Success)
+            {
+                pinned.Add(row.Groups["number"].Value, named.Groups["class"].Value);
+            }
+        }
+
+        // Read before anything is compared against it: a map that found nothing would make the
+        // sweep below pass vacuously, which is the one failure this test cannot afford.
+        pinned.Count.ShouldBe(3);
+        pinned["22"].ShouldBe("ElapsedRenderingTests");
+        pinned["23"].ShouldBe(nameof(FractionSectionRenderingTests));
+        pinned["24"].ShouldBe(nameof(FractionSectionRenderingTests));
+
+        // Forward: both of §9's rows are cited from every site their own task names.
+        RepoPaths.Text(FractionTests).ShouldContain("OPEN-23");
+        RepoPaths.Text(FractionTests).ShouldContain("OPEN-24");
+        RepoPaths.Text(FractionReadme).ShouldContain("OPEN-23");
+
+        // …and OPEN-24 names one test *method*, which nothing else in the tree would notice being
+        // renamed out from under it. `nameof` is what makes the rename a compile error here.
+        string twentyFour = RepoPaths.Lines(Fs02).Single(
+            static line => line.StartsWith("| OPEN-24 |", StringComparison.Ordinal));
+        PinnedTestClass.Match(twentyFour).Groups["member"].Value.TrimStart('.').ShouldBe(
+            nameof(FractionSectionRenderingTests
+                .A_zero_denominator_placeholder_pads_on_the_left_so_the_number_survives));
+
+        // The converse, which is the half that catches a renumber miss. Scoped to §8's and §9's own
+        // two suites: a row may legitimately have a second suite covering its seams — OPEN-22 has
+        // ElapsedRenderingBoundaryTests beside the one it names — so this asks only that the files
+        // this section owns cite no row pinned somewhere else.
+        foreach (string site in (string[])[FractionTests, ScientificTests])
+        {
+            string suite = Path.GetFileNameWithoutExtension(site);
+            foreach (Match citation in OpenCitation.Matches(RepoPaths.Text(site)))
+            {
+                string number = citation.Groups["number"].Value;
+                if (pinned.TryGetValue(number, out string? owner))
+                {
+                    owner.ShouldBe(
+                        suite,
+                        $"{suite} cites OPEN-{number}, which FS-02 pins to {owner}");
+                }
+            }
+        }
     }
 
     // ---- helpers ----
