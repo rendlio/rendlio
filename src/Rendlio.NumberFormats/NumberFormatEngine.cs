@@ -423,10 +423,13 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// <summary>The FS-02 section that lands a staged section kind's rendering.</summary>
     private static string Owner(SectionKind kind) => kind switch
     {
-        // No section kind reaches here any more: §11's General, §7 step 11's literal-only section,
-        // §7 steps 1–10's plain numeric one, §8's scientific one, §9's fraction, §10.1–§10.4's date
-        // section and §10.5–§10.6's elapsed one all render above, and a text section is selected by
-        // §12 rather than by §6. The scaffolding stays until the front's closing work item removes it.
+        // No section kind with a renderer reaches here any more: §11's General, §7 step 11's
+        // literal-only section, §7 steps 1–10's plain numeric one, §8's scientific one, §9's
+        // fraction, §10.1–§10.4's date section and §10.5–§10.6's elapsed one all render above. One
+        // path in survives, and it is a defect rather than staged work: §3 removes text sections
+        // from §6's positional list, but the selector drops only the first, so `0;@;@` on a
+        // negative selects the second and arrives here. That one is `main`'s — RE-309 — and this
+        // message misdescribes it. The scaffolding stays until the front's closing work item goes.
         _ => throw new InvalidOperationException(
             $"FS-02 stages no renderer for a {kind} section; this engine renders it."),
     };

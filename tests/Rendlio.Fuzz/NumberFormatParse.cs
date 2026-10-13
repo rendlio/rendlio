@@ -143,10 +143,13 @@ internal static class NumberFormatParse
         CompiledFormat program = engine.Compile(formatCode, CultureSpec.EnUs, date1904: false, palette);
         Observe(program.Diagnostics);
 
-        // FS-01 §4.3's five value kinds. All five render now (§11, §12, §13 and §7's plain
-        // numeric sections), but a format code whose section kind is still staged — §8, §9, §10,
-        // §10.5 — throws for every one of them, so the throw is absorbed one kind at a time rather
-        // than through FuzzTarget's own catch, which would end the iteration at the first.
+        // FS-01 §4.3's five value kinds. §8, §9, §10 and §10.5 were the last staged section kinds
+        // and have all landed, so `Staged` is no longer reachable and nothing the engine raises
+        // carries StagedMarker any more. The filter below is a tolerance, not a live path; it
+        // stays per battery value so a staged kind's return would cost one value rather than the
+        // whole iteration. It deliberately still does not cover the one throw that IS reachable —
+        // a second text section reaching the dispatch fallback is `main`'s defect RE-309, which
+        // this target should surface as a crash rather than swallow.
         CellValue[] battery =
         [
             CellValue.ForNumber(1234.5),
