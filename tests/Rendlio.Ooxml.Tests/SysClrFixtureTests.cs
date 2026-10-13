@@ -16,11 +16,13 @@ namespace Rendlio.Ooxml.Tests;
 /// is <see cref="StyleTableReader"/>, so
 /// <see cref="A_slot_resolves_the_same_as_a_fill_and_as_a_font_colour"/> reads the paired rows
 /// through it and all six of the README's assertions now run.</para>
-/// <para>Every expectation is read out of the committed theme part rather than hard-coded, the same
+/// <para>Every expectation is read out of the committed parts rather than hard-coded, the same
 /// discipline <see cref="Fs01ProbeFixturePackageTests"/> states: the slot's <c>@val</c> comes from
-/// the file and its expected colour from §6.7.2's pinned table, which
-/// <see cref="Fs01ColorTableTests"/> pins against the FS document in turn. So a fixture regenerated
-/// with different slots is still checked against what it actually says.</para>
+/// the theme part and its expected colour from §6.7.2's pinned table, which
+/// <see cref="Fs01ColorTableTests"/> pins against the FS document in turn, and assertion 3's
+/// fill-to-font pairing comes from the <c>@theme</c> attributes of the style part. So a fixture
+/// regenerated with different slots, or with the same slots in another order, is still checked
+/// against what it actually says.</para>
 /// </remarks>
 public sealed partial class SysClrFixtureTests
 {
@@ -101,18 +103,27 @@ public sealed partial class SysClrFixtureTests
         // needed a reader of xl/styles.xml. StyleTableReader is that reader, so the run here is
         // StyleRun's rather than ThemeRun's: the pairing lives in the style part, where input.xlsx
         // names every slot twice — once as a solid fill's fgColor (row 2) and once as a font colour
-        // (row 3). The two therefore descend §6.7's ladder in different ColorContexts, and the
-        // residual risk this pins is one of them acquiring a context-specific default.
+        // (row 3).
         //
-        // The expectation is neither path's answer but the committed theme part's own declaration
-        // resolved through §6.7.2's pinned table, so two paths that drifted together could not
-        // agree their way past it.
+        // The half of each path that is not shared is the drafting: FillReader.ReadPattern captures
+        // the fgColor child, StyleTableReader.ReadFont captures the font's color child, and each
+        // files its resolved colour on its own table row — while ColorReader and ColorResolver below
+        // them are one implementation. So this catches one side capturing the wrong child, dropping
+        // it, or landing it against the wrong index; and because the expectation is neither path's
+        // answer but the committed theme part's own declaration resolved through §6.7.2's pinned
+        // table, it also catches both drifting together through the shared ladder.
+        //
+        // It does not pin a ColorContext divergence. Both paths pass TextOrBorder — deliberately,
+        // and ColorContext's own doc groups a font colour with a fill's fgColor for it — and the
+        // context enters the ladder only at DefaultFor and at palette index 64, so a resolvable
+        // @theme never consults it. Every row here resolves, so pinning a context default would
+        // need a row whose colour is absent or unresolvable, and this fixture carries none.
         StyleRunResult run = StyleRun.BuildFile(Path.Combine(RepoPaths.Fixture(Fixture), PairedWorkbook));
 
         run.Fault.ShouldBeNull();
         run.Has(ParseWarnings.InvalidColour).ShouldBeFalse();
 
-        (Rgba[] fills, Rgba[] fonts) = PairedSlots(run);
+        (IReadOnlyDictionary<int, Rgba> fills, IReadOnlyDictionary<int, Rgba> fonts) = PairedSlots(run);
         ThemeColorSlot slot = ThemeColors.ThemeIndexSlots[themeIndex];
         string name = ThemeSlotNames.NameOf(slot);
         Rgba expected = PinnedValue(slot);
@@ -232,33 +243,96 @@ public sealed partial class SysClrFixtureTests
 
     /// <summary>
     /// The paired declarations of <see cref="PairedWorkbook"/>'s <c>styles.xml</c>: every solid
-    /// fill's <c>fgColor</c> and every font <c>color</c>, each in declaration order, so index
-    /// <c>i</c> of either array is the slot <c>@theme="i"</c> addresses. The other two workbooks each
+    /// fill's <c>fgColor</c> and every font <c>color</c>, each keyed by the <c>@theme</c> index the
+    /// committed part gives it rather than by its position in the table. The other two workbooks each
     /// declare a single colourless font and so carry no rows for this assertion.
     /// </summary>
-    private static (Rgba[] Fills, Rgba[] Fonts) PairedSlots(StyleRunResult run)
+    /// <remarks>
+    /// The keys are read out of the bytes for the reason the colours are: a fixture regenerated with
+    /// the same slots in another order is then simply followed, and one that dropped a slot,
+    /// declared one twice or re-typed one as <c>@rgb</c> fails naming the slot rather than as a
+    /// colour that does not match. Lining the reader's lists up with those keys by position is the
+    /// part's own contract and not an assumption — <c>fills</c> and <c>fonts</c> are addressed by
+    /// <c>fillId</c> and <c>fontId</c>, which are document positions.
+    /// </remarks>
+    private static (IReadOnlyDictionary<int, Rgba> Fills, IReadOnlyDictionary<int, Rgba> Fonts) PairedSlots(
+        StyleRunResult run)
     {
-        Rgba[] fills =
-        [
-            .. run.Table.Fills.OfType<Fill.Pattern>()
-                .Where(static fill => fill.Type == PatternType.Solid)
-                .Select(static fill => fill.Foreground),
-        ];
-        Rgba[] fonts =
-        [
-            .. run.Table.Fonts
-                .Where(static font => font.Color is not null)
-                .Select(static font => font.Color!.Value),
-        ];
+        string styles = Part(PairedWorkbook, "xl/styles.xml");
 
-        // Both halves whole, or a shrunken fixture would leave a row asserting nothing — and not
-        // one colour twelve times over, or the equality would also hold for a reader that never
+        IReadOnlyDictionary<int, Rgba> fills = KeyedByThemeIndex(
+            DeclaredThemeIndexes(styles, "fills", SolidForegroundColor()),
+            [
+                .. run.Table.Fills.OfType<Fill.Pattern>()
+                    .Where(static fill => fill.Type == PatternType.Solid)
+                    .Select(static fill => fill.Foreground),
+            ]);
+
+        IReadOnlyDictionary<int, Rgba> fonts = KeyedByThemeIndex(
+            DeclaredThemeIndexes(styles, "fonts", FontColor()),
+            [
+                .. run.Table.Fonts
+                    .Where(static font => font.Color is not null)
+                    .Select(static font => font.Color!.Value),
+            ]);
+
+        // Not one colour twelve times over, or the equality would also hold for a reader that never
         // read @theme at all.
-        fills.Length.ShouldBe(ResolvedTheme.SlotCount);
-        fonts.Length.ShouldBe(ResolvedTheme.SlotCount);
-        fills.Distinct().Count().ShouldBeGreaterThan(1);
+        fills.Values.Distinct().Count().ShouldBeGreaterThan(1);
 
         return (fills, fonts);
+    }
+
+    /// <summary>
+    /// The <c>@theme</c> index of every colour the named style table declares, in document order.
+    /// </summary>
+    /// <remarks>
+    /// Each match has to carry <c>@theme</c>, nothing besides it, and no index twice: theme
+    /// references are what this fixture is for, and one regenerated with an <c>@rgb</c> or a
+    /// <c>@tint</c> in the same place would otherwise slide past the pairing as a shorter list.
+    /// </remarks>
+    private static int[] DeclaredThemeIndexes(string styles, string table, Regex color)
+    {
+        int start = styles.IndexOf("<" + table, StringComparison.Ordinal);
+        int end = styles.IndexOf("</" + table + ">", StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, table);
+        end.ShouldBeGreaterThan(start, table);
+
+        MatchCollection declared = color.Matches(styles[start..end]);
+        foreach (Match match in declared)
+        {
+            match.Groups["attribute"].Value.ShouldBe("theme", table);
+        }
+
+        int[] indexes =
+        [
+            .. declared.Select(static match =>
+                int.Parse(match.Groups["value"].Value, System.Globalization.CultureInfo.InvariantCulture)),
+        ];
+
+        indexes.Distinct().Count().ShouldBe(indexes.Length, table);
+        return indexes;
+    }
+
+    /// <summary>
+    /// One half of the pairing: what the part declares, lined up with what the reader resolved.
+    /// </summary>
+    /// <remarks>
+    /// The slots have to come out whole and each exactly once, or a shrunken or duplicated fixture
+    /// would leave a theory row asserting nothing.
+    /// </remarks>
+    private static Dictionary<int, Rgba> KeyedByThemeIndex(int[] declared, Rgba[] resolved)
+    {
+        resolved.Length.ShouldBe(declared.Length);
+
+        var keyed = new Dictionary<int, Rgba>(declared.Length);
+        foreach ((int slot, Rgba color) in declared.Zip(resolved))
+        {
+            keyed.Add(slot, color);
+        }
+
+        keyed.Keys.Order().ShouldBe(Enumerable.Range(0, ResolvedTheme.SlotCount));
+        return keyed;
     }
 
     /// <summary>
@@ -323,6 +397,16 @@ public sealed partial class SysClrFixtureTests
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
+
+    /// <summary>One font's colour: <c>&lt;color theme="3"/&gt;</c>.</summary>
+    [GeneratedRegex("""<color (?<attribute>[A-Za-z]+)="(?<value>[^"]+)"/>""", RegexOptions.ExplicitCapture)]
+    private static partial Regex FontColor();
+
+    /// <summary>A solid pattern fill's foreground: <c>&lt;fgColor theme="3"/&gt;</c>.</summary>
+    [GeneratedRegex(
+        """<patternFill patternType="solid"><fgColor (?<attribute>[A-Za-z]+)="(?<value>[^"]+)"/>""",
+        RegexOptions.ExplicitCapture)]
+    private static partial Regex SolidForegroundColor();
 
     /// <summary>One slot element: <c>&lt;a:accent1&gt;&lt;a:sysClr val="x" lastClr="y"/&gt;&lt;/a:accent1&gt;</c>.</summary>
     [GeneratedRegex(
