@@ -22,7 +22,8 @@ namespace Rendlio.NumberFormats;
 /// <para><b>Emission is §7's.</b> The integer part and the numerator are §7 step 6's right-to-left
 /// assignment (which is what makes a numerator's <c>?</c> pads land on the left, step 5's rule),
 /// the sign is §7 step 8's, and both live in <see cref="NumericFields"/> so §7, §8 and §9 cannot
-/// drift apart. Only the denominator is this section's own: step 5 pads it on the right.</para>
+/// drift apart. Only the denominator is this section's own: step 5 pads it on the right, except that
+/// a <c>0</c> placeholder pulls the digit run over to cover it (OPEN-20).</para>
 /// </remarks>
 internal static class FractionSectionRenderer
 {
@@ -94,7 +95,9 @@ internal static class FractionSectionRenderer
         // digit"), and a fraction has a third: `# ?/?` on −0.5 shows nothing before the numerator.
         // The numerator's first digit is therefore the site, and dropping the minus for want of one
         // the parenthetical names would be a wrong value with no W21xx code to report it — which
-        // FS-00 §3's no-silent-approximation rule forbids.
+        // FS-00 §3's no-silent-approximation rule forbids. OPEN-16 carries the measurement: it owns
+        // step 8's placement where the parenthetical does not reach, and its probe now covers this
+        // shape beside §7's `?`-pad one.
         bool signPending = negative && wholeDigitCount == 0;
         bool signAtPoint = signPending
             && Array.Exists(section.Tokens, static token => token is DecimalPointToken);
@@ -347,20 +350,34 @@ internal static class FractionSectionRenderer
     }
 
     /// <summary>
-    /// §9 step 5's denominator field: digits left to right, one per placeholder, the surplus run at
-    /// the rightmost, and a placeholder past the digits padding on the right.
+    /// §9 step 5's denominator field: the digit run left-aligned but shifted right far enough to
+    /// cover the rightmost <c>0</c>, every placeholder it does not reach padding per its own
+    /// character, and the surplus run at the rightmost placeholder.
     /// </summary>
     /// <param name="tokens">The section's tokens.</param>
     /// <param name="placeholderCount">How many denominator placeholders the code wrote.</param>
     /// <param name="digits">The denominator's digits, empty when a literal carries them.</param>
     /// <returns>What each placeholder emits, in source order.</returns>
     /// <remarks>
-    /// Step 5 states the side for <c>?</c> only — "denominator <c>?</c> pads on the right
-    /// (alignment)" — and a <c>0</c> is not a blank but a digit, so padding one after the digits
-    /// would print a different number: <c>1/2</c> under <c>?/00</c> as <c>1/20</c>. That is a wrong
-    /// value with no W21xx code to report it, which FS-00 §3's no-silent-approximation rule forbids,
-    /// so the zeros a <c>0</c> placeholder forces lead the digits the way §7 step 6 pads an integer
-    /// field, and only <c>?</c> and <c>#</c> pad on the right.
+    /// <para>Step 5 states the side for <c>?</c> only — "denominator <c>?</c> pads on the right
+    /// (alignment)" — and a <c>0</c> is not a blank but a digit, so leaving one <em>after</em> the
+    /// digits to pad prints a different number: <c>1/2</c> under <c>?/00</c> as <c>1/20</c>. That is
+    /// a wrong value with no W21xx code to report it, which FS-00 §3's no-silent-approximation rule
+    /// forbids, so the digit run's right edge sits at or past the rightmost <c>0</c>.</para>
+    /// <para><b>Located, not counted.</b> What forces a digit into a slot is a <c>0</c> sitting
+    /// there, which is not the same as how many <c>0</c>s the field has: <c>?0</c> has one forced
+    /// zero and one digit, so a count-based pad leaves the digit in slot 0 and the <c>0</c> in slot
+    /// 1 pads — printing <c>1/20</c>, the very value this method exists to prevent.</para>
+    /// <para><b>OPEN-20</b> owns how far the run shifts and what the slots left of it emit. The
+    /// minimal shift ships, each remaining placeholder padding per its own character (step 5's own
+    /// vocabulary: <c>?</c> a space, <c>#</c> nothing, <c>0</c> a zero), so <c>?/?0</c> on 0.5 is
+    /// <c>1/·2</c> and <c>#/#0</c> is <c>1/2</c>; right-aligning the whole field whenever it carries
+    /// a <c>0</c> would print <c>1/02</c> for both and would move <c>?/0?</c> as well. Both readings
+    /// keep the value, which is why the choice is an open decision rather than a bug.</para>
+    /// <para>The surplus branch is <b>defensive</b>: <see cref="Approximate"/> caps a variable
+    /// denominator at <c>Dmax = 10^DenDigits − 1</c> and a fixed one arrives here as an empty string,
+    /// so no denominator reaches this method with more digits than placeholders. It is kept because
+    /// nothing in the signature says so.</para>
     /// </remarks>
     private static string[] DenominatorSlots(FormatToken[] tokens, int placeholderCount, string digits)
     {
@@ -369,16 +386,25 @@ internal static class FractionSectionRenderer
             return [digits];
         }
 
-        int forced = 0;
+        int lastForced = -1;
+        int slot = 0;
         foreach (FormatToken token in tokens)
         {
-            if (token is DigitToken { Zone: DigitZone.FracDen, Placeholder: '0' })
+            if (token is not DigitToken { Zone: DigitZone.FracDen } digit)
             {
-                forced++;
+                continue;
             }
+
+            if (digit.Placeholder == '0')
+            {
+                lastForced = slot;
+            }
+
+            slot++;
         }
 
-        string padded = digits.Length >= forced ? digits : digits.PadLeft(forced, '0');
+        // The smallest shift that puts the run's last digit at or past the rightmost `0`.
+        int offset = Math.Max(0, lastForced + 1 - digits.Length);
         string[] slots = new string[placeholderCount];
         int index = 0;
         foreach (FormatToken token in tokens)
@@ -388,8 +414,9 @@ internal static class FractionSectionRenderer
                 continue;
             }
 
-            slots[index] = index < padded.Length
-                ? index == placeholderCount - 1 ? padded[index..] : padded[index..(index + 1)]
+            int position = index - offset;
+            slots[index] = position >= 0 && position < digits.Length
+                ? index == placeholderCount - 1 ? digits[position..] : digits[position..(position + 1)]
                 : NumericFields.PadFor(digit.Placeholder);
             index++;
         }

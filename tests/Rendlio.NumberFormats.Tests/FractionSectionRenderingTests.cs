@@ -53,7 +53,9 @@ public sealed class FractionSectionRenderingTests
     [InlineData("?/?", 12.5, "25/2")]
     [InlineData("??/??", 3.5, " 7/2 ")]
 
-    // §7 step 8's sign, at each of the three sites a fraction has.
+    // §7 step 8's sign, at each of the three sites a fraction has. The third — no integer digit and
+    // no decimal point, so the step's parenthetical names no site at all — is the one OPEN-16
+    // measures; step 1 ships its main clause, the numerator's first digit.
     [InlineData("# ?/?", -2.5, "-2 1/2")]
     [InlineData("# ?/?", -0.5, " -1/2")]
     [InlineData("0 ?/?", -0.5, "-0 1/2")]
@@ -160,8 +162,27 @@ public sealed class FractionSectionRenderingTests
         Render("# 00/00", 0.5).Segments.ShouldBe([new OutText(" 01/02")]);
         Render("# ?/00", 0.5).Segments.ShouldBe([new OutText(" 1/02")]);
 
-        // The surplus run still lands at the rightmost denominator placeholder, so a denominator
-        // wider than its budget is emitted in full rather than clipped.
+        // The discriminating shapes, and the reason the rule is "cover the rightmost `0`" rather
+        // than "pad to how many `0`s there are": with `?0` the field has one forced zero and one
+        // digit, so a count-based pad shifts nothing and the trailing `0` pads — printing a
+        // denominator of 20. These rows fail on that reading and pass on this one.
+        Render("# ?/?0", 0.5).Segments.ShouldBe([new OutText(" 1/ 2")]);
+        Render("# #/#0", 0.5).Segments.ShouldBe([new OutText(" 1/2")]);
+
+        // The `0` need not be adjacent to the run — a literal between them changes nothing, and
+        // improper mode reaches the same field.
+        Render("?/? 0", 0.5).Segments.ShouldBe([new OutText("1/  2")]);
+
+        // OPEN-20 is what these two spell: the run shifts by the minimum that covers the rightmost
+        // `0`, and every placeholder it does not reach pads per its own character — `?` a space,
+        // `#` nothing. Right-aligning the whole field whenever it holds a `0` would print `1/02`
+        // for both of the rows above and would move this one too; it keeps the value as well, which
+        // is why the choice is an open decision rather than a bug.
+        Render("# ?/0?", 0.5).Segments.ShouldBe([new OutText(" 1/2 ")]);
+
+        // Neither of these reaches the surplus branch — `Approximate` caps the denominator at
+        // `Dmax = 10^DenDigits − 1`, so it never has more digits than placeholders. What they pin is
+        // the numerator's left pad and a denominator that fills its field exactly.
         Render("# ??/?", 3.14159).Segments.ShouldBe([new OutText("3  1/7")]);
         Render("# ?/??", 0.9).Segments.ShouldBe([new OutText(" 9/10")]);
     }

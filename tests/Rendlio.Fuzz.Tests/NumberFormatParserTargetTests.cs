@@ -252,6 +252,25 @@ public class NumberFormatParserTargetTests
         "subsecond-one-digit.fmt",
         "elapsed-subsecond.fmt",
         "date-time-padded.fmt",
+
+        // FS-02 §8's and §9's rendering fixtures, quoted code for code the same way. Every one
+        // compiles to a single Scientific or Fraction section with no diagnostic — which is the
+        // claim worth pinning here, because §5 step 6 substitutes General for a code it rejects and
+        // a General section renders every value these codes were written for. They are also what
+        // makes the exponent marker and the fraction slash reachable from a single-section seed:
+        // `date-elapsed-fraction.fmt` carried both, but only beside an Elapsed section.
+        "scientific-normalised.fmt",
+        "scientific-engineering-snap.fmt",
+        "scientific-single-exponent-digit.fmt",
+        "scientific-minus-marker.fmt",
+        "scientific-three-exponent-digits.fmt",
+        "fraction-one-digit.fmt",
+        "fraction-two-digits.fmt",
+        "fraction-fixed-sixteenths.fmt",
+        "fraction-forced-placeholders.fmt",
+        "fraction-improper.fmt",
+        "fraction-fixed-halves-forced.fmt",
+        "fraction-fixed-halves.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>
@@ -595,9 +614,10 @@ public class NumberFormatParserTargetTests
     /// </summary>
     /// <remarks>
     /// The worst case at the §4 boundary, over the classes this corpus does not repeat.
-    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating the other one hundred and one seeds yields at
-    /// most a few units of any one character, so <c>0</c> is the only class anything currently
-    /// drives to the limit — a scan that went quadratic in a run of <c>[</c>, <c>"</c> or <c>;</c>
+    /// <c>over-255-units.fmt</c> is 300 <c>0</c>s and truncating any other seed yields at most a few
+    /// units of any one character — none of them is longer than a dozen — so <c>0</c> is the only
+    /// class anything currently drives to the limit — a scan that went quadratic in a run of
+    /// <c>[</c>, <c>"</c> or <c>;</c>
     /// would be reached by neither the smoke run above nor <c>FuzzTargetReplayTests</c>' fixed
     /// truncations. A hang fails as a test timeout, which is the signal the rest of this suite
     /// relies on too.

@@ -95,6 +95,11 @@ public class FuzzSeedProvenanceTests
     /// this corpus, four already seeded from <see cref="InvalidFixture"/>.
     /// </summary>
     private const string EraFixture = NumFixtureArea + "/cjk-era-detect/" + ExpectedStringsFile;
+    /// <summary>FS-02 §8's fixture, whose ten cases carry five scientific codes.</summary>
+    private const string ScientificFixture = NumFixtureArea + "/scientific/" + ExpectedStringsFile;
+
+    /// <summary>FS-02 §9's fixture, whose twelve cases carry seven fraction codes.</summary>
+    private const string FractionsFixture = NumFixtureArea + "/fractions/" + ExpectedStringsFile;
 
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
@@ -341,6 +346,24 @@ public class FuzzSeedProvenanceTests
         new("dbnum-repeated-with-thai.fmt", EraFixture, "[DBNum1]B1[DBNum2]0"),
         new("era-with-colour.fmt", EraFixture, "[Red]ggge\"年\"m\"月\"d\"日\""),
         new("bracket-typo-letters.fmt", EraFixture, "[XYZ]0"),
+        // FS-02 §8's and §9's fixtures, in each one's own case order. These are the first NUM
+        // fixtures to reach §4's exponent marker and fraction slash from a fixture at all: until
+        // they landed, `0.00E+00` and `# ?/16` existed here only inside `date-elapsed-fraction.fmt`,
+        // where each shares one code with an Elapsed section, so no seed carried either token alone
+        // and a mutation had three sections to spend itself on.
+        new("scientific-normalised.fmt", ScientificFixture, "0.00E+00"),
+        new("scientific-engineering-snap.fmt", ScientificFixture, "##0.0E+0"),
+        new("scientific-single-exponent-digit.fmt", ScientificFixture, "0.0E+0"),
+        new("scientific-minus-marker.fmt", ScientificFixture, "0.00E-00"),
+        new("scientific-three-exponent-digits.fmt", ScientificFixture, "0.0E+000"),
+
+        new("fraction-one-digit.fmt", FractionsFixture, "# ?/?"),
+        new("fraction-two-digits.fmt", FractionsFixture, "# ??/??"),
+        new("fraction-fixed-sixteenths.fmt", FractionsFixture, "# ?/16"),
+        new("fraction-forced-placeholders.fmt", FractionsFixture, "# 0/0"),
+        new("fraction-improper.fmt", FractionsFixture, "?/?"),
+        new("fraction-fixed-halves-forced.fmt", FractionsFixture, "# 0/2"),
+        new("fraction-fixed-halves.fmt", FractionsFixture, "# ?/2"),
 
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
@@ -479,6 +502,8 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(ElapsedFixture);
         fixtures.ShouldContain(SubSecondFixture);
         fixtures.ShouldContain(EraFixture);
+        fixtures.ShouldContain(ScientificFixture);
+        fixtures.ShouldContain(FractionsFixture);
 
         // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
         // it: without this line the sweep could stop discovering it and nothing would say so.

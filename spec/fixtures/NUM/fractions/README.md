@@ -79,8 +79,10 @@ Four readings are worth naming, because the code takes one of each and the fixtu
   or the decimal point when no integer digit"), and a fraction has a third — `# ?/?` on −0.5 shows
   nothing before the numerator. The numerator's first digit is the site, because dropping the minus
   for want of one the parenthetical names would be a wrong value with no W21xx code to report it,
-  which FS-00 §3 forbids. OPEN-16's shipped reading still holds around it: a `?` pad keeps its place
-  to the left of the sign.
+  which FS-00 §3 forbids. **OPEN-16 owns the measurement** — it is the row for step 8's placement
+  wherever the parenthetical does not reach, and its probe carries this shape beside §7's `?`-pad
+  one — so `A12` is resolvable by the oracle rig rather than settled by argument. OPEN-16's shipped
+  reading also still holds around it: a `?` pad keeps its place to the left of the sign.
 
 `A6` and `A9` also record the reading of step 4 the code takes for `0` placeholders: `ZeroForced` is
 set by a `0` anywhere in the numerator **or** the denominator, so `# 0/2` forces the fraction from

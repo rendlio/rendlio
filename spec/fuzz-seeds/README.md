@@ -184,6 +184,18 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `subsecond-one-digit.fmt` | `spec/fixtures/NUM/subseconds/expected-strings.json`, the `formatCode` of a case there | the same run one digit shorter, so §10.2 step 1's `10⁻ⁿ s` is reachable at two values of n |
 | `NumberFormatParser` | `elapsed-subsecond.fmt` | `spec/fixtures/NUM/subseconds/expected-strings.json`, the `formatCode` of a case there | §10.6's run following a *bracket* rather than an `ss` — the other branch of the tokenizer's subsecond scan |
 | `NumberFormatParser` | `date-time-padded.fmt` | `spec/fixtures/NUM/subseconds/expected-strings.json`, the `formatCode` of a case there | §10.2 step 2's rounding carrying a displayed minute into the calendar day — a date and a time in one section, with `mm` both a month and a minute |
+| `NumberFormatParser` | `scientific-normalised.fmt` | `spec/fixtures/NUM/scientific/expected-strings.json`, the `formatCode` of a case there | §18 row 17 — §8's plain normalised form (`i = 1`), and step 6's exponent zero-padded to two digits |
+| `NumberFormatParser` | `scientific-engineering-snap.fmt` | `spec/fixtures/NUM/scientific/expected-strings.json`, the `formatCode` of a case there | §18 row 18 — step 3's engineering snap, where `i = 3` makes the exponent a multiple of 3 |
+| `NumberFormatParser` | `scientific-single-exponent-digit.fmt` | `spec/fixtures/NUM/scientific/expected-strings.json`, the `formatCode` of a case there | §18 row 48 — step 5's re-round overflow, the mantissa reaching `10^i` and bumping the exponent |
+| `NumberFormatParser` | `scientific-minus-marker.fmt` | `spec/fixtures/NUM/scientific/expected-strings.json`, the `formatCode` of a case there | step 6's `E-` rule — the marker that signs a negative exponent only, against `E+`'s always |
+| `NumberFormatParser` | `scientific-three-exponent-digits.fmt` | `spec/fixtures/NUM/scientific/expected-strings.json`, the `formatCode` of a case there | step 6's `MinDigits` pad at its widest, and the "more digits emitted if needed" clause beside it |
+| `NumberFormatParser` | `fraction-one-digit.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | §18 rows 19, 20 and 23 — §9 step 3's search at `Dmax = 9`, and step 4's blanked fraction area |
+| `NumberFormatParser` | `fraction-two-digits.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | §18 row 21 — step 3.3's semiconvergent, the candidate a plain convergent search misses |
+| `NumberFormatParser` | `fraction-fixed-sixteenths.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | §18 row 22 — step 2's fixed denominator, read off the literal; the same code `date-elapsed-fraction.fmt` carries beside two other sections |
+| `NumberFormatParser` | `fraction-forced-placeholders.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | §18 row 49 — step 4's forced `0/1`, the branch a `?`-spelled fraction blanks instead |
+| `NumberFormatParser` | `fraction-improper.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 6's improper mode — no integer placeholder, so the numerator may exceed its digit budget |
+| `NumberFormatParser` | `fraction-fixed-halves-forced.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 2's carry — `num = den` becomes `0` and `i += 1`, with a `0` placeholder to show it |
+| `NumberFormatParser` | `fraction-fixed-halves.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | the same carry with `?` instead, so step 4 blanks it — and OPEN-19's control, where an integer placeholder exists to carry into |
 
 Reproduce any extracted seed with:
 
@@ -229,7 +241,7 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**Ninety-six of the one hundred and two are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
+**One hundred and eight of the one hundred and fourteen are quoted from the NUM fixtures.** FS-12 §14.2 seeds from
 `spec/fixtures/**`, and for this target the unit that crosses is a `formatCode` rather than a part,
 so the seed is checked by decoding it and comparing the code — a byte comparison would be comparing
 an encoding against a JSON string literal. `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds
@@ -237,10 +249,12 @@ the invariant in the other direction: a NUM fixture that later carries a code wi
 build, which is the moment someone decides whether the corpus should follow.
 
 **Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the eleven committed NUM fixtures do not carry — both
+seeds above: FS-02 §4 and §15 name shapes the thirteen committed NUM fixtures do not carry — both
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
-fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones, §6/§14's twenty-six more and §12/§13's twelve.
+fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,
+§6/§14's twenty-six more, §12/§13's twelve and §8's and §9's twelve after that — the first
+single-section seeds to carry an exponent marker or a fraction slash at all.
 Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
 the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
 `color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
