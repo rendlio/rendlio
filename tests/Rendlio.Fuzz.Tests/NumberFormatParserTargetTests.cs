@@ -284,8 +284,9 @@ public class NumberFormatParserTargetTests
         "date-with-fill-and-skips.fmt",
 
         // FS-02 §16's fixture — the sixteen codes only it carries, all clean. That they compile
-        // without a diagnostic is not a choice this table made: fifteen of the sixteen are codes
-        // §16 itself publishes, and FS-02 publishing a code Rendlio then rejects would be a defect
+        // without a diagnostic is not a choice this table made: all sixteen are codes §16 itself
+        // publishes (ids 5, 6, 7, 8, 10, 15, 16, 17, 19, 21, 22, 37, 38, 39, 40 and 47 — none of
+        // them hand-authored), and FS-02 publishing a code Rendlio then rejects would be a defect
         // in one of the two. `BuiltInFormatCodesTests.Every_pinned_code_compiles_without_a_diagnostic`
         // asserts that for the whole table; these rows are the same claim reached through the seed
         // bytes, which is what makes the corpus half of it falsifiable.

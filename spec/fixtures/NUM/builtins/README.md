@@ -153,8 +153,20 @@ which:
   that test are what move.
 - **The reserved codes are M1's, not per-locale truth.** §16's fallback maps 23–26 to `General` and
   27–36/50–58 to `m/d/yyyy` and says "M5 replaces this with real CJK data". The effective per-locale
-  codes are what FS-02 **OPEN-4**'s probe (RE-34) will pin post-rig with a §16 locale-overlay table;
-  until then this fixture asserts the FS's current fallback text and nothing about any locale.
+  codes are what **FS-01 OPEN-4** — *"built-in numFmt ids 23–36 and locale variants of
+  5–8/14/22/37–44 (joint with FS-02) … encode FS-02 locale overlay table"* — will pin post-rig, and
+  **RE-34** owns that probe. Until then this fixture asserts the FS's current fallback text and
+  nothing about any locale.
+
+  **Read that citation carefully: it is FS-01's OPEN-4, not FS-02's.** Both modules number an
+  OPEN-4 and RE-34 owns a probe for each, so an unqualified "OPEN-4" in an FS-02 fixture is a trap.
+  FS-02 **OPEN-4** is the `General` 11-character budget and the minus sign's place in it, with
+  fixture `NUM/general-edge` — every other citation of it in this tree
+  (`NUM/general-11char/README.md`, `NUM/invalid-formats/README.md`,
+  `src/Rendlio.NumberFormats/NumberFormatLimits.cs`) means that, and it has nothing to say about
+  locales. FS-01 §6.3 is also where the ownership pointer lives: FS-01 does the id plumbing and
+  hands the reserved/CJK fallbacks to FS-02 §16. FS-02's §16 carries no locale-overlay OPEN row of
+  its own; that gap is pre-existing and filed as tier-2 `4f7825a1`, not opened here.
 - **Id 47 is a §10.3 case, not a number.** `mmss.0` has no separator, and the `mm` run is minutes
   because "the nearest date-field token after it is a seconds token" — so `4248.6` is 42 minutes,
   48 seconds and six tenths, and a reader who took `mm` for a month would expect `0148.6`.

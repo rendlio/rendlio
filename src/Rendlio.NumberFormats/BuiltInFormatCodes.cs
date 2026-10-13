@@ -89,6 +89,14 @@ public static class BuiltInFormatCodes
     /// The code §16 gives the reserved <b>date</b> ids 27–36 and 50–58 at M1 — "they are all date
     /// ids in the reserved CJK block" — which is also id 14's pinned code.
     /// </summary>
+    /// <remarks>
+    /// A documented fallback, not a claim about what those ids render as in any locale. The
+    /// effective per-locale codes are <b>FS-01 OPEN-4</b>'s ("locale variants of 5–8/14/22/37–44
+    /// (joint with FS-02) … encode FS-02 locale overlay table"), whose probe is <b>RE-34</b>'s, and
+    /// §16's "M5 replaces this with real CJK data" is where that overlay lands. Not FS-02's OPEN-4,
+    /// which is the <see cref="General"/> 11-character budget — see
+    /// <see cref="Resolve"/>'s comment on the reserved arm.
+    /// </remarks>
     public const string ReservedDateFallback = "m/d/yyyy";
 
     /// <summary>
@@ -165,6 +173,17 @@ public static class BuiltInFormatCodes
         // date block 27–36 and 50–58 takes m/d/yyyy, and 23–26 plus the unpinned 41–44 take
         // General. Both are `approximated` + W2103; the split is which code is substituted, not
         // whether anything was.
+        //
+        // These two codes are §16's M1 fallback text, NOT the per-locale truth. What each reserved
+        // id effectively renders as under a given locale is FS-01 OPEN-4's — "built-in numFmt ids
+        // 23–36 and locale variants of 5–8/14/22/37–44 (joint with FS-02) … encode FS-02 locale
+        // overlay table" — and RE-34 owns that probe; §16's own sentence "M5 replaces this with
+        // real CJK data" is where the overlay lands. Until it does, substituting anything else here
+        // would be guessing Excel behaviour, which this module's standing rules forbid.
+        //
+        // FS-01's OPEN-4, not FS-02's: both modules number one, RE-34 owns a probe for each, and
+        // FS-02's is the General 11-character budget (see NumberFormatLimits, fixture
+        // NUM/general-edge) with nothing to say about locales.
         return id switch
         {
             >= 23 and <= 26 or >= 41 and <= 44 =>
