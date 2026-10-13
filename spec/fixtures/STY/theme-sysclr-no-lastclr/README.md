@@ -86,17 +86,22 @@ that the observations were re-run against exactly these bytes, are in §2 of the
 
 ## Expectation at this milestone
 
-Theme-colour resolution has landed, so assertions **1, 2, 4, 5 and 6 run** — in
-`tests/Rendlio.Ooxml.Tests/SysClrFixtureTests.cs`, over these committed bytes through the real
-container guards, the real part graph and the real `ThemeReader`. They live there rather than in
-`tests/Rendlio.Model.Tests` (where this README first placed them) because reaching a theme part
-needs the OPC walk, which `Rendlio.Model` sits below and cannot reference. Each expectation is read
-out of the committed theme part — the slot's `@val` from the file, its colour from §6.7.2's pinned
-table — so a regenerated fixture is still checked against what it actually says.
+Theme-colour resolution and the style-part reader have both landed, so **all six assertions run**
+— in `tests/Rendlio.Ooxml.Tests/SysClrFixtureTests.cs`, over these committed bytes through the real
+container guards, the real part graph, the real `ThemeReader` and, for assertion 3, the real
+`StyleTableReader`. They live there rather than in `tests/Rendlio.Model.Tests` (where this README
+first placed them) because reaching a theme part needs the OPC walk, which `Rendlio.Model` sits
+below and cannot reference. Each expectation is read out of the committed theme part — the slot's
+`@val` from the file, its colour from §6.7.2's pinned table — so a regenerated fixture is still
+checked against what it actually says.
 
-**Assertion 3 still waits.** Whether a slot resolves identically as a fill `fgColor` and as a font
-`color` needs a reader of `xl/styles.xml`, which is the styles-core child's; the rows this fixture
-carries for it are untouched.
+**Assertion 3 runs as `A_slot_resolves_the_same_as_a_fill_and_as_a_font_colour`**, one theory row
+per `@theme` index: `input.xlsx`'s twelve solid-fill `fgColor`s (row 2) and its twelve font `color`s
+(row 3) are read out of the style table and each compared to the same pinned value, so the two
+paths are held to §6.7.2 rather than merely to each other. The residual risk it pins is a
+context-specific default (`ColorContext` fill vs text) creeping into one path and not the other.
+Only `input.xlsx` carries rows for it: the other two workbooks each declare a single colourless
+font and no font colours at all.
 
 Package integrity continues alongside, in
 `tests/Rendlio.Ooxml.Tests/Fs01ProbeFixturePackageTests.cs`: that the bare `a:sysClr` slots, the

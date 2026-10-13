@@ -58,7 +58,13 @@ RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Ooxml.Tests -f net10.0 \
 `tests/Rendlio.Ooxml.Tests/ParseFixtureTests.cs`:
 
 - `The_fixture_reads_the_fallback_and_the_understood_choice` — the surviving text is exactly
-  `from-fallback`, `from-understood-choice`, `plain`; neither rejected branch appears.
+  `from-fallback`, `from-understood-choice`, `plain`; neither rejected branch appears. Read straight
+  off the `XmlReader`, so what it shows is *which branch the filter passed through*.
+- `The_surviving_branches_reach_the_cell_model` — the same bytes through the whole parse
+  (`WorksheetRun`), asserted against the cells `WorksheetReader` built: `A1` = `from-fallback`,
+  `A3` = `from-understood-choice`, `A4` = `plain`, **no cell at `A2`**, and neither rejected branch
+  anywhere in the model. The pair is the rule and its consequence — a filter splicing content at
+  the wrong depth would satisfy the reading above and fail this one.
 - `The_fixture_raises_W1029_once` — one info warning, for child 2 alone.
 - `The_fixture_records_the_skipped_element_as_a_feature_occurrence` — one
   `F-PARSE-mc-compat` entry, status `skipped`, count 1. FS-00 §3 requires every deviation from
@@ -83,6 +89,12 @@ giving up streaming (FS-01 §3).
 
 ## Expectation once the pipeline lands
 
-Unchanged in outcome. The text assertions here read the worksheet through the filter directly;
-when the worksheet reader (`F-PARSE-worksheet`) lands they should be restated against the cell
-model, and the fixture gains an `expected.ir.json` once the IR is reachable from a workbook.
+Unchanged in outcome. The worksheet reader (`F-PARSE-worksheet`) **has landed**, so the restatement
+this section owed is done: `The_surviving_branches_reach_the_cell_model` reads the committed bytes
+through the whole parse and asserts the cell model. The direct-off-the-`XmlReader` assertions stay
+alongside it rather than being replaced — see *Assertions* above for why both are worth keeping.
+
+**Still deferred:** the `expected.ir.json`. The IR and its canonical serializer exist — the two
+`spec/fixtures/IR/` rows carry goldens — but nothing composes a parsed workbook through layout into
+IR, so there is no pipeline for this fixture's bytes to produce one. That half stays a deferral
+rather than an omission, and it is the only one left here.

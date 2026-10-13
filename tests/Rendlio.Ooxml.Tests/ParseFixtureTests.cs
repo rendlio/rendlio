@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Ooxml.Tests;
@@ -271,6 +272,41 @@ public sealed class ParseFixtureTests
 
         read.Texts.ShouldNotContain(ParseFixtures.RejectedChoiceText);
         read.Texts.ShouldNotContain(ParseFixtures.UnusedFallbackText);
+    }
+
+    [Fact]
+    public void The_surviving_branches_reach_the_cell_model()
+    {
+        // The restatement this fixture's README asked for "when the worksheet reader lands": it has,
+        // so the same committed bytes go through the whole parse and the assertion is about the
+        // cells WorksheetReader assembled rather than about the text nodes the §2.3 filter emitted.
+        // Both readings are kept — the one above shows which branch was passed through, this one
+        // shows what was built from it, and a filter that spliced content at the wrong depth would
+        // satisfy the first and fail this.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.McAlternateContent));
+
+        run.Fault.ShouldBeNull();
+        Cell[] cells = [.. run.Only.Sheet.Rows.SelectMany(static row => row.Cells)];
+
+        // Row 1's Fallback, row 3's understood Choice, row 4's ignorable-attributed plain row — and
+        // nothing at A2, whose element had no usable branch and was skipped whole.
+        cells.Select(static cell => cell.Ref.ToA1()).ShouldBe(["A1", "A3", "A4"]);
+        cells.SelectMany(CellText.Of).ShouldBe([
+            ParseFixtures.FallbackText,
+            ParseFixtures.UnderstoodChoiceText,
+            ParseFixtures.PlainText,
+        ]);
+
+        // The two rejected branches are absent from the model and not merely from the filter's
+        // output: neither the Choice requiring an unknown namespace nor the Fallback the understood
+        // Choice outranked reached a cell.
+        cells.SelectMany(CellText.Of).ShouldNotContain(ParseFixtures.RejectedChoiceText);
+        cells.SelectMany(CellText.Of).ShouldNotContain(ParseFixtures.UnusedFallbackText);
+
+        // §2.3's report side survives the longer composition unchanged.
+        run.Count(ParseWarnings.AlternateContentSkipped).ShouldBe(1);
+        run.Feature(Features.F_PARSE_McCompat, FeatureStatus.Skipped).Count.ShouldBe(1);
+        run.ExitCode.ShouldBe(1);
     }
 
     [Fact]
