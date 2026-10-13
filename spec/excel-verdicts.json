@@ -90,6 +90,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/fill-skip/input.xlsx",
+      "sha256": "5d8b941223a79d12e3d4ed3b0f89bf41f7f625fc408cfca513717966fa0efb15",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Five numeric cells over four codes, every one a spelling §4 recognises and FS-02 §17 or §18 row 50 states; the one construct §2's package shape did not have is the `cols` element declaring column A's width, and the file opening whole is what establishes it. The second `*` in `_(* #,##0.00*-_)` is a degradation Excel tolerates rather than a refusal — §4's table already records `*x0*y` as a code that opens — which is why this fixture is not a refusal one where NUM/invalid-formats is. Declared in spec/fixtures/NUM/fill-skip/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints, which is FS-02 OPEN-8's.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/fractions/input.xlsx",
       "sha256": "cd95bd8a22866617faad5c0b18341e64bb285f6b7e8cbcac4aa16b7b802736f9",
       "verdict": "opens",
@@ -111,6 +119,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/NUM/grouping-scaling/README.md §\"Excel verdict\" — six ordinary custom number-format codes over six numeric cells, every one of them a spelling §4's grammar and Excel both accept (`#,##0,`, `0.0,,`, `#,##0,,`, `#,##0`, `0,000`). Observed opening in desktop Excel by a tools/fixture-verdicts probe run; the fixture claims nothing about what Excel prints, only FS-02 §18 rows 15–16 and §7 steps 2 and 7.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/NUM/hash-fill/input.xlsx",
+      "sha256": "9a7380b3beee145a3a53748b3332ebfe45539822f681172c62e871912b579f9b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "docs/internal/oracle-probes/FS-02-num-fixture-load.md §10 — measured at Excel 16.0.20326 with tools/fixture-verdicts probe, against §3's controls. Ten cells over four codes, each code one another NUM fixture already opens with, and the one construct §2's package shape did not have is the `cols` element declaring a narrow column A; the file opening whole is what establishes it. Its single error cell is `#DIV/0!`, one of the eight literals §9.2 measured as loading from a cached t=\"e\" cell, so unlike NUM/bool-error this is not a refusal fixture. Declared in spec/fixtures/NUM/hash-fill/README.md §\"Excel verdict\"; the load verdict says nothing about what Excel prints in a three-character column, which is FS-02 OPEN-5's and OPEN-3's.",
       "excelBuild": "16.0.20326"
     },
     {

@@ -196,6 +196,10 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `fraction-improper.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 6's improper mode — no integer placeholder, so the numerator may exceed its digit budget |
 | `NumberFormatParser` | `fraction-fixed-halves-forced.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | step 2's carry — `num = den` becomes `0` and `i += 1`, with a `0` placeholder to show it |
 | `NumberFormatParser` | `fraction-fixed-halves.fmt` | `spec/fixtures/NUM/fractions/expected-strings.json`, the `formatCode` of a case there | the same carry with `?` instead, so step 4 blanks it — and OPEN-23's control, where an integer placeholder exists to carry into |
+| `NumberFormatParser` | `skip-then-paren-negative.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | §18 row 50 — §4's `_x` skip at the end of a numeric section, and the two-section accounting pair it lines up with |
+| `NumberFormatParser` | `accounting-currency-fill.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | §4's `*x` fill inside a *numeric* section, between a currency literal and a grouped body, with a skip either side |
+| `NumberFormatParser` | `two-fills-with-skips.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | §4's `*x` row again — W2108, reached from a section that also carries two skips, where `two-fill-tokens.fmt` reaches it from a bare code |
+| `NumberFormatParser` | `date-with-fill-and-skips.fmt` | `spec/fixtures/NUM/fill-skip/expected-strings.json`, the `formatCode` of a case there | the only seed here carrying a fill or a skip in a **Date** section, whose token walk is `DateRenderer`'s rather than §7's |
 
 Reproduce any extracted seed with:
 
@@ -253,8 +257,8 @@ seeds above: FS-02 §4 and §15 name shapes the thirteen committed NUM fixtures 
 spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
 codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
 fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,
-§6/§14's twenty-six more, §12/§13's twelve and §8's and §9's twelve after that — the first
-single-section seeds to carry an exponent marker or a fraction slash at all.
+§6/§14's twenty-six more, §12/§13's twelve, §8's and §9's twelve after that — the first
+single-section seeds to carry an exponent marker or a fraction slash at all — and §17's four.
 Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
 the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
 `color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
@@ -272,6 +276,17 @@ one. The remaining two of the twelve carry no text section at all, and each clos
 plainest Number section §4 spells only through longer codes that dress it up, and
 `colored-literal-only.fmt` puts §14's modifier on a LiteralOnly section, which is a colour with no
 placeholder of any kind to carry it.
+
+**Four of them are the corpus's only fill or skip in a section that renders a value.** `*` and `_`
+had both been here — `*x0*y`, which §4 degrades, and `@*-`/`_(@`, which sit in text sections — but
+never in a numeric or date section, which is where §17's arithmetic actually runs and where the
+tokens either side of them are digit placeholders rather than an `@`. Those four, quoted from
+`NUM/fill-skip`, are the accounting shapes: `_(`…`_)` either side of a grouped body, a fill between a
+currency literal and the digits, a second `*` in a section that also carries skips (a W2108 shape
+`two-fill-tokens.fmt` cannot reach from a bare code), and the one seed in this corpus with a fill or
+a skip in a **Date** section, whose token walk is `DateRenderer`'s own rather than §7's.
+`NUM/hash-fill` landed beside them and owes the corpus nothing: FS-02 §17 rule 1 is a rule about the
+value *kind*, so that fixture varies the value and reuses four codes already seeded here.
 
 **Why the hostile locale seed uses an LCID no culture has.** `currency-locale.fmt` (`[$€-407]`) was
 this corpus's only W2104 seed, and it stopped being one the day §15.4's culture snapshot landed and

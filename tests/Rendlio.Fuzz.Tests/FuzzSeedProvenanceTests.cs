@@ -101,6 +101,9 @@ public class FuzzSeedProvenanceTests
     /// <summary>FS-02 §9's fixture, whose twelve cases carry seven fraction codes.</summary>
     private const string FractionsFixture = NumFixtureArea + "/fractions/" + ExpectedStringsFile;
 
+    /// <summary>FS-02 §17's fill/skip fixture, whose cases carry four codes built around <c>*</c> and <c>_</c>.</summary>
+    private const string FillSkipFixture = NumFixtureArea + "/fill-skip/" + ExpectedStringsFile;
+
     /// <summary>One row of the seeds README's provenance table.</summary>
     /// <param name="Seed">Path under <c>spec/fuzz-seeds/</c>.</param>
     /// <param name="Fixture">Repo-relative path of the fixture it came from.</param>
@@ -365,6 +368,25 @@ public class FuzzSeedProvenanceTests
         new("fraction-fixed-halves-forced.fmt", FractionsFixture, "# 0/2"),
         new("fraction-fixed-halves.fmt", FractionsFixture, "# ?/2"),
 
+        // FS-02 §17's fill/skip fixture, in its case order. `*` and `_` had both reached this corpus
+        // already — as `*x0*y`, which §4 degrades, and inside a text section (`@*-`, `_(@`) — but
+        // never in a *numeric* section that renders, which is where §17's arithmetic actually runs.
+        // These four put that in front of AFL: the accounting `_(`…`_)` pair either side of a
+        // grouped numeric body, a fill between a currency literal and the digits, a second `*` in a
+        // section that also carries skips (a different W2108 shape from `two-fill-tokens.fmt`'s bare
+        // one), and the only seed here carrying a fill or a skip in a DATE section, whose token walk
+        // is a separate code path from §7's.
+        new("skip-then-paren-negative.fmt", FillSkipFixture, "0.00_);(0.00)"),
+        new("accounting-currency-fill.fmt", FillSkipFixture, "_($* #,##0.00_)"),
+        new("two-fills-with-skips.fmt", FillSkipFixture, "_(* #,##0.00*-_)"),
+        new("date-with-fill-and-skips.fmt", FillSkipFixture, "_(m/d/yyyy*-_)"),
+
+        // NUM/hash-fill adds no row: §17 rule 1 is a rule about the value KIND, so that fixture
+        // varies the value and reuses codes this table already carries (`0.00`, `@`, `m/d/yyyy` and
+        // `[<5]"low";[<10]"mid"`). It is still walked by
+        // Every_format_code_in_the_NUM_fixtures_has_a_seed, which discovers the fixtures rather than
+        // listing them — so the reuse is checked rather than assumed.
+
         // FS-02 §4 and §15 shapes with no NUM fixture case behind them. Like the four hand-authored
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
@@ -504,6 +526,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(EraFixture);
         fixtures.ShouldContain(ScientificFixture);
         fixtures.ShouldContain(FractionsFixture);
+        fixtures.ShouldContain(FillSkipFixture);
 
         // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
         // it: without this line the sweep could stop discovering it and nothing would say so.

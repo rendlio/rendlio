@@ -72,6 +72,7 @@ public class NumberFormatParserTargetTests
         new("thai-calendar-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("thai-calendar-date.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("two-fill-tokens.fmt", NumberFormatWarnings.ExtraFillIgnored),
+        new("two-fills-with-skips.fmt", NumberFormatWarnings.ExtraFillIgnored),
         new(
             "unknown-locale.fmt",
             NumberFormatWarnings.UnknownLocaleId,
@@ -271,6 +272,16 @@ public class NumberFormatParserTargetTests
         "fraction-improper.fmt",
         "fraction-fixed-halves-forced.fmt",
         "fraction-fixed-halves.fmt",
+
+        // FS-02 §17's fixture. Three of its four codes compile clean; the fourth carries a second
+        // `*` and is in Hostile above, beside the bare `*x0*y` whose W2108 it reaches by a different
+        // route. What these bring the corpus is a fill and a skip inside a section that *renders* —
+        // every earlier clean seed carrying either put it in a text section — and, in the last one,
+        // the only fill or skip here inside a Date section, whose token walk is DateRenderer's
+        // rather than §7's.
+        "skip-then-paren-negative.fmt",
+        "accounting-currency-fill.fmt",
+        "date-with-fill-and-skips.fmt",
     ];
 
     /// <summary><see cref="Hostile"/> as xUnit sees it.</summary>

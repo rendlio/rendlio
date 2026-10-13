@@ -1,0 +1,141 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 50,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "0.00_);(0.00)",
+      "expect": {
+        "segments": [
+          {
+            "text": "1234.57"
+          },
+          {
+            "skip": ")"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": -1234.567
+      },
+      "formatCode": "0.00_);(0.00)",
+      "expect": {
+        "segments": [
+          {
+            "text": "(1234.57)"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "_($* #,##0.00_)",
+      "expect": {
+        "segments": [
+          {
+            "skip": "("
+          },
+          {
+            "text": "$"
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,234.57"
+          },
+          {
+            "skip": ")"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 1234.567
+      },
+      "formatCode": "_(* #,##0.00*-_)",
+      "expect": {
+        "segments": [
+          {
+            "skip": "("
+          },
+          {
+            "fill": " "
+          },
+          {
+            "text": "1,234.57"
+          },
+          {
+            "skip": ")"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": [
+          "W2108"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "_(m/d/yyyy*-_)",
+      "expect": {
+        "segments": [
+          {
+            "skip": "("
+          },
+          {
+            "text": "1/1/2023"
+          },
+          {
+            "fill": "-"
+          },
+          {
+            "skip": ")"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    }
+  ]
+}
