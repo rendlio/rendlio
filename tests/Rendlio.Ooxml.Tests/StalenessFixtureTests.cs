@@ -32,9 +32,12 @@ public sealed class StalenessFixtureTests
     [Fact]
     public void FullCalcOnLoad_records_exactly_one_rendered_occurrence()
     {
-        // §2.3: W6002 "does not change rendering, statuses, or the exit code". `rendered` is the
-        // only status that keeps that true through FS-09 §4's ladder, and FS-09 §3's own meaning
-        // — "faithful per the FS rule for this feature" — fits, the feature being the detection.
+        // §2.3: W6002 changes no rendering and no feature status. `rendered` is the only status
+        // that claims no deviation — `approximated` would assert one this file does not have and
+        // `unsupported` would take FS-09 §4's ladder to exit 2 — and FS-09 §3's own meaning,
+        // "faithful per the FS rule for this feature", fits, the feature being the detection. The
+        // *exit code* is a separate question and W6002 does move it: see Fs11ExitContractTests
+        // and FS-11 OPEN-8.
         FeatureEntry entry = FullCalc().Feature(Features.F_REC_StaleDetect, FeatureStatus.Rendered);
 
         entry.Count.ShouldBe(1);
@@ -45,8 +48,10 @@ public sealed class StalenessFixtureTests
     public void The_full_calc_fixture_reports_no_missing_cache_and_exits_one()
     {
         // The W6002 path must not drag anything else with it: every formula cell carries its
-        // cached value, so FS-11 §2.2 has nothing to say, and an info-only warning leaves the
-        // status at rendered-with-warnings.
+        // cached value, so FS-11 §2.2 has nothing to say, and the exit code is 1 on the strength
+        // of W6002 alone — FS-09 §4's ladder gates on a warning being present, not on its
+        // severity (FS-11 OPEN-8). Asserted here because "nothing else came along" is what makes
+        // the 1 attributable; Fs11ExitContractTests owns the contract itself.
         WorksheetRunResult run = FullCalc();
 
         run.Has(RecalcWarnings.MissingCachedResult).ShouldBeFalse();

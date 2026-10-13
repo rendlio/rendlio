@@ -96,6 +96,8 @@ elif any warning OR any approximated     → warnings / 1
 else                                     → success / 0
 ```
 
+**Severity is not an input to this ladder.** "Any warning" means any entry in the `warnings` array, whatever its `severity` — an `info` warning alone is `warnings` / 1, and FS-10 §4 defines exit 0 as "no warnings", literally. Severity is a *presentation* key (§6 sorts by it, FS-10 §6 prints by it) and a consumer who wants to ignore `info` reads the array; the verdict answers whether a deviation was recorded at all. No module exempts its own code from this — FS-11 **OPEN-8** is the one that tried, and was resolved here.
+
 `diagnose` mode uses the same ladder but never writes documents; exit 2 means "this file contains content Rendlio would not fully render".
 
 ## 5. Diagnose mode & privacy

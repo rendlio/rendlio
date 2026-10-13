@@ -36,16 +36,24 @@ public readonly record struct StalenessCheck(
 /// the file carries may not be the ones Excel would compute.
 /// </summary>
 /// <remarks>
-/// <para>W6002 is informational and says so — it "does not change rendering, statuses, or the
-/// exit code", and there is no report field for it: the warning entry is the surface. The
+/// <para>W6002 is informational and says so — it changes no rendering and no feature status, and
+/// there is no report field for it: the warning entry is the surface. The
 /// <c>F-REC-stale-detect</c> occurrence beside it is recorded <c>rendered</c> for the same
 /// reason. FS-09 §3's <c>rendered</c> means "faithful per the FS rule for this feature", and the
 /// feature here <b>is the detection</b> — the workbook's own cached values are rendered exactly
 /// as saved, which is the rule. Giving it <c>approximated</c>, <c>unsupported</c> or
-/// <c>skipped</c> would contradict §2.3's own sentence by moving the status ladder (FS-09 §4) and
-/// with it the exit code, so the status follows the ladder's silence rather than inventing a
-/// deviation. FS-09 §3 shows <c>rendered</c> entries in diagnose mode only, which is where a
-/// "what did you find in this file" answer belongs.</para>
+/// <c>skipped</c> would claim a deviation this file does not have, so the status follows §2.3's
+/// silence rather than inventing one. FS-09 §3 shows <c>rendered</c> entries in diagnose mode
+/// only, which is where a "what did you find in this file" answer belongs.</para>
+/// <para><b>The exit code does move.</b> FS-09 §4's ladder gates on a warning being
+/// <em>present</em>, not on its severity, so a workbook whose only deviation is staleness is
+/// <c>rendered-with-warnings</c> and exits 1 — the <c>rendered</c> occurrence contributes nothing
+/// to that verdict, the warning does. §2.3 used to read "does not change rendering, statuses, or
+/// the exit code"; that clause was withdrawn in FS-11 <b>OPEN-8</b> in FS-09 §4's favour, and
+/// nothing here changed with it — this emitter never consulted the ladder. Do not reintroduce a
+/// severity filter in <c>ReportStatusLadder</c> on this warning's behalf: FS-01 §7's status
+/// policy and its <c>PARSE/detect-only-parts</c> fixture already pin info-only runs at exit 1 for
+/// codes that are not W6002.</para>
 /// <para>Reading <c>xl/calcChain.xml</c> here does not contradict FS-01 §2.2's "ignored silently
 /// (no fidelity impact)": that row governs the part's <em>presence</em>, which raises no warning
 /// and never will. §2.3 reads its content for this one check and nothing else — no cell order, no
