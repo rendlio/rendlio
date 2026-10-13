@@ -35,7 +35,11 @@ succeeding one of the same type** — `t="s"` in range and out of it, `t="d"` co
 `A2`…`N2` carry §4.3's fourteen in the order the table spells them (`#NULL!`, `#DIV/0!`,
 `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#N/A`, `#GETTING_DATA`, `#SPILL!`, `#CALC!`, `#FIELD!`,
 `#CONNECT!`, `#BLOCKED!`, `#PYTHON!`) and must map to the fourteen `CellError` members exactly.
-`O2` carries `#WHAT!`: "anything else → Unknown, rendered as the literal text, **W1018**".
+`O2` carries `#WHAT!`: "anything else → `Unknown` **carrying that text** on
+`CellValue.Error.Literal`, which FS-02 §13 renders, **W1018**". The literal is asserted on the
+*value*, not only in the warning — FS-01 **OPEN-30 (e)** settled there — which is what lets
+`Fs01Fs02ErrorLiteralCompositionTests` run §4.3→§13 end to end over the FS-02 fixture that shares
+this literal.
 
 ### What this fixture deliberately does not carry
 

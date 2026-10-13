@@ -7,6 +7,11 @@ namespace Rendlio.Model;
 /// <see cref="Unknown"/> is the fifteenth, for a literal outside the set — it is rendered as its
 /// own text and reported (W1018) rather than discarded.
 /// </summary>
+/// <remarks>
+/// The text <see cref="Unknown"/> renders is the file's own, and it travels on
+/// <see cref="CellValue.Error.Literal"/> — §4.3's carrier for it, so the reading "rendered as the
+/// literal text" is one a consumer can compose rather than a claim only the warning can see.
+/// </remarks>
 public enum CellError
 {
     /// <summary><c>#NULL!</c></summary>
@@ -51,7 +56,10 @@ public enum CellError
     /// <summary><c>#PYTHON!</c></summary>
     Python,
 
-    /// <summary>A literal FS-01 §4.3's table does not name. Rendered as text, W1018.</summary>
+    /// <summary>
+    /// A literal FS-01 §4.3's table does not name. Rendered as its own text — carried on
+    /// <see cref="CellValue.Error.Literal"/> — and reported W1018.
+    /// </summary>
     Unknown,
 }
 
@@ -84,11 +92,54 @@ public abstract record CellValue
 
     /// <summary>An error literal, from <c>@t="e"</c>.</summary>
     /// <param name="Value">Which error.</param>
+    /// <param name="Literal">
+    /// The <c>v</c> text the file carried, for <see cref="CellError.Unknown"/> alone — non-null
+    /// for that kind and <see langword="null"/> for the fourteen §4.3 names.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="Literal"/> breaks §4.3's invariant: absent on
+    /// <see cref="CellError.Unknown"/>, or present on one of the fourteen named kinds.
+    /// </exception>
     [SuppressMessage(
         "Naming",
         "CA1716:Identifiers should not match keywords",
         Justification = "FS-01 §4.1 spells the CellValue kinds; the FS text is the requirement.")]
-    public sealed record Error(CellError Value) : CellValue;
+    public sealed record Error(CellError Value, string? Literal = null) : CellValue
+    {
+        /// <summary>
+        /// The source text of a literal §4.3's table does not name — the <c>Unknown</c> kind's own
+        /// characters, which FS-02 §13 renders. <see langword="null"/> for the other fourteen.
+        /// </summary>
+        /// <remarks>
+        /// <para>Non-null <b>iff</b> <see cref="Value"/> is <see cref="CellError.Unknown"/>, and
+        /// §4.3 states the invariant in both directions. The fourteen named kinds render the
+        /// literal FS-02 §13 spells for the kind, so text on one of them would be a second and
+        /// unreadable source of truth for the same characters; <c>Unknown</c> without it would
+        /// leave §13 nothing to print for the one kind whose text is data rather than a
+        /// constant.</para>
+        /// <para>Checked on construction. A <c>with</c> expression assigns this member directly
+        /// and so can still step outside the invariant, which is one reason
+        /// <c>Rendlio.NumberFormats</c> keeps its own check at the format boundary rather than
+        /// trusting its caller — the other being that the two modules share no type (FS-00
+        /// §4).</para>
+        /// </remarks>
+        public string? Literal { get; init; } = (Value == CellError.Unknown) == (Literal is not null)
+            ? Literal
+            : throw new ArgumentException(
+                Value == CellError.Unknown ? MissingLiteral : StrayLiteral,
+                nameof(Literal));
+
+        /// <summary>Why an <c>Unknown</c> without its text is refused.</summary>
+        private const string MissingLiteral =
+            "FS-01 §4.3's Unknown kind carries the source text the file wrote, because FS-02 §13 "
+            + "renders that text rather than a literal of its own. A null here drops the one datum "
+            + "W1018 was reported for.";
+
+        /// <summary>Why one of the fourteen named kinds is refused a text.</summary>
+        private const string StrayLiteral =
+            "The fourteen literals FS-01 §4.3 names carry no Literal: their text is what FS-02 §13 "
+            + "renders for the kind, not data read from the file. Only Unknown takes one.";
+    }
 
     /// <summary>
     /// No value: an empty cell, a shared-string index out of range (W1017), or a formula cell

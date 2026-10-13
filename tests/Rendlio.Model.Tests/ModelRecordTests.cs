@@ -73,6 +73,72 @@ public sealed class ModelRecordTests
         ]);
     }
 
+    [Fact]
+    public void The_unknown_error_kind_carries_the_literal_the_file_wrote()
+    {
+        // §4.3's `e` row and FS-02 §13's Unknown row are one composition, and this is the datum
+        // that makes it one: "anything else → Unknown carrying that text on
+        // CellValue.Error.Literal, which FS-02 §13 renders". OPEN-30 (e) asked where the text
+        // lives and §4.1 now answers it here, so the member is asserted rather than assumed.
+        var unknown = new CellValue.Error(CellError.Unknown, "#WHAT!");
+
+        unknown.Literal.ShouldBe("#WHAT!");
+        unknown.ShouldBe(new CellValue.Error(CellError.Unknown, "#WHAT!"));
+
+        // Structural over the literal too, not only over the kind — two unrecognised literals are
+        // two values. A record that compared the enum alone would let a golden file or a report
+        // location bind the wrong one and stay green.
+        unknown.ShouldNotBe(new CellValue.Error(CellError.Unknown, "#HUH!"));
+
+        // The other fourteen carry none: their text is what §13 renders for the kind.
+        new CellValue.Error(CellError.Div0).Literal.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_error_records_shape_is_section_4_1s_own_sketch()
+    {
+        // §4.1 declares `Error(CellError Value, string? Literal = null)`, and every clause of that
+        // is public API: the order (positional record — a consumer compiles against the position),
+        // the nullability (`Literal` is absent for fourteen of the fifteen kinds, so a member that
+        // lost its `?` would force callers to invent one), and the default (which is what keeps
+        // `new CellValue.Error(CellError.Div0)` compiling for the fourteen). Same reason
+        // PrintSettingsFsTableTests pins §4.10's sketch against the shipped records.
+        ParameterInfo[] parameters = typeof(CellValue.Error)
+            .GetConstructors()
+            .ShouldHaveSingleItem()
+            .GetParameters();
+        var nullability = new NullabilityInfoContext();
+
+        parameters.Select(static parameter => parameter.Name)
+            .ShouldBe(["Value", "Literal"]);
+        parameters.Select(static parameter => parameter.ParameterType)
+            .ShouldBe([typeof(CellError), typeof(string)]);
+        nullability.Create(parameters[0]).WriteState.ShouldBe(NullabilityState.NotNull);
+        nullability.Create(parameters[1]).WriteState.ShouldBe(NullabilityState.Nullable);
+        parameters[1].HasDefaultValue.ShouldBeTrue();
+        parameters[1].DefaultValue.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_literal_is_refused_in_both_directions_of_section_4_3s_invariant()
+    {
+        // "Non-null iff Value is CellError.Unknown", checked on construction. Both directions,
+        // because either one alone leaves a nonsense state reachable: an Unknown with no text
+        // hands FS-02 §13 nothing to print for the one kind whose text is data — the exact defect
+        // this member was added for — and a text on one of the fourteen is a second, unreadable
+        // source of truth for characters §13 already spells, which would also make two otherwise
+        // equal #DIV/0! cells compare unequal.
+        Should.Throw<ArgumentException>(static () => new CellValue.Error(CellError.Unknown))
+            .ParamName.ShouldBe("Literal");
+        Should.Throw<ArgumentException>(static () => new CellValue.Error(CellError.Div0, "#WHAT!"))
+            .ParamName.ShouldBe("Literal");
+
+        // The empty literal is a literal: `<v></v>` on a t="e" cell states characters, and §4.3
+        // renders what the file carries. Refusing it here would turn a documented fallback into an
+        // exit-5 crash on a one-cell workbook.
+        new CellValue.Error(CellError.Unknown, string.Empty).Literal.ShouldBe(string.Empty);
+    }
+
     [Theory]
     [InlineData("DateSystem", "Date1900,Date1904")]
     [InlineData("SheetKind", "Worksheet,Chartsheet,DialogSheet,MacroSheet")]
