@@ -304,6 +304,21 @@ internal static class NumberFormatCompiler
             : items.FindIndex(static item => item.Kind == ScanKind.DecimalPoint);
         DigitZone[] zones = Zones(items, fractionSlash, exponent, decimalPoint);
 
+        if (fractionSlash >= 0 && decimalPoint >= 0 && IntegerDigitAfter(items, zones, decimalPoint))
+        {
+            // §9 has no decimal point anywhere in its six steps either — the same one-slot argument
+            // as the exponent marker above, one step further out. `Zones` splits on the point only
+            // on its no-slash arm, so a digit here is an *integer* placeholder standing to the right
+            // of the separator, and §7 step 6's right-to-left assignment then spreads the integer
+            // digits across it: `0.0 ?/?` on 2.5 would print `0.2 1/2` and `#,##0.00 ?/?` on 1234.5
+            // `1,2.34 1/2` — a wrong value with no W21xx code to report it, which FS-00 §3 forbids.
+            // Rejecting it reports the code. The trigger is the misplaced integer placeholder, not
+            // the point itself: `#. ?/?`, `.?/?` and `?.?/?` put no integer digit right of it, keep
+            // their value and keep compiling. OPEN-15 carries the probe.
+            build.Failure = "digit placeholder after a decimal point in a fraction section";
+            return build;
+        }
+
         for (int index = 0; index < items.Count; index++)
         {
             if (items[index].Kind != ScanKind.FixedDenominator)
@@ -449,6 +464,24 @@ internal static class NumberFormatCompiler
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Whether a <see cref="DigitZone.Whole"/> — <em>integer</em> — digit placeholder sits to the
+    /// right of the section's decimal point. Only a fraction section can produce one:
+    /// <see cref="Zones"/> reads <paramref name="decimalPoint"/> on its no-slash arm only.
+    /// </summary>
+    private static bool IntegerDigitAfter(List<ScanItem> items, DigitZone[] zones, int decimalPoint)
+    {
+        for (int index = decimalPoint + 1; index < items.Count; index++)
+        {
+            if (items[index].Kind == ScanKind.Digit && zones[index] == DigitZone.Whole)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static DigitZone[] Zones(List<ScanItem> items, int fractionSlash, int exponent, int decimalPoint)

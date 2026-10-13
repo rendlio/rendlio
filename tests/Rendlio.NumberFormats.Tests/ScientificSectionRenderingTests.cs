@@ -162,6 +162,18 @@ public sealed class ScientificSectionRenderingTests
     }
 
     [Fact]
+    public void A_second_decimal_point_draws_a_separator_after_the_exponent_step_6_emitted_whole()
+    {
+        // "Wherever it sits" includes right of the marker, where §8 has no field for a point at all:
+        // step 6 emits `|exp|` whole *at* the marker, so a second point draws a separator after the
+        // exponent's digits and moves none of them. §9's fractions raise the same question — a point
+        // in a section whose steps have none — and there it can move a digit, which is why that
+        // shape is rejected and this one is not (`NumberFormatCompilerTests`). FS-02's OPEN-15 row
+        // states this string, so it is pinned here to keep the row falsifiable.
+        Render("0.0E+0.0", 12200000).Segments.ShouldBe([new OutText("1.2E+07.")]);
+    }
+
+    [Fact]
     public void One_compiled_program_renders_the_same_thing_from_every_thread()
     {
         // §5's memo hands one CompiledFormat to every render thread (§1: the engine is free of

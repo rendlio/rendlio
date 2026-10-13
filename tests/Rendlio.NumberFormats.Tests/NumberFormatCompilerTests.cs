@@ -73,6 +73,14 @@ public sealed class NumberFormatCompilerTests
     // rows above. OPEN-15.
     [InlineData("0E+0 ?/?", "exponent marker in a fraction section")]
     [InlineData("# ?/?E+0", "exponent marker in a fraction section")]
+
+    // §9's six steps have no decimal point either, and `Zones` splits a section on the point only
+    // when it has no slash — so an *integer* placeholder standing right of one still counts into
+    // `IntPlaceholders`, and §7 step 6's right-to-left assignment would spread the integer digits
+    // across the separator: 2.5 under `0.0 ?/?` as `0.2 1/2`. OPEN-15.
+    [InlineData("0.0 ?/?", "digit placeholder after a decimal point in a fraction section")]
+    [InlineData("#,##0.00 ?/?", "digit placeholder after a decimal point in a fraction section")]
+    [InlineData("0.0 0/0", "digit placeholder after a decimal point in a fraction section")]
     [InlineData("0*", "'*' at section end")]
     [InlineData("0_", "'_' at section end")]
     [InlineData("YYYY", "unexpected character 'Y'")]
