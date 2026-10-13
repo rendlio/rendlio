@@ -143,16 +143,20 @@ internal static class SampleGallery
     {
         string value = Text(path, field, id);
 
-        if (Uri.TryCreate(value, UriKind.Absolute, out _))
-        {
-            throw Malformed(
-                $"the {field} of {id} is absolute; asset references are paths relative to {PlaygroundSettings.SamplesBaseUrlKey}");
-        }
-
+        // Rooted-path/traversal check FIRST: Uri.TryCreate(UriKind.Absolute) accepts a
+        // rooted path like "/a/t.png" as a file URI on Unix but not on Windows, so
+        // letting it reach the absolute-URI check makes the refusal message (and the
+        // conformance suite) platform-dependent.
         if (value.StartsWith('/') || value.Contains("..", StringComparison.Ordinal))
         {
             throw Malformed(
                 $"the {field} of {id} must be a relative path with no leading '/' and no '..' segment");
+        }
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out _))
+        {
+            throw Malformed(
+                $"the {field} of {id} is absolute; asset references are paths relative to {PlaygroundSettings.SamplesBaseUrlKey}");
         }
 
         if (!Uri.TryCreate(assetBase, value, out Uri? resolved))
