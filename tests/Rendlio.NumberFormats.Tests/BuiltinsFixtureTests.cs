@@ -126,7 +126,9 @@ public sealed class BuiltinsFixtureTests
         }
 
         // The counts the fixture README states, so a silently narrowed workbook is not silently
-        // fine: nineteen fallback ids referenced, and one of them declared away.
+        // fine. The two numbers differ by exactly the override: the workbook names TWENTY of §16's
+        // fallback ids (23–36, 41–44, 50, 58), and NINETEEN of them are still approximated, because
+        // 58's declared numFmt wins and takes that id's substitution — and its W2103 — away.
         ReferencedIds().Count(FallbackIds.Contains).ShouldBe(20);
         ReferencedIds().Count(id =>
             BuiltInFormatCodes.Resolve(NumFixtures.BuiltinOverrides, id).Origin
