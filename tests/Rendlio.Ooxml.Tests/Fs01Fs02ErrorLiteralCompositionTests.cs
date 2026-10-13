@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Rendlio.Model;
 using Rendlio.NumberFormats;
 using EngineValue = Rendlio.NumberFormats.CellValue;
@@ -99,6 +101,70 @@ public sealed class Fs01Fs02ErrorLiteralCompositionTests
         ((OutText)Format(run, "A2").Segments.ShouldHaveSingleItem()).Text.ShouldBe("#DIV/0!");
     }
 
+    [Theory]
+
+    // The three this project's other culture fences use. tr-TR is the one with a live hazard on
+    // this path — it is the culture whose case fold moves an ASCII letter §4.3's table spells —
+    // and de-DE and ar-SA come along as breadth, the way every other fence here carries them.
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    [InlineData("ar-SA")]
+    public void The_hand_off_from_the_parse_to_the_render_never_reads_the_ambient_culture(
+        string culture)
+    {
+        // FS-00 §3 R4: determinism is a product feature, and this seam is the one place two
+        // modules meet over the same characters — the reader's ordinal lookup over §4.3's fourteen
+        // and §13's bypass of the format code. Neither module's own fence can see a break here.
+        // The sharp case is A2: under tr-TR a case-folding lookup stops recognising `#DIV/0!`
+        // (it carries an `I`), and the cell silently becomes `Unknown` carrying its own text —
+        // which still *renders* `#DIV/0!`, so only a check that reads the model beside the render
+        // tells the two apart. Describe() carries both, which is why it asserts the pair.
+        string invariant = Describe();
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            Describe().ShouldBe(invariant);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void A_with_expression_escapes_the_invariant_and_the_format_boundary_is_what_catches_it()
+    {
+        // `CellValue.Error` checks §4.3's invariant in its primary constructor, and its remarks
+        // state plainly that a `with` expression still escapes it — a copy constructor does not
+        // re-run a property initializer, and the generated `init` accessor assigns the backing
+        // field. That paragraph is the stated reason `Rendlio.NumberFormats` keeps its own check
+        // at the format boundary rather than trusting its caller, so both of its halves are
+        // pinned here instead of left as prose a later change could quietly falsify.
+        ModelValue.Error escaped = new ModelValue.Error(CellError.Div0) with
+        {
+            Value = CellError.Unknown,
+        };
+
+        escaped.Value.ShouldBe(CellError.Unknown);
+        escaped.Literal.ShouldBeNull();
+
+        // The half that matters to a consumer: §13 has nothing to print for that value and says
+        // so on the argument, rather than rendering an empty cell or the kind's name. This is the
+        // engine contract the WI's fifth acceptance criterion holds unchanged — asserted here
+        // through the composition, where the reachable path to it actually is.
+        var engine = new NumberFormatEngine();
+        CompiledFormat general = engine.Compile(
+            "General",
+            CultureSpec.EnUs,
+            date1904: false,
+            IndexedPalette.Default.LegacyValues);
+
+        Should.Throw<ArgumentException>(() => engine.Format(Compose(escaped), general))
+            .ParamName.ShouldBe("value");
+    }
+
     /// <summary>
     /// Formats one cell of a parsed workbook through the real engine, reading nothing but the
     /// model — the integrator FS-02 §1 describes, in as few lines as it can be written.
@@ -164,6 +230,39 @@ public sealed class Fs01Fs02ErrorLiteralCompositionTests
         ModelValue.Error error => EngineValue.ForError((ExcelError)(int)error.Value, error.Literal),
         _ => EngineValue.Blank,
     };
+
+    /// <summary>
+    /// The seam flattened to text: for each error cell, the model value the reader produced and
+    /// the segments the engine rendered from it, side by side.
+    /// </summary>
+    /// <returns>One line per cell.</returns>
+    /// <remarks>
+    /// The records are written through their own <c>ToString()</c>, which is safe for exactly
+    /// these two — <see cref="ModelValue.Error"/> is an enum and a string and
+    /// <see cref="OutText"/> is a string, so neither has a member a culture can format
+    /// differently. <c>DetectOnlyContentTests.Describe</c> spells the numbers by hand because its
+    /// records carry <c>double</c>s; adding one here would need the same treatment, or the
+    /// assertion would be testing this method instead of the seam. The colour is the one member
+    /// with numbers in it, and §13 holds it null for all three of these cells — which is itself
+    /// part of what the line asserts, so a non-null one has to fail here rather than be hidden.
+    /// </remarks>
+    private static string Describe()
+    {
+        WorksheetRunResult run = Run();
+        var text = new StringBuilder();
+
+        foreach (string reference in (string[])["A2", "A19", "A20"])
+        {
+            FormatResult result = Format(run, reference);
+
+            text.Append(CultureInfo.InvariantCulture, $"{reference} {Cell(run, reference).Value} ");
+            text.Append(CultureInfo.InvariantCulture, $"class={result.Class} colour={result.ColorOverride} ");
+            text.AppendJoin('|', result.Segments);
+            text.Append('\n');
+        }
+
+        return text.ToString();
+    }
 
     private static WorksheetRunResult Run() =>
         WorksheetRun.BuildFile(RepoPaths.FixtureInput(BoolError));
