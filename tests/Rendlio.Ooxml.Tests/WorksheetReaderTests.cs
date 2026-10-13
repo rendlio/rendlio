@@ -725,6 +725,13 @@ public sealed class WorksheetReaderTests
     [InlineData("#n/a")]
     [InlineData("#REF!!")]
 
+    // Encoding, not just characters: a literal outside ASCII and one outside the BMP. The reader
+    // hands the `v` text through unchanged and the record compares it ordinally, so nothing on
+    // this path may normalise, fold or re-encode it — and the surrogate pair has to survive as one
+    // rune rather than as two lone halves.
+    [InlineData("#ФУ!")]
+    [InlineData("#💥!")]
+
     // `<v></v>` on a t="e" cell: the file states characters, and §4.3 renders what it carries.
     // Zero of them is still a literal — the invariant is "non-null iff Unknown", not
     // "non-empty" — and refusing it here would turn a documented fallback into an exit-5 crash
