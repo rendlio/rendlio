@@ -136,7 +136,16 @@
 
          Apache-2.0 (Grpc.*) and BSD-3-Clause (Google.Protobuf) arrive transitively through
          the worker's gRPC channel to the Functions host; both are on the FS-00 §5 allowed
-         list. Everything else in the closure is MIT. -->
+         list. Everything else in the closure is MIT.
+
+         ONE EXCEPTION TO "every id below": Azure.Data.Tables, the FS-18 §6 table client, is not
+         pinned in this group. The Lane B playground group below already pins 12.12.0 (ADR-010),
+         and a PackageVersion is scoped to this file rather than to the ItemGroup holding it, so a
+         second identical pin is not a no-op — it is NU1506, warning-as-error, on every restore in
+         the whole repo. Rendlio.Commerce.Core references that pin; its policy row is the
+         not-in-src one, which already permits this lane, because not-in-src means the engine src/
+         and apps/licence-service/src/** is not that; and what this lane knows about the package
+         is recorded on the pin itself. -->
     <!-- 2.23.0 and NOT the 3.1.x line, deliberately. Microsoft.Azure.Functions.Worker
          .ApplicationInsights 2.51.0 depends on Microsoft.ApplicationInsights
          .PerfCounterCollector [2.23.0, ) — the classic App Insights 2.x stack — so 2.23.0 is the
@@ -146,14 +155,6 @@
          System.ClientModel, twenty-odd packages, alongside the 2.x collector it does not
          replace. -->
     <PackageVersion Include="Microsoft.ApplicationInsights.WorkerService" Version="2.23.0" />
-    <!-- MIT. The FS-18 §6 tables. Deliberately the ONLY pin this lane needs for storage:
-         Azure.Data.Tables 12.12.0 requires Azure.Core >= 1.62.0, and Azure.Core has since
-         absorbed the Azure.Identity credential types, so DefaultAzureCredential — which the
-         identity-based connection (AzureWebJobsStorage__accountName, no key, no connection
-         string) needs — arrives with it. Adding Azure.Identity as well is not an addition
-         but an ambiguity: both assemblies then define Azure.Identity.DefaultAzureCredential
-         and every use of it is CS0433. Measured, not assumed. -->
-    <PackageVersion Include="Azure.Data.Tables" Version="12.12.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" Version="2.51.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
@@ -204,6 +205,20 @@
          CentralPackageTransitivePinningEnabled cannot pull it into an engine graph. -->
     <!-- Storage + table data planes and the Azure client factory (FS-16 §1: upload, job status,
          artefact download). Azure.Storage.Common and System.IO.Hashing are transitive. -->
+    <!-- Azure.Data.Tables is the one id in this group that already has a live consumer, so the
+         "pinned before any project references them" reasoning above does not apply to it, and
+         neither does "carries no nuspec cross-check":
+         apps/licence-service/src/Rendlio.Commerce.Core takes it for the five FS-18 §6 tables, it
+         is named in that lane's three lock files, and DEP011 therefore already compares its
+         restored nuspec against the policy row. One pin, two lanes.
+
+         It is also deliberately the ONLY pin the FS-18 storage layer needs. 12.12.0 requires
+         Azure.Core >= 1.62.0, and Azure.Core has since absorbed the Azure.Identity credential
+         types, so DefaultAzureCredential — which the identity-based connection
+         (AzureWebJobsStorage__accountName, no key, no connection string) needs — arrives with it.
+         Referencing Azure.Identity as well is not an addition but an ambiguity: both assemblies
+         then define Azure.Identity.DefaultAzureCredential and every use of it is CS0433.
+         Measured, not assumed. -->
     <PackageVersion Include="Azure.Data.Tables" Version="12.12.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.1" />
     <PackageVersion Include="Azure.Storage.Common" Version="12.28.0" />
