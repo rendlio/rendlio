@@ -81,21 +81,9 @@
     {
       "id": "Azure.Data.Tables",
       "licence": "MIT",
-      "evidence": "nuspec 12.12.0: license type=expression value=MIT",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
-      ],
-      "why": "The Azure Table Storage client behind the five FS-18 section 6 tables. Direct in Rendlio.Commerce.Core, whose repositories are the only code that talks to a table; the other two projects see it through that project reference. Chosen over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
-    },
-    {
-      "id": "Azure.Data.Tables",
-      "licence": "MIT",
       "evidence": "nuspec 12.12.0: license type=expression value=MIT; ADR-010",
       "restriction": "not-in-src",
-      "why": "Job-status table for the FS-16 playground API (Lane B)."
+      "why": "Job-status table for the FS-16 playground API (Lane B), and the five FS-18 section 6 tables behind apps/licence-service/src/Rendlio.Commerce.Core, whose repositories are the only code in that lane that talks to a table; the other two licence-service projects see it through that project reference. One row serves both lanes: not-in-src is evaluated against the engine src/, which neither apps/playground-api nor apps/licence-service/src is, so the restriction already contains every consumer and a second projects-only row for the same id would only be a DEP002 duplicate. Chosen for the licence service over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
     },
     {
       "id": "Azure.Identity",
