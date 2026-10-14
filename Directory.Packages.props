@@ -130,7 +130,8 @@
          can enter an engine src/** graph: DEP008 fires the moment one does. Nineteen of those
          closure rows name the two apps/playground-api projects as well, because ADR-010's
          closure reaches the same ids transitively — see ADR-009 §Containment; it narrows
-         nothing here.
+         nothing here. Twenty rows in the policy name all five of those directories: those
+         nineteen, plus Azure.Data.Tables, the exception below.
 
          The pins live HERE and not in a nearer Directory.Packages.props because the gate
          reads the root pins file and only that one, and tools/licence-gate.Tests asserts the
@@ -145,10 +146,14 @@
          pinned in this group. The Lane B playground group below already pins 12.12.0 (ADR-010),
          and a PackageVersion is scoped to this file rather than to the ItemGroup holding it, so a
          second identical pin is not a no-op — it is NU1506, warning-as-error, on every restore in
-         the whole repo. Rendlio.Commerce.Core references that pin; its policy row is the
-         not-in-src one, which already permits this lane, because not-in-src means the engine src/
-         and apps/licence-service/src/** is not that; and what this lane knows about the package
-         is recorded on the pin itself. -->
+         the whole repo. Rendlio.Commerce.Core references that pin; its policy row is the one of
+         ADR-010's 44 that names five project directories — this lane's three alongside the two
+         apps/playground-api ones — because one row serves both lanes and a second row for the same
+         id is DEP002. It carried "not-in-src" while the playground directories did not exist, which
+         permitted this lane by construction (not-in-src is evaluated against the engine src/, and
+         apps/licence-service/src/** is not that); ADR-010 §Containment records the tightening and
+         why it is a narrowing. What this lane knows about the package is recorded on the pin
+         itself. -->
     <!-- 2.23.0 and NOT the 3.1.x line, deliberately. Microsoft.Azure.Functions.Worker
          .ApplicationInsights 2.51.0 depends on Microsoft.ApplicationInsights
          .PerfCounterCollector [2.23.0, ) — the classic App Insights 2.x stack — so 2.23.0 is the
@@ -172,11 +177,13 @@
     <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
          recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
          spec/dependency-policy.json with restriction "projects-only", naming the two
-         apps/playground-api projects. These shipped at "not-in-src" while those directories did
-         not exist; B2 has scaffolded them, so the containment is now exact — DEP008 fires on a
-         Lane B package in any other graph, including a tests/** or tools/** one that "not-in-src"
-         would have let through. apps/converter-worker is NOT named: it does not exist yet, and a
-         guessed path is invisible to the gate rather than wrong out loud.
+         apps/playground-api projects — Azure.Data.Tables excepted, whose row names five, this
+         lane's two plus the three apps/licence-service ones that resolve it too (ADR-009). These
+         shipped at "not-in-src" while the playground directories did not exist; B2 has scaffolded
+         them, so the containment is now exact — DEP008 fires on a Lane B package in any other
+         graph, including a tests/** or tools/** one that "not-in-src" would have let through.
+         apps/converter-worker is NOT named: it does not exist yet, and a guessed path is invisible
+         to the gate rather than wrong out loud.
 
          WHY THESE ARE PINNED BEFORE ANY PROJECT REFERENCES THEM. Central package management makes
          a pin mandatory for a PackageReference, and the two lane services do not exist yet
@@ -206,11 +213,14 @@
          even when the pinned version is byte-identical to what it already resolves. Those ids are
          recorded in the policy scoped projects-only, and their `projects` lists now name the two
          apps/playground-api projects alongside B3's three — so the lane reaches them
-         transitively, unpinned, and the gate contains them. They stay unpinned deliberately:
-         Azure.Core is the case in point, resolved at 1.49.0 by apps/licence-service and at 1.62.0
-         by ADR-010's closure, so one PackageVersion cannot serve both and the pin is a version
-         bump to B3's shipped graph on top of the NU1004 flip. ADR-010 §"What still had to land"
-         records it.
+         transitively, unpinned, and the gate contains them. They stay unpinned deliberately: the
+         NU1004 fix is a lock-file regeneration under apps/licence-service/**, which is B3's tree
+         and not this file's to invalidate. It is no longer a version bump on top of that —
+         ADR-009's storage layer moved that lane's Azure.Core to 1.62.0, the same version this
+         closure resolves — and the flip has a worked precedent in-tree: Azure.Data.Tables above
+         is "CentralTransitive" in two of B3's three lock files. So the cost is B3 re-running
+         restore and committing the result, on the day a playground project needs the pin rather
+         than speculatively. ADR-010 §"What still had to land" records it.
 
          Apache-2.0 (OpenTelemetry.*) is on the FS-00 §5 allowed list; everything else here is
          MIT. Nothing in this group appears in any engine lock file, so
