@@ -168,6 +168,50 @@ public sealed class RealRepositoryTests
             + "its package to nothing");
     }
 
+    [Fact]
+    public void No_apps_only_pin_is_scoped_to_an_engine_directory()
+    {
+        // The tightening this repo just made — ADR-010's Lane B rows from `not-in-src` to
+        // `projects-only` — gives up a structural floor for an exact list, and the floor has to be
+        // re-asserted here or the tightening is a loosening in one direction. DEP007 fires on
+        // ProjectDirectory.StartsWith("src/") and consults no list at all, so `not-in-src` CANNOT
+        // admit a package into an engine src/ graph however the row is edited. DEP008 has no such
+        // floor: it fires only when the directory is OUTSIDE `projects`, so a row that names an
+        // engine directory makes the gate silent about exactly the thing ADR-009 §Containment
+        // calls the mechanism rather than the convention. An Azure data-plane client or a
+        // container-orchestration library in src/Rendlio.Engine's graph is an FS-00 §9 breach
+        // (the engine reaches no network and spawns nothing) whatever it was added for.
+        //
+        // Every path here is asserted against the pins file's own labels rather than a literal
+        // list, so a sixth lane directory needs no edit and an engine one fails on arrival.
+        DependencyPolicy policy = LoadPolicy();
+
+        (string Id, string Project)[] scoped =
+        [
+            .. AppsOnlyPins()
+                .Select(id => policy.Find(id))
+                .Where(entry => entry is not null)
+                .SelectMany(entry => entry!.Projects, (entry, project) => (entry!.Id, Project: project)),
+        ];
+
+        scoped.ShouldNotBeEmpty(
+            "no apps/-only pin names a project directory, so this asserts nothing — the pins file's "
+            + "apps/ groups or the policy rows behind them moved");
+
+        string[] outsideTheLanes =
+        [
+            .. scoped
+                .Where(pair => !pair.Project.StartsWith("apps/", StringComparison.Ordinal))
+                .Select(pair => $"{pair.Id} -> {pair.Project}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        outsideTheLanes.ShouldBeEmpty(
+            "these spec/dependency-policy.json rows scope a Lane B package to a directory outside "
+            + "apps/ — projects-only makes DEP008 silent inside the list, so naming an engine "
+            + "directory admits the package the restriction exists to keep out");
+    }
+
     /// <summary>
     /// The project directory a lock file belongs to — the same derivation
     /// <see cref="RepoScanner"/> uses when it builds the graph, so the two agree on the strings
