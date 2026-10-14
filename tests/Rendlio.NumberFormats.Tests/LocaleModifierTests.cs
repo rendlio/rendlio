@@ -265,6 +265,71 @@ public sealed class LocaleModifierTests
         Compile("[$-F800]0.00").Sections[0].Kind.ShouldBe(SectionKind.General);
     }
 
+    [Fact]
+    public void Rule_1_composes_with_rule_2s_other_system_format_too()
+    {
+        // The F800 composition is above; F400 is the other half of rule 2, and the pair is what
+        // says the strip runs before rule 2's *dispatch* rather than before one branch of it. A
+        // strip that only reached the long date would leave `[$-1F400]` a rule-3 miss on 0xF400 —
+        // green on every assertion in this file except this one.
+        CompiledFormat compiled = Compile("[$-1F400]");
+
+        compiled.Diagnostics.Select(static entry => entry.Kind)
+            .ShouldBe([DiagnosticKind.LocaleHighBitsStripped, DiagnosticKind.SystemFormatExpanded]);
+        compiled.Diagnostics[0].MessageArgs.ShouldBe([0x1F400, "[$-F400]"]);
+        compiled.Diagnostics.ShouldAllBe(static entry => entry.Status == DiagnosticStatus.Approximated);
+
+        Render("[$-1F400]", SerialWithTime).Segments.ShouldBe([new OutText("6:00:00 PM")]);
+    }
+
+    // ---- Where §15's clauses meet, and §15 orders nothing ----
+
+    [Fact]
+    public void A_currency_literal_and_rule_2s_pattern_share_the_position_literal_first()
+    {
+        // §15's opening paragraph and rule 2 both put something at "the modifier's position": the
+        // currency literal is emitted verbatim there, and the expansion is spliced in there. §15
+        // never says which comes first, because it never contemplates one modifier doing both.
+        // Shipped order is the syntax's own — literal, then LCID — and it is pinned here rather
+        // than left for a reader of the output to discover. Both losses rule 2 reports are still
+        // reported: the literal is not one of them.
+        Render("[$USD -F800]", Serial).Segments
+            .ShouldBe([new OutText("USD Sunday, January 01, 2023")]);
+
+        FormatDiagnostic only = Only(Compile("[$USD -F800]"));
+        only.Code.ShouldBe(NumberFormatWarnings.SystemFormatExpanded);
+        only.Status.ShouldBe(DiagnosticStatus.Approximated);
+
+        // And through rule 1 as well, which is the deepest composition §15's four rules allow:
+        // literal, strip, expand. Two diagnostics, the literal still first in the output.
+        Render("[$€-1F400]", SerialWithTime).Segments.ShouldBe([new OutText("€6:00:00 PM")]);
+        Compile("[$€-1F400]").Diagnostics.Select(static entry => entry.Kind)
+            .ShouldBe([DiagnosticKind.LocaleHighBitsStripped, DiagnosticKind.SystemFormatExpanded]);
+    }
+
+    [Fact]
+    public void A_locale_modifier_after_a_system_format_still_takes_the_section_culture()
+    {
+        // The mirror of Rule_2_renders_in_the_engine_culture_…, and the one order where the two
+        // disagree. §15 words ONE modifier per section and pins no rule for a second, so this is
+        // the section culture's existing last-modifier-wins behaviour reaching an expansion that
+        // was spliced in before the second modifier was scanned: rule 2 sets the engine culture
+        // affirmatively, and `[$-407]` then overwrites it, so the fixed pattern renders German.
+        // Recorded, not endorsed — FS-02 §15 says nothing here, and the note at
+        // `FormatSectionScanner.ExpandSystemFormat` is where the choice is argued. A change to it
+        // should be a change to this test rather than a silent move in someone's output.
+        CompiledFormat compiled = Compile("[$-F800][$-407]");
+
+        compiled.Sections[0].Culture.Bcp47.ShouldBe("de-DE");
+        Only(compiled).Code.ShouldBe(NumberFormatWarnings.SystemFormatExpanded);
+        Render("[$-F800][$-407]", Serial).Segments
+            .ShouldBe([new OutText("Sonntag, Januar 01, 2023")]);
+
+        // The order §15 rule 2 does cover, restated here only so the pair is visible in one place:
+        // a modifier BEFORE the expansion does not carry into it.
+        Compile("[$-407][$-F800]").Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+    }
+
     // ---- Rule 4's boundary, as behaviour ----
 
     [Fact]
