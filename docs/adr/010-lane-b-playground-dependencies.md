@@ -104,13 +104,18 @@ naming rather than waving through:
 
 ## Containment
 
-Every one of the 44 entries carries `"restriction": "projects-only"` naming exactly two project
-directories:
+Every one of the 44 entries carries `"restriction": "projects-only"`. Forty-three of them name
+exactly two project directories:
 
 ```
 apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
+
+`Azure.Data.Tables` is the one exception, and it widened rather than narrowed: RE-260 made
+`apps/licence-service` a direct consumer of it for the five FS-18 §6 tables, so its row names
+B3's three lane directories as well — five in all. One row serves both lanes; ADR-009
+§Containment carries the same list.
 
 The moment one of them appears in any other project's lock file, `tools/licence-gate` fails with
 DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
@@ -144,9 +149,10 @@ and not only this ADR's. Its sibling
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
 called for went in with it: the 19 shared rows' `projects` lists now name the two playground project
-directories alongside B3's three, and these 44 are `projects-only` on the same two (see
-"Containment"). What did **not** land is the pin half, and the list at the end of this section says
-why — measured on the lane's committed lock files rather than assumed.
+directories alongside B3's three, and these 44 are `projects-only` on the same two —
+`Azure.Data.Tables` on all five (see "Containment"). What did **not** land is the pin half,
+and the list at the end of this section says why — measured on the lane's committed lock
+files rather than assumed.
 
 **The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
 off a scratch restore, and they still are: the two committed playground lock files resolve **none**
