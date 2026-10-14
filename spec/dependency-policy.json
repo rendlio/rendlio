@@ -108,7 +108,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Upload and artefact storage for the FS-16 playground API (Lane B)."
+      "why": "Upload and artefact storage for the FS-16 playground API (Lane B), and the private FS-18 section 6 'licences' container behind apps/licence-service/src/Rendlio.Commerce.Core, whose BlobLicenceFileStore is the only code in that lane that opens a container; the other two licence-service projects see it through that project reference. One row serves both lanes, for the same reason the Azure.Data.Tables row records: the projects list names every consumer in both, so a second row for the same id would only be a DEP002 duplicate. ADR-009 records the licence-service consumer."
     },
     {
       "id": "Azure.Storage.Common",
@@ -119,7 +119,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues."
+      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in both Lane B lanes (see the Azure.Storage.Blobs row)."
     },
     {
       "id": "Azure.Storage.Queues",
@@ -1107,7 +1107,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation)."
+      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in both Lane B lanes (see the Azure.Storage.Blobs row)."
     },
     {
       "id": "System.Management",
