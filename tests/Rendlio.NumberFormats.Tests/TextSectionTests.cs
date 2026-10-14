@@ -63,8 +63,11 @@ public sealed class TextSectionTests
 
         // The same program's numeric side is not OPEN-6's: §3 removes *both* text sections from the
         // positional list, which leaves one unconditional numeric section for §6 step 2.1 to apply.
-        // The negative is what tells that apart from removing only the first, which would make the
-        // program step 2.2 and send −1 to `"first"@`; a positive takes `S[0]` under either reading.
+        // The negative is what tells that apart from removing only the first. Under that reading
+        // the section removed is `"first"@` — `TextSectionIndex` names it — so the list is
+        // `["n", "second"@]`, the program is step 2.2, and −1 goes to `"second"@`, which has no
+        // renderer §6 can reach. A positive takes `S[0]` either way, which is why the sign is the
+        // whole case.
         Render("\"n\";\"first\"@;\"second\"@", CellValue.ForNumber(1))
             .Segments.ShouldBe([new OutText("n")]);
         Render("\"n\";\"first\"@;\"second\"@", CellValue.ForNumber(-1))
