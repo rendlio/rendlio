@@ -149,10 +149,14 @@ internal static class NumberFormatParse
         // stays per battery value so a staged kind's return would cost one value rather than the
         // whole iteration. Nor is it covering for anything it excludes: the one throw that WAS
         // reachable — a second text section reaching the dispatch fallback, because only the FIRST
-        // left §6's positional list — was `main`'s RE-309 and is fixed, so `0;@;@` on this
-        // battery's own 1234.5 renders §6 step 2.1 rather than escaping as an undeclared
-        // InvalidOperationException. Retiring the tolerance and its unit row together is the
-        // front's closing work item's, which NumberFormatEngine's own remarks name.
+        // left §6's positional list — was `main`'s RE-309 and is fixed. The battery below holds no
+        // negative and no zero, so the shape that escaped on ITS values was the conditional one:
+        // `[<0]0;@;@` on 1234.5 took §6 step 1.3's first later unconditional section, which was the
+        // second `@`, and left as an undeclared InvalidOperationException — a nightly crash waiting
+        // on a corpus seed of that shape. It now hashes at step 1.4. (`0;@;@` never escaped here:
+        // at a positive even the old reading rendered it, which is why the seed shape that mattered
+        // carries a condition.) Retiring the tolerance and its unit row together is the front's
+        // closing work item's, which NumberFormatEngine's own remarks name.
         CellValue[] battery =
         [
             CellValue.ForNumber(1234.5),
