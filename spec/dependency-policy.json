@@ -72,9 +72,8 @@
       "evidence": "nuspec 1.62.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables, whose 12.12.0 floor is what moved the resolved version from 1.49.0 to 1.62.0, and under Azure.Identity in the two projects that still take the App Insights chain."
     },
@@ -82,54 +81,66 @@
       "id": "Azure.Data.Tables",
       "licence": "MIT",
       "evidence": "nuspec 12.12.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
-      "why": "Job-status table for the FS-16 playground API (Lane B), and the five FS-18 section 6 tables behind apps/licence-service/src/Rendlio.Commerce.Core, whose repositories are the only code in that lane that talks to a table; the other two licence-service projects see it through that project reference. One row serves both lanes: not-in-src is evaluated against the engine src/, which neither apps/playground-api nor apps/licence-service/src is, so the restriction already contains every consumer and a second projects-only row for the same id would only be a DEP002 duplicate. Chosen for the licence service over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
-    },
-    {
-      "id": "Azure.Identity",
-      "licence": "MIT",
-      "evidence": "nuspec 1.17.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Microsoft.Azure.Functions.Worker.ApplicationInsights, and the credential chain FS-18 §1 requires for the app's managed identity — identity-based storage and Key Vault signing, so no key or connection string exists to leak."
+      "why": "Job-status table for the FS-16 playground API (Lane B). Chosen over the deprecated Microsoft.Azure.Cosmos.Table / WindowsAzure.Storage lines, which are the only alternatives and are both retired."
     },
     {
       "id": "Azure.Monitor.OpenTelemetry.Exporter",
       "licence": "MIT",
       "evidence": "nuspec 1.8.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Candidate App Insights sink for the Lane B OpenTelemetry pipeline; see ADR-010."
     },
     {
       "id": "Azure.Storage.Blobs",
       "licence": "MIT",
       "evidence": "nuspec 12.29.1: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Upload and artefact storage for the FS-16 playground API (Lane B)."
     },
     {
       "id": "Azure.Storage.Common",
       "licence": "MIT",
       "evidence": "nuspec 12.28.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues."
     },
     {
       "id": "Azure.Storage.Queues",
       "licence": "MIT",
       "evidence": "nuspec 12.27.1: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Convert-job queue between the FS-16 API and the Lane B converter worker."
     },
     {
       "id": "BouncyCastle.Cryptography",
       "licence": "MIT",
       "evidence": "nuspec 2.7.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via SSH.NET, itself transitive via Testcontainers."
     },
     {
@@ -143,49 +154,77 @@
       "id": "Docker.DotNet.Enhanced",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Testcontainers — its maintained fork of the Docker daemon client."
     },
     {
       "id": "Docker.DotNet.Enhanced.Handler.Abstractions",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
     {
       "id": "Docker.DotNet.Enhanced.LegacyHttp",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
     {
       "id": "Docker.DotNet.Enhanced.NPipe",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced (Windows named-pipe daemon transport)."
     },
     {
       "id": "Docker.DotNet.Enhanced.NativeHttp",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
     {
       "id": "Docker.DotNet.Enhanced.Unix",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced (Unix-socket daemon transport)."
     },
     {
       "id": "Docker.DotNet.Enhanced.X509",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Docker.DotNet.Enhanced (TLS client certificates for a remote daemon)."
     },
     {
@@ -431,9 +470,8 @@
       "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Azure.Core and the App Insights worker package."
     },
@@ -476,7 +514,11 @@
       "id": "Microsoft.Extensions.Azure",
       "licence": "MIT",
       "evidence": "nuspec 1.14.1: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "AddAzureClients registration for the Lane B services."
     },
     {
@@ -485,9 +527,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions: reads the FS-18 app settings the options classes bind."
     },
@@ -497,9 +538,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive: IConfiguration, which every options class in the lane binds from."
     },
@@ -509,9 +549,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Options.ConfigurationExtensions."
     },
@@ -519,42 +558,66 @@
       "id": "Microsoft.Extensions.Configuration.CommandLine",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Configuration.FileExtensions",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Configuration.Json",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Configuration.UserSecrets",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.DependencyInjection",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
@@ -563,9 +626,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on."
     },
@@ -573,7 +635,11 @@
       "id": "Microsoft.Extensions.Diagnostics",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
@@ -582,9 +648,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
@@ -594,9 +659,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
@@ -604,21 +668,33 @@
       "id": "Microsoft.Extensions.FileProviders.Physical",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.FileSystemGlobbing",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Hosting",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Generic host for the Lane B converter worker, which runs the CLI as a child process (FS-00 §4)."
     },
     {
@@ -627,9 +703,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "OptionsBuilder.ValidateOnStart, which is what turns a missing FS-18 app setting into a boot error rather than a mint-time surprise (§2 rule 5)."
     },
@@ -637,7 +712,11 @@
       "id": "Microsoft.Extensions.Logging",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
@@ -646,9 +725,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use."
     },
@@ -656,35 +734,55 @@
       "id": "Microsoft.Extensions.Logging.Configuration",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Logging.Console",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Logging.Debug",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
       "id": "Microsoft.Extensions.Logging.EventLog",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting; Windows-only and unreached on the Linux runner."
     },
     {
       "id": "Microsoft.Extensions.Logging.EventSource",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Hosting, the Lane B converter worker host."
     },
     {
@@ -693,9 +791,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to."
     },
@@ -705,9 +802,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Binds the FS-18 app settings onto the typed options classes."
     },
@@ -717,9 +813,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via the Microsoft.Extensions.* family."
     },
@@ -729,9 +824,8 @@
       "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL, the token acquisition behind the app's managed identity."
     },
@@ -741,9 +835,8 @@
       "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL token-cache persistence."
     },
@@ -753,9 +846,8 @@
       "evidence": "nuspec 8.14.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client."
     },
@@ -805,56 +897,88 @@
       "id": "OpenTelemetry",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Tracing and metrics pipeline for the Lane B services; see ADR-010."
     },
     {
       "id": "OpenTelemetry.Api",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via OpenTelemetry."
     },
     {
       "id": "OpenTelemetry.Api.ProviderBuilderExtensions",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via OpenTelemetry.Extensions.Hosting."
     },
     {
       "id": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Candidate OTLP sink for the Lane B OpenTelemetry pipeline; see ADR-010."
     },
     {
       "id": "OpenTelemetry.Extensions.Hosting",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Hosted-service wiring for the Lane B OpenTelemetry pipeline."
     },
     {
       "id": "OpenTelemetry.Instrumentation.AspNetCore",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Request instrumentation for the FS-16 playground API."
     },
     {
       "id": "OpenTelemetry.PersistentStorage.Abstractions",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
     },
     {
       "id": "OpenTelemetry.PersistentStorage.FileSystem",
       "licence": "Apache-2.0",
       "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Azure.Monitor.OpenTelemetry.Exporter (offline telemetry buffer)."
     },
     {
@@ -878,7 +1002,11 @@
       "id": "SSH.NET",
       "licence": "MIT",
       "evidence": "nuspec 2026.0.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Testcontainers — reaching a remote Docker daemon over SSH."
     },
     {
@@ -899,7 +1027,11 @@
       "id": "SharpZipLib",
       "licence": "MIT",
       "evidence": "nuspec 1.4.2: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via SSH.NET. MIT from 1.0 onward; the pre-1.0 GPL-with-exception licence is why the version is stated here."
     },
     {
@@ -936,9 +1068,8 @@
       "evidence": "nuspec 1.15.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Azure.Core: the shared client model the Azure SDK pipeline is built on."
     },
@@ -960,14 +1091,22 @@
       "id": "System.Diagnostics.EventLog",
       "licence": "MIT",
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Microsoft.Extensions.Logging.EventLog; Windows-only and unreached on the Linux runner."
     },
     {
       "id": "System.IO.Hashing",
       "licence": "MIT",
       "evidence": "nuspec 10.0.3: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation)."
     },
     {
@@ -990,9 +1129,8 @@
       "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Azure.Core: BinaryData, the Azure SDK's payload type."
     },
@@ -1023,9 +1161,8 @@
       "evidence": "nuspec 6.0.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client.Extensions.Msal: DPAPI protection for the MSAL token cache."
     },
@@ -1047,14 +1184,22 @@
       "id": "Testcontainers",
       "licence": "MIT",
       "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "Azurite-backed integration tests for the Lane B services; test-only."
     },
     {
       "id": "Testcontainers.Azurite",
       "licence": "MIT",
       "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
-      "restriction": "not-in-src",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/playground-api/src/Rendlio.Playground.Api",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+      ],
       "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only."
     },
     {

@@ -180,7 +180,12 @@ a prefix pattern would ban it.
   `bannedPackagePatterns` and the iText scenario must stop reporting DEP006).
 - `RealRepositoryTests` — runs the exact CI invocations against this repo, asserts the
   cross-check is non-vacuous, asserts the walk sees every lock file, and asserts the committed
-  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans.
+  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans. Two of its
+  assertions cover what the gate itself cannot: that every `apps/` pin is `projects-only` rather
+  than the weaker `not-in-src` (ADR-009, ADR-010), and that every `projects` entry in the policy
+  names a directory with a committed `packages.lock.json` — a `projects` path matching nothing is
+  never *outside* the list, so DEP008 cannot see it, and the row silently scopes its package to
+  nothing at all.
 
 ## 8. `self-test` — why a verb and not just tests
 

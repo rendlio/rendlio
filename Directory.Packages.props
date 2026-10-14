@@ -127,7 +127,10 @@
          below AND its whole transitive closure is entered in spec/dependency-policy.json
          with restriction "projects-only", naming the three apps/licence-service projects.
          That restriction is the mechanism — not a convention — by which no Lane B package
-         can enter an engine src/** graph: DEP008 fires the moment one does.
+         can enter an engine src/** graph: DEP008 fires the moment one does. Nineteen of those
+         closure rows name the two apps/playground-api projects as well, because ADR-010's
+         closure reaches the same ids transitively — see ADR-009 §Containment; it narrows
+         nothing here.
 
          The pins live HERE and not in a nearer Directory.Packages.props because the gate
          reads the root pins file and only that one, and tools/licence-gate.Tests asserts the
@@ -168,7 +171,12 @@
   <ItemGroup Label="apps/playground-api + apps/converter-worker (Lane B) — never referenced from src/ or tests/">
     <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
          recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
-         spec/dependency-policy.json with restriction "not-in-src".
+         spec/dependency-policy.json with restriction "projects-only", naming the two
+         apps/playground-api projects. These shipped at "not-in-src" while those directories did
+         not exist; B2 has scaffolded them, so the containment is now exact — DEP008 fires on a
+         Lane B package in any other graph, including a tests/** or tools/** one that "not-in-src"
+         would have let through. apps/converter-worker is NOT named: it does not exist yet, and a
+         guessed path is invisible to the gate rather than wrong out loud.
 
          WHY THESE ARE PINNED BEFORE ANY PROJECT REFERENCES THEM. Central package management makes
          a pin mandatory for a PackageReference, and the two lane services do not exist yet
@@ -196,9 +204,13 @@
          files, and pinning one there is NU1004 ("transitive dependency … moved to be centrally
          managed invalidated the lock file"), measured: it reddens that lane's locked-mode restore
          even when the pinned version is byte-identical to what it already resolves. Those ids are
-         already recorded in the policy, scoped projects-only to the three licence-service
-         directories, so they need a `projects` extension rather than a pin — and that needs the
-         playground project directories to exist. ADR-010 §"What still has to land" names it.
+         recorded in the policy scoped projects-only, and their `projects` lists now name the two
+         apps/playground-api projects alongside B3's three — so the lane reaches them
+         transitively, unpinned, and the gate contains them. They stay unpinned deliberately:
+         Azure.Core is the case in point, resolved at 1.49.0 by apps/licence-service and at 1.62.0
+         by ADR-010's closure, so one PackageVersion cannot serve both and the pin is a version
+         bump to B3's shipped graph on top of the NU1004 flip. ADR-010 §"What still had to land"
+         records it.
 
          Apache-2.0 (OpenTelemetry.*) is on the FS-00 §5 allowed list; everything else here is
          MIT. Nothing in this group appears in any engine lock file, so

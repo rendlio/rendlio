@@ -107,13 +107,18 @@ and not only `apps-ci.yml` — restore the lane solution and commit the lock fil
 `PackageReference` change. And the B2 set is pinned *and* recorded ahead of the services that will
 use it, so referencing one of those ids is a lane-local PR; check what is available in the
 `apps/playground-api + apps/converter-worker` group of the root `Directory.Packages.props` before
-assuming a package needs an M1-queue item at all. Note the 19 shared ids ADR-010 §"What still has to
-land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstractions the licence
-service already resolves are scoped `projects-only` to B3's three directories, so the first
-playground PR that resolves one needs its companion M1-queue item to widen that list.
-`Azure.Identity` is **not** among them and is not in the pinned closure at all — a project wanting
-`DefaultAzureCredential` references it directly, and that needs a pin, so raise it with the same
-companion item.
+assuming a package needs an M1-queue item at all. The 19 shared ids ADR-010 §"What still had to
+land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstractions — reach this lane transitively and unpinned, and their `projects-only`
+rows now name
+`apps/playground-api/src/Rendlio.Playground.Api` and
+`apps/playground-api/tests/Rendlio.Playground.Api.Tests` alongside B3's three, so a playground
+project resolving one is no longer `DEP008`. Two things still need a companion M1-queue item.
+**`apps/converter-worker/` is not in any of those lists** — it does not exist yet, and its
+directories join the same way when it does, so its first PR to resolve a Lane B id needs one.
+And **`Azure.Identity` is not in the pinned closure at all** — a project wanting
+`DefaultAzureCredential` references it directly, which needs a pin, and pinning an id the licence
+service already resolves transitively is `NU1004` against B3's lock files, so that item carries a
+lock-file regeneration and B3 sign-off rather than being mechanical.
 
 The practical effect is a bias toward the BCL, and it is a healthy one: the conformance suite's
 JSON-Schema validator, PDF cross-reference reader and PNG decoder are all in-repo and BCL-only, for
