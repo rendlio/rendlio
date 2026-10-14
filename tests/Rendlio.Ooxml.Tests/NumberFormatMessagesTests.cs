@@ -35,6 +35,30 @@ public sealed class NumberFormatMessagesTests
         }
     }
 
+    /// <summary>
+    /// W2110's either/or reaches the operator as FS-02 writes it for a reader. FS-02 spells the
+    /// template <c>[$-{{F800\|F400}}]</c> because <c>{{</c> and <c>}}</c> are
+    /// <see cref="string.Format(IFormatProvider, string, object?[])"/>'s own escape (a maintainer decision);
+    /// the single-brace spelling it published first was a malformed hole and threw the moment §15
+    /// rule 2 raised it.
+    /// </summary>
+    /// <remarks>
+    /// Spelled out as a literal on purpose. Every other assertion on this row is derived from
+    /// FS-02's own text — the seam round-trip unescapes the document and compares — so the two
+    /// sides move together and an escape that grew a <em>second</em> level would render
+    /// <c>[$-{{F800|F400}}]</c> to an operator with the whole suite still green. This is also the
+    /// only place anything formats through <see cref="NumberFormatMessages.Messages"/>, the table
+    /// FS-09's report is actually built from; the sibling sweeps in
+    /// <c>Rendlio.NumberFormats.Tests</c> build their own from the same rows.
+    /// </remarks>
+    [Fact]
+    public void W2110s_either_or_reaches_the_operator_as_FS_02_writes_it_for_a_reader()
+    {
+        NumberFormatMessages.Messages
+            .Format(NumberFormatWarnings.SystemFormatExpanded, [])
+            .ShouldBe("System format [$-{F800|F400}] expanded to fixed pattern");
+    }
+
     [Fact]
     public void Both_severities_FS_02_uses_map_to_FS_09s_own_vocabulary()
     {
