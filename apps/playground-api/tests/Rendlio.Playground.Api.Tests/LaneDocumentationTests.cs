@@ -132,6 +132,29 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_readme_says_what_an_operator_sees_when_a_worker_drifts()
+    {
+        // The errorCode row is the one place the status.json contract says a value is REWRITTEN
+        // rather than refused, and what makes that defensible is that an operator sees it. A README
+        // documenting the rewrite without the signal would be documenting half the argument.
+        //
+        // The two words are read out of the code rather than typed here, so renaming either one
+        // fails this test instead of leaving the README describing a log nobody writes.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain(
+            "`" + JobErrorCodes.DescribeDrift("a sentence, not a code") + "`",
+            Case.Sensitive);
+        readme.ShouldContain("`" + JobErrorCodes.DescribeDrift(null) + "`", Case.Sensitive);
+
+        // And the bound, which is a number in two places — the same reason the thumbnail bound is
+        // pinned above.
+        readme.ShouldContain(
+            $"{JobErrorCodes.MaxLoggableLength} characters",
+            Case.Sensitive);
+    }
+
+    [Fact]
     public void The_readmes_sas_lifetime_is_the_one_the_service_mints()
     {
         // FS-16 §3.2 fixes it at an hour and FAMILY-CONTRACTS repeats it to the visitor as a

@@ -33,7 +33,10 @@ internal static partial class JobStatusEndpoint
 
     /// <summary>Maps the route.</summary>
     /// <param name="routes">The route builder.</param>
-    /// <param name="logger">Where the route records that it has no store to read.</param>
+    /// <param name="logger">
+    /// Where the route records that it has no store to read, and where the resolver records a worker
+    /// drifting from the <c>status.json</c> contract.
+    /// </param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     internal static void Map(IEndpointRouteBuilder routes, ILogger logger)
     {
@@ -76,7 +79,7 @@ internal static partial class JobStatusEndpoint
         TimeProvider time = services.GetRequiredService<TimeProvider>();
 
         JobStatusResponse? response = await JobStatusResolver
-            .ResolveAsync(jobId, store, minter, time.GetUtcNow(), context.RequestAborted)
+            .ResolveAsync(jobId, store, minter, logger, time.GetUtcNow(), context.RequestAborted)
             .ConfigureAwait(false);
 
         return response is null ? ApiErrors.NoSuchJobResult() : TypedResults.Ok(response);

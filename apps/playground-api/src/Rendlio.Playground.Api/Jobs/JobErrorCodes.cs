@@ -32,6 +32,13 @@ internal static class JobErrorCodes
     internal static readonly string[] All = [InvalidInput, ResourceLimit, Timeout, InternalError];
 
     /// <summary>
+    /// The longest a worker's own code may be before <see cref="DescribeDrift"/> stops repeating it.
+    /// A code is a short token; anything longer is a sentence, and a sentence is where content gets
+    /// in.
+    /// </summary>
+    internal const int MaxLoggableLength = 40;
+
+    /// <summary>
     /// Projects a job record's failure code onto the published set: a code outside it, or a
     /// <c>failed</c> record with no code at all, becomes <see cref="InternalError"/>.
     /// </summary>
@@ -42,11 +49,40 @@ internal static class JobErrorCodes
     /// refused. The record is self-consistent — the job failed, and that is the fact the caller
     /// needs — so refusing it would replace a true <c>failed</c> with a 500 the caller can do even
     /// less with. <c>internal_error</c> is also accurate: a worker writing a code this API does not
-    /// publish is an internal fault. It is logged where it happens, so the drift is visible to an
-    /// operator rather than only to a caller.
+    /// publish is an internal fault. Because it IS a fault, the projection is not silent:
+    /// <see cref="DescribeDrift"/> renders what was rewritten and <see cref="JobStatusResolver"/>
+    /// logs it, so a worker that starts emitting a fifth code reaches an operator and not only a
+    /// caller. Without that half, every failure would quietly become <c>internal_error</c> with
+    /// nothing anywhere to say the worker's contract had moved.
     /// </remarks>
-    internal static string Project(string? code) =>
-        Array.IndexOf(All, code) >= 0 ? code! : InternalError;
+    internal static string Project(string? code) => IsPublished(code) ? code! : InternalError;
+
+    /// <summary>
+    /// Describes a code <see cref="Project"/> rewrote, for a log and never for a body.
+    /// </summary>
+    /// <param name="code">The code the record carries, if any.</param>
+    /// <returns>
+    /// What to log, or <see langword="null"/> when the record's code was one this API publishes and
+    /// nothing was rewritten.
+    /// </returns>
+    /// <remarks>
+    /// <para><b>The value is repeated only where repeating it is safe.</b> A worker's code is not
+    /// vouched for by this API — that it is not is the whole reason it is being projected — so it
+    /// could be a sentence carrying a sheet name out of a parser message or a path out of an I/O
+    /// error, and this lane puts nothing content-derived in a log any more than in a body. A bare
+    /// lowercase token of at most <see cref="MaxLoggableLength"/> characters cannot be one of those,
+    /// so it is named: an operator reading <c>disk_full</c> knows exactly which contract moved.
+    /// Anything else is elided to a fixed word, which still says a worker is writing something this
+    /// API does not publish — the signal survives, the content does not.</para>
+    /// </remarks>
+    internal static string? DescribeDrift(string? code) => IsPublished(code)
+        ? null
+        : code switch
+        {
+            null => "(absent)",
+            _ when IsCodeShaped(code) => code,
+            _ => "(not a code)",
+        };
 
     /// <summary>The caller-facing sentence for a code. Carries nothing about the request.</summary>
     /// <param name="code">One of <see cref="All"/>.</param>
@@ -58,4 +94,38 @@ internal static class JobErrorCodes
         Timeout => "The job ran for too long and was stopped.",
         _ => "The job failed.",
     };
+
+    /// <summary>Whether a code is one of the four FS-16 §3.2 publishes.</summary>
+    /// <param name="code">The code the record carries, if any.</param>
+    /// <returns><see langword="true"/> when it is one of <see cref="All"/>.</returns>
+    /// <remarks>
+    /// One predicate for both <see cref="Project"/> and <see cref="DescribeDrift"/>, so "published"
+    /// cannot come to mean two things — a log that disagreed with the wire about what drifted would
+    /// be worse than no log.
+    /// </remarks>
+    private static bool IsPublished(string? code) => Array.IndexOf(All, code) >= 0;
+
+    /// <summary>Whether a string has the shape of a code rather than of a sentence.</summary>
+    /// <param name="code">The worker's value.</param>
+    /// <returns><see langword="true"/> when it is a short bare lowercase token.</returns>
+    private static bool IsCodeShaped(string code)
+    {
+        if (code.Length is 0 or > MaxLoggableLength)
+        {
+            return false;
+        }
+
+        // Lowercase, digits and underscore — the alphabet the four published codes are spelled in.
+        // A space, a quote, a dot or a separator is what a file name, a sheet name or a path needs,
+        // and none of them is here.
+        foreach (char character in code)
+        {
+            if (character is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

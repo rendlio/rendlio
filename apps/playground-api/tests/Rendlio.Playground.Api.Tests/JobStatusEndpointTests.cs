@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Tests.Fakes;
@@ -281,6 +282,80 @@ public sealed class JobStatusEndpointTests
     }
 
     [Fact]
+    public async Task A_failure_code_the_worker_invented_is_logged_for_an_operator()
+    {
+        // The projection is the one place this API rewrites a worker-supplied value instead of
+        // refusing it, and what makes rewriting defensible is that the drift reaches an operator
+        // rather than only a caller. Without this line a worker that started emitting `disk_full`
+        // would turn every failure into `internal_error` with nothing anywhere to say so.
+        using var logs = new CapturingLoggerProvider();
+        await using PlaygroundServer server = await StartAsync(
+            new InMemoryJobStore().WithRecord(
+                JobIdentifier,
+                """{"status":"failed","errorCode":"disk_full"}"""),
+            logs: logs);
+
+        using HttpResponseMessage response = await GetAsync(server, JobIdentifier);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Named, not merely counted: an operator who cannot see WHICH code arrived has to go and
+        // read blobs to find out.
+        DriftWarnings(logs).ShouldHaveSingleItem().ShouldContain("disk_full", Case.Sensitive);
+    }
+
+    [Fact]
+    public async Task A_published_failure_code_is_no_drift_and_is_not_warned_about()
+    {
+        // The warning means "the worker's contract has moved". A job that failed one of the four
+        // ways FS-16 says it can is not that, and a warning on every ordinary failure would train an
+        // operator to ignore the one that matters.
+        using var logs = new CapturingLoggerProvider();
+        await using PlaygroundServer server = await StartAsync(
+            new InMemoryJobStore().WithRecord(
+                JobIdentifier,
+                """{"status":"failed","errorCode":"timeout"}"""),
+            logs: logs);
+
+        using HttpResponseMessage response = await GetAsync(server, JobIdentifier);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        DriftWarnings(logs).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failure_code_that_is_really_a_sentence_reaches_neither_the_body_nor_the_log()
+    {
+        // Nothing content-derived leaves this lane in a body OR in a log, and a worker's code is not
+        // vouched for by this API — that it is not is the whole reason it is being projected. So the
+        // drift is reported without the string being repeated: the signal survives, the content does
+        // not.
+        using var logs = new CapturingLoggerProvider();
+        await using PlaygroundServer server = await StartAsync(
+            new InMemoryJobStore().WithRecord(
+                JobIdentifier,
+                """
+                {"status":"failed","errorCode":"cannot read sheet 'Salaries' of Q4 pricing.xlsx"}
+                """),
+            logs: logs);
+
+        using HttpResponseMessage response = await GetAsync(server, JobIdentifier);
+        string json = await response.Content.ReadAsStringAsync();
+        string written = string.Join('\n', logs.Lines.Select(line => line.Message));
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(response);
+        body.RootElement.GetProperty("error").GetProperty("code").GetString().ShouldBe("internal_error");
+
+        foreach (string content in new[] { "Salaries", "pricing", "xlsx" })
+        {
+            json.ShouldNotContain(content, Case.Insensitive);
+            written.ShouldNotContain(content, Case.Insensitive);
+        }
+
+        DriftWarnings(logs).ShouldHaveSingleItem().ShouldContain("(not a code)", Case.Sensitive);
+    }
+
+    [Fact]
     public async Task The_failure_message_is_ours_and_never_the_workers()
     {
         // Nothing content-derived leaves this lane. A worker-authored sentence could carry a sheet
@@ -363,8 +438,7 @@ public sealed class JobStatusEndpointTests
         // learn what became of it — and §8.3 makes the switch a lever against accepting NEW work.
         await using PlaygroundServer server = await StartAsync(
             new InMemoryJobStore().WithRecord(JobIdentifier, """{"status":"running"}"""),
-            minter: null,
-            [(PlaygroundSettings.EnabledKey, "false")]);
+            settings: [(PlaygroundSettings.EnabledKey, "false")]);
 
         using HttpResponseMessage response = await GetAsync(server, JobIdentifier);
 
@@ -391,12 +465,28 @@ public sealed class JobStatusEndpointTests
     private static Task<PlaygroundServer> StartAsync(
         InMemoryJobStore store,
         RecordingSasMinter? minter = null,
+        CapturingLoggerProvider? logs = null,
         params (string Key, string? Value)[] settings) =>
         PlaygroundServer.StartWithJobsAsync(
             store,
             minter ?? new RecordingSasMinter(),
             new StubTimeProvider(Now),
+            logs,
             settings);
+
+    /// <summary>
+    /// The drift warnings the service wrote — matched on the sentence rather than on the level
+    /// alone, so an unrelated warning from the host cannot make these assertions pass or fail.
+    /// </summary>
+    /// <param name="logs">What the running service logged.</param>
+    /// <returns>The messages, in order.</returns>
+    private static string[] DriftWarnings(CapturingLoggerProvider logs) =>
+    [
+        .. logs.Lines
+            .Where(line => line.Level == LogLevel.Warning
+                && line.Message.Contains("is not one this API publishes", StringComparison.Ordinal))
+            .Select(line => line.Message),
+    ];
 
     private static Task<HttpResponseMessage> GetAsync(PlaygroundServer server, string jobId) =>
         server.Client.GetAsync(

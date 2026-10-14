@@ -139,7 +139,12 @@ public sealed class JobStatusDocumentTests
     [InlineData("internal_error")]
     public void A_published_failure_code_is_read_through(string code)
     {
-        Parse($$"""{"status":"failed","errorCode":"{{code}}"}""").ErrorCode.ShouldBe(code);
+        JobStatusDocument document = Parse($$"""{"status":"failed","errorCode":"{{code}}"}""");
+
+        document.ErrorCode.ShouldBe(code);
+
+        // Nothing was rewritten, so there is nothing for an operator to be told about.
+        document.ErrorCodeDrift.ShouldBeNull();
     }
 
     [Fact]
@@ -149,14 +154,57 @@ public sealed class JobStatusDocumentTests
         // self-consistent — the job failed, which is the fact the caller needs — so answering 500
         // would replace a true `failed` with something the caller can do even less with. And a
         // worker writing a code we do not publish IS an internal fault.
-        Parse("""{"status":"failed","errorCode":"disk_full"}""")
-            .ErrorCode.ShouldBe(JobErrorCodes.InternalError);
+        JobStatusDocument document = Parse("""{"status":"failed","errorCode":"disk_full"}""");
+
+        document.ErrorCode.ShouldBe(JobErrorCodes.InternalError);
+
+        // What was rewritten is kept for the log JobStatusResolver writes — the half of the argument
+        // that makes rewriting defensible rather than silent.
+        document.ErrorCodeDrift.ShouldBe("disk_full");
+    }
+
+    [Theory]
+    [InlineData("""{"status":"failed","errorCode":"cannot read sheet 'Salaries'"}""")]
+    [InlineData("""{"status":"failed","errorCode":"C:\\jobs\\Q4 pricing.xlsx"}""")]
+    [InlineData("""{"status":"failed","errorCode":"INVALID_INPUT"}""")]
+    [InlineData("""{"status":"failed","errorCode":""}""")]
+    public void A_failure_code_that_is_not_shaped_like_one_is_reported_without_being_repeated(string json)
+    {
+        // The drift is worth an operator's attention; the worker's string is not vouched for by this
+        // API, so a "code" that is really a sentence could carry a sheet name or a path — and this
+        // lane puts nothing content-derived in a log any more than in a body.
+        JobStatusDocument document = Parse(json);
+
+        document.ErrorCode.ShouldBe(JobErrorCodes.InternalError);
+        document.ErrorCodeDrift.ShouldBe("(not a code)");
+    }
+
+    [Fact]
+    public void The_length_bound_on_a_repeated_code_is_a_bound_and_not_a_suggestion()
+    {
+        // Both of these are bare lowercase, so the alphabet alone would let either through; the
+        // length is the whole of the difference, which is what makes it worth asserting from both
+        // sides. One character more than a code can be is a sentence, and a sentence is where
+        // content gets in.
+        string longest = new('a', JobErrorCodes.MaxLoggableLength);
+
+        Parse($$"""{"status":"failed","errorCode":"{{longest}}"}""")
+            .ErrorCodeDrift.ShouldBe(longest);
+
+        Parse($$"""{"status":"failed","errorCode":"{{longest + "a"}}"}""")
+            .ErrorCodeDrift.ShouldBe("(not a code)");
     }
 
     [Fact]
     public void A_failed_record_with_no_code_at_all_becomes_internal_error()
     {
-        Parse("""{"status":"failed"}""").ErrorCode.ShouldBe(JobErrorCodes.InternalError);
+        JobStatusDocument document = Parse("""{"status":"failed"}""");
+
+        document.ErrorCode.ShouldBe(JobErrorCodes.InternalError);
+
+        // Also drift: a worker that stops writing errorCode blinds an operator exactly as one that
+        // writes the wrong value does.
+        document.ErrorCodeDrift.ShouldBe("(absent)");
     }
 
     [Fact]
@@ -164,7 +212,10 @@ public sealed class JobStatusDocumentTests
     {
         // FS-16 §3.2: error is "present only when failed". Reading the code off a done record would
         // put it one careless edit away from the wire.
-        Parse("""{"status":"done","errorCode":"timeout"}""").ErrorCode.ShouldBeNull();
+        JobStatusDocument document = Parse("""{"status":"done","errorCode":"timeout"}""");
+
+        document.ErrorCode.ShouldBeNull();
+        document.ErrorCodeDrift.ShouldBeNull();
     }
 
     [Fact]

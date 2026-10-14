@@ -250,6 +250,14 @@ Three cases, in this order:
 the common case — a caller polling a running or finished job — one round trip is a consequence, not
 the reason.
 
+**Cleanup must delete `uploads/{jobId}/` before `results/{jobId}/`.** The second row is what makes
+the order matter, and this API cannot enforce it — B2-16 owns the wipe. Take the prefixes the other
+way round and a poll landing between the two deletes finds no record and an upload still present,
+so it answers `200 {"status":"queued"}` for a job that finished an hour ago: neither answer §3.2
+allows for an expired job, and the one case where expiry stops looking identical to unknown.
+Deleting the upload first makes the same window benign — a `done` body whose links are about to die,
+which is what FAMILY-CONTRACTS promises regardless.
+
 **A job identifier must be a lowercase hyphenated GUID, and anything else is a `404` — never a
 `400`.** A 400 would tell a caller probing the route that its guess was the wrong *shape*, which is
 the one hint that turns an unguessable 122-bit token into a search. Upper-case hex is refused with
@@ -259,8 +267,11 @@ which always misses.
 **Unknown, expired and malformed are one answer.** §3.2: "also after TTL cleanup — expiry looks
 identical to unknown". The cleanup job (B2-16) removes both prefixes, so a job whose hour has passed
 reaches the same two misses a job that never existed does — same status, same body, and the same two
-reads, so the three are not separable by timing either. The message says the ambiguity out loud
-rather than leaving a caller to guess which of them it hit.
+reads, so *unknown and expired* are not separable by timing either. A malformed identifier arrives at
+the same answer by a shorter road: it is refused before any round trip, and so costs **zero** reads.
+That is the stronger property rather than a hole in the other one — a caller already knows the shape
+of the string it sent, so a difference it could measure there tells it nothing it did not write. The
+message says the ambiguity out loud rather than leaving a caller to guess which of them it hit.
 
 ### The body
 
@@ -332,7 +343,7 @@ record outside this contract is a `500`, not a `404` — see the `[OPEN]` below.
 | `status` | yes | `queued` \| `running` \| `done` \| `failed` |
 | `mode` | no — absent means `convert` | `convert` \| `diagnose` |
 | `thumbnails` | no — absent means `0` | a page count, `0`..`512`; the API mints `thumb-1.png` … `thumb-N.png` |
-| `errorCode` | on `failed` | one of the four §3.2 codes; anything else, or nothing, is answered as `internal_error` |
+| `errorCode` | on `failed` | one of the four §3.2 codes; anything else, or nothing, is answered as `internal_error` **and logged** |
 
 Anything else in the record — `exitCode`, `pages`, `startedUtc`, `finishedUtc` — is ignored, not
 rejected.
@@ -344,6 +355,16 @@ defaulting the unknown case to `convert` is the one direction that leaks, becaus
 `resultUrl` and `thumbnails` for a job that may be a diagnose. `errorCode` is the single exception
 and is *projected* rather than refused — the record is self-consistent, the job did fail, and that is
 the fact the caller needs; a worker writing a code we do not publish is itself an internal fault.
+
+**And because it is a fault, the projection is not silent.** The service writes a warning naming what
+it rewrote, so a worker that starts emitting a fifth code reaches an operator rather than only a
+caller — without it, every failure would quietly become `internal_error` with nothing anywhere to say
+the contract had moved. The worker's own string is repeated in that warning **only** when it is a
+bare lowercase token of at most 40 characters, the alphabet the four published codes are spelled in:
+`disk_full` is named, because a token like that cannot be carrying a sheet name or a path. Anything
+longer or otherwise punctuated is elided to `(not a code)`, and a `failed` record with no `errorCode`
+at all logs `(absent)`. The signal survives either way; nothing content-derived leaves this lane, in
+a log any more than in a body.
 
 The `0..512` bound on `thumbnails` is **not** a product page limit. FS-16 has its own, and a job past
 it fails with `resource_limit` long before this. It is the count past which a malformed record is

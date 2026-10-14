@@ -50,6 +50,20 @@ internal sealed record JobStatusDocument
     /// </summary>
     internal string? ErrorCode { get; init; }
 
+    /// <summary>
+    /// What <see cref="ErrorCode"/> was projected FROM, when it was projected at all;
+    /// <see langword="null"/> when the record's code was one this API publishes — the ordinary case.
+    /// </summary>
+    /// <remarks>
+    /// <b>For a log, never for a body.</b> Nothing in <see cref="JobStatusResponse"/> is built from
+    /// this: the wire carries <see cref="ErrorCode"/>, which is always one of the four. It is data
+    /// on the record rather than a log call inside <see cref="Parse"/> so that this type stays a
+    /// pure reader — the drift is then asserted as a value here and emitted once, where a logger
+    /// exists, by <see cref="JobStatusResolver"/>. <see cref="JobErrorCodes.DescribeDrift"/> decides
+    /// what is safe to repeat.
+    /// </remarks>
+    internal string? ErrorCodeDrift { get; init; }
+
     /// <summary>Reads a job record.</summary>
     /// <param name="json">The document's bytes, as stored.</param>
     /// <returns>The parsed record.</returns>
@@ -91,6 +105,9 @@ internal sealed record JobStatusDocument
             Mode = ParseMode(record.Mode),
             Thumbnails = thumbnails,
             ErrorCode = state == JobRunState.Failed ? JobErrorCodes.Project(record.ErrorCode) : null,
+            ErrorCodeDrift = state == JobRunState.Failed
+                ? JobErrorCodes.DescribeDrift(record.ErrorCode)
+                : null,
         };
     }
 
