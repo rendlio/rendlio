@@ -12,8 +12,9 @@ namespace Rendlio.NumberFormats.Tests;
 /// <em>syntax</em> — which spellings are malformed — is <c>NumberFormatCompilerTests</c>'; rule 3's
 /// plain misses are there too. That §15.4's snapshot holds the right values is
 /// <c>CultureDataTests</c>', and that exactly 26 LCIDs resolve anywhere in the 16-bit space is
-/// <c>CultureSnapshotRenderingTests</c>'. §18 rows 27, 43 and 44 belong to
-/// <c>spec/fixtures/NUM/locale-lcid</c> and its two drivers. What is left, and is here, is the
+/// <c>CultureSnapshotRenderingTests</c>'. <em>Reproducing</em> §18 rows 27, 43 and 44 belongs to
+/// <c>spec/fixtures/NUM/locale-lcid</c> and its two drivers; which rows that fixture <em>claims</em>
+/// is pinned here, at the bottom, because nothing else pins it. What is left, and is here, is the
 /// behaviour of rules 1 and 2 and of every composition between them.</para>
 /// <para><b>The FS document is the oracle for the two constants rule 2 ships.</b> §15 rule 2 prints
 /// one fixed pattern per system format and FS-02 <b>OPEN-9</b> owns replacing them with measured
@@ -503,6 +504,42 @@ public sealed class LocaleModifierTests
         expanded.Sections[1].Kind.ShouldBe(SectionKind.Date);
         expanded.Sections[1].Tokens.ShouldBe(
             Compile(FormatSectionScanner.SystemLongDatePattern).Sections[0].Tokens);
+    }
+
+    // ---- §18: which rows this fixture claims, as opposed to whether it reproduces them ----
+
+    /// <summary>
+    /// <c>row</c> is an optional field, so a case that loses it keeps rendering the same string and
+    /// silently stops being cross-checked against the FS document at all.
+    /// </summary>
+    /// <remarks>
+    /// <para>Measured, not supposed: deleting <c>"row": 27</c> from case 0 of
+    /// <c>expected-strings.json</c> leaves this whole assembly <b>green</b>, one theory case lighter
+    /// — <c>Fs02WorkedExamplesTests.Every_case_that_claims_a_S18_row_reproduces_it</c> simply has
+    /// one fewer row to check — and the count is no tripwire either, because this assembly's
+    /// <c>spec/test-assemblies.json</c> floor is 875 against 1363 executed. So the three rows this
+    /// work item owes are asserted here as a set, each bound to the code that carries it: dropping a
+    /// claim now fails rather than shrinking the sweep.</para>
+    /// <para><b>Scoped to this fixture on purpose.</b> The same hole is open for every other NUM
+    /// fixture and is filed as its own work item (<c>[discovered:RE-138]</c>, tier-2); a table over
+    /// all sixteen belongs there, not in a §15 test class.</para>
+    /// </remarks>
+    [Fact]
+    public void The_fixture_claims_exactly_the_three_S18_rows_this_child_owes()
+    {
+        ExpectedStringsCase[] cases = ExpectedStrings.Load(NumFixtures.LocaleLcid).Cases;
+
+        // In case order, not sorted: the fixture's README states the three §18 rows come first and
+        // in §18's own order, and a set assertion would let them drift out of it unnoticed.
+        cases
+            .Where(static item => item.Row is not null)
+            .Select(static item => (item.Row!.Value, item.FormatCode))
+            .ShouldBe(
+            [
+                (27, "[$-407]dddd, d. mmmm yyyy"),
+                (43, "[$€-407]#,##0.00"),
+                (44, "[$-409]#,##0.00"),
+            ]);
     }
 
     /// <summary>One numbered rule of §15, from its opening to the end of its line.</summary>
