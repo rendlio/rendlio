@@ -212,6 +212,82 @@ public sealed class RealRepositoryTests
             + "directory admits the package the restriction exists to keep out");
     }
 
+    [Fact]
+    public void Every_apps_only_pin_names_every_lane_project_directory_its_group_serves()
+    {
+        // The widening is the half of `projects-only` no other assertion here reaches. Its siblings
+        // check the restriction's *form* — projects-only rather than not-in-src, every named path
+        // under apps/, every named path visible to the walk — and all three still pass on a row
+        // that names its lane's OTHER service and not the one whose group pins it. That row is
+        // silent until the lane's first restore resolves the id, and then it is DEP008 on the
+        // engine's CI rather than on the lane PR that caused it: the failing gate runs in a repo
+        // whose diff contains nothing to explain it.
+        //
+        // So it is asserted from the two sides that cannot drift apart without one of them being
+        // wrong. The pins file labels each apps/ group with the lane roots it serves, and a lane
+        // root's project directories are whatever under it has a lock file — the same strings
+        // DEP008 compares. A root that does not exist yet contributes nothing, which is why
+        // apps/converter-worker costs nothing today and reds this test the day B2 scaffolds it
+        // without widening these rows. That is the reminder ADR-010 §Containment promises in prose.
+        DependencyPolicy policy = LoadPolicy();
+
+        string[] projectDirectories =
+        [
+            .. RepoScanner.FindLockFiles(RepoRoot.Path).Select(ProjectDirectoryOf),
+        ];
+
+        var covered = new List<string>();
+        var unwidened = new List<string>();
+
+        foreach (XElement group in AppsOnlyPinGroups())
+        {
+            string[] roots =
+            [
+                .. (group.Attribute("Label")?.Value ?? string.Empty)
+                    .Split(' ')
+                    .Select(token => token.TrimEnd(','))
+                    .Where(token => token.StartsWith("apps/", StringComparison.Ordinal)),
+            ];
+
+            roots.ShouldNotBeEmpty(
+                "an apps/ pin group's Label names the lane roots it serves, and this one names none");
+
+            string[] laneDirectories =
+            [
+                .. projectDirectories
+                    .Where(directory => roots.Any(root =>
+                        directory.Equals(root, StringComparison.Ordinal)
+                        || directory.StartsWith(root + "/", StringComparison.Ordinal)))
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            foreach (string id in PinnedIdsOf(group))
+            {
+                IReadOnlyList<string> scopedTo = policy.Find(id)?.Projects ?? [];
+
+                foreach (string directory in laneDirectories)
+                {
+                    covered.Add($"{id} -> {directory}");
+                    if (!scopedTo.Contains(directory, StringComparer.Ordinal))
+                    {
+                        unwidened.Add($"{id} -> {directory}");
+                    }
+                }
+            }
+        }
+
+        covered.ShouldNotBeEmpty(
+            "no apps/ pin group has a lane project directory with a lock file, so this asserts "
+            + "nothing — the pins file's group labels or the lane scaffolds moved");
+
+        unwidened.Order(StringComparer.Ordinal).ShouldBeEmpty(
+            "these spec/dependency-policy.json rows do not name a project directory of the very "
+            + "lane whose Directory.Packages.props group pins them — projects-only fires DEP008 on "
+            + "every project outside the list, so the lane's first restore of the id fails the "
+            + "engine's gate");
+    }
+
     /// <summary>
     /// The project directory a lock file belongs to — the same derivation
     /// <see cref="RepoScanner"/> uses when it builds the graph, so the two agree on the strings
@@ -225,10 +301,22 @@ public sealed class RealRepositoryTests
 
     /// <summary>
     /// The ids pinned in the root pins file's <c>apps/</c> item groups, which that file labels by
-    /// the lane directory they serve. The lookup asserts it found a non-empty set, so a relabelled
-    /// group fails here rather than quietly leaving its pins unasserted.
+    /// the lane directory they serve.
     /// </summary>
     private static string[] AppsOnlyPins()
+    {
+        string[] ids = [.. AppsOnlyPinGroups().SelectMany(PinnedIdsOf)];
+
+        ids.ShouldNotBeEmpty();
+        ids.ShouldAllBe(id => id.Length > 0);
+        return ids;
+    }
+
+    /// <summary>
+    /// The root pins file's <c>apps/</c> item groups. The lookup asserts it found a non-empty set,
+    /// so a relabelled group fails here rather than quietly leaving its pins unasserted.
+    /// </summary>
+    private static XElement[] AppsOnlyPinGroups()
     {
         XElement[] groups =
         [
@@ -242,20 +330,15 @@ public sealed class RealRepositoryTests
         ];
 
         groups.ShouldNotBeEmpty("the apps/ pin groups are identified by an ItemGroup Label starting 'apps/'");
-
-        string[] ids =
-        [
-            .. groups
-                .SelectMany(group => group.Descendants())
-                .Where(element =>
-                    string.Equals(element.Name.LocalName, "PackageVersion", StringComparison.Ordinal))
-                .Select(element => element.Attribute("Include")?.Value ?? string.Empty),
-        ];
-
-        ids.ShouldNotBeEmpty();
-        ids.ShouldAllBe(id => id.Length > 0);
-        return ids;
+        return groups;
     }
+
+    private static IEnumerable<string> PinnedIdsOf(XElement group) =>
+        group
+            .Descendants()
+            .Where(element =>
+                string.Equals(element.Name.LocalName, "PackageVersion", StringComparison.Ordinal))
+            .Select(element => element.Attribute("Include")?.Value ?? string.Empty);
 
     private static DependencyPolicy LoadPolicy() =>
         PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
