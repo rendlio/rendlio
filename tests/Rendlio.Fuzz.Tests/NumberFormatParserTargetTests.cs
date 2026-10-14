@@ -575,10 +575,15 @@ public class NumberFormatParserTargetTests
         // nowhere left to move it. Retiring the tolerance and its unit row together is the front's
         // closing work item's, which NumberFormatEngine's own remarks name.
         //
-        // One single-section code per kind §6 can select. A text section is left out on purpose:
-        // §12 selects it without reaching §6, and a *second* text section reaches the dispatch's
-        // `_` arm through a defect that is `main`'s and filed separately.
-        string[] codes = ["0.00", "0.00E+00", "# ?/?", "yyyy-mm-dd", "[h]:mm", "General", "\"n/a\""];
+        // One single-section code per kind §6 can select, and then `0;@;@`, which is not one of
+        // those and is here for the opposite reason. A text-ONLY code is still left out on purpose
+        // — §12 rule 4 selects its section without reaching §6 at all — but a program that merely
+        // *holds* text sections has to be covered, because the reading under which only the first
+        // left §6's positional list put the second one INTO that list and through this dispatch
+        // (RE-309, fixed). On 1234.5 it is now §6 step 2.1 on the `0`, so it asserts what the other
+        // seven do, and it is the shape that fails first if the reading comes back.
+        string[] codes =
+            ["0.00", "0.00E+00", "# ?/?", "yyyy-mm-dd", "[h]:mm", "General", "\"n/a\"", "0;@;@"];
 
         var engine = new NumberFormatEngine();
 
@@ -588,8 +593,10 @@ public class NumberFormatParserTargetTests
 
             Should.NotThrow(
                 () => engine.Format(CellValue.ForNumber(1234.5), compiled),
-                $"'{code}' still reaches a staged throw, so this target's "
-                    + $"{nameof(NumberFormatParse.IsStagedFormatPath)} tolerance is load-bearing again.");
+                $"'{code}' throws out of Format. Either a staged path is reachable again and this "
+                    + $"target's {nameof(NumberFormatParse.IsStagedFormatPath)} tolerance is "
+                    + "load-bearing, or §6 selected a section the dispatch has no arm for and the "
+                    + "throw escapes that tolerance entirely — which is RE-309's shape.");
         }
     }
 

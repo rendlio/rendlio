@@ -147,9 +147,12 @@ internal static class NumberFormatParse
         // and have all landed, so `Staged` is no longer reachable and nothing the engine raises
         // carries StagedMarker any more. The filter below is a tolerance, not a live path; it
         // stays per battery value so a staged kind's return would cost one value rather than the
-        // whole iteration. It deliberately still does not cover the one throw that IS reachable —
-        // a second text section reaching the dispatch fallback is `main`'s defect RE-309, which
-        // this target should surface as a crash rather than swallow.
+        // whole iteration. Nor is it covering for anything it excludes: the one throw that WAS
+        // reachable — a second text section reaching the dispatch fallback, because only the FIRST
+        // left §6's positional list — was `main`'s RE-309 and is fixed, so `0;@;@` on this
+        // battery's own 1234.5 renders §6 step 2.1 rather than escaping as an undeclared
+        // InvalidOperationException. Retiring the tolerance and its unit row together is the
+        // front's closing work item's, which NumberFormatEngine's own remarks name.
         CellValue[] battery =
         [
             CellValue.ForNumber(1234.5),

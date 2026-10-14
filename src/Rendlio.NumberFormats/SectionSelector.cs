@@ -208,12 +208,13 @@ internal static class SectionSelector
     /// </summary>
     /// <remarks>
     /// <para><b>Every</b> text section leaves the list, not only the first. §3 says it in the plural
-    /// — "Text sections are removed from the numeric positional list above; numeric selection runs
-    /// over the remaining sections in order" — and §6's input line repeats it: "non-text sections
-    /// <c>S[0..k-1]</c> in original order (text sections removed, §3)". Testing
-    /// <see cref="CompiledFormat.TextSectionIndex"/> instead would remove only the first, because
-    /// that index is §12 rule 1's question — <em>which</em> text section a text value takes — and a
-    /// program may hold more than one (<b>OPEN-6</b> names <c>0;@;@</c> itself). Under that reading
+    /// — "Text sections are removed from the numeric positional list above" — and then spells the
+    /// plural out: "every one of them, not only the one a text value takes", with <c>0;@;@</c> at
+    /// <c>k = 1</c> and <c>0;0;@;@</c> at <c>k = 2</c>. §6's input line shuts the same door from the
+    /// other side: "so no <c>S[i]</c> is ever a text section and no sub-step below can select one".
+    /// Testing <see cref="CompiledFormat.TextSectionIndex"/> instead would remove only the first,
+    /// because that index is §12 rule 1's question — <em>which</em> text section a text value takes
+    /// — and a program may hold more than one (<b>OPEN-6</b> names <c>0;@;@</c>). Under that reading
     /// <c>0;@;@</c> on −5 is §6 step 2.2 and selects an <c>@</c> section for a number — a rendering
     /// §12 rule 4 reaches only when the program has no positional section at all, and which §6
     /// therefore has no step for.</para>
