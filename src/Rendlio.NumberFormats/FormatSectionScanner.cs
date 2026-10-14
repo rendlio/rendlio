@@ -550,10 +550,9 @@ internal static class FormatSectionScanner
         scan.Culture = engineCulture;
 
         // The template FS-02 publishes for W2110 states its either/or in prose — `[$-{F800|F400}]`
-        // — so it declares no hole to fill and takes no argument. It is also not a valid composite
-        // format string, a defect this module carries verbatim under §1 consequence 2's
-        // publish-the-rows-as-printed ruling; NumberFormatWarnings' remarks and
-        // NumberFormatWarningsTests both name it, and repairing the wording is an FS edit.
+        // — so it declares no hole to fill and takes no argument. FS-02 spells it with the braces
+        // doubled so string.Format renders that text instead of reading it as a hole; the
+        // single-brace spelling it published first threw here, on this call (a maintainer decision).
         scan.Diagnostics.Add(new FormatDiagnostic(
             DiagnosticKind.SystemFormatExpanded,
             NumberFormatWarnings.SystemFormatExpanded,

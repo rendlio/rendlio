@@ -570,7 +570,7 @@ FS-02 owns sub-range **W2100–W2199** of the W2xxx styles/number-format range.
 | W2107 | info | Fractional-second precision clamped to 3 digits | Subsecond token longer than `.000` |
 | W2108 | info | Additional '*' fill tokens ignored (one per section) | Second and later `*` in a section |
 | W2109 | warn | Format code longer than 255 UTF-16 units rejected; General used | Hostile-limit breach (§4; registered FS-12 §5) |
-| W2110 | info | System format [$-{F800\|F400}] expanded to fixed pattern | §15 rule 2 |
+| W2110 | info | System format [$-{{F800\|F400}}] expanded to fixed pattern | §15 rule 2 |
 | W2111 | warn | Date/time value {value} is outside the renderable serial range for the workbook date system; cell hashed | §10.1 rule 6 — past 9999-12-31 in either system, or negative under 1904 in a date section (OPEN-19) |
 
 ## Fixtures

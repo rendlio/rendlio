@@ -153,6 +153,13 @@
         "class": "Number",
         "warnings": [
           "W2103"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
         ]
       }
     },
@@ -174,6 +181,13 @@
         "warnings": [
           "W2103",
           "W2104"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
         ]
       }
     },
@@ -195,6 +209,13 @@
         "numericHashEligible": true,
         "warnings": [
           "W2110"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
         ]
       }
     },
@@ -215,6 +236,13 @@
         "class": "Date",
         "warnings": [
           "W2110"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
         ]
       }
     },
@@ -236,6 +264,13 @@
         "warnings": [
           "W2103",
           "W2110"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 2
+          }
         ]
       }
     },
@@ -256,6 +291,13 @@
         "class": "Date",
         "warnings": [
           "W2110"
+        ],
+        "features": [
+          {
+            "id": "F-NUM-locale",
+            "status": "Approximated",
+            "count": 1
+          }
         ]
       }
     }

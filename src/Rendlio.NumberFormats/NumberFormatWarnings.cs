@@ -42,19 +42,20 @@ public sealed record NumberFormatWarning(string Code, DiagnosticSeverity Severit
 /// in FS order. Format specifiers survive the conversion — W2104's <c>0x{lcid:X4}</c> becomes
 /// <c>0x{0:X4}</c> — because dropping one is the bug FS-02 §1 consequence 3 rules against.
 /// Everything else is the FS text.</para>
-/// <para><b><see cref="SystemFormatExpanded"/> is published verbatim and is not a valid composite
-/// format string.</b> FS-02 prints <c>System format [$-{F800|F400}] expanded to fixed pattern</c> —
-/// an either/or written for a human reader, which <see cref="string.Format(IFormatProvider, string, object?[])"/>
-/// parses as a malformed hole and rejects. The wording predates FS-02 §1's verbatim ruling and is
-/// carried unchanged rather than quietly repaired here: it is published wording, and repairing it
-/// is an FS edit. <c>NumberFormatWarningsTests</c> pins the count of unformattable rows at exactly
-/// one, so a <em>new</em> one fails the build.</para>
-/// <para><b>The emitter has landed and inherited the hazard.</b> §15 rule 2's expansion
+/// <para><b><see cref="SystemFormatExpanded"/>'s either/or is brace-escaped.</b> FS-02 prints the
+/// template as <c>System format [$-{{F800|F400}}] expanded to fixed pattern</c>: the doubled braces
+/// are <see cref="string.Format(IFormatProvider, string, object?[])"/>'s own escape, so the row
+/// declares no hole and renders as <c>System format [$-{F800|F400}] expanded to fixed pattern</c> —
+/// the either/or a human reader is meant to see. The single-brace spelling was published first and
+/// was not a valid composite format string at all: it threw the moment §15 rule 2 first fired it.
+/// FS-02's table is where that was repaired (a maintainer decision), and this row is that table transcribed
+/// verbatim, as §1 consequence 2 requires. <c>NumberFormatWarningsTests</c> now pins <em>every</em>
+/// published row as formattable, so a new unescaped brace fails the build rather than reaching an
+/// operator.</para>
+/// <para><b>The emitter fills no hole.</b> §15 rule 2's expansion
 /// (<c>FormatSectionScanner.ExpandSystemFormat</c>) raises this row with no message argument,
-/// because the published wording declares no hole to fill — so nothing about the emitter makes the
-/// template formattable, and a caller that builds the report's table from <see cref="Rows"/> still
-/// throws the first time it formats this one. Repairing it stays an FS edit rather than a fix
-/// smuggled in beside the emitter.</para>
+/// because the escaped wording declares none — the doubled braces are literal text, not a
+/// placeholder.</para>
 /// </remarks>
 public static class NumberFormatWarnings
 {
@@ -123,7 +124,7 @@ public static class NumberFormatWarnings
             FormatCodeTooLong,
             DiagnosticSeverity.Warn,
             "Format code longer than 255 UTF-16 units rejected; General used"),
-        new(SystemFormatExpanded, DiagnosticSeverity.Info, "System format [$-{F800|F400}] expanded to fixed pattern"),
+        new(SystemFormatExpanded, DiagnosticSeverity.Info, "System format [$-{{F800|F400}}] expanded to fixed pattern"),
         new(
             DateSerialOutOfRange,
             DiagnosticSeverity.Warn,

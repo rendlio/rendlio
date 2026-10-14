@@ -195,8 +195,8 @@ public sealed class LocaleModifierTests
         only.Status.ShouldBe(DiagnosticStatus.Approximated);
 
         // The published wording states its either/or in prose — `[$-{F800|F400}]` — so it declares
-        // no hole and this emitter has nothing to pass. That the row is also not a valid composite
-        // format string is a known FS-text defect, pinned by NumberFormatWarningsTests.
+        // no hole and this emitter has nothing to pass. FS-02 doubles the braces to say exactly
+        // that, and NumberFormatWarningsTests pins the row as formattable with no argument.
         only.MessageArgs.ShouldBeEmpty(code);
 
         Render(code, value).Segments.ShouldBe([new OutText(expected)], code);

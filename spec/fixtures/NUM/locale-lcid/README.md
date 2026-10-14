@@ -95,12 +95,16 @@ what it was approximated with. `LocaleModifierTests` pins both.
 - **The report tier — W2103/W2104/W2110 as published warnings and `F-NUM-locale` statuses.** FS-02 §1
   keeps `Rendlio.Report` out of this leaf module: the engine returns `FormatDiagnostic`s and the
   FS-03 adapter maps them onto `ReportBuilder.Warn` / `.Add`. What this fixture asserts is the exact
-  multiset of W-codes each cell produces; that the adapter reports them once per distinct cache key
-  is §5's rule and is pinned by `CompiledFormatCacheTests`. **W2110's published template is not a
-  valid composite format string** (`[$-{F800|F400}]` is prose, not a hole) — a known FS-text defect
-  the module carries verbatim under §1 consequence 2, pinned by
-  `NumberFormatWarningsTests.Exactly_one_published_row_is_not_a_valid_composite_format_string`. The
-  emitter added here passes no message argument, so it neither repairs nor worsens it.
+  multiset of W-codes each cell produces **and the `F-NUM-locale` occurrences they carry** — the
+  `features` array of the six cells whose diagnostics have a status (`A8`–`A13`; `A7`'s W2104 carries
+  none, per §1's index). That the adapter reports them once per distinct cache key is §5's rule and
+  is pinned by `CompiledFormatCacheTests`. W2110's published template **is** a valid composite
+  format string: FS-02 spells its either/or `[$-{{F800\|F400}}]`, doubled braces being
+  `string.Format`'s escape, so it renders as `[$-{F800|F400}]` with no hole to fill. The
+  single-brace spelling FS-02 published first threw on this fixture's own W2110 cells and was
+  repaired in FS-02's table (a maintainer decision); `NumberFormatWarningsTests` now pins every published row
+  as formattable. The emitter here passes no message argument, which is what the escaped wording
+  declares.
 - **`ar-SA` digit shaping.** §15.4 keeps ar-SA numerals Latin in M1, which is the snapshot's
   contract; no cell here is about it, and nothing in this fixture adds shaping.
 

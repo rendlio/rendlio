@@ -158,18 +158,6 @@ public sealed class Fs02SeamContractTests
         RegexOptions.None);
 
     /// <summary>
-    /// The one published template that is not a valid composite format string. W2110 prints
-    /// <c>[$-{F800\|F400}]</c> — an either/or written for a human reader, which
-    /// <see cref="string.Format(IFormatProvider, string, object?[])"/> parses as a malformed hole
-    /// and rejects. The wording predates this seam (byte-identical on <c>main</c>), but §1
-    /// consequence 2 newly rules that the module publishes these rows <i>verbatim</i>, so
-    /// transcribing it as printed ships a template that throws the first time it fires. Excluded
-    /// here rather than silently weakening the check: every other row is formatted, and a NEW
-    /// unformattable template still fails.
-    /// </summary>
-    private static readonly string[] Unformattable = ["W2110"];
-
-    /// <summary>
     /// The number words FS-02's notes count their own cross-references with. Matched
     /// case-insensitively: a count word that opens a table cell is capitalised.
     /// </summary>
@@ -603,7 +591,9 @@ public sealed class Fs02SeamContractTests
         // §1 consequence 2 rules that this module publishes these rows verbatim and a thin
         // adapter feeds them to Rendlio.Report's table. So the wording FS-02 prints has to be
         // wording that table can format: an unescaped brace is a FormatException at the decision
-        // point, found by the operator rather than by CI.
+        // point, found by the operator rather than by CI. Every row is formatted here, W2110
+        // included — its either/or is spelled with the braces doubled (a maintainer decision), which is what
+        // made the exclusion this loop used to carry unnecessary.
         MatchCollection rows = WarningRow.Matches(RepoPaths.Text(Fs02));
         rows.Count.ShouldBe(NumberFormatWarnings.Rows.Count);
 
@@ -628,16 +618,11 @@ public sealed class Fs02SeamContractTests
         foreach (Match row in rows)
         {
             string code = row.Groups["code"].Value;
-            if (Unformattable.Contains(code, StringComparer.Ordinal))
-            {
-                continue;
-            }
-
             object?[] sentinels = [.. Enumerable.Range(0, holes[code]).Select(Sentinel)];
             int index = 0;
-            string expected = NamedPlaceholder.Replace(
+            string expected = Literalise(NamedPlaceholder.Replace(
                 Unescape(row.Groups["template"].Value.Trim()),
-                _ => Sentinel(index++));
+                _ => Sentinel(index++)));
 
             Should.NotThrow(() => table.Format(code, sentinels), code).ShouldBe(expected, code);
         }
@@ -1143,6 +1128,17 @@ public sealed class Fs02SeamContractTests
 
     /// <summary>Markdown cell escaping removed: <c>\|</c> is a literal pipe, not a cell break.</summary>
     private static string Unescape(string cell) => cell.Replace("\\|", "|", StringComparison.Ordinal);
+
+    /// <summary>
+    /// What <see cref="string.Format(IFormatProvider, string, object?[])"/> does to a doubled brace:
+    /// <c>{{</c> and <c>}}</c> each print one. W2110 is the row that needs it — FS-02 spells its
+    /// either/or <c>[$-{{F800\|F400}}]</c> so the braces reach the operator as text rather than as a
+    /// hole. Applied after the holes have become sentinels, so every brace still standing is an
+    /// escape and not a placeholder.
+    /// </summary>
+    private static string Literalise(string rendered) =>
+        rendered.Replace("{{", "{", StringComparison.Ordinal)
+            .Replace("}}", "}", StringComparison.Ordinal);
 
     private static string Sentinel(int index) =>
         "<<" + index.ToString(CultureInfo.InvariantCulture) + ">>";
