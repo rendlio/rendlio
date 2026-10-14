@@ -120,6 +120,41 @@ public sealed class SectionSelectionTests
     }
 
     [Fact]
+    public void A_text_section_ahead_of_the_numeric_one_leaves_the_list_with_its_successor()
+    {
+        // The case above puts both `@` sections last, so only a negative or a zero tells the two
+        // readings apart. Put one FIRST and the shipped rule shows its shape: §3 removes by section
+        // kind, not "everything after the first `@`", so the section `TextSectionIndex` names is no
+        // more removed than the one it does not name. `@;@;0` therefore has one section in §6's
+        // list — the `0` — and every value is step 2.1's, with §7 step 8 supplying the minus.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("@;@;0", CultureSpec.EnUs, date1904: false, Palette);
+
+        // Named at the compiler rather than in this comment: index 0 is the section the reading
+        // this case rules out would have removed, and index 1 the one it would have kept.
+        compiled.Diagnostics.ShouldBeEmpty();
+        compiled.TextSectionIndex.ShouldBe(0);
+        compiled.Sections[1].Kind.ShouldBe(SectionKind.Text);
+
+        engine.Format(CellValue.ForNumber(5), compiled).Segments.ShouldBe([new OutText("5")]);
+        engine.Format(CellValue.ForNumber(0), compiled).Segments.ShouldBe([new OutText("0")]);
+
+        // −5 is the value worth naming, and it is the one case in this file where the reading ruled
+        // out does not throw. Keeping `@`(1) gives the list `["@", "0"]`, which is step 2.2 — and
+        // step 2.2 hands the negative branch |v| with no automatic minus, so −5 came back as `5`:
+        // a wrong string, silently, with no diagnostic. Every other shape announced itself by
+        // reaching a section §6 has no renderer for; this one just printed the wrong number.
+        FormatResult negative = engine.Format(CellValue.ForNumber(-5), compiled);
+        negative.Segments.ShouldBe([new OutText("-5")]);
+        negative.Diagnostics.ShouldBeEmpty();
+
+        // Interleaved, where the surviving numeric section is `S[0]` under either reading and it is
+        // the negative that the ruled-out one sent to an `@`.
+        Render("@;0;@", -5).Segments.ShouldBe([new OutText("-5")]);
+        Render("@;0;@", 5).Segments.ShouldBe([new OutText("5")]);
+    }
+
+    [Fact]
     public void A_fourth_section_is_the_text_section_even_when_it_spells_no_at_sign()
     {
         // §3's four-section row makes the fourth section text, and the compiler applies that by
