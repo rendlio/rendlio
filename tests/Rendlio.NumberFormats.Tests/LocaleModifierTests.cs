@@ -37,8 +37,7 @@ public sealed class LocaleModifierTests
     /// <summary>A backticked span of a §15 rule, in source order.</summary>
     private static readonly Regex Quoted = new(
         @"`(?<span>[^`]*)`",
-        RegexOptions.None,
-        TimeSpan.FromSeconds(5));
+        RegexOptions.None);
 
     private static IReadOnlyList<uint> Palette => IndexedPalette.Default.LegacyValues;
 
