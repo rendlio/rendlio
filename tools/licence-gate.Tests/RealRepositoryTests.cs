@@ -100,33 +100,83 @@ public sealed class RealRepositoryTests
     }
 
     [Fact]
-    public void Every_apps_only_pin_is_contained_away_from_the_engine_graph()
+    public void Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it()
     {
         // ADR-009 and ADR-010 pin the lane services' Azure / OpenTelemetry / Testcontainers sets,
-        // and ADR-010's 44 are pinned before the two FS-16 services that will use them exist — so
-        // no lock file names them and the graph checks have nothing to fire on yet. What decides
-        // whether they ever CAN fire is each entry's `restriction`: DEP007 and DEP008 are both
+        // and most of ADR-010's 44 are pinned before a lane project references them — so no lock
+        // file names them and the graph checks have nothing to fire on yet. What decides whether
+        // they ever CAN fire is each entry's `restriction`: DEP007 and DEP008 are both
         // restriction-driven, so `none` — the value the M4
         // Microsoft.CodeAnalysis.PublicApiAnalyzers pin legitimately carries — would let an Azure
         // data-plane client or a container-orchestration library into a src/ graph in silence.
         // FS-00 §9 is that the engine reaches no network and spawns nothing, so that is a defect
         // by construction whatever it was added for.
         //
-        // Asserted as "contained", not literally "not-in-src": ADR-010 §"What still has to land"
-        // schedules a tightening to `projects-only` once the playground project directories exist,
-        // and that is a narrowing, not a loosening.
+        // `projects-only` and not merely `not-in-src`: ADR-010's 44 carried the weaker form only
+        // while the playground project directories did not exist, and `not-in-src` still admits a
+        // lane package into a tests/** or tools/** graph unnoticed. Both lane ADRs now name their
+        // directories, so the containment is exact and this asserts the exact form.
         DependencyPolicy policy = LoadPolicy();
 
         string[] uncontained =
         [
             .. AppsOnlyPins()
-                .Where(id => (policy.Find(id)?.Restriction ?? Restriction.None) == Restriction.None)
+                .Where(id => (policy.Find(id)?.Restriction ?? Restriction.None) != Restriction.ProjectsOnly)
                 .Order(StringComparer.Ordinal),
         ];
 
         uncontained.ShouldBeEmpty(
-            "every apps/-only pin needs a spec/dependency-policy.json entry whose restriction "
-            + "contains it — not-in-src, or projects-only naming the lane's directories");
+            "every apps/-only pin needs a spec/dependency-policy.json entry with restriction "
+            + "projects-only naming the lane project directories that may resolve it");
+    }
+
+    [Fact]
+    public void Every_projects_only_entry_names_a_directory_the_gate_can_see()
+    {
+        // The gate has no staleness check on a `projects` entry. DEP008 fires on a project OUTSIDE
+        // the list, so a path matching nothing simply never participates: the row reads as scoped
+        // to a lane while scoping the package to nothing at all, and it fails silent in the
+        // direction that loosens. The gate cannot make this check itself — it sees a project only
+        // through that project's committed lock file, which is exactly what makes a directory real
+        // here.
+        DependencyPolicy policy = LoadPolicy();
+
+        var visible = new HashSet<string>(
+            RepoScanner.FindLockFiles(RepoRoot.Path).Select(ProjectDirectoryOf),
+            StringComparer.Ordinal);
+
+        (string Id, string Project)[] scoped =
+        [
+            .. policy.Packages.SelectMany(
+                entry => entry.Projects,
+                (entry, project) => (entry.Id, Project: project)),
+        ];
+
+        scoped.ShouldNotBeEmpty("no policy entry names a project directory, so this asserts nothing");
+
+        string[] unseen =
+        [
+            .. scoped
+                .Where(pair => !visible.Contains(pair.Project))
+                .Select(pair => $"{pair.Id} -> {pair.Project}")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        unseen.ShouldBeEmpty(
+            "these spec/dependency-policy.json `projects` entries name a directory with no "
+            + "committed packages.lock.json — the gate never matches them, so the row scopes "
+            + "its package to nothing");
+    }
+
+    /// <summary>
+    /// The project directory a lock file belongs to — the same derivation
+    /// <see cref="RepoScanner"/> uses when it builds the graph, so the two agree on the strings
+    /// DEP008 compares.
+    /// </summary>
+    private static string ProjectDirectoryOf(string lockFile)
+    {
+        int slash = lockFile.LastIndexOf('/');
+        return slash < 0 ? "." : lockFile[..slash];
     }
 
     /// <summary>

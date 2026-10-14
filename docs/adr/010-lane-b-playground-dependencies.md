@@ -1,6 +1,7 @@
 # ADR-010 — Dependencies of the Lane B playground services (`apps/playground-api`, `apps/converter-worker`)
 
-**Status:** accepted (pins land before the services do — see "Why this is ahead of the code")
+**Status:** accepted (pins land before the services do — see "Why this is ahead of the code"); the
+follow-up this ADR scheduled has landed — see "What still had to land, and what did"
 **Context:** FS-00 §5 (dependency licence policy), FS-12 §15.6 (the gate that enforces it),
 ADR-007 (`tools/licence-gate`), the house rule in `Directory.Packages.props` ("adding ANY new
 package … requires an ADR under `docs/adr/` recording the licence check and the reason the package
@@ -103,20 +104,63 @@ naming rather than waving through:
 
 ## Containment
 
-Every one of the 44 entries carries `"restriction": "not-in-src"`: none of them may appear in the
-graph of a `src/**` project, and `tools/licence-gate` fails with DEP007 the moment one does. That is
-the FS-00 §9 property that matters here — the engine has no network and spawns nothing, so an Azure
-data-plane client or a container-orchestration library in an engine graph is a defect by
-construction, whatever it was for.
+Every one of the 44 entries carries `"restriction": "projects-only"` naming exactly two project
+directories:
 
-`not-in-src` and not ADR-009's tighter `projects-only`, and the reason is mechanical rather than a
+```
+apps/playground-api/src/Rendlio.Playground.Api
+apps/playground-api/tests/Rendlio.Playground.Api.Tests
+```
+
+The moment one of them appears in any other project's lock file, `tools/licence-gate` fails with
+DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
+nothing, so an Azure data-plane client or a container-orchestration library in an engine graph is a
+defect by construction, whatever it was for.
+
+This ADR first shipped the 44 at `not-in-src`, and the reason was mechanical rather than a
 preference: `projects-only` requires a non-empty list of repo-relative **project directories**, and
-the playground project directories do not exist yet. Naming guessed paths would be worse than not
-naming them — a wrong guess is a DEP008 failure on the lane's first PR, and a `projects` entry that
-matches nothing is invisible to the gate (there is no staleness check on that list). Tightening to
-`projects-only` belongs to the same follow-up that has to extend the licence-service rows, below.
+the playground project directories did not exist. Naming guessed paths would have been worse than
+not naming them — a wrong guess is a DEP008 failure on the lane's first PR, and a `projects` entry
+that matches nothing is invisible to the gate. B2 has since scaffolded `apps/playground-api`, so the
+paths above are read off the two committed lock files rather than planned, and the tightening is a
+narrowing: `not-in-src` still admitted a Lane B package into a `tests/**` or `tools/**` graph
+unnoticed, which `projects-only` does not.
 
-## What still has to land, and why it could not land here
+**`apps/converter-worker/` is not named here, because it does not exist yet.** Its directories join
+these two the same way, in the lane PR's companion M1-queue item, and until then a package resolved
+from a converter-worker lock file is a DEP008 failure rather than a silent pass — which is the
+mechanism working, not a gap.
+
+The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
+so a path matching nothing never participates, and the row reads as scoped to a lane while scoping
+its package to nothing at all. That failure is silent and it loosens, so it is asserted instead —
+`RealRepositoryTests.Every_projects_only_entry_names_a_directory_the_gate_can_see` fails on any
+`projects` entry with no committed `packages.lock.json`, for every `projects-only` row in the policy
+and not only this ADR's. Its sibling
+`Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it` holds every `apps/` pin at
+`projects-only`, so a future lane pin cannot land at the weaker form.
+
+## What still had to land, and what did
+
+**Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
+called for went in with it: the 19 shared rows' `projects` lists now name the two playground project
+directories alongside B3's three, and these 44 are `projects-only` on the same two (see
+"Containment"). What did **not** land is the pin half, and the list at the end of this section says
+why — measured on the lane's committed lock files rather than assumed.
+
+**The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
+off a scratch restore, and they still are: the two committed playground lock files resolve **none**
+of them. `apps/playground-api/src/Rendlio.Playground.Api` resolves **zero** NuGet ids — it is
+ASP.NET Core framework references and project references only — and
+`apps/playground-api/tests/Rendlio.Playground.Api.Tests` resolves 18, every one of them the engine's
+own xunit / Shouldly / test-SDK set and not one of them in this closure. So the widening above is
+pre-emptive in exactly the way the pins were: nothing is red today, DEP008 is armed for the day the
+lane references its first pin, and the 63 stays a projection until that lock file exists. Two
+consequences worth stating rather than discovering. The nuspec cross-check still covers none of
+these 44 — `--require-nuspec` cross-checks a *resolved* package, so DEP011 and DEP013 start on that
+same day. And the count itself is not yet checkable against the lane: if the lane's first restore
+resolves a closure other than 63 ids, that is drift in the upstream graph since this ADR, and the
+pins are what keep it from being silent.
 
 The closure of the twelve direct packages is **63** ids at the versions pinned above — 12 `Direct`
 plus 51 transitive — so 44 of it is pinned here and the other **19** are not:
@@ -139,20 +183,31 @@ mechanisms:
    packages pinned above declares a dependency on it, and `Microsoft.Identity.Client` — the member
    that suggests otherwise — arrives through `Azure.Core` 1.62.0, which depends on MSAL directly. A
    playground project that wants `DefaultAzureCredential` will reference `Azure.Identity` directly
-   and needs a pin for it, and that pin is the follow-up's to add under mechanism 1 above; it is not
-   a gap in this closure.
-2. **Their policy rows are scoped away from Lane B.** ADR-009 recorded all 19 with
-   `"restriction": "projects-only"` naming exactly the three licence-service project directories.
-   The moment a playground lock file resolves any of them the gate fires **DEP008**, which is the
-   containment mechanism working as designed. Extending each row's `projects` list is a one-line
-   edit per row — but it needs the playground project directories to exist, for the same reason the
-   paragraph above will not guess them.
+   and needs a pin for it, under this same mechanism; it is not a gap in this closure. The
+   follow-up did not add that pin, because no playground project asks for it — see the list below.
+2. ~~**Their policy rows are scoped away from Lane B.**~~ **Resolved.** ADR-009 recorded all 19 with
+   `"restriction": "projects-only"` naming only the earlier service's three project directories, so
+   the moment a playground lock file resolved one the gate would fire **DEP008** — the containment
+   mechanism working as designed, and a one-line edit per row that needed the playground project
+   directories to exist. They do, and all 19 rows now name them too. The 19 stay unpinned;
+   mechanism 1 is unchanged.
 
-So the first playground PR still needs a companion M1-queue item, and that item is small,
-mechanical, and knowable only once the lane's project directories are real: extend the 19 shared
-rows' `projects` lists, tighten these 44 from `not-in-src` to `projects-only`, and pin `Azure.Core`
-(regenerating the three licence-service lock files, versions unchanged) if the lane wants it pinned
-rather than floating. Filed as a follow-up work item on this one.
+So of the four things the companion M1-queue item had to weigh, two landed and two did not:
+
+- **Widen the 19 shared rows** — done, on the two directories in "Containment".
+- **Tighten these 44 to `projects-only`** — done, same two directories.
+- **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
+  Nothing needs the pin yet (no playground lock file resolves the id, per the arithmetic above),
+  and the cost is not the one this section estimated. "Regenerating the three licence-service lock
+  files, versions unchanged" is not available: `apps/licence-service` resolves `Azure.Core`
+  **1.49.0** — read from `Rendlio.Commerce.Functions`' committed lock file — while this ADR's
+  closure is **1.62.0**, so a single `PackageVersion` cannot be both. The pin is therefore a
+  version bump to B3's shipped graph on top of the NU1004 management flip, which makes it B3's
+  decision rather than a mechanical follow-up. When a playground project does need it pinned, that
+  is one M1-queue item with B3 sign-off, and the same is true of the other 15 unpinned ids.
+- **Pin `Azure.Identity`** — skipped, and correctly: it is not in this closure, and no playground
+  project references it. `apps/playground-api/src/Rendlio.Playground.Api` references no NuGet
+  package at all. Adding the pin speculatively would buy the NU1004 cost for an id nothing wants.
 
 ## Consequences
 
@@ -166,8 +221,9 @@ rather than floating. Filed as a follow-up work item on this one.
   is on in CI repo-wide. Keeping lane lock files fresh is the lane's job; the coupling is stated in
   the `Restore` step's own comment so it is discoverable from the failure.
 - **Adding a package to this lane still means three edits and no more:** a pin in the repo-root
-  `Directory.Packages.props`, an entry in `spec/dependency-policy.json` with the same restriction,
-  and a row in the table above — as a small follow-up Chore in the M1 queue, never inside a lane PR.
+  `Directory.Packages.props`, an entry in `spec/dependency-policy.json` with the same restriction —
+  `projects-only`, naming the lane project directories that may resolve it — and a row in the table
+  above, as a small follow-up Chore in the M1 queue, never inside a lane PR.
 - **A relicensing of anything in this set fails the build** at DEP011 rather than passing on a stale
   record — from the day a lane lock file names it, which is when the nuspec cross-check can see it.
 - **Two Windows-only ids ride along:** `Microsoft.Extensions.Logging.EventLog` and
