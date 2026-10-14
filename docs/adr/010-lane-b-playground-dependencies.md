@@ -145,6 +145,16 @@ and not only this ADR's. Its sibling
 `Every_apps_only_pin_is_scoped_to_the_lane_directories_that_may_use_it` holds every `apps/` pin at
 `projects-only`, so a future lane pin cannot land at the weaker form.
 
+One thing the tightening gives up has to be re-asserted rather than assumed. `not-in-src` fires on
+`ProjectDirectory.StartsWith("src/")` and consults no list at all, so it could not admit a package
+into an engine `src/**` graph however the row was edited; `projects-only` has no such floor, because
+DEP008 fires only *outside* `projects` — a row that **names** an engine directory makes the gate
+silent about exactly what the restriction exists for.
+`No_apps_only_pin_is_scoped_to_an_engine_directory` is that floor in test form: every `projects`
+entry of every `apps/` pin must be under `apps/`, with the pins read from the `apps/`-labelled item
+groups of `Directory.Packages.props` rather than from a literal list, so a sixth lane directory
+needs no edit and an engine one fails on arrival.
+
 ## What still had to land, and what did
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
@@ -187,10 +197,12 @@ mechanisms:
    regeneration in every lane tree that resolves the id. **`Azure.Identity` itself is not in this closure**, and
    that is worth stating because it is the id one expects to find: none of the five Azure-family
    packages pinned above declares a dependency on it, and `Microsoft.Identity.Client` — the member
-   that suggests otherwise — arrives through `Azure.Core` 1.62.0, which depends on MSAL directly. A
-   playground project that wants `DefaultAzureCredential` will reference `Azure.Identity` directly
-   and needs a pin for it, under this same mechanism; it is not a gap in this closure. The
-   follow-up did not add that pin, because no playground project asks for it — see the list below.
+   that suggests otherwise — arrives through `Azure.Core` 1.62.0, which depends on MSAL directly.
+   Nor is that a gap: a playground project that wants `DefaultAzureCredential` must **not**
+   reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
+   `Azure.Identity.DefaultAzureCredential` itself, so referencing both makes every use of the type
+   `CS0433` — measured on the earlier service, which tried exactly that before it was removed. The credential therefore arrives with
+   this closure, unpinned, and the follow-up added no pin — see the list below.
 2. ~~**Their policy rows are scoped away from Lane B.**~~ **Resolved.** ADR-009 recorded all 19 with
    `"restriction": "projects-only"` naming only the earlier service's three project directories, so
    the moment a playground lock file resolved one the gate would fire **DEP008** — the containment
@@ -201,19 +213,26 @@ mechanisms:
 So of the four things the companion M1-queue item had to weigh, two landed and two did not:
 
 - **Widen the 19 shared rows** — done, on the two directories in "Containment".
-- **Tighten these 44 to `projects-only`** — done, same two directories.
+- **Tighten these 44 to `projects-only`** — done: 43 on those same two directories,
+  `Azure.Data.Tables` on five.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
-  Nothing needs the pin yet (no playground lock file resolves the id, per the arithmetic above),
-  and the cost is not the one this section estimated. "Regenerating the three licence-service lock
-  files, versions unchanged" is not available: `apps/licence-service` resolves `Azure.Core`
-  **1.49.0** — read from `Rendlio.Commerce.Functions`' committed lock file — while this ADR's
-  closure is **1.62.0**, so a single `PackageVersion` cannot be both. The pin is therefore a
-  version bump to B3's shipped graph on top of the NU1004 management flip, which makes it B3's
-  decision rather than a mechanical follow-up. When a playground project does need it pinned, that
-  is one M1-queue item with B3 sign-off, and the same is true of the other 15 unpinned ids.
+  Nothing needs the pin yet: no playground lock file resolves the id, per the arithmetic above. What
+  it would cost is the NU1004 management flip and nothing beyond it, which is what this section
+  estimated. Both lanes now resolve `Azure.Core` at **1.62.0** — ADR-009's storage layer put
+  `Azure.Data.Tables` 12.12.0 into `Rendlio.Commerce.Core`, and its `Azure.Core [1.62.0, )` floor
+  lifted that lane off the 1.49.0 the App Insights chain had been resolving — so one
+  `PackageVersion` at 1.62.0 serves both lanes and "regenerating the three licence-service lock
+  files, versions unchanged" is exactly what the pin would need. The flip has a worked precedent
+  in-tree as well: `Azure.Data.Tables` is `"type": "CentralTransitive"` in
+  `Rendlio.Commerce.Functions`' and `Rendlio.Commerce.Tests`' committed lock files. It is still a
+  write under `apps/licence-service/**`, which is B3's tree and not this item's, so when a
+  playground project does need the pin that is one M1-queue item with B3 sign-off — and the same is
+  true of the other 15 unpinned ids.
 - **Pin `Azure.Identity`** — skipped, and correctly: it is not in this closure, and no playground
   project references it. `apps/playground-api/src/Rendlio.Playground.Api` references no NuGet
-  package at all. Adding the pin speculatively would buy the NU1004 cost for an id nothing wants.
+  package at all. Adding the pin speculatively would buy the NU1004 cost for an id nothing wants —
+  and the id is one a playground project should never reference anyway, because `Azure.Core` 1.62.0
+  already carries `DefaultAzureCredential` and referencing both is `CS0433` (mechanism 1 above).
 
 ## Consequences
 

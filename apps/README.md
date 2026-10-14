@@ -112,13 +112,13 @@ land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstract
 rows now name
 `apps/playground-api/src/Rendlio.Playground.Api` and
 `apps/playground-api/tests/Rendlio.Playground.Api.Tests` alongside B3's three, so a playground
-project resolving one is no longer `DEP008`. Two things still need a companion M1-queue item.
+project resolving one is no longer `DEP008`. One thing still needs a companion M1-queue item:
 **`apps/converter-worker/` is not in any of those lists** — it does not exist yet, and its
 directories join the same way when it does, so its first PR to resolve a Lane B id needs one.
-And **`Azure.Identity` is not in the pinned closure at all** — a project wanting
-`DefaultAzureCredential` references it directly, which needs a pin, and pinning an id the licence
-service already resolves transitively is `NU1004` against B3's lock files, so that item carries a
-lock-file regeneration and B3 sign-off rather than being mechanical.
+And one thing needs no item at all, only knowing: a project wanting `DefaultAzureCredential` must
+**not** reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
+`Azure.Identity.DefaultAzureCredential` itself and arrives with `Azure.Data.Tables`, so
+referencing both makes every use of the type `CS0433` (measured).
 
 The practical effect is a bias toward the BCL, and it is a healthy one: the conformance suite's
 JSON-Schema validator, PDF cross-reference reader and PNG decoder are all in-repo and BCL-only, for
