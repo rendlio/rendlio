@@ -246,7 +246,11 @@ public sealed class SectionSelectionTests
         // five-value battery on purpose: `NumberFormatParse.IsStagedFormatPath` declares only a
         // NotImplementedException carrying its §-marker, so the InvalidOperationException this
         // shape used to raise was an undeclared refusal — a nightly `NumberFormatParse` crash
-        // waiting on a corpus seed, which is why the fuzz target now formats this code too.
+        // waiting on a corpus seed. The target formats whatever the fuzzer hands it and pins no
+        // code of its own; what pins one is its unit test, and this is the code
+        // `NumberFormatParserTargetTests.No_staged_format_path_is_reachable_from_the_engine_any_more`
+        // carries — because that test formats only 1234.5, at which no sign discriminates the two
+        // readings and only a condition routes a value to a text section.
         FormatResult result = Render("[<0]0;@;@", 1234.5);
 
         result.Segments.ShouldBe([new OutFill('#')]);

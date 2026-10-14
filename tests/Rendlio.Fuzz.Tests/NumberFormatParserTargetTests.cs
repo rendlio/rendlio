@@ -575,15 +575,27 @@ public class NumberFormatParserTargetTests
         // nowhere left to move it. Retiring the tolerance and its unit row together is the front's
         // closing work item's, which NumberFormatEngine's own remarks name.
         //
-        // One single-section code per kind §6 can select, and then `0;@;@`, which is not one of
+        // One single-section code per kind §6 can select, and then `[<0]0;@;@`, which is not one of
         // those and is here for the opposite reason. A text-ONLY code is still left out on purpose
         // — §12 rule 4 selects its section without reaching §6 at all — but a program that merely
         // *holds* text sections has to be covered, because the reading under which only the first
         // left §6's positional list put the second one INTO that list and through this dispatch
-        // (RE-309, fixed). On 1234.5 it is now §6 step 2.1 on the `0`, so it asserts what the other
-        // seven do, and it is the shape that fails first if the reading comes back.
+        // (RE-309, fixed).
+        //
+        // Why that entry carries a condition, when the defect needs none in general. This test
+        // formats one value and one only — 1234.5, the fuzz battery's first entry, which is the
+        // point of it — and at a positive the two readings do not differ for `0;@;@`: the old one
+        // gives it k = 2, so §6 step 2.2's `v ≥ 0` arm takes `S[0]` = `0` and renders. A condition
+        // routes what no sign can. 1234.5 fails `[<0]`, and under the old reading the second `@`
+        // was step 1.3's "first later unconditional section" and reached this dispatch. Measured
+        // both ways, with SectionSelector.cs and NumberFormatEngine.cs restored from 81f6f1f5:
+        // `0;@;@` passes on the broken tree, `[<0]0;@;@` fails on it with the message below. Here
+        // both `@` leave the list, so k = 1 and step 1.4 hashes — a display rather than a throw,
+        // which is the whole of what NotThrow asks.
         string[] codes =
-            ["0.00", "0.00E+00", "# ?/?", "yyyy-mm-dd", "[h]:mm", "General", "\"n/a\"", "0;@;@"];
+        [
+            "0.00", "0.00E+00", "# ?/?", "yyyy-mm-dd", "[h]:mm", "General", "\"n/a\"", "[<0]0;@;@",
+        ];
 
         var engine = new NumberFormatEngine();
 
