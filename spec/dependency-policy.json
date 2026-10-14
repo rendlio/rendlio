@@ -130,7 +130,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker."
+      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker, and the FS-18 section 4 step 5 mint-jobs producer behind apps/licence-service/src/Rendlio.Commerce.Core, where it is the direct reference and the only code in that lane that writes a queue; the other two licence-service projects see it through that project reference. One row serves both lanes, as for Azure.Data.Tables: the projects list names every consumer in both, so a second row for the same id would only be a DEP002 duplicate."
     },
     {
       "id": "BouncyCastle.Cryptography",
