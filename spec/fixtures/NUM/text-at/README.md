@@ -56,6 +56,10 @@ behaviour, and the §11 strings `A9`/`A10` expect are the ones §11's own number
   as a measured expectation; the shipped reading is asserted in
   `tests/Rendlio.NumberFormats.Tests/TextSectionTests.cs` instead, where the surrounding prose can
   say it is §3's text and not a measurement.
+  - The ordering question is about which text section a **value** takes. Whether a second text
+    section is in §6's numeric positional list at all is *not* open and never was: §3 removes text
+    sections in the plural and §6's input line repeats it, so `0;@;@` is `k = 1`. That reading is
+    pinned in `SectionSelectionTests`, beside §6's other sub-steps, and OPEN-6's row now says so.
 
 The probe belongs to the FS-02 probe-battery spike (OPEN-6's "fixture matrix of mixed @/numeric
 sections; record selection and overflow behaviour"). If it finds Excel elsewhere, §3/§12 move and
