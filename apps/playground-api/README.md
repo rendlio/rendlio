@@ -14,14 +14,16 @@ here is reachable from `src/`. A clean convert reports no warnings and exits 0.
 
 ---
 
-## What B2-07 landed, and what it did not
+## What is here, and what is not
 
-This work item is the host every later endpoint plugs into: the §3 error envelope, the §3.3 sample
-gallery, the §3.1 kill switch, and the first rung of the two POST ladders.
+B2-07 landed the host every later endpoint plugs into: the §3 error envelope, the §3.3 sample
+gallery, the §3.1 kill switch, and the first rung of the two POST ladders. B2-09 added the §3.2
+status route on top of it.
 
 | Route | Status | Notes |
 |---|---|---|
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
+| `GET /v1/conversions/{jobId}` | **complete, needs a store** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy; `501 not_implemented` until the blob adapter is registered. See below. |
 | `POST /v1/conversions` | **step 1 only** | FS-16 §3.1. The kill-switch gate, then `501 not_implemented`. B2-08 lands Turnstile, the size limit, the upload and the queue — *below* the gate. |
 | `POST /v1/diagnose` | **step 1 only** | Same shape. B2-10 lands the rest. |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
@@ -30,8 +32,9 @@ gallery, the §3.1 kill switch, and the first rung of the two POST ladders.
 kill-switch drill (B2-19) need something to call, and `play-killswitch-body` is a fixture on this
 path — but claiming to have accepted a conversion would be a lie the caller could not detect.
 
-Not here yet, and not by omission: Turnstile siteverify, the storage client, the job record, the
-queue, and the rate limits. Those are B2-08, B2-09 and B2-10, and they register in *this* host.
+Not here yet, and not by omission: Turnstile siteverify, the upload, the queue, the rate limits
+(B2-08 and B2-10), and the Azure blob adapter behind the status route's two ports. All of them
+register in *this* host.
 
 ---
 
@@ -41,6 +44,7 @@ queue, and the rate limits. Those are B2-08, B2-09 and B2-10, and they register 
 apps/playground-api/
   src/Rendlio.Playground.Api/            # the minimal API
   src/Rendlio.Playground.Api/Samples/    #   samples.v1.json — the §3.3 gallery document
+  src/Rendlio.Playground.Api/Jobs/       #   the §3.2 resolution, the job record, the two ports
   tests/Rendlio.Playground.Api.Tests/    # the fixture suite (§13 rows)
   README.md                              # this file
 ```
@@ -94,6 +98,9 @@ curl -s http://localhost:8080/health
 
 curl -s http://localhost:8080/v1/samples
 curl -s -X POST http://localhost:8080/v1/conversions
+
+# 501 until the blob adapter is registered — locally there is no storage account to read.
+curl -s http://localhost:8080/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90
 ```
 
 `GET /health` takes no auth, reads nothing, and returns no data beyond the running build's version.
@@ -174,7 +181,7 @@ island switches state on the member's presence, so an ordinary failure must not 
 |---|---|---|
 | `temporarily_disabled` | 503 | FS-16 §3.1 step 1 — the kill switch. |
 | `not_implemented` | 501 | A route whose ladder lands in a later work item. |
-| `not_found` | 404 | No route matched. |
+| `not_found` | 404 | No route matched — or, on the status route, no such job (FS-16 §3.2). One code, because there is one kind of "not found" on this API; the two carry different sentences, because "no such path" would be false about a path that exists. |
 | `method_not_allowed` | 405 | The path exists; that method does not. |
 | `error` | 500 | An unhandled exception. Also the fallback for any other status that would otherwise answer with an empty body. |
 
@@ -224,10 +231,148 @@ The document carries asset **paths**, not URLs, and the service resolves them ag
 
 ---
 
+## Job status — `GET /v1/conversions/{jobId}`
+
+FS-16 §3.2, and §3.4's "status is polled via the same `GET /v1/conversions/{jobId}`". **One route
+for both ladders**; there is deliberately no `GET /v1/diagnose/{jobId}`.
+
+### Resolution
+
+Three cases, in this order:
+
+| The store says | The answer |
+|---|---|
+| no `results/{jobId}/status.json`, no `uploads/{jobId}/in.xlsx` | `404 not_found` |
+| no `status.json`, upload present | `200 {"status":"queued"}` |
+| `status.json` present | it governs — see the body below |
+
+`status.json` is read first because it outranks the upload whenever both exist. That it also makes
+the common case — a caller polling a running or finished job — one round trip is a consequence, not
+the reason.
+
+**A job identifier must be a lowercase hyphenated GUID, and anything else is a `404` — never a
+`400`.** A 400 would tell a caller probing the route that its guess was the wrong *shape*, which is
+the one hint that turns an unguessable 122-bit token into a search. Upper-case hex is refused with
+the rest: blob names are case-sensitive, so two spellings of one job would be two lookups, one of
+which always misses.
+
+**Unknown, expired and malformed are one answer.** §3.2: "also after TTL cleanup — expiry looks
+identical to unknown". The cleanup job (B2-16) removes both prefixes, so a job whose hour has passed
+reaches the same two misses a job that never existed does — same status, same body, and the same two
+reads, so the three are not separable by timing either. The message says the ambiguity out loud
+rather than leaving a caller to guess which of them it hit.
+
+### The body
+
+```json
+{
+  "status": "done",
+  "resultUrl": "https://…/out.pdf?…sas",
+  "reportUrl": "https://…/report.json?…sas",
+  "thumbnails": ["https://…/thumb-1.png?…sas"]
+}
+```
+
+`status` is always there and is one of `queued`, `running`, `done`, `failed`. Everything else is
+**absent** unless it applies — omitted, never `null`, the way `killSwitch` is omitted from every
+error but one.
+
+| Member | When |
+|---|---|
+| `resultUrl` | `done`, convert jobs only |
+| `reportUrl` | `done` — and, per §3.4, the *only* URL a diagnose job carries |
+| `thumbnails` | `done`, convert jobs only. Present and empty when the job produced none |
+| `error` | `failed` only: `{ "code": …, "message": … }` |
+
+`error.code` is one of four and only four: `invalid_input`, `resource_limit`, `timeout`,
+`internal_error`. **`error.message` is ours, never the worker's** — a worker-authored sentence could
+carry a sheet name out of a parser message or a path out of an I/O error, and nothing
+content-derived leaves this lane.
+
+A failed *job* is still a successful *request*: `200`, with `status: "failed"`. The `4xx`/`5xx`
+envelope is for a request this API could not serve.
+
+**Nothing from `status.json` is echoed.** `exitCode`, `pages`, `startedUtc` and `finishedUtc` are
+the worker's and are not members of §3.2's response, so the record may carry them and this API does
+not repeat them.
+
+### The SAS URLs
+
+§6: both containers are private, "access only via per-job read-only 1h SAS minted by
+`playground-api`" — a **user-delegation** SAS signed with a key the app's managed identity asks the
+account for. No account key exists in this service, in its configuration, or in this repo.
+
+Four properties, and each one is a test:
+
+- **Read-only.** Structural rather than asserted: `ArtefactGrant` has no permission member and
+  `IArtefactSasMinter` has one method, `MintReadOnlyAsync`. There is no value this endpoint could
+  pass that would ask for write or delete.
+- **One blob.** Never a prefix, never the container — the results container is shared, so a
+  container-scoped SAS would reach every other visitor's output.
+- **One hour**, from the GET that minted it. Every URL in one response carries one expiry, so three
+  links a caller is holding do not die milliseconds apart. FAMILY-CONTRACTS states the consequence
+  as a promise: "result links die at 1h TTL by design".
+- **Minted per GET.** Two polls mint two sets. The hour belongs to the link the caller is holding,
+  not to the job.
+
+Nothing is minted for a job that is not `done`, and no grant ever names the `uploads` container —
+that one holds a caller's own workbook and §3.2 hands out no link to it.
+
+The response carries `Cache-Control: no-store`. A SAS URL is a capability — holding one *is* the
+authorisation to read that blob — and §1 puts this service behind Cloudflare, so a shared cache
+handing a copy to the next visitor would be a real leak rather than a hypothetical one.
+
+### `status.json` — the contract with the worker
+
+The API reads four things out of `results/{jobId}/status.json`. The worker (B2-04/05) writes it; a
+record outside this contract is a `500`, not a `404` — see the `[OPEN]` below.
+
+| Field | Required | Values |
+|---|---|---|
+| `status` | yes | `queued` \| `running` \| `done` \| `failed` |
+| `mode` | no — absent means `convert` | `convert` \| `diagnose` |
+| `thumbnails` | no — absent means `0` | a page count, `0`..`512`; the API mints `thumb-1.png` … `thumb-N.png` |
+| `errorCode` | on `failed` | one of the four §3.2 codes; anything else, or nothing, is answered as `internal_error` |
+
+Anything else in the record — `exitCode`, `pages`, `startedUtc`, `finishedUtc` — is ignored, not
+rejected.
+
+Two of the four values are refused rather than guessed. A `status` outside the four would have to be
+either invented on the wire or silently folded into one of them, and both tell a caller something
+untrue about its job. A `mode` that is present but is neither value is refused for a sharper reason:
+defaulting the unknown case to `convert` is the one direction that leaks, because it would publish
+`resultUrl` and `thumbnails` for a job that may be a diagnose. `errorCode` is the single exception
+and is *projected* rather than refused — the record is self-consistent, the job did fail, and that is
+the fact the caller needs; a worker writing a code we do not publish is itself an internal fault.
+
+The `0..512` bound on `thumbnails` is **not** a product page limit. FS-16 has its own, and a job past
+it fails with `resource_limit` long before this. It is the count past which a malformed record is
+likelier than a real job, and it earns its keep because every thumbnail costs one minted URL.
+
+### What is not wired yet
+
+The two reads and the signing sit behind `IJobStore` and `IArtefactSasMinter`, and until an adapter
+is registered the route answers `501 not_implemented` — for **every** identifier alike, so nothing
+about the grammar can be read off the difference, and never a fabricated `404`, which would tell a
+caller its job does not exist when the truth is that this service has not looked.
+
+The adapter is its own work item, the shape B2-04b gives the worker's `IJobBlobStore`, and it
+registers through `PlaygroundApiHost.Build`'s service seam — the same seam the fixture suite uses,
+so the composition under test differs from the deployed one in the adapters alone.
+
+**Why the split, in one measurement.** Signing a user-delegation SAS needs a storage account.
+Azurite *does* implement `getUserDelegationKey` — 3.36.0's handler decodes an `oid` and a `tid` out
+of the bearer token — but only in OAuth mode, which it serves over HTTPS against a real token, and
+the `playground` job in `apps-ci.yml` runs no emulator at all. So the policy the signer is handed
+lives above the port where every build asserts it, and the signature is proved in the staging leg
+(B2-18/B2-20).
+
+---
+
 ## `[OPEN]` items against FS-16
 
-Two things this work item needed and FS-16 does not state. Both are implemented as a documented
-fallback and both belong in FS-16's own table; neither was guessed silently.
+Four things this lane needed and FS-16 does not state. Each is implemented as a documented fallback
+and each belongs in FS-16's own table; none was guessed silently.
 
 1. **The API's own CORS.** §6 specifies Storage CORS ("allow origin `https://rendlio.com`, method
    GET, for the pdf.js/report fetches") and is silent on this API's, yet the island on
@@ -240,6 +385,20 @@ fallback and both belong in FS-16's own table; neither was guessed silently.
    committed file would be inventing infrastructure, so the file carries paths and
    `PLAY_SAMPLES_BASE_URL` carries the origin. The default assumes the assets are fronted on the
    flagship origin — which is also the only origin §6 already allows the site to fetch from.
+3. **`status.json` for diagnose jobs.** §5 step 6 lists the record's fields for the convert pipeline
+   only, yet §3.4 requires `GET /v1/conversions/{jobId}` to answer a diagnose job with `reportUrl`
+   alone — which it cannot do unless the record says which pipeline ran. Fallback: the `mode`
+   discriminator, absent meaning `convert` (a record written to §5 step 6's list exactly *is* a
+   convert job). The whole contract this API depends on is the table above, and the two other
+   questions §3.2 leaves open go with it: `thumbnails` read as a page count rather than a list, and
+   a record outside the contract answered as `500 error` — not `404`, which would say the job does
+   not exist, and not a guessed field, which would put something untrue on the wire.
+4. **The kill switch and the status route.** §3.1 step 1 is the first rung of the two *POST*
+   ladders; §3.2's resolution is stated as three cases and has no gate among them. Fallback: no
+   gate. Gating a poll would strand every job the service had already accepted — the caller holds an
+   identifier for work that is still running and has no other way to learn what became of it — and
+   §8.3 makes the switch a lever against accepting *new* work, which a read of an existing job is
+   not. It is one call to add if FS-16 answers otherwise.
 
 ---
 

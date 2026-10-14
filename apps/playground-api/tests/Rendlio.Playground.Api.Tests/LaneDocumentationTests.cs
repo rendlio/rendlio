@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api.Tests;
@@ -73,6 +74,82 @@ public sealed class LaneDocumentationTests
         JsonElement sample = documented.GetProperty("samples").EnumerateArray().First();
         sample.EnumerateObject().Select(property => property.Name).ShouldBe(
             ["id", "title", "description", "thumbnailUrl", "resultUrl", "reportUrl"]);
+    }
+
+    [Fact]
+    public void The_readmes_job_status_body_has_the_members_the_service_serves()
+    {
+        // The README's block is what somebody reads to learn the shape of a done response, and B1
+        // mocks that shape from the same FS text (FS-17 Open decision 1). A member renamed here
+        // without renaming it there would leave two contracts.
+        //
+        // Matched on "thumbnails" and not on "resultUrl": the gallery block above it carries a
+        // resultUrl too, and would be found first.
+        JsonElement documented = ReadmeJsonBlockContaining("\"thumbnails\"").RootElement;
+
+        documented.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["status", "resultUrl", "reportUrl", "thumbnails"]);
+        documented.GetProperty("status").GetString().ShouldBe(JobStatusWire.Done);
+    }
+
+    [Fact]
+    public void The_readme_lists_every_job_status_the_service_can_return()
+    {
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        foreach (string status in JobStatusWire.All)
+        {
+            readme.ShouldContain("`" + status + "`", Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_readme_lists_every_job_failure_code_the_service_can_return()
+    {
+        // The four codes are the contract clients switch on. A code documented and not returned —
+        // or returned and not documented — is a client branch nobody can write.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        foreach (string code in JobErrorCodes.All)
+        {
+            readme.ShouldContain("`" + code + "`", Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_readmes_status_json_contract_matches_what_the_service_reads()
+    {
+        // The status.json table is this API's half of an FS-16 [OPEN] and is what the worker's own
+        // work item writes against. The bound in particular is a number in two places.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain("`status.json`", Case.Sensitive);
+        readme.ShouldContain("`mode`", Case.Sensitive);
+        readme.ShouldContain("`errorCode`", Case.Sensitive);
+        readme.ShouldContain(
+            "`0`.." + $"`{JobStatusDocument.MaxThumbnails}`",
+            Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_readmes_sas_lifetime_is_the_one_the_service_mints()
+    {
+        // FS-16 §3.2 fixes it at an hour and FAMILY-CONTRACTS repeats it to the visitor as a
+        // promise, so the README saying anything else would be the promise drifting.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        JobStatusResolver.SasLifetime.ShouldBe(TimeSpan.FromHours(1));
+        readme.ShouldContain("**One hour**", Case.Sensitive);
+        readme.ShouldContain("1h TTL by design", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_readme_documents_the_status_route_the_service_actually_maps()
+    {
+        // Verb and path together: the README's route table is where a reader learns both, and §3.4
+        // makes "the same GET" the whole reason there is one route rather than two.
+        LaneFiles.ReadText(LaneFiles.ReadmeRelativePath)
+            .ShouldContain("`GET " + Endpoints.JobStatusEndpoint.Path + "`", Case.Sensitive);
     }
 
     [Fact]

@@ -16,8 +16,17 @@ internal static class ApiErrors
     /// <summary>FS-16 §3.1 step 1 — the kill switch is closed.</summary>
     internal const string TemporarilyDisabled = "temporarily_disabled";
 
-    /// <summary>No route matched.</summary>
+    /// <summary>
+    /// No route matched — or, on the FS-16 §3.2 status route, no such job. One code for both:
+    /// clients switch on it, and there is one kind of "not found" on this API.
+    /// </summary>
     internal const string NotFound = "not_found";
+
+    /// <summary>
+    /// What a caller is told about a job identifier that is unknown, expired, or not a job
+    /// identifier at all — one sentence for all three, because FS-16 §3.2 makes them one answer.
+    /// </summary>
+    private const string NoSuchJobMessage = "No such job, or its results have expired.";
 
     /// <summary>The path exists; this method does not.</summary>
     internal const string MethodNotAllowed = "method_not_allowed";
@@ -43,6 +52,23 @@ internal static class ApiErrors
                 KillSwitch = true,
             },
             statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    /// <summary>
+    /// FS-16 §3.2's 404: the one answer an unknown job, an expired job and a malformed job
+    /// identifier all get.
+    /// </summary>
+    /// <remarks>
+    /// The same code the unmatched-path 404 carries — clients switch on the code, and there is only
+    /// one kind of "not found" on this API — but its own message, because "no such path" would be
+    /// false about a path that exists. §3.2 makes the three cases deliberately inseparable ("expiry
+    /// looks identical to unknown"), so they share one body rather than three; the sentence says the
+    /// ambiguity out loud instead of leaving a caller to guess which of them it hit.
+    /// </remarks>
+    /// <returns>The 404 result.</returns>
+    internal static IResult NoSuchJobResult() =>
+        Results.Json(
+            new ErrorEnvelope(NotFound, NoSuchJobMessage),
+            statusCode: StatusCodes.Status404NotFound);
 
     /// <summary>A route that exists in the grammar but whose ladder has not landed yet.</summary>
     /// <remarks>

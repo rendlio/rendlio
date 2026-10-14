@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Rendlio.Playground.Api.Jobs;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -61,6 +63,35 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     internal static Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings) =>
         StartAsync(null, settings);
 
+    /// <summary>
+    /// Boots the service with the FS-16 §3.2 storage ports registered, so the status route has
+    /// something to read.
+    /// </summary>
+    /// <param name="store">The two §6 containers.</param>
+    /// <param name="minter">The SAS minter whose grants the policy assertions read.</param>
+    /// <param name="time">The clock the one-hour expiry is measured from.</param>
+    /// <param name="settings">Configuration entries, highest precedence.</param>
+    /// <returns>The running server.</returns>
+    /// <remarks>
+    /// Registered through <see cref="PlaygroundApiHost.Build"/>'s service seam, which is the same
+    /// seam the Azure adapters will use — so the composition under test differs from the deployed
+    /// one in the adapters alone, not in how the route reaches them.
+    /// </remarks>
+    internal static Task<PlaygroundServer> StartWithJobsAsync(
+        IJobStore store,
+        IArtefactSasMinter minter,
+        TimeProvider time,
+        params (string Key, string? Value)[] settings) =>
+        StartAsync(
+            configureRoutes: null,
+            services =>
+            {
+                services.AddSingleton(store);
+                services.AddSingleton(minter);
+                services.AddSingleton(time);
+            },
+            settings);
+
     /// <summary>Boots the service with extra routes and the given configuration.</summary>
     /// <param name="configureRoutes">
     /// Extra routes, mapped after the real ones. Used only to reach the exception handler, which
@@ -68,8 +99,19 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// </param>
     /// <param name="settings">Configuration entries, highest precedence.</param>
     /// <returns>The running server.</returns>
+    internal static Task<PlaygroundServer> StartAsync(
+        Action<IEndpointRouteBuilder>? configureRoutes,
+        params (string Key, string? Value)[] settings) =>
+        StartAsync(configureRoutes, configureServices: null, settings);
+
+    /// <summary>Boots the service with extra routes, extra services and the given configuration.</summary>
+    /// <param name="configureRoutes">Extra routes, mapped after the real ones.</param>
+    /// <param name="configureServices">Extra registrations, applied last so they win.</param>
+    /// <param name="settings">Configuration entries, highest precedence.</param>
+    /// <returns>The running server.</returns>
     internal static async Task<PlaygroundServer> StartAsync(
         Action<IEndpointRouteBuilder>? configureRoutes,
+        Action<IServiceCollection>? configureServices,
         params (string Key, string? Value)[] settings)
     {
         var configuration = settings
@@ -82,7 +124,8 @@ internal sealed class PlaygroundServer : IAsyncDisposable
         WebApplication app = PlaygroundApiHost.Build(
             [],
             builder => builder.AddInMemoryCollection(configuration),
-            configureRoutes);
+            configureRoutes,
+            configureServices);
 
         try
         {

@@ -31,13 +31,19 @@ internal static class PlaygroundApiHost
     /// such route — deliberately. Nothing in the deployed path passes it, so the pipeline under test
     /// is still the pipeline that ships.
     /// </param>
+    /// <param name="configureServices">
+    /// Optional extra registrations, applied last so they win. The FS-16 §3.2 status route reads its
+    /// blob store and its SAS minter out of the container, so this is where a test supplies them —
+    /// and where the work item that lands the Azure adapters will register the real ones.
+    /// </param>
     /// <returns>The built application, not yet started.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A <c>PLAY_*</c> setting or the gallery document is malformed.</exception>
     internal static WebApplication Build(
         string[] args,
         Action<IConfigurationBuilder>? configure = null,
-        Action<IEndpointRouteBuilder>? configureRoutes = null)
+        Action<IEndpointRouteBuilder>? configureRoutes = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         ArgumentNullException.ThrowIfNull(args);
 
@@ -77,6 +83,17 @@ internal static class PlaygroundApiHost
                 .WithMethods("GET", "POST")
                 .AllowAnyHeader()));
 
+        // The clock the FS-16 §3.2 SAS expiry is measured from. Registered rather than read
+        // statically so the fixture suite can assert "now + 1h" as an equality instead of a
+        // tolerance — the one hour is a contract with the caller (FAMILY-CONTRACTS: "result links
+        // die at 1h TTL by design"), and a test that allowed a few seconds of slop would pass just
+        // as happily on 59 minutes.
+        builder.Services.AddSingleton(TimeProvider.System);
+
+        // Last, so a test or a later work item replaces rather than merely adds to the above. The
+        // status route's IJobStore and IArtefactSasMinter arrive here and nowhere else.
+        configureServices?.Invoke(builder.Services);
+
         SampleGalleryResponse gallery = SampleGallery.Load(settings.SamplesBaseUrl);
 
         WebApplication app = builder.Build();
@@ -103,6 +120,7 @@ internal static class PlaygroundApiHost
 
         HealthEndpoint.Map(app);
         PlaygroundEndpoints.Map(app, app.Configuration, gallery, app.Logger);
+        JobStatusEndpoint.Map(app, app.Logger);
         configureRoutes?.Invoke(app);
 
         return app;

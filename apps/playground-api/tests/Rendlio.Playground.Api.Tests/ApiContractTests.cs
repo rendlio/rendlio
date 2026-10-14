@@ -18,20 +18,38 @@ namespace Rendlio.Playground.Api.Tests;
 public sealed class ApiContractTests
 {
     [Fact]
-    public void The_route_table_is_exactly_the_four_routes_this_work_item_lands()
+    public void The_route_table_is_exactly_the_routes_the_lane_has_landed()
     {
         // Read from the built app, not from a list restated here: an endpoint added without a
-        // thought about the grammar below has to come through this test first. B2-08/09/10 extend
-        // the list deliberately.
+        // thought about the grammar below has to come through this test first. B2-08 and B2-10 fill
+        // in the two POST ladders without adding a route; anything that DOES add one extends this
+        // list deliberately.
         string[] routes = [.. MappedRoutes().Select(route => route.Method + " " + route.Path).Order(StringComparer.Ordinal)];
 
         routes.ShouldBe(
         [
             "GET /health",
+            "GET /v1/conversions/{jobId}",
             "GET /v1/samples",
             "POST /v1/conversions",
             "POST /v1/diagnose",
         ]);
+    }
+
+    [Fact]
+    public void There_is_one_status_route_and_the_diagnose_ladder_shares_it()
+    {
+        // FS-16 §3.4: "Status is polled via the same GET /v1/conversions/{jobId}". A
+        // GET /v1/diagnose/{jobId} would be a second contract for one answer, and the difference
+        // between the two pipelines belongs to the job rather than to the path.
+        string[] statusRoutes =
+        [
+            .. MappedRoutes()
+                .Where(route => route.Method == "GET" && route.Path.Contains("{jobId}", StringComparison.Ordinal))
+                .Select(route => route.Path),
+        ];
+
+        statusRoutes.ShouldBe(["/v1/conversions/{jobId}"]);
     }
 
     [Fact]
