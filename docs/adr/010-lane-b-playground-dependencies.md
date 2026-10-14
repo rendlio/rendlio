@@ -104,18 +104,27 @@ naming rather than waving through:
 
 ## Containment
 
-Every one of the 44 entries carries `"restriction": "projects-only"`. Forty-three of them name
-exactly two project directories:
+Every one of the 44 entries carries `"restriction": "projects-only"`. Forty of them name exactly two
+project directories:
 
 ```
 apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-`Azure.Data.Tables` is the one exception, and it widened rather than narrowed: RE-260 made
-`apps/licence-service` a direct consumer of it for the five FS-18 §6 tables, so its row names
-B3's three lane directories as well — five in all. One row serves both lanes; ADR-009
-§Containment carries the same list.
+**Four are exceptions, and every one widened rather than narrowed** — each names B3's three lane
+directories as well, five in all, and all four carry the identical list:
+
+| id | what made `apps/licence-service` a consumer |
+| --- | --- |
+| `Azure.Data.Tables` | RE-260 — direct, for the five FS-18 §6 tables |
+| `Azure.Storage.Queues` | RE-264 — direct, for the FS-18 §4 step 5 `mint-jobs` producer |
+| `Azure.Storage.Common` | transitive under `Azure.Storage.Queues` |
+| `System.IO.Hashing` | transitive under `Azure.Storage.Common` |
+
+In the playground API the last two arrive under `Azure.Storage.Blobs`, which is not in the licence
+service's graph at all — same ids, different parents, one row each. One row serves both lanes;
+ADR-009 §Containment carries the same list.
 
 The moment one of them appears in any other project's lock file, `tools/licence-gate` fails with
 DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
@@ -159,8 +168,8 @@ needs no edit and an engine one fails on arrival.
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
 called for went in with it: the 19 shared rows' `projects` lists now name the two playground project
-directories alongside B3's three, and these 44 are `projects-only` on the same two —
-`Azure.Data.Tables` on all five (see "Containment"). What did **not** land is the pin half,
+directories alongside B3's three, and these 44 are `projects-only` on the same two — with the four
+Azure-storage-family rows on all five (see "Containment"). What did **not** land is the pin half,
 and the list at the end of this section says why — measured on the lane's committed lock
 files rather than assumed.
 
@@ -213,8 +222,8 @@ mechanisms:
 So of the four things the companion M1-queue item had to weigh, two landed and two did not:
 
 - **Widen the 19 shared rows** — done, on the two directories in "Containment".
-- **Tighten these 44 to `projects-only`** — done: 43 on those same two directories,
-  `Azure.Data.Tables` on five.
+- **Tighten these 44 to `projects-only`** — done: 40 on those same two directories, and the four
+  Azure-storage-family exceptions in "Containment" on five.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
   Nothing needs the pin yet: no playground lock file resolves the id, per the arithmetic above. What
   it would cost is the NU1004 management flip and nothing beyond it, which is what this section
