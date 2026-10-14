@@ -64,6 +64,62 @@ These protect the provenance of the code (URS SEC-06, GOV-*):
 - Big files: the corpus is not in this repo (separate storage, FS-13); unit fixtures stay small (<200 KB each).
 - If two modules disagree, FS-00 governs; file the reconciliation issue rather than silently picking one.
 
+### Platform-sensitivity gate — Windows development, Linux CI
+
+The failure this exists to prevent, named plainly: **a change that is green on every local gate and
+red on the CI runner, discovered after it is on `main`.** Every workflow in `.github/workflows/`
+runs on `ubuntu-latest` (`corpus-nightly` on a self-hosted Linux box); every local gate — implement,
+review, test, verify — runs on Windows; merges are fast-forward pushes, so the Linux verdict arrives
+once `main` has already moved. It has happened: `Uri.TryCreate("/a/t.png", UriKind.Absolute)`
+returns `true` on Unix, where a rooted POSIX path parses as an implicit `file:` URI, and `false` on
+Windows, so the playground's `SampleGallery.Resolve` selected a different refusal branch per OS.
+`apps-ci` was red across three consecutive pushes to `main` before `b156759c` reordered the checks.
+
+The class runs both ways, and the other direction is the one CI cannot help with at all:
+`File.Move(overwrite: true)` throws `UnauthorizedAccessException` on **Windows** only (RE-88, and
+why `src/Rendlio.Engine/TransientLockRetry.cs` exists). No ubuntu run will ever see that; the local
+gates are the only ones that can.
+
+**The checklist.** Before handing a diff on, ask whether it touches any of these:
+
+| # | Class | What differs between the two |
+|---|---|---|
+| 1 | `Uri` parsing over path-like strings — `Uri.TryCreate(…, UriKind.Absolute)`, `new Uri(string)` | a rooted POSIX path (`/a/t.png`) is an absolute `file:` URI on Unix and not a URI at all on Windows; a UNC or drive-letter path inverts it (`b156759c`) |
+| 2 | Path separators, rooting, case | `Path.DirectorySeparatorChar`, `Path.IsPathRooted`, `Path.GetFullPath`: `\` separates only on Windows, and a Linux filesystem is case-sensitive — a file the runner cannot find by a differently-cased name opens fine here |
+| 3 | Culture-dependent parsing, formatting, comparison | mostly closed already (CA1304/1305/1307/1309/1310/1311 are errors, `InvariantGlobalization` is on for executables), but the ICU build differs between this box and the runner, so any comparison, sort or casing that is not `Ordinal`/invariant can still diverge |
+| 4 | File locking, `File.Move`/replace/delete semantics | against a handle another process holds, Windows refuses with `UnauthorizedAccessException` or a sharing violation where Linux simply succeeds (RE-88) |
+| 5 | Process and console encodings | a *published* apphost writes redirected stderr in the console OEM code page on Windows and UTF-8 on Linux, so a non-ASCII assertion passes on one and fails on the other (RE-281) |
+| 6 | LF/CRLF, and lock-file churn | `.gitattributes` normalises the checkout to LF, but a tool that writes CRLF, or a restore that rewrites `packages.lock.json`, reddens the Linux format and locked-restore gates only (RE-45, RE-337) |
+
+`OperatingSystem.IsWindows()` in a diff is the same signal by other means: the branch exists
+because the platforms differ, and only one of the two is under a local gate.
+
+**The rule.** A diff that touches `apps/**` — whose only test lane, `apps-ci`, is Linux-only — or
+that touches any row above anywhere in the tree, runs the Linux leg before the work item advances
+past verification. Its last lines go in the PR, the way a test count does.
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
+pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, and tools/test-gate over the run
+pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
+pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
+```
+
+When a divergence is *suspected* rather than observed, measure it rather than reasoning about it —
+the first hard rule, pointed at the platform instead of at Excel. `-Probe` runs a command in the
+same container, against the same copy of the tree:
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 -Probe 'echo Console.WriteLine\(Uri.TryCreate\(\"/a/t.png\",UriKind.Absolute,out _\)\)\; > /tmp/u.cs && dotnet run /tmp/u.cs'
+# -> True on Linux. False on Windows, in the same one line, is the whole of b156759c.
+```
+
+**What a pass does not say.** It is not CI: no `dotnet format` (both workflows already run it on
+Linux), no locked-mode restore (`RestoreLockedMode` is on under `GITHUB_ACTIONS` only), no Azurite,
+and the image is the SDK image rather than the runner's. It says one thing, which is the thing the
+Windows gates cannot: this scope builds and its tests pass on Linux.
+`tools/linux-gate/README.md` carries the mechanics and the caveats.
+
 ## 7. Team topology
 
 - The maintainer is the **steward** of every front (engine areas, harness, playground, site): review, OPEN-item arbitration, and gate evidence.
