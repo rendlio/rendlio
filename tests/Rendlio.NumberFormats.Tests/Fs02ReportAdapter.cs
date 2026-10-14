@@ -41,10 +41,12 @@ internal static class Fs02ReportAdapter
     /// the wording, which is the whole point of the module publishing them.
     /// </summary>
     /// <remarks>
-    /// W2110's published template is not a valid composite format string and
-    /// <see cref="NumberFormatWarnings"/> says so; <see cref="WarningMessageTable.Create"/> accepts
-    /// it and only <c>Format</c> would throw, so a fixture that ever reaches that row fails loudly
-    /// rather than quietly — which is the behaviour the FS's verbatim-wording ruling implies.
+    /// <see cref="WarningMessageTable.Create"/> accepts any template and only <c>Format</c> throws,
+    /// so a malformed row is invisible until a fixture raises the code. That is left exactly as it
+    /// is: this adapter formats eagerly through <c>Warn</c>, so a fixture reaching a bad row fails
+    /// loudly instead of quietly. It is how W2110's single-brace wording was caught — six
+    /// <c>NUM/locale-lcid</c> cases, repaired in FS-02's table rather than muffled here
+    /// (a maintainer decision).
     /// </remarks>
     internal static WarningMessageTable Messages { get; } = WarningMessageTable.Create(
     [

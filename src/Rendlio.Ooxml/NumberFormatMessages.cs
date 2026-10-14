@@ -17,12 +17,13 @@ namespace Rendlio.Ooxml;
 /// the moment the engine composed the two ("registered exactly once", <c>NumberFormatWarnings</c>).
 /// This is also why FS-01's own table does not carry W2103: FS-00 §8 gives W2100–W2199 to FS-02,
 /// and <c>ParseWarnings</c> is checked row-for-row against FS-01's "Warning codes" section.</para>
-/// <para><b>One row is not a valid composite format string.</b> FS-02 publishes W2110's wording
-/// verbatim as <c>System format [$-{F800|F400}] expanded to fixed pattern</c>, which
-/// <see cref="WarningMessageTable.Format"/> rejects as a malformed hole. It is carried unchanged
-/// here — repairing published wording is an FS edit, not an adapter's business — and the emitter
-/// that lands FS-02 §15 inherits the hazard with the row. Registering it costs nothing: a table
-/// entry is only formatted when something raises the code.</para>
+/// <para><b>Every row is a valid composite format string.</b> W2110's either/or reaches this table
+/// brace-escaped — FS-02 publishes <c>System format [$-{{F800|F400}}] expanded to fixed pattern</c>,
+/// which <see cref="WarningMessageTable.Format"/> renders as <c>[$-{F800|F400}]</c> with no argument
+/// to supply. The single-brace spelling FS-02 published first was a malformed hole and threw when
+/// §15 rule 2 raised it; the repair is in FS-02's own table (a maintainer decision), which is what keeps this
+/// adapter free of it — repairing published wording here would have been an adapter inventing an FS
+/// edit.</para>
 /// </remarks>
 public static class NumberFormatMessages
 {

@@ -64,16 +64,6 @@ public sealed class NumberFormatWarningsTests
         "</?[A-Za-z][^>]*>|///",
         RegexOptions.None);
 
-    /// <summary>
-    /// The one published row that is not a valid composite format string. FS-02 prints W2110's
-    /// template as <c>[$-{F800|F400}]</c> — an either/or written for a human reader, which
-    /// <see cref="string.Format(IFormatProvider, string, object?[])"/> rejects as a malformed hole.
-    /// FS-02 §1 consequence 2 rules that this module publishes the rows verbatim, so it is carried
-    /// unchanged rather than quietly repaired here, and the count below is what stops a
-    /// <em>second</em> one arriving unnoticed.
-    /// </summary>
-    private const string Unformattable = "W2110";
-
     /// <summary>Every row of FS-02's table: code, severity and template as the FS writes them.</summary>
     public static TheoryData<string, string, string> FsRows
     {
@@ -152,23 +142,21 @@ public sealed class NumberFormatWarningsTests
             (number is >= 2100 and <= 2199).ShouldBeTrue(row.Code);
             table.Contains(row.Code).ShouldBeTrue(row.Code);
 
-            if (string.Equals(row.Code, Unformattable, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             object?[] arguments = [.. Enumerable.Repeat<object?>("x", Holes(row.Template))];
             Should.NotThrow(() => table.Format(row.Code, arguments), row.Code);
         }
     }
 
     /// <summary>
-    /// Exactly one published row is unformattable, and it is the one FS-02 prints with a
-    /// human-readable either/or. A second would be a new defect arriving with a new row rather than
-    /// a known one carried forward, which is the difference this test exists to keep visible.
+    /// No published row is an invalid composite format string. W2110 was the one that was: FS-02
+    /// printed its human-readable either/or with single braces, which
+    /// <see cref="string.Format(IFormatProvider, string, object?[])"/> reads as a malformed hole and
+    /// rejects, and it threw the moment §15 rule 2 raised it. FS-02's table now spells the braces
+    /// doubled (a maintainer decision). Stated as an empty <em>set</em> rather than a count, so the offending
+    /// codes are named when it fails and no row is grandfathered by position.
     /// </summary>
     [Fact]
-    public void Exactly_one_published_row_is_not_a_valid_composite_format_string()
+    public void No_published_row_is_an_invalid_composite_format_string()
     {
         var table = WarningMessageTable.Create(
             NumberFormatWarnings.Rows.Select(
@@ -192,7 +180,7 @@ public sealed class NumberFormatWarningsTests
                 .Select(static row => row.Code),
         ];
 
-        broken.ShouldBe([Unformattable]);
+        broken.ShouldBeEmpty();
     }
 
     [Fact]
