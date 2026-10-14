@@ -93,6 +93,55 @@ public sealed class SectionSelectionTests
     }
 
     [Fact]
+    public void Every_text_section_leaves_the_positional_list_and_not_only_the_first()
+    {
+        // §3 says it in the plural — "Text sections are removed from the numeric positional list
+        // above" — and §6's input line repeats it: "non-text sections `S[0..k-1]` in original order
+        // (text sections removed, §3)". So `0;@;@` has three sections in the file and ONE in §6's
+        // list: −5 is step 2.1 and §7 step 8 supplies the minus. Removing only the first text
+        // section makes it step 2.2, which hands a number to a section §12 owns and §6's input line
+        // says is not in the list at all.
+        var engine = new NumberFormatEngine();
+        CompiledFormat compiled = engine.Compile("0;@;@", CultureSpec.EnUs, date1904: false, Palette);
+
+        // §4 admits the code — the point of the case is that a legal code selects, not that an
+        // illegal one is refused — so nothing here rides on §5 step 6's substitute.
+        compiled.Diagnostics.ShouldBeEmpty();
+        engine.Format(CellValue.ForNumber(-5), compiled).Segments.ShouldBe([new OutText("-5")]);
+
+        // One position further along, where the second text section is also §3's positional fourth:
+        // the list is the two numeric sections, so step 2.2 sends 0 to `S[0]` and −5 to `S[1]` as
+        // |v| with no automatic minus. Counting the fourth section would make it step 2.3 and select
+        // an `@` for the zero.
+        Render("0;0;@;@", 0).Segments.ShouldBe([new OutText("0")]);
+        Render("0;0;@;@", -5).Segments.ShouldBe([new OutText("5")]);
+        Render("0;0;@;@", 5).Segments.ShouldBe([new OutText("5")]);
+    }
+
+    [Fact]
+    public void A_second_text_section_is_not_step_1_point_3s_unconditional_fallback_either()
+    {
+        // The same rule in §6 step 1's conditional mode, one text section further along than
+        // A_text_section_is_not_step_1_point_3s_unconditional_fallback reaches — and the shape that
+        // needs neither a negative nor a zero to get there, because the condition routes any value.
+        // `[<0]0;@;@` on 1234.5: both `@` sections leave the list, so `k = 1`, 1.1 does not match,
+        // there is no `S[1]` for 1.2 and nothing later for 1.3 — step 1.4's hash and its W2105.
+        // Keeping the second `@` in the list would make it 1.3's "first later unconditional
+        // section" and render the value through it. 1234.5 is the first entry of `Rendlio.Fuzz`'s
+        // five-value battery on purpose: `NumberFormatParse.IsStagedFormatPath` declares only a
+        // NotImplementedException carrying §-marker, so the InvalidOperationException this shape
+        // used to raise was a nightly `NumberFormatParse` crash waiting on a corpus seed.
+        FormatResult result = Render("[<0]0;@;@", 1234.5);
+
+        result.Segments.ShouldBe([new OutFill('#')]);
+        result.Diagnostics.ShouldHaveSingleItem().Code
+            .ShouldBe(NumberFormatWarnings.NoConditionalSectionMatched);
+
+        // The matching arm still renders through the numeric section, sign-preserved (step 1.1).
+        Render("[<0]0;@;@", -3).Segments.ShouldBe([new OutText("-3")]);
+    }
+
+    [Fact]
     public void A_fourth_section_is_the_text_section_even_when_it_spells_no_at_sign()
     {
         // §3's four-section row makes the fourth section text, and the compiler applies that by

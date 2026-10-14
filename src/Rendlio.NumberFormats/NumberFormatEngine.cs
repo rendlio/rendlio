@@ -262,24 +262,18 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// which is what routes a number to §12 rule 4 rather than to §6.
     /// </summary>
     /// <remarks>
-    /// Every text section is removed, not just the one §12 selects, which is why this is not
-    /// <see cref="SectionSelector.NumericSectionCount"/>: that excludes only the section at
-    /// <see cref="CompiledFormat.TextSectionIndex"/>, because §6's positional list is the question
-    /// it answers. <c>"first"@;"second"@</c> is a text-only program holding two text sections, and
-    /// §12 rule 4 renders it through the first — OPEN-6, shipped as §3's words.
+    /// <para>Every text section is removed, not just the one §12 selects — and that is exactly what
+    /// §6's <c>k</c> counts, so this asks <see cref="SectionSelector.NumericSectionCount"/> rather
+    /// than restating §3's removal rule a second time. The two questions stay distinct at their call
+    /// sites: this one is §3's "if only text sections exist", which decides whether §6 runs at all,
+    /// and the count is §6's own <c>k</c>. Stating the rule once is deliberate — the reading under
+    /// which only the section at <see cref="CompiledFormat.TextSectionIndex"/> left the list is the
+    /// defect this delegation closes, and it survived because the rule was written twice.</para>
+    /// <para><c>"first"@;"second"@</c> is a text-only program holding two text sections, and §12
+    /// rule 4 renders it through the first — OPEN-6, shipped as §3's words.</para>
     /// </remarks>
-    private static bool EverySectionIsText(CompiledFormat format)
-    {
-        foreach (FormatSection section in format.Sections)
-        {
-            if (section.Kind != SectionKind.Text)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool EverySectionIsText(CompiledFormat format) =>
+        SectionSelector.NumericSectionCount(format) == 0;
 
     /// <summary>
     /// §6 step 1.4's outcome: the hash fill, its W2105, and the two flags the step names.
@@ -423,13 +417,14 @@ public sealed class NumberFormatEngine : INumberFormatEngine
     /// <summary>The FS-02 section that lands a staged section kind's rendering.</summary>
     private static string Owner(SectionKind kind) => kind switch
     {
-        // No section kind with a renderer reaches here any more: §11's General, §7 step 11's
-        // literal-only section, §7 steps 1–10's plain numeric one, §8's scientific one, §9's
-        // fraction, §10.1–§10.4's date section and §10.5–§10.6's elapsed one all render above. One
-        // path in survives, and it is a defect rather than staged work: §3 removes text sections
-        // from §6's positional list, but the selector drops only the first, so `0;@;@` on a
-        // negative selects the second and arrives here. That one is `main`'s — RE-309 — and this
-        // message misdescribes it. The scaffolding stays until the front's closing work item goes.
+        // No section kind reaches here at all any more. Every kind with a renderer returns above —
+        // §11's General, §7 step 11's literal-only section, §7 steps 1–10's plain numeric one, §8's
+        // scientific one, §9's fraction, §10.1–§10.4's date section and §10.5–§10.6's elapsed one —
+        // and Text is not a kind §6 can select: §3 removes text sections from the positional list,
+        // every one of them (SectionSelector.IsPositional), so no walk of that list yields one. The
+        // last path in was the reading under which only the FIRST left the list, which sent
+        // `0;@;@` on a negative here with a message describing staged work that had already
+        // landed — RE-309, fixed. The scaffolding stays until the front's closing work item goes.
         _ => throw new InvalidOperationException(
             $"FS-02 stages no renderer for a {kind} section; this engine renders it."),
     };

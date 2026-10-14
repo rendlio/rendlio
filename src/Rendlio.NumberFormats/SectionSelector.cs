@@ -12,8 +12,8 @@ namespace Rendlio.NumberFormats;
 /// format's minus twice, and one that always took <c>|v|</c> would lose the conditional fallback's.
 /// §7 step 8 then emits a minus for whatever it is given, which is why "sign-preserved" and
 /// "applied to <c>|v|</c>" are expressed here as the value handed on.</para>
-/// <para>Allocation-free: the positional list §6 indexes is §3's section array with the text section
-/// skipped, and at most four sections exist (§3), so <see cref="At"/> walks it rather than
+/// <para>Allocation-free: the positional list §6 indexes is §3's section array with the text
+/// sections skipped, and at most four sections exist (§3), so <see cref="At"/> walks it rather than
 /// materialising it once per rendered cell.</para>
 /// </remarks>
 internal static class SectionSelector
@@ -30,7 +30,7 @@ internal static class SectionSelector
     internal const char NoMatchFill = '#';
 
     /// <summary>
-    /// How many sections §6's positional list holds: the program's sections with the text section
+    /// How many sections §6's positional list holds: the program's sections with the text sections
     /// removed (§3). Zero means the code is text-only, which routes a numeric value through §12
     /// rather than through §6.
     /// </summary>
@@ -41,7 +41,7 @@ internal static class SectionSelector
         int count = 0;
         for (int index = 0; index < format.Sections.Length; index++)
         {
-            if (index != format.TextSectionIndex)
+            if (IsPositional(format.Sections[index]))
             {
                 count++;
             }
@@ -179,15 +179,15 @@ internal static class SectionSelector
                 $"FS-02 §6 step 2 names S[{position}] at this section count, but the program has no such section."));
 
     /// <summary>
-    /// §6's <c>S[position]</c>: the position'th section of the program with the text section removed
-    /// (§3), or null when the list is shorter than that.
+    /// §6's <c>S[position]</c>: the position'th section of the program with the text sections
+    /// removed (§3), or null when the list is shorter than that.
     /// </summary>
     private static FormatSection? At(CompiledFormat format, int position)
     {
         int seen = 0;
         for (int index = 0; index < format.Sections.Length; index++)
         {
-            if (index == format.TextSectionIndex)
+            if (!IsPositional(format.Sections[index]))
             {
                 continue;
             }
@@ -202,6 +202,32 @@ internal static class SectionSelector
 
         return null;
     }
+
+    /// <summary>
+    /// §3's removal rule, stated once: whether a section is in §6's positional list at all.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Every</b> text section leaves the list, not only the first. §3 says it in the plural
+    /// — "Text sections are removed from the numeric positional list above; numeric selection runs
+    /// over the remaining sections in order" — and §6's input line repeats it: "non-text sections
+    /// <c>S[0..k-1]</c> in original order (text sections removed, §3)". Testing
+    /// <see cref="CompiledFormat.TextSectionIndex"/> instead would remove only the first, because
+    /// that index is §12 rule 1's question — <em>which</em> text section a text value takes — and a
+    /// program may hold more than one (<b>OPEN-6</b> names <c>0;@;@</c> itself). Under that reading
+    /// <c>0;@;@</c> on −5 is §6 step 2.2 and selects an <c>@</c> section for a number — a rendering
+    /// §12 rule 4 reaches only when the program has no positional section at all, and which §6
+    /// therefore has no step for.</para>
+    /// <para>The predicate is a method rather than the same comparison written twice because the two
+    /// callers must agree exactly: <see cref="Required"/> rests on
+    /// <see cref="NumericSectionCount"/> counting precisely the positions <see cref="At"/> answers,
+    /// and a count that drifted from the walk is how an ordinary code becomes a hashed cell.</para>
+    /// <para><see cref="SectionKind.Text"/> is §3's own predicate and not a proxy for it: §5 step 3
+    /// gives that kind to every section carrying <c>@</c> and to §3's positional fourth section,
+    /// which §3's count table makes text without one.</para>
+    /// </remarks>
+    /// <param name="section">A section of the program, in source order.</param>
+    /// <returns>Whether §6's list holds it.</returns>
+    private static bool IsPositional(FormatSection section) => section.Kind != SectionKind.Text;
 }
 
 /// <summary>What FS-02 §6 chose for one value.</summary>

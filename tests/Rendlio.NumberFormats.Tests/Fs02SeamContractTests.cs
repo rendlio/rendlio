@@ -47,6 +47,12 @@ public sealed class Fs02SeamContractTests
     /// <summary>The fixture README OPEN-23's task names alongside the suite.</summary>
     private const string FractionReadme = "spec/fixtures/NUM/fractions/README.md";
 
+    /// <summary>§12's suite — the site FS-02's OPEN-6 row names for the ordering reading it ships.</summary>
+    private const string TextTests = "tests/Rendlio.NumberFormats.Tests/TextSectionTests.cs";
+
+    /// <summary>The fixture README OPEN-6's task names alongside the suite.</summary>
+    private const string TextAtReadme = "spec/fixtures/NUM/text-at/README.md";
+
     /// <summary>The sentence FS-12 §5 rests its no-override ruling on.</summary>
     private const string OverrideUniversal = "Every override in the rows above decides";
 
@@ -976,9 +982,9 @@ public sealed class Fs02SeamContractTests
         // contiguous, every row with a question and a task — and never whether a citation points at
         // the row it means.
         //
-        // The rows are their own oracle. Three of the twenty-four name the suite that pins the
+        // The rows are their own oracle. Four of the twenty-four name the suite that pins the
         // reading they ship, in a "the pinned sites are …" or "re-point … at it" clause, so a
-        // citation of one of those three from a different suite is provably stale. Rows that name no
+        // citation of one of those four from a different suite is provably stale. Rows that name no
         // suite — OPEN-2's tie rule, OPEN-15's rejection list, §7's OPEN-16/17/18 — are citable from
         // anywhere and are deliberately left alone.
         // Whole lines rather than OpenRow's cells, and the reason is load-bearing: OPEN-22's
@@ -1000,7 +1006,8 @@ public sealed class Fs02SeamContractTests
 
         // Read before anything is compared against it: a map that found nothing would make the
         // sweep below pass vacuously, which is the one failure this test cannot afford.
-        pinned.Count.ShouldBe(3);
+        pinned.Count.ShouldBe(4);
+        pinned["6"].ShouldBe(nameof(TextSectionTests));
         pinned["22"].ShouldBe(nameof(ElapsedRenderingTests));
         pinned["23"].ShouldBe(nameof(FractionSectionRenderingTests));
         pinned["24"].ShouldBe(nameof(FractionSectionRenderingTests));
@@ -1009,6 +1016,12 @@ public sealed class Fs02SeamContractTests
         RepoPaths.Text(FractionTests).ShouldContain("OPEN-23");
         RepoPaths.Text(FractionTests).ShouldContain("OPEN-24");
         RepoPaths.Text(FractionReadme).ShouldContain("OPEN-23");
+
+        // …and OPEN-6's two, the same way. The row names the suite because a fixture case for an
+        // unpinned ordering would read as a measured expectation, which is a claim the fixture's own
+        // README makes too — so both sites have to keep citing the row that licenses it.
+        RepoPaths.Text(TextTests).ShouldContain("OPEN-6");
+        RepoPaths.Text(TextAtReadme).ShouldContain("OPEN-6");
 
         // …and OPEN-24 names one test *method*, which nothing else in the tree would notice being
         // renamed out from under it. `nameof` is what makes the rename a compile error here.
