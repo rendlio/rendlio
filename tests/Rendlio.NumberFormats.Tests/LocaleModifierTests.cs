@@ -31,6 +31,9 @@ public sealed class LocaleModifierTests
     /// <summary>The same day at 18:00, so a system <em>time</em> format has a time to show.</summary>
     private const double SerialWithTime = 44_927.75;
 
+    /// <summary>The same day at 06:00 — the AM side of the designator §10.4 picks on the hour.</summary>
+    private const double SerialAtSixAm = 44_927.25;
+
     /// <summary>A backticked span of a §15 rule, in source order.</summary>
     private static readonly Regex Quoted = new(
         @"`(?<span>[^`]*)`",
@@ -349,6 +352,158 @@ public sealed class LocaleModifierTests
         Only(unlisted).Kind.ShouldBe(DiagnosticKind.UnknownLocaleId);
         unlisted.Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
         Render("[$-0463]#,##0.00", 1234.5).Segments.ShouldBe([new OutText("1,234.50")]);
+    }
+
+    // ---- §15's opening paragraph: the five fields the section culture decides ----
+
+    [Fact]
+    public void The_section_cultures_group_sizes_are_the_modifiers_and_not_the_engines()
+    {
+        // §15's opening paragraph names the five fields the LCID's CultureSpec supplies, and group
+        // sizes are the one of them nothing renders through a modifier: CultureSnapshotRenderingTests
+        // sweeps all 26 rows through a decimal separator, and NumberSectionRenderingTests drives the
+        // sizes through the ENGINE culture. A renderer that read `GroupSizes` off the engine culture
+        // while reading `DecimalSep` off the section would be green in both.
+        CultureSpec india = ExpectedStrings.Culture("hi-IN");
+
+        // The premise, from the snapshot rather than transcribed: hi-IN is §15.4's one row whose
+        // sizes are not en-US's, which is what makes the pair below falsifiable at all.
+        india.GroupSizes.SequenceEqual(CultureSpec.EnUs.GroupSizes).ShouldBeFalse(
+            "§1 prints \"[3] en-US, [3,2] hi-IN\" as the reason GroupSizes is a list; if the "
+            + "snapshot ever agreed on the two, this test would assert nothing.");
+
+        // Same code, same value, one modifier apart — and the engine culture is en-US throughout,
+        // so the second grouping can only have come from 0439's row.
+        Render("#,##0", 12345678).Segments.ShouldBe([new OutText("12,345,678")]);
+        Render("[$-439]#,##0", 12345678).Segments.ShouldBe([new OutText("1,23,45,678")]);
+    }
+
+    [Fact]
+    public void The_section_cultures_designators_are_the_modifiers_and_not_the_engines()
+    {
+        // The last of §15's five fields, and the other one no modifier reaches today: §10.4 says
+        // `AM/PM` renders "the culture designators", and §15 says which culture that is for a
+        // section carrying a modifier. hi-IN's are lowercase where en-US's are not, so the two
+        // renderings differ in a character rather than in a separator.
+        //
+        // The uppercase token spelling on purpose: OPEN-7 is open on what a lowercase `am/pm` token
+        // renders and §10.4's shipped sentence covers `AM/PM` outright. What is asserted here is
+        // *which culture* the designator came from, so the expectation is read out of the snapshot
+        // rather than transcribed — a regenerated CultureData moves this test with it.
+        CultureSpec india = ExpectedStrings.Culture("hi-IN");
+
+        india.PmDesignator.ShouldNotBe(CultureSpec.EnUs.PmDesignator);
+        india.AmDesignator.ShouldNotBe(CultureSpec.EnUs.AmDesignator);
+
+        Render("h:mm AM/PM", SerialWithTime).Segments
+            .ShouldBe([new OutText("6:00 " + CultureSpec.EnUs.PmDesignator)]);
+        Render("[$-439]h:mm AM/PM", SerialWithTime).Segments
+            .ShouldBe([new OutText("6:00 " + india.PmDesignator)]);
+
+        // Both designators, because §10.4 picks between them on the hour and a section that
+        // delivered one from the right culture could still be reading the other from the wrong one.
+        Render("[$-439]h:mm AM/PM", SerialAtSixAm).Segments
+            .ShouldBe([new OutText("6:00 " + india.AmDesignator)]);
+    }
+
+    [Fact]
+    public void S15_4s_ar_SA_row_supplies_its_separators_and_leaves_the_digits_Latin()
+    {
+        // §15.4 gives one row a parenthetical — "ar-SA (numerals kept Latin in M1)" — and §1's
+        // culture-snapshot paragraph scopes it: digit shaping is neither snapshotted nor applied,
+        // while the separators are snapshotted verbatim like every other row's. Both halves are one
+        // rendering, and this is the M1 contract the WI names as "nothing to do here beyond not
+        // adding it" — an assertion is what makes *not adding it* observable.
+        CultureSpec arabic = ExpectedStrings.Culture("ar-SA");
+
+        FormatResult result = Render("[$-401]#,##0.00", 1234.5);
+
+        result.Segments.ShouldBe(
+            [new OutText("1" + arabic.GroupSep + "234" + arabic.DecimalSep + "50")]);
+
+        // The separators above are non-ASCII, so the digits beside them are the whole of the claim:
+        // `char.IsDigit` is true of the Arabic-Indic digits too, which is what a shaping step would
+        // have produced and what this rules out.
+        string text = ((OutText)result.Segments.ShouldHaveSingleItem()).Text;
+
+        text.Where(char.IsDigit).ShouldAllBe(static digit => digit >= '0' && digit <= '9');
+        text.Count(char.IsDigit).ShouldBe(6);
+    }
+
+    // ---- "the section culture": the modifier's scope is its own section ----
+
+    [Fact]
+    public void Each_section_takes_its_own_modifier_and_a_section_without_one_takes_the_engine()
+    {
+        // §15 says the LCID selects the SECTION culture and §3 gives a code up to four sections, so
+        // the word is load-bearing: two modifiers in one code must not collapse to one culture, and
+        // a section with no modifier of its own must take "otherwise the engine culture" rather than
+        // inherit the section before it. Nothing else in the suite reaches `Sections[1].Culture`.
+        CompiledFormat both = Compile("[$-407]#,##0.00;[$-409]#,##0.00");
+
+        both.Diagnostics.ShouldBeEmpty();
+        both.Sections[0].Culture.Bcp47.ShouldBe("de-DE");
+        both.Sections[1].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+
+        // Through the rendering as well, because a compiled `Culture` no renderer consulted would
+        // look identical here. §6 step 2.2: two sections, a negative value takes the second against
+        // |v| with no auto minus.
+        Render("[$-407]#,##0.00;[$-409]#,##0.00", 1234.5).Segments
+            .ShouldBe([new OutText("1.234,50")]);
+        Render("[$-407]#,##0.00;[$-409]#,##0.00", -1234.5).Segments
+            .ShouldBe([new OutText("1,234.50")]);
+
+        // And the same pair with the two modifiers swapped, which is the half that can fail: 0409
+        // is the engine culture, so a second section that had silently kept the engine culture
+        // rather than reading its own modifier would be green on every line above. Here the second
+        // section is the one that must NOT be en-US.
+        CompiledFormat swapped = Compile("[$-409]#,##0.00;[$-407]#,##0.00");
+
+        swapped.Diagnostics.ShouldBeEmpty();
+        swapped.Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+        swapped.Sections[1].Culture.Bcp47.ShouldBe("de-DE");
+        Render("[$-409]#,##0.00;[$-407]#,##0.00", 1234.5).Segments
+            .ShouldBe([new OutText("1,234.50")]);
+        Render("[$-409]#,##0.00;[$-407]#,##0.00", -1234.5).Segments
+            .ShouldBe([new OutText("1.234,50")]);
+
+        // The bare second section: en-US, and not the de-DE the section before it selected.
+        CompiledFormat bare = Compile("[$-407]#,##0.00;#,##0.00");
+
+        bare.Diagnostics.ShouldBeEmpty();
+        bare.Sections[1].Culture.ShouldBeSameAs(CultureSpec.EnUs);
+        Render("[$-407]#,##0.00;#,##0.00", -1234.5).Segments.ShouldBe([new OutText("1,234.50")]);
+    }
+
+    [Fact]
+    public void Rules_1_and_2_run_in_a_section_that_is_not_the_first_one()
+    {
+        // Both new rules are reached from `ScanLocale`, which the scanner runs once per section —
+        // but every assertion above puts the modifier in section 1. A rule wired to the first
+        // section's scan would pass all of them and would silently drop the loss it exists to
+        // report the moment the modifier moved.
+        //
+        // Rule 1 in the second section: one diagnostic, from there, naming the same two values.
+        CompiledFormat stripped = Compile("#,##0.00;[$-04010407]#,##0.00");
+
+        Only(stripped).Kind.ShouldBe(DiagnosticKind.LocaleHighBitsStripped);
+        Only(stripped).MessageArgs.ShouldBe([0x04010407, "[$-0407]"]);
+        stripped.Sections[1].Culture.Bcp47.ShouldBe("de-DE");
+        Render("#,##0.00;[$-04010407]#,##0.00", -1234.5).Segments
+            .ShouldBe([new OutText("1.234,50")]);
+
+        // Rule 2 in the second section: the pattern is spliced into the section that carried the
+        // modifier and into no other, and the W2110 is emitted from there. Asserted on the compiled
+        // program rather than on a rendering, because §6 step 2.2 would hand this section a negative
+        // serial and §10.1 has its own answer for those — one §15 does not reach.
+        CompiledFormat expanded = Compile("0.00;[$-F800]");
+
+        Only(expanded).Kind.ShouldBe(DiagnosticKind.SystemFormatExpanded);
+        Only(expanded).Status.ShouldBe(DiagnosticStatus.Approximated);
+        expanded.Sections[0].Kind.ShouldBe(SectionKind.Number);
+        expanded.Sections[1].Kind.ShouldBe(SectionKind.Date);
+        expanded.Sections[1].Tokens.ShouldBe(
+            Compile(FormatSectionScanner.SystemLongDatePattern).Sections[0].Tokens);
     }
 
     /// <summary>One numbered rule of §15, from its opening to the end of its line.</summary>
