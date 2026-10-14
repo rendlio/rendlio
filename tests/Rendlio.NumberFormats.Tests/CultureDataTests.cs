@@ -189,9 +189,11 @@ public sealed class CultureDataTests
     }
 
     /// <summary>
-    /// §15 rule 3's misses. Rules 1 and 2 are the §15 child's; until it lands, a high-bit LCID and
-    /// the two system formats are rule-3 misses here — which is the documented fallback, and is
-    /// what this assertion pins so that half of rule 1 cannot arrive by accident.
+    /// §15 rule 3's misses, at the level of the table rather than of the modifier. The lookup is
+    /// exact and knows nothing about rules 1 and 2: <c>F800</c> and <c>F400</c> must stay absent
+    /// here, or rule 2's two system formats would be shadowed by a snapshot row, and a high-bit LCID
+    /// must miss, because rule 1's stripping is <c>FormatSectionScanner</c>'s and not this table's.
+    /// What each of those spellings does once the rules run is <c>LocaleModifierTests</c>'.
     /// </summary>
     /// <param name="localeId">An LCID outside the 26.</param>
     [Theory]

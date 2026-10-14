@@ -127,10 +127,38 @@ internal static class FormatSectionScanner
     private const string ColorPrefix = "COLOR";
 
     /// <summary>
+    /// §15 rule 1's low 16 bits. An LCID above this carries the calendar/numeral-system variant in
+    /// its high bits; the variant is dropped and the strip reported (W2103).
+    /// </summary>
+    private const int LocaleIdMask = 0xFFFF;
+
+    /// <summary>§15 rule 2's system long date.</summary>
+    private const int SystemLongDateLocaleId = 0xF800;
+
+    /// <summary>§15 rule 2's system time.</summary>
+    private const int SystemTimeLocaleId = 0xF400;
+
+    /// <summary>
     /// §4's unquoted literal set, verbatim, less <c>/</c> — that one is matched earlier as
     /// <see cref="ScanKind.Slash"/> because §9 may make it a fraction separator instead.
     /// </summary>
     private const string UnquotedLiterals = "$+-():! ^&'~{}<>=";
+
+    /// <summary>
+    /// §15 rule 2's expansion of <c>[$-F800]</c>, the system long date, verbatim from the FS.
+    /// </summary>
+    /// <remarks>
+    /// A <b>fixed</b> pattern, not a per-culture one: what desktop Excel expands this modifier to
+    /// on each culture is <b>OPEN-9</b>, whose probe battery owns replacing this constant and §15
+    /// rule 2's sentence together. Shipping the FS's pattern is the documented fallback, not a
+    /// claim about Excel — and it renders in the engine culture, which is the other half of the
+    /// rule (see <see cref="ScanLocale"/>).
+    /// </remarks>
+    internal const string SystemLongDatePattern = "dddd, mmmm dd, yyyy";
+
+    /// <summary>§15 rule 2's expansion of <c>[$-F400]</c>, the system time, verbatim from the FS.</summary>
+    /// <remarks>Same standing as <see cref="SystemLongDatePattern"/>: fixed, engine culture, OPEN-9.</remarks>
+    internal const string SystemTimePattern = "h:mm:ss AM/PM";
 
     /// <summary>Tokenizes a section.</summary>
     /// <param name="section">The section text, escapes and quotes in place.</param>
@@ -316,7 +344,7 @@ internal static class FormatSectionScanner
 
         if (content.Length > 0 && content[0] == '$')
         {
-            ScanLocale(content, scan, engineCulture);
+            ScanLocale(content, scan, engineCulture, palette);
             return next;
         }
 
@@ -369,7 +397,30 @@ internal static class FormatSectionScanner
             DiagnosticStatus.Unsupported,
             [token]));
 
-    private static void ScanLocale(string content, SectionScan scan, CultureSpec engineCulture)
+    /// <summary>
+    /// §15's <c>[$</c> currency-literal <c>-</c> LCID-hex <c>]</c> modifier: the currency literal
+    /// at the modifier's position, then rules 1–4 in the order §15 numbers them.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The rules compose in their printed order</b>, which is what makes rule 1 a
+    /// pre-processing step rather than a fourth branch: it decides <em>which</em> LCID rules 2–4
+    /// read. <c>[$-04010409]</c> is therefore a high-bit strip onto <c>0409</c> — W2103, and en-US
+    /// resolved by rule 4 — and not a rule-3 miss on a value no snapshot could ever carry.</para>
+    /// <para><b>Every branch below is reported.</b> Rules 1 and 2 grade
+    /// <c>F-NUM-locale</c> <c>approximated</c> because the section renders something the workbook
+    /// did not ask for; rule 3 grades no feature and its warning is the whole report entry (§1
+    /// consequence 1). Only rule 4 — a snapshotted LCID resolved as written — is silent, because
+    /// resolving a covered locale deviates from nothing.</para>
+    /// </remarks>
+    /// <param name="content">The bracket content, <c>$</c> included and the brackets stripped.</param>
+    /// <param name="scan">The section being scanned.</param>
+    /// <param name="engineCulture">The engine culture rules 2 and 3 fall back to.</param>
+    /// <param name="palette">The palette, for tokenizing rule 2's expansion through this same scanner.</param>
+    private static void ScanLocale(
+        string content,
+        SectionScan scan,
+        CultureSpec engineCulture,
+        IReadOnlyList<uint> palette)
     {
         // §15's syntax is [$ currency-literal - LCID-hex ]. The literal may be empty and may itself
         // contain '-', so the separator is the LAST '-': that is the only reading under which both
@@ -404,22 +455,123 @@ internal static class FormatSectionScanner
             scan.Items.Add(new ScanItem { Kind = ScanKind.Literal, Text = currency });
         }
 
+        localeId = StripHighBits(localeId, scan);
+        if (localeId is SystemLongDateLocaleId or SystemTimeLocaleId)
+        {
+            ExpandSystemFormat(localeId, scan, engineCulture, palette);
+            return;
+        }
+
         if (CultureData.TryGet(localeId, out CultureSpec culture))
         {
+            // §15 rule 4: the snapshot's own instance, not a copy — §5's cache key is the tag, so
+            // two compilations of the same locale must not disagree about the culture behind it.
             scan.Culture = culture;
             return;
         }
 
         // §15 rule 3: outside the snapshot, the engine culture applies and the miss is reported.
-        // Rules 1 (high-bit stripping, W2103) and 2 (F800/F400 system formats, W2110) are the §15
-        // child's and are reached here as rule-3 misses meanwhile — reported rather than expanded
-        // into a guess §15 leaves to OPEN-9. That is why the lookup above is on the LCID exactly as
-        // written, high bits included: stripping them here would silently implement half of rule 1.
+        // The LCID named is the one the lookup actually used — rule 1 has already stripped it, so a
+        // `[$-10405]` reports the 0405 that missed rather than a value no snapshot could hold.
         scan.Diagnostics.Add(new FormatDiagnostic(
             DiagnosticKind.UnknownLocaleId,
             NumberFormatWarnings.UnknownLocaleId,
             Status: null,
             [localeId, engineCulture.Bcp47]));
+    }
+
+    /// <summary>
+    /// §15 rule 1: an LCID above 16 bits carries a calendar/numeral-system variant the engine does
+    /// not implement. The variant is dropped, the low 16 bits are kept, and the loss is reported.
+    /// </summary>
+    /// <remarks>
+    /// <b>W2103's two template holes are §16's, and this path fills them with the facts it has at
+    /// the decision point.</b> FS-02's Warning-codes table gives the code one wording —
+    /// <c>Built-in numFmtId {id} approximated with '{code}'</c> — and assigns it to two unrelated
+    /// paths, §16's built-in id resolution and this one; §1 consequence 3 requires both holes to
+    /// carry values rather than a string this module rendered. So <c>{id}</c> is the LCID the
+    /// modifier wrote and <c>{code}</c> is the modifier spelling of the LCID actually used: what
+    /// was asked for, and what it was approximated with. The resolved culture is deliberately not
+    /// used — rule 1 fires before the lookup, and a diagnostic recorded at the decision point
+    /// cannot name an outcome two rules later (FS-00 §3).
+    /// </remarks>
+    /// <param name="localeId">The LCID as the modifier wrote it.</param>
+    /// <param name="scan">The section being scanned.</param>
+    /// <returns>The LCID rules 2–4 read: the low 16 bits.</returns>
+    private static int StripHighBits(int localeId, SectionScan scan)
+    {
+        if (localeId <= LocaleIdMask)
+        {
+            return localeId;
+        }
+
+        int stripped = localeId & LocaleIdMask;
+        scan.Diagnostics.Add(new FormatDiagnostic(
+            DiagnosticKind.LocaleHighBitsStripped,
+            NumberFormatWarnings.BuiltInApproximated,
+            DiagnosticStatus.Approximated,
+            [localeId, "[$-" + stripped.ToString("X4", CultureInfo.InvariantCulture) + "]"]));
+        return stripped;
+    }
+
+    /// <summary>
+    /// §15 rule 2: <c>[$-F800]</c> and <c>[$-F400]</c> expand to the fixed patterns §15 pins for
+    /// them, rendered in the engine culture, reported W2110 and <c>approximated</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The pattern is spliced in at the modifier's position, and nothing else in the
+    /// section is touched.</b> §15 says "expand to", and a splice is the reading that loses
+    /// nothing: replacing the section's other tokens would discard characters the workbook wrote
+    /// with no W-code that says so, which FS-00 §3's no-silent-approximation rule forbids. The
+    /// visible consequence is that <c>[$-F800]dddd, mmmm dd, yyyy</c> — the spelling desktop Excel
+    /// writes — renders the long date twice. That is reported rather than silent, and
+    /// <b>OPEN-9</b> owns measuring it: its row asks both what Excel expands these to per culture
+    /// and whether the expansion replaces the rest of the section.</para>
+    /// <para>The expansion goes back through this same tokenizer rather than through a second
+    /// grammar, so its tokens are §4's — which is also why a section that mixes it with digit
+    /// placeholders (<c>[$-F800]0.00</c>) reaches §5 step 6's "digit placeholder in a date section"
+    /// like any other such code.</para>
+    /// <para><b>The engine culture is set rather than left implicit.</b> Rule 2 states the two
+    /// patterns render in it, so a <c>[$-407]</c> earlier in the same section must not carry into
+    /// them. A locale modifier <em>after</em> this one still wins, which is the section culture's
+    /// existing last-modifier-wins behaviour and is left as it is: §15 words one modifier per
+    /// section and pins no rule for a second.</para>
+    /// </remarks>
+    /// <param name="localeId">The system LCID, already stripped by rule 1.</param>
+    /// <param name="scan">The section being scanned.</param>
+    /// <param name="engineCulture">The engine culture the expansion renders in.</param>
+    /// <param name="palette">The palette, threaded into the nested scan.</param>
+    private static void ExpandSystemFormat(
+        int localeId,
+        SectionScan scan,
+        CultureSpec engineCulture,
+        IReadOnlyList<uint> palette)
+    {
+        scan.Culture = engineCulture;
+
+        // The template FS-02 publishes for W2110 states its either/or in prose — `[$-{F800|F400}]`
+        // — so it declares no hole to fill and takes no argument. It is also not a valid composite
+        // format string, a defect this module carries verbatim under §1 consequence 2's
+        // publish-the-rows-as-printed ruling; NumberFormatWarnings' remarks and
+        // NumberFormatWarningsTests both name it, and repairing the wording is an FS edit.
+        scan.Diagnostics.Add(new FormatDiagnostic(
+            DiagnosticKind.SystemFormatExpanded,
+            NumberFormatWarnings.SystemFormatExpanded,
+            DiagnosticStatus.Approximated,
+            MessageArgs: []));
+
+        string pattern = localeId == SystemLongDateLocaleId ? SystemLongDatePattern : SystemTimePattern;
+        SectionScan expansion = Scan(pattern, engineCulture, palette);
+        if (expansion.Failure is not null)
+        {
+            // Unreachable while the two patterns are the constants above — LocaleModifierTests
+            // tokenizes both — and a throw rather than a silent partial splice because half an
+            // expansion is a rendering nothing in FS-02 describes.
+            throw new InvalidOperationException(
+                $"FS-02 §15 rule 2's expansion '{pattern}' did not tokenize: {expansion.Failure}.");
+        }
+
+        scan.Items.AddRange(expansion.Items);
     }
 
     private static void ScanCondition(string content, SectionScan scan)

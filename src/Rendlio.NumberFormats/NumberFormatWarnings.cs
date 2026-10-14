@@ -47,9 +47,14 @@ public sealed record NumberFormatWarning(string Code, DiagnosticSeverity Severit
 /// an either/or written for a human reader, which <see cref="string.Format(IFormatProvider, string, object?[])"/>
 /// parses as a malformed hole and rejects. The wording predates FS-02 §1's verbatim ruling and is
 /// carried unchanged rather than quietly repaired here: it is published wording, and repairing it
-/// is an FS edit. The emitter is the §15 culture child's, and it inherits this hazard together with
-/// the row. <c>NumberFormatWarningsTests</c> pins the count of unformattable rows at exactly one, so
-/// a <em>new</em> one fails the build.</para>
+/// is an FS edit. <c>NumberFormatWarningsTests</c> pins the count of unformattable rows at exactly
+/// one, so a <em>new</em> one fails the build.</para>
+/// <para><b>The emitter has landed and inherited the hazard.</b> §15 rule 2's expansion
+/// (<c>FormatSectionScanner.ExpandSystemFormat</c>) raises this row with no message argument,
+/// because the published wording declares no hole to fill — so nothing about the emitter makes the
+/// template formattable, and a caller that builds the report's table from <see cref="Rows"/> still
+/// throws the first time it formats this one. Repairing it stays an FS edit rather than a fix
+/// smuggled in beside the emitter.</para>
 /// </remarks>
 public static class NumberFormatWarnings
 {
