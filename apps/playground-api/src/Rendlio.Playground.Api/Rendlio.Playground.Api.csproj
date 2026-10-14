@@ -3,8 +3,10 @@
   <!--
     apps/playground-api/src/Rendlio.Playground.Api — the FS-16 §3 HTTP surface: an ACA app,
     .NET 10 minimal API (FS-16 §1 component row, no exceptions). B2-07 ships the error
-    envelope, the sample gallery, the kill switch and the ladder's first step; the real
-    conversion and diagnose ladders arrive with B2-08 and B2-10.
+    envelope, the sample gallery, the kill switch and the ladder's first step; B2-09 adds the
+    §3.2 status route with its resolution, body and SAS policy, behind storage ports whose Azure
+    adapters are their own work item; the real conversion and diagnose ladders arrive with B2-08
+    and B2-10.
 
     Framework references only — the ASP.NET Core shared framework, which the Web SDK adds
     implicitly. Zero NuGet packages, and that is a rule rather than a coincidence: the pins in

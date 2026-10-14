@@ -18,7 +18,7 @@ namespace Rendlio.Playground.Api.Jobs;
 /// has passed reaches the same two misses a job that never existed does — same body, same status,
 /// and the same two reads, so the two are not separable by timing either.</para>
 /// </remarks>
-internal static class JobStatusResolver
+internal static partial class JobStatusResolver
 {
     /// <summary>
     /// How long a minted URL lives. FS-16 §3.2: "SAS URLs are read-only, expiry now+1h, minted per
@@ -30,6 +30,7 @@ internal static class JobStatusResolver
     /// <param name="jobId">A job identifier already checked by <see cref="JobId.IsWellFormed"/>.</param>
     /// <param name="store">The FS-16 §6 containers.</param>
     /// <param name="minter">Mints the <c>done</c> response's URLs.</param>
+    /// <param name="logger">Where a worker's drift from the <c>status.json</c> contract is recorded.</param>
     /// <param name="mintedAt">
     /// The instant this GET was served. Read once by the caller and passed in, so every URL in one
     /// response carries one expiry — "minted per GET call" is about the call, not about the blob.
@@ -43,12 +44,14 @@ internal static class JobStatusResolver
         string jobId,
         IJobStore store,
         IArtefactSasMinter minter,
+        ILogger logger,
         DateTimeOffset mintedAt,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(minter);
+        ArgumentNullException.ThrowIfNull(logger);
 
         byte[]? record = await store.ReadStatusAsync(jobId, cancellationToken).ConfigureAwait(false);
         if (record is null)
@@ -58,6 +61,16 @@ internal static class JobStatusResolver
         }
 
         var document = JobStatusDocument.Parse(record);
+
+        if (document.ErrorCodeDrift is { } drift)
+        {
+            // JobErrorCodes.Project is the one place this API rewrites a worker-supplied value
+            // instead of refusing it, and what makes that defensible is that the rewrite reaches an
+            // operator rather than only a caller. This line is that half. Emitted per GET because
+            // the route holds nothing between polls — the same property StorageNotConfigured has —
+            // and a repeated warning about a broken contract is the right failure direction.
+            UnpublishedFailureCode(logger, drift);
+        }
 
         return document.State switch
         {
@@ -153,6 +166,12 @@ internal static class JobStatusResolver
 
         return url.AbsoluteUri;
     }
+
+    [LoggerMessage(
+        EventId = 3,
+        Level = LogLevel.Warning,
+        Message = "A job record's failure code {Drift} is not one this API publishes; it was answered as internal_error. The worker's status.json contract has drifted.")]
+    private static partial void UnpublishedFailureCode(ILogger logger, string drift);
 }
 
 /// <summary>The four <c>status</c> values FS-16 §3.2 puts on the wire, spelled once.</summary>

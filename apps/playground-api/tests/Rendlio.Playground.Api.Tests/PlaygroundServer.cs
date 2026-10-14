@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Rendlio.Playground.Api.Jobs;
 
 namespace Rendlio.Playground.Api.Tests;
@@ -70,6 +71,10 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// <param name="store">The two §6 containers.</param>
     /// <param name="minter">The SAS minter whose grants the policy assertions read.</param>
     /// <param name="time">The clock the one-hour expiry is measured from.</param>
+    /// <param name="logs">
+    /// Optional capture of what the service writes to its log. Supplied only by the tests that
+    /// assert on a log line; the rest leave the host's own providers alone.
+    /// </param>
     /// <param name="settings">Configuration entries, highest precedence.</param>
     /// <returns>The running server.</returns>
     /// <remarks>
@@ -81,6 +86,7 @@ internal sealed class PlaygroundServer : IAsyncDisposable
         IJobStore store,
         IArtefactSasMinter minter,
         TimeProvider time,
+        ILoggerProvider? logs = null,
         params (string Key, string? Value)[] settings) =>
         StartAsync(
             configureRoutes: null,
@@ -89,6 +95,14 @@ internal sealed class PlaygroundServer : IAsyncDisposable
                 services.AddSingleton(store);
                 services.AddSingleton(minter);
                 services.AddSingleton(time);
+
+                if (logs is not null)
+                {
+                    // An extra provider on the host's own factory rather than a logger handed to the
+                    // route: what is under test is that the SERVICE logs, so the log has to be
+                    // collected the way a real sink would collect it.
+                    services.AddSingleton(logs);
+                }
             },
             settings);
 
