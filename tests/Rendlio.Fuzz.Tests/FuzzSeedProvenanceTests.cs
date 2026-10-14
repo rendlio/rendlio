@@ -76,6 +76,8 @@ public class FuzzSeedProvenanceTests
     /// contributes four rows below rather than five.
     /// </summary>
     private const string BoolErrorFixture = NumFixtureArea + "/bool-error/" + ExpectedStringsFile;
+    /// <summary>FS-02 §15's fixture, whose cases carry thirteen locale-modifier codes.</summary>
+    private const string LocaleFixture = NumFixtureArea + "/locale-lcid/" + ExpectedStringsFile;
 
     /// <summary>FS-02 §10.5's fixture, whose cases carry seven elapsed codes and one date code.</summary>
     private const string ElapsedFixture = NumFixtureArea + "/elapsed/" + ExpectedStringsFile;
@@ -307,6 +309,22 @@ public class FuzzSeedProvenanceTests
         new("text-at-after-colored-literal.fmt", BoolErrorFixture, "[Red]\"x\"@"),
         new("text-at-with-color.fmt", BoolErrorFixture, "[Blue]@"),
         new("colored-literal-only.fmt", BoolErrorFixture, "[Red]\"n/a\""),
+        // FS-02 §15's fixture, in its case order. `currency-locale.fmt` is in this group and not in
+        // the hand-authored one below: it predates the fixture, and the fixture's row-43 case now
+        // quotes exactly the code it carries, so the seed has a source to be re-derived from.
+        new("locale-long-date-de.fmt", LocaleFixture, "[$-407]dddd, d. mmmm yyyy"),
+        new("currency-locale.fmt", LocaleFixture, "[$€-407]#,##0.00"),
+        new("locale-engine-default.fmt", LocaleFixture, "[$-409]#,##0.00"),
+        new("currency-literal-multichar.fmt", LocaleFixture, "[$USD -409]#,##0.00"),
+        new("dollar-sign-literal.fmt", LocaleFixture, "$#,##0.00"),
+        new("locale-last-snapshot-row.fmt", LocaleFixture, "[$-41F]#,##0.00"),
+        new("locale-outside-snapshot.fmt", LocaleFixture, "[$-0463]#,##0.00"),
+        new("locale-high-bits.fmt", LocaleFixture, "[$-04010409]#,##0.00"),
+        new("locale-high-bits-unknown.fmt", LocaleFixture, "[$-04010463]#,##0.00"),
+        new("system-long-date.fmt", LocaleFixture, "[$-F800]"),
+        new("system-time.fmt", LocaleFixture, "[$-F400]"),
+        new("system-long-date-high-bits.fmt", LocaleFixture, "[$-1F800]"),
+        new("system-long-date-with-pattern.fmt", LocaleFixture, "[$-F800]dddd, mmmm dd, yyyy"),
 
         // FS-02 §10.5's fixture, in its case order. `date-elapsed-fraction.fmt` below has carried
         // the corpus's only elapsed section since the start, and it is hand-authored and buried in a
@@ -439,12 +457,11 @@ public class FuzzSeedProvenanceTests
         // part seeds, they assert nothing and are not spec fixtures: no Excel behaviour is claimed
         // for them, and none is inferred from them.
         //
-        // The two locale codes are a pair, one per side of §15's lookup and one per spelling of its
-        // syntax: 0x0407 is in §15.4's snapshot and carries a currency literal, 0x0FFF is unassigned
-        // and carries none. The unassigned one is deliberate — 0x0407 was the corpus's W2104 seed
-        // until §15.4's snapshot landed and made it resolve, and an LCID no real culture claims is
-        // the only kind that a later snapshot cannot take away.
-        new("currency-locale.fmt", null, "[$€-407]#,##0.00"),
+        // 0x0FFF is unassigned, and that is deliberate: 0x0407 was the corpus's W2104 seed until
+        // §15.4's snapshot landed and made it resolve, and an LCID no real culture claims is the
+        // only kind a later snapshot cannot take away. The fixture's own rule-3 seed,
+        // `locale-outside-snapshot.fmt`, carries the real-but-unlisted 0x0463 instead, so the two
+        // fail for different reasons and a snapshot edit cannot silence both.
         new("unknown-locale.fmt", null, "[$-0FFF]#,##0.00"),
         new("thai-calendar-bare.fmt", null, "B2"),
         new("four-section-numeric.fmt", null, "#,##0.00_);[Red](#,##0.00);\"-\";@"),
@@ -576,6 +593,7 @@ public class FuzzSeedProvenanceTests
         fixtures.ShouldContain(FractionsFixture);
         fixtures.ShouldContain(FillSkipFixture);
         fixtures.ShouldContain(BuiltinsFixture);
+        fixtures.ShouldContain(LocaleFixture);
 
         // The one fixture whose codes are all seeded from elsewhere, so no row of the table names
         // it: without this line the sweep could stop discovering it and nothing would say so.
@@ -601,10 +619,11 @@ public class FuzzSeedProvenanceTests
         // §15 shapes that deliberately have no fixture, and
         // `A_format_code_seed_decodes_to_the_code_it_claims` already pins which rows claim one.
         FormatCodes.Count(origin => origin.Fixture is null).ShouldBe(
-            6,
+            5,
             "The FS-02 §4 and §15 shapes with no NUM fixture behind them. Keep this number honest: "
                 + "it is the corpus's debt to the fixture tree, in the same sense as the four "
-                + "hand-authored part seeds below.");
+                + "hand-authored part seeds below. It fell from six when NUM/locale-lcid landed and "
+                + "gave `currency-locale.fmt` a source.");
     }
 
     [Fact]

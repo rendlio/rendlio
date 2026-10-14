@@ -71,7 +71,7 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `lang-modifier.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §4's `[ENG]` rule stated by exclusion — W2102, token dropped |
 | `NumberFormatParser` | `bracket-not-letters.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | the same rule's non-letters boundary — W2101, not W2102 |
 | `NumberFormatParser` | `color-out-of-range.fmt` | `spec/fixtures/NUM/invalid-formats/expected-strings.json`, the `formatCode` of a case there | §14's `[ColorN]` operand range — W2101, the recognised-form-bad-operand boundary |
-| `NumberFormatParser` | `currency-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's `[$€-407]` spelling — a non-empty currency literal, and rule 4's snapshot hit: LCID `0407` resolves to de-DE and replaces the section culture, no diagnostic |
+| `NumberFormatParser` | `currency-locale.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §18 **row 43** — a non-empty currency literal, and rule 4's snapshot hit: LCID `0407` resolves to de-DE and replaces the section culture, no diagnostic. Hand-authored until `NUM/locale-lcid` landed the same code |
 | `NumberFormatParser` | `unknown-locale.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | §15's other spelling, `[$-` LCID `]` with the currency literal empty, and rule 3's miss: LCID `0FFF` is unassigned, so W2104 and the engine culture |
 | `NumberFormatParser` | `thai-calendar-bare.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | `B2` with nothing after it — W2102 on a LiteralOnly section, a different path from `thai-calendar-date.fmt` |
 | `NumberFormatParser` | `four-section-numeric.fmt` | Hand-authored (see *The `NumberFormatParser` corpus* below) | a clean four-section code — grouping, a skip, `[Red]`, a quoted literal and a text section |
@@ -216,6 +216,18 @@ one ratio-guard branch it reaches is worth. The guard has a fixture; it does not
 | `NumberFormatParser` | `accounting-plain-cents.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 39 — the one that carries **no** such space, one byte from its neighbour |
 | `NumberFormatParser` | `accounting-plain-cents-red.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 40 — and its coloured twin |
 | `NumberFormatParser` | `minute-second-subsecond-unseparated.fmt` | `spec/fixtures/NUM/builtins/expected-strings.json`, the `formatCode` of a case there | §16 id 47 — the only §16 code with no separator between two date fields, and a `.0` run directly after them |
+| `NumberFormatParser` | `locale-long-date-de.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §18 **row 27** — §15 rule 4 feeding a date section, the only seed whose month and day names come from a culture other than the engine's |
+| `NumberFormatParser` | `locale-engine-default.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §18 **row 44** — the empty currency literal, and the one LCID that resolves to the engine culture itself |
+| `NumberFormatParser` | `currency-literal-multichar.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §15's "possibly multi-char, e.g. `USD `" — the literal emitted whole, at the modifier's position |
+| `NumberFormatParser` | `dollar-sign-literal.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §15's "a bare `$` outside a modifier is always a literal" — the same character one position from a modifier, meaning something else |
+| `NumberFormatParser` | `locale-last-snapshot-row.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | rule 4 at §15.4's twenty-sixth and last LCID, `041F` tr-TR — the resolving half of the 26-culture boundary |
+| `NumberFormatParser` | `locale-outside-snapshot.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | the missing half of it: `0463` is a real LCID and is not one of the 26, so rule 3 — W2104 and the engine culture |
+| `NumberFormatParser` | `locale-high-bits.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §15 **rule 1** — an LCID above `0xFFFF` stripped to its low 16 bits, W2103 and `approximated`, onto an LCID rule 4 then resolves |
+| `NumberFormatParser` | `locale-high-bits-unknown.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | the same strip onto an LCID rule 3 then misses — W2103 followed by W2104, the composition §15's rule order implies |
+| `NumberFormatParser` | `system-long-date.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | §15 **rule 2** — `[$-F800]` expanded to its fixed pattern in the engine culture, W2110 and `approximated` (OPEN-9) |
+| `NumberFormatParser` | `system-time.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | rule 2's other half, `[$-F400]` — one byte from the seed above, which is the mutation AFL is best at, and a different pattern behind it |
+| `NumberFormatParser` | `system-long-date-high-bits.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | rule 1 composed with rule 2 — W2103 then W2110, the only seed that reaches both |
+| `NumberFormatParser` | `system-long-date-with-pattern.fmt` | `spec/fixtures/NUM/locale-lcid/expected-strings.json`, the `formatCode` of a case there | FS-02 **OPEN-9**'s shape — the `[$-F800]dddd, mmmm dd, yyyy` spelling desktop Excel writes, which the splice reading prints twice |
 
 Reproduce any extracted seed with:
 
@@ -261,22 +273,23 @@ python -c "import sys; open(sys.argv[1],'wb').write(sys.argv[2].encode('utf-16-l
   spec/fuzz-seeds/NumberFormatParser/two-fill-tokens.fmt '*x0*y'
 ```
 
-**One hundred and fifty-five of the one hundred and sixty-one are quoted from the NUM fixtures.**
-FS-12 §14.2 seeds from `spec/fixtures/**`, and for this target the unit that crosses is a
-`formatCode` rather than a part, so the seed is checked by decoding it and comparing the code — a
+**One hundred and sixty-eight of the one hundred and seventy-three are quoted from the NUM
+fixtures.** FS-12 §14.2 seeds from `spec/fixtures/**`, and for this target the unit that crosses is
+a `formatCode` rather than a part, so the seed is checked by decoding it and comparing the code — a
 byte comparison would be comparing an encoding against a JSON string literal.
 `Every_format_code_in_the_NUM_fixtures_has_a_seed` holds the invariant in the other direction: a NUM
 fixture that later carries a code with no seed fails the build, which is the moment someone decides
 whether the corpus should follow.
 
-**Six have no fixture behind them**, and are the same kind of debt as the four hand-authored part
-seeds above: FS-02 §4 and §15 name shapes the twenty-one committed NUM fixtures do not carry — both
-spellings of the locale modifier, a bare `B2`, an unpaired surrogate — and two clean multi-section
-codes, which were the whole of this corpus's reach into the §4 token grammar until §7's rendering
-fixtures landed twenty-one clean numeric codes beside them, §10's landed twenty-one date ones,
-§6/§14's twenty-six more, §12/§13's twelve, §10.5–§10.6's eleven, §4's sixteen, §8's and §9's
-twelve — the first single-section seeds to carry an exponent marker or a fraction slash at all —
-and §17's four.
+**Five have no fixture behind them**, and are the same kind of debt as the four hand-authored part
+seeds above: FS-02 §4 and §15 name shapes the twenty-two committed NUM fixtures do not carry — an
+LCID no culture has, a bare `B2`, an unpaired surrogate — and two clean multi-section codes, which
+were the whole of this corpus's reach into the §4 token grammar until §7's rendering fixtures landed
+twenty-one clean numeric codes beside them, §10's landed twenty-one date ones, §6/§14's twenty-six
+more, §12/§13's twelve, §10.5–§10.6's eleven, §4's sixteen, §8's and §9's twelve — the first
+single-section seeds to carry an exponent marker or a fraction slash at all — §17's four, and §15's
+thirteen. It fell from six when `NUM/locale-lcid` landed the `[$€-407]#,##0.00` code
+`currency-locale.fmt` had been carrying alone.
 Those twenty-six are also what first brought a *compiled* condition and a *resolved* `[ColorN]` into
 the corpus: until they landed the only seeds carrying either were `condition-on-section-3.fmt` and
 `color-out-of-range.fmt`, both of which FS-02 rejects before the branch behind the token runs. Like the part seeds, they assert nothing
@@ -313,7 +326,14 @@ another real locale would only re-arm that for the next snapshot growth, so the 
 by `unknown-locale.fmt` and its `0FFF`: `src/Rendlio.NumberFormats/CultureData.g.cs` is generated
 from FS-02 §15.4's list of *real* .NET cultures, so an unassigned LCID cannot enter it. The
 resolvable code is kept as a clean seed rather than discarded, because a locale modifier that
-actually resolves is a path nothing else in this corpus reaches.
+actually resolves is a path nothing else in this corpus reaches — and `NUM/locale-lcid` has since
+quoted that very code, so it is no longer hand-authored either.
+
+`locale-outside-snapshot.fmt` (`0463`, ps-AF) is the fixture's own rule-3 seed and sits beside
+`unknown-locale.fmt` rather than replacing it, deliberately: a real-but-unlisted LCID is the case a
+workbook actually carries, and an unassigned one is the case a snapshot edit cannot silence. One
+§15.4 row would expire the first and neither would expire the second, so the two fail for different
+reasons.
 
 ## Adding a seed
 

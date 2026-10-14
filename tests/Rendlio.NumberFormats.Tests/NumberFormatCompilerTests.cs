@@ -622,18 +622,20 @@ public sealed class NumberFormatCompilerTests
     }
 
     /// <summary>
-    /// §15 rule 3: an LCID outside §15.4's 26 falls back to the engine culture and says so. Rules 1
-    /// (high-bit stripping) and 2 (<c>F800</c>/<c>F400</c>) are the §15 child's and are reached as
-    /// rule-3 misses meanwhile — the documented fallback taking effect, not a gap.
+    /// §15 rule 3: an LCID outside §15.4's 26 falls back to the engine culture and says so. Every
+    /// row here reaches rule 3 <em>alone</em> — the LCID is inside 16 bits and is neither system
+    /// format, so rules 1 and 2 do not fire and the warning is the whole of the code's report.
+    /// Rules 1 and 2, and the compositions where one of them precedes this one, are
+    /// <c>LocaleModifierTests</c>'.
     /// </summary>
     /// <param name="code">A locale modifier the snapshot does not cover.</param>
     /// <param name="localeId">The LCID the warning must name.</param>
     [Theory]
     [InlineData("[$-405]0", 0x0405)]
     [InlineData("[$€-40E]0", 0x040E)]
-    [InlineData("[$-F800]0", 0xF800)]
-    [InlineData("[$-F400]0", 0xF400)]
-    [InlineData("[$-10407]0", 0x10407)]
+    [InlineData("[$-0463]0", 0x0463)]
+    [InlineData("[$-0]0", 0x0000)]
+    [InlineData("[$-FFFF]0", 0xFFFF)]
     public void An_LCID_outside_the_snapshot_warns_W2104_and_keeps_the_engine_culture(
         string code,
         int localeId)

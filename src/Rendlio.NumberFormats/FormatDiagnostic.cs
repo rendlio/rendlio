@@ -52,7 +52,8 @@ public enum DiagnosticSeverity
 /// <see cref="FormatDiagnostic.Status"/> <see langword="null"/>, and for those the W21xx warning
 /// <i>is</i> the report entry for that path.</para>
 /// <para>The enum grows with the FS-02 front: a child landing a W21xx emitter adds the member(s)
-/// its Warning-codes row needs. Members whose emitter has not landed yet are marked below.</para>
+/// its Warning-codes row needs. Every member below has its emitter; a member added ahead of one
+/// says so in its own summary.</para>
 /// </remarks>
 public enum DiagnosticKind
 {
@@ -74,8 +75,9 @@ public enum DiagnosticKind
     /// <summary>
     /// W2103 | <c>F-NUM-locale</c> | Approximated | §15 rule 1 — LCID calendar/numeral high bits
     /// stripped. §16's reserved/unpinned-id half of W2103 is not a member of this enum: it fires
-    /// upstream of <c>Compile</c>, in FS-01 §6.3's id → code resolution. <b>Emitter not landed
-    /// yet: the §15 culture child.</b>
+    /// upstream of <c>Compile</c>, in FS-01 §6.3's id → code resolution. The two holes the shared
+    /// template prints are filled from this path's own facts — see
+    /// <c>FormatSectionScanner.StripHighBits</c>.
     /// </summary>
     LocaleHighBitsStripped,
 
@@ -106,7 +108,8 @@ public enum DiagnosticKind
 
     /// <summary>
     /// W2110 | <c>F-NUM-locale</c> | Approximated | §15 rule 2 — <c>[$-F800]</c>/<c>[$-F400]</c>
-    /// expanded to a fixed pattern. <b>Emitter not landed yet: the §15 culture child.</b>
+    /// expanded to a fixed pattern. The pattern is FS-02's own and is not per-culture (OPEN-9), and
+    /// the published wording declares no hole, so this kind carries no message argument.
     /// </summary>
     SystemFormatExpanded,
 

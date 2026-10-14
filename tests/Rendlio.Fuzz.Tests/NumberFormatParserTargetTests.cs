@@ -65,9 +65,37 @@ public class NumberFormatParserTargetTests
         new("condition-on-section-3.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("five-sections.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("lang-modifier.fmt", NumberFormatWarnings.UnsupportedModifier),
+
+        // §15's three reporting rules, one seed per code and one per composition. The two high-bit
+        // seeds are a pair: rule 1 strips both, and what separates them is whether rule 4 then
+        // resolves the low 16 bits (0409, en-US) or rule 3 misses them (0463) — so between them they
+        // name W2103 and the W2104 that can follow it.
+        new(
+            "locale-high-bits.fmt",
+            NumberFormatWarnings.BuiltInApproximated,
+            "Its LCID 0x04010409 is above FS-02 §15 rule 1's 0xFFFF, which is the only path to W2103 "
+                + "inside Compile — §16's half of the code fires upstream, at id → code resolution. "
+                + "So either rule 1 stopped stripping, or '[$-…]' stopped scanning as a locale "
+                + "modifier at all."),
+        new("locale-high-bits-unknown.fmt", NumberFormatWarnings.UnknownLocaleId),
+        new(
+            "locale-outside-snapshot.fmt",
+            NumberFormatWarnings.UnknownLocaleId,
+            "Its LCID 0x0463 (ps-AF) is outside FS-02 §15.4's 26, so rule 3 is the only path it has "
+                + "— and it can expire the way currency-locale.fmt did, by a §15.4 snapshot row "
+                + "claiming that LCID (src/Rendlio.NumberFormats/CultureData.g.cs)."),
         new("lone-surrogate.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("over-255-units.fmt", NumberFormatWarnings.FormatCodeTooLong),
         new("subsecond-overlong.fmt", NumberFormatWarnings.SubSecondClamped),
+        new(
+            "system-long-date.fmt",
+            NumberFormatWarnings.SystemFormatExpanded,
+            "Its LCID 0xF800 is FS-02 §15 rule 2's system long date, and rule 2 is the only path to "
+                + "W2110. A §15.4 snapshot row claiming 0xF800 would shadow the rule and take this "
+                + "seed with it, which is what CultureSnapshotRenderingTests' 16-bit sweep guards."),
+        new("system-long-date-high-bits.fmt", NumberFormatWarnings.BuiltInApproximated),
+        new("system-long-date-with-pattern.fmt", NumberFormatWarnings.SystemFormatExpanded),
+        new("system-time.fmt", NumberFormatWarnings.SystemFormatExpanded),
         new("text-at-after-digit.fmt", NumberFormatWarnings.InvalidFormatCode),
         new("thai-calendar-bare.fmt", NumberFormatWarnings.UnsupportedModifier),
         new("thai-calendar-date.fmt", NumberFormatWarnings.UnsupportedModifier),
@@ -125,6 +153,17 @@ public class NumberFormatParserTargetTests
         // reaches: `unknown-locale.fmt` takes rule 3's miss and carries an empty currency literal,
         // this one takes rule 4's hit and carries a non-empty one.
         "currency-locale.fmt",
+
+        // FS-02 §15's fixture, its clean half. What these add over the reporting seeds above is the
+        // §15 syntax AFL can mutate *from*: a multi-character currency literal, a bare `$` that is
+        // not a modifier at all, and both ends of §15.4's 26-culture set. `locale-long-date-de.fmt`
+        // is the only seed in this corpus whose date section renders through a culture other than
+        // the engine's, which is the §10-through-§15 path no other seed touches.
+        "locale-long-date-de.fmt",
+        "locale-engine-default.fmt",
+        "currency-literal-multichar.fmt",
+        "dollar-sign-literal.fmt",
+        "locale-last-snapshot-row.fmt",
 
         // FS-02 §7's three rendering fixtures, quoted code for code. Every one of them compiles to
         // a single Number section with no diagnostic — measured against the compiler, not assumed
@@ -347,27 +386,23 @@ public class NumberFormatParserTargetTests
     }
 
     /// <summary>
-    /// The compile-time diagnostics no seed reaches: two because nothing emits them yet, three
-    /// because they are not compile-time diagnostics at all.
+    /// The compile-time diagnostics no seed reaches — all three because they are not compile-time
+    /// diagnostics at all.
     /// </summary>
     /// <remarks>
-    /// Three of the five are the second kind — FS-02 §5's carrier table puts W2105, W2106 and W2111
-    /// on <see cref="FormatResult.Diagnostics"/>, which no format code can produce on its own.
-    /// §10's two have emitters (§10.1 rules 1 and 6) and are still out of this target's reach, because
-    /// it is the <em>value</em> that decides them and the battery in <c>NumberFormatParse.Exercise</c>
-    /// is fixed at 1234.5 — a serial with a perfectly good date. The other two are §15 rules 1 and 2,
-    /// which the scanner deliberately does not implement yet: it looks an LCID up exactly as written
-    /// and reports a rule-3 miss, so a high-bit LCID and <c>[$-F800]</c>/<c>[$-F400]</c> reach W2104
-    /// rather than W2103 or W2110. Landing §15.4's LCID snapshot did not change that, and was never
-    /// what blocked them. When either §15 emitter lands, the coverage test below fails and the corpus
-    /// grows a seed; that is the whole point of listing them rather than deriving the set.
+    /// FS-02 §5's carrier table puts W2105, W2106 and W2111 on
+    /// <see cref="FormatResult.Diagnostics"/>, which no format code can produce on its own. §10's
+    /// two have emitters (§10.1 rules 1 and 6) and are still out of this target's reach, because it
+    /// is the <em>value</em> that decides them and the battery in <c>NumberFormatParse.Exercise</c>
+    /// is fixed at 1234.5 — a serial with a perfectly good date. The list is two shorter than it
+    /// was: §15 rules 1 and 2 landed their emitters, and <c>locale-high-bits.fmt</c> and
+    /// <c>system-long-date.fmt</c> are the seeds that now reach them. Listing the set rather than
+    /// deriving it is what made that a failing test on the day those rules landed.
     /// </remarks>
     private static readonly DiagnosticKind[] NotYetEmittable =
     [
-        DiagnosticKind.LocaleHighBitsStripped,      // W2103, §15 rule 1 — emitter not landed
         DiagnosticKind.NoConditionalSectionMatched, // W2105 — FormatResult carrier, §6 child
         DiagnosticKind.NegativeDateUnder1900,       // W2106 — FormatResult carrier, §10.1 rule 1
-        DiagnosticKind.SystemFormatExpanded,        // W2110, §15 rule 2 — emitter not landed
         DiagnosticKind.DateSerialOutOfRange,        // W2111 — FormatResult carrier, §10.1 rule 6
     ];
 

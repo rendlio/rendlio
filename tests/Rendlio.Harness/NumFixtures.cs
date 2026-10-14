@@ -82,6 +82,9 @@ internal static class NumFixtures
     /// <summary>FS-02 §16 — every implicit built-in id, rendered through the code §16 gives it.</summary>
     internal const string Builtins = "NUM/builtins";
 
+    /// <summary>FS-02 §15 — the <c>[$cur-LCID]</c> modifier's four rules and its currency literal.</summary>
+    internal const string LocaleLcid = "NUM/locale-lcid";
+
     /// <summary>The <c>input.xlsx</c> of a fixture directory.</summary>
     internal const string InputFileName = "input.xlsx";
 
@@ -261,6 +264,7 @@ internal static class NumFixtures
         FillSkip,
         HashFill,
         Builtins,
+        LocaleLcid,
     ];
 
     /// <summary>
@@ -292,6 +296,7 @@ internal static class NumFixtures
         FillSkip,
         HashFill,
         Builtins,
+        LocaleLcid,
     ];
 
     /// <summary>
@@ -818,6 +823,57 @@ internal static class NumFixtures
     ];
 
     /// <summary>
+    /// <see cref="LocaleLcid"/>'s cells: FS-02 §18 rows 27, 43 and 44, then one cell per clause of
+    /// §15 that no §18 row reaches — the currency literal at its two spellings and the bare <c>$</c>
+    /// beside them, the 26-culture boundary in both directions, and rules 1 and 2 alone and composed
+    /// with the rule that follows them.
+    /// </summary>
+    /// <remarks>
+    /// <para>The three §18 rows come first, in §18's order. After them the cells are grouped by the
+    /// §15 clause each one is about, and every rule is seen taking more than one branch: rule 1
+    /// lands once on an LCID rule 4 resolves and once on one rule 3 misses, and rule 2 is reached
+    /// both directly and through a rule-1 strip. A rule is only falsifiable if it is watched
+    /// choosing.</para>
+    /// <para>The last cell is <b>OPEN-9</b>'s shape and the reason that row now asks two questions:
+    /// <c>[$-F800]dddd, mmmm dd, yyyy</c> is the spelling desktop Excel itself writes, and §15 rule
+    /// 2's expansion is spliced in at the modifier's position, so Rendlio prints the long date
+    /// twice. Reported (W2110, <c>approximated</c>) rather than silent, and pinned here so the probe
+    /// that measures it has something to move.</para>
+    /// <para>Two values across thirteen cells, both borrowed from §18: <c>1234.5</c> for every
+    /// numeric cell (rows 43–44's own value) and serial <c>44927</c> for every date one (row 27's).
+    /// A difference between two cells is therefore attributable to the modifier and nothing
+    /// else — except <c>44927.75</c> on the one cell that has to show a time.</para>
+    /// </remarks>
+    internal static IReadOnlyList<NumFixtureCell> LocaleLcidCells { get; } =
+    [
+        // §18's three locale rows.
+        NumFixtureCell.OfNumber("[$-407]dddd, d. mmmm yyyy", 44927),
+        NumFixtureCell.OfNumber("[$€-407]#,##0.00", 1234.5),
+        NumFixtureCell.OfNumber("[$-409]#,##0.00", 1234.5),
+
+        // §15's opening paragraph: the currency literal is emitted verbatim at the modifier's
+        // position — multi-character here, empty in the row-44 cell above — and a bare `$` outside a
+        // modifier is always a literal.
+        NumFixtureCell.OfNumber("[$USD -409]#,##0.00", 1234.5),
+        NumFixtureCell.OfNumber("$#,##0.00", 1234.5),
+
+        // §15 rule 4's boundary in both directions: 041F is the twenty-sixth and last LCID §15.4
+        // lists, and 0463 is outside the set, so it takes rule 3 and the engine culture.
+        NumFixtureCell.OfNumber("[$-41F]#,##0.00", 1234.5),
+        NumFixtureCell.OfNumber("[$-0463]#,##0.00", 1234.5),
+
+        // §15 rule 1, onto each side of the lookup that follows it.
+        NumFixtureCell.OfNumber("[$-04010409]#,##0.00", 1234.5),
+        NumFixtureCell.OfNumber("[$-04010463]#,##0.00", 1234.5),
+
+        // §15 rule 2's two system formats, then rule 1 composed with rule 2, then OPEN-9's shape.
+        NumFixtureCell.OfNumber("[$-F800]", 44927),
+        NumFixtureCell.OfNumber("[$-F400]", 44927.75),
+        NumFixtureCell.OfNumber("[$-1F800]", 44927),
+        NumFixtureCell.OfNumber("[$-F800]dddd, mmmm dd, yyyy", 44927),
+    ];
+
+    /// <summary>
     /// The <c>colors/indexedColors/rgbColor/@rgb</c> entries <see cref="Colors"/>'s styles part
     /// declares, in file order — one per index 0–55, which is the range a <c>[ColorN]</c> modifier
     /// can name (FS-02 §14).
@@ -1182,6 +1238,7 @@ internal static class NumFixtures
         FillSkip => FillSkipCells,
         HashFill => HashFillCells,
         Builtins => BuiltinCells,
+        LocaleLcid => LocaleLcidCells,
         _ => throw new ArgumentOutOfRangeException(
             nameof(fixture),
             fixture,

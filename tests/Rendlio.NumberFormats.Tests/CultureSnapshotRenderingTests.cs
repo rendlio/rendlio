@@ -87,7 +87,8 @@ public sealed class CultureSnapshotRenderingTests
         // Swept rather than transcribed. §15.4's list is already read out of the FS twice (by
         // CultureDataTests and by the generator's CultureTargetsTests); a third copy would be one
         // more thing to keep in step, and the sweep says something a copy cannot — that no extra
-        // key exists at any address, F800 and F400 included, where §15 rules 1 and 2 will land.
+        // key exists at any address, F800 and F400 included, which is what keeps §15 rule 2's two
+        // system formats a rule of their own rather than a snapshot row that could shadow it.
         List<KeyValuePair<int, CultureSpec>> resolved = [];
         for (int localeId = 0; localeId <= 0xFFFF; localeId++)
         {
@@ -106,16 +107,22 @@ public sealed class CultureSnapshotRenderingTests
     }
 
     [Fact]
-    public void The_largest_lookupable_LCID_is_a_rule_3_miss_and_the_next_one_is_malformed()
+    public void The_largest_lookupable_LCID_strips_to_a_rule_3_miss_and_the_next_one_is_malformed()
     {
-        // §15's own guard on the value it hands the snapshot, at its edge: W2104's argument is
+        // §15's own guard on the value it hands the snapshot, at its edge: W2103's argument is
         // published as an int (§1 consequence 3), so 7FFFFFFF is the largest LCID that reaches the
-        // lookup at all and 80000000 is the first that is a malformed modifier instead. The lookup
-        // sees the LCID exactly as written — the pair is what pins that neither end silently wraps.
+        // rules at all and 80000000 is the first that is a malformed modifier instead. The pair is
+        // what pins that neither end silently wraps.
         CompiledFormat largest = Compile($"[$-7FFFFFFF]{Probe}");
 
-        Only(largest).Code.ShouldBe(NumberFormatWarnings.UnknownLocaleId);
-        Only(largest).MessageArgs.ShouldBe([int.MaxValue, CultureSpec.EnUs.Bcp47]);
+        // Rule 1 sees it as written and reports it as written; rule 3 then sees the low 16 bits,
+        // which is FFFF and is in no snapshot row. Both halves are asserted because the value each
+        // one names is the evidence that the strip happened between them.
+        largest.Diagnostics.Select(static entry => entry.Code)
+            .ShouldBe([NumberFormatWarnings.BuiltInApproximated, NumberFormatWarnings.UnknownLocaleId]);
+        largest.Diagnostics[0].MessageArgs.ShouldBe([int.MaxValue, "[$-FFFF]"]);
+        largest.Diagnostics[1].MessageArgs.ShouldBe([0xFFFF, CultureSpec.EnUs.Bcp47]);
+        largest.Sections[0].Culture.ShouldBeSameAs(CultureSpec.EnUs);
 
         CompiledFormat overflowed = Compile($"[$-80000000]{Probe}");
 

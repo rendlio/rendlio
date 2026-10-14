@@ -146,6 +146,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/NUM/locale-lcid/input.xlsx",
+      "sha256": "c72323180041e2e9a553e0f6d884e1febfe77819b5f235b0e904bc856a84d071",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/NUM/locale-lcid/README.md §\"Excel verdict\" — thirteen numeric cells over thirteen distinct `[$…-LCID]` spellings, every one an ordinary custom number-format code. Observed opening in desktop Excel by a tools/fixture-verdicts probe run, which is what settles that the four spellings a reader would doubt do load: a high-bit LCID (`[$-04010409]`, `[$-04010463]`, `[$-1F800]`), an LCID outside FS-02 §15.4's snapshot (`[$-0463]`), the two system formats (`[$-F800]`, `[$-F400]`) and the `[$-F800]dddd, mmmm dd, yyyy` spelling Excel itself writes. The expected strings come from FS-02 §18 rows 27, 43–44 and §15's four rules, not from Excel — what Excel PRINTS for the two system formats is FS-02 OPEN-9.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/percent/input.xlsx",
       "sha256": "a6c541581549ef28b12fbe08de7582cba1bfd206527025f4a96d9b94255f8578",
       "verdict": "opens",

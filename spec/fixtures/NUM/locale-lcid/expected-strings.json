@@ -1,0 +1,263 @@
+{
+  "engineCulture": "en-US",
+  "date1904": false,
+  "cases": [
+    {
+      "row": 27,
+      "cell": "Sheet1!A1",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-407]dddd, d. mmmm yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "Sonntag, 1. Januar 2023"
+          }
+        ],
+        "class": "Date",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 43,
+      "cell": "Sheet1!A2",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$€-407]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "€1.234,50"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": 44,
+      "cell": "Sheet1!A3",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-409]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.50"
+          }
+        ],
+        "class": "Number",
+        "colorOverride": null,
+        "numericHashEligible": true,
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A4",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$USD -409]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "USD 1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A5",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "$#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "$1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A6",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-41F]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1.234,50"
+          }
+        ],
+        "class": "Number",
+        "warnings": []
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A7",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-0463]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": [
+          "W2104"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A8",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-04010409]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": [
+          "W2103"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A9",
+      "value": {
+        "kind": "number",
+        "number": 1234.5
+      },
+      "formatCode": "[$-04010463]#,##0.00",
+      "expect": {
+        "segments": [
+          {
+            "text": "1,234.50"
+          }
+        ],
+        "class": "Number",
+        "warnings": [
+          "W2103",
+          "W2104"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A10",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-F800]",
+      "expect": {
+        "segments": [
+          {
+            "text": "Sunday, January 01, 2023"
+          }
+        ],
+        "class": "Date",
+        "numericHashEligible": true,
+        "warnings": [
+          "W2110"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A11",
+      "value": {
+        "kind": "number",
+        "number": 44927.75
+      },
+      "formatCode": "[$-F400]",
+      "expect": {
+        "segments": [
+          {
+            "text": "6:00:00 PM"
+          }
+        ],
+        "class": "Date",
+        "warnings": [
+          "W2110"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A12",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-1F800]",
+      "expect": {
+        "segments": [
+          {
+            "text": "Sunday, January 01, 2023"
+          }
+        ],
+        "class": "Date",
+        "warnings": [
+          "W2103",
+          "W2110"
+        ]
+      }
+    },
+    {
+      "row": null,
+      "cell": "Sheet1!A13",
+      "value": {
+        "kind": "number",
+        "number": 44927
+      },
+      "formatCode": "[$-F800]dddd, mmmm dd, yyyy",
+      "expect": {
+        "segments": [
+          {
+            "text": "Sunday, January 01, 2023Sunday, January 01, 2023"
+          }
+        ],
+        "class": "Date",
+        "warnings": [
+          "W2110"
+        ]
+      }
+    }
+  ]
+}
