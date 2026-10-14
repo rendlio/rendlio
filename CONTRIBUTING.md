@@ -77,6 +77,28 @@ runs exactly what `dotnet build rendlio.sln` wrote. Never pass `-p:Platform=…`
 the pin, splits the output tree in two, and a later `--no-build` run then reports a verdict —
 green as easily as red — for a stale assembly.
 
+## Platform-sensitivity gate
+
+Every workflow in `.github/workflows/` runs on `ubuntu-latest`; every gate in this project's local
+loop runs on Windows; merges are fast-forward pushes. CI's Linux verdict therefore lands *after* `main` has
+moved, so green-on-Windows/red-on-ubuntu is invisible to every pre-merge gate we have — that is how
+a refusal branch keyed on `Uri.TryCreate("/a/t.png", UriKind.Absolute)`, which is `true` on Unix
+and `false` on Windows, rode three consecutive pushes to `main` before `b156759c`. The class runs
+the other way too, and there CI is the blind one: `File.Move(overwrite: true)` throws on Windows
+only.
+
+**A diff that touches `apps/**` — whose only test lane, `apps-ci`, is Linux-only — or that touches
+any API on the platform-sensitivity checklist anywhere in the tree, runs the Linux leg before it is
+proposed.** The checklist is `docs/DEVELOPMENT.md` §6.
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 apps   # engine | apps | licence | <path to one project>
+```
+
+It builds and tests that scope on Ubuntu in `mcr.microsoft.com/dotnet/sdk:10.0`, from a copy made
+inside the container, so a Linux build never lands in the `bin/`/`obj/` tree a later Windows
+`bin/`/`obj/` tree a later Windows `--no-build` reads. `tools/linux-gate/README.md` has the rest.
+
 ## Definition of done (every PR)
 
 Code + tests + fixture(s) + `spec/features.yaml` entry + report coverage + FS/doc updates + no new analyzer suppressions. PR description links the FS section (e.g. `FS-03 §4.2`) it implements.

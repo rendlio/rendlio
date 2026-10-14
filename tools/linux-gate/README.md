@@ -1,0 +1,185 @@
+# linux-gate — does this still pass on the OS that CI runs on?
+
+Every workflow in `.github/workflows/` runs on `ubuntu-latest` (`corpus-nightly` on a self-hosted
+Linux box). Every local gate — implement, review, test, verify — runs on Windows. Merges are
+fast-forward pushes, so CI's Linux verdict arrives *after* `main` has moved: a change that is green
+on Windows and red on Ubuntu is invisible to every pre-merge gate this project has, and the first
+thing that notices is `main`.
+
+Not a hypothetical. `Uri.TryCreate("/a/t.png", UriKind.Absolute)` returns `true` on Unix, where a
+rooted POSIX path parses as an implicit `file:` URI, and `false` on Windows. The playground's
+`SampleGallery.Resolve` therefore refused such a path from its absolute-URI branch on one OS and
+from its relative-path branch on the other, passed every Windows-side gate, and reddened `apps-ci`
+across three consecutive pushes to `main` before `b156759c` reordered the two checks. The class runs
+the other way too, and there CI is the blind one: `File.Move(overwrite: true)` throws
+`UnauthorizedAccessException` on Windows only (RE-88, and why
+`src/Rendlio.Engine/TransientLockRetry.cs` exists).
+
+This runs the build and the tests on Ubuntu, before the merge. **Which diffs have to come through
+here, and the checklist of APIs that puts them here, is `docs/DEVELOPMENT.md` §6**; `CONTRIBUTING.md`
+carries the one-line version. This file is the mechanics.
+
+## 1. Invocation
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 apps       # apps/apps.sln — playground + CLI conformance
+pwsh -File tools/linux-gate/linux-gate.ps1 engine     # rendlio.sln, plus tools/test-gate over the run
+pwsh -File tools/linux-gate/linux-gate.ps1 apps/playground-api/tests/Rendlio.Playground.Api.Tests
+```
+
+`engine`, `apps` and `licence` are the three solutions CI builds. Anything else is read as a
+repo-relative path to a `.sln`, a `.csproj` or a project directory, so a single test project is a
+scope too. The other parameters are `-Configuration` (`Release` by default, as in CI), `-Filter` (a
+`dotnet test --filter` expression — it narrows the chase, never the verdict), `-Image`, and
+`-Probe`:
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'FullyQualifiedName~SampleGalleryTests'
+pwsh -File tools/linux-gate/linux-gate.ps1 -Probe 'echo Console.WriteLine\(Uri.TryCreate\(\"/a/t.png\",UriKind.Absolute,out _\)\)\; > /tmp/u.cs && dotnet run /tmp/u.cs'
+```
+
+`-Probe` runs a command in the same container against the same copy of the tree, instead of the
+gate. It is how a *suspected* divergence gets measured rather than reasoned about — CONTRIBUTING.md's
+first hard rule, pointed at the platform instead of at Excel. The example above is a whole probe:
+.NET 10 runs a bare `.cs` file, so answering "what does this API do over there" costs one line and
+no project. Keep it under `/tmp` rather than the copy, so the repo's `Directory.Build.props` is not
+in force over a throwaway.
+
+Requirements: PowerShell 7, and a `docker` daemon serving **Linux** containers (Rancher Desktop with
+the WSL2 backend, on this box). The script fails with a named reason when either is missing.
+
+## 2. What a run does, in order
+
+1. Resolves the scope, checks `docker version --format '{{.Server.Os}}'` reports `linux`, and
+   exports the machine's trusted roots to a PEM under `TEMP` (§4).
+2. `docker run --rm` on `mcr.microsoft.com/dotnet/sdk:10.0`, with this checkout mounted
+   **read-only** at `/src`, a named volume for the package cache, and that PEM.
+3. Inside (`run-inside.sh`): copies `/src` to `/work` minus build output and the uncommitted trees,
+   appends the host roots to the image's CA bundle, then `dotnet restore`,
+   `dotnet build -warnaserror`, `dotnet test --logger trx`.
+4. For the `engine` scope only: `build.yml`'s two companion restores before the tests, and
+   `tools/test-gate check` over the TRX set afterwards — CONTRIBUTING.md's two-command rule holds inside
+   the container as much as outside it.
+
+The container's exit code is the script's exit code, and the last line is `PASS` or `FAIL` with the
+scope named.
+
+## 3. Nothing writes into the checkout
+
+CONTRIBUTING.md pins the output tree to `bin/<Configuration>/<TFM>/`. A Linux build writing into the same
+`obj/` would leave the next Windows `--no-build` run reporting a verdict — green as easily as red —
+for assemblies it did not build. Two mechanisms, and the first is what makes the claim checkable
+rather than hopeful:
+
+- **The mount is `:ro`.** The kernel refuses the write, so a mistake here fails loudly instead of
+  corrupting the tree. Measured: `touch /src/xx` → `Read-only file system`.
+- **The copy is what makes a build possible at all**, because `dotnet restore` writes
+  `packages.lock.json` next to each project file — redirecting `BaseOutputPath` and
+  `BaseIntermediateOutputPath` would not have been enough.
+
+The copy excludes `bin`, `obj`, `artifacts`, `publish`, `TestResults`, `node_modules`, the
+`.gitignore`d scratch trees (`corpus`, `oracle-output`, `findings`, `triage`, `.scratch`, editor
+state) and `.git` — which in a git worktree is a *file* pointing at a Windows path that does not
+exist in the container, and which nothing in the suite reads: repo-root discovery walks up to a
+marker file, and every repo sweep prunes `.git` already.
+
+It also tolerates GNU tar's exit 1, "file changed as we read it". The worktree is live while the
+gate runs — another tool writes working notes, another shell may be building — so the root
+directory's own mtime changes under the read even though every one of those paths is excluded.
+Measured: the first engine-scope run died on exactly that, with nothing wrong with the copy. Exit 2
+and up still fails the run, and so does any failure of the extracting half.
+
+## 4. The cache, the certificates, the audit, the runtimes
+
+Five adjustments, each of which cost a red run to find.
+
+**The cache is a named docker volume** (`rendlio-linux-gate-nuget`), not a bind mount of the host's
+`~/.nuget/packages`: a Linux container writing into the cache every other run on this box restores
+from is a shared-state risk taken for a speed gain, and a bind-mounted Windows directory is the
+slowest filesystem the container has. It survives between runs, so only a cold volume pays for the
+download.
+
+It is deliberately a real cache rather than a NuGet **fallback folder** over the host's, which is
+what this script did first. A fallback folder resolves without copying, so packages never land in
+the global packages folder — and `tools/licence-gate --require-nuspec` reads its licences from
+exactly that folder. Measured: the engine leg came back with two red licence-gate tests and eleven
+`DEP013`s for packages that were sitting extracted on the host all along. A gate that manufactures
+failures is worse than no gate.
+
+**The container is given the host's trusted roots.** It has to reach nuget.org — the image ships
+only the 10.0 targeting pack while the engine's libraries multi-target `net8.0`, so
+`Microsoft.NETCore.App.Ref` 8.0.x is a download whatever the cache holds. On a box whose TLS is
+intercepted it cannot: measured here with `openssl s_client`, the container is handed a nuget.org
+certificate reissued by `CN = Avast Web/Mail Shield Root` — an authority in the Windows store and
+nowhere else — and restore dies with `NU1301: The remote certificate is invalid … PartialChain`.
+`linux-gate.ps1` exports `Cert:\LocalMachine\Root` to a PEM under `TEMP` (never into the repo,
+rewritten every run) and `run-inside.sh` **appends** it to the image's own bundle via
+`SSL_CERT_FILE`. The container's view of the network becomes the host's view: the same interception,
+verified the same way, and no authority the host was not already trusting. If the export fails the
+script says so and carries on with the image's bundle.
+
+**`NuGetAudit` is off for the restore, and only there.** The audit downloads a vulnerability
+database from the source on every restore; `TreatWarningsAsErrors` is repo-wide, so failing to fetch
+it is `NU1900` promoted to a restore error before a line is compiled. Nothing is lost: the audit is a
+property of the dependency graph, not of the operating system, so it says the same thing on the
+Windows run and in CI, where it has the network it needs.
+
+**The `engine` scope restores all three solutions**, exactly as `build.yml` does, before it tests —
+and for `build.yml`'s reason: `licence-gate --require-nuspec` cross-checks each package's declared
+licence against the copy in the local cache, and `licence-gate.Tests` runs the real repository
+through it. A cache warmed by `rendlio.sln` alone is missing the lane solutions' graphs. The lane
+solutions are restored, never built or tested; the scope stays the engine's.
+
+**Every runtime the build produced output for is installed before the tests run.**
+`tests/Rendlio.Report.Tests` and `tests/Rendlio.Ooxml.Tests` multi-target `net8.0` — the lower TFM
+the libraries ship — and the SDK image carries the 10.0 runtime alone, while the GitHub runner image
+happens to carry 8.0 as well. Measured without it: both `net8.0` hosts died with "You must install
+or update .NET to run this application", both runs were **aborted**, and the summary line said
+nothing — `tools/test-gate` is what failed the leg, which is exactly the crash-that-lost-tests case
+CONTRIBUTING.md's two-command rule exists for. The list comes off the output tree rather than a hard-coded
+TFM, and the install is the official `dotnet-install.sh` (8.7 s, measured).
+
+## 5. What a pass does not say
+
+It is not CI, and reading it as CI is the way to be wrong with it:
+
+- **No `dotnet format`.** Both workflows already run it, on Linux, over their own scope.
+- **No locked-mode restore.** `RestoreLockedMode` is on under `GITHUB_ACTIONS` only, and this leg
+  does not pretend to be CI, so a drifted lock file stays CI's finding rather than this one's.
+- **No Azurite**, so the `licence` scope's storage-backed tests behave here as they do on a bare
+  developer machine — skipped or red, depending on the fixture's own guard.
+- **The image is the SDK image**, not the runner's. Same distribution family as `ubuntu-latest`
+  today (Ubuntu 24.04), not the same machine.
+
+It says one thing, and it is the thing no Windows gate can: this scope builds, and its tests pass,
+on Linux.
+
+## 6. Measured on this box
+
+Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0` — the feature band
+`global.json` asks for (`10.0.100`, `rollForward: latestFeature`).
+
+| Run | Result |
+|---|---|
+| `apps` | 134 + 81 = 215 tests, 0 failed, 0 skipped; build 0 warnings — the same 215 the Windows run gives |
+| `engine` | `test-gate: 26 assemblies reported, 10080 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs |
+| `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
+| the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |
+
+The last two rows are the whole argument for this directory existing, in two lines.
+
+After a leg run, `git status` is unchanged, the Windows `bin/` outputs are byte- and
+timestamp-identical, and a Windows `dotnet test --no-build` still runs the Windows-built assemblies.
+
+## 7. Why two files, and why not a `rendlio.sln` project
+
+Two files because each half is then in its own language instead of one being a quoted string inside
+the other: `linux-gate.ps1` decides and launches on the Windows side, `run-inside.sh` is the
+container's side, and neither has to escape the other's quoting. The shell half is invoked as
+`bash /src/tools/linux-gate/run-inside.sh`, so it needs no executable bit from a read-only mount.
+
+Not a `rendlio.sln` project, for the reason `tools/oracle-probe/README.md` §1 gives about its own
+scripts: there is nothing of Rendlio's in the loop. It drives `docker` and `dotnet`, and a C# port
+would shell out to exactly the same two commands. `RENDLIO001`/`RENDLIO002` (no network, no clock)
+govern `src/`; a tool whose job is to pull a container image and restore from nuget.org sits outside
+them by construction.

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -95,6 +96,35 @@ public sealed class HostConfigurationTests
             () => PlaygroundServer.StartAsync((PlaygroundSettings.SamplesBaseUrlKey, configured)));
 
         thrown.Message.ShouldContain(PlaygroundSettings.SamplesBaseUrlKey);
+    }
+
+    [Theory]
+    [InlineData(PlaygroundSettings.SamplesBaseUrlKey, "/samples/", "not an absolute https URL")]
+    [InlineData(PlaygroundSettings.SamplesBaseUrlKey, "\\\\assets\\samples\\", "not an absolute https URL")]
+    [InlineData(PlaygroundSettings.CorsOriginsKey, "/rendlio.com", "/rendlio.com is not an absolute http(s) URL")]
+    [InlineData(PlaygroundSettings.CorsOriginsKey, "C:/rendlio.com", "C:/rendlio.com is not an absolute http(s) URL")]
+    public void A_path_like_setting_value_is_refused_with_the_same_reason_on_every_platform(
+        string key, string configured, string reason)
+    {
+        // Each value above parses as an absolute `file:` URI on exactly ONE of the two platforms —
+        // a rooted POSIX path on Unix, a UNC or drive-letter path on Windows — so each reaches its
+        // reader's guard down a different arm depending on where the suite runs. That is
+        // b156759c next door in the sample gallery: two arms, two messages, and only the Linux CI
+        // leg ever saw the second one, three pushes after it landed.
+        //
+        // Both readers here answer "did not parse" and "parsed as something that is not http(s)"
+        // with ONE message, which is what makes them platform-invariant. The sibling theories in
+        // this file and in CorsPolicyTests assert only that the key is named, so they would stay
+        // green through a split; this one asserts the whole sentence, so a split is a red test on
+        // exactly one platform — which is what `tools/linux-gate` exists to run.
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal) { [key] = configured })
+            .Build();
+
+        InvalidOperationException thrown =
+            Should.Throw<InvalidOperationException>(() => PlaygroundSettings.Read(configuration));
+
+        thrown.Message.ShouldBe($"{key}={configured} is not usable: {reason}.");
     }
 
     [Theory]
