@@ -130,8 +130,9 @@
          can enter an engine src/** graph: DEP008 fires the moment one does. Nineteen of those
          closure rows name the two apps/playground-api projects as well, because ADR-010's
          closure reaches the same ids transitively — see ADR-009 §Containment; it narrows
-         nothing here. Twenty rows in the policy name all five of those directories: those
-         nineteen, plus Azure.Data.Tables, the exception below.
+         nothing here. Twenty-three rows in the policy name all five of those directories:
+         those nineteen, plus Azure.Data.Tables and the three storage ids below that this lane's
+         blob store is the first consumer of (ADR-009).
 
          The pins live HERE and not in a nearer Directory.Packages.props because the gate
          reads the root pins file and only that one, and tools/licence-gate.Tests asserts the
@@ -177,13 +178,14 @@
     <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
          recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
          spec/dependency-policy.json with restriction "projects-only", naming the two
-         apps/playground-api projects — Azure.Data.Tables excepted, whose row names five, this
-         lane's two plus the three apps/licence-service ones that resolve it too (ADR-009). These
-         shipped at "not-in-src" while the playground directories did not exist; B2 has scaffolded
-         them, so the containment is now exact — DEP008 fires on a Lane B package in any other
-         graph, including a tests/** or tools/** one that "not-in-src" would have let through.
-         apps/converter-worker is NOT named: it does not exist yet, and a guessed path is invisible
-         to the gate rather than wrong out loud.
+         apps/playground-api projects — four ids excepted, whose rows name five: Azure.Data.Tables,
+         and Azure.Storage.Blobs with its Azure.Storage.Common and System.IO.Hashing transitives,
+         this lane's two plus the three apps/licence-service ones that resolve them too (ADR-009).
+         These shipped at "not-in-src" while the playground directories did not exist; B2 has
+         scaffolded them, so the containment is now exact — DEP008 fires on a Lane B package in
+         any other graph, including a tests/** or tools/** one that "not-in-src" would have let
+         through. apps/converter-worker is NOT named: it does not exist yet, and a guessed path is
+         invisible to the gate rather than wrong out loud.
 
          WHY THESE ARE PINNED BEFORE ANY PROJECT REFERENCES THEM. Central package management makes
          a pin mandatory for a PackageReference, and the two lane services do not exist yet
