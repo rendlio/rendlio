@@ -210,6 +210,10 @@ never below 1. The body says nothing about which window refused, how many reques
 made, or what the limits are: publishing the limits would be publishing the abuse budget. The
 operator gets the window in the log line instead.
 
+The header is also **CORS-exposed**, which is a separate fact from being sent: `Retry-After` is not
+one of the seven safelisted response headers, so without `Access-Control-Expose-Headers` naming it
+the island reads `null` from a response that carries it correctly. See `[OPEN]` 1.
+
 **A refused request costs the caller nothing.** Only requests that are allowed are counted, so ten
 refusals inside one hour cannot spend a third of somebody's day.
 
@@ -552,7 +556,16 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    `rendlio.com` POSTs to `api.rendlio.com`, which is cross-origin by construction. Fallback:
    `PLAY_CORS_ORIGINS`, defaulting to the flagship origin alone; methods GET and POST; no
    credentials; any request header, because the request headers are not the security boundary here
-   and pinning them would break B2-08's preflight for no gain.
+   and pinning them would break B2-08's preflight for no gain; and **`Retry-After` exposed** in the
+   response direction. That last one does not follow from "any request header" — it is the opposite
+   direction. Cross-origin script may read only the seven CORS-safelisted response headers
+   (`Cache-Control`, `Content-Language`, `Content-Length`, `Content-Type`, `Expires`,
+   `Last-Modified`, `Pragma`); `Retry-After` is not among them, so an unexposed one is correct on
+   the wire and `null` to `response.headers.get('Retry-After')` — the §3.1 step 3 refusal reaching
+   the island with its actionable half missing. **The rule for the headers B2-08 and B2-10 add
+   next:** a response header this API sets that the island has to read must be named on the policy
+   too, one at a time. Never the `*` wildcard, which would expose every future header without
+   anyone deciding to.
 2. **Where the `samples` container is published.** §3.3 says the gallery lives in a "public-read
    `samples` blob container" but never names that container's public host. Inventing one in a
    committed file would be inventing infrastructure, so the file carries paths and
