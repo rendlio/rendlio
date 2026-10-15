@@ -20,9 +20,13 @@ namespace Rendlio.Fuzz;
 /// here the module itself is the thing under test, and it answers hostile input by returning rather
 /// than by throwing. FS-02 §5 step 6 records a W2101 <see cref="FormatDiagnostic"/> and substitutes
 /// the compiled General program on any grammar violation, and §4's 255-unit limit is the same shape
-/// under W2109 — so the declared-refusal set for this target is the staged-path set below and
-/// nothing else, and a seed's hostility is read off <see cref="CompiledFormat.Diagnostics"/> rather
-/// than off an exception type.</para>
+/// under W2109 — so this target's declared-refusal set is **empty**, and a seed's hostility is read
+/// off <see cref="CompiledFormat.Diagnostics"/> rather than off an exception type. It held one
+/// entry while FS-02's renderers were landing one section kind at a time: a
+/// <see cref="NotImplementedException"/> whose message carried the engine's staged-path marker. The
+/// front's closing work item retired the last of those throws and this tolerance with them, which
+/// is the end state FS-02 §5's "never an exception" contract describes — every exception out of
+/// <c>Compile</c> or <c>Format</c> is now a finding, with nothing in front of it.</para>
 /// <para><strong>The byte → string decode is part of the target.</strong> AFL delivers bytes;
 /// FS-02 takes a <see cref="string"/>, which in .NET is a sequence of UTF-16 code units with no
 /// well-formedness guarantee. <see cref="Decode"/> is therefore a reinterpretation rather than a
@@ -38,37 +42,6 @@ namespace Rendlio.Fuzz;
 /// </remarks>
 internal static class NumberFormatParse
 {
-    /// <summary>
-    /// The staged-path marker FS-02's engine throws for a section kind or value kind whose renderer
-    /// has not landed yet, spelled by <c>NumberFormatEngine.Staged</c>.
-    /// </summary>
-    /// <remarks>
-    /// Matched on the message rather than on the type alone, because
-    /// <see cref="NotImplementedException"/> from anywhere else in the module would be a finding and
-    /// tolerating the bare type would swallow it. When the FS-02 front closes and the last
-    /// <c>Staged</c> throw goes, this predicate stops matching anything and the target's declared
-    /// set becomes empty — the end state FS-02 §5's "never an exception" contract describes. If the
-    /// wording moves before then, every iteration reports a crash: loud, and the safe direction.
-    /// <c>NumberFormatParserTargetTests</c> pins the anchor against the engine's own throw so the
-    /// move is caught on the PR instead.
-    /// </remarks>
-    private const string StagedMarker = " is not implemented yet: FS-02 §";
-
-    /// <summary>
-    /// Whether an exception is one of FS-02's staged-path throws — the only refusal this target
-    /// declares (FS-12 §1.4).
-    /// </summary>
-    /// <remarks>
-    /// Used twice, and deliberately: <see cref="FuzzTargets"/> hands it to the target as its
-    /// declared set, which is where <see cref="FuzzTarget"/>'s remarks say a target states one, and
-    /// <see cref="Exercise"/> applies it per battery value so one staged kind does not end the
-    /// iteration for the rest. One predicate, so the review decision is in one place.
-    /// </remarks>
-    /// <param name="ex">The exception the engine raised.</param>
-    /// <returns>Whether the FS declares it.</returns>
-    internal static bool IsStagedFormatPath(Exception ex) =>
-        ex is NotImplementedException && ex.Message.Contains(StagedMarker, StringComparison.Ordinal);
-
     /// <summary>
     /// Reinterprets the input bytes as UTF-16 code units, little-endian.
     /// </summary>
@@ -143,20 +116,18 @@ internal static class NumberFormatParse
         CompiledFormat program = engine.Compile(formatCode, CultureSpec.EnUs, date1904: false, palette);
         Observe(program.Diagnostics);
 
-        // FS-01 §4.3's five value kinds. §8, §9, §10 and §10.5 were the last staged section kinds
-        // and have all landed, so `Staged` is no longer reachable and nothing the engine raises
-        // carries StagedMarker any more. The filter below is a tolerance, not a live path; it
-        // stays per battery value so a staged kind's return would cost one value rather than the
-        // whole iteration. Nor is it covering for anything it excludes: the one throw that WAS
-        // reachable — a second text section reaching the dispatch fallback, because only the FIRST
-        // left §6's positional list — was `main`'s RE-309 and is fixed. The battery below holds no
-        // negative and no zero, so the shape that escaped on ITS values was the conditional one:
-        // `[<0]0;@;@` on 1234.5 took §6 step 1.3's first later unconditional section, which was the
-        // second `@`, and left as an undeclared InvalidOperationException — a nightly crash waiting
-        // on a corpus seed of that shape. It now hashes at step 1.4. (`0;@;@` never escaped here:
-        // at a positive even the old reading rendered it, which is why the seed shape that mattered
-        // carries a condition.) Retiring the tolerance and its unit row together is the front's
-        // closing work item's, which NumberFormatEngine's own remarks name.
+        // FS-01 §4.3's five value kinds, formatted with nothing caught around them. §8, §9, §10 and
+        // §10.5 were the last staged section kinds; all of them landed, the engine's staged throw
+        // went with the front's closing work item, and the tolerance that used to wrap this loop
+        // went with it. Nothing is lost by removing it: the one throw that WAS ever reachable here
+        // — a second text section reaching the dispatch fallback, because only the FIRST left §6's
+        // positional list — was `main`'s RE-309, and it escaped as an InvalidOperationException the
+        // tolerance never covered anyway. The battery below holds no negative and no zero, so the
+        // shape that escaped on ITS values was the conditional one: `[<0]0;@;@` on 1234.5 took §6
+        // step 1.3's first later unconditional section, which was the second `@` — a nightly crash
+        // waiting on a corpus seed of that shape. It now hashes at step 1.4. (`0;@;@` never escaped
+        // here: at a positive even the old reading rendered it, which is why the seed shape that
+        // mattered carries a condition.)
         CellValue[] battery =
         [
             CellValue.ForNumber(1234.5),
@@ -168,15 +139,9 @@ internal static class NumberFormatParse
 
         foreach (CellValue value in battery)
         {
-            try
-            {
-                FormatResult result = engine.Format(value, program);
-                Observe(result.Segments);
-                Observe(result.Diagnostics);
-            }
-            catch (Exception ex) when (IsStagedFormatPath(ex))
-            {
-            }
+            FormatResult result = engine.Format(value, program);
+            Observe(result.Segments);
+            Observe(result.Diagnostics);
         }
     }
 

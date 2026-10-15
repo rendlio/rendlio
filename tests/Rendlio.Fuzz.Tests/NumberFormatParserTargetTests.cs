@@ -549,31 +549,42 @@ public class NumberFormatParserTargetTests
     }
 
     [Fact]
-    public void The_target_declares_FS02_staged_paths_and_nothing_else()
+    public void The_target_declares_nothing_at_all()
     {
-        // FuzzTarget's remarks make the declared set a per-target review decision, and this one is
-        // narrower than a type check: NotImplementedException from anywhere but NumberFormatEngine's
-        // staged throws is a finding, and tolerating the bare type would swallow it.
-        NumberFormatParse
-            .IsStagedFormatPath(new NotImplementedException("Rendering a Elapsed section is not implemented yet: FS-02 §10.5 lands it."))
-            .ShouldBeTrue();
+        // FuzzTarget's remarks make the declared set a per-target review decision, and this target's
+        // is empty: FS-02 answers hostile input by returning — §5 step 6's W2101 with the
+        // substituted General program, §4's 255-unit limit under W2109 — so every exception out of
+        // Compile or Format is a finding with nothing in front of it. The set is not merely unused;
+        // it is empty, and those differ. An unused set still absorbs the day something reaches it.
+        //
+        // It held exactly one entry while the renderers were landing a section kind at a time: a
+        // NotImplementedException carrying NumberFormatEngine's staged marker, re-anchored twice as
+        // §8 and then §10.5 landed. The front's closing work item retired the engine's throw and
+        // this tolerance together, so the FIRST case below is the one that changed — it read
+        // ShouldBeTrue until then.
+        FuzzTarget target = Target();
 
-        NumberFormatParse.IsStagedFormatPath(new NotImplementedException()).ShouldBeFalse();
-        NumberFormatParse.IsStagedFormatPath(new NotImplementedException("something else")).ShouldBeFalse();
-        NumberFormatParse.IsStagedFormatPath(new InvalidOperationException("Unhandled scan kind Literal.")).ShouldBeFalse();
-        NumberFormatParse.IsStagedFormatPath(new ArgumentException("bad palette")).ShouldBeFalse();
+        target.Declares(new NotImplementedException(
+            "Rendering a Elapsed section is not implemented yet: FS-02 §10.5 lands it.")).ShouldBeFalse();
+        target.Declares(new NotImplementedException()).ShouldBeFalse();
+        target.Declares(new InvalidOperationException("Unhandled scan kind Literal.")).ShouldBeFalse();
+        target.Declares(new ArgumentException("bad palette")).ShouldBeFalse();
+
+        // And the one the other seven targets DO declare, which is the point FuzzTarget's remarks
+        // make about stating the set per target: an XmlException is ordinary behaviour for the six
+        // part-bytes targets and a finding here, because this one parses no XML.
+        target.Declares(new System.Xml.XmlException("unexpected end of file")).ShouldBeFalse();
     }
 
     [Fact]
     public void No_staged_format_path_is_reachable_from_the_engine_any_more()
     {
-        // The predicate above is only as good as its anchor, and there is nothing left to anchor it
-        // to: §7, §8, §9, §10, §11, §12 and §13 have all landed, so no section kind makes the
-        // engine throw NotImplementedException. Asserting that directly is what keeps the tolerance
-        // above honest — it is provably vestigial now rather than merely unused. Two rebases
-        // re-anchored this test on a kind that had not landed yet (§8, then §10.5); this one had
-        // nowhere left to move it. Retiring the tolerance and its unit row together is the front's
-        // closing work item's, which NumberFormatEngine's own remarks name.
+        // This is the premise the empty declared set above rests on: §7, §8, §9, §10, §11, §12 and
+        // §13 have all landed, so no section kind makes the engine throw at all — which is what
+        // makes "declare nothing" safe rather than reckless. Two rebases re-anchored this test on a
+        // kind that had not landed yet (§8, then §10.5); the third had nowhere left to move it, and
+        // the front's closing work item retired the tolerance instead. The test outlives it: with
+        // nothing absorbed, an escape here is now a finding rather than a tolerated return.
         //
         // One single-section code per kind §6 can select, and then `[<0]0;@;@`, which is not one of
         // those and is here for the opposite reason. A text-ONLY code is still left out on purpose
@@ -605,25 +616,26 @@ public class NumberFormatParserTargetTests
 
             Should.NotThrow(
                 () => engine.Format(CellValue.ForNumber(1234.5), compiled),
-                $"'{code}' throws out of Format. Either a staged path is reachable again and this "
-                    + $"target's {nameof(NumberFormatParse.IsStagedFormatPath)} tolerance is "
-                    + "load-bearing, or §6 selected a section the dispatch has no arm for and the "
-                    + "throw escapes that tolerance entirely — which is RE-309's shape.");
+                $"'{code}' throws out of Format. The target declares nothing, so this escapes to "
+                    + "AFL as a crash: either a staged path is reachable again, or §6 selected a "
+                    + "section the dispatch has no arm for — which is RE-309's shape.");
         }
     }
 
     [Fact]
-    public void Formatting_every_value_kind_is_attempted_rather_than_stopping_at_the_first_staged_one()
+    public void Formatting_every_value_kind_is_attempted_in_one_iteration()
     {
-        // Why the staged catch sits inside the exercise instead of in FuzzTarget's predicate. A
-        // section kind whose renderer has not landed throws for every one of the five value kinds,
-        // so absorbing it at the target level would end the iteration at the first and leave the
-        // kinds after it unreachable. `literal-c0` compiles to a literal-only section, which
-        // renders for all five, so a run over it reaches every kind and completes.
+        // One iteration drives all five of FS-01 §4.3's value kinds against the same compiled
+        // program, so coverage of the format side is not bought one value kind per input.
+        // `literal-c0` compiles to a literal-only section, which renders for all five, so a run
+        // over it reaches every kind and completes. (This test used to explain why a staged-path
+        // catch sat inside the exercise rather than in FuzzTarget's predicate — a throw for one
+        // kind would otherwise have ended the iteration for the rest. Nothing is caught here now;
+        // what survives is the claim that the loop runs to the end.)
         FuzzTarget target = Target();
         using FileStream input = File.OpenRead(SeedPath("literal-c0.fmt"));
 
-        // Every kind ran and every staged throw was absorbed: an escape would fail this outright.
+        // Every kind ran and nothing escaped: either failure fails this outright.
         target.Replay(input, ResourceLimits.Defaults)
             .ShouldBe($"{TargetName}: completed — 8 input byte(s), no refusal.");
     }

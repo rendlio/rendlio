@@ -48,10 +48,12 @@ put the whole class permanently out of the fuzzer's reach. Second, there is no g
 FS-02 answers hostile input by returning — §5 step 6 records a W2101 and substitutes the compiled
 `General` program, §4's 255-unit limit is the same shape under W2109 — so a seed's hostility shows up
 in `CompiledFormat.Diagnostics`, not in an exception, and `NumberFormatParserTargetTests` is where
-each seed is pinned to the code it reaches. Third, four of FS-01 §4.3's five value kinds are
-unconditional staged throws until the FS-02 front lands their renderers; the target absorbs those one
-value at a time so every kind is attempted, and the predicate it absorbs them with matches the staged
-message rather than the bare exception type.
+each seed is pinned to the code it reaches. Third, and following from that, it is the one target
+whose declared-refusal set is **empty**: the set held a single entry while the FS-02 front was
+landing one section kind at a time — the engine's staged `NotImplementedException`, matched on its
+message so the bare type stayed a finding — and the front's closing work item retired that throw and
+the tolerance together. One iteration still drives all five of FS-01 §4.3's value kinds against the
+same compiled program, so format-side coverage is not bought one value kind per input.
 
 **What the six XML targets actually cover today.** FS-01's part parsers do not exist, so the six
 differ only in the part name they pass and in their seed corpora. What they drive is the guarded
@@ -75,7 +77,7 @@ specified behaviour (FS-12 §1.4). The contract is *"throws nothing the FS does 
 |---|---|
 | `OoxmlPackage` | `ContainerGuardException` — i.e. `ResourceLimitException` (exit 4) or `InvalidContainerException` (exit 3) |
 | the six XML targets | the same, plus `XmlException` — FS-01 §1.4's W1004, which the guarded reader rethrows unwrapped to keep the parse location |
-| `NumberFormatParser` | FS-02's staged-path `NotImplementedException` and nothing else — matched on the message `NumberFormatEngine.Staged` writes, so the same type from anywhere else is still a finding. The set shrinks to empty when the front lands its last renderer; `Compile` already throws for no input at all |
+| `NumberFormatParser` | **nothing.** FS-02 answers hostile input by returning, so there is no refusal left for the FS to declare and every exception out of `Compile` or `Format` is a finding. The set held FS-02's staged-path `NotImplementedException` until the front landed its last renderer; `Compile` already threw for no input at all |
 
 Anything else escapes and is a finding. Note what is deliberately **not** on those lists:
 `OperationCanceledException`. The harness passes `CancellationToken.None`, and the §8 deadline
