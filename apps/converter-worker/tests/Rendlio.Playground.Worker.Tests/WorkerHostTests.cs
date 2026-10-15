@@ -1,0 +1,206 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Worker.Cli;
+using Rendlio.Playground.Worker.Diagnostics;
+using Rendlio.Playground.Worker.Jobs;
+using Rendlio.Playground.Worker.Outputs;
+using Rendlio.Playground.Worker.Storage;
+using Rendlio.Playground.Worker.Tests.Fakes;
+
+namespace Rendlio.Playground.Worker.Tests;
+
+/// <summary>
+/// The deployed composition, and the queue-consumer loop that runs on top of it.
+/// </summary>
+/// <remarks>
+/// <see cref="WorkerHost.Build"/> is what <c>Program.cs</c> runs, so these rows assert the graph that
+/// ships rather than a rebuilt approximation of it — the same discipline the API's own suite follows.
+/// </remarks>
+public sealed class WorkerHostTests
+{
+    [Fact]
+    public void Given_no_configuration_When_the_host_is_built_Then_the_whole_graph_resolves()
+    {
+        using IHost host = WorkerHost.Build([]);
+
+        host.Services.GetRequiredService<JobRunner>().ShouldNotBeNull();
+        host.Services.GetRequiredService<WorkerSettings>().ConvertCli.ShouldBe(WorkerSettings.DefaultCli);
+        host.Services.GetRequiredService<ICliRunner>().ShouldBeOfType<CliRunner>();
+        host.Services.GetRequiredService<IMetrics>().ShouldBeOfType<LoggingMetrics>();
+        host.Services.GetRequiredService<IOpsAlerter>().ShouldBeOfType<LoggingOpsAlerter>();
+        host.Services.GetRequiredService<TimeProvider>().ShouldBe(TimeProvider.System);
+
+        // Steps 5, 6 (artefacts) and 8 are B2-05's; the seam is registered and does nothing.
+        host.Services.GetRequiredService<IJobOutputs>().ShouldBeOfType<NoJobOutputs>();
+
+        IHostedService hosted = host.Services.GetServices<IHostedService>().ShouldHaveSingleItem();
+        hosted.ShouldBeOfType<ConversionWorker>();
+    }
+
+    [Fact]
+    public void Given_no_adapter_yet_When_the_storage_ports_resolve_Then_they_are_the_same_explaining_stub()
+    {
+        // B2-04b replaces exactly these two registrations. Until then they resolve — the host composes
+        // and starts — and fail at the first call with the reason and the work item, rather than as an
+        // "unable to resolve service" that reads like a wiring bug.
+        using IHost host = WorkerHost.Build([]);
+
+        IJobQueue queue = host.Services.GetRequiredService<IJobQueue>();
+        IJobBlobStore blobs = host.Services.GetRequiredService<IJobBlobStore>();
+
+        queue.ShouldBeOfType<UnconfiguredStorage>();
+        blobs.ShouldBeSameAs(queue);
+
+        NotSupportedException failure = Should.Throw<NotSupportedException>(
+            () => queue.ReceiveAsync(CancellationToken.None));
+        failure.Message.ShouldContain("B2-04b");
+        failure.Message.ShouldContain("DEP008");
+    }
+
+    [Fact]
+    public void Given_a_malformed_setting_When_the_host_is_built_Then_the_boot_fails()
+    {
+        // Not the first job: the revision. This is the whole reason WorkerSettings.Read runs before
+        // builder.Build().
+        Should.Throw<InvalidOperationException>(() => WorkerHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+                [new KeyValuePair<string, string?>(WorkerSettings.HardKillSecondsKey, "0")])));
+    }
+
+    [Fact]
+    public void Given_configuration_When_the_host_is_built_Then_the_PLAY_names_are_the_ones_read()
+    {
+        // The names come from the Bicep seed, so a rename here is a revision that silently keeps its
+        // defaults. Asserted through the built host rather than through WorkerSettings.Read directly,
+        // because what matters is that the host reads the same configuration the platform writes.
+        using IHost host = WorkerHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>(WorkerSettings.ConvertCliKey, "/opt/a/rendlio"),
+                new KeyValuePair<string, string?>(WorkerSettings.DiagnoseCliKey, "/opt/b/rendlio"),
+                new KeyValuePair<string, string?>(WorkerSettings.ConversionsQueueKey, "conversions-2"),
+                new KeyValuePair<string, string?>(WorkerSettings.PoisonDequeuesKey, "5"),
+                new KeyValuePair<string, string?>(WorkerSettings.HardKillSecondsKey, "45"),
+                new KeyValuePair<string, string?>(WorkerSettings.WorkRootKey, "/scratch"),
+            ]));
+
+        WorkerSettings settings = host.Services.GetRequiredService<WorkerSettings>();
+        settings.ConvertCli.ShouldBe("/opt/a/rendlio");
+        settings.DiagnoseCli.ShouldBe("/opt/b/rendlio");
+        settings.ConversionsQueue.ShouldBe("conversions-2");
+        settings.PoisonDequeues.ShouldBe(5);
+        settings.HardKill.ShouldBe(TimeSpan.FromSeconds(45));
+        settings.WorkRoot.ShouldBe("/scratch");
+    }
+
+    [Fact]
+    public async Task Given_messages_on_the_queue_When_the_consumer_runs_Then_it_drains_them_one_at_a_time()
+    {
+        // FS-16 §4's consumer, end to end: two messages, both converted, both deleted. One at a time is
+        // the KEDA contract (queueLength: 1, one message per replica) and the memory budget — a replica
+        // that took two would exceed the 4 GiB it was given.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_messages_on_the_queue_When_the_consumer_runs_Then_it_drains_them_one_at_a_time));
+
+        const string SecondJobId = "1f2b3c4d-5e6f-4a1e-9d7e-5f479f3c2d84";
+        scenario.PutInput(JobMessages.JobId);
+        scenario.PutInput(SecondJobId);
+        scenario.Queue.Enqueue(JobMessages.Body());
+        scenario.Queue.Enqueue(JobMessages.Body(jobId: SecondJobId));
+
+        await RunConsumerUntilAsync(scenario, () => scenario.Queue.Deleted.Count == 2);
+
+        scenario.Queue.Deleted.Count.ShouldBe(2);
+        scenario.Status().GetProperty("status").GetString().ShouldBe(JobStatus.Done);
+        scenario.Status(SecondJobId).GetProperty("status").GetString().ShouldBe(JobStatus.Done);
+    }
+
+    [Fact]
+    public async Task Given_a_receive_that_throws_When_the_consumer_runs_Then_it_keeps_going()
+    {
+        // A consumer that died on a transient storage fault would stop the queue draining at all, and
+        // every FS-16 §4 retry mechanism assumes it is still running.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_receive_that_throws_When_the_consumer_runs_Then_it_keeps_going));
+
+        scenario.PutInput(JobMessages.JobId);
+        scenario.Queue.FailNextReceive = new IOException("the queue endpoint blinked");
+        scenario.Queue.Enqueue(JobMessages.Body());
+
+        await RunConsumerUntilAsync(scenario, () => scenario.Queue.Deleted.Count == 1);
+
+        scenario.Queue.Deleted.ShouldHaveSingleItem();
+        scenario.Logs.Lines.ShouldContain(
+            line => line.Contains("could not receive", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Given_a_job_that_fails_outside_the_CLI_When_the_consumer_handles_it_Then_the_message_is_left_and_an_alert_is_raised()
+    {
+        // The difference between "storage blipped" and "this job is bad". Nothing writes a status
+        // document or deletes the message: the FS-16 §4 visibility timeout redelivers it, and the
+        // dequeueCount ladder retires it if the cause persists.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_job_that_fails_outside_the_CLI_When_the_consumer_handles_it_Then_the_message_is_left_and_an_alert_is_raised));
+
+        scenario.Blobs.FailDownload = new IOException("storage is unreachable");
+        scenario.Queue.Enqueue(JobMessages.Body());
+
+        await RunConsumerUntilAsync(scenario, () => scenario.Alerts.Alerts.Count == 1);
+
+        scenario.Queue.Deleted.ShouldBeEmpty();
+
+        RecordedAlert alert = scenario.Alerts.Alerts.ShouldHaveSingleItem();
+        alert.Summary.ShouldContain("left for redelivery");
+        alert.Context["failure"].ShouldBe(nameof(IOException));
+
+        // The exception's TYPE, never its message: a storage exception can carry a blob path.
+        alert.Context.Values.ShouldNotContain("storage is unreachable");
+    }
+
+    /// <summary>
+    /// Starts the consumer, waits for <paramref name="done"/>, then stops it — the same start/stop the
+    /// host performs, so <c>ExecuteAsync</c> runs under a real <see cref="BackgroundService"/>
+    /// lifetime.
+    /// </summary>
+    /// <remarks>
+    /// Waits on the OUTCOME rather than on the queue emptying: a message is taken off the queue before
+    /// its job runs, so "pending is zero" is true while a child process is still going. Polling rather
+    /// than a fixed sleep for the usual reason — a fixed sleep is either flaky on a loaded machine or
+    /// slow on an idle one.
+    /// </remarks>
+    private static async Task RunConsumerUntilAsync(WorkerScenario scenario, Func<bool> done)
+    {
+        using ILoggerFactory loggerFactory = LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Trace);
+            builder.AddProvider(scenario.Logs);
+        });
+
+        using var consumer = new ConversionWorker(
+            scenario.Queue,
+            scenario.Runner,
+            scenario.Alerts,
+            loggerFactory.CreateLogger<ConversionWorker>(),
+            idleDelay: TimeSpan.FromMilliseconds(10));
+
+        await consumer.StartAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            for (int attempt = 0; attempt < 800 && !done(); attempt++)
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            await consumer.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        done().ShouldBeTrue("the consumer did not reach the expected state");
+    }
+}

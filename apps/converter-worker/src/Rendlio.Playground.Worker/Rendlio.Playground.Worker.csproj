@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/converter-worker/src/Rendlio.Playground.Worker — the FS-16 §4 queue consumer and the §5
+    worker contract. It SHELLS OUT to the `rendlio` CLI and never links engine code: the seam is a
+    process boundary (FS-00 §4, FS-16 §1), which is what lets swap day replace one binary in the
+    image (B2-06/B2-20) instead of rebuilding this service.
+
+    ZERO NuGet packages, and — exactly as for the sibling Rendlio.Playground.Api — that is a rule
+    rather than a coincidence. The root Directory.Packages.props and spec/dependency-policy.json are
+    engine-lane files (apps/README.md, "Dependencies"), and this directory is named in NO policy
+    row's `projects` list, so the first PackageReference from here is DEP008 and reddens the
+    ENGINE's build.yml for everyone. Adding `apps/converter-worker/**` to those rows is an M1-queue
+    Chore; the Azure adapters that need it are B2-04b.
+
+    So the generic host arrives as a FrameworkReference instead. Microsoft.AspNetCore.App 10.0.11
+    carries Microsoft.Extensions.Hosting, .Hosting.Abstractions, .DependencyInjection,
+    .Configuration.*, .Logging.* and .Options — the whole of what Host.CreateApplicationBuilder and
+    BackgroundService need — so `Microsoft.Extensions.Hosting` as a package would add nothing but a
+    policy problem. Same mechanism the API's own test project already uses.
+
+    ONE DEPLOYMENT CONSEQUENCE, stated here so the Dockerfile (B2-06) cannot get it wrong: the image
+    base must be the ASP.NET runtime (mcr.microsoft.com/dotnet/aspnet:10.0), not
+    mcr.microsoft.com/dotnet/runtime:10.0, or the app fails at startup with a missing framework.
+    Nothing here serves HTTP; the shared framework is the host library, not a web server.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full
+    (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
+    files, the Platform=AnyCPU pin); src/Directory.Build.props does not reach here, so the
+    RENDLIO001-005 engine analyzers are absent — but no clock, no network and no randomness outside
+    the places FS-16 asks for them is still how this service is written. Every timestamp comes
+    through an injected TimeProvider.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Worker</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Worker</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Playground.Worker.Tests" />
+  </ItemGroup>
+
+</Project>
