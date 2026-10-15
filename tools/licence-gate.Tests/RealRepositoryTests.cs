@@ -316,6 +316,74 @@ public sealed class RealRepositoryTests
             + "engine's gate");
     }
 
+    [Fact]
+    public void The_licence_services_domain_project_resolves_no_Functions_host_package()
+    {
+        // The other half of the widening the assertion above forces, and the reason that widening
+        // costs nothing.
+        //
+        // B3-09's Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues row named two
+        // directories on purpose — the Functions project and the lane's tests — so that DEP008
+        // fired the day the domain layer resolved a host package. That form is red against the
+        // assertion above, which requires an apps/ pin to name every lane project directory its
+        // group serves, so the row names Rendlio.Commerce.Core as well and the gate is deliberately
+        // silent there.
+        //
+        // The containment did not go away, it moved into the graph: ADR-009 §Containment rests it
+        // on Core carrying no Azure Functions package at all, which is true because the project
+        // reference was never added rather than because a policy row withholds one. Until this
+        // test that sentence was prose. A [QueueTrigger] moved into the domain layer — the change
+        // the two-directory row would have caught on the next restore — passes the policy, passes
+        // the gate and passes the lane's own suite; this is the assertion it fails.
+        const string Domain = "apps/licence-service/src/Rendlio.Commerce.Core";
+        const string Host = "apps/licence-service/src/Rendlio.Commerce.Functions";
+
+        IReadOnlyList<PackageUse> uses = RepoScanner.Scan(RepoRoot.Path).Graph.Uses;
+
+        uses.ShouldContain(
+            use => use.ProjectDirectory.Equals(Domain, StringComparison.Ordinal),
+            $"no resolved package is attributed to {Domain}, so the assertion below measures an "
+            + "empty graph — the domain project moved or lost its lock file");
+
+        HostPackagesOf(uses, Host).ShouldNotBeEmpty(
+            $"{Host} resolves none of the host packages this test recognises, so the domain "
+            + "assertion would hold against a set that is empty everywhere — the worker package "
+            + "family was renamed and the boundary is no longer being measured");
+
+        HostPackagesOf(uses, Domain).ShouldBeEmpty(
+            "these Azure Functions host packages are in the licence service's DOMAIN graph. FS-18's "
+            + "email-jobs pipeline lives in Rendlio.Commerce.Core as plain .NET so it is testable "
+            + "without a host, and the [QueueTrigger] adapter lives in Rendlio.Commerce.Functions; "
+            + "a host package here means that split is gone, and spec/dependency-policy.json no "
+            + "longer notices because its row names this directory");
+    }
+
+    /// <summary>
+    /// The Azure Functions host packages one project resolves: the worker family by id prefix,
+    /// plus the three transitives the queue-trigger extension brings, which reach a lane project
+    /// only with it.
+    /// </summary>
+    /// <param name="uses">The whole repo's resolved graph.</param>
+    /// <param name="projectDirectory">Repo-relative project directory to filter to.</param>
+    /// <returns>The distinct ids, in ordinal order.</returns>
+    private static string[] HostPackagesOf(IReadOnlyList<PackageUse> uses, string projectDirectory)
+    {
+        string[] queueExtensionTransitives =
+            ["Azure.Storage.Common", "Azure.Storage.Queues", "System.IO.Hashing"];
+
+        return
+        [
+            .. uses
+                .Where(use => use.ProjectDirectory.Equals(projectDirectory, StringComparison.Ordinal))
+                .Select(use => use.Id)
+                .Where(id =>
+                    id.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal)
+                    || queueExtensionTransitives.Contains(id, StringComparer.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
     /// <summary>
     /// The project directory a lock file belongs to — the same derivation
     /// <see cref="RepoScanner"/> uses when it builds the graph, so the two agree on the strings
