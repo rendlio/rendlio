@@ -39,10 +39,38 @@ public sealed class RealRepositoryTests
         // A clean run that cross-checked zero licences would prove nothing. --require-nuspec makes
         // a missing cache entry a DEP013 failure, so a passing run means every resolved package's
         // own nuspec was compared against the policy's attestation.
+        //
+        // The count is READ rather than substring-matched. A ShouldNotContain("0 nuspec licences
+        // cross-checked") reads as "not zero" and is not: it also fires on 10, 20, 90 — any count
+        // whose last digit is 0. That is not hypothetical, it is what this assertion did the first
+        // time the graph reached 90 packages, and the failure named a real run that had cross-checked
+        // all ninety.
         ToolRun run = Run("check", "--require-nuspec");
 
         run.ExitCode.ShouldBe(0, run.Stderr);
-        run.Stdout.ShouldNotContain("0 nuspec licences cross-checked");
+        CrossCheckedCount(run.Stdout).ShouldBeGreaterThan(0);
+    }
+
+    /// <summary>The <c>{n} nuspec licences cross-checked</c> count out of a clean summary line.</summary>
+    /// <param name="stdout">The tool's standard output.</param>
+    /// <returns>How many nuspecs the run compared.</returns>
+    private static int CrossCheckedCount(string stdout)
+    {
+        const string Suffix = " nuspec licences cross-checked";
+
+        int end = stdout.IndexOf(Suffix, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(
+            -1,
+            $"no '{Suffix.Trim()}' in the summary line, so the count could not be read:\n{stdout}");
+
+        int start = end;
+        while (start > 0 && char.IsAsciiDigit(stdout[start - 1]))
+        {
+            start--;
+        }
+
+        start.ShouldBeLessThan(end, $"the count before '{Suffix.Trim()}' is not a number:\n{stdout}");
+        return int.Parse(stdout[start..end], System.Globalization.CultureInfo.InvariantCulture);
     }
 
     [Fact]
