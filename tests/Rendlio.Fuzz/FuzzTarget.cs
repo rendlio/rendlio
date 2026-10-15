@@ -56,6 +56,22 @@ internal sealed class FuzzTarget
     internal string Summary { get; }
 
     /// <summary>
+    /// Whether this target declares <paramref name="ex"/> — the predicate <see cref="Run"/> absorbs
+    /// on, exposed so a target's declared set is assertable rather than only observable.
+    /// </summary>
+    /// <remarks>
+    /// A declared set can otherwise only be probed through an input that reaches it, and for a
+    /// target whose set is EMPTY there is no such input by construction — the whole claim is that
+    /// nothing is absorbed. <c>NumberFormatParserTargetTests</c> is where that matters: FS-02
+    /// answers hostile input by returning, so <c>fuzz-numfmt</c> declares nothing, and without this
+    /// the difference between "declares nothing" and "declares something no seed happens to reach"
+    /// is invisible to the suite.
+    /// </remarks>
+    /// <param name="ex">The exception to classify.</param>
+    /// <returns>Whether the FS declares it for this target.</returns>
+    internal bool Declares(Exception ex) => _isDeclaredRefusal(ex);
+
+    /// <summary>
     /// Runs one fuzzing iteration. Declared refusals return normally; anything else propagates,
     /// which is how AFL is told the input crashed.
     /// </summary>

@@ -45,7 +45,16 @@ internal static class FuzzTargets
             specName: "fuzz-numfmt",
             summary: "FS-02 format-code compile and format over UTF-16 code units decoded from the input.",
             exercise: static (input, _) => NumberFormatParse.Exercise(input),
-            isDeclaredRefusal: NumberFormatParse.IsStagedFormatPath),
+
+            // The one target whose declared set is EMPTY, and stated here rather than omitted
+            // because FuzzTarget requires every target to name its own. FS-02 answers hostile input
+            // by returning — §5 step 6's W2101 and the substituted General program, §4's 255-unit
+            // limit under W2109 — so there is no refusal left for the FS to declare, and every
+            // exception out of Compile or Format is a finding. The set held one entry while the
+            // renderers were landing a section kind at a time (the engine's staged
+            // NotImplementedException); the front's closing work item retired that throw and this
+            // tolerance together.
+            isDeclaredRefusal: static _ => false),
     ];
 
     /// <summary>Looks a target up by its exact command-line name.</summary>

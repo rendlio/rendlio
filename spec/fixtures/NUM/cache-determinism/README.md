@@ -80,9 +80,21 @@ FS-02's Fixtures table asks this fixture for two things, and they belong to diff
    `ExpectedStringsFixtureTests` as ordinary render-tier cases, so the fixture's own JSON states what
    the strings are rather than leaving it to a loop.
 
-2. **Byte-identical-PDF tier — not yet buildable.** FS-02's table also asks for a byte-identical PDF
-   across two runs with `--deterministic`. That is a harness-level assertion over the whole pipeline
-   and cannot exist before the render path consumes the format engine, which is a cross-front
-   dependency (FS-03 wires the engine; FS-07 emits the PDF). It is **not** claimed here, and the
-   closing work item of the FS-02 front owns filing the gated follow-up for it. Until then this
-   README is the record that the tier is known, scoped and deliberately absent — not overlooked.
+2. **Byte-identical-PDF tier — not yet buildable, and now owned.** FS-02's table also asks for a
+   byte-identical PDF across two runs with `--deterministic`. That is a harness-level assertion over
+   the whole pipeline and cannot exist before the render path consumes the format engine, which is a
+   cross-front dependency (FS-03 wires the engine; FS-07 emits the PDF; FS-10 owns the flag). It is
+   **not** claimed here.
+
+   **Owner: work item `e9443c327989448d8789d44d40ac8bfa`** — *"[FS-02 §18 / criterion 6]
+   NUM/cache-determinism: byte-identical PDF across two --deterministic runs"*, filed by the FS-02
+   front's closing work item and gated on RE-6 (`7d54887fef644ee4ad7c3e5abc3d8d1b`, FS-03 layout),
+   RE-9 (`863f4c37b0e94421be2a0113deea30bc`, FS-07 PDF emit) and RE-10
+   (`5e700d006f9b46fd9cb83e28719f4ccb`, FS-10 CLI). None of the three had merged when it was filed:
+   `src/Rendlio.Layout/` and `src/Rendlio.Render.Pdf/` are empty scaffolds and no `--deterministic`
+   flag exists in `src/Rendlio.Cli/`. It is filed **non-transitive** so the FS-02 family is not
+   gated on a pipeline that does not exist yet.
+
+   So this README is no longer only the record that the tier is known and deliberately absent: it
+   names the work item that will make parent RE-5's acceptance criterion 6 true, and the criterion
+   has a state in the week-8 evidence pack rather than a silence.

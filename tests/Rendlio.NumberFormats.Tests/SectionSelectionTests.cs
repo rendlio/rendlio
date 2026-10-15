@@ -278,9 +278,10 @@ public sealed class SectionSelectionTests
         // there is no `S[1]` for 1.2 and nothing later for 1.3 — step 1.4's hash and its W2105.
         // Keeping the second `@` in the list would make it 1.3's "first later unconditional
         // section" and render the value through it. 1234.5 is the first entry of `Rendlio.Fuzz`'s
-        // five-value battery on purpose: `NumberFormatParse.IsStagedFormatPath` declares only a
-        // NotImplementedException carrying its §-marker, so the InvalidOperationException this
-        // shape used to raise was an undeclared refusal — a nightly `NumberFormatParse` crash
+        // five-value battery on purpose: the `NumberFormatParser` target declares no refusal at all
+        // (it declared only the engine's staged NotImplementedException before the FS-02 front's
+        // closing work item retired that), so the InvalidOperationException this shape used to raise
+        // was — and would still be — an undeclared escape, a nightly `NumberFormatParse` crash
         // waiting on a corpus seed. The target formats whatever the fuzzer hands it and pins no
         // code of its own; what pins one is its unit test, and this is the code
         // `NumberFormatParserTargetTests.No_staged_format_path_is_reachable_from_the_engine_any_more`

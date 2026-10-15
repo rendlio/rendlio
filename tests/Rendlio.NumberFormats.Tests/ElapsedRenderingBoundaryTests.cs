@@ -56,20 +56,15 @@ public sealed class ElapsedRenderingBoundaryTests
                     {
                         CompiledFormat compiled =
                             engine.Compile(code, CultureSpec.EnUs, date1904, Palette);
-                        FormatResult result;
-                        try
-                        {
-                            result = engine.Format(CellValue.ForNumber(value), compiled);
-                        }
-                        catch (NotImplementedException staged)
-                        {
-                            // §8's scientific and §9's fraction renderings are the two the FS-02
-                            // front has not landed. A composition here reaches one only when the
-                            // section §6 selects carries no elapsed token at all — `[h];0E+0` on a
-                            // negative value is the shape. Any other escape is the defect.
-                            Staged(staged.Message).ShouldBeTrue(code);
-                            continue;
-                        }
+
+                        // Uncaught, deliberately. §8's scientific and §9's fraction renderings were
+                        // the two the FS-02 front had not landed when this sweep was written, and a
+                        // composition reaches one of them whenever the section §6 selects carries
+                        // no elapsed token — `[h];0E+0` on a negative value is the shape. Both have
+                        // landed, and the front's closing work item removed the engine's staged
+                        // throw with them, so a NotImplementedException here is no longer a
+                        // tolerated outcome to classify: it is an escape, and it fails the sweep.
+                        FormatResult result = engine.Format(CellValue.ForNumber(value), compiled);
 
                         result.Segments.ShouldNotBeNull(code);
                         if (compiled.Sections[0].Kind == SectionKind.Elapsed)
@@ -296,13 +291,6 @@ public sealed class ElapsedRenderingBoundaryTests
     /// <returns>The value, in days.</returns>
     private static double Value(int index) =>
         ((index * 0.25) + 0.001) * (index % 2 == 0 ? 1 : -1);
-
-    /// <summary>Whether a staged-renderer message names one of the two kinds FS-02 has not landed.</summary>
-    /// <param name="message">The exception message.</param>
-    /// <returns>Whether it names §8 or §9.</returns>
-    private static bool Staged(string message) =>
-        message.Contains("§8", StringComparison.Ordinal)
-        || message.Contains("§9", StringComparison.Ordinal);
 
     /// <summary>The four positions the vocabulary sweep puts a construct in around an elapsed token.</summary>
     /// <param name="construct">One entry of <see cref="Vocabulary"/>.</param>

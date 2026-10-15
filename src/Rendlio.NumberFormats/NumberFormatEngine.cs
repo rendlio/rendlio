@@ -18,10 +18,15 @@ namespace Rendlio.NumberFormats;
 /// (<see cref="ScientificSectionRenderer"/>), §9's fractions
 /// (<see cref="FractionSectionRenderer"/>) and §10 in full — its date sections (§10.1–§10.4) and
 /// its elapsed ones (§10.5–§10.6, <see cref="ElapsedRenderer"/>). No numeric
-/// <see cref="SectionKind"/> is staged any longer, so the <see cref="NotImplementedException"/> a
-/// staged path used to throw is no longer reachable from any kind. That scaffolding is deliberately
-/// left standing: no production call site exists until FS-03 wires the engine, and the front's
-/// closing work item owns removing it and auditing that none of these throws remain.</para>
+/// <see cref="SectionKind"/> is staged any longer, and as of the front's closing work item the
+/// staging scaffolding is gone with them: no throw in this module says a renderer has not landed,
+/// and <c>Fs02BatteryAuditTests.No_staging_stub_remains_in_the_number_formats_module</c> is what
+/// keeps it that way — it greps the module's source, so a reintroduced stub fails on the PR rather
+/// than waiting for a call site that does not exist yet. What the dispatch below still carries is
+/// an <see cref="InvalidOperationException"/> default arm, which says the opposite thing — not
+/// "this kind is not written yet" but "§6 cannot select this kind at all". That distinction is the
+/// whole of RE-309: the defect was a reachable arm describing staged work that had already
+/// landed.</para>
 /// </remarks>
 public sealed class NumberFormatEngine : INumberFormatEngine
 {
@@ -239,9 +244,18 @@ public sealed class NumberFormatEngine : INumberFormatEngine
             SectionKind.Number => NumberSectionRenderer.Render(selection.Value, section),
             SectionKind.Scientific => ScientificSectionRenderer.Render(selection.Value, section),
             SectionKind.Fraction => FractionSectionRenderer.Render(selection.Value, section),
-            _ => throw Staged(
-                FormattableString.Invariant($"Rendering a {section.Kind} section"),
-                Owner(section.Kind)),
+            // No section kind reaches here at all. Every kind with a renderer returns above — §11's
+            // General, §7 step 11's literal-only section, §7 steps 1–10's plain numeric one, §8's
+            // scientific one, §9's fraction, and §10's date and elapsed ones through their early
+            // returns — and Text is not a kind §6 can select: §3 removes text sections from the
+            // positional list, every one of them (SectionSelector.IsPositional), so no walk of that
+            // list yields one. The last path in was the reading under which only the FIRST left the
+            // list, which sent `0;@;@` on a negative here — RE-309, fixed. The arm therefore says
+            // "§6 cannot select this kind", not "this kind is staged": the staged throw it used to
+            // raise went with the front's closing work item, and the exception type that throw used
+            // is what the closing audit now greps this module's source for.
+            _ => throw new InvalidOperationException(
+                $"FS-02 §6 selects no {section.Kind} section; this engine renders every kind it can select."),
         };
 
         return new FormatResult(
@@ -413,31 +427,4 @@ public sealed class NumberFormatEngine : INumberFormatEngine
 
         return writer.Complete();
     }
-
-    /// <summary>The FS-02 section that lands a staged section kind's rendering.</summary>
-    private static string Owner(SectionKind kind) => kind switch
-    {
-        // No section kind reaches here at all any more. Every kind with a renderer returns above —
-        // §11's General, §7 step 11's literal-only section, §7 steps 1–10's plain numeric one, §8's
-        // scientific one, §9's fraction, §10.1–§10.4's date section and §10.5–§10.6's elapsed one —
-        // and Text is not a kind §6 can select: §3 removes text sections from the positional list,
-        // every one of them (SectionSelector.IsPositional), so no walk of that list yields one. The
-        // last path in was the reading under which only the FIRST left the list, which sent
-        // `0;@;@` on a negative here with a message describing staged work that had already
-        // landed — RE-309, fixed. The scaffolding stays until the front's closing work item goes.
-        _ => throw new InvalidOperationException(
-            $"FS-02 stages no renderer for a {kind} section; this engine renders it."),
-    };
-
-    /// <summary>
-    /// The staged-path throw. The message names the FS-02 section that owns the missing work, which
-    /// is what the front's closing audit greps for — a work-item id would not survive in the source.
-    /// </summary>
-    /// <remarks>
-    /// It deliberately names no <c>F-NUM-*</c> id: FS-02 §1 consequence 1 keeps feature ids out of
-    /// this module altogether, and a module-local table mapping section kinds to id strings is
-    /// exactly the indirection RENDLIO003 exists to refuse.
-    /// </remarks>
-    private static NotImplementedException Staged(string what, string section) =>
-        new($"{what} is not implemented yet: FS-02 {section} lands it.");
 }

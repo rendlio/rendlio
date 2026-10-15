@@ -1,0 +1,562 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Rendlio.Model;
+
+namespace Rendlio.NumberFormats.Tests;
+
+/// <summary>
+/// The FS-02 front's closing audit: FS-02 §18's fifty worked examples read as a <em>ledger</em>
+/// rather than one row at a time, the fixture directories that ledger is spread across, and the
+/// staging scaffolding that had to be gone before the front could close.
+/// </summary>
+/// <remarks>
+/// <para><b>This file asks the questions a per-row test structurally cannot.</b>
+/// <see cref="Fs02WorkedExamplesTests"/> walks the claims — every case carrying a <c>row</c> is
+/// checked against the FS row it names, in both directions and through the engine. That is the
+/// right shape for "is this claim true" and the wrong shape for "is every row claimed": a theory
+/// driven off the claims can only ever run over the rows somebody remembered to claim, so deleting
+/// a case deletes its own assertion and the suite stays green. §18's header sentence — "each row
+/// becomes a fixture assertion verified against real Excel" — is a statement about all fifty, and
+/// the missing half of it is asserted here.</para>
+/// <para><b>Four questions, each answered against a document rather than against a list kept
+/// here.</b> Is every row 1–50 claimed? Do two cases claiming one row agree? Does each row sit in
+/// the fixture FS-02's own Fixtures table gives it? And does that fixture's README record the row,
+/// which is the provenance line the oracle export id will later join. A hard-coded row-to-fixture
+/// map in this file would be a fourth copy of the mapping and would drift from the FS the first
+/// time a row moved; the table in the FS is read instead, and the FS is normative.</para>
+/// <para><b>The rest is the front's closing evidence.</b> Engine-tier determinism over the whole
+/// battery (two runs, byte-compared, one of them under a hostile ambient culture), the registry's
+/// M1 fixture rule scoped to <c>F-NUM-*</c>, and the audit that no staging stub survives in
+/// <c>src/Rendlio.NumberFormats</c> — the throw RE-125 introduced deliberately and this work item
+/// owns removing.</para>
+/// </remarks>
+public sealed class Fs02BatteryAuditTests
+{
+    private const string Fs02 = "docs/FS/FS-02-number-formats.md";
+    private const string Registry = "spec/features.yaml";
+    private const string Module = "src/Rendlio.NumberFormats";
+    private const string Area = "NUM";
+
+    /// <summary>How many numbered rows §18 prints.</summary>
+    private const int RowCount = 50;
+
+    /// <summary>How many fixture ids FS-02's Fixtures table ledgers.</summary>
+    private const int LedgerCount = 22;
+
+    /// <summary>How far past a <c>§18</c> reference a README's row run may sit.</summary>
+    private const int ReadmeWindow = 140;
+
+    /// <summary>
+    /// A row of FS-02's Fixtures table: <c>| NUM/name | ids | key assertions |</c>. The same anchor
+    /// <see cref="Fs02SeamContractTests"/> uses, extended to capture the third cell — which is where
+    /// the table says which §18 rows the fixture carries.
+    /// </summary>
+    private static readonly Regex FixtureRow = new(
+        @"^\|\s*(?<fixture>NUM/[a-z0-9-]+)\s*\|(?<ids>[^|]*)\|(?<assertions>.*)$",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// A run of §18 row numbers in prose: <c>row 42</c>, <c>rows 13–14</c>, <c>rows 25–26, 28–31 and
+    /// 35</c>, <c>rows 7–9, 24, 47</c>, and the bolded and dashed spellings the fixture READMEs use
+    /// (<c>§18 **row 13**</c>, <c>§18's date rows — 25, 26, …</c>).
+    /// </summary>
+    private static readonly Regex RowRun = new(
+        @"rows?\s*\*{0,2}\s*(?:[—:–-]\s*)?(?<run>(?:\d{1,2}\s*(?:[–,]|and|\*|\s)\s*)*\d{1,2})",
+        RegexOptions.None);
+
+    /// <summary>One number or inclusive range inside a <see cref="RowRun"/>.</summary>
+    private static readonly Regex RowSpan = new(
+        @"(?<from>\d{1,2})\s*–\s*(?<to>\d{1,2})|(?<one>\d{1,2})",
+        RegexOptions.None);
+
+    /// <summary>A flow-mapping entry of <c>spec/features.yaml</c> in the NUM area.</summary>
+    private static readonly Regex NumFeature = new(
+        @"^\s*-\s*\{\s*id:\s*(?<id>F-NUM-[a-z0-9-]+)\s*,(?<rest>[^}]*)\}",
+        RegexOptions.Multiline);
+
+    /// <summary>A registry entry's milestone cell.</summary>
+    private static readonly Regex Milestone = new(
+        @"milestone:\s*(?<milestone>[A-Za-z0-9]+)",
+        RegexOptions.None);
+
+    /// <summary>A registry entry's <c>fixtures:</c> list.</summary>
+    private static readonly Regex FixtureList = new(
+        @"fixtures:\s*\[(?<list>[^\]]*)\]",
+        RegexOptions.None);
+
+    /// <summary>Every fixture case that claims a §18 row.</summary>
+    private static IReadOnlyList<RowClaim> Claims { get; } = ReadClaims();
+
+    // ---- The ledger: all fifty rows, once each, in the right fixture ----
+
+    [Fact]
+    public void Every_S18_row_is_claimed_by_a_fixture_case()
+    {
+        // The direction Fs02WorkedExamplesTests cannot assert. Rows are reported as a set rather
+        // than one Fact per row so a gap names every missing row at once — a front that lands its
+        // fixtures out of order wants the whole remaining list, not the lowest one.
+        int[] claimed = [.. Claims.Select(static claim => claim.Row).Distinct().Order()];
+
+        claimed.ShouldBe(
+            [.. Enumerable.Range(1, RowCount)],
+            customMessage: "FS-02 §18 says each of its rows becomes a fixture assertion. "
+                + $"{Describe([.. Enumerable.Range(1, RowCount).Except(claimed)])} are claimed by no "
+                + "NUM fixture case. Fill a gap by adding the case to the thematic fixture FS-02's "
+                + "Fixtures table already gives the row — not by a new fixture directory.");
+    }
+
+    [Fact]
+    public void No_two_cases_claim_one_S18_row_with_conflicting_content()
+    {
+        // Duplicates are legitimate — the same row can be worth asserting under two date systems, or
+        // from a workbook that reaches it a second way — but two cases that claim one row and
+        // disagree about what it says mean one of them is asserting something §18 does not. Both
+        // would have to be wrong about the FS in the same direction for Fs02WorkedExamplesTests to
+        // miss it; this states the invariant directly, so a conflict is diagnosed as a conflict
+        // rather than as two unrelated row failures.
+        foreach (IGrouping<int, RowClaim> row in Claims.GroupBy(static claim => claim.Row))
+        {
+            string[] distinct =
+            [
+                .. row.Select(static claim => claim.Content)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal),
+            ];
+
+            distinct.Length.ShouldBe(
+                1,
+                customMessage: FormattableString.Invariant($"§18 row {row.Key} is claimed by ")
+                    + string.Join(", ", row.Select(static claim => claim.Where))
+                    + ", and those cases state different (value, format code, expectation) triples:"
+                    + Environment.NewLine
+                    + string.Join(Environment.NewLine, distinct));
+        }
+
+        // Non-vacuity: the grouping has to have found the whole battery, or a Claims that silently
+        // read nothing would satisfy every group above by having none.
+        Claims.Select(static claim => claim.Row).Distinct().Count().ShouldBe(RowCount);
+    }
+
+    [Fact]
+    public void Each_fixture_claims_exactly_the_S18_rows_FS02s_Fixtures_table_gives_it()
+    {
+        // Placement, read off the FS rather than off a map kept here. The Key-assertions cell opens
+        // with the rows the fixture carries — "rows 10–12; empty-section hiding; …" — so the run is
+        // taken from the head of the cell and stops at the first `;` or em-dash. That boundary is
+        // what keeps NUM/date-tokens right: its cell continues "— row 27 is NUM/locale-lcid's,
+        // because its [$-407] is a §15 modifier and not a date token", and a reader that swallowed
+        // the whole cell would credit it with a row the FS explicitly gives away.
+        var claimed = Claims
+            .GroupBy(static claim => claim.Fixture, StringComparer.Ordinal)
+            .ToDictionary(
+                static group => group.Key,
+                static group => group.Select(static claim => claim.Row).Distinct().Order().ToArray(),
+                StringComparer.Ordinal);
+
+        var declared = new Dictionary<string, int[]>(StringComparer.Ordinal);
+        foreach (Match row in FixtureRow.Matches(Section("## Fixtures", "## Traceability")))
+        {
+            declared[row.Groups["fixture"].Value] = Rows(Head(row.Groups["assertions"].Value));
+        }
+
+        declared.Count.ShouldBe(LedgerCount, "rows of FS-02's Fixtures table this reader matched.");
+
+        foreach ((string fixture, int[] rows) in declared.OrderBy(static entry => entry.Key, StringComparer.Ordinal))
+        {
+            claimed.GetValueOrDefault(fixture, []).ShouldBe(
+                rows,
+                customMessage: $"FS-02's Fixtures table gives {fixture} §18 {Describe(rows)}, and its "
+                    + $"expected-strings.json claims {Describe(claimed.GetValueOrDefault(fixture, []))}. "
+                    + "A row is either in the wrong thematic fixture or the table moved without the "
+                    + "case following it.");
+        }
+
+        // And no fixture claims rows while sitting outside the table, which the loop cannot see.
+        claimed.Keys.ShouldBeSubsetOf(declared.Keys);
+    }
+
+    [Fact]
+    public void Every_fixture_that_claims_S18_rows_records_them_in_its_README()
+    {
+        // The provenance line the front owes each row — "FS-02 §18 row N" — which the oracle export
+        // id joins once the FS-13 rig lands and the battery is verified against real Excel. Asserted
+        // against the README rather than merely written into it, because a provenance convention
+        // nothing enforces is one the next fixture quietly skips. The prose is deliberately not
+        // pinned to one spelling: the READMEs say "§18 row 1", "§18 **row 13**", "§18's date rows —
+        // 25, 26, …" and "rows 32, 33 and 36", and all four record the same fact. What is required
+        // is that the number appears beside a §18 reference.
+        foreach (IGrouping<string, RowClaim> fixture in Claims.GroupBy(static claim => claim.Fixture, StringComparer.Ordinal))
+        {
+            string readme = RepoPaths.Text($"spec/fixtures/{fixture.Key}/README.md");
+            var recorded = new HashSet<int>();
+            foreach (Match reference in Regex.Matches(readme, "§18"))
+            {
+                int from = reference.Index;
+                int to = Math.Min(readme.Length, from + ReadmeWindow);
+                recorded.UnionWith(Rows(readme[from..to]));
+            }
+
+            int[] missing = [.. fixture.Select(static claim => claim.Row).Distinct().Except(recorded).Order()];
+
+            missing.ShouldBeEmpty(
+                $"spec/fixtures/{fixture.Key}/README.md records no provenance line for §18 "
+                + $"{Describe(missing)}, which its expected-strings.json claims.");
+        }
+    }
+
+    // ---- The ledger's other half: the twenty-two fixture directories ----
+
+    [Fact]
+    public void Every_fixture_FS02s_Fixtures_table_names_is_committed_with_its_input_readme_and_assertions()
+    {
+        // FS-02's Fixtures table opens "All under spec/fixtures/NUM/<id>/ (input.xlsx +
+        // expected.ir.json and/or expected-strings assertions + README.md)". Every NUM fixture takes
+        // the expected-strings arm, so those three files are the whole of what a ledger row promises
+        // — and this is the front's fixture-debt line: twenty-two rows, twenty-two directories, no
+        // row still owed. Fs02SeamContractTests checks the registry link for the fixtures that
+        // exist; what it cannot check is a row whose directory was never committed, because it skips
+        // exactly those.
+        string[] ledger = Ledger();
+
+        ledger.Length.ShouldBe(LedgerCount, "rows of FS-02's Fixtures table.");
+        ledger.Distinct(StringComparer.Ordinal).Count().ShouldBe(ledger.Length, "a duplicate ledger row.");
+
+        foreach (string fixture in ledger)
+        {
+            string directory = RepoPaths.Fixture(fixture);
+
+            Directory.Exists(directory).ShouldBeTrue(
+                $"FS-02's Fixtures table ledgers {fixture} and spec/fixtures/{fixture}/ is not committed.");
+            File.Exists(Path.Combine(directory, NumFixtures.InputFileName)).ShouldBeTrue(
+                $"{fixture} has no {NumFixtures.InputFileName}.");
+            File.Exists(Path.Combine(directory, "README.md")).ShouldBeTrue($"{fixture} has no README.md.");
+            File.Exists(Path.Combine(directory, ExpectedStrings.FileName)).ShouldBeTrue(
+                $"{fixture} has no {ExpectedStrings.FileName}.");
+
+            // Present is not enough: a committed but empty assertion file is fixture debt wearing a
+            // fixture's clothes.
+            ExpectedStrings.Load(fixture).Cases.Length.ShouldBeGreaterThan(0, $"{fixture} asserts nothing.");
+        }
+    }
+
+    [Fact]
+    public void No_committed_NUM_fixture_is_missing_from_FS02s_Fixtures_table()
+    {
+        // The converse, and the reason the count above can be trusted: a directory the table does
+        // not ledger is a fixture whose intent, ground truth and Excel verdict live nowhere
+        // normative. REG003 catches a registry row naming a missing directory and REG006 catches a
+        // directory no registry entry lists, but neither of them reads the FS.
+        RepoPaths.FixturesIn(Area).ShouldBeSubsetOf(Ledger());
+    }
+
+    [Fact]
+    public void Every_M1_F_NUM_entry_carries_at_least_one_committed_fixture()
+    {
+        // REG002 scoped to this area and asserted at the gate the front is measured at, rather than
+        // at spec/gate.current — which reads `none` today, so a plain validator run cannot answer
+        // this question for M1 on its own. Running it with `--gate G1` does: 109 REG002 findings
+        // across PNG, REC, SEC and TXT, with not one F-NUM id among them. This pins that result so
+        // it cannot regress silently between validator runs.
+        string registry = RepoPaths.Text(Registry);
+        int examined = 0;
+
+        foreach (Match entry in NumFeature.Matches(registry))
+        {
+            string id = entry.Groups["id"].Value;
+            string rest = entry.Groups["rest"].Value;
+            if (!string.Equals(Milestone.Match(rest).Groups["milestone"].Value, "M1", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            Match list = FixtureList.Match(rest);
+            list.Success.ShouldBeTrue(
+                $"'{id}' is milestone M1 and names no fixtures; REG002 fails the build for it at gate G1.");
+
+            string[] fixtures =
+            [
+                .. list.Groups["list"].Value.Split(
+                    ',',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            ];
+
+            fixtures.ShouldNotBeEmpty(id);
+            foreach (string fixture in fixtures)
+            {
+                Directory.Exists(RepoPaths.Fixture(fixture)).ShouldBeTrue(
+                    $"'{id}' names {fixture}, which is not committed.");
+            }
+
+            examined++;
+        }
+
+        // Non-vacuity: FS-02 registers more than twenty ids and most of them are M1, so a regex that
+        // stopped matching the registry's flow mappings would otherwise pass having checked none.
+        examined.ShouldBeGreaterThanOrEqualTo(19, "M1 F-NUM entries this reader matched.");
+    }
+
+    // ---- The front's closing evidence ----
+
+    [Fact]
+    public void The_whole_S18_battery_renders_identically_across_two_runs()
+    {
+        // FS-00 §3 R4's determinism at engine tier, over the battery rather than over one fixture:
+        // the fifty rows serialized to bytes twice and compared byte for byte. Two things vary
+        // between the runs and nothing else — a cold engine against one whose §5 memo is already
+        // hot, and an ambient culture whose decimal separator, group separator and signs all differ
+        // from en-US's. The memo is why the first matters (an eviction or a lookup that returned a
+        // different program shows up here rather than in a cache test), and the ambient culture is
+        // why the second does: a ToString or a TryParse that forgot its provider prints a comma in
+        // run two and the byte comparison catches it.
+        //
+        // This is the engine-tier half of parent criterion 6. The PDF half — byte-identical output
+        // across two `--deterministic` runs — needs a render pipeline that does not exist yet and is
+        // owned by the work item named in spec/fixtures/NUM/cache-determinism/README.md.
+        byte[] cold = Serialize(static () => new NumberFormatEngine());
+
+        var shared = new NumberFormatEngine();
+        byte[] hot = Serialize(() => shared);
+        byte[] hostile = HostileCultures.InCommaDecimalCulture(
+            static () => Serialize(static () => new NumberFormatEngine()));
+
+        hot.ShouldBe(cold, "the §5 memo changed a rendering between a cold and a hot engine.");
+        hostile.ShouldBe(cold, "the battery's rendering followed the ambient culture.");
+
+        // Non-vacuity, and a size floor: fifty rows each contributing one line, so a Serialize that
+        // silently produced nothing could not pass.
+        Encoding.UTF8.GetString(cold)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Length.ShouldBe(RowCount);
+    }
+
+    [Fact]
+    public void No_staging_stub_remains_in_the_number_formats_module()
+    {
+        // RE-125 introduced the staged-path throws deliberately, each tagged with the FS-02 section
+        // that owed its renderer, so a section kind whose work had not landed failed loudly instead
+        // of rendering something invented. Every one of those sections has landed and this work item
+        // owns the removal, so the module must now construct no NotImplementedException at all —
+        // not in code, and not in a doc comment that would keep the idea alive.
+        //
+        // A source scan rather than a reflection one on purpose: the throw was unreachable from any
+        // production call site long before it was removed (FS-03 has not wired the engine yet), so
+        // no amount of exercising the engine could have found it. The audit the front needs is about
+        // the source, and it is the source this reads.
+        List<string> offenders =
+        [
+            .. RepoPaths.Sources(Module).SelectMany(static path => File.ReadAllLines(path)
+                .Select(static (line, index) => (line, index))
+                .Where(static entry => entry.line.Contains("NotImplementedException", StringComparison.Ordinal))
+                .Select(entry => FormattableString.Invariant(
+                    $"{RepoPaths.Relative(path)}:{entry.index + 1}: {entry.line.Trim()}"))),
+        ];
+
+        offenders.ShouldBeEmpty(
+            "FS-02's staging scaffolding is retired: the module renders every section kind §6 can "
+            + "select and refuses the rest with an InvalidOperationException that says so.");
+
+        // Non-vacuity: the scan has to have read the module, not an empty directory.
+        RepoPaths.Sources(Module).Count().ShouldBeGreaterThan(10, Module);
+    }
+
+    // ---- Reading ----
+
+    /// <summary>One fixture case's claim on a §18 row.</summary>
+    /// <param name="Fixture">The fixture id, e.g. <c>NUM/percent</c>.</param>
+    /// <param name="Where">The case, for a failure message.</param>
+    /// <param name="Row">The §18 row claimed.</param>
+    /// <param name="Content">The (value, format code, expectation) triple, canonically described.</param>
+    private sealed record RowClaim(string Fixture, string Where, int Row, string Content);
+
+    /// <summary>Every §18 claim in the NUM fixture area.</summary>
+    /// <returns>The claims.</returns>
+    private static List<RowClaim> ReadClaims()
+    {
+        var claims = new List<RowClaim>();
+
+        foreach (string fixture in RepoPaths.FixturesIn(Area))
+        {
+            if (!File.Exists(Path.Combine(RepoPaths.Fixture(fixture), ExpectedStrings.FileName)))
+            {
+                continue;
+            }
+
+            ExpectedStringsFile file = ExpectedStrings.Load(fixture);
+            for (int index = 0; index < file.Cases.Length; index++)
+            {
+                ExpectedStringsCase item = file.Cases[index];
+                if (item.Row is not int row)
+                {
+                    continue;
+                }
+
+                claims.Add(new RowClaim(
+                    fixture,
+                    FormattableString.Invariant($"{fixture} case {index} ({item.Cell ?? "unbound"})"),
+                    row,
+                    Content(file, item)));
+            }
+        }
+
+        return claims;
+    }
+
+    /// <summary>
+    /// A case's (value, format code, expectation) triple as one comparable string. The expectation
+    /// is the whole of what the case states — segments, class, colour override, hash eligibility and
+    /// the warning multiset — because two cases that agree on the string and disagree on the colour
+    /// are still two different claims about one §18 row.
+    /// </summary>
+    /// <param name="file">The file, for its defaults.</param>
+    /// <param name="item">The case.</param>
+    /// <returns>The description.</returns>
+    private static string Content(ExpectedStringsFile file, ExpectedStringsCase item)
+    {
+        ExpectedStringsValue value = item.Value;
+        string cell = value.Kind switch
+        {
+            "number" => "number " + (value.Number ?? 0).ToString("R", CultureInfo.InvariantCulture),
+            "text" => $"text '{value.Text}'",
+            "boolean" => "boolean " + (value.Value == true ? "TRUE" : "FALSE"),
+            "error" => $"error {value.Error}" + (value.Text is null ? string.Empty : $" '{value.Text}'"),
+            _ => value.Kind,
+        };
+
+        return string.Join(
+            " | ",
+            cell,
+            $"code '{item.FormatCode}'",
+            "culture " + (item.Culture ?? file.EngineCulture),
+            "date1904 " + (item.Date1904 ?? file.Date1904).ToString(CultureInfo.InvariantCulture),
+            "segments " + (item.Expect.Segments is null
+                ? "(compile tier)"
+                : ExpectedStrings.Describe(item.Expect.Segments)),
+            "class " + (item.Expect.Class ?? "(unasserted)"),
+            "colour " + (item.Expect.ColorOverrideStated
+                ? item.Expect.ColorOverride ?? "none"
+                : "(unasserted)"),
+            "hashEligible " + (item.Expect.NumericHashEligible?.ToString(CultureInfo.InvariantCulture) ?? "(unasserted)"),
+            "warnings " + string.Join(",", item.Expect.Warnings.Order(StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// The whole battery rendered and serialized, one line per §18 row in row order, so two runs are
+    /// comparable as bytes.
+    /// </summary>
+    /// <param name="engine">Supplies the engine — a fresh one per row, or one shared across all.</param>
+    /// <returns>The UTF-8 bytes.</returns>
+    private static byte[] Serialize(Func<NumberFormatEngine> engine)
+    {
+        var writer = new StringBuilder();
+
+        // One case per row, chosen by row order rather than by fixture order, so the serialization
+        // does not move when a fixture directory is renamed.
+        foreach (RowClaim claim in Claims
+            .GroupBy(static claim => claim.Row)
+            .OrderBy(static group => group.Key)
+            .Select(static group => group.First()))
+        {
+            ExpectedStringsFile file = ExpectedStrings.Load(claim.Fixture);
+            ExpectedStringsCase item = file.Cases.First(candidate =>
+                candidate.Row == claim.Row
+                && string.Equals(Content(file, candidate), claim.Content, StringComparison.Ordinal));
+
+            NumberFormatEngine instance = engine();
+            CompiledFormat compiled = instance.Compile(
+                item.FormatCode,
+                ExpectedStrings.Culture(item.Culture ?? file.EngineCulture),
+                item.Date1904 ?? file.Date1904,
+                file.Palette is null
+                    ? IndexedPalette.Default.LegacyValues
+                    : [.. file.Palette.Select(ExpectedStrings.Color)]);
+            FormatResult result = instance.Format(ExpectedStrings.Cell(item.Value), compiled);
+
+            writer.Append(CultureInfo.InvariantCulture, $"{claim.Row}\t");
+            writer.Append(ExpectedStrings.Describe(result.Segments)).Append('\t');
+            writer.Append(result.Class.ToString()).Append('\t');
+            writer.Append(result.ColorOverride?.ToString("X8", CultureInfo.InvariantCulture) ?? "-").Append('\t');
+            writer.Append(result.NumericHashEligible ? '1' : '0').Append('\t');
+            writer.Append(string.Join(
+                ",",
+                compiled.Diagnostics
+                    .Concat(result.Diagnostics)
+                    .Select(static entry => entry.Code)
+                    .Order(StringComparer.Ordinal)));
+            writer.Append('\n');
+        }
+
+        return Encoding.UTF8.GetBytes(writer.ToString());
+    }
+
+    /// <summary>Every fixture id FS-02's Fixtures table ledgers, in table order.</summary>
+    /// <returns>The ids.</returns>
+    private static string[] Ledger() =>
+    [
+        .. FixtureRow.Matches(Section("## Fixtures", "## Traceability"))
+            .Select(static row => row.Groups["fixture"].Value),
+    ];
+
+    /// <summary>The head of a Key-assertions cell: what precedes its first <c>;</c> or em-dash.</summary>
+    /// <param name="cell">The cell, still carrying its trailing pipe.</param>
+    /// <returns>The head.</returns>
+    private static string Head(string cell)
+    {
+        string body = cell.TrimEnd();
+        body = body.EndsWith('|') ? body[..^1] : body;
+        int stop = body.IndexOfAny([';', '—']);
+        return (stop < 0 ? body : body[..stop]).Trim();
+    }
+
+    /// <summary>Every §18 row number a span of prose names, expanded from its runs and ranges.</summary>
+    /// <param name="prose">The span.</param>
+    /// <returns>The rows, ascending.</returns>
+    private static int[] Rows(string prose)
+    {
+        var rows = new SortedSet<int>();
+
+        foreach (Match run in RowRun.Matches(prose))
+        {
+            foreach (Match span in RowSpan.Matches(run.Groups["run"].Value))
+            {
+                if (span.Groups["one"].Success)
+                {
+                    rows.Add(int.Parse(span.Groups["one"].Value, CultureInfo.InvariantCulture));
+                    continue;
+                }
+
+                int from = int.Parse(span.Groups["from"].Value, CultureInfo.InvariantCulture);
+                int to = int.Parse(span.Groups["to"].Value, CultureInfo.InvariantCulture);
+                for (int row = from; row <= to; row++)
+                {
+                    rows.Add(row);
+                }
+            }
+        }
+
+        return [.. rows];
+    }
+
+    /// <summary>A row set as a failure message names it.</summary>
+    /// <param name="rows">The rows.</param>
+    /// <returns>The description.</returns>
+    private static string Describe(int[] rows) =>
+        rows.Length == 0
+            ? "No rows"
+            : (rows.Length == 1 ? "Row " : "Rows ")
+                + string.Join(", ", rows.Select(static row => row.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>A section of FS-02, sliced off so no other section's tables can match.</summary>
+    /// <param name="heading">The opening heading.</param>
+    /// <param name="next">The heading that ends it.</param>
+    /// <returns>The section.</returns>
+    private static string Section(string heading, string next)
+    {
+        string document = RepoPaths.Text(Fs02);
+        int start = document.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, Fs02);
+        int end = document.IndexOf(next, start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, Fs02);
+        return document[start..end];
+    }
+}
