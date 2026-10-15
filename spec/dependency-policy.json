@@ -119,7 +119,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in both Lane B lanes (see the Azure.Storage.Blobs row)."
+      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in both Lane B lanes (see the Azure.Storage.Blobs row). In the licence service it follows Azure.Storage.Blobs into Rendlio.Commerce.Core and Azure.Storage.Queues into the Functions and Tests graphs (ADR-009 section Containment)."
     },
     {
       "id": "Azure.Storage.Queues",
@@ -422,10 +422,11 @@
       "evidence": "nuspec 5.5.5: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/licence-service/src/Rendlio.Commerce.Core",
         "apps/licence-service/src/Rendlio.Commerce.Functions",
         "apps/licence-service/tests/Rendlio.Commerce.Tests"
       ],
-      "why": "The Azure Storage Queues trigger extension: FS-18 §1 puts email-jobs and mint-jobs on Storage Queues, and an isolated-worker QueueTrigger needs this binding package."
+      "why": "The Azure Storage Queues trigger extension: FS-18 §1 puts email-jobs and mint-jobs on Storage Queues, and an isolated-worker QueueTrigger needs this binding package. Names all three lane directories like every other Microsoft.Azure.Functions.Worker* row, none of which Rendlio.Commerce.Core resolves either: the projects list scopes an id to a lane, and what keeps the queue extension out of the domain layer is that Core references no Azure Functions package at all — see ADR-009 section Containment."
     },
     {
       "id": "Microsoft.Azure.Functions.Worker.Grpc",
@@ -1118,7 +1119,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in both Lane B lanes (see the Azure.Storage.Blobs row)."
+      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in both Lane B lanes (see the Azure.Storage.Blobs row), and via Azure.Storage.Queues into the licence service's Functions and Tests graphs (ADR-009 section Containment)."
     },
     {
       "id": "System.Management",
