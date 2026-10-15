@@ -12,6 +12,17 @@ public sealed class OpcPartGraphWalkTests
 {
     private const string Unhonoured = "windows-1252";
 
+    /// <summary>The package-absolute name of the <c>.xlsb</c> main part in the cases below.</summary>
+    private const string BinaryMainPart = "/xl/workbook.bin";
+
+    /// <summary>
+    /// <see cref="MainPartContentTypes.BinaryWorkbook"/> with the case of every token changed and
+    /// nothing else — the same declaration a producer is entitled to write (RFC 2045 §5.1), spelled
+    /// out here rather than derived from the constant so a constant that lost its case would not
+    /// rewrite the payload to agree with itself.
+    /// </summary>
+    private const string MixedCaseBinaryType = "Application/VND.ms-excel.Sheet.BINARY.MacroEnabled.Main+XML";
+
     /// <summary>
     /// Cultures whose formatting and casing rules differ from the invariant one. The repo's
     /// established pair (see <c>LimitsSurfaceTests</c>): de-DE swaps the decimal and group
@@ -212,6 +223,82 @@ public sealed class OpcPartGraphWalkTests
 
         result.Fault.ShouldBeNull();
         result.ExitCode.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_xlsb_main_part_matches_ignoring_case()
+    {
+        // The refusal counterpart of A_main_part_content_type_matches_ignoring_case, and it
+        // carries more than that one does: since §1.1 gave the binary branch its own code, the
+        // ignore-case compare decides *which code* the user is handed. Tightened to Ordinal it
+        // would not merely word the refusal differently — it would fall through to W1003,
+        // "required part missing or unreadable", the exact sentence W1006 exists to stop
+        // showing about a part that is present and identified.
+        //
+        // Anti-vacuity: a payload that had drifted back to the constant's own spelling would
+        // exercise the exact-case path and pass while testing nothing.
+        MixedCaseBinaryType.ShouldNotBe(MainPartContentTypes.BinaryWorkbook);
+
+        byte[] container = TestPackage.Of(
+            ("[Content_Types].xml", TestPackage.ContentTypes((BinaryMainPart, MixedCaseBinaryType))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.bin"))),
+            ("xl/workbook.bin", "binary workbook bytes"));
+
+        GraphRunResult result = GraphRun.Build(container);
+
+        result.FaultCode.ShouldBe(ParseWarnings.BinaryWorkbookRefused);
+        result.ExitCode.ShouldBe(3);
+        result.Warning(ParseWarnings.BinaryWorkbookRefused).Message.ShouldContain("save as .xlsx");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cultures))]
+    public void An_xlsb_main_part_is_still_refused_as_W1006_under_any_culture(string culture)
+    {
+        // The third ignore-case compare on the §1.1 path, and the one whose answer is public
+        // copy. Driven from the mixed-case declaration on purpose: an exact-case compare is
+        // culture-proof whatever comparison it uses, so a same-case payload would pass here
+        // while saying nothing. "BINARY" carries the capital I that tr-TR lower-cases to a
+        // dotless ı, so a compare moved off Ordinal fails this and nothing else.
+        byte[] container = TestPackage.Of(
+            ("[Content_Types].xml", TestPackage.ContentTypes((BinaryMainPart, MixedCaseBinaryType))),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.bin"))),
+            ("xl/workbook.bin", "binary workbook bytes"));
+
+        InCulture(new CultureInfo(culture), () =>
+        {
+            GraphRunResult result = GraphRun.Build(container);
+            result.FaultCode.ShouldBe(ParseWarnings.BinaryWorkbookRefused, culture);
+            result.ExitCode.ShouldBe(3, culture);
+
+            // The sentence too, not only the code: this wording is quoted off this repo, and
+            // WarningMessageTable.Format's invariant provider is what keeps it one sentence
+            // rather than one per locale.
+            result.Warning(ParseWarnings.BinaryWorkbookRefused).Message.ShouldBe(
+                "Binary .xlsb workbook: xl/workbook.bin; not supported — save as .xlsx and retry.",
+                culture);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void An_xlsb_main_part_typed_by_extension_default_is_refused()
+    {
+        // The refusal counterpart of A_main_part_typed_by_extension_default_is_accepted. §1.1
+        // names a content type and not how the package declared it, and OPC gives two ways; a
+        // binary branch that only ever saw Override-declared types would hand this package the
+        // generic W1003. PARSE/xlsb-refusal deliberately uses the Override form, so this is the
+        // half the committed fixture cannot cover.
+        byte[] container = TestPackage.Of(
+            ("[Content_Types].xml",
+                """<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="bin" ContentType="application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml"/></Types>"""),
+            ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.bin"))),
+            ("xl/workbook.bin", "binary workbook bytes"));
+
+        GraphRunResult result = GraphRun.Build(container);
+
+        result.FaultCode.ShouldBe(ParseWarnings.BinaryWorkbookRefused);
+        result.ExitCode.ShouldBe(3);
     }
 
     [Fact]
