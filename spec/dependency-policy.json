@@ -417,6 +417,17 @@
       "why": "Transitive analyzer package of the ASP.NET Core HTTP extension; build-time only, never in the output."
     },
     {
+      "id": "Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues",
+      "licence": "MIT",
+      "evidence": "nuspec 5.5.5: license type=expression value=MIT",
+      "restriction": "projects-only",
+      "projects": [
+        "apps/licence-service/src/Rendlio.Commerce.Functions",
+        "apps/licence-service/tests/Rendlio.Commerce.Tests"
+      ],
+      "why": "The Azure Storage Queues trigger extension: FS-18 §1 puts email-jobs and mint-jobs on Storage Queues, and an isolated-worker QueueTrigger needs this binding package."
+    },
+    {
       "id": "Microsoft.Azure.Functions.Worker.Grpc",
       "licence": "MIT",
       "evidence": "nuspec 2.52.0: license type=expression value=MIT",
