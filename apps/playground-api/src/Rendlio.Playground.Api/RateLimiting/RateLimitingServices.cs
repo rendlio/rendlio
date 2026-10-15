@@ -50,7 +50,7 @@ internal static class RateLimitingServices
         // TimeProvider is the kind of dependency several components share.
         services.TryAddSingleton(TimeProvider.System);
 
-        if (settings.HasRateLimitStorage)
+        if (settings.HasStorage)
         {
             services.TryAddSingleton<TokenCredential>(static _ => new DefaultAzureCredential());
             services.TryAddSingleton<IRateLimitCounterStore>(provider => new TableRateLimitCounterStore(
@@ -58,7 +58,7 @@ internal static class RateLimitingServices
                 settings.RateLimitsTable));
         }
 
-        // Resolved through IRateLimitCounterStore rather than through settings.HasRateLimitStorage,
+        // Resolved through IRateLimitCounterStore rather than through settings.HasStorage,
         // so a suite that registered only a store still gets the real limiter over it.
         services.TryAddSingleton<IRateLimiter>(provider =>
             provider.GetService<IRateLimitCounterStore>() is { } store
@@ -73,7 +73,7 @@ internal static class RateLimitingServices
         // The sweep is registered only alongside a real table. A hosted service over the test
         // suite's in-memory store would be a timer running in every test that boots the host, for
         // a sweep the test drives directly anyway.
-        if (settings.HasRateLimitStorage)
+        if (settings.HasStorage)
         {
             services.AddHostedService<RateLimitPurgeService>();
         }
@@ -94,7 +94,7 @@ internal static class RateLimitingServices
             return new TableServiceClient(connectionString);
         }
 
-        // Unreachable: the caller only asks for a client when HasRateLimitStorage, and
+        // Unreachable: the caller only asks for a client when HasStorage, and
         // PlaygroundSettings.Read fails the boot unless exactly one of the two shapes is set. Stated
         // rather than suppressed with `!`, so a future third shape cannot arrive as a null reference.
         throw new InvalidOperationException(

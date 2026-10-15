@@ -23,6 +23,7 @@ public sealed class LaneDocumentationTests
         PlaygroundSettings.CorsOriginsKey,
         PlaygroundSettings.SamplesBaseUrlKey,
         PlaygroundSettings.RateLimitsTableKey,
+        PlaygroundSettings.JobsQueueKey,
         PlaygroundSettings.RatePerHourKey,
         PlaygroundSettings.RatePerDayKey,
         PlaygroundSettings.ClientIpHeaderKey,
@@ -55,6 +56,98 @@ public sealed class LaneDocumentationTests
             .Distinct(StringComparer.Ordinal)];
 
         documented.Order(StringComparer.Ordinal).ShouldBe([.. SettingKeys.Order(StringComparer.Ordinal)]);
+    }
+
+    [Fact]
+    public void The_readme_documents_the_one_setting_that_is_not_a_PLAY_name()
+    {
+        // TURNSTILE_SECRET_KEY is deliberately outside the PLAY_* family — that namespace is this
+        // lane's operational switches and none of them may be a secret — so the roster above cannot
+        // see it and nothing else would notice it going undocumented. It is the one setting whose
+        // absence silently refuses every upload, which makes it the one an operator most needs to
+        // find in here.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain(Turnstile.TurnstileVerifier.SecretKeySetting, Case.Sensitive);
+        readme.ShouldNotContain("PLAY_TURNSTILE", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_readme_lists_every_error_code_the_conversion_ladder_can_return()
+    {
+        // FS-17 §6 maps each of these to a sentence the visitor reads and B1 mocks them from the FS
+        // text, so a code returned and not documented is a client branch nobody can write.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        string[] codes =
+        [
+            Errors.ApiErrors.FileTooLarge,
+            Errors.ApiErrors.RateLimited,
+            Errors.ApiErrors.MissingField,
+            Errors.ApiErrors.TurnstileFailed,
+            Errors.ApiErrors.UnsupportedType,
+            Errors.ApiErrors.EncryptedFile,
+            Errors.ApiErrors.BadOptions,
+        ];
+
+        foreach (string code in codes)
+        {
+            readme.ShouldContain("`" + code + "`", Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_readme_carries_the_FS_16_section_9_metric_names_and_every_reason_label()
+    {
+        // The names and the labels are the contract B2-14's exporter and the ops dashboards are
+        // written against, and this README is where an operator reads them.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain(Metrics.UploadMetricNames.UploadsTotal, Case.Sensitive);
+        readme.ShouldContain(Metrics.UploadMetricNames.UploadRejectedTotal, Case.Sensitive);
+
+        foreach (string reason in Metrics.UploadRejectionReasons.All)
+        {
+            readme.ShouldContain(reason, Case.Sensitive);
+        }
+
+        foreach (string outcome in Metrics.UploadOutcomes.All)
+        {
+            readme.ShouldContain(outcome, Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_readmes_queue_message_is_the_message_the_service_enqueues()
+    {
+        // The §4 message is a contract with a consumer written from the same FS text, and this block
+        // is where a reader of this repository learns its shape. A member renamed in the producer
+        // without renaming it here would leave two contracts.
+        JsonElement documented = ReadmeJsonBlockContaining("\"schemaVersion\"").RootElement;
+
+        documented.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["schemaVersion", "jobId", "mode", "inputBlob", "options", "enqueuedUtc"]);
+
+        documented.GetProperty("schemaVersion").GetInt32()
+            .ShouldBe(Conversions.ConvertJobMessage.CurrentSchemaVersion);
+        documented.GetProperty("mode").GetString().ShouldBe(Conversions.ConvertJobMessage.ConvertMode);
+
+        documented.GetProperty("options").EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["pdfa", "email", "marketingOptIn", "corpusOptIn"]);
+
+        // The documented default is the one the parser produces for an absent `options` field —
+        // including the URS COR-03 consent, which must never be documented as true.
+        documented.GetProperty("options").GetProperty("corpusOptIn").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_readmes_upload_cap_is_the_one_the_service_enforces()
+    {
+        // A number in two places: the README's ladder table and the reader's constant.
+        LaneFiles.ReadText(LaneFiles.ReadmeRelativePath)
+            .ShouldContain("10 485 760", Case.Sensitive);
+
+        Conversions.UploadForm.MaxRequestBytes.ShouldBe(10_485_760);
     }
 
     [Fact]

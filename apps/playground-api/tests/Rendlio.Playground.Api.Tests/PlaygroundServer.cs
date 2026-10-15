@@ -55,6 +55,18 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// </remarks>
     internal IConfiguration Configuration => _app.Configuration;
 
+    /// <summary>
+    /// The running application's services, so a test can reach a singleton the host built rather
+    /// than one it registered itself.
+    /// </summary>
+    /// <remarks>
+    /// One consumer today: the FS-16 §9 counters. A <see cref="System.Diagnostics.Metrics.Meter"/>
+    /// is published process-wide, and test classes here run in parallel, so a listener has to know
+    /// WHICH server's meter it is watching — the <c>IMeterFactory</c> this exposes is that identity
+    /// (every meter it creates carries it as its scope).
+    /// </remarks>
+    internal IServiceProvider Services => _app.Services;
+
     /// <summary>Boots the service with the given configuration.</summary>
     /// <param name="settings">
     /// Configuration entries, highest precedence. A null value leaves the key absent rather than

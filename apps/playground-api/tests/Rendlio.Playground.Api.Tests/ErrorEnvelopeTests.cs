@@ -67,6 +67,21 @@ public sealed class ErrorEnvelopeTests
         ApiErrors.TemporarilyDisabled.ShouldBe("temporarily_disabled");
     }
 
+    [Fact]
+    public void Every_conversion_ladder_code_is_the_spelling_FS_16_section_3_1_uses()
+    {
+        // The six §3.1 names a rung by. B1 mocks these from the same FS text (FS-17 Open decision
+        // 1) and FS-17 §6 maps each to a sentence the visitor reads, so a spelling that drifted here
+        // would leave the island with a branch it never takes.
+        ApiErrors.FileTooLarge.ShouldBe("file_too_large");
+        ApiErrors.RateLimited.ShouldBe("rate_limited");
+        ApiErrors.MissingField.ShouldBe("missing_field");
+        ApiErrors.TurnstileFailed.ShouldBe("turnstile_failed");
+        ApiErrors.UnsupportedType.ShouldBe("unsupported_type");
+        ApiErrors.EncryptedFile.ShouldBe("encrypted_file");
+        ApiErrors.BadOptions.ShouldBe("bad_options");
+    }
+
     [Theory]
     [InlineData("", "message")]
     [InlineData(" ", "message")]
@@ -85,6 +100,13 @@ public sealed class ErrorEnvelopeTests
         string[] codes =
         [
             ApiErrors.TemporarilyDisabled,
+            ApiErrors.FileTooLarge,
+            ApiErrors.RateLimited,
+            ApiErrors.MissingField,
+            ApiErrors.TurnstileFailed,
+            ApiErrors.UnsupportedType,
+            ApiErrors.EncryptedFile,
+            ApiErrors.BadOptions,
             ApiErrors.NotFound,
             ApiErrors.MethodNotAllowed,
             ApiErrors.NotImplemented,

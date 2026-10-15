@@ -28,7 +28,7 @@ public sealed class RateLimitSettingsTests
         settings.ClientIpHeader.ShouldBe("CF-Connecting-IP");
         settings.StorageAccount.ShouldBeNull();
         settings.StorageEmulator.ShouldBeNull();
-        settings.HasRateLimitStorage.ShouldBeFalse();
+        settings.HasStorage.ShouldBeFalse();
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class RateLimitSettingsTests
 
         settings.StorageAccount.ShouldBe("placeholderstorage");
         settings.StorageEmulator.ShouldBeNull();
-        settings.HasRateLimitStorage.ShouldBeTrue();
+        settings.HasStorage.ShouldBeTrue();
     }
 
     [Theory]
@@ -147,7 +147,7 @@ public sealed class RateLimitSettingsTests
 
         settings.StorageEmulator.ShouldBe(configured);
         settings.StorageAccount.ShouldBeNull();
-        settings.HasRateLimitStorage.ShouldBeTrue();
+        settings.HasStorage.ShouldBeTrue();
     }
 
     [Fact]

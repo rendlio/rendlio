@@ -5,8 +5,8 @@ using Rendlio.Playground.Api.Samples;
 namespace Rendlio.Playground.Api.Endpoints;
 
 /// <summary>
-/// The FS-16 §3 public surface this work item lands: the sample gallery, and the first rung of the
-/// conversion and diagnose ladders.
+/// The FS-16 §3 public surface: the sample gallery, the conversion ladder
+/// (<see cref="ConversionEndpoint"/>) and the first rungs of the diagnose one.
 /// </summary>
 /// <remarks>
 /// Every path is under <c>/v1/</c> and carries no engine or product token — <c>api.rendlio.com</c>
@@ -18,7 +18,7 @@ internal static partial class PlaygroundEndpoints
     /// <summary>FS-16 §3.3 — the static sample gallery.</summary>
     internal const string SamplesPath = "/v1/samples";
 
-    /// <summary>FS-16 §3.1 — the conversion ladder. B2-08 lands steps 2 and on.</summary>
+    /// <summary>FS-16 §3.1 — the conversion ladder, complete (<see cref="ConversionEndpoint"/>).</summary>
     internal const string ConversionsPath = "/v1/conversions";
 
     /// <summary>The diagnose ladder. B2-10 lands steps 2 and on.</summary>
@@ -69,9 +69,8 @@ internal static partial class PlaygroundEndpoints
             return TypedResults.Ok(gallery);
         });
 
-        // FS-16 §3.1 steps 1 and 3, in that order. The gate goes first and stays first, and the
-        // rate check stays under it: B2-08 and B2-10 add Turnstile (step 2) BETWEEN the two, and
-        // the size limit, queueing and the job record BELOW them — never above the gate.
+        // FS-16 §3.1, all twelve steps, in ConversionEndpoint — which starts with the same two rungs
+        // the diagnose ladder below still ends at, in the same order, and continues past them.
         // The CancellationToken parameter is load-bearing twice over. Minimal APIs bind it to
         // HttpContext.RequestAborted, so a caller who hangs up stops the storage round trips they
         // started; and it is what keeps the lambda's shape off RequestDelegate — a handler that is
@@ -80,8 +79,12 @@ internal static partial class PlaygroundEndpoints
         routes.MapPost(
             ConversionsPath,
             (HttpContext context, CancellationToken cancellationToken) =>
-                LadderAsync(context, configuration, logger, rateLimiter, clientIpHeader, "B2-08", cancellationToken));
+                ConversionEndpoint.HandleAsync(
+                    context, configuration, logger, rateLimiter, clientIpHeader, cancellationToken));
 
+        // FS-16 §3.4's ladder is B2-10's: steps 1 and 3, in that order, then an honest refusal. The
+        // gate goes first and stays first, and the rate check stays under it — B2-10 adds the size
+        // limit, the parse, Turnstile, the upload and the queue BELOW them, never above the gate.
         routes.MapPost(
             DiagnosePath,
             (HttpContext context, CancellationToken cancellationToken) =>
@@ -89,22 +92,24 @@ internal static partial class PlaygroundEndpoints
     }
 
     /// <summary>
-    /// The ladder as of this work item: the kill switch, the rate check, then an honest refusal.
+    /// The diagnose ladder as of B2-09: the kill switch, the rate check, then an honest refusal.
     /// </summary>
     /// <remarks>
     /// <para>501 rather than a fabricated success. The route has to exist now — the site island and
     /// the kill-switch drill (B2-19) need something to call, and <c>play-killswitch-body</c> is a
-    /// fixture on this path — but claiming to have accepted a conversion would be a lie the caller
+    /// fixture on this path — but claiming to have accepted a diagnosis would be a lie the caller
     /// could not detect.</para>
     /// <para><b>The rate check counts a request that then answers 501</b>, and that is deliberate
     /// rather than an oversight of the interim state: FS-16 §8.2 counts requests to the two POST
-    /// routes, the fixture <c>play-rate-limit-11th</c> is written against exactly this path, and a
-    /// limiter that only started counting once the work below it landed would be a limiter nothing
-    /// had ever exercised on the day it first mattered.</para>
+    /// routes, and a limiter that only started counting once the work below it landed would be a
+    /// limiter nothing had ever exercised on the day it first mattered.</para>
     /// <para><b>The two routes share one counter.</b> §8.2's limits are "conversions + diagnoses
     /// combined", so nothing about which route was called reaches
     /// <see cref="IRateLimiter.TryAcquireAsync"/> — the key is the caller and the window, and that
-    /// is the whole of it.</para>
+    /// is the whole of it. <see cref="ConversionEndpoint"/> makes the same call with the same key.</para>
+    /// <para><b>No FS-16 §9 counter is emitted here.</b> Those two are the conversion ladder's, and
+    /// the diagnose ladder's own metric decisions belong to the work item that lands its rungs —
+    /// counting a 501 as a rejected upload would put a number nobody chose on a dashboard.</para>
     /// </remarks>
     private static async Task<IResult> LadderAsync(
         HttpContext context,

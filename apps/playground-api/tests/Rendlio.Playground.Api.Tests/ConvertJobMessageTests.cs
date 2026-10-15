@@ -1,0 +1,156 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Rendlio.Playground.Api.Conversions;
+
+namespace Rendlio.Playground.Api.Tests;
+
+/// <summary>
+/// The FS-16 §4 queue message: the six members, their names, their order and their values.
+/// </summary>
+/// <remarks>
+/// This is a contract with a consumer written from the same FS text — the Lane B converter worker —
+/// so a renamed member, a dropped one or an extra one is an FS-16 §4 change and an RFC, never a
+/// silent drift. Asserted on the serialised bytes rather than on the object, because the bytes are
+/// what the worker binds.
+/// </remarks>
+public sealed class ConvertJobMessageTests
+{
+    private const string JobIdentifier = "2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90";
+
+    [Fact]
+    public void The_message_carries_the_six_members_FS_16_lists_in_the_order_it_lists_them()
+    {
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+
+        message.RootElement.EnumerateObject().Select(property => property.Name).ShouldBe(
+            ["schemaVersion", "jobId", "mode", "inputBlob", "options", "enqueuedUtc"]);
+    }
+
+    [Fact]
+    public void The_scalar_members_are_the_values_FS_16_gives()
+    {
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+        JsonElement root = message.RootElement;
+
+        root.GetProperty("schemaVersion").GetInt32().ShouldBe(1);
+        root.GetProperty("jobId").GetString().ShouldBe(JobIdentifier);
+        root.GetProperty("mode").GetString().ShouldBe("convert");
+        root.GetProperty("inputBlob").GetString().ShouldBe("uploads/" + JobIdentifier + "/in.xlsx");
+        root.GetProperty("enqueuedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
+    }
+
+    [Fact]
+    public void The_input_blob_names_the_container_and_the_path_the_upload_store_writes()
+    {
+        // The two halves are composed in two different files — this one and the blob adapter — so
+        // the assertion is that they agree rather than that either spells it a certain way.
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+
+        message.RootElement.GetProperty("inputBlob").GetString().ShouldBe(
+            Rendlio.Playground.Api.Jobs.JobBlobs.UploadsContainer
+            + "/"
+            + Rendlio.Playground.Api.Jobs.JobBlobs.Upload(JobIdentifier));
+    }
+
+    [Fact]
+    public void The_options_object_carries_its_four_members_in_FS_16_order()
+    {
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+
+        message.RootElement.GetProperty("options").EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["pdfa", "email", "marketingOptIn", "corpusOptIn"]);
+    }
+
+    [Fact]
+    public void An_absent_email_is_written_as_null_rather_than_omitted()
+    {
+        // Recorded as an FS-16 §4 [OPEN] on the type and in the lane README: §4's example shows the
+        // member with a value and §3.1 types it `string?`, so emitting the key unconditionally makes
+        // the options object a fixed four-member shape the consumer can bind without a branch.
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+
+        message.RootElement.GetProperty("options").GetProperty("email").ValueKind
+            .ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public void Every_option_the_caller_chose_reaches_the_message_unchanged()
+    {
+        ConversionOptions.TryParse(
+            """{"pdfa":true,"email":"a@b.example","marketingOptIn":true,"corpusOptIn":true}""",
+            out ConversionOptions options).ShouldBeTrue();
+
+        using JsonDocument message = Serialise(options, "2026-08-19T09:15:00Z");
+        JsonElement sent = message.RootElement.GetProperty("options");
+
+        sent.GetProperty("pdfa").GetBoolean().ShouldBeTrue();
+        sent.GetProperty("email").GetString().ShouldBe("a@b.example");
+        sent.GetProperty("marketingOptIn").GetBoolean().ShouldBeTrue();
+        sent.GetProperty("corpusOptIn").GetBoolean().ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("2026-08-19T09:15:00Z", "2026-08-19T09:15:00Z")]
+    [InlineData("2026-08-19T09:15:00.987654Z", "2026-08-19T09:15:00Z")]
+    [InlineData("2026-08-19T11:15:00+02:00", "2026-08-19T09:15:00Z")]
+    public void The_instant_is_utc_whole_seconds_and_z(string clock, string expected)
+    {
+        // §4 spells "2026-08-19T09:15:00Z". A non-UTC clock is converted rather than written as an
+        // offset, and sub-second precision is truncated — a variable-length fractional part would
+        // make the message's BYTES depend on the clock's resolution.
+        using JsonDocument message = Serialise(ConversionOptions.Defaults, clock);
+
+        message.RootElement.GetProperty("enqueuedUtc").GetString().ShouldBe(expected);
+    }
+
+    [Fact]
+    public void The_same_job_serialises_to_the_same_bytes_twice()
+    {
+        // Determinism, which this lane still owes even though the engine's analyzers do not reach
+        // here: a message whose bytes moved between two identical enqueues would make the queue
+        // impossible to diff and a replay impossible to recognise.
+        var message = ConvertJobMessage.For(
+            JobIdentifier, ConversionOptions.Defaults, Instant("2026-08-19T09:15:00Z"));
+
+        message.ToPayload().ToArray().ShouldBe(message.ToPayload().ToArray());
+    }
+
+    [Fact]
+    public void The_message_refuses_a_blank_job_or_a_null_options()
+    {
+        Should.Throw<ArgumentException>(
+            () => ConvertJobMessage.For(" ", ConversionOptions.Defaults, DateTimeOffset.UnixEpoch));
+        Should.Throw<ArgumentNullException>(
+            () => ConvertJobMessage.For(JobIdentifier, null!, DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void Nothing_about_the_caller_beyond_the_options_is_in_the_message()
+    {
+        // §4 lists six members. The filename, the file, its size, its hash and the caller's address
+        // are none of them, and the type has nowhere to put any of them — this is the assertion that
+        // says so out loud for a reader of the JSON.
+        ConversionOptions.TryParse("""{"email":"a@b.example"}""", out ConversionOptions options)
+            .ShouldBeTrue();
+
+        string json = Encoding.UTF8.GetString(
+            ConvertJobMessage.For(JobIdentifier, options, Instant("2026-08-19T09:15:00Z"))
+                .ToPayload()
+                .ToArray());
+
+        json.ShouldNotContain("fileName", Case.Insensitive);
+        json.ShouldNotContain("size", Case.Insensitive);
+        json.ShouldNotContain("hash", Case.Insensitive);
+        json.ShouldNotContain("ip", Case.Sensitive);
+    }
+
+    private static DateTimeOffset Instant(string iso8601) => DateTimeOffset.Parse(
+        iso8601,
+        CultureInfo.InvariantCulture,
+        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+
+    private static JsonDocument Serialise(ConversionOptions options, string clock) =>
+        JsonDocument.Parse(
+            ConvertJobMessage.For(JobIdentifier, options, Instant(clock)).ToPayload().ToArray());
+}

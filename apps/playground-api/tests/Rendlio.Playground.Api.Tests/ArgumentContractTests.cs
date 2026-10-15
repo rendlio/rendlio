@@ -1,11 +1,19 @@
 using Azure.Data.Tables;
+using Azure.Identity;
+using Azure.Storage.Blobs;
+using Azure.Storage.Queues;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
+using Rendlio.Playground.Api.Turnstile;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -131,6 +139,75 @@ public sealed class ArgumentContractTests
 
         await Should.ThrowAsync<ArgumentOutOfRangeException>(
             () => store.TryUpdateAsync("partition", "h-2026082413", -1, "etag", default));
+    }
+
+    [Fact]
+    public void The_conversion_registration_refuses_null()
+    {
+        var services = new ServiceCollection();
+        IConfiguration configuration = new ConfigurationBuilder().Build();
+        var settings = PlaygroundSettings.Read(configuration);
+
+        Should.Throw<ArgumentNullException>(() => ConversionServices.Add(null!, settings, configuration));
+        Should.Throw<ArgumentNullException>(() => ConversionServices.Add(services, null!, configuration));
+        Should.Throw<ArgumentNullException>(() => ConversionServices.Add(services, settings, null!));
+    }
+
+    [Fact]
+    public void The_storage_adapters_refuse_a_null_client_or_a_blank_queue()
+    {
+        var blobs = new BlobServiceClient(new Uri("https://example.blob.core.windows.net"));
+        var queues = new QueueServiceClient(new Uri("https://example.queue.core.windows.net"));
+
+        Should.Throw<ArgumentNullException>(() => { _ = new BlobUploadStore(null!); });
+        Should.Throw<ArgumentNullException>(() => { _ = new StorageConvertJobQueue(null!, "convert-jobs"); });
+        Should.Throw<ArgumentException>(() => { _ = new StorageConvertJobQueue(queues, " "); });
+
+        // Every guard above runs ahead of the SDK client, which is what makes these safe in a unit
+        // run: the account below does not exist and nothing here opens a socket.
+        Should.Throw<ArgumentException>(
+            () => new BlobUploadStore(blobs).UploadAsync(" ", default, default).AsTask());
+    }
+
+    [Fact]
+    public void The_storage_client_factory_refuses_null()
+    {
+        var settings = PlaygroundSettings.Read(new ConfigurationBuilder().Build());
+        var credential = new DefaultAzureCredential();
+
+        Should.Throw<ArgumentNullException>(() => StorageClients.Blobs(null!, credential));
+        Should.Throw<ArgumentNullException>(() => StorageClients.Blobs(settings, null!));
+        Should.Throw<ArgumentNullException>(() => StorageClients.Queues(null!, credential));
+        Should.Throw<ArgumentNullException>(() => StorageClients.Queues(settings, null!));
+
+        // And the unreachable branch is stated rather than suppressed: with no storage configured
+        // there is no endpoint to build, and saying so beats a null reference.
+        Should.Throw<InvalidOperationException>(() => StorageClients.Blobs(settings, credential));
+        Should.Throw<InvalidOperationException>(() => StorageClients.Queues(settings, credential));
+    }
+
+    [Fact]
+    public void The_turnstile_verifier_refuses_null()
+    {
+        using ServiceProvider provider = new ServiceCollection().AddHttpClient().BuildServiceProvider();
+        IHttpClientFactory clients = provider.GetRequiredService<IHttpClientFactory>();
+        ILogger<TurnstileVerifier> logger = NullLogger<TurnstileVerifier>.Instance;
+
+        Should.Throw<ArgumentNullException>(() => { _ = new TurnstileVerifier(null!, "secret", logger); });
+        Should.Throw<ArgumentNullException>(() => { _ = new TurnstileVerifier(clients, null!, logger); });
+        Should.Throw<ArgumentNullException>(() => { _ = new TurnstileVerifier(clients, "secret", null!); });
+    }
+
+    [Fact]
+    public void The_upload_meter_refuses_a_null_factory()
+    {
+        Should.Throw<ArgumentNullException>(() => { _ = new UploadMeter(null!); });
+    }
+
+    [Fact]
+    public async Task The_multipart_reader_refuses_a_null_request()
+    {
+        await Should.ThrowAsync<ArgumentNullException>(() => UploadForm.ReadAsync(null!, default));
     }
 
     [Fact]
