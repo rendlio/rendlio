@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace Rendlio.Playground.Api.Errors;
@@ -15,6 +16,9 @@ internal static class ApiErrors
 {
     /// <summary>FS-16 §3.1 step 1 — the kill switch is closed.</summary>
     internal const string TemporarilyDisabled = "temporarily_disabled";
+
+    /// <summary>FS-16 §3.1 step 3 — the caller has used their §8.2 allowance.</summary>
+    internal const string RateLimited = "rate_limited";
 
     /// <summary>
     /// No route matched — or, on the FS-16 §3.2 status route, no such job. One code for both:
@@ -69,6 +73,28 @@ internal static class ApiErrors
         Results.Json(
             new ErrorEnvelope(NotFound, NoSuchJobMessage),
             statusCode: StatusCodes.Status404NotFound);
+
+    /// <summary>
+    /// The FS-16 §3.1 step 3 refusal: 429 <c>rate_limited</c> with a <c>Retry-After</c> in seconds.
+    /// </summary>
+    /// <remarks>
+    /// <para>The header is the actionable half. A 429 with no <c>Retry-After</c> leaves a client to
+    /// guess, and a client that guesses either backs off longer than it needed to or comes straight
+    /// back and is refused again — which on this surface is a browser island showing a user an error
+    /// it could have told them the end of.</para>
+    /// <para>It says nothing about which window refused, how many requests the caller has made, or
+    /// how many they are allowed. A body that published the limits would be publishing the abuse
+    /// budget; the log line carries the window for the operator (FS-16 §8.2 keeps the counts on the
+    /// server side).</para>
+    /// </remarks>
+    /// <param name="retryAfterSeconds">Seconds until the refusing window closes; at least 1.</param>
+    /// <returns>The 429 result.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="retryAfterSeconds"/> is not positive.</exception>
+    internal static IResult RateLimitedResult(int retryAfterSeconds)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(retryAfterSeconds);
+        return new RateLimitedResponse(retryAfterSeconds);
+    }
 
     /// <summary>A route that exists in the grammar but whose ladder has not landed yet.</summary>
     /// <remarks>
@@ -138,5 +164,36 @@ internal static class ApiErrors
         return response.WriteAsJsonAsync(
             new ErrorEnvelope(code, message),
             context.HttpContext.RequestAborted);
+    }
+
+    /// <summary>
+    /// The 429, as a result rather than a <c>Results.Json</c> call: it has to set a header as well
+    /// as a body, and doing that at the call site would put half of the FS-16 §3.1 step 3 contract
+    /// in the endpoint and half here.
+    /// </summary>
+    private sealed class RateLimitedResponse : IResult
+    {
+        private readonly int _retryAfterSeconds;
+
+        internal RateLimitedResponse(int retryAfterSeconds)
+        {
+            _retryAfterSeconds = retryAfterSeconds;
+        }
+
+        /// <inheritdoc />
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            ArgumentNullException.ThrowIfNull(httpContext);
+
+            httpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            httpContext.Response.Headers.RetryAfter =
+                _retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+
+            // Writing a body here is also what keeps UseStatusCodePages off this response: it only
+            // fills in a 4xx that nobody gave a body or a content type.
+            return httpContext.Response.WriteAsJsonAsync(
+                new ErrorEnvelope(RateLimited, "Too many requests. Try again later."),
+                httpContext.RequestAborted);
+        }
     }
 }

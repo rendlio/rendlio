@@ -1,5 +1,6 @@
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api;
@@ -32,9 +33,15 @@ internal static class PlaygroundApiHost
     /// is still the pipeline that ships.
     /// </param>
     /// <param name="configureServices">
-    /// Optional extra registrations, applied last so they win. The FS-16 §3.2 status route reads its
-    /// blob store and its SAS minter out of the container, so this is where a test supplies them —
-    /// and where the work item that lands the Azure adapters will register the real ones.
+    /// Optional extra registrations, and whatever is registered here wins — from both directions:
+    /// they are applied after the clock, which is a plain <c>Add</c> that a later one overrides, and
+    /// before <see cref="RateLimiting.RateLimitingServices"/>, every one of whose registrations is a
+    /// <c>TryAdd</c>. The FS-16 §3.2 status route reads its blob store and its SAS minter out of the
+    /// container, so this is where a test supplies them — and where the work item that lands the
+    /// Azure adapters will register the real ones. It is also how the FS-16 §13 row
+    /// <c>play-rate-limit-11th</c> substitutes the rate limiter's storage (the transport) and still
+    /// drives the deployed limiter, the deployed settings and the deployed endpoint. Nothing in the
+    /// deployed path passes it.
     /// </param>
     /// <returns>The built application, not yet started.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is null.</exception>
@@ -90,9 +97,18 @@ internal static class PlaygroundApiHost
         // as happily on 59 minutes.
         builder.Services.AddSingleton(TimeProvider.System);
 
-        // Last, so a test or a later work item replaces rather than merely adds to the above. The
-        // status route's IJobStore and IArtefactSasMinter arrive here and nowhere else.
+        // After the clock, so a test or a later work item replaces rather than merely adds to it,
+        // and before the registrations below, all of which are TryAdd — see the parameter's
+        // documentation. The status route's IJobStore and IArtefactSasMinter arrive here and
+        // nowhere else. A no-op on the deployed path.
         configureServices?.Invoke(builder.Services);
+
+        // FS-16 §8.2's app-layer rate limit, and the retention sweep over its table. Registered
+        // even when no storage account is configured: what is registered then is an
+        // UnconfiguredRateLimiter, which warns once and allows, rather than nothing at all — a
+        // ladder whose step 3 could be absent would be a ladder with an optional step.
+        RateLimitingServices.Add(builder.Services, settings);
+
 
         SampleGalleryResponse gallery = SampleGallery.Load(settings.SamplesBaseUrl);
 
@@ -119,8 +135,15 @@ internal static class PlaygroundApiHost
         app.UseStatusCodePages(ApiErrors.WriteEnvelopeAsync);
 
         HealthEndpoint.Map(app);
-        PlaygroundEndpoints.Map(app, app.Configuration, gallery, app.Logger);
+        PlaygroundEndpoints.Map(
+            app,
+            app.Configuration,
+            gallery,
+            app.Logger,
+            app.Services.GetRequiredService<IRateLimiter>(),
+            settings.ClientIpHeader);
         JobStatusEndpoint.Map(app, app.Logger);
+
         configureRoutes?.Invoke(app);
 
         return app;

@@ -18,23 +18,23 @@ here is reachable from `src/`. A clean convert reports no warnings and exits 0.
 
 B2-07 landed the host every later endpoint plugs into: the §3 error envelope, the §3.3 sample
 gallery, the §3.1 kill switch, and the first rung of the two POST ladders. B2-09 added the §3.2
-status route on top of it.
+status route on top of it, and B2-11 the §8.2 app-layer rate limit as step 3 of those ladders.
 
 | Route | Status | Notes |
 |---|---|---|
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
 | `GET /v1/conversions/{jobId}` | **complete, needs a store** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy; `501 not_implemented` until the blob adapter is registered. See below. |
-| `POST /v1/conversions` | **step 1 only** | FS-16 §3.1. The kill-switch gate, then `501 not_implemented`. B2-08 lands Turnstile, the size limit, the upload and the queue — *below* the gate. |
-| `POST /v1/diagnose` | **step 1 only** | Same shape. B2-10 lands the rest. |
+| `POST /v1/conversions` | **steps 1 and 3** | FS-16 §3.1. The kill-switch gate, the §8.2 rate check, then `501 not_implemented`. B2-08 lands Turnstile (step 2, *between* those two), the size limit, the upload and the queue — all *below* the gate. |
+| `POST /v1/diagnose` | **steps 1 and 3** | Same shape. B2-10 lands the rest. |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
 
 `501` rather than a fabricated `202`: the routes have to exist now — the site island and the
 kill-switch drill (B2-19) need something to call, and `play-killswitch-body` is a fixture on this
 path — but claiming to have accepted a conversion would be a lie the caller could not detect.
 
-Not here yet, and not by omission: Turnstile siteverify, the upload, the queue, the rate limits
-(B2-08 and B2-10), and the Azure blob adapter behind the status route's two ports. All of them
-register in *this* host.
+Not here yet, and not by omission: Turnstile siteverify, the upload and artefact storage, the job
+record, the queue, and the Azure blob adapter behind the status route's two ports. Those are B2-08,
+B2-09 and B2-10, and they register in *this* host.
 
 ---
 
@@ -82,8 +82,10 @@ M1-queue item first (`apps/README.md`, "Dependencies").
 
 ## Running it locally
 
-Nothing in the local loop touches Azure. There is no storage account, no queue and no Turnstile
-secret to hold, because none of that has landed yet.
+Nothing in the local loop has to touch Azure. There is no queue and no Turnstile secret to hold,
+because neither has landed yet; the FS-16 §8.2 rate limiter does want a table, and with no storage
+setting it allows every request and says so once at startup — see "Storage, locally" below for
+pointing it at Azurite instead.
 
 ```bash
 dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
@@ -124,10 +126,29 @@ become one** — a credential belongs in Key Vault, never in a service flag.
 | `PLAY_ENABLED` | *(unset — closed)* | FS-16 §3.1 kill switch. See below. |
 | `PLAY_CORS_ORIGINS` | `https://rendlio.com` | Comma-separated browser origins allowed to call this API. Replaces the default rather than extending it. |
 | `PLAY_SAMPLES_BASE_URL` | `https://rendlio.com/samples/` | Absolute base the gallery's asset paths resolve against. Must be https and must end in `/`. |
+| `PLAY_STORAGE_ACCOUNT` | *(unset)* | Storage account **name** holding the counter table, reached with the app's managed identity. The deployed shape. |
+| `PLAY_STORAGE_EMULATOR` | *(unset)* | The developer loop's Azurite connection string. Refused unless it names the emulator — see below. |
+| `PLAY_RATELIMITS_TABLE` | `RateLimits` | The FS-16 §8.2 counter table. Must match what the ops Bicep provisions. |
+| `PLAY_RATE_PER_HOUR` | `10` | Requests per wall-clock hour per caller, conversions and diagnoses combined. |
+| `PLAY_RATE_PER_DAY` | `30` | Requests per UTC day per caller, likewise. |
+| `PLAY_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header the caller's address is read from. Blank means "the socket address alone". |
 
-A malformed `PLAY_CORS_ORIGINS` or `PLAY_SAMPLES_BASE_URL` **fails the boot**, on purpose: those
-shape the response and the CORS policy for the whole revision, so a bad value is a deploy mistake
-and belongs in the startup log rather than in the first request.
+A malformed value **fails the boot**, on purpose: every setting here shapes the response, the CORS
+policy or an abuse-response control for the whole revision, so a bad value is a deploy mistake and
+belongs in the startup log rather than in the first request. That covers `PLAY_CORS_ORIGINS` and
+`PLAY_SAMPLES_BASE_URL`, a rate limit that is not a positive whole decimal number (`+10`,
+` 10`, `10.0`, `0`), a `PLAY_RATELIMITS_TABLE` that is not a legal Azure table name, a
+`PLAY_CLIENT_IP_HEADER` that is not an RFC 9110 token, a `PLAY_STORAGE_ACCOUNT` that is not a bare
+account name, and **both** storage settings being set at once — which of the two would win is
+otherwise an accident of provider order rather than a decision.
+
+**One absence is deliberately not a boot failure.** With neither `PLAY_STORAGE_ACCOUNT` nor
+`PLAY_STORAGE_EMULATOR` set there is no counter table, so the app-layer rate limit cannot run: the
+service logs one warning at startup and allows every request. Refusing to boot would take
+`GET /v1/samples` down as well, and that gallery is exactly what the site island falls back **to**
+— FS-16 §8.1 makes Cloudflare's rule the authoritative layer and §8.2 this one defence in depth, so
+the inner layer's configuration must not be able to close the outer product. It is also the normal
+state of the local loop.
 
 ### The kill switch
 
@@ -170,6 +191,117 @@ Operator procedure lives in `ops/runbooks/playground-abuse.md` (ops repo), and B
 
 ---
 
+## The app-layer rate limit
+
+FS-16 §8.2, and **not** the authoritative layer — §8.1's Cloudflare rule is (10 requests an hour per
+IP on the two POST routes combined, block one hour; B2-16). This is the defence-in-depth layer
+behind it, and it is what makes the limit hold when a request reaches the app some other way.
+
+**10 an hour and 30 a UTC day, per caller, both POST routes combined.** Fixed windows, so the hour
+window is the wall-clock hour and the day window is the UTC calendar day; both reset on their
+boundary rather than on the caller's first request. Nothing about which route was called reaches the
+counter — §8.2 counts "conversions + diagnoses combined", so six conversions and four diagnoses is
+ten, and the eleventh is refused whichever route it arrives on. `GET /v1/samples` is not counted at
+all (§3.3: the gallery is the kill-switch fallback and takes no rate limit beyond Cloudflare's).
+
+**The refusal is `429 rate_limited` with `Retry-After` in seconds**, measured to the end of whichever
+window is full — the day's when a caller is out for the day, the hour's otherwise — rounded up, and
+never below 1. The body says nothing about which window refused, how many requests the caller has
+made, or what the limits are: publishing the limits would be publishing the abuse budget. The
+operator gets the window in the log line instead.
+
+**A refused request costs the caller nothing.** Only requests that are allowed are counted, so ten
+refusals inside one hour cannot spend a third of somebody's day.
+
+### The table
+
+One Azure Table, `PLAY_RATELIMITS_TABLE` (`RateLimits`), holding two counters per caller per UTC
+date:
+
+| | |
+|---|---|
+| `PartitionKey` | `SHA-256(clientIp + "\|" + <UTC date>)`, lower-case hex — FS-16 §8.2's key |
+| `RowKey` | `h-yyyyMMddHH` or `d-yyyyMMdd` — which window this counter is for |
+| `count` | how many requests the window has allowed |
+| `purgeAfter` | when the row may be swept: the window's start plus 48 h |
+
+Those four and no others. **No raw IP reaches a row, a log line or a metric** (§8.2, SEC-04): the
+address exists as a local variable for the length of one call, goes into the digest, and is never
+written anywhere. The window is in the `RowKey` rather than in a column, which is what makes a
+counter for a window that has closed a *different row* rather than a stale value — nothing checks an
+expiry at request time and a boundary crossing needs no write.
+
+**Increments are compare-and-swap, so the limit holds across replicas.** Azure Table Storage has no
+server-side atomic increment, so "add one" is a read, a decision and an ETag-conditional merge; two
+replicas that read the same row both try to write it, exactly one wins, and the loser re-reads and
+re-decides. The retry budget is the limit plus two, and that is a bound rather than a guess: a
+conditional write fails only because another one landed, and after `limit` such failures the next
+read finds the window full and refuses outright.
+
+**Not `System.Threading.RateLimiting`.** The BCL's partitioned limiters — and ASP.NET Core's
+`AddRateLimiter` over them — keep their counters in the process. §8.2 says "multi-replica safe", and
+an ACA app scales past one replica, so an in-process counter would multiply the effective limit by
+the replica count and change it silently on every scale event.
+
+### What the hash does, and does not do
+
+The date salt is what makes two days of the table unjoinable: the same address hashes differently
+tomorrow, so "this counter and that counter are the same caller" stops being answerable the moment
+the date rolls. That, plus the 48-hour purge, is the retention story.
+
+It is **not** an encryption of the address. IPv4 is a 32-bit space and the salt is a value anybody
+holding the table already knows, so a dump could be enumerated against. FS-16 §8.2 specifies a plain
+SHA-256 and its mitigation is retention rather than secrecy of the digest; this implements the FS's
+rule and does not invent a stronger one. Making the digest itself non-invertible would need a
+secret-keyed HMAC and therefore a Key Vault secret this service does not have — an FS-16 amendment,
+not a lane decision.
+
+### Retention — the sweep runs here, not in B2-12
+
+Rows are deleted 48 hours after the window they count opened, by a timer inside this API that sweeps
+every 6 hours. So a row lives at most 54 hours: 48 plus one interval, which is the slack a timer
+buys instead of a cron.
+
+**Here rather than in the B2-12 cleanup job, deliberately** — B2-12 should not land a second sweep
+over this table. B2-12 sweeps the artefacts, whose retention is a promise made to a user; these rows
+have no user, they are two integers behind an unguessable digest, and the only thing that has to be
+true of them is that they stop existing. Keeping the sweep beside the code that writes the rows puts
+the table's whole lifecycle in one place and costs the ops repo no second schedule.
+
+Every replica sweeps the whole table. Nominating one would need a lease, and a lease is a thing that
+can be held by a replica that has stopped; concurrent sweeps cost a duplicate scan of a small table
+and nothing else, because the deletes are unconditional and a row another replica already took is a
+404 the sweep counts as done. A sweep that cannot reach the table logs a warning and waits for the
+next tick — it never stops the host, because one unreachable table must not take `GET /v1/samples`
+down with it.
+
+### When it cannot reach its table, it allows
+
+A storage failure is a logged warning and an allowed request, not a 503 or a 429. §8.1's Cloudflare
+rule is still counting, and closing the playground — gallery included — because a table blinked
+would trade the authoritative layer's backstop for an outage. FS-16 §8.2 does not say which way this
+layer fails, so this is recorded as an `[OPEN]` below.
+
+### Storage, locally
+
+Nothing in the local loop reaches Azure. With neither storage setting the limiter allows everything
+and says so once at startup, which is fine for working on anything else. To exercise the real thing,
+point it at Azurite:
+
+```bash
+# Azurite's defaults; use a full connection string if 10002 is taken on your machine.
+PLAY_ENABLED=true PLAY_STORAGE_EMULATOR="UseDevelopmentStorage=true"   dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
+```
+
+`PLAY_STORAGE_EMULATOR` takes the **emulator only**: `UseDevelopmentStorage=true`, or a connection
+string naming account `devstoreaccount1` (which is how you reach an Azurite on a non-default port).
+Anything else fails the boot. That restriction is what makes "managed identity for table access, no
+secrets in configuration" a property of the code rather than of everyone's diligence — the only
+shape that reaches a real account is `PLAY_STORAGE_ACCOUNT`, which is a name and carries no
+credential. The refusal does not echo the value it is refusing.
+
+---
+
 ## The error envelope
 
 FS-16 §3: `{ "error": { "code": "...", "message": "..." } }`. One type produces every error response
@@ -180,6 +312,7 @@ island switches state on the member's presence, so an ordinary failure must not 
 | Code | Status | When |
 |---|---|---|
 | `temporarily_disabled` | 503 | FS-16 §3.1 step 1 — the kill switch. |
+| `rate_limited` | 429 | FS-16 §3.1 step 3 — the §8.2 allowance is spent. Carries a `Retry-After` in seconds. |
 | `not_implemented` | 501 | A route whose ladder lands in a later work item. |
 | `not_found` | 404 | No route matched — or, on the status route, no such job (FS-16 §3.2). One code, because there is one kind of "not found" on this API; the two carry different sentences, because "no such path" would be false about a path that exists. |
 | `method_not_allowed` | 405 | The path exists; that method does not. |
@@ -392,8 +525,8 @@ lives above the port where every build asserts it, and the signature is proved i
 
 ## `[OPEN]` items against FS-16
 
-Four things this lane needed and FS-16 does not state. Each is implemented as a documented fallback
-and each belongs in FS-16's own table; none was guessed silently.
+Eight things this lane needed and FS-16 does not state. Every one is implemented as a documented
+fallback and every one belongs in FS-16's own table; none was guessed silently.
 
 1. **The API's own CORS.** §6 specifies Storage CORS ("allow origin `https://rendlio.com`, method
    GET, for the pdf.js/report fetches") and is silent on this API's, yet the island on
@@ -420,6 +553,36 @@ and each belongs in FS-16's own table; none was guessed silently.
    identifier for work that is still running and has no other way to learn what became of it — and
    §8.3 makes the switch a lever against accepting *new* work, which a read of an existing job is
    not. It is one call to add if FS-16 answers otherwise.
+5. **Which header carries `clientIp`.** §8.2 says "clientIp" and never names the header. §1 puts
+   this service on ACA behind Cloudflare with ingress allow-listed to Cloudflare's ranges, so the
+   socket peer *is* Cloudflare and the socket address alone would give every caller in the world one
+   counter. Fallback: `PLAY_CLIENT_IP_HEADER`, defaulting to `CF-Connecting-IP`, falling back to the
+   socket address when the header is absent or unusable, and settable to blank for a deployment that
+   is not behind a proxy. **The ingress allow-list is load-bearing for this**: any caller can send
+   `CF-Connecting-IP`, and what stops a spoofed one counting is that only Cloudflare's edge — which
+   overwrites the header on every hop — can reach the ingress at all. An ingress opened to the
+   internet turns the rate limiter into an opt-in one.
+6. **How this service reaches a storage account.** §8.2 names an Azure Table and says nothing about
+   the connection. Fallback: `PLAY_STORAGE_ACCOUNT` (a name, managed identity, the deployed shape)
+   or `PLAY_STORAGE_EMULATOR` (Azurite, the developer loop), exactly one of the two, with the
+   emulator setting refusing anything that is not the emulator. Named generically rather than after
+   the rate limiter because B2-09's uploads and B2-10's job records live in the same account.
+7. **Which way the app layer fails when it cannot reach its table.** §8.2 does not say. Fallback:
+   it allows the request and logs a warning, because §8.1 makes Cloudflare's rule the authoritative
+   layer — it is unaffected and still counting — while refusing here would take the playground and
+   its §3.3 gallery down whenever the table blinked. Same reasoning as the missing-configuration
+   case above.
+8. **Whether a refused request is counted.** §8.2 gives limits and says nothing about refusals.
+   Fallback: only allowed requests are counted, so a caller who is briefly too fast for the hour
+   does not spend their day being told so. Under either reading the 11th request in an hour is
+   refused, which is what §13's `play-rate-limit-11th` pins; the readings differ only from the 12th
+   on.
+
+**Two more, adjacent, that are observations rather than fallbacks.** The digest is a plain SHA-256
+over a public salt, so it pseudonymises rather than protects — see "What the hash does, and does not
+do" above; a non-invertible digest would need a keyed HMAC and a Key Vault secret, which is an FS-16
+amendment. And the limit is per address: an IPv6 caller with a /64 has 2^64 of them, which the same
+§8.1 Cloudflare rule shares. Both are FS-16's to answer, not this lane's to invent.
 
 ---
 

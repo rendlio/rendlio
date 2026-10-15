@@ -30,6 +30,12 @@ public sealed class HostConfigurationTests
         PlaygroundSettings.EnabledKey,
         PlaygroundSettings.CorsOriginsKey,
         PlaygroundSettings.SamplesBaseUrlKey,
+        PlaygroundSettings.RateLimitsTableKey,
+        PlaygroundSettings.RatePerHourKey,
+        PlaygroundSettings.RatePerDayKey,
+        PlaygroundSettings.ClientIpHeaderKey,
+        PlaygroundSettings.StorageAccountKey,
+        PlaygroundSettings.StorageEmulatorKey,
     ];
 
     [Fact]

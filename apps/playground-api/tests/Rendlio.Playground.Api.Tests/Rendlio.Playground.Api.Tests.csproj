@@ -15,6 +15,13 @@
     pipeline. Every package below is already pinned in the root Directory.Packages.props and
     recorded in spec/dependency-policy.json with restriction not-in-src; a new one would be an
     M1-queue item first (apps/README.md, "Dependencies").
+
+    One family arrives without appearing below: Azure.Data.Tables and its closure, resolved
+    transitively through the ProjectReference since B2-11 gave the service that pin for the FS-16
+    §8.2 rate-limit counters. Those rows are "projects-only" and name THIS project's directory
+    alongside the service's (ADR-010, ADR-009), so the graph is contained rather than merely
+    permitted — but the lock file below is where they show up, and it must be committed with any
+    PackageReference change on either side (RestoreLockedMode is on in CI).
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

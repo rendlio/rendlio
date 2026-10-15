@@ -1,4 +1,5 @@
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api.Endpoints;
@@ -31,17 +32,26 @@ internal static partial class PlaygroundEndpoints
     /// </param>
     /// <param name="gallery">The gallery response, composed once at startup.</param>
     /// <param name="logger">Where the ladder records a request for a route it cannot serve yet.</param>
+    /// <param name="rateLimiter">The FS-16 §8.2 rate check — step 3 of the ladder.</param>
+    /// <param name="clientIpHeader">
+    /// The header the caller's address is read from, or empty for the socket address alone
+    /// (<see cref="RateLimiting.ClientIp"/>).
+    /// </param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     internal static void Map(
         IEndpointRouteBuilder routes,
         IConfiguration configuration,
         SampleGalleryResponse gallery,
-        ILogger logger)
+        ILogger logger,
+        IRateLimiter rateLimiter,
+        string clientIpHeader)
     {
         ArgumentNullException.ThrowIfNull(routes);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(gallery);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(rateLimiter);
+        ArgumentNullException.ThrowIfNull(clientIpHeader);
 
         // FS-16 §3.3: static JSON, no Turnstile, no rate limit beyond Cloudflare's defaults, no
         // queue — and NO kill-switch gate. "It keeps working when PLAY_ENABLED=false — the gallery
@@ -59,27 +69,66 @@ internal static partial class PlaygroundEndpoints
             return TypedResults.Ok(gallery);
         });
 
-        // FS-16 §3.1 step 1 and §3.2's ladder, first rung only. The gate goes first and stays
-        // first: B2-08 and B2-10 add Turnstile, size limits, queueing and the job record BELOW
-        // this line, never above it.
-        routes.MapPost(ConversionsPath, () => Ladder(configuration, logger, "B2-08"));
-        routes.MapPost(DiagnosePath, () => Ladder(configuration, logger, "B2-10"));
+        // FS-16 §3.1 steps 1 and 3, in that order. The gate goes first and stays first, and the
+        // rate check stays under it: B2-08 and B2-10 add Turnstile (step 2) BETWEEN the two, and
+        // the size limit, queueing and the job record BELOW them — never above the gate.
+        // The CancellationToken parameter is load-bearing twice over. Minimal APIs bind it to
+        // HttpContext.RequestAborted, so a caller who hangs up stops the storage round trips they
+        // started; and it is what keeps the lambda's shape off RequestDelegate — a handler that is
+        // exactly `HttpContext -> Task` binds as one, and a RequestDelegate DISCARDS the IResult,
+        // answering 200 with an empty body (ASP0016).
+        routes.MapPost(
+            ConversionsPath,
+            (HttpContext context, CancellationToken cancellationToken) =>
+                LadderAsync(context, configuration, logger, rateLimiter, clientIpHeader, "B2-08", cancellationToken));
+
+        routes.MapPost(
+            DiagnosePath,
+            (HttpContext context, CancellationToken cancellationToken) =>
+                LadderAsync(context, configuration, logger, rateLimiter, clientIpHeader, "B2-10", cancellationToken));
     }
 
     /// <summary>
-    /// The ladder as of this work item: the kill switch, then an honest refusal.
+    /// The ladder as of this work item: the kill switch, the rate check, then an honest refusal.
     /// </summary>
     /// <remarks>
-    /// 501 rather than a fabricated success. The route has to exist now — the site island and the
-    /// kill-switch drill (B2-19) need something to call, and <c>play-killswitch-body</c> is a
-    /// fixture on this path — but claiming to have accepted a conversion would be a lie the
-    /// caller could not detect.
+    /// <para>501 rather than a fabricated success. The route has to exist now — the site island and
+    /// the kill-switch drill (B2-19) need something to call, and <c>play-killswitch-body</c> is a
+    /// fixture on this path — but claiming to have accepted a conversion would be a lie the caller
+    /// could not detect.</para>
+    /// <para><b>The rate check counts a request that then answers 501</b>, and that is deliberate
+    /// rather than an oversight of the interim state: FS-16 §8.2 counts requests to the two POST
+    /// routes, the fixture <c>play-rate-limit-11th</c> is written against exactly this path, and a
+    /// limiter that only started counting once the work below it landed would be a limiter nothing
+    /// had ever exercised on the day it first mattered.</para>
+    /// <para><b>The two routes share one counter.</b> §8.2's limits are "conversions + diagnoses
+    /// combined", so nothing about which route was called reaches
+    /// <see cref="IRateLimiter.TryAcquireAsync"/> — the key is the caller and the window, and that
+    /// is the whole of it.</para>
     /// </remarks>
-    private static IResult Ladder(IConfiguration configuration, ILogger logger, string workItem)
+    private static async Task<IResult> LadderAsync(
+        HttpContext context,
+        IConfiguration configuration,
+        ILogger logger,
+        IRateLimiter rateLimiter,
+        string clientIpHeader,
+        string workItem,
+        CancellationToken cancellationToken)
     {
         if (KillSwitch.IsClosed(configuration))
         {
             return ApiErrors.TemporarilyDisabledResult();
+        }
+
+        // Resolved here and passed straight in: the address exists as a local for the length of one
+        // call and reaches nothing but the hash (FS-16 §8.2, "only counts stored, never raw IPs").
+        RateLimitDecision decision = await rateLimiter
+            .TryAcquireAsync(ClientIp.Resolve(context, clientIpHeader), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!decision.IsAllowed)
+        {
+            return ApiErrors.RateLimitedResult(decision.RetryAfterSeconds);
         }
 
         // The work item goes in the log, not in the response: which item implements the route is
