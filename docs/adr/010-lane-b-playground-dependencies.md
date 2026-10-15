@@ -15,8 +15,9 @@ vendor-shaped families whose members are not chosen individually.
 
 ## Why this is ahead of the code
 
-`apps/playground-api/` and `apps/converter-worker/` do not exist yet; `apps/README.md` lists them as
-arriving "with their own work items". The pins are here first because central package management
+`apps/playground-api/` and `apps/converter-worker/` did not exist when these pins landed;
+`apps/README.md` listed them as arriving "with their own work items" (both since have — see
+"What still had to land, and what did"). The pins are here first because central package management
 makes a `PackageVersion` **mandatory** for any `PackageReference`, and the three files that must
 change — `Directory.Packages.props`, `spec/dependency-policy.json`, `docs/adr/` — are engine surface
 that Lane B may not touch (`apps/README.md` rule 1). A lane PR that referenced an unpinned package
@@ -176,12 +177,13 @@ needs no edit and an engine one fails on arrival.
 ## What still had to land, and what did
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
-called for went in with it: the 19 shared rows' `projects` lists now name the two playground project
-directories alongside B3's three, and these 44 are `projects-only` on the same two — with the five
-Azure-storage-family rows on all seven (see "Containment"). RE-241 then scaffolded
-`apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories in the
-same merge window. What did **not** land is the pin half, and the list at the end of this section
-says why — measured on the lane's committed lock files rather than assumed.
+called for went in with it: the 19 shared rows' `projects` lists came to name the two playground
+project directories alongside B3's three, and these 44 became `projects-only` on the same two — with
+the five Azure-storage-family rows on all five of those directories (see "Containment"). RE-241 then
+scaffolded `apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories
+in the same merge window, taking that five-directory set to seven. What did **not** land is the pin
+half, and the list at the end of this section says why — measured on the lane's committed lock files
+rather than assumed.
 
 **The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
 off a scratch restore, and they still are: the four committed lane lock files resolve **none** of
