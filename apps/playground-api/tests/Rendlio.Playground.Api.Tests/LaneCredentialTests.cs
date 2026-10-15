@@ -12,11 +12,13 @@ namespace Rendlio.Playground.Api.Tests;
 /// every later one, which is when it will actually be at risk: the work item that lands the Azure
 /// adapter is the one with a connection string within reach.</para>
 /// <para>The patterns are the ones that carry key material rather than the ones that mention it. The
-/// README says "No account key exists in this service" in prose, and must go on being able to. This
-/// file is the one exemption, because it necessarily spells every pattern it hunts for.</para>
-/// <para>If an emulator ever does arrive for this lane, Azurite's well-known development connection
-/// string will trip the second pattern — as it should. It is a real credential shape in a real file,
-/// and the exemption belongs here, named, the way the licence lane names its own.</para>
+/// README says "No account key exists in this service" in prose, and must go on being able to. Two
+/// files are exempt, because both necessarily spell the shapes they are about: this one, which hunts
+/// for every pattern below, and the emulator guard's test — see <see cref="ExemptFileNames"/>.</para>
+/// <para>The emulator did arrive, with B2-11's <c>PLAY_STORAGE_EMULATOR</c>, and Azurite's
+/// well-known development connection string trips these patterns exactly as this file predicted it
+/// would. The exemption is here, named one file at a time, the way the licence lane names its
+/// own.</para>
 /// </remarks>
 public sealed class LaneCredentialTests
 {
@@ -28,9 +30,21 @@ public sealed class LaneCredentialTests
     private static readonly string[] BuildDirectories = ["bin", "obj"];
 
     /// <summary>
-    /// The one exemption: this file, which necessarily spells every pattern it hunts for.
+    /// The exemptions, and why each is one: this file, which necessarily spells every pattern it
+    /// hunts for, and the emulator guard's test, which necessarily spells the connection strings the
+    /// guard accepts and refuses — including Azurite's development key, which is a published
+    /// constant rather than a secret, and a placeholder key on the rows that must be refused.
     /// </summary>
-    private static readonly string ScannerFileName = nameof(LaneCredentialTests) + ".cs";
+    /// <remarks>
+    /// By exact file name, never by directory or by glob. A whole exempt tree would read as "the
+    /// tests may carry anything", and the file most likely to acquire a real connection string next
+    /// is a test — which is the case this scanner exists for.
+    /// </remarks>
+    private static readonly string[] ExemptFileNames =
+    [
+        nameof(LaneCredentialTests) + ".cs",
+        nameof(RateLimitSettingsTests) + ".cs",
+    ];
 
     [Theory]
     [InlineData("AccountKey=")]
@@ -78,10 +92,7 @@ public sealed class LaneCredentialTests
             .Where(file =>
                 TextExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)
                 && !IsBuildOutput(file)
-                && !string.Equals(
-                    Path.GetFileName(file),
-                    ScannerFileName,
-                    StringComparison.Ordinal));
+                && !ExemptFileNames.Contains(Path.GetFileName(file), StringComparer.Ordinal));
 
     private static bool IsBuildOutput(string file) =>
         Path.GetRelativePath(LaneFiles.LaneRoot, file)
