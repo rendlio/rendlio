@@ -318,6 +318,114 @@ public sealed class FixedWindowRateLimiterTests
     }
 
     [Fact]
+    public async Task A_cancelled_request_is_abandoned_rather_than_allowed()
+    {
+        // The fail-open catch is the reason this matters. TryAcquireAsync catches
+        // RequestFailedException and ALLOWS, because FS-16 §8.1 makes the edge rule authoritative
+        // and an unreachable table must not close the playground. That catch is deliberately narrow
+        // — widen it to Exception, which is the obvious "make it more robust" edit, and a caller who
+        // hung up mid-check turns into an allowed request instead of an abandoned one. Nothing else
+        // in the suite would notice.
+        (FixedWindowRateLimiter limiter, InMemoryRateLimitCounterStore store, _) = Limiter(Midday);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => limiter.TryAcquireAsync(Address, cancelled.Token));
+
+        store.Rows.ShouldBeEmpty("an abandoned check counts nothing");
+    }
+
+    [Fact]
+    public async Task An_exhausted_retry_budget_allows_the_request_uncounted_and_warns()
+    {
+        // The one path where the limiter gives up on a window. Exhaustion means "many concurrent
+        // requests, all still inside the limit", so an invented refusal would be a lie — but a
+        // window that silently stopped counting is exactly what an operator needs told, and the
+        // warning is the only trace it leaves.
+        var store = new InMemoryRateLimitCounterStore();
+        var logger = new RecordingLogger<FixedWindowRateLimiter>();
+        var clock = new TestClock(Midday);
+        var limiter = new FixedWindowRateLimiter(store, clock, logger, perHour: 10, perDay: 30);
+
+        // AttemptsFor(10) is limit + 2. Twelve conflicts is therefore the hour's whole budget, and
+        // the thirteenth call — the day's — finds the injector empty and behaves normally.
+        store.ConflictsToInject = 12;
+
+        (await limiter.TryAcquireAsync(Address, default)).IsAllowed
+            .ShouldBeTrue("exhaustion allows rather than inventing a refusal");
+
+        string partitionKey = PartitionKey(clock);
+        store.CountAt(partitionKey, "h-2026082413").ShouldBe(-1, "the hour window never settled, so nothing was written");
+        store.CountAt(partitionKey, "d-20260824").ShouldBe(1, "the day window was reached and counted normally");
+
+        logger.All.ShouldContain("Warning", Case.Sensitive);
+        logger.All.ShouldContain("allowed uncounted", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task The_retry_budget_is_capped_however_high_the_limit_is()
+    {
+        // limit + 2 attempts is the exact bound at FS-16's 10 and 30, but it is derived from the
+        // limit — so a limit configured in the millions would otherwise turn one request into
+        // millions of round trips. The cap is 64, which covers the derivation up to a limit of 62.
+        // Observed rather than read: the constant is private, and the only honest way to pin a
+        // ceiling is to stand on both sides of it.
+        (FixedWindowRateLimiter counted, InMemoryRateLimitCounterStore countedStore, TestClock countedClock) =
+            Capped(conflicts: 63);
+
+        (await counted.TryAcquireAsync(Address, default)).IsAllowed.ShouldBeTrue();
+        countedStore.CountAt(PartitionKey(countedClock), "h-2026082413")
+            .ShouldBe(1, "the 64th attempt is inside the cap, so the request was counted");
+
+        (FixedWindowRateLimiter exhausted, InMemoryRateLimitCounterStore exhaustedStore, TestClock exhaustedClock) =
+            Capped(conflicts: 64);
+
+        (await exhausted.TryAcquireAsync(Address, default)).IsAllowed.ShouldBeTrue();
+        exhaustedStore.CountAt(PartitionKey(exhaustedClock), "h-2026082413")
+            .ShouldBe(-1, "a 65th attempt is past the cap, so the limiter gave up rather than looping");
+    }
+
+    [Fact]
+    public async Task A_day_window_that_fills_mid_request_costs_an_hour_slot_rather_than_a_day_slot()
+    {
+        // The one interleaving this design does not make atomic, and the reason the hour is
+        // incremented FIRST. Both windows are read with room, the hour is counted, and the day
+        // fills before its own increment lands — so the caller is refused having already spent a
+        // slot. It must be the hour's: an hour slot is returned within the hour, a day slot is not.
+        // Swap the two increments and this test is the only thing that says so.
+        var inner = new InMemoryRateLimitCounterStore();
+        var clock = new TestClock(Midday);
+        string partitionKey = PartitionKey(clock);
+
+        inner.Seed(partitionKey, "d-20260824", count: 29, purgeAfter: At("2026-08-26T00:00:00Z"));
+
+        // Fires once the hour row has been written and before the day's increment is attempted,
+        // which is exactly the window the remarks describe. Seeding re-versions the row, so the
+        // day's already-read concurrency token is stale — the same way another replica's write
+        // would have made it stale.
+        var store = new FillTheDayMidRequest(
+            inner,
+            "h-2026082413",
+            () => inner.Seed(partitionKey, "d-20260824", count: 30, purgeAfter: At("2026-08-26T00:00:00Z")));
+
+        var limiter = new FixedWindowRateLimiter(
+            store,
+            clock,
+            new RecordingLogger<FixedWindowRateLimiter>(),
+            PlaygroundSettings.DefaultRatePerHour,
+            PlaygroundSettings.DefaultRatePerDay);
+
+        RateLimitDecision refused = await limiter.TryAcquireAsync(Address, default);
+
+        refused.IsAllowed.ShouldBeFalse();
+        refused.Window.ShouldBe(RateLimitWindowKind.Day, "the day is what filled");
+        inner.CountAt(partitionKey, "h-2026082413").ShouldBe(1, "an hour slot was spent, and is returned within the hour");
+        inner.CountAt(partitionKey, "d-20260824").ShouldBe(30, "the day was not incremented past its limit");
+    }
+
+    [Fact]
     public void The_retention_is_the_forty_eight_hours_fs16_names()
     {
         FixedWindowRateLimiter.Retention.ShouldBe(TimeSpan.FromHours(48));
@@ -370,6 +478,27 @@ public sealed class FixedWindowRateLimiterTests
             clock);
     }
 
+    /// <summary>
+    /// A limiter whose hour limit is far above the attempt cap, with <paramref name="conflicts"/>
+    /// conditional writes rejected before any can land.
+    /// </summary>
+    private static (FixedWindowRateLimiter Limiter, InMemoryRateLimitCounterStore Store, TestClock Clock) Capped(
+        int conflicts)
+    {
+        var store = new InMemoryRateLimitCounterStore { ConflictsToInject = conflicts };
+        var clock = new TestClock(Midday);
+
+        return (
+            new FixedWindowRateLimiter(
+                store,
+                clock,
+                new RecordingLogger<FixedWindowRateLimiter>(),
+                perHour: 1000,
+                perDay: 1000),
+            store,
+            clock);
+    }
+
     private static async Task AllowAsync(FixedWindowRateLimiter limiter, int count)
     {
         for (int i = 0; i < count; i++)
@@ -385,4 +514,74 @@ public sealed class FixedWindowRateLimiterTests
         iso8601,
         CultureInfo.InvariantCulture,
         DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+
+    /// <summary>
+    /// The in-memory store with one seam: an action fired the first time a given row is written.
+    /// </summary>
+    /// <remarks>
+    /// The limiter's two increments are not one atomic step, and the remarks on
+    /// <see cref="FixedWindowRateLimiter"/> make a specific claim about which slot a caller loses
+    /// when another replica fills the day between them. Reproducing that with real concurrency
+    /// would be a test that passed on an interleaving rather than on the rule; this makes the
+    /// interleaving the test's own choice, and so deterministic.
+    /// </remarks>
+    private sealed class FillTheDayMidRequest : IRateLimitCounterStore
+    {
+        private readonly InMemoryRateLimitCounterStore _inner;
+        private readonly string _afterRowKey;
+        private readonly Action _interleave;
+        private bool _fired;
+
+        internal FillTheDayMidRequest(InMemoryRateLimitCounterStore inner, string afterRowKey, Action interleave)
+        {
+            _inner = inner;
+            _afterRowKey = afterRowKey;
+            _interleave = interleave;
+        }
+
+        public Task<RateLimitCounter?> ReadAsync(
+            string partitionKey,
+            string rowKey,
+            CancellationToken cancellationToken) =>
+            _inner.ReadAsync(partitionKey, rowKey, cancellationToken);
+
+        public async Task<bool> TryCreateAsync(
+            string partitionKey,
+            string rowKey,
+            DateTimeOffset purgeAfter,
+            CancellationToken cancellationToken)
+        {
+            bool created = await _inner.TryCreateAsync(partitionKey, rowKey, purgeAfter, cancellationToken);
+            Interleave(rowKey, created);
+            return created;
+        }
+
+        public async Task<bool> TryUpdateAsync(
+            string partitionKey,
+            string rowKey,
+            int count,
+            string concurrencyToken,
+            CancellationToken cancellationToken)
+        {
+            bool updated = await _inner.TryUpdateAsync(
+                partitionKey, rowKey, count, concurrencyToken, cancellationToken);
+
+            Interleave(rowKey, updated);
+            return updated;
+        }
+
+        public Task<int> PurgeAsync(DateTimeOffset utcNow, CancellationToken cancellationToken) =>
+            _inner.PurgeAsync(utcNow, cancellationToken);
+
+        private void Interleave(string rowKey, bool written)
+        {
+            if (_fired || !written || !string.Equals(rowKey, _afterRowKey, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _fired = true;
+            _interleave();
+        }
+    }
 }

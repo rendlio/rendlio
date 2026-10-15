@@ -194,6 +194,50 @@ public sealed class RateLimitFixtureTests
     }
 
     [Fact]
+    public async Task The_refusal_is_readable_cross_origin_including_its_retry_after()
+    {
+        // The island on rendlio.com reads this 429 from api.rendlio.com, which is cross-origin by
+        // construction (the host's own CORS comment says so). Two separate things have to be true
+        // for it to act on the refusal, and only the first has a precedent test — the kill-switch
+        // 503's, which pins the allow-origin header on an error response:
+        //
+        //   1. Access-Control-Allow-Origin, or the browser drops the whole response.
+        //   2. Retry-After has to be EXPOSED. The CORS-safelisted response headers are
+        //      Cache-Control, Content-Language, Content-Length, Content-Type, Expires,
+        //      Last-Modified and Pragma — Retry-After is not among them, so without
+        //      Access-Control-Expose-Headers naming it, response.headers.get('Retry-After')
+        //      is null in the browser however correct the wire is.
+        //
+        // ApiErrors.RateLimitedResult calls the header "the actionable half" and FS-16 §3.1 step 3
+        // specifies it. Both are defeated for the one client that matters if it cannot be read.
+        var store = new InMemoryRateLimitCounterStore();
+        await using PlaygroundServer server = await StartAsync(store, "2026-08-24T13:30:00Z");
+
+        for (int i = 0; i < 10; i++)
+        {
+            using HttpResponseMessage allowed = await PostAsync(server, PlaygroundEndpoints.ConversionsPath);
+            allowed.StatusCode.ShouldBe(HttpStatusCode.NotImplemented);
+        }
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, new Uri(PlaygroundEndpoints.ConversionsPath, UriKind.Relative));
+        request.Headers.Add(Header, Address);
+        request.Headers.Add("Origin", PlaygroundSettings.DefaultCorsOrigins);
+
+        using HttpResponseMessage refused = await server.Client.SendAsync(request);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        refused.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(TimeSpan.FromSeconds(1800));
+
+        HeaderOrNull(refused, "Access-Control-Allow-Origin")
+            .ShouldBe(PlaygroundSettings.DefaultCorsOrigins, "the browser drops a response it may not read");
+
+        HeaderOrNull(refused, "Access-Control-Expose-Headers")
+            .ShouldNotBeNull("Retry-After is not CORS-safelisted, so an unexposed one is invisible to the island")
+            .ShouldContain("Retry-After", Case.Insensitive);
+    }
+
+    [Fact]
     public async Task The_samples_gallery_is_not_rate_limited()
     {
         // FS-16 §3.3: the gallery is the kill-switch fallback and takes "no rate limit beyond
@@ -251,6 +295,10 @@ public sealed class RateLimitFixtureTests
             configureServices,
             (PlaygroundSettings.EnabledKey, "true"));
     }
+
+    /// <summary>One response header's value, or null when the response does not carry it.</summary>
+    private static string? HeaderOrNull(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? string.Join(", ", values) : null;
 
     private static async Task<HttpResponseMessage> PostAsync(
         PlaygroundServer server,
