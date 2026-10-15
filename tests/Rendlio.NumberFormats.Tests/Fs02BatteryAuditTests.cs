@@ -61,8 +61,17 @@ public sealed class Fs02BatteryAuditTests
     /// 35</c>, <c>rows 7–9, 24, 47</c>, and the bolded and dashed spellings the fixture READMEs use
     /// (<c>§18 **row 13**</c>, <c>§18's date rows — 25, 26, …</c>).
     /// </summary>
+    /// <remarks>
+    /// The leading <c>\b</c> is load-bearing in the false-<em>pass</em> direction. Without it
+    /// <c>narrow 24</c>, <c>throw 12</c> and <c>arrow 5</c> all read as row claims, and in
+    /// <see cref="Every_fixture_that_claims_S18_rows_records_them_in_its_README"/> that means a
+    /// README which never records row N still satisfies the test whenever some unrelated word ending
+    /// in "row" happens to precede N inside the window. No README relied on that when the boundary
+    /// was added — every claiming fixture passed under both forms — so this closes a latent hole
+    /// rather than a live one, which is the only time it is cheap to close.
+    /// </remarks>
     private static readonly Regex RowRun = new(
-        @"rows?\s*\*{0,2}\s*(?:[—:–-]\s*)?(?<run>(?:\d{1,2}\s*(?:[–,]|and|\*|\s)\s*)*\d{1,2})",
+        @"\brows?\s*\*{0,2}\s*(?:[—:–-]\s*)?(?<run>(?:\d{1,2}\s*(?:[–,]|and|\*|\s)\s*)*\d{1,2})",
         RegexOptions.None);
 
     /// <summary>One number or inclusive range inside a <see cref="RowRun"/>.</summary>
@@ -255,9 +264,12 @@ public sealed class Fs02BatteryAuditTests
     {
         // REG002 scoped to this area and asserted at the gate the front is measured at, rather than
         // at spec/gate.current — which reads `none` today, so a plain validator run cannot answer
-        // this question for M1 on its own. Running it with `--gate G1` does: 109 REG002 findings
-        // across PNG, REC, SEC and TXT, with not one F-NUM id among them. This pins that result so
-        // it cannot regress silently between validator runs.
+        // this question for M1 on its own. Running it with `--gate G1` does, and this is what it
+        // said: 109 findings, every one of them REG002, spread over ten areas — CF 11, CHT 14,
+        // LAY 36, LIC 8, PARSE 3, PDF 11, PNG 4, REC 8, SEC 2, TXT 12 — and **not one F-NUM id
+        // among them**. Those other 109 are other fronts' fixtures, not yet landed; the zero is
+        // this front's, and it is what this test pins so it cannot regress silently between
+        // validator runs.
         string registry = RepoPaths.Text(Registry);
         int examined = 0;
 
@@ -291,9 +303,20 @@ public sealed class Fs02BatteryAuditTests
             examined++;
         }
 
-        // Non-vacuity: FS-02 registers more than twenty ids and most of them are M1, so a regex that
-        // stopped matching the registry's flow mappings would otherwise pass having checked none.
-        examined.ShouldBeGreaterThanOrEqualTo(19, "M1 F-NUM entries this reader matched.");
+        // Non-vacuity, read off the document rather than hand-set — which is this file's own stated
+        // preference everywhere else, and a hand-set floor is exactly what drifts: an earlier one
+        // read 19 while the registry carried 20 M1 entries, so it would still have passed with one
+        // entry no longer matching. What matters is not how many entries are M1 but that the reader
+        // saw *every* F-NUM entry there is: NumFeature only matches a well-formed flow mapping, so
+        // an entry reformatted across two lines would silently drop out of the loop above. Counted
+        // with a deliberately different and simpler pattern, so the two would not fail together.
+        int declared = Regex.Count(registry, @"id:\s*F-NUM-[a-z0-9-]+");
+
+        NumFeature.Count(registry).ShouldBe(
+            declared,
+            "spec/features.yaml carries F-NUM ids this reader's flow-mapping pattern does not "
+            + "match, so their M1 fixture rule went unchecked.");
+        examined.ShouldBeGreaterThan(0, "M1 F-NUM entries this reader matched.");
     }
 
     // ---- The front's closing evidence ----
