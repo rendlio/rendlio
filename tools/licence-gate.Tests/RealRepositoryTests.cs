@@ -359,33 +359,34 @@ public sealed class RealRepositoryTests
     }
 
     /// <summary>
-    /// The Azure Functions host packages one project resolves: the worker family by id prefix,
-    /// plus <c>Azure.Storage.Queues</c>, the one queue-extension transitive that still reaches a
-    /// lane project only with that extension.
+    /// The Azure Functions host packages one project resolves, matched by the worker family's id
+    /// prefix.
     /// </summary>
     /// <param name="uses">The whole repo's resolved graph.</param>
     /// <param name="projectDirectory">Repo-relative project directory to filter to.</param>
     /// <returns>The distinct ids, in ordinal order.</returns>
     private static string[] HostPackagesOf(IReadOnlyList<PackageUse> uses, string projectDirectory)
     {
-        // Azure.Storage.Common and System.IO.Hashing were here too, and stopped discriminating
-        // when RE-265 gave Rendlio.Commerce.Core a direct Azure.Storage.Blobs reference for the
-        // FS-18 §6 `licences` container: both now reach the domain graph through Blobs, with no
-        // [QueueTrigger] within reach of it. Keeping them would red this test for the blob store
-        // while blaming a queue trigger that is not there. Azure.Storage.Queues still arrives only
-        // with the extension, and the worker family is still matched by prefix — so the change this
-        // test exists to catch, a [QueueTrigger] moving into the domain layer, still fails it: that
-        // needs Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues in Core's graph.
-        string[] queueExtensionTransitives = ["Azure.Storage.Queues"];
-
+        // The three Azure Storage ids the queue extension brings with it — Azure.Storage.Queues,
+        // Azure.Storage.Common, System.IO.Hashing — were matched here too, as a second signal that
+        // a [QueueTrigger] had reached the domain layer. All three have stopped discriminating, and
+        // by the same route: Rendlio.Commerce.Core references the storage clients itself. RE-265's
+        // FS-18 §6 blob store brought Common and Hashing in through Azure.Storage.Blobs, and
+        // RE-264's mint-jobs producer brings Queues in on a PackageReference of Core's own —
+        // measured on `main`, whose Core lock file carries all three with no Azure Functions package
+        // anywhere in it. Matching them would red this test for a direct reference the lane is
+        // entitled to while blaming a queue trigger that is not there.
+        //
+        // The worker family by prefix is therefore the whole assertion, and it is the half that was
+        // always load-bearing: the change this test exists to catch — a [QueueTrigger] moving into
+        // the domain layer — needs Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues in
+        // Core's graph, which this prefix matches and which no direct storage reference produces.
         return
         [
             .. uses
                 .Where(use => use.ProjectDirectory.Equals(projectDirectory, StringComparison.Ordinal))
                 .Select(use => use.Id)
-                .Where(id =>
-                    id.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal)
-                    || queueExtensionTransitives.Contains(id, StringComparer.Ordinal))
+                .Where(id => id.StartsWith("Microsoft.Azure.Functions", StringComparison.Ordinal))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
         ];
