@@ -94,6 +94,54 @@ public sealed class RateLimitPurgeTests
     }
 
     [Fact]
+    public async Task The_first_sweep_does_not_wait_a_whole_interval()
+    {
+        // "Rows purged after 48 h" is only enforced if the sweep actually RUNS, and a plain
+        // PeriodicTimer first ticks one whole period in. On a deployment whose replicas live less
+        // than that — an app that scales to zero when idle, or a deploy cadence under six hours —
+        // every replica would start its own six-hour clock and none would ever reach a first tick,
+        // so the rows would accumulate with nothing to say so. Nothing in this repo establishes
+        // that a replica lives six hours, so the schedule must not assume one does.
+        var store = new InMemoryRateLimitCounterStore();
+        store.Seed("caller-a", "h-2026082213", count: 4, purgeAfter: At("2026-08-24T13:00:00Z"));
+
+        // The clock is stopped, so the sweep's CUTOFF is exactly that instant and the assertion is
+        // not a race against the wall clock. The schedule itself runs on the real timer — TestClock
+        // overrides GetUtcNow and leaves TimeProvider.CreateTimer at its base implementation — and
+        // is shortened here so that proving this costs a millisecond rather than half a minute.
+        using var service = new RateLimitPurgeService(
+            store,
+            new TestClock("2026-08-24T13:00:00Z"),
+            new RecordingLogger<RateLimitPurgeService>())
+        {
+            FirstSweepDelay = TimeSpan.FromMilliseconds(1),
+        };
+
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            await WaitUntilAsync(() => store.Rows.Count == 0);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+
+        store.Rows.ShouldBeEmpty("the first sweep ran without waiting a whole interval first");
+    }
+
+    [Fact]
+    public void The_first_sweep_is_scheduled_far_inside_one_interval()
+    {
+        // The two things the startup delay has to be. Not zero: a cold start has better things to
+        // do than scan a table. Far short of the interval: otherwise a replica shorter-lived than
+        // an interval sweeps never, which is the case the interval on its own gets wrong.
+        RateLimitPurgeService.StartupDelay.ShouldBeGreaterThan(TimeSpan.Zero);
+        RateLimitPurgeService.StartupDelay.ShouldBeLessThan(RateLimitPurgeService.SweepInterval / 10);
+    }
+
+    [Fact]
     public void The_sweep_interval_is_shorter_than_the_retention()
     {
         // Otherwise the retention number would be a rounding of itself: a row lives at most one
@@ -138,6 +186,20 @@ public sealed class RateLimitPurgeTests
         Should.Throw<ArgumentNullException>(() => new RateLimitPurgeService(null!, clock, logger));
         Should.Throw<ArgumentNullException>(() => new RateLimitPurgeService(store, null!, logger));
         Should.Throw<ArgumentNullException>(() => new RateLimitPurgeService(store, clock, null!));
+    }
+
+    /// <summary>Polls until <paramref name="condition"/> holds, or gives up.</summary>
+    /// <remarks>
+    /// A bounded poll rather than a fixed wait: it returns as soon as the sweep has run, which is a
+    /// millisecond or two, and the ceiling exists only so that a schedule which never fires fails
+    /// the test instead of hanging the suite.
+    /// </remarks>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (int attempt = 0; attempt < 500 && !condition(); attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20));
+        }
     }
 
     private static DateTimeOffset At(string iso8601) => DateTimeOffset.Parse(

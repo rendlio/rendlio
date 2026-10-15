@@ -259,8 +259,16 @@ not a lane decision.
 ### Retention — the sweep runs here, not in B2-12
 
 Rows are deleted 48 hours after the window they count opened, by a timer inside this API that sweeps
-every 6 hours. So a row lives at most 54 hours: 48 plus one interval, which is the slack a timer
-buys instead of a cron.
+30 seconds after startup and every 6 hours thereafter. So a row lives at most 54 hours: 48 plus one
+interval, which is the slack a timer buys instead of a cron.
+
+**The first sweep is soon after startup on purpose, and that is what keeps the retention off the ops
+repo's hands.** A timer whose first tick were a full interval in would only ever fire on a replica
+that lived six hours — so an app with `minReplicas: 0`, or one deployed more often than that, would
+start each replica's clock at its own start, reach no tick, and accumulate rows with nothing to say
+so. Sweeping shortly after startup instead means any replica that served a request also sweeps, so
+**this service places no minimum-replica or always-on requirement on its ACA configuration.** The
+delay is not zero only because a cold start has better things to do than scan a table.
 
 **Here rather than in the B2-12 cleanup job, deliberately** — B2-12 should not land a second sweep
 over this table. B2-12 sweeps the artefacts, whose retention is a promise made to a user; these rows
@@ -294,11 +302,22 @@ PLAY_ENABLED=true PLAY_STORAGE_EMULATOR="UseDevelopmentStorage=true"   dotnet ru
 ```
 
 `PLAY_STORAGE_EMULATOR` takes the **emulator only**: `UseDevelopmentStorage=true`, or a connection
-string naming account `devstoreaccount1` (which is how you reach an Azurite on a non-default port).
-Anything else fails the boot. That restriction is what makes "managed identity for table access, no
-secrets in configuration" a property of the code rather than of everyone's diligence — the only
-shape that reaches a real account is `PLAY_STORAGE_ACCOUNT`, which is a name and carries no
+string whose `AccountName` is `devstoreaccount1` (which is how you reach an Azurite on a non-default
+port). Anything else fails the boot. That restriction is what makes "managed identity for table
+access, no secrets in configuration" a property of the code rather than of everyone's diligence —
+the only shape that reaches a real account is `PLAY_STORAGE_ACCOUNT`, which is a name and carries no
 credential. The refusal does not echo the value it is refusing.
+
+The check **parses** the connection string rather than searching it, which matters more than it
+sounds: `devstoreaccount1prod` and `devstoreaccount123` are both legal, registrable storage account
+names that contain `AccountName=devstoreaccount1`, and `XUseDevelopmentStorage=true` contains
+`UseDevelopmentStorage=true`. So each `key=value` segment is split on its first `=` — an
+`AccountKey` is base64 and ends in padding — and the values are compared whole. A key may travel
+only beside the emulator account named in full, because that key is Azurite's published one; a key
+beside the `UseDevelopmentStorage=true` shorthand, which supplies that credential itself, is
+refused, and so is a `SharedAccessSignature`. The endpoint host is deliberately *not* checked — that
+is what makes a non-default Azurite port reachable, and the only credential such a string may carry
+is the emulator's own.
 
 ---
 

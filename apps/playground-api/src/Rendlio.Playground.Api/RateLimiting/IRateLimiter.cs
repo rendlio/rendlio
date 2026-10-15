@@ -79,8 +79,12 @@ internal interface IRateLimiter
     /// </param>
     /// <param name="cancellationToken">Abandons the check.</param>
     /// <returns>
-    /// The decision. A refusal has counted nothing — a request that was turned away does not spend
-    /// the caller's quota, so ten refusals in a minute cannot cost a legitimate caller their day.
+    /// The decision. A refusal decided on a read has counted nothing — a request turned away does
+    /// not spend the caller's quota, so ten refusals in a minute cannot cost a legitimate caller
+    /// their day. The single exception is the interleaving
+    /// <see cref="FixedWindowRateLimiter"/>'s remarks set out: when the day window fills between the
+    /// two increments the caller has spent an hour slot on a refused request, which is why the hour
+    /// is the window incremented first — an hour slot is returned within the hour.
     /// </returns>
     /// <exception cref="ArgumentException"><paramref name="clientIp"/> is null or blank.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was signalled.</exception>

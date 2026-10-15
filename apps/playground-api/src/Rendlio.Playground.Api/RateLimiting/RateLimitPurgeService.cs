@@ -22,10 +22,15 @@ namespace Rendlio.Playground.Api.RateLimiting;
 /// retention sweep would mean one unreachable table taking down <c>GET /v1/samples</c>. Only
 /// <see cref="RequestFailedException"/> is caught, so a genuine bug in the sweep still stops the
 /// host loudly, which is where a bug belongs.</para>
-/// <para><b>The first sweep is one interval in, not at startup.</b> Nothing is urgent about a row
-/// that has already outlived its window by two days, and a cold start has better things to do than
-/// scan a table. A replica that lives less than one interval therefore never sweeps — harmless,
-/// because the next replica sweeps the whole table rather than its own share of it.</para>
+/// <para><b>The first sweep is shortly after startup, then every interval.</b> A plain
+/// <see cref="PeriodicTimer"/> first ticks one whole period in, which would make FS-16 §8.2's "rows
+/// purged after 48 h" depend on some replica living six hours — and nothing establishes that. An
+/// app that scales to zero when idle, or that deploys more often than that, starts every replica's
+/// clock at its own start and would never reach a first tick, so the rows would accumulate with
+/// nothing to say so. The first tick is therefore <see cref="StartupDelay"/> and the ones after it
+/// are <see cref="SweepInterval"/> apart: still not competing with a cold start, and reached by any
+/// replica that served a request. This is what lets the sweep place no minimum-replica requirement
+/// on the ops repo.</para>
 /// </remarks>
 internal sealed partial class RateLimitPurgeService : BackgroundService
 {
@@ -36,6 +41,16 @@ internal sealed partial class RateLimitPurgeService : BackgroundService
     /// nobody needed; anything much longer makes the retention number a rounding of itself.
     /// </remarks>
     internal static readonly TimeSpan SweepInterval = TimeSpan.FromHours(6);
+
+    /// <summary>How long after startup the first sweep runs.</summary>
+    /// <remarks>
+    /// Thirty seconds: past the cold start, so the scan is not competing with whatever request woke
+    /// the replica, and far inside the life of any replica that served one. Only two things have to
+    /// be true of it — that it is well short of <see cref="SweepInterval"/>, so a replica shorter
+    /// lived than an interval still sweeps, and that it is not zero. Precision beyond that would be
+    /// a claim about a scaling profile this repo cannot see.
+    /// </remarks>
+    internal static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(30);
 
     private readonly IRateLimitCounterStore _store;
     private readonly TimeProvider _timeProvider;
@@ -60,13 +75,31 @@ internal sealed partial class RateLimitPurgeService : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>How long after startup this instance takes its first sweep.</summary>
+    /// <remarks>
+    /// The schedule, as two values rather than as two constants read straight out of
+    /// <see cref="ExecuteAsync"/>: the deployed service takes the defaults, and the test that
+    /// proves the first sweep does not wait a whole interval shortens them so that proving it costs
+    /// milliseconds rather than half a minute. Set at construction and never after.
+    /// </remarks>
+    internal TimeSpan FirstSweepDelay { get; init; } = StartupDelay;
+
+    /// <summary>How long this instance leaves between sweeps after the first.</summary>
+    /// <remarks>See <see cref="FirstSweepDelay"/>.</remarks>
+    internal TimeSpan SweepPeriod { get; init; } = SweepInterval;
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(SweepInterval, _timeProvider);
+        using var timer = new PeriodicTimer(FirstSweepDelay, _timeProvider);
 
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
         {
+            // The first tick is the startup one; every tick after it is an interval apart. Assigning
+            // the period on every pass is a no-op after the first and needs no "is this the first"
+            // state to get wrong.
+            timer.Period = SweepPeriod;
+
             try
             {
                 int deleted = await _store

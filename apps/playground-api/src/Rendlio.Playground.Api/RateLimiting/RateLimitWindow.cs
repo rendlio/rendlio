@@ -23,6 +23,11 @@ internal enum RateLimitWindowKind
 /// <para><b>UTC throughout.</b> The day window is the UTC day because §8.2's key salt is "the UTC
 /// date"; a local day would put the salt and the window on different calendars for most of the
 /// world, so a counter would outlive its own key. Nothing here ever reads a local clock.</para>
+/// <para><b>An offset instant is converted, not trusted.</b> <see cref="Hour"/> and <see cref="Day"/>
+/// read the calendar components of what they are given, and those are offset-local — so a
+/// <see cref="DateTimeOffset"/> at <c>+03:00</c> would otherwise be filed under the hour its own
+/// zone names rather than the hour it happened in. Both callers already normalise; converting here
+/// as well is what makes that a property of the window rather than of both call sites.</para>
 /// </remarks>
 internal readonly record struct RateLimitWindow
 {
@@ -63,10 +68,12 @@ internal readonly record struct RateLimitWindow
     internal string RowKey { get; }
 
     /// <summary>The wall-clock hour <paramref name="utcNow"/> falls in.</summary>
-    /// <param name="utcNow">The current instant, in UTC.</param>
+    /// <param name="utcNow">The current instant. Converted to UTC before the window is taken.</param>
     /// <returns>The hour window.</returns>
     internal static RateLimitWindow Hour(DateTimeOffset utcNow)
     {
+        utcNow = utcNow.ToUniversalTime();
+
         DateTimeOffset start = new(
             utcNow.Year, utcNow.Month, utcNow.Day, utcNow.Hour, 0, 0, TimeSpan.Zero);
 
@@ -78,10 +85,12 @@ internal readonly record struct RateLimitWindow
     }
 
     /// <summary>The UTC calendar day <paramref name="utcNow"/> falls in.</summary>
-    /// <param name="utcNow">The current instant, in UTC.</param>
+    /// <param name="utcNow">The current instant. Converted to UTC before the window is taken.</param>
     /// <returns>The day window.</returns>
     internal static RateLimitWindow Day(DateTimeOffset utcNow)
     {
+        utcNow = utcNow.ToUniversalTime();
+
         DateTimeOffset start = new(utcNow.Year, utcNow.Month, utcNow.Day, 0, 0, 0, TimeSpan.Zero);
 
         return new RateLimitWindow(
