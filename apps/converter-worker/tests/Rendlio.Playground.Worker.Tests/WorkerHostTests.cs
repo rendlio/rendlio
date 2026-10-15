@@ -60,6 +60,24 @@ public sealed class WorkerHostTests
     }
 
     [Fact]
+    public void Given_no_adapter_yet_When_any_storage_member_is_called_Then_all_four_explain_themselves()
+    {
+        // All four, not one. The point of a throwing stub over an absent registration is that the state
+        // of the service is legible from its own output; a member that fell through to a silent success
+        // — a status document that went nowhere, a download that left an empty file — would be worse
+        // than the "unable to resolve service" this shape exists to avoid.
+        using IHost host = WorkerHost.Build([]);
+
+        UnconfiguredStorage storage = host.Services.GetRequiredService<UnconfiguredStorage>();
+        var lease = new QueueMessageLease("m", "r", "{}", 1);
+
+        Should.Throw<NotSupportedException>(() => storage.ReceiveAsync(CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.DeleteAsync(lease, CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.DownloadAsync("uploads/x/in.xlsx", "in.xlsx", CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.WriteAsync("results/x/status.json", default, CancellationToken.None));
+    }
+
+    [Fact]
     public void Given_a_malformed_setting_When_the_host_is_built_Then_the_boot_fails()
     {
         // Not the first job: the revision. This is the whole reason WorkerSettings.Read runs before

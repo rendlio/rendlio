@@ -193,6 +193,76 @@ public sealed class StatusAndReportTests
         outcome.NeedsOpsAlert.ShouldBeTrue();
     }
 
+    [Fact]
+    public void Given_a_report_file_that_is_not_JSON_When_it_is_read_Then_it_degrades_rather_than_throws()
+    {
+        // The shape-degradation rows above go through Read(JsonElement), which cannot exercise the catch
+        // in ReadOrNull — a truncated file is what a child killed mid-write leaves behind, and the reader
+        // has to survive it. A throw here would not stay local: JobRunner composes ReadOrNull straight
+        // into JobOutcome.FromCli, so an unreadable report would turn a MAPPED failure into "failed
+        // outside the CLI" — no status document, message left on the queue.
+        string path = Path.Combine(
+            Path.GetTempPath(),
+            $"rendlio-worker-tests-{Environment.ProcessId}-truncated-report.json");
+
+        try
+        {
+            File.WriteAllText(path, """{ "result": { "status": "resou""");
+
+            CompatReport.ReadOrNull(path).ShouldBeNull();
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Given_exit_4_with_an_unreadable_report_When_it_is_mapped_Then_it_is_still_resource_limit()
+    {
+        // The composition JobRunner performs, spelled out: ReadOrNull's null feeds FromCli, and "no
+        // report" means "not the timeout" — the exit code's own meaning survives a report that did not.
+        var outcome = JobOutcome.FromCli(
+            new CliResult(ExitCodes.ResourceLimit, HardKilled: false, TimeSpan.Zero, string.Empty),
+            CompatReport.ReadOrNull(Path.Combine(Path.GetTempPath(), "rendlio-worker-tests-absent.json")));
+
+        outcome.Status.ShouldBe(JobStatus.Failed);
+        outcome.Reason.ShouldBe(JobFailureReason.ResourceLimit);
+    }
+
+    [Fact]
+    public void Given_the_same_job_twice_When_its_documents_are_written_Then_they_are_byte_identical()
+    {
+        // Determinism is a product feature (FS-00 §3 R4) and these bytes are served to a browser
+        // unchanged. Every varying input is pinned — the clock is injected, nothing is culture-sensitive,
+        // no dictionary ordering reaches the writer — so equal inputs must give equal bytes, and a
+        // regression that reached for DateTimeOffset.UtcNow would land here first.
+        JobStatus.RunningDocument(Instant).ShouldBe(JobStatus.RunningDocument(Instant));
+        JobStatus.DoneDocument(1, 12, 3, Instant).ShouldBe(JobStatus.DoneDocument(1, 12, 3, Instant));
+        JobStatus.FailedDocument(JobFailureReason.Timeout, Instant)
+            .ShouldBe(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant));
+    }
+
+    [Fact]
+    public void Given_a_clock_with_a_fraction_of_a_second_When_a_document_is_stamped_Then_the_second_is_truncated()
+    {
+        // Second precision is the only ISO-8601 shape FS-16 §4 shows, so the sub-second part goes — but
+        // it must go DOWN. A rounded instant at .999 would publish a `finishedUtc` a second in the
+        // future of the event it describes, and the API's status endpoint (B2-09) has no way to tell.
+        Parse(JobStatus.RunningDocument(Instant.AddMilliseconds(999)))
+            .GetProperty("startedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
+    }
+
+    [Fact]
+    public void Given_a_report_whose_page_count_is_negative_When_it_is_read_Then_it_is_not_believed()
+    {
+        // pages.count reaches the `done` document the submitter reads. The reader only accepts a
+        // non-negative number, so a report claiming -1 pages degrades to the same 0 an absent field
+        // gives rather than publishing a count no document can have.
+        ReadReport("""{ "result": { "status": "warnings", "exitCode": 1 }, "pages": { "count": -1 } }""")
+            .Pages.ShouldBe(0);
+    }
+
     private static JsonElement Parse(byte[] document) =>
         JsonDocument.Parse(document).RootElement.Clone();
 
