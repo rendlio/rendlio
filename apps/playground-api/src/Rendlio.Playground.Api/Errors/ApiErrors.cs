@@ -7,18 +7,40 @@ namespace Rendlio.Playground.Api.Errors;
 /// The error codes this work item's surface can return, and the results that carry them.
 /// </summary>
 /// <remarks>
-/// FS-16 §3 fixes the envelope and §3.1 names <see cref="TemporarilyDisabled"/>; it publishes no
-/// catalogue for the codes a bare framework response would otherwise return with no body at all.
-/// Recorded as an FS-16 [OPEN]; the documented fallback is the three additional codes below, kept
-/// deliberately few. B2-08 and B2-10 bring their own ladder codes with their own FS rows.
+/// FS-16 §3 fixes the envelope and §3.1 names every code the conversion ladder returns; it
+/// publishes no catalogue for the codes a bare framework response would otherwise return with no
+/// body at all. Recorded as an FS-16 [OPEN]; the documented fallback is the three additional codes
+/// (<see cref="NotFound"/>, <see cref="MethodNotAllowed"/>, <see cref="Unexpected"/>) plus
+/// <see cref="NotImplemented"/>, kept deliberately few. B2-10 brings the diagnose ladder's own.
 /// </remarks>
 internal static class ApiErrors
 {
     /// <summary>FS-16 §3.1 step 1 — the kill switch is closed.</summary>
     internal const string TemporarilyDisabled = "temporarily_disabled";
 
+    /// <summary>FS-16 §3.1 step 2 — the upload is over the 10 MB cap.</summary>
+    internal const string FileTooLarge = "file_too_large";
+
     /// <summary>FS-16 §3.1 step 3 — the caller has used their §8.2 allowance.</summary>
     internal const string RateLimited = "rate_limited";
+
+    /// <summary>FS-16 §3.1 step 4 — <c>file</c> or <c>turnstileToken</c> did not arrive.</summary>
+    internal const string MissingField = "missing_field";
+
+    /// <summary>FS-16 §3.1 step 5 — Turnstile siteverify did not answer success.</summary>
+    internal const string TurnstileFailed = "turnstile_failed";
+
+    /// <summary>
+    /// FS-16 §3.1 steps 6 and 7 — the filename's extension, or the file's first bytes, are not a
+    /// workbook this service accepts.
+    /// </summary>
+    internal const string UnsupportedType = "unsupported_type";
+
+    /// <summary>FS-16 §3.1 step 7 — a CFB wrapper, which is how Excel stores an encrypted workbook.</summary>
+    internal const string EncryptedFile = "encrypted_file";
+
+    /// <summary>FS-16 §3.1 step 8 — the <c>options</c> JSON is not the object §3.1 specifies.</summary>
+    internal const string BadOptions = "bad_options";
 
     /// <summary>
     /// No route matched — or, on the FS-16 §3.2 status route, no such job. One code for both:
@@ -95,6 +117,88 @@ internal static class ApiErrors
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(retryAfterSeconds);
         return new RateLimitedResponse(retryAfterSeconds);
     }
+
+    /// <summary>
+    /// The FS-16 §3.1 step 2 refusal: 413 <c>file_too_large</c>.
+    /// </summary>
+    /// <remarks>
+    /// One result for both halves of step 2 — the <c>Content-Length</c> that says so and the bytes
+    /// that turn out to say so after a header that did not. A caller who lied about the length
+    /// learns exactly what a caller who did not learns, because the truth of the matter is the same
+    /// and the difference is not theirs to know.
+    /// </remarks>
+    /// <returns>The 413 result.</returns>
+    internal static IResult FileTooLargeResult() =>
+        Results.Json(
+            new ErrorEnvelope(FileTooLarge, "The upload is larger than the 10 MB limit."),
+            statusCode: StatusCodes.Status413PayloadTooLarge);
+
+    /// <summary>
+    /// The FS-16 §3.1 step 4 refusal: 400 <c>missing_field</c>.
+    /// </summary>
+    /// <remarks>
+    /// It does not name which field is missing. §3.1 gives one code for both, the island knows the
+    /// form it posted, and a message naming the field would be the one place on this ladder where
+    /// the response is derived from what arrived.
+    /// </remarks>
+    /// <returns>The 400 result.</returns>
+    internal static IResult MissingFieldResult() =>
+        Results.Json(
+            new ErrorEnvelope(
+                MissingField,
+                "The request must be multipart/form-data carrying a 'file' and a 'turnstileToken'."),
+            statusCode: StatusCodes.Status400BadRequest);
+
+    /// <summary>The FS-16 §3.1 step 5 refusal: 403 <c>turnstile_failed</c>.</summary>
+    /// <remarks>
+    /// The same answer whether the token was wrong, expired, replayed, or never checked because
+    /// this revision has no secret configured. Which of those it was is an operator's question, and
+    /// it is in the log; telling a caller would be telling whoever is probing the challenge.
+    /// </remarks>
+    /// <returns>The 403 result.</returns>
+    internal static IResult TurnstileFailedResult() =>
+        Results.Json(
+            new ErrorEnvelope(TurnstileFailed, "The challenge was not passed. Try again."),
+            statusCode: StatusCodes.Status403Forbidden);
+
+    /// <summary>The FS-16 §3.1 steps 6 and 7 refusal: 415 <c>unsupported_type</c>.</summary>
+    /// <remarks>
+    /// One code and one sentence for both rungs. The extension and the first four bytes are two
+    /// checks on the same question — is this a workbook this service converts — and a caller who
+    /// renamed a PDF to <c>.xlsx</c> is told what to upload rather than which of the two caught it.
+    /// </remarks>
+    /// <returns>The 415 result.</returns>
+    internal static IResult UnsupportedTypeResult() =>
+        Results.Json(
+            new ErrorEnvelope(UnsupportedType, "Only .xlsx and .xlsm workbooks can be converted."),
+            statusCode: StatusCodes.Status415UnsupportedMediaType);
+
+    /// <summary>The FS-16 §3.1 step 7 refusal for a password-protected workbook: 422 <c>encrypted_file</c>.</summary>
+    /// <remarks>
+    /// The one message on this ladder that tells a caller what to DO, because §3.1 asks for exactly
+    /// that: "422 <c>encrypted_file</c> with message telling the user to remove the password". It is
+    /// also the one refusal a caller can act on without changing what they wanted — the file is a
+    /// workbook, and the service simply has no key for it.
+    /// </remarks>
+    /// <returns>The 422 result.</returns>
+    internal static IResult EncryptedFileResult() =>
+        Results.Json(
+            new ErrorEnvelope(
+                EncryptedFile,
+                "This workbook is password-protected. Remove the password in Excel and upload it again."),
+            statusCode: StatusCodes.Status422UnprocessableEntity);
+
+    /// <summary>The FS-16 §3.1 step 8 refusal: 400 <c>bad_options</c>.</summary>
+    /// <remarks>
+    /// It names neither the offending member nor its value. An unknown field is rejected precisely
+    /// so a caller cannot probe what this service accepts, and echoing the field back would answer
+    /// the probe.
+    /// </remarks>
+    /// <returns>The 400 result.</returns>
+    internal static IResult BadOptionsResult() =>
+        Results.Json(
+            new ErrorEnvelope(BadOptions, "The 'options' field is not valid."),
+            statusCode: StatusCodes.Status400BadRequest);
 
     /// <summary>A route that exists in the grammar but whose ladder has not landed yet.</summary>
     /// <remarks>

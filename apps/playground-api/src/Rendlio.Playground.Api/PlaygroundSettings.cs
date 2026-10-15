@@ -39,6 +39,9 @@ internal sealed class PlaygroundSettings
     /// <summary>The FS-16 §8.2 counter table.</summary>
     internal const string RateLimitsTableKey = "PLAY_RATELIMITS_TABLE";
 
+    /// <summary>The FS-16 §4 queue the accepted job is enqueued onto.</summary>
+    internal const string JobsQueueKey = "PLAY_JOBS_QUEUE";
+
     /// <summary>The FS-16 §8.2 hour limit.</summary>
     internal const string RatePerHourKey = "PLAY_RATE_PER_HOUR";
 
@@ -69,6 +72,12 @@ internal sealed class PlaygroundSettings
     /// <summary>The FS-16 §8.2 table name, which the ops Bicep provisions under this spelling.</summary>
     internal const string DefaultRateLimitsTable = "RateLimits";
 
+    /// <summary>
+    /// The FS-16 §4 queue name. An FS-16 [OPEN]: §4 gives the message and never names the queue it
+    /// goes on, so this is the documented fallback — see <see cref="JobsQueue"/>.
+    /// </summary>
+    internal const string DefaultJobsQueue = "convert-jobs";
+
     /// <summary>FS-16 §8.2's hour limit, exactly.</summary>
     internal const int DefaultRatePerHour = 10;
 
@@ -91,6 +100,7 @@ internal sealed class PlaygroundSettings
         IReadOnlyList<string> corsOrigins,
         Uri samplesBaseUrl,
         string rateLimitsTable,
+        string jobsQueue,
         int ratePerHour,
         int ratePerDay,
         string clientIpHeader,
@@ -100,6 +110,7 @@ internal sealed class PlaygroundSettings
         CorsOrigins = corsOrigins;
         SamplesBaseUrl = samplesBaseUrl;
         RateLimitsTable = rateLimitsTable;
+        JobsQueue = jobsQueue;
         RatePerHour = ratePerHour;
         RatePerDay = ratePerDay;
         ClientIpHeader = clientIpHeader;
@@ -141,6 +152,26 @@ internal sealed class PlaygroundSettings
     /// provisioned one and count into it forever, with nothing failing.
     /// </remarks>
     internal string RateLimitsTable { get; }
+
+    /// <summary>
+    /// The Storage queue the FS-16 §4 message goes on. <c>convert-jobs</c> unless configured
+    /// otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>An FS-16 [OPEN].</b> §4 specifies the message and its base64 encoding and never
+    /// names the queue; §1 names the worker on the other end but not what it listens to. The
+    /// documented fallback until FS-16 answers is this setting, defaulting to the name the lane's
+    /// own convention gives it.</para>
+    /// <para>A setting rather than a constant for the reason <see cref="RateLimitsTable"/> gives,
+    /// and it matters more here: the ops Bicep provisions the queue, and a name spelled differently
+    /// is a queue this app creates for itself beside the provisioned one and writes into forever —
+    /// with the worker reading an empty one, every job accepted with a 202, and nothing failing
+    /// anywhere.</para>
+    /// <para><b>One queue for both ladders.</b> §4's message carries a <c>mode</c> discriminator, so
+    /// B2-10's diagnose ladder enqueues <c>"mode": "diagnose"</c> onto this same queue rather than
+    /// bringing a second setting.</para>
+    /// </remarks>
+    internal string JobsQueue { get; }
 
     /// <summary>Requests allowed per wall-clock hour per caller. 10 unless configured otherwise.</summary>
     internal int RatePerHour { get; }
@@ -185,9 +216,16 @@ internal sealed class PlaygroundSettings
 
     /// <summary>
     /// Whether a storage connection is configured at all, and therefore whether the FS-16 §8.2
-    /// limiter can run.
+    /// limiter, the §3.1 step 10 upload and the §3.1 step 11 enqueue can run.
     /// </summary>
-    internal bool HasRateLimitStorage => StorageAccount is not null || StorageEmulator is not null;
+    /// <remarks>
+    /// One flag for all three because they share one account (see <see cref="StorageAccount"/>).
+    /// What each of them DOES in its absence is not the same, and is decided where it is registered:
+    /// the limiter allows and warns (§8.1's edge rule is the authoritative layer), while the
+    /// conversion ladder answers <c>501 not_implemented</c>, because a service with nowhere to put
+    /// an upload cannot honestly accept one.
+    /// </remarks>
+    internal bool HasStorage => StorageAccount is not null || StorageEmulator is not null;
 
     /// <summary>Reads and validates the startup settings.</summary>
     /// <param name="configuration">The application configuration.</param>
@@ -206,6 +244,7 @@ internal sealed class PlaygroundSettings
             ReadCorsOrigins(configuration[CorsOriginsKey]),
             ReadSamplesBaseUrl(configuration[SamplesBaseUrlKey]),
             ReadTableName(configuration[RateLimitsTableKey]),
+            ReadQueueName(configuration[JobsQueueKey]),
             ReadLimit(RatePerHourKey, configuration[RatePerHourKey], DefaultRatePerHour),
             ReadLimit(RatePerDayKey, configuration[RatePerDayKey], DefaultRatePerDay),
             ReadClientIpHeader(configuration[ClientIpHeaderKey]),
@@ -303,6 +342,38 @@ internal sealed class PlaygroundSettings
                 RateLimitsTableKey,
                 configured,
                 "an Azure Table name is 3-63 characters, starts with a letter and holds only letters and digits");
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Validates the job queue's name against Azure Queue Storage's own rule: 3 to 63 characters of
+    /// lower-case letters, digits and hyphens, starting and ending on a letter or digit, with no
+    /// two hyphens in a row.
+    /// </summary>
+    /// <remarks>
+    /// Checked here for the same reason the table name is, and with more at stake: an illegal queue
+    /// name surfaces on the first ACCEPTED upload rather than on the first request — a 500 after the
+    /// blob has already been written, at whatever hour the first real caller arrives.
+    /// </remarks>
+    private static string ReadQueueName(string? configured)
+    {
+        string value = string.IsNullOrWhiteSpace(configured) ? DefaultJobsQueue : configured.Trim();
+
+        bool legal = value.Length is >= 3 and <= 63
+            && IsLowerAlphanumeric(value[0])
+            && IsLowerAlphanumeric(value[^1])
+            && value.All(character => IsLowerAlphanumeric(character) || character == '-')
+            && !value.Contains("--", StringComparison.Ordinal);
+
+        if (!legal)
+        {
+            throw Malformed(
+                JobsQueueKey,
+                configured,
+                "an Azure Queue name is 3-63 characters of lower-case letters, digits and hyphens,"
+                + " starts and ends alphanumeric, and holds no two hyphens in a row");
         }
 
         return value;

@@ -18,23 +18,26 @@ here is reachable from `src/`. A clean convert reports no warnings and exits 0.
 
 B2-07 landed the host every later endpoint plugs into: the §3 error envelope, the §3.3 sample
 gallery, the §3.1 kill switch, and the first rung of the two POST ladders. B2-09 added the §3.2
-status route on top of it, and B2-11 the §8.2 app-layer rate limit as step 3 of those ladders.
+status route on top of it, B2-11 the §8.2 app-layer rate limit as step 3 of those ladders, and
+B2-08 the whole of the §3.1 conversion ladder — all twelve steps, the upload, the §4 queue message
+and the §9 counters.
 
 | Route | Status | Notes |
 |---|---|---|
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
 | `GET /v1/conversions/{jobId}` | **complete, needs a store** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy; `501 not_implemented` until the blob adapter is registered. See below. |
-| `POST /v1/conversions` | **steps 1 and 3** | FS-16 §3.1. The kill-switch gate, the §8.2 rate check, then `501 not_implemented`. B2-08 lands Turnstile (step 2, *between* those two), the size limit, the upload and the queue — all *below* the gate. |
-| `POST /v1/diagnose` | **steps 1 and 3** | Same shape. B2-10 lands the rest. |
+| `POST /v1/conversions` | **complete** | FS-16 §3.1, all twelve steps in §3.1's order. `501 not_implemented` on a revision with no storage account — see "The conversion ladder". |
+| `POST /v1/diagnose` | **steps 1 and 3** | The kill-switch gate, the §8.2 rate check, then `501 not_implemented`. B2-10 lands the rest, *below* those two and never above the gate. |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
 
-`501` rather than a fabricated `202`: the routes have to exist now — the site island and the
-kill-switch drill (B2-19) need something to call, and `play-killswitch-body` is a fixture on this
-path — but claiming to have accepted a conversion would be a lie the caller could not detect.
+`501` on the diagnose route rather than a fabricated `202`: the route has to exist now — the site
+island and the kill-switch drill (B2-19) need something to call, and `play-killswitch-body` is a
+fixture on this path — but claiming to have accepted a diagnosis would be a lie the caller could not
+detect.
 
-Not here yet, and not by omission: Turnstile siteverify, the upload and artefact storage, the job
-record, the queue, and the Azure blob adapter behind the status route's two ports. Those are B2-08,
-B2-09 and B2-10, and they register in *this* host.
+Not here yet, and not by omission: the diagnose ladder's own rungs, the artefact-download side of
+storage, and the Azure blob adapter behind the status route's two ports. Those are B2-10 and B2-09's
+follow-up, and they register in *this* host.
 
 ---
 
@@ -73,22 +76,35 @@ job. It needs no Azure login and no secret, and it must stay that way.
 
 The repo-root `Directory.Build.props` applies: warnings are errors, analysis level is
 `latest-Recommended`, lock files are committed, `Platform` is pinned to `AnyCPU` (**never** pass
-`-p:Platform=…`). **Zero NuGet packages** in the service project — the ASP.NET Core shared framework
-covers CORS, the status-code-pages middleware and `System.Text.Json`. That is a rule, not a
-coincidence: the pins and the licence-policy rows are engine-lane files, so a package here is an
-M1-queue item first (`apps/README.md`, "Dependencies").
+`-p:Platform=…`). **Three NuGet packages** in the service project and no more —
+`Azure.Data.Tables` for the §8.2 counters, `Azure.Storage.Blobs` for the §3.1 step 10 upload and
+`Azure.Storage.Queues` for the §4 message. The ASP.NET Core shared framework covers everything else:
+CORS, the status-code-pages middleware, `System.Text.Json`, the multipart reader
+(`Microsoft.AspNetCore.WebUtilities`), `IHttpClientFactory` (`Microsoft.Extensions.Http`) and the
+metrics API (`System.Diagnostics.Metrics`). That ceiling is a rule, not a coincidence: the pins and
+the licence-policy rows are engine-lane files, so a package that is not already pinned *and* already
+recorded for this project is an M1-queue item first (`apps/README.md`, "Dependencies"). All three of
+these were, under ADR-010.
 
 ---
 
 ## Running it locally
 
-Nothing in the local loop has to touch Azure. There is no queue and no Turnstile secret to hold,
-because neither has landed yet; the FS-16 §8.2 rate limiter does want a table, and with no storage
-setting it allows every request and says so once at startup — see "Storage, locally" below for
-pointing it at Azurite instead.
+Nothing in the local loop has to touch Azure, and nothing in it needs a real secret. With no storage
+setting the FS-16 §8.2 rate limiter allows every request and says so once at startup, and
+`POST /v1/conversions` answers `501 not_implemented` because steps 10 and 11 have nowhere to go —
+see "Storage, locally" below for pointing both at Azurite instead. The Turnstile secret is
+`TURNSTILE_SECRET_KEY`; locally it takes Cloudflare's **published** always-passes test value, and
+with no value at all every upload is refused `403 turnstile_failed`.
 
 ```bash
 dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
+
+# The whole ladder, locally: Azurite for the blob and the queue, Cloudflare's published test secret.
+PLAY_ENABLED=true \
+PLAY_STORAGE_EMULATOR="UseDevelopmentStorage=true" \
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
+  dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
 ```
 
 The app listens on **port 8080** — the Bicep seed's `targetPort`, so the container and the local
@@ -99,7 +115,15 @@ curl -s http://localhost:8080/health
 # {"status":"ok","service":"playground-api","version":"1.0.0"}
 
 curl -s http://localhost:8080/v1/samples
-curl -s -X POST http://localhost:8080/v1/conversions
+
+# The §3.1 ladder. 501 with no storage configured; 202 with the Azurite line above.
+curl -s -X POST http://localhost:8080/v1/conversions \
+  -F file=@book.xlsx \
+  -F turnstileToken=XXXX.DUMMY.TOKEN.XXXX \
+  -F 'options={"pdfa":false}'
+# {"jobId":"2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90","statusUrl":"/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90"}
+
+curl -s -X POST http://localhost:8080/v1/diagnose
 
 # 501 until the blob adapter is registered — locally there is no storage account to read.
 curl -s http://localhost:8080/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90
@@ -129,6 +153,7 @@ become one** — a credential belongs in Key Vault, never in a service flag.
 | `PLAY_STORAGE_ACCOUNT` | *(unset)* | Storage account **name** holding the counter table, reached with the app's managed identity. The deployed shape. |
 | `PLAY_STORAGE_EMULATOR` | *(unset)* | The developer loop's Azurite connection string. Refused unless it names the emulator — see below. |
 | `PLAY_RATELIMITS_TABLE` | `RateLimits` | The FS-16 §8.2 counter table. Must match what the ops Bicep provisions. |
+| `PLAY_JOBS_QUEUE` | `convert-jobs` | The FS-16 §4 queue the accepted job is enqueued onto. Likewise must match the Bicep — see `[OPEN]` 9. |
 | `PLAY_RATE_PER_HOUR` | `10` | Requests per wall-clock hour per caller, conversions and diagnoses combined. |
 | `PLAY_RATE_PER_DAY` | `30` | Requests per UTC day per caller, likewise. |
 | `PLAY_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header the caller's address is read from. Blank means "the socket address alone". |
@@ -138,9 +163,26 @@ policy or an abuse-response control for the whole revision, so a bad value is a 
 belongs in the startup log rather than in the first request. That covers `PLAY_CORS_ORIGINS` and
 `PLAY_SAMPLES_BASE_URL`, a rate limit that is not a positive whole decimal number (`+10`,
 ` 10`, `10.0`, `0`), a `PLAY_RATELIMITS_TABLE` that is not a legal Azure table name, a
+`PLAY_JOBS_QUEUE` that is not a legal Azure queue name, a
 `PLAY_CLIENT_IP_HEADER` that is not an RFC 9110 token, a `PLAY_STORAGE_ACCOUNT` that is not a bare
 account name, and **both** storage settings being set at once — which of the two would win is
 otherwise an accident of provider order rather than a decision.
+
+### The one setting that is not `PLAY_*`
+
+`TURNSTILE_SECRET_KEY` — the Cloudflare Turnstile server-side secret the FS-16 §3.1 step 5 verify
+uses. It is deliberately outside the family, because `PLAY_*` is this lane's **operational-switch**
+namespace and the rule above is that none of its members is a secret or may become one. This one is
+a Key Vault reference (`@Microsoft.KeyVault(VaultName=kv-placeholder;SecretName=turnstile-secret-key)`)
+resolved by the app's own managed identity, so the value exists in the vault and in the running
+process and nowhere else — not in this repository, not in a config file, not in CI.
+
+**Its absence is not a boot failure**, for the reason the storage settings' absence is not: refusing
+to start would take `GET /v1/samples` down, and that gallery is exactly what the site island falls
+back *to*. What happens instead is the opposite of the rate limiter's answer, because the control is
+the opposite kind — an unverifiable challenge must refuse, an uncountable rate limit must allow. So a
+revision with no secret logs a warning and answers every upload `403 turnstile_failed`, without
+making an outbound request to say so.
 
 **One absence is deliberately not a boot failure.** With neither `PLAY_STORAGE_ACCOUNT` nor
 `PLAY_STORAGE_EMULATOR` set there is no counter table, so the app-layer rate limit cannot run: the
@@ -297,17 +339,29 @@ layer fails, so this is recorded as an `[OPEN]` below.
 ### Storage, locally
 
 Nothing in the local loop reaches Azure. With neither storage setting the limiter allows everything
-and says so once at startup, which is fine for working on anything else. To exercise the real thing,
-point it at Azurite:
+and says so once at startup, and the conversion ladder answers `501`, which is fine for working on
+anything else. To exercise the real thing, point it at Azurite:
 
 ```bash
 # Azurite's defaults; use a full connection string if 10002 is taken on your machine.
 PLAY_ENABLED=true PLAY_STORAGE_EMULATOR="UseDevelopmentStorage=true"   dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
 ```
 
+**One setting, three data planes.** The same connection carries the §8.2 counter table, the §6
+`uploads` container and the §4 queue — one storage account, reached the same way by all three, and
+each created on first use so the local loop needs no manual provisioning step.
+
+**Both storage clients pin their REST API version**, and they have to: `Azure.Storage.Blobs` 12.29.1
+and `Azure.Storage.Queues` 12.27.1 default to a version *no released Azurite accepts*, so an
+unpinned client answers `400 InvalidHeaderValue` against the emulator this section prescribes while
+working perfectly in Azure. `2025-05-05` is the ceiling of the oldest Azurite this repo names, so it
+holds on that one and on every newer one, and Azure keeps accepting superseded versions
+indefinitely. `Azure.Data.Tables` happens to default lower, which is why the counter table has
+always worked and nothing here caught it.
+
 `PLAY_STORAGE_EMULATOR` takes the **emulator only**: `UseDevelopmentStorage=true`, or a connection
 string whose `AccountName` is `devstoreaccount1` (which is how you reach an Azurite on a non-default
-port). Anything else fails the boot. That restriction is what makes "managed identity for table
+port). Anything else fails the boot. That restriction is what makes "managed identity for storage
 access, no secrets in configuration" a property of the code rather than of everyone's diligence —
 the only shape that reaches a real account is `PLAY_STORAGE_ACCOUNT`, which is a name and carries no
 credential. The refusal does not echo the value it is refusing.
@@ -335,8 +389,14 @@ island switches state on the member's presence, so an ordinary failure must not 
 | Code | Status | When |
 |---|---|---|
 | `temporarily_disabled` | 503 | FS-16 §3.1 step 1 — the kill switch. |
+| `file_too_large` | 413 | FS-16 §3.1 step 2 — over 10 MB, by the header or by the bytes that arrived. |
 | `rate_limited` | 429 | FS-16 §3.1 step 3 — the §8.2 allowance is spent. Carries a `Retry-After` in seconds. |
-| `not_implemented` | 501 | A route whose ladder lands in a later work item. |
+| `missing_field` | 400 | FS-16 §3.1 step 4 — no `file` or no `turnstileToken`, including a body that is not a multipart form at all. |
+| `turnstile_failed` | 403 | FS-16 §3.1 step 5 — siteverify did not answer success, for any reason. |
+| `unsupported_type` | 415 | FS-16 §3.1 steps 6 and 7 — the extension, or the first bytes, are not a workbook this service converts. |
+| `encrypted_file` | 422 | FS-16 §3.1 step 7 — a CFB wrapper. The one message on this ladder that tells the caller what to do. |
+| `bad_options` | 400 | FS-16 §3.1 step 8 — the `options` JSON is not the object §3.1 specifies. |
+| `not_implemented` | 501 | A route whose ladder lands in a later work item, or a revision with no storage account. |
 | `not_found` | 404 | No route matched — or, on the status route, no such job (FS-16 §3.2). One code, because there is one kind of "not found" on this API; the two carry different sentences, because "no such path" would be false about a path that exists. |
 | `method_not_allowed` | 405 | The path exists; that method does not. |
 | `error` | 500 | An unhandled exception. Also the fallback for any other status that would otherwise answer with an empty body. |
@@ -384,6 +444,141 @@ on the public site before swap day.**
 The document carries asset **paths**, not URLs, and the service resolves them against
 `PLAY_SAMPLES_BASE_URL`. A path may not be absolute, may not start with `/`, and may not contain
 `..` — the base is the trust boundary.
+
+---
+
+## The conversion ladder — `POST /v1/conversions`
+
+FS-16 §3.1, all twelve steps, **in §3.1's order**, fail fast, first failure wins. The body is
+`multipart/form-data` with `file` (binary, required, ≤ 10 MB), `turnstileToken` (string, required)
+and `options` (a JSON string, optional).
+
+| # | The rung | Refusal |
+|---|---|---|
+| 1 | Kill switch: `PLAY_ENABLED != "true"` | `503 temporarily_disabled` **+ top-level `killSwitch: true`** |
+| 2 | `Content-Length` > 10 485 760, **and** the same cap on the bytes that actually arrive | `413 file_too_large` |
+| 3 | The §8.2 per-caller rate check | `429 rate_limited` + `Retry-After` |
+| 4 | Multipart parse; `file` or `turnstileToken` missing | `400 missing_field` |
+| 5 | Turnstile siteverify, server-side | `403 turnstile_failed` |
+| 6 | Filename extension ∈ {`.xlsx`, `.xlsm`}, case-insensitive | `415 unsupported_type` |
+| 7 | First 4 bytes `50 4B 03 04`; first 8 bytes `D0 CF 11 E0 A1 B1 1A E1` | `422 encrypted_file` for the CFB wrapper, `415 unsupported_type` for anything else |
+| 8 | `options` JSON — unknown fields rejected, `email` ≤ 254 chars and a plausible shape | `400 bad_options` |
+| 9 | `jobId = Guid.NewGuid()`, lower-case hyphenated | — |
+| 10 | Upload `uploads/{jobId}/in.xlsx`, `application/octet-stream` | — |
+| 11 | Enqueue the §4 message | — |
+| 12 | `202 { "jobId": "…", "statusUrl": "/v1/conversions/{jobId}" }` | — |
+
+**The order is the contract, and it is testable.** An oversized request carrying a bad token is
+`413`, not `403`; a bad token on a `.pdf` is `403`, not `415`; a password-protected workbook named
+`.pdf` is `415`, not `422`. Each of those pairs has a test with both failures present, because "in
+order" is only a real requirement if the earlier rung is the one that answers.
+
+**Nothing is stored and nothing is enqueued above step 10.** The identifier is not minted until step
+9, so every refusal above it leaves this service and its storage account exactly as they were — which
+is the half of FS-16 §13's rows (`play-oversized-11mb`, `play-encrypted-cfb`,
+`play-turnstile-invalid`) that a right status code can hide.
+
+**The caller's filename dies at step 6.** §3.1 step 10: "the original filename is NOT persisted
+anywhere and NOT passed onward — the report's optional `input.fileName` stays absent (privacy)". The
+upload port takes a job identifier and bytes, so there is nowhere to put one; the §4 message has no
+member for one either. Nor does anything else about the caller survive the request: not the address,
+not the email, not the file's size or a hash of it. What reaches the log is the job identifier and
+the rung, and nothing else.
+
+### The 10 MB cap, both halves of it
+
+§3.1 compares `Content-Length`, which is the **whole body** — the multipart boundaries and the other
+two fields included — so the same number bounds the stream. A chunked upload declares no length at
+all and is caught by the second half; a header that under-declares is caught the same way. Both
+answer `413 file_too_large` with the same body, because the difference between a caller who lied and
+one who did not is not theirs to read off the response.
+
+**The server is allowed 128 KB past the cap, and that allowance is what turns a refusal into an
+answer.** When the ladder stops reading at 10 MB and writes `413`, the caller is usually still
+sending — and the server has to consume the rest of that body before it can hand the response over
+on a healthy connection. Bounded at exactly the cap it cannot, so it closes the connection instead
+and a caller who went a little over gets a reset socket rather than FS-16's `file_too_large`.
+Measured rather than reasoned: with no allowance, a chunked upload just over the limit received the
+413 about two times in three. A caller who is *megabytes* over is still cut off, which is what
+refusing an upload means. The allowance bounds the socket; the app itself never holds more than the
+cap.
+
+That connection-level bound is also the one that actually stops an abusive body: this code stops
+*buffering* at the cap, but a multipart body may carry any number of sections and the reader drains
+each one it is not interested in — so without it, a body of a hundred 10 MB sections would be read
+in full.
+
+The file is held in one bounded buffer for the length of one request, never on disk and never past
+that cap. That is a deliberate ceiling rather than an accident of buffering: a multipart body may
+present its parts in any order, so a request whose `file` section precedes its `turnstileToken`
+would otherwise be judged on its bytes (step 7) before its token (step 5), and §3.1's order would
+become a property of the client's serialiser. `MultipartReader` rather than `ReadFormAsync` for the
+same reason plus one more — the form reader buffers to disk past a threshold, which would put a
+caller's workbook in the container's filesystem on the way to the blob it is going to anyway.
+
+### Turnstile — step 5
+
+A form POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify` carrying `secret`,
+`response` (the token) and `remoteip` (the caller's address, the same one step 3 hashed — resolved,
+used, and never stored or logged). Only `success` is read. `error-codes` is deliberately not: it
+would only ever reach a log line, and a log line naming why one caller's challenge failed is a log
+line about that caller.
+
+**Fail closed, everywhere.** A refusal, a non-2xx, a timeout, an unreachable endpoint, a body that
+does not parse and a revision with no secret are all `403 turnstile_failed`. Allowing an upload
+because the challenge could not be checked would turn any outage at Cloudflare into an open
+playground, which is the exact condition §8's controls exist for. FS-16 sets no timeout; ten seconds
+is this lane's documented fallback (`[OPEN]` 14).
+
+### The §4 queue message
+
+```json
+{
+  "schemaVersion": 1,
+  "jobId": "2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90",
+  "mode": "convert",
+  "inputBlob": "uploads/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90/in.xlsx",
+  "options": { "pdfa": false, "email": null, "marketingOptIn": false, "corpusOptIn": false },
+  "enqueuedUtc": "2026-08-19T09:15:00Z"
+}
+```
+
+Those six members and no others, base64-encoded on the queue per the Azure convention — which is a
+decision that has to be stated on the producing side, because `Azure.Storage.Queues` 12.x sends the
+bytes as they are while a Functions queue trigger decodes base64 by default, and two halves of one
+queue disagreeing about it is a message the worker cannot read. `mode` is `convert` from this ladder;
+B2-10's diagnose ladder writes `diagnose` onto the **same** queue, which is why §4 has a
+discriminator rather than two queues. The **120-second visibility timeout is the consumer's
+concern** (§4 says so) and is not set here.
+
+`corpusOptIn` is the URS COR-03 / PLAY-22 checkbox and defaults to **false** — a consent that
+defaulted to true would be no consent at all. `options` is strict: an unknown member, a member of
+the wrong type, a case variant of a known name, a trailing comma and a comment are each
+`400 bad_options`. The FS-16 conversions *engine* discriminator is rejected gold-plating rather than
+a missing feature, and the strictness is what keeps it out.
+
+### Metrics — FS-16 §9
+
+Two counters, on the `Rendlio.Playground.Api` meter, by §9's exact names and label values:
+
+- `rendlio_play_uploads_total{outcome=accepted|rejected}`
+- `rendlio_play_upload_rejected_total{reason=size|rate|turnstile|extension|magic|encrypted|options|disabled}`
+
+**No label value is ever derived from the request** — only those constants reach an instrument, and
+the meter refuses anything else rather than publishing it. A metric dimension is as public as a log
+line and is retained longer. The exporter that publishes them is B2-14; it subscribes to the meter
+by name and changes nothing here, which is why the counters exist before it does — a counter added
+at the same time as its exporter is a counter nobody has ever seen fire. §9 gives no `reason` for
+step 4, so a `missing_field` rejection counts in `rendlio_play_uploads_total` and is silent in the
+breakdown (`[OPEN]` 12).
+
+### With no storage account, the route answers 501
+
+Steps 10 and 11 have nowhere to go, so the ladder says so rather than fabricating a `202` — checked
+below rung 3, so a closed playground still answers `503` and a caller out of quota still answers
+`429`, and above the parse, so a caller's 10 MB is not read only to be thrown away. That is what the
+route answered before this work item and what the local loop still gets. A 4xx here would tell a
+caller their perfectly good request was the problem.
 
 ---
 
@@ -548,7 +743,7 @@ lives above the port where every build asserts it, and the signature is proved i
 
 ## `[OPEN]` items against FS-16
 
-Eight things this lane needed and FS-16 does not state. Every one is implemented as a documented
+Fourteen things this lane needed and FS-16 does not state. Every one is implemented as a documented
 fallback and every one belongs in FS-16's own table; none was guessed silently.
 
 1. **The API's own CORS.** §6 specifies Storage CORS ("allow origin `https://rendlio.com`, method
@@ -598,7 +793,8 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    the connection. Fallback: `PLAY_STORAGE_ACCOUNT` (a name, managed identity, the deployed shape)
    or `PLAY_STORAGE_EMULATOR` (Azurite, the developer loop), exactly one of the two, with the
    emulator setting refusing anything that is not the emulator. Named generically rather than after
-   the rate limiter because B2-09's uploads and B2-10's job records live in the same account.
+   the rate limiter because the §3.1 step 10 uploads, the §4 queue and B2-10's job records all live
+   in the same account and reach it the same way.
 7. **Which way the app layer fails when it cannot reach its table.** §8.2 does not say. Fallback:
    it allows the request and logs a warning, because §8.1 makes Cloudflare's rule the authoritative
    layer — it is unaffected and still counting — while refusing here would take the playground and
@@ -609,6 +805,37 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    does not spend their day being told so. Under either reading the 11th request in an hour is
    refused, which is what §13's `play-rate-limit-11th` pins; the readings differ only from the 12th
    on.
+9. **The queue's name.** §4 gives the message and its encoding and never names the queue it goes on;
+   §1 names the worker on the other end but not what it listens to. Fallback: `PLAY_JOBS_QUEUE`,
+   defaulting to `convert-jobs` — the spelling this lane's own convention gives it. A setting rather than a constant for the reason
+   `PLAY_RATELIMITS_TABLE` is one, and it matters more here: a name that does not match the Bicep is
+   a queue this app creates for itself beside the provisioned one and writes into forever, with the
+   worker reading an empty one, every job answered `202`, and nothing failing anywhere.
+10. **`email` in the §4 message when the caller gave none.** §4's example shows the member with a
+    value and §3.1 types it `string?`; §4 does not say whether an absent address is `null` or an
+    absent key. Fallback: always present, `null` when absent, so the `options` object is a fixed
+    four-member shape the consumer can bind without an optional-member branch. Both readings carry
+    the same information; only one of them is a stable shape.
+11. **A body that is not a multipart form at all.** §3.1 step 4 says "multipart parse; missing
+    `file` or `turnstileToken` → 400 `missing_field`" and does not say what a JSON body, a
+    urlencoded one or a truncated envelope gets. Fallback: the same `400 missing_field`. The fields
+    §3.1 names did not arrive, which is the same fact whether the form omitted them or there was no
+    form; `415` would be the wrong code, because on this ladder it means "not a workbook" (steps 6
+    and 7) and reusing it would make two different failures indistinguishable to the island.
+12. **§9 has no `reason` for step 4.** The eight labels §9 lists cover rungs 1, 2, 3, 5, 6, 7
+    (twice) and 8 — there is no value for `missing_field`. Fallback: the rejection counts in
+    `rendlio_play_uploads_total{outcome=rejected}` and emits no `reason`. Inventing a ninth label
+    would be inventing part of the metric contract B2-14 and the ops dashboards read.
+13. **What a revision missing a control does.** §3.1 assumes the Turnstile secret and the storage
+    account are there. Fallback, and the two directions are deliberately opposite: no secret is a
+    startup warning and `403 turnstile_failed` on every upload (an unverifiable challenge must
+    refuse), no storage account is a warning and `501 not_implemented` on the route (a service with
+    nowhere to put an upload cannot honestly accept one). Neither is a boot failure, for the reason
+    item 6's absence is not: refusing to start would take `GET /v1/samples` down, and that gallery
+    is what the island falls back *to*.
+14. **How long siteverify gets.** §3.1 step 5 specifies the call and no timeout. Fallback: ten
+    seconds, then the fail-closed arm. It is an abuse control in front of an upload, and a caller
+    waiting on a challenge check is a caller watching a spinner.
 
 **Two more, adjacent, that are observations rather than fallbacks.** The digest is a plain SHA-256
 over a public salt, so it pseudonymises rather than protects — see "What the hash does, and does not
