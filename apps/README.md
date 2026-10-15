@@ -16,12 +16,15 @@ holds the playground service; it holds no engine code and never will.
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 
-`apps/stub-cli/`, `apps/cli-conformance/`, `apps/licence-service/` and `apps/playground-api/` exist
-today; `apps/converter-worker/` arrives with its own work item. `apps/playground-api/` is the FS-16
+All five exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 and B2-10 plug the rest of the
 two POST ladders into it.
+`apps/converter-worker/` is the FS-16 §4 queue consumer and §5 steps 1–4 and 9 as of B2-04 — the
+status documents, the child-process invocation, the exit-code mapping, the hard kill, the poison
+path and the tmpfs lifecycle — against `IJobQueue`/`IJobBlobStore` ports whose Azure adapters are
+B2-04b (and whose reason for not being there yet is the dependency paragraph below).
 Review routing for all five is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
@@ -117,8 +120,13 @@ rows now name
 `apps/playground-api/src/Rendlio.Playground.Api` and
 `apps/playground-api/tests/Rendlio.Playground.Api.Tests` alongside B3's three, so a playground
 project resolving one is no longer `DEP008`. One thing still needs a companion M1-queue item:
-**`apps/converter-worker/` is not in any of those lists** — it does not exist yet, and its
-directories join the same way when it does, so its first PR to resolve a Lane B id needs one.
+**`apps/converter-worker/` is not in any of those lists.** Its two project directories now exist and
+carry lock files, but B2-04 got there by taking **no** Lane B pin at all — the generic host comes in
+on a `FrameworkReference` to the ASP.NET Core shared framework, and storage sits behind ports — so
+the item is still open rather than already breached. B2-04b is the PR that needs it: the first
+`Azure.Storage.*` reference from that tree is `DEP008`, and `build.yml` runs the gate on every PR, so
+filing it first would make the **engine's** CI red for everyone. Widen those `projects` lists in the
+same change that adds the reference, never after it.
 And one thing needs no item at all, only knowing: a project wanting `DefaultAzureCredential` must
 **not** reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
 `Azure.Identity.DefaultAzureCredential` itself and arrives with `Azure.Data.Tables`, so
