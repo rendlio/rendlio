@@ -104,27 +104,28 @@ naming rather than waving through:
 
 ## Containment
 
-Every one of the 44 entries carries `"restriction": "projects-only"`. Forty of them name exactly two
-project directories:
+Every one of the 44 entries carries `"restriction": "projects-only"`. Thirty-nine of them name
+exactly four project directories — this lane's two services, each with its src and its tests:
 
 ```
+apps/converter-worker/src/Rendlio.Playground.Worker
+apps/converter-worker/tests/Rendlio.Playground.Worker.Tests
 apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-**Four are exceptions, and every one widened rather than narrowed** — each names B3's three lane
-directories as well, five in all, and all four carry the identical list:
+**Five are exceptions, and every one widened rather than narrowed** — each names B3's three lane
+directories as well, seven in all, and all five carry the identical list:
 
 | id | what made `apps/licence-service` a consumer |
 | --- | --- |
-| `Azure.Data.Tables` | RE-260 — direct, for the five FS-18 §6 tables |
-| `Azure.Storage.Queues` | RE-264 — direct, for the FS-18 §4 step 5 `mint-jobs` producer |
-| `Azure.Storage.Common` | transitive under `Azure.Storage.Queues` |
+| `Azure.Data.Tables` | RE-260 — `Direct`, for the five FS-18 §6 tables |
+| `Azure.Storage.Blobs` | ADR-009 §Containment — `Direct`, the FS-18 blob store |
+| `Azure.Storage.Queues` | RE-264 — `Direct`, for the FS-18 §4 step 5 `mint-jobs` producer |
+| `Azure.Storage.Common` | transitive under both `Azure.Storage.Blobs` and `Azure.Storage.Queues` |
 | `System.IO.Hashing` | transitive under `Azure.Storage.Common` |
 
-In the playground API the last two arrive under `Azure.Storage.Blobs`, which is not in the licence
-service's graph at all — same ids, different parents, one row each. One row serves both lanes;
-ADR-009 §Containment carries the same list.
+One row serves both lanes; ADR-009 §Containment carries the same list.
 
 The moment one of them appears in any other project's lock file, `tools/licence-gate` fails with
 DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
@@ -135,15 +136,23 @@ This ADR first shipped the 44 at `not-in-src`, and the reason was mechanical rat
 preference: `projects-only` requires a non-empty list of repo-relative **project directories**, and
 the playground project directories did not exist. Naming guessed paths would have been worse than
 not naming them — a wrong guess is a DEP008 failure on the lane's first PR, and a `projects` entry
-that matches nothing is invisible to the gate. B2 has since scaffolded `apps/playground-api`, so the
-paths above are read off the two committed lock files rather than planned, and the tightening is a
+that matches nothing is invisible to the gate. B2 has since scaffolded both lane services, so the
+paths above are read off the four committed lock files rather than planned, and the tightening is a
 narrowing: `not-in-src` still admitted a Lane B package into a `tests/**` or `tools/**` graph
 unnoticed, which `projects-only` does not.
 
-**`apps/converter-worker/` is not named here, because it does not exist yet.** Its directories join
-these two the same way, in the lane PR's companion M1-queue item, and until then a package resolved
-from a converter-worker lock file is a DEP008 failure rather than a silent pass — which is the
-mechanism working, not a gap.
+**`apps/converter-worker/` is now named, and this is the widening this section promised.** RE-241
+scaffolded the two worker project directories with committed lock files, and RE-358 — the companion
+M1-queue item, because `spec/` is not Lane B's to edit — added them to the `projects` list of every
+row in this closure: all 44 pinned here, and the 19 shared rows below that the closure reaches
+unpinned. **Neither half is mergeable alone, in either order**, and the two assertions that say so
+are the pair below: the widening on its own names directories that do not exist, which is
+`Every_projects_only_entry_names_a_directory_the_gate_can_see`; the scaffold on its own adds lane
+directories no row names, which is
+`Every_apps_only_pin_names_every_lane_project_directory_its_group_serves` — the tripwire the
+paragraph below describes, firing on 88 pairs exactly as designed. Both live in
+`tools/licence-gate.Tests`, which `rendlio.sln` contains, so the red is the engine's CI on every PR
+and not the lane's. They therefore have to reach `main` as one fast-forward batch.
 
 The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
 so a path matching nothing never participates, and the row reads as scoped to a lane while scoping
@@ -168,17 +177,21 @@ needs no edit and an engine one fails on arrival.
 
 **Landed.** B2 scaffolded `apps/playground-api`, and the companion M1-queue item this section
 called for went in with it: the 19 shared rows' `projects` lists now name the two playground project
-directories alongside B3's three, and these 44 are `projects-only` on the same two — with the four
-Azure-storage-family rows on all five (see "Containment"). What did **not** land is the pin half,
-and the list at the end of this section says why — measured on the lane's committed lock
-files rather than assumed.
+directories alongside B3's three, and these 44 are `projects-only` on the same two — with the five
+Azure-storage-family rows on all seven (see "Containment"). RE-241 then scaffolded
+`apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories in the
+same merge window. What did **not** land is the pin half, and the list at the end of this section
+says why — measured on the lane's committed lock files rather than assumed.
 
 **The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
-off a scratch restore, and they still are: the two committed playground lock files resolve **none**
-of them. `apps/playground-api/src/Rendlio.Playground.Api` resolves **zero** NuGet ids — it is
+off a scratch restore, and they still are: the four committed lane lock files resolve **none** of
+them. `apps/playground-api/src/Rendlio.Playground.Api` resolves **zero** NuGet ids — it is
 ASP.NET Core framework references and project references only — and
 `apps/playground-api/tests/Rendlio.Playground.Api.Tests` resolves 18, every one of them the engine's
-own xunit / Shouldly / test-SDK set and not one of them in this closure. So the widening above is
+own xunit / Shouldly / test-SDK set and not one of them in this closure. The worker measures the
+same way: `apps/converter-worker/src/Rendlio.Playground.Worker` resolves **zero** and
+`apps/converter-worker/tests/Rendlio.Playground.Worker.Tests` resolves 19, again the engine's test
+set and none of this closure. So the widening above is
 pre-emptive in exactly the way the pins were: nothing is red today, DEP008 is armed for the day the
 lane references its first pin, and the 63 stays a projection until that lock file exists. Two
 consequences worth stating rather than discovering. The nuspec cross-check still covers none of

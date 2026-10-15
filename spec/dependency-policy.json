@@ -72,6 +72,8 @@
       "evidence": "nuspec 1.62.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -83,6 +85,8 @@
       "evidence": "nuspec 12.12.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -94,6 +98,8 @@
       "evidence": "nuspec 1.8.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -105,6 +111,8 @@
       "evidence": "nuspec 12.29.1: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -116,6 +124,8 @@
       "evidence": "nuspec 12.28.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -127,6 +137,8 @@
       "evidence": "nuspec 12.27.1: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -138,6 +150,8 @@
       "evidence": "nuspec 2.7.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -156,6 +170,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -167,6 +183,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -178,6 +196,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -189,6 +209,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -200,6 +222,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -211,6 +235,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -222,6 +248,8 @@
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -482,6 +510,8 @@
       "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -528,6 +558,8 @@
       "evidence": "nuspec 1.14.1: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -539,6 +571,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -550,6 +584,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -561,6 +597,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -572,6 +610,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -583,6 +623,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -594,6 +636,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -605,6 +649,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -616,6 +662,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -627,6 +675,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -638,6 +688,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -649,6 +701,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -660,6 +714,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -671,6 +727,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -682,6 +740,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -693,6 +753,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -704,6 +766,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -715,6 +779,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -726,6 +792,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -737,6 +805,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -748,6 +818,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -759,6 +831,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -770,6 +844,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -781,6 +857,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -792,6 +870,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -803,6 +883,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -814,6 +896,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -825,6 +909,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -836,6 +922,8 @@
       "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -847,6 +935,8 @@
       "evidence": "nuspec 4.84.2: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -858,6 +948,8 @@
       "evidence": "nuspec 8.14.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -911,6 +1003,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -922,6 +1016,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -933,6 +1029,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -944,6 +1042,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -955,6 +1055,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -966,6 +1068,8 @@
       "evidence": "nuspec 1.18.0: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -977,6 +1081,8 @@
       "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -988,6 +1094,8 @@
       "evidence": "nuspec 1.0.3: license type=expression value=Apache-2.0; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1016,6 +1124,8 @@
       "evidence": "nuspec 2026.0.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1041,6 +1151,8 @@
       "evidence": "nuspec 1.4.2: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1080,6 +1192,8 @@
       "evidence": "nuspec 1.15.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1105,6 +1219,8 @@
       "evidence": "nuspec 10.0.11: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1116,6 +1232,8 @@
       "evidence": "nuspec 10.0.3: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1141,6 +1259,8 @@
       "evidence": "nuspec 10.0.10: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1173,6 +1293,8 @@
       "evidence": "nuspec 6.0.0: license type=expression value=MIT",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1198,6 +1320,8 @@
       "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1209,6 +1333,8 @@
       "evidence": "nuspec 4.14.0: license type=expression value=MIT; ADR-010",
       "restriction": "projects-only",
       "projects": [
+        "apps/converter-worker/src/Rendlio.Playground.Worker",
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
