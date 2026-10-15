@@ -1,6 +1,10 @@
+using Azure.Data.Tables;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
 
 namespace Rendlio.Playground.Api.Tests;
@@ -60,15 +64,49 @@ public sealed class ArgumentContractTests
     {
         using WebApplication app = PlaygroundApiHost.Build([]);
         SampleGalleryResponse gallery = SampleGallery.Load(AssetBase);
+        IRateLimiter limiter = app.Services.GetRequiredService<IRateLimiter>();
+        string header = PlaygroundSettings.DefaultClientIpHeader;
 
         Should.Throw<ArgumentNullException>(() => HealthEndpoint.Map(null!));
         Should.Throw<ArgumentNullException>(
-            () => PlaygroundEndpoints.Map(null!, app.Configuration, gallery, app.Logger));
+            () => PlaygroundEndpoints.Map(null!, app.Configuration, gallery, app.Logger, limiter, header));
         Should.Throw<ArgumentNullException>(
-            () => PlaygroundEndpoints.Map(app, null!, gallery, app.Logger));
+            () => PlaygroundEndpoints.Map(app, null!, gallery, app.Logger, limiter, header));
         Should.Throw<ArgumentNullException>(
-            () => PlaygroundEndpoints.Map(app, app.Configuration, null!, app.Logger));
+            () => PlaygroundEndpoints.Map(app, app.Configuration, null!, app.Logger, limiter, header));
         Should.Throw<ArgumentNullException>(
-            () => PlaygroundEndpoints.Map(app, app.Configuration, gallery, null!));
+            () => PlaygroundEndpoints.Map(app, app.Configuration, gallery, null!, limiter, header));
+        Should.Throw<ArgumentNullException>(
+            () => PlaygroundEndpoints.Map(app, app.Configuration, gallery, app.Logger, null!, header));
+        Should.Throw<ArgumentNullException>(
+            () => PlaygroundEndpoints.Map(app, app.Configuration, gallery, app.Logger, limiter, null!));
+    }
+
+    [Fact]
+    public void The_rate_limiting_registration_refuses_null()
+    {
+        var services = new ServiceCollection();
+        var settings = PlaygroundSettings.Read(new ConfigurationBuilder().Build());
+
+        Should.Throw<ArgumentNullException>(() => RateLimitingServices.Add(null!, settings));
+        Should.Throw<ArgumentNullException>(() => RateLimitingServices.Add(services, null!));
+    }
+
+    [Fact]
+    public void The_table_store_refuses_a_null_client_or_a_blank_table()
+    {
+        var service = new TableServiceClient("UseDevelopmentStorage=true");
+
+        Should.Throw<ArgumentNullException>(() => { _ = new TableRateLimitCounterStore(null!, "RateLimits"); });
+        Should.Throw<ArgumentException>(() => { _ = new TableRateLimitCounterStore(service, " "); });
+    }
+
+    [Fact]
+    public void The_rate_limited_result_refuses_a_delay_that_is_not_positive()
+    {
+        // Retry-After: 0 reads as "come straight back", which is the one thing a refused caller must
+        // not do — so the guard is on the result rather than only on the decision that produced it.
+        Should.Throw<ArgumentOutOfRangeException>(() => ApiErrors.RateLimitedResult(0));
+        Should.Throw<ArgumentOutOfRangeException>(() => ApiErrors.RateLimitedResult(-1));
     }
 }

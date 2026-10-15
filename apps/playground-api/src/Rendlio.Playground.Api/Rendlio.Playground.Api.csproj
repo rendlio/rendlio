@@ -8,11 +8,23 @@
     adapters are their own work item; the real conversion and diagnose ladders arrive with B2-08
     and B2-10.
 
-    Framework references only — the ASP.NET Core shared framework, which the Web SDK adds
-    implicitly. Zero NuGet packages, and that is a rule rather than a coincidence: the pins in
-    the root Directory.Packages.props and the rows in spec/dependency-policy.json are engine-lane
-    files (apps/README.md, "Dependencies"), so a package here is an M1-queue item first. CORS,
-    the status-code-pages middleware and System.Text.Json are all in the shared framework.
+    One NuGet package, and only one: Azure.Data.Tables, for the FS-16 §8.2 rate-limit counters.
+    Everything else is the ASP.NET Core shared framework, which the Web SDK adds implicitly —
+    CORS, the status-code-pages middleware, the hosted-service base and System.Text.Json all come
+    from there, and adding a package for any of them would be an M1-queue item for nothing.
+
+    A package here is normally an M1-queue item first, because the pins in the root
+    Directory.Packages.props and the rows in spec/dependency-policy.json are engine-lane files
+    (apps/README.md, "Dependencies"). This one is already both: ADR-010 pinned it at 12.12.0 and
+    its policy row already names this project and its test project among the five directories
+    allowed to resolve it. So this is the lane-local PR that apps/README anticipated, not a new
+    admission — and it is the first playground project to reference an ADR-010 pin, which is what
+    makes build.yml's existing `dotnet restore apps/apps.sln` line live rather than inert.
+
+    NOT Azure.Identity, deliberately and permanently: Azure.Core 1.62.0 arrives with
+    Azure.Data.Tables and ships Azure.Identity.DefaultAzureCredential itself, so referencing the
+    package as well makes every use of that type CS0433 (ADR-009, measured on the licence
+    service).
 
     Lane B, not the engine. The repo-root Directory.Build.props applies in full
     (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
@@ -26,6 +38,12 @@
     <AssemblyName>Rendlio.Playground.Api</AssemblyName>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The FS-16 §8.2 RateLimits table. Version comes from the root Directory.Packages.props
+         (central package management: no Version attribute here, ever). -->
+    <PackageReference Include="Azure.Data.Tables" />
+  </ItemGroup>
 
   <ItemGroup>
     <!--

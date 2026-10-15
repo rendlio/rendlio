@@ -62,7 +62,7 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// </param>
     /// <returns>The running server.</returns>
     internal static Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings) =>
-        StartAsync(null, settings);
+        StartAsync(null, null, settings);
 
     /// <summary>
     /// Boots the service with the FS-16 §3.2 storage ports registered, so the status route has
@@ -119,8 +119,18 @@ internal sealed class PlaygroundServer : IAsyncDisposable
         StartAsync(configureRoutes, configureServices: null, settings);
 
     /// <summary>Boots the service with extra routes, extra services and the given configuration.</summary>
-    /// <param name="configureRoutes">Extra routes, mapped after the real ones.</param>
-    /// <param name="configureServices">Extra registrations, applied last so they win.</param>
+    /// <param name="configureRoutes">
+    /// Extra routes, mapped after the real ones. Used only to reach the exception handler, which
+    /// nothing on the deployed surface can trigger.
+    /// </param>
+    /// <param name="configureServices">
+    /// Extra registrations, which win over the host's own — they are applied after its clock, a
+    /// plain <c>Add</c> a later one overrides, and before the rate limiter's, which are all
+    /// <c>TryAdd</c>. Used to supply the FS-16 §3.2 status route's storage ports, and to substitute
+    /// the rate limiter's STORAGE and nothing else, so the FS-16 §13 row
+    /// <c>play-rate-limit-11th</c> is answered by the deployed limiter over a table that lives in
+    /// memory rather than by a stand-in for the limiter.
+    /// </param>
     /// <param name="settings">Configuration entries, highest precedence.</param>
     /// <returns>The running server.</returns>
     internal static async Task<PlaygroundServer> StartAsync(

@@ -103,7 +103,9 @@ them. **ADR-010 is what ends that, and `build.yml`'s restore line lands with it*
 lane PR that cannot add it: ADR-010 pins the first B2 packages the engine does not itself use
 (`Azure.Storage.*`, `Microsoft.Extensions.Hosting`, `OpenTelemetry*`, `Testcontainers*`), so
 `build.yml` already restores `apps/apps.sln` — inert until the first playground project references
-one of those pins, and correct from that moment on. Two consequences for this lane.
+one of those pins, and correct from that moment on. **That moment has arrived**: B2-11 gave
+`apps/playground-api/src/Rendlio.Playground.Api` a `PackageReference` to `Azure.Data.Tables` for the
+FS-16 §8.2 rate-limit counters, so that restore now warms a package the nuspec cross-check reads. Two consequences for this lane.
 `RestoreLockedMode` is on in CI, so a drifted lock file under `apps/` fails the **engine's** restore
 and not only `apps-ci.yml` — restore the lane solution and commit the lock file with any
 `PackageReference` change. And the B2 set is pinned *and* recorded ahead of the services that will

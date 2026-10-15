@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Playground.Api;
 
 /// <summary>
@@ -10,9 +12,16 @@ namespace Rendlio.Playground.Api;
 /// credential belongs in Key Vault, never in a service flag.</para>
 /// <para><see cref="EnabledKey"/> is deliberately NOT read here. The kill switch has to be read at
 /// request time (FS-16 §8.3 gives it a 30-second bound), so it is <see cref="KillSwitch"/>'s job
-/// and nothing caches it. The two settings below are the opposite kind: they shape the response
-/// document and the CORS policy, both of which are fixed for the lifetime of a revision, so they
-/// are read once and a malformed value fails the boot rather than the first request.</para>
+/// and nothing caches it. Every setting below is the opposite kind: they shape the response
+/// document, the CORS policy and the rate limiter's storage, all of which are fixed for the
+/// lifetime of a revision, so they are read once and a malformed value fails the boot rather than
+/// the first request.</para>
+/// <para><b>One setting fails the boot by being absent rather than malformed, and one deliberately
+/// does not.</b> A storage connection that is configured twice is refused, because which shape wins
+/// would then be an accident of provider order; a storage connection that is configured not at all
+/// is a warning and an <see cref="RateLimiting.UnconfiguredRateLimiter"/>, because refusing that
+/// boot would take the §3.3 gallery down with the rate limiter — and the gallery is what the site
+/// island falls back TO.</para>
 /// </remarks>
 internal sealed class PlaygroundSettings
 {
@@ -27,6 +36,24 @@ internal sealed class PlaygroundSettings
     /// <summary>Absolute base the FS-16 §3.3 sample asset paths are resolved against.</summary>
     internal const string SamplesBaseUrlKey = "PLAY_SAMPLES_BASE_URL";
 
+    /// <summary>The FS-16 §8.2 counter table.</summary>
+    internal const string RateLimitsTableKey = "PLAY_RATELIMITS_TABLE";
+
+    /// <summary>The FS-16 §8.2 hour limit.</summary>
+    internal const string RatePerHourKey = "PLAY_RATE_PER_HOUR";
+
+    /// <summary>The FS-16 §8.2 UTC-day limit.</summary>
+    internal const string RatePerDayKey = "PLAY_RATE_PER_DAY";
+
+    /// <summary>The header carrying the real client address behind the edge.</summary>
+    internal const string ClientIpHeaderKey = "PLAY_CLIENT_IP_HEADER";
+
+    /// <summary>The storage account holding the counter table, reached by managed identity.</summary>
+    internal const string StorageAccountKey = "PLAY_STORAGE_ACCOUNT";
+
+    /// <summary>The developer loop's emulator connection string.</summary>
+    internal const string StorageEmulatorKey = "PLAY_STORAGE_EMULATOR";
+
     /// <summary>
     /// The flagship site, the one origin the island is served from (FS-17). Staging and preview
     /// origins are added by configuration, never by editing this default.
@@ -39,10 +66,45 @@ internal sealed class PlaygroundSettings
     /// </summary>
     internal const string DefaultSamplesBaseUrl = "https://rendlio.com/samples/";
 
-    private PlaygroundSettings(IReadOnlyList<string> corsOrigins, Uri samplesBaseUrl)
+    /// <summary>The FS-16 §8.2 table name, which the ops Bicep provisions under this spelling.</summary>
+    internal const string DefaultRateLimitsTable = "RateLimits";
+
+    /// <summary>FS-16 §8.2's hour limit, exactly.</summary>
+    internal const int DefaultRatePerHour = 10;
+
+    /// <summary>FS-16 §8.2's UTC-day limit, exactly.</summary>
+    internal const int DefaultRatePerDay = 30;
+
+    /// <summary>
+    /// The header Cloudflare puts the originating address in — see
+    /// <see cref="RateLimiting.ClientIp"/> for why this is a setting rather than a constant.
+    /// </summary>
+    internal const string DefaultClientIpHeader = "CF-Connecting-IP";
+
+    /// <summary>
+    /// The one account name an emulator connection string may carry. Azurite's, and a well-known
+    /// value rather than a credential.
+    /// </summary>
+    internal const string EmulatorAccountName = "devstoreaccount1";
+
+    private PlaygroundSettings(
+        IReadOnlyList<string> corsOrigins,
+        Uri samplesBaseUrl,
+        string rateLimitsTable,
+        int ratePerHour,
+        int ratePerDay,
+        string clientIpHeader,
+        string? storageAccount,
+        string? storageEmulator)
     {
         CorsOrigins = corsOrigins;
         SamplesBaseUrl = samplesBaseUrl;
+        RateLimitsTable = rateLimitsTable;
+        RatePerHour = ratePerHour;
+        RatePerDay = ratePerDay;
+        ClientIpHeader = clientIpHeader;
+        StorageAccount = storageAccount;
+        StorageEmulator = storageEmulator;
     }
 
     /// <summary>
@@ -69,6 +131,61 @@ internal sealed class PlaygroundSettings
     /// </remarks>
     internal Uri SamplesBaseUrl { get; }
 
+    /// <summary>
+    /// The Azure Table holding the FS-16 §8.2 counters. <c>RateLimits</c> unless configured
+    /// otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A setting rather than a constant for one reason: the name has to match what the ops Bicep
+    /// provisions, and a mismatch is invisible — the app would create its own table beside the
+    /// provisioned one and count into it forever, with nothing failing.
+    /// </remarks>
+    internal string RateLimitsTable { get; }
+
+    /// <summary>Requests allowed per wall-clock hour per caller. 10 unless configured otherwise.</summary>
+    internal int RatePerHour { get; }
+
+    /// <summary>Requests allowed per UTC day per caller. 30 unless configured otherwise.</summary>
+    internal int RatePerDay { get; }
+
+    /// <summary>
+    /// The request header carrying the originating address, or empty to use the socket address
+    /// alone. <c>CF-Connecting-IP</c> unless configured otherwise — an FS-16 [OPEN], see
+    /// <see cref="RateLimiting.ClientIp"/>.
+    /// </summary>
+    internal string ClientIpHeader { get; }
+
+    /// <summary>
+    /// The storage account holding <see cref="RateLimitsTable"/>, reached with the app's managed
+    /// identity. Null when the developer loop's emulator is configured instead, or when neither is.
+    /// </summary>
+    /// <remarks>
+    /// An account NAME and never a connection string, so no storage key exists to leak or to be
+    /// pasted into a service flag. FS-16 §8.2 does not name this setting — it says the counters are
+    /// in an Azure Table and leaves how the service reaches one unstated — so it is recorded as an
+    /// FS-16 [OPEN] alongside the emulator shape. Named generically rather than after the rate
+    /// limiter because B2-09's uploads and B2-10's job records live in the same account.
+    /// </remarks>
+    internal string? StorageAccount { get; }
+
+    /// <summary>
+    /// The developer loop's storage connection string. Null in every deployed shape.
+    /// </summary>
+    /// <remarks>
+    /// Restricted to the emulator — <c>UseDevelopmentStorage=true</c>, or a connection string whose
+    /// <c>AccountName</c> is <see cref="EmulatorAccountName"/> — and a boot failure otherwise. That
+    /// restriction is what makes "managed identity for table access, no secrets in config" a
+    /// property of the code: a real account key in this variable cannot start the app, so the only
+    /// way to reach a real account is <see cref="StorageAccount"/>.
+    /// </remarks>
+    internal string? StorageEmulator { get; }
+
+    /// <summary>
+    /// Whether a storage connection is configured at all, and therefore whether the FS-16 §8.2
+    /// limiter can run.
+    /// </summary>
+    internal bool HasRateLimitStorage => StorageAccount is not null || StorageEmulator is not null;
+
     /// <summary>Reads and validates the startup settings.</summary>
     /// <param name="configuration">The application configuration.</param>
     /// <returns>The validated settings.</returns>
@@ -78,9 +195,19 @@ internal sealed class PlaygroundSettings
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
+        (string? storageAccount, string? storageEmulator) = ReadStorage(
+            configuration[StorageAccountKey],
+            configuration[StorageEmulatorKey]);
+
         return new PlaygroundSettings(
             ReadCorsOrigins(configuration[CorsOriginsKey]),
-            ReadSamplesBaseUrl(configuration[SamplesBaseUrlKey]));
+            ReadSamplesBaseUrl(configuration[SamplesBaseUrlKey]),
+            ReadTableName(configuration[RateLimitsTableKey]),
+            ReadLimit(RatePerHourKey, configuration[RatePerHourKey], DefaultRatePerHour),
+            ReadLimit(RatePerDayKey, configuration[RatePerDayKey], DefaultRatePerDay),
+            ReadClientIpHeader(configuration[ClientIpHeaderKey]),
+            storageAccount,
+            storageEmulator);
     }
 
     /// <summary>
@@ -153,6 +280,153 @@ internal sealed class PlaygroundSettings
 
         return parsed;
     }
+
+    /// <summary>
+    /// Validates the counter table's name against Azure Table Storage's own rule: a letter, then
+    /// letters and digits, 3 to 63 characters.
+    /// </summary>
+    /// <remarks>
+    /// Checked here rather than left to the service, whose refusal arrives on the first request as
+    /// a 400 naming nothing an operator can act on — and only on the first request, which on a
+    /// quiet revision can be hours after the deploy that broke it.
+    /// </remarks>
+    private static string ReadTableName(string? configured)
+    {
+        string value = string.IsNullOrWhiteSpace(configured) ? DefaultRateLimitsTable : configured.Trim();
+
+        if (value.Length is < 3 or > 63 || !char.IsAsciiLetter(value[0]) || !value.All(char.IsAsciiLetterOrDigit))
+        {
+            throw Malformed(
+                RateLimitsTableKey,
+                configured,
+                "an Azure Table name is 3-63 characters, starts with a letter and holds only letters and digits");
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Reads one of the two FS-16 §8.2 limits. Strictly decimal and strictly positive.
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="NumberStyles.None"/> rather than the default: it refuses a sign, surrounding
+    /// whitespace and thousands separators, so <c>" 10"</c> and <c>"+10"</c> fail the boot instead
+    /// of silently meaning ten. A limit is an abuse-response number and reading one leniently is how
+    /// a typo becomes a quota nobody chose.</para>
+    /// <para>Zero is refused rather than read as "refuse everything". A limit of zero would close
+    /// the playground through a knob that is not the kill switch, and FS-16 §3.1 has a kill switch
+    /// (with its own body, its own status code and its own §8.3 procedure) precisely so closing the
+    /// playground is one documented lever.</para>
+    /// </remarks>
+    private static int ReadLimit(string key, string? configured, int fallback)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return fallback;
+        }
+
+        if (!int.TryParse(configured, NumberStyles.None, CultureInfo.InvariantCulture, out int limit) || limit < 1)
+        {
+            throw Malformed(key, configured, "a limit is a positive whole number of requests");
+        }
+
+        return limit;
+    }
+
+    /// <summary>
+    /// Validates the client-address header's name — a header name, or empty for "socket address
+    /// only".
+    /// </summary>
+    /// <remarks>
+    /// Empty is a real choice rather than an accident: a deployment that is not behind a proxy has
+    /// no header to trust, and trusting one there would let any caller pick their own rate-limit
+    /// bucket. The characters allowed are RFC 9110's token set, which is what a header name is.
+    /// </remarks>
+    private static string ReadClientIpHeader(string? configured)
+    {
+        if (configured is null)
+        {
+            return DefaultClientIpHeader;
+        }
+
+        string value = configured.Trim();
+        if (value.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (!value.All(IsTokenCharacter))
+        {
+            throw Malformed(ClientIpHeaderKey, configured, "a header name is an RFC 9110 token");
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Settles which storage connection is in force, and refuses the two shapes that are not a
+    /// decision.
+    /// </summary>
+    /// <remarks>
+    /// <para>Both set is a boot failure: which one wins would be an accident of provider order
+    /// rather than a choice, and the two point at different accounts by construction.</para>
+    /// <para>Neither set is NOT a boot failure — see the type's remarks. It yields
+    /// <see cref="RateLimiting.UnconfiguredRateLimiter"/>, which warns once at startup.</para>
+    /// <para>An emulator connection string that is not the emulator's is a boot failure, and that is
+    /// the guard that keeps a storage key out of configuration entirely: the only shape that reaches
+    /// a real account is <see cref="StorageAccount"/>, which is a name and carries no
+    /// credential.</para>
+    /// </remarks>
+    private static (string? Account, string? Emulator) ReadStorage(string? account, string? emulator)
+    {
+        string? trimmedAccount = string.IsNullOrWhiteSpace(account) ? null : account.Trim();
+        string? trimmedEmulator = string.IsNullOrWhiteSpace(emulator) ? null : emulator.Trim();
+
+        if (trimmedAccount is not null && trimmedEmulator is not null)
+        {
+            throw Malformed(
+                StorageAccountKey,
+                account,
+                $"'{StorageEmulatorKey}' is set as well, and which of the two the app would use is"
+                + " then an accident of provider order rather than a decision");
+        }
+
+        if (trimmedAccount is not null
+            && (trimmedAccount.Length is < 3 or > 24 || !trimmedAccount.All(IsLowerAlphanumeric)))
+        {
+            throw Malformed(
+                StorageAccountKey,
+                account,
+                "a storage account name is 3-24 lower-case letters and digits — a name, never a"
+                + " connection string and never a key");
+        }
+
+        if (trimmedEmulator is not null && !IsEmulatorConnection(trimmedEmulator))
+        {
+            throw Malformed(
+                StorageEmulatorKey,
+                "<redacted>",
+                $"this setting takes the emulator only — 'UseDevelopmentStorage=true' or a"
+                + $" connection string for account '{EmulatorAccountName}'. A real account is"
+                + $" reached through '{StorageAccountKey}' and the app's managed identity, so no"
+                + " storage key is ever a service flag");
+        }
+
+        return (trimmedAccount, trimmedEmulator);
+    }
+
+    /// <summary>Whether a connection string names nothing but the storage emulator.</summary>
+    private static bool IsEmulatorConnection(string connectionString) =>
+        connectionString.Contains("UseDevelopmentStorage=true", StringComparison.OrdinalIgnoreCase)
+        || connectionString.Contains(
+            "AccountName=" + EmulatorAccountName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLowerAlphanumeric(char character) =>
+        char.IsAsciiDigit(character) || char.IsAsciiLetterLower(character);
+
+    /// <summary>The RFC 9110 <c>token</c> characters a header name is made of.</summary>
+    private static bool IsTokenCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character) || "!#$%&'*+-.^_`|~".Contains(character, StringComparison.Ordinal);
 
     private static InvalidOperationException Malformed(string key, string? configured, string why) =>
         new($"{key}={configured ?? "<unset>"} is not usable: {why}.");

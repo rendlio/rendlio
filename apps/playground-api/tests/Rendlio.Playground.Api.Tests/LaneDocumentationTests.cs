@@ -14,6 +14,22 @@ namespace Rendlio.Playground.Api.Tests;
 /// </remarks>
 public sealed class LaneDocumentationTests
 {
+    /// <summary>
+    /// Every <c>PLAY_*</c> setting the service reads. One roster, checked in both directions below.
+    /// </summary>
+    private static readonly string[] SettingKeys =
+    [
+        PlaygroundSettings.EnabledKey,
+        PlaygroundSettings.CorsOriginsKey,
+        PlaygroundSettings.SamplesBaseUrlKey,
+        PlaygroundSettings.RateLimitsTableKey,
+        PlaygroundSettings.RatePerHourKey,
+        PlaygroundSettings.RatePerDayKey,
+        PlaygroundSettings.ClientIpHeaderKey,
+        PlaygroundSettings.StorageAccountKey,
+        PlaygroundSettings.StorageEmulatorKey,
+    ];
+
     [Fact]
     public void Every_setting_the_service_reads_is_documented_in_the_readme()
     {
@@ -21,12 +37,7 @@ public sealed class LaneDocumentationTests
         // cannot know to set — and the kill switch in particular is an incident-response lever.
         string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
 
-        foreach (string key in new[]
-        {
-            PlaygroundSettings.EnabledKey,
-            PlaygroundSettings.CorsOriginsKey,
-            PlaygroundSettings.SamplesBaseUrlKey,
-        })
+        foreach (string key in SettingKeys)
         {
             readme.ShouldContain(key, Case.Sensitive);
         }
@@ -43,14 +54,7 @@ public sealed class LaneDocumentationTests
             .Where(word => word.StartsWith("PLAY_", StringComparison.Ordinal) && word.Length > "PLAY_".Length)
             .Distinct(StringComparer.Ordinal)];
 
-        string[] read =
-        [
-            PlaygroundSettings.EnabledKey,
-            PlaygroundSettings.CorsOriginsKey,
-            PlaygroundSettings.SamplesBaseUrlKey,
-        ];
-
-        documented.Order(StringComparer.Ordinal).ShouldBe([.. read.Order(StringComparer.Ordinal)]);
+        documented.Order(StringComparer.Ordinal).ShouldBe([.. SettingKeys.Order(StringComparer.Ordinal)]);
     }
 
     [Fact]
