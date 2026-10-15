@@ -43,6 +43,8 @@ features:
   - { id: F-PARSE-tables,               area: PARSE, title: "table (listObject) style formatting applied",                 milestone: M4,  fs: FS-01 }
   - { id: F-PARSE-workbook,             area: PARSE, title: "workbook.xml: sheet list, date system, calcPr, properties",   milestone: M1,  fs: FS-01, fixtures: [PARSE/workbook-sheets] }
   - { id: F-PARSE-worksheet,            area: PARSE, title: "streamed worksheet parse: rows, cells, cols, sheetFormatPr",  milestone: M1,  fs: FS-01, fixtures: [PARSE/cf-blocks-parse, PARSE/print-settings, PARSE/sheetdata-unordered, PARSE/worksheet-stream] }
+  - { id: F-PARSE-xlsb-input-filter,    area: PARSE, title: "XLSB input filter — demand-gated candidate: built only on documented inbound demand, never a separate product", milestone: OUT, fs: FS-01, fixtures: [PARSE/xlsb-refusal] }
+  - { id: F-PARSE-xlsb-refusal,         area: PARSE, title: ".xlsb binary main part refused with W1006 and the .xlsx remedy", milestone: M1,  fs: FS-01, fixtures: [PARSE/xlsb-refusal] }
   - { id: F-PARSE-xml-hardening,        area: PARSE, title: "DTD-prohibited, resolver-free, depth/size-capped XML",        milestone: M1,  fs: FS-01, fixtures: [SEC/xxe, SEC/billion-laughs, SEC/deep-xml, SEC/string-too-long] }
 
   # --- STY (FS-01) ---

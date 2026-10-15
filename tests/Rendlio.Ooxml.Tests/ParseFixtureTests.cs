@@ -213,6 +213,64 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
+    public void The_xlsb_fixture_is_refused_as_W1006_with_the_xlsx_remedy()
+    {
+        // FS-01's fixture row: "exit 3, result invalid-input, W1006 — not W1003 — naming the part
+        // and the 'save as .xlsx' remedy".
+        GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal));
+
+        result.FaultCode.ShouldBe(ParseWarnings.BinaryWorkbookRefused);
+        result.ExitCode.ShouldBe(3);
+        result.Status.ShouldBe(ReportStatus.InvalidInput);
+
+        ReportWarning warning = result.Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe(ParseWarnings.BinaryWorkbookRefused);
+        warning.Severity.ShouldBe(WarningSeverity.Error);
+        warning.Message.ShouldBe(
+            $"Binary .xlsb workbook: {ParseFixtures.BinaryWorkbookPart}; not supported — save as .xlsx and retry.");
+
+        // The clause a user acts on, asserted on its own as well as inside the sentence: it is the
+        // whole reason this refusal has its own code, and it is quoted copy off this repo.
+        warning.Message.ShouldContain("save as .xlsx");
+    }
+
+    [Fact]
+    public void The_xlsb_fixture_is_refused_before_its_binary_part_is_opened()
+    {
+        // §1.1 refuses on the *declared content type*, which is what makes the placeholder in the
+        // committed part legitimate — nothing reads it. Shown two ways, because either alone is
+        // weak: the graph the run produced is null (the walk never got past the main part), and
+        // the committed bytes say in words that they are not a record stream, so a future reader
+        // that did open them would be reading a sentence rather than BIFF12.
+        GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal));
+
+        result.Graph.ShouldBeNull();
+
+        using ZipArchive package = ZipFile.OpenRead(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal));
+        using var part = new StreamReader(
+            package.GetEntry(ParseFixtures.BinaryWorkbookPart).ShouldNotBeNull().Open());
+
+        part.ReadToEnd().ShouldBe(ParseFixtures.BinaryWorkbookPlaceholder);
+    }
+
+    [Fact]
+    public void The_binary_main_part_declares_the_content_type_FS_01_names()
+    {
+        // The generator spells the content type itself so the committed bytes are not a function
+        // of the constant they test (ParseFixtures.BinaryWorkbookContentType says why). This is the
+        // seam that keeps the two copies equal — and it reads the *committed* package, so a fixture
+        // regenerated from a mistyped generator fails here rather than agreeing with itself.
+        using ZipArchive package = ZipFile.OpenRead(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal));
+        using Stream types = package.GetEntry("[Content_Types].xml").ShouldNotBeNull().Open();
+
+        XElement declared = XDocument.Load(types).Root!.Elements()
+            .Single(static element => element.Name.LocalName == "Override");
+
+        declared.Attribute("PartName")!.Value.ShouldBe("/" + ParseFixtures.BinaryWorkbookPart);
+        declared.Attribute("ContentType")!.Value.ShouldBe(MainPartContentTypes.BinaryWorkbook);
+    }
+
+    [Fact]
     public void The_strict_fixture_is_unsupported_at_exit_2()
     {
         GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));

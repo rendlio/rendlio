@@ -362,6 +362,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/PARSE/xlsb-refusal/input.xlsx",
+      "sha256": "5b63095eaf32f75aa5480a5ef1fe62ab8bbbb7dd3d814e75a80c6169923b24f2",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/PARSE/xlsb-refusal/README.md §\"Desktop Excel refuses this workbook, and that is declared\" — a W1006 refusal fixture: an OPC package declaring the .xlsb binary main content type, named input.xlsx per the fixture-input contract, with a placeholder where a BIFF12 record stream would be. Probed on Excel 16.0.20326, which refused it with \"file format is not valid\". FS-01 scopes .xlsb OUT, so being unloadable is the whole point.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/REC/stale-calcchain/input-absent.xlsx",
       "sha256": "be5ddb7e4dd452f93076332d36f7c9379eb33bb22be0449b6a60a50715c18edd",
       "verdict": "opens",

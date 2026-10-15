@@ -26,7 +26,8 @@ This module specifies how Rendlio opens an `.xlsx`/`.xlsm` file safely, which OP
 | Chartsheets (one full page; layout owned by FS-03, feature `F-LAY-chartsheet`) | M1S | §4.9 |
 | Phonetic (furigana) runs rendered | M5 | §5 |
 | Strict-namespace OOXML workbooks | M5 | §2.3 |
-| Macros/VBA execution, external-link refresh, connections, pivot refresh, `.xls`, `.xlsb` | OUT | detected and reported, never executed (§2.2) |
+| Macros/VBA execution, external-link refresh, connections, pivot refresh, `.xls` | OUT | detected and reported, never executed (§2.2) |
+| `.xlsb` binary workbooks | OUT | refused with **W1006**, which names the `.xlsx` remedy (§1.1). Out of scope today rather than for ever: an XLSB input filter is a **demand-gated candidate** — built only on documented inbound demand, and never as a separate product |
 
 Everything marked OUT or beyond the current milestone is still **detected at parse time and reported** in the compat report (shared contract).
 
@@ -42,7 +43,7 @@ Read the first 8 bytes of the input before any other processing:
 2. `D0 CF 11 E0 A1 B1 1A E1` → OLE Compound File (CFB). Refine the message by scanning the first 4 MiB of the file for the UTF-16LE stream names `EncryptedPackage` (→ "password-protected workbook; Rendlio cannot open encrypted files — remove the password in Excel and retry") and `Workbook` or `Book` (→ "legacy binary .xls workbook; save as .xlsx and retry"). Emit **W1002** (error), result `invalid-input`, **exit 3**. The CFB directory is never parsed beyond this bounded name scan.
 3. Anything else → **W1001** (error), `invalid-input`, exit 3.
 
-Content types accepted for the main workbook part: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml`, `…template.main+xml`, `application/vnd.ms-excel.sheet.macroEnabled.main+xml`, `application/vnd.ms-excel.template.macroEnabled.main+xml`. Templates (`.xltx`/`.xltm`) are parsed identically to workbooks. `application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml` (`.xlsb`) → **W1003** variant message, exit 3 (OUT permanently).
+Content types accepted for the main workbook part: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml`, `…template.main+xml`, `application/vnd.ms-excel.sheet.macroEnabled.main+xml`, `application/vnd.ms-excel.template.macroEnabled.main+xml`. Templates (`.xltx`/`.xltm`) are parsed identically to workbooks. `application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml` (`.xlsb`) → **W1006** (error), result `invalid-input`, **exit 3**, refused before the part is opened. The code is its own rather than a W1003 variant: W1003 reads "required part missing or unreadable", and a binary main part is neither — it is present, identified, and declined, so it gets a message that says which format this is and what to do instead. Every *other* unrecognised main-part content type, and an absent one, stay **W1003**. `.xlsb` is out of scope today rather than for ever: it is registered as a demand-gated input-filter candidate (`F-PARSE-xlsb-input-filter`) — an XLSB reader is built only on documented inbound demand, and never as a separate product.
 
 ### 1.2 Guarded ZIP reading
 
@@ -606,7 +607,7 @@ The `F-STY-alignment` occurrence is an `alignment` element a *cell* can reach. A
 
 - Parsing is a pure function of input bytes + options: no clocks, no randomness, no locale reads (invariant culture everywhere), no filesystem access beyond the input.
 - Warnings and feature `locations` are emitted in a deterministic order, and **FS-09 §6 states what that order is**. This bullet does not repeat it, summarise it or paraphrase it: the compat report owns its own presentation, one rule binds every FS module, and a second copy of the key in this document — however faithful on the day it is written — is precisely the drift **OPEN-36** was filed for. Read FS-09 §6 for the key; the OPEN-36 row keeps the wording this bullet used to state.
-- Exit mapping from this module: W1001/W1002/W1003/W1004 → `invalid-input`, exit 3. FS-12 W8xxx breaches map per FS-12 §5 (quantitative → `resource-limit`, exit 4; structural → `invalid-input`, exit 3). Any feature occurrence with status `unsupported` (strict namespace, chartsheet selected pre-M1S, embedded objects, tables, metafiles, phonetics displayed) → `unsupported-content`, exit 2. Otherwise warnings present → exit 1, clean → exit 0. Unhandled exceptions → exit 5 (`error`).
+- Exit mapping from this module: W1001/W1002/W1003/W1004/W1006 → `invalid-input`, exit 3. FS-12 W8xxx breaches map per FS-12 §5 (quantitative → `resource-limit`, exit 4; structural → `invalid-input`, exit 3). Any feature occurrence with status `unsupported` (strict namespace, chartsheet selected pre-M1S, embedded objects, tables, metafiles, phonetics displayed) → `unsupported-content`, exit 2. Otherwise warnings present → exit 1, clean → exit 0. Unhandled exceptions → exit 5 (`error`).
 - Status policy: detections with **no visual impact** (macros, connections, pivot caches, customXml, validations, protection, calcChain, external-link refresh) → `skipped` and never escalate the exit code beyond 1; anything that **would change printed output** and is not rendered → `unsupported` (exit 2); anything rendered inexactly (pattern blends, gradient midpoint, legacy run properties) → `approximated` (exit 1).
 
 ---
@@ -619,6 +620,7 @@ The `F-STY-alignment` occurrence is an `alignment` element a *cell* can reach. A
 |---|---|---|
 | F-PARSE-container | Guarded ZIP/OPC container reading with limits | M1 |
 | F-PARSE-encrypted-detect | OLE/CFB detection (encrypted or legacy .xls) → friendly invalid-input | M1 |
+| F-PARSE-xlsb-refusal | `.xlsb` binary main part refused with W1006 and the `.xlsx` remedy | M1 |
 | F-PARSE-xml-hardening | DTD-prohibited, resolver-free, depth/size-capped XML | M1 |
 | F-PARSE-workbook | workbook.xml: sheet list, date system, calcPr, properties | M1 |
 | F-PARSE-worksheet | Streamed worksheet parse: rows, cells, cols, sheetFormatPr | M1 |
@@ -643,6 +645,7 @@ The `F-STY-alignment` occurrence is an `alignment` element a *cell* can reach. A
 | F-PARSE-macros | VBA/macro execution | OUT |
 | F-PARSE-external-links-refresh | External-link refresh | OUT |
 | F-PARSE-pivot-refresh | Pivot/connection/customXml refresh | OUT |
+| F-PARSE-xlsb-input-filter | XLSB input filter — demand-gated candidate: built only on documented inbound demand, never a separate product | OUT |
 | F-STY-xf-resolution | cellXfs/cellStyleXfs group resolution + row/col precedence | M1 |
 | F-STY-numfmt-table | Built-in + custom numFmt id mapping | M1 |
 | F-STY-fonts | Font records incl. theme major/minor scheme | M1 |
@@ -665,9 +668,10 @@ The table below is every code FS-01 **owns**, and `ParseWarnings.Messages` is ch
 |---|---|---|---|
 | W1001 | error | Input is not a ZIP archive (missing PK signature). | §1.1 sniff fails |
 | W1002 | error | Input is an OLE compound file: {detail}. | encrypted / legacy .xls / unknown CFB |
-| W1003 | error | Required part missing or unreadable: {part}. | no workbook part, missing sheet target, .xlsb main part |
+| W1003 | error | Required part missing or unreadable: {part}. | no workbook part, missing sheet target, main part of some other unrecognised content type |
 | W1004 | error | Malformed XML in required part {part}: {detail}. | bad encoding, malformed markup (DOCTYPE rejection is FS-12 W8009) |
 | W1005 | warn | Malformed XML in optional part {part}; part skipped. | theme/drawing/comments/table parse failure |
+| W1006 | error | Binary .xlsb workbook: {part}; not supported — save as .xlsx and retry. | §1.1 — the main part declares the `.xlsb` binary content type |
 | W1008 | error | Strict OOXML namespace not supported until M5. | §2.3 |
 | W1009 | warn | Unknown part ignored: {part}. | unrecognised relationship type |
 | W1010 | warn | VBA project present; macros are never executed. | vbaProject.bin |
@@ -710,6 +714,7 @@ All under `spec/fixtures/<AREA>/<name>/` with `input.xlsx` (or deliberately malf
 | PARSE/not-a-zip | §1.1 sniffing | exit 3, W1001, result invalid-input |
 | PARSE/encrypted-cfb | EncryptedPackage stream detection | exit 3, W1002 message names password protection |
 | PARSE/legacy-xls-cfb | Workbook stream detection | exit 3, W1002 message names legacy .xls |
+| PARSE/xlsb-refusal | §1.1's binary main-part refusal: an OPC package whose `[Content_Types].xml` declares the `.xlsb` main content type | exit 3, result invalid-input, **W1006** — not W1003 — naming the part and the "save as .xlsx" remedy; the refusal fires on the declared content type, so the binary part is never opened |
 | PARSE/zip-bomb-ratio | 1 KB → 4 GB entry | exit 4, FS-12 W8004, aborts before 512 MiB decompressed |
 | PARSE/zip-entry-flood | 10 001 entries | exit 4, FS-12 W8002 |
 | PARSE/zip-traversal-name | `..\evil` entry name | exit 3, FS-12 W8005 |

@@ -368,16 +368,20 @@ public sealed class OpcPartGraph
             return;
         }
 
-        // §1.1 names .xlsb specifically, and it is OUT permanently rather than not-yet — so the
-        // message says which file format this is and what to do, not merely that the type was
-        // not on a list.
+        // §1.1 names .xlsb specifically and gives it its own code: the part is present and
+        // identified, so "required part missing or unreadable" would be the wrong sentence. The
+        // message says which file format this is and what to do instead. Refused here, off the
+        // declared content type, so the binary part is never opened.
+        if (MainPartContentTypes.IsBinaryWorkbook(declared))
+        {
+            throw InvalidContainerException.Identity(ParseWarnings.BinaryWorkbookRefused, workbook.Name);
+        }
+
+        // Every other unrecognised type, and an absent one, are the generic W1003 — which must
+        // not claim the input is an .xlsb.
         throw InvalidContainerException.Identity(
             ParseWarnings.RequiredPartMissing,
-            Describe(
-                workbook.Name,
-                MainPartContentTypes.IsBinaryWorkbook(declared)
-                    ? ParseWarnings.BinaryWorkbookDetail
-                    : "not a SpreadsheetML main part content type"));
+            Describe(workbook.Name, "not a SpreadsheetML main part content type"));
     }
 
     private static bool IsStrictNamespace(

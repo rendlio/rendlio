@@ -314,9 +314,10 @@ public sealed class OpcPartGraphTests
     }
 
     [Fact]
-    public void An_xlsb_main_part_is_W1003_naming_the_binary_format()
+    public void An_xlsb_main_part_is_W1006_naming_the_binary_format()
     {
-        // §1.1: ".xlsb → W1003 variant message, exit 3 (OUT permanently)".
+        // §1.1: ".xlsb → W1006 (error), result invalid-input, exit 3, refused before the part is
+        // opened". Its own code rather than a W1003 variant — the part is present and identified.
         byte[] container = TestPackage.Of(
             ("[Content_Types].xml", TestPackage.ContentTypes(
                 ("/xl/workbook.bin", MainPartContentTypes.BinaryWorkbook))),
@@ -325,13 +326,15 @@ public sealed class OpcPartGraphTests
 
         GraphRunResult result = GraphRun.Build(container);
 
-        result.FaultCode.ShouldBe(ParseWarnings.RequiredPartMissing);
+        result.FaultCode.ShouldBe(ParseWarnings.BinaryWorkbookRefused);
         result.ExitCode.ShouldBe(3);
         result.Status.ShouldBe(ReportStatus.InvalidInput);
 
-        string message = result.Warning(ParseWarnings.RequiredPartMissing).Message;
-        message.ShouldContain(ParseWarnings.BinaryWorkbookDetail);
-        message.ShouldContain("xl/workbook.bin");
+        // W1003 is not merely un-faulted: it must not be in the report at all, or a consumer
+        // matching on "required part missing" would still see the old shape beside the new one.
+        result.Warnings
+            .ShouldHaveSingleItem()
+            .Message.ShouldBe("Binary .xlsb workbook: xl/workbook.bin; not supported — save as .xlsx and retry.");
     }
 
     [Fact]
@@ -347,9 +350,10 @@ public sealed class OpcPartGraphTests
         result.FaultCode.ShouldBe(ParseWarnings.RequiredPartMissing);
         result.ExitCode.ShouldBe(3);
 
-        // The generic branch must not claim the file is an .xlsb.
-        result.Warning(ParseWarnings.RequiredPartMissing).Message
-            .ShouldNotContain(ParseWarnings.BinaryWorkbookDetail);
+        // The generic branch must not claim the file is an .xlsb — asserted on the format name
+        // rather than on a shared constant, because after §1.1 gave the refusal its own code there
+        // is no shared constant left, and the claim that matters is the word a reader would see.
+        result.Warning(ParseWarnings.RequiredPartMissing).Message.ShouldNotContain(".xlsb");
     }
 
     [Fact]
