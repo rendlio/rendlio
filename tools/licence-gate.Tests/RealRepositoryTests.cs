@@ -360,16 +360,23 @@ public sealed class RealRepositoryTests
 
     /// <summary>
     /// The Azure Functions host packages one project resolves: the worker family by id prefix,
-    /// plus the three transitives the queue-trigger extension brings, which reach a lane project
-    /// only with it.
+    /// plus <c>Azure.Storage.Queues</c>, the one queue-extension transitive that still reaches a
+    /// lane project only with that extension.
     /// </summary>
     /// <param name="uses">The whole repo's resolved graph.</param>
     /// <param name="projectDirectory">Repo-relative project directory to filter to.</param>
     /// <returns>The distinct ids, in ordinal order.</returns>
     private static string[] HostPackagesOf(IReadOnlyList<PackageUse> uses, string projectDirectory)
     {
-        string[] queueExtensionTransitives =
-            ["Azure.Storage.Common", "Azure.Storage.Queues", "System.IO.Hashing"];
+        // Azure.Storage.Common and System.IO.Hashing were here too, and stopped discriminating
+        // when RE-265 gave Rendlio.Commerce.Core a direct Azure.Storage.Blobs reference for the
+        // FS-18 §6 `licences` container: both now reach the domain graph through Blobs, with no
+        // [QueueTrigger] within reach of it. Keeping them would red this test for the blob store
+        // while blaming a queue trigger that is not there. Azure.Storage.Queues still arrives only
+        // with the extension, and the worker family is still matched by prefix — so the change this
+        // test exists to catch, a [QueueTrigger] moving into the domain layer, still fails it: that
+        // needs Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues in Core's graph.
+        string[] queueExtensionTransitives = ["Azure.Storage.Queues"];
 
         return
         [
