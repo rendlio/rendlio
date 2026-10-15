@@ -122,7 +122,7 @@ public sealed partial class Fs01ExitMappingTests
 
     [Theory]
     [MemberData(nameof(InvalidInputCodes))]
-    public void Each_of_the_four_codes_section_7_names_ends_the_run_at_exit_three(string code)
+    public void Each_code_section_7_names_ends_the_run_at_exit_three(string code)
     {
         GraphRunResult run = InvalidInput(code);
 
@@ -172,7 +172,7 @@ public sealed partial class Fs01ExitMappingTests
         // The other half of the split — the container checks no environment variable makes
         // acceptable. It has no enum to quantify over, so the set is read out of FS-12's warning
         // table by its `exit` column: the discipline
-        // `The_invalid_input_list_is_exactly_the_four_codes_the_FS_writes` applies to §7's four,
+        // `The_invalid_input_list_is_exactly_the_codes_the_FS_writes` applies to §7's five,
         // for the reason it gives — a code the FS publishes at exit 3 has to arrive here as a
         // failure, not as a row nobody added.
         string[] published = Fs12CodesPublishedAtExit("3");

@@ -271,6 +271,52 @@ public sealed class ParseFixtureTests
     }
 
     [Fact]
+    public void The_fixture_README_quotes_the_message_the_run_actually_produces()
+    {
+        // The README states the sentence verbatim under "Expected outcome", and that copy is
+        // read by humans writing about this refusal — the work item says the site's public XLSB
+        // position cites this code and this wording. Three files now hold the sentence: FS-01's
+        // table, ParseWarnings.Messages, and this README. The first two are pinned to each other
+        // by ParseWarningsTests.FsTable; the README is the copy that could drift alone, because
+        // no test reads it.
+        string readme = File.ReadAllText(
+            Path.Combine(RepoPaths.Fixture(ParseFixtures.XlsbRefusal), "README.md"));
+
+        string produced = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal))
+            .Warning(ParseWarnings.BinaryWorkbookRefused).Message;
+
+        readme.ShouldContain(produced);
+        readme.ShouldContain(ParseWarnings.BinaryWorkbookRefused);
+    }
+
+    [Fact]
+    public void FS_01_does_not_call_the_xlsb_refusal_permanent()
+    {
+        // W1006 and the demand-gated candidate row are one decision: the refusal is complete and
+        // final for the format *today*, and F-PARSE-xlsb-input-filter is the registry saying so
+        // without saying "never". A scope or §1.1 line that read "OUT permanently" again would
+        // contradict the row while every other test stayed green — the wording is not derived
+        // from anything a gate checks.
+        //
+        // A negative assertion, so the anchor comes first: a document that had lost these lines
+        // altogether would otherwise pass by mentioning nothing. Scoped to the lines that name
+        // the format rather than to the whole file, because FS-01 may legitimately call some
+        // other exclusion permanent — `.xls` is one, and this work item left it alone.
+        string[] mentions =
+        [
+            .. File.ReadAllLines(Path.Combine(RepoPaths.Root, "docs", "FS", "FS-01-parsing-model-styles.md"))
+                .Where(static line => line.Contains(".xlsb", StringComparison.Ordinal)),
+        ];
+
+        mentions.Length.ShouldBeGreaterThanOrEqualTo(5);
+
+        foreach (string line in mentions)
+        {
+            line.Contains("permanent", StringComparison.OrdinalIgnoreCase).ShouldBeFalse(line);
+        }
+    }
+
+    [Fact]
     public void The_strict_fixture_is_unsupported_at_exit_2()
     {
         GraphRunResult result = GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.StrictNamespace));
