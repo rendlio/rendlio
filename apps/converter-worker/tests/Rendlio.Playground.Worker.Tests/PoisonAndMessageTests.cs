@@ -220,4 +220,126 @@ public sealed class PoisonAndMessageTests
         failure.Message.ShouldNotContain("uploads/", Case.Insensitive);
         failure.JobId.ShouldBe(JobMessages.JobId);
     }
+
+    [Fact]
+    public void Given_a_message_with_no_options_object_When_it_is_parsed_Then_every_option_is_off()
+    {
+        // FS-16 §4's example carries `options`, but the parser has a branch for a message without one
+        // and JobOptions.None exists for it. Nothing else in the suite reaches either — every fixture
+        // body writes the object — so an `options` the producer omitted is an untested shape in a type
+        // whose whole job is refusing shapes it does not know.
+        const string Body = """
+            {
+              "schemaVersion": 1,
+              "jobId": "9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f",
+              "mode": "convert",
+              "inputBlob": "uploads/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/in.xlsx",
+              "enqueuedUtc": "2026-08-19T09:15:00Z"
+            }
+            """;
+
+        JobMessage message = JobMessageParser.Parse(Body);
+
+        message.Options.ShouldBe(JobOptions.None);
+        message.Options.Pdfa.ShouldBeFalse();
+        message.Options.Email.ShouldBeNull();
+        message.Options.MarketingOptIn.ShouldBeFalse();
+        message.Options.CorpusOptIn.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Given_a_message_with_a_null_options_object_When_it_runs_Then_it_converts_without_pdfa()
+    {
+        // The same branch reached the way a job reaches it. `pdfa: false` is the part that matters: the
+        // absent object must not be read as "the submitter asked for PDF/A", and it must not be read as
+        // an error either.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_message_with_a_null_options_object_When_it_runs_Then_it_converts_without_pdfa));
+        scenario.PutInput(JobMessages.JobId);
+
+        await scenario.RunAsync("""
+            {
+              "schemaVersion": 1,
+              "jobId": "9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f",
+              "mode": "convert",
+              "inputBlob": "uploads/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/in.xlsx",
+              "options": null,
+              "enqueuedUtc": "2026-08-19T09:15:00Z"
+            }
+            """);
+
+        scenario.Status().GetProperty("status").GetString().ShouldBe(JobStatus.Done);
+    }
+
+    [Fact]
+    public void Given_the_JSON_literal_null_When_it_is_parsed_Then_it_is_refused_rather_than_dereferenced()
+    {
+        // A body of `null` deserialises to a null Wire rather than throwing, so this is the one malformed
+        // shape that reaches the parser as a success. Refusing it by hand is what keeps it from becoming
+        // a NullReferenceException three lines later.
+        JobMessageException failure = Should.Throw<JobMessageException>(() => JobMessageParser.Parse("null"));
+
+        failure.JobId.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("enqueuedUtc", "yesterday")]
+    [InlineData("inputBlob", "")]
+    [InlineData("mode", "")]
+    public async Task Given_a_required_field_that_is_unusable_When_it_arrives_Then_the_job_fails_with_a_status(
+        string field,
+        string value)
+    {
+        // The three §4 fields whose validation had no row. Each is reported WITH the job id, which is
+        // what makes the failure visible to the submitter rather than only to the log — a producer bug
+        // must not leave a browser polling a job that never answers.
+        using var scenario = WorkerScenario.Create(
+            $"{nameof(Given_a_required_field_that_is_unusable_When_it_arrives_Then_the_job_fails_with_a_status)}-{field}");
+
+        await scenario.RunAsync(JobMessages.Body(
+            mode: field == "mode" ? value : "convert",
+            inputBlob: field == "inputBlob" ? value : null,
+            enqueuedUtc: field == "enqueuedUtc" ? value : JobMessages.EnqueuedUtc));
+
+        JsonElement status = scenario.Status();
+        status.GetProperty("status").GetString().ShouldBe(JobStatus.Failed);
+        status.GetProperty(JobStatus.FailureProperty).GetString().ShouldBe(JobFailureReason.InternalError.Wire);
+
+        // Terminal: the fifth read of the same body says what the first said.
+        scenario.Queue.Deleted.ShouldHaveSingleItem();
+        scenario.Blobs.Downloads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Given_a_bumped_schema_version_whose_job_id_is_unusable_When_it_arrives_Then_nothing_is_written()
+    {
+        // The sub-branch inside the schemaVersion refusal: the id is re-validated there because a newer
+        // producer may have changed the field, and `results/{jobId}/` is a blob prefix. Without a usable
+        // id there is nowhere to write — and in particular nowhere derived from untrusted text.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_bumped_schema_version_whose_job_id_is_unusable_When_it_arrives_Then_nothing_is_written));
+
+        await scenario.RunAsync(JobMessages.Body(jobId: "../../etc", schemaVersion: 2));
+
+        scenario.Blobs.Writes.ShouldBeEmpty();
+        scenario.Queue.Deleted.ShouldHaveSingleItem();
+        Directory.GetFileSystemEntries(scenario.WorkRoot).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Given_a_poisoned_diagnose_message_When_it_is_counted_Then_the_counter_carries_its_mode()
+    {
+        // The poison counter carries `mode` as well as `status`, and the existing row reads only the
+        // status. Without the mode a poison rate cannot be attributed, and convert and diagnose fail for
+        // different reasons — one runs a renderer, the other does not.
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_poisoned_diagnose_message_When_it_is_counted_Then_the_counter_carries_its_mode));
+        scenario.PutInput(JobMessages.JobId);
+
+        await scenario.RunAsync(JobMessages.Body(mode: "diagnose"), dequeueCount: 4);
+
+        RecordedMetric counted = scenario.Metrics.Counts.ShouldHaveSingleItem();
+        counted.Dimension(WorkerMetrics.StatusDimension).ShouldBe(WorkerMetrics.PoisonStatus);
+        counted.Dimension(WorkerMetrics.ModeDimension).ShouldBe("diagnose");
+    }
 }

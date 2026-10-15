@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Jobs;
+using Rendlio.Playground.Worker.Outputs;
 using Rendlio.Playground.Worker.Tests.Fakes;
 
 namespace Rendlio.Playground.Worker.Tests;
@@ -134,6 +135,12 @@ internal sealed class WorkerScenario : IDisposable
     /// <summary>The worker contract under test.</summary>
     internal JobRunner Runner { get; }
 
+    /// <summary>
+    /// Every invocation the runner made, when the scenario was created with
+    /// <c>recordInvocations</c>; otherwise <see langword="null"/>.
+    /// </summary>
+    internal RecordingCliRunner? Invocations { get; private init; }
+
     /// <summary>Creates a scenario.</summary>
     /// <param name="name">A name unique within the suite; it becomes the scratch directory's.</param>
     /// <param name="environment">
@@ -144,6 +151,21 @@ internal sealed class WorkerScenario : IDisposable
     /// <param name="cliTimeout">The CLI's <c>--timeout</c>; CONFORMANCE.md row T9 shortens it.</param>
     /// <param name="poisonDequeues">The FS-16 §4 threshold.</param>
     /// <param name="now">The instant the clock starts at.</param>
+    /// <param name="outputs">
+    /// The B2-05 seam. <see cref="NoJobOutputs"/> — what the host registers today — unless a row needs
+    /// to see what step 5 would be handed, or needs a non-zero thumbnail count to flow into the
+    /// <c>done</c> document.
+    /// </param>
+    /// <param name="convertCli">
+    /// <c>PLAY_CLI_CONVERT</c>. The stub unless a row is pinning WHICH of the two settings a mode
+    /// reads — with both at the same binary, an inverted mapping is invisible.
+    /// </param>
+    /// <param name="diagnoseCli"><c>PLAY_CLI_DIAGNOSE</c>. Same, from the other side.</param>
+    /// <param name="recordInvocations">
+    /// Wraps the real <see cref="CliRunner"/> in <see cref="RecordingCliRunner"/>, so a row can read the
+    /// argument vector the RUNNER built while the child process still runs for real. Exposed on
+    /// <see cref="Invocations"/>.
+    /// </param>
     /// <returns>The scenario, to be disposed by the caller.</returns>
     internal static WorkerScenario Create(
         string name,
@@ -151,7 +173,11 @@ internal sealed class WorkerScenario : IDisposable
         TimeSpan? hardKill = null,
         TimeSpan? cliTimeout = null,
         int? poisonDequeues = null,
-        string now = "2026-08-19T09:15:30Z")
+        string now = "2026-08-19T09:15:30Z",
+        IJobOutputs? outputs = null,
+        string? convertCli = null,
+        string? diagnoseCli = null,
+        bool recordInvocations = false)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -170,8 +196,8 @@ internal sealed class WorkerScenario : IDisposable
         Directory.CreateDirectory(workRoot);
 
         var settings = new WorkerSettings(
-            StubCli.Path,
-            StubCli.Path,
+            convertCli ?? StubCli.Path,
+            diagnoseCli ?? StubCli.Path,
             WorkerSettings.DefaultConversionsQueue,
             workRoot,
             poisonDequeues ?? WorkerSettings.DefaultPoisonDequeues,
@@ -191,19 +217,25 @@ internal sealed class WorkerScenario : IDisposable
         var alerts = new RecordingOpsAlerter();
         var clock = new StubTimeProvider(now);
 
+        var cli = new CliRunner(settings.HardKill, environment);
+        RecordingCliRunner? invocations = recordInvocations ? new RecordingCliRunner(cli) : null;
+
         var runner = new JobRunner(
             settings,
             queue,
             blobs,
-            new CliRunner(settings.HardKill, environment),
-            new Rendlio.Playground.Worker.Outputs.NoJobOutputs(),
+            invocations ?? (ICliRunner)cli,
+            outputs ?? new NoJobOutputs(),
             metrics,
             alerts,
             clock,
             loggerFactory.CreateLogger<JobRunner>());
 
         return new WorkerScenario(
-            workRoot, settings, queue, blobs, metrics, alerts, logs, clock, loggerFactory, runner);
+            workRoot, settings, queue, blobs, metrics, alerts, logs, clock, loggerFactory, runner)
+        {
+            Invocations = invocations,
+        };
     }
 
     /// <summary>Puts a workbook where a message's <c>inputBlob</c> will find it.</summary>
