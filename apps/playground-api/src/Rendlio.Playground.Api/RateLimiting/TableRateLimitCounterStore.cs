@@ -21,8 +21,8 @@ namespace Rendlio.Playground.Api.RateLimiting;
 /// <para><b>No key, in the deployed shape.</b> The account-name branch authenticates with the app's
 /// managed identity; the emulator branch is a well-known development credential and never a secret.
 /// <see cref="PlaygroundSettings"/> refuses a boot where both or neither is configured, and refuses
-/// an emulator connection string naming anything but the emulator account — so a production storage
-/// key cannot arrive through a service flag.</para>
+/// an emulator connection string whose parsed <c>AccountName</c> is not the emulator's — so a
+/// production storage key cannot arrive through a service flag.</para>
 /// <para><b>Create-on-first-use, once.</b> The ops Bicep provisions the table, so the create is
 /// normally a no-op; it is here anyway because a lane whose local loop needs a manual step before
 /// the first request is a lane whose local loop is skipped. A failed create is not remembered, so

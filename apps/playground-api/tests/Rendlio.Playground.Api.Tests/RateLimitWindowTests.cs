@@ -39,14 +39,23 @@ public sealed class RateLimitWindowTests
     [Fact]
     public void A_non_utc_instant_is_read_as_the_instant_it_names()
     {
-        // The limiter converts before calling, and this is the belt to that braces: an offset
-        // instant names a moment, so the window it falls in is the UTC one — not the one its own
-        // offset would suggest. 2026-08-25T01:30+03:00 is 22:30 on the 24th.
+        // The limiter converts before calling, and this is the belt to that braces — so the offset
+        // instant goes in AS the offset instant, unconverted, or the belt is never tested. An
+        // instant names a moment, so the window it falls in is the UTC one and not the one its own
+        // offset would suggest: 2026-08-25T01:30+03:00 is 22:30 on the 24th. Read without
+        // converting, the calendar components say 01:00 on the 25th, which is the wrong row twice.
         var eastOfUtc = DateTimeOffset.Parse(
             "2026-08-25T01:30:00+03:00", CultureInfo.InvariantCulture, DateTimeStyles.None);
 
-        RateLimitWindow.Day(eastOfUtc.ToUniversalTime()).RowKey.ShouldBe("d-20260824");
-        RateLimitWindow.Hour(eastOfUtc.ToUniversalTime()).RowKey.ShouldBe("h-2026082422");
+        eastOfUtc.Offset.ShouldBe(TimeSpan.FromHours(3), "an already-UTC value would prove nothing");
+
+        RateLimitWindow.Day(eastOfUtc).RowKey.ShouldBe("d-20260824");
+        RateLimitWindow.Hour(eastOfUtc).RowKey.ShouldBe("h-2026082422");
+
+        // And the window's own boundaries are UTC, not the caller's offset carried through.
+        RateLimitWindow.Hour(eastOfUtc).Start.Offset.ShouldBe(TimeSpan.Zero);
+        RateLimitWindow.Hour(eastOfUtc).Start.ShouldBe(At("2026-08-24T22:00:00Z"));
+        RateLimitWindow.Day(eastOfUtc).End.ShouldBe(At("2026-08-25T00:00:00Z"));
     }
 
     [Fact]

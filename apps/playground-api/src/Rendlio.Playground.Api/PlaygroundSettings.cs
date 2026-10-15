@@ -173,10 +173,13 @@ internal sealed class PlaygroundSettings
     /// </summary>
     /// <remarks>
     /// Restricted to the emulator — <c>UseDevelopmentStorage=true</c>, or a connection string whose
-    /// <c>AccountName</c> is <see cref="EmulatorAccountName"/> — and a boot failure otherwise. That
-    /// restriction is what makes "managed identity for table access, no secrets in config" a
-    /// property of the code: a real account key in this variable cannot start the app, so the only
-    /// way to reach a real account is <see cref="StorageAccount"/>.
+    /// <c>AccountName</c> is <see cref="EmulatorAccountName"/> — and a boot failure otherwise. The
+    /// account name is compared as a whole value rather than searched for, so a near miss such as
+    /// <c>devstoreaccount1prod</c> is refused like any other account; see
+    /// <see cref="IsEmulatorConnection"/> for the rule in full. That restriction is what makes
+    /// "managed identity for table access, no secrets in config" a property of the code: a
+    /// connection string carrying a key for any account but the emulator's cannot start the app, so
+    /// the only way to reach a real account is <see cref="StorageAccount"/>.
     /// </remarks>
     internal string? StorageEmulator { get; }
 
@@ -373,9 +376,11 @@ internal sealed class PlaygroundSettings
     /// <para>Neither set is NOT a boot failure — see the type's remarks. It yields
     /// <see cref="RateLimiting.UnconfiguredRateLimiter"/>, which warns once at startup.</para>
     /// <para>An emulator connection string that is not the emulator's is a boot failure, and that is
-    /// the guard that keeps a storage key out of configuration entirely: the only shape that reaches
-    /// a real account is <see cref="StorageAccount"/>, which is a name and carries no
-    /// credential.</para>
+    /// the guard that keeps a storage key out of configuration: the only shape that reaches a real
+    /// account is <see cref="StorageAccount"/>, which is a name and carries no credential. The
+    /// guard compares parsed values rather than searching the string —
+    /// <see cref="IsEmulatorConnection"/> says exactly what it accepts and what it deliberately
+    /// leaves unchecked.</para>
     /// </remarks>
     private static (string? Account, string? Emulator) ReadStorage(string? account, string? emulator)
     {
@@ -416,10 +421,81 @@ internal sealed class PlaygroundSettings
     }
 
     /// <summary>Whether a connection string names nothing but the storage emulator.</summary>
-    private static bool IsEmulatorConnection(string connectionString) =>
-        connectionString.Contains("UseDevelopmentStorage=true", StringComparison.OrdinalIgnoreCase)
-        || connectionString.Contains(
-            "AccountName=" + EmulatorAccountName, StringComparison.OrdinalIgnoreCase);
+    /// <remarks>
+    /// <para><b>Parsed, never searched.</b> A substring test passes strings that name something
+    /// else entirely: <c>AccountName=devstoreaccount1prod</c> and <c>AccountName=devstoreaccount123</c>
+    /// are both legal, registrable account names that contain
+    /// <c>AccountName=devstoreaccount1</c>, and <c>XUseDevelopmentStorage=true</c> contains
+    /// <c>UseDevelopmentStorage=true</c>. So the string is split into its <c>key=value</c> segments
+    /// and the segment VALUES are compared — on the first <c>=</c> only, because an
+    /// <c>AccountKey</c> is base64 and ends in padding.</para>
+    /// <para><b>What is accepted, exactly.</b> Every segment must parse as <c>key=value</c>; the
+    /// connection must name the emulator, as <c>UseDevelopmentStorage=true</c> or as
+    /// <c>AccountName=</c><see cref="EmulatorAccountName"/>; no <c>AccountName</c> may name any
+    /// other account; and an <c>AccountKey</c> may appear only beside the emulator account named in
+    /// full, because Azurite's key is a published development value whereas a key sitting beside
+    /// the <c>UseDevelopmentStorage=true</c> shorthand — which supplies that credential itself — is
+    /// either dead weight or a smuggled one. A <c>SharedAccessSignature</c> is refused outright:
+    /// the local loop has no use for one.</para>
+    /// <para><b>What this does not check is the endpoint host.</b> A string may point
+    /// <c>TableEndpoint</c> anywhere, which is what makes an Azurite on a non-default port
+    /// reachable at all. That is not a way for a key to travel: the only credential such a string
+    /// may carry is the emulator's own, and shared-key authentication signs the account name it was
+    /// given, so a real service rejects it.</para>
+    /// </remarks>
+    private static bool IsEmulatorConnection(string connectionString)
+    {
+        bool namesEmulatorAccount = false;
+        bool usesShorthand = false;
+        bool carriesKey = false;
+
+        foreach (string segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string trimmed = segment.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            int separator = trimmed.IndexOf('=');
+            if (separator <= 0)
+            {
+                return false;
+            }
+
+            string name = trimmed[..separator].TrimEnd();
+            string value = trimmed[(separator + 1)..].Trim();
+
+            if (name.Equals("UseDevelopmentStorage", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!value.Equals("true", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                usesShorthand = true;
+            }
+            else if (name.Equals("AccountName", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!value.Equals(EmulatorAccountName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                namesEmulatorAccount = true;
+            }
+            else if (name.Equals("AccountKey", StringComparison.OrdinalIgnoreCase))
+            {
+                carriesKey = true;
+            }
+            else if (name.Equals("SharedAccessSignature", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return (namesEmulatorAccount || usesShorthand) && (!carriesKey || namesEmulatorAccount);
+    }
 
     private static bool IsLowerAlphanumeric(char character) =>
         char.IsAsciiDigit(character) || char.IsAsciiLetterLower(character);

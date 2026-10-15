@@ -17,7 +17,10 @@ namespace Rendlio.Playground.Api.RateLimiting;
 /// test a different limiter from the deployed one.</para>
 /// <para><b>The credential is never touched on the emulator branch.</b> It is registered as a
 /// factory and resolved only by the account-name branch, so the developer loop needs no Azure
-/// identity to be resolvable — and there is no branch at all in which a storage key exists.</para>
+/// identity to be resolvable — and there is no branch in which a secret storage key exists. The
+/// emulator branch carries Azurite's published development credential and, because
+/// <see cref="PlaygroundSettings"/> compares a connection string's parsed <c>AccountName</c> to the
+/// emulator's rather than searching for it, can carry nothing else.</para>
 /// <para><b><c>Azure.Identity</c> is not referenced, and must not be.</b>
 /// <see cref="DefaultAzureCredential"/> ships inside <c>Azure.Core</c> 1.62.0, which arrives with
 /// <c>Azure.Data.Tables</c>; referencing the <c>Azure.Identity</c> package as well would define the

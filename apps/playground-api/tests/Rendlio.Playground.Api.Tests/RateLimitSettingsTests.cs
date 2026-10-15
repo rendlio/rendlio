@@ -130,12 +130,18 @@ public sealed class RateLimitSettingsTests
     [Theory]
     [InlineData("UseDevelopmentStorage=true")]
     [InlineData("usedevelopmentstorage=TRUE")]
+    [InlineData("UseDevelopmentStorage=true;")]
+    [InlineData("UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://127.0.0.1")]
+    [InlineData("AccountName=DevStoreAccount1;AccountKey=Eby8")]
     [InlineData("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8;TableEndpoint=http://127.0.0.1:20002/devstoreaccount1;")]
+    [InlineData("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;")]
     public void The_emulator_shape_takes_the_emulator(string configured)
     {
-        // The third row is the one the local loop actually needs: Azurite on a non-default port
-        // cannot be addressed by UseDevelopmentStorage=true, and the key it carries is the
-        // published emulator credential rather than a secret.
+        // The AccountName rows are the ones the local loop actually needs: Azurite on a non-default
+        // port cannot be addressed by UseDevelopmentStorage=true, and the key such a string carries
+        // is the published emulator credential rather than a secret. The last row is Azurite's own
+        // key in full — base64, so it ends in padding, which is why the parser splits a segment on
+        // its FIRST '=' and not on every one.
         PlaygroundSettings settings = Read((PlaygroundSettings.StorageEmulatorKey, configured));
 
         settings.StorageEmulator.ShouldBe(configured);
@@ -157,6 +163,42 @@ public sealed class RateLimitSettingsTests
         failure.Message.ShouldNotContain("c2VjcmV0Cg==", Case.Insensitive,
             "a boot failure that echoed the value would print the key it is refusing");
         failure.Message.ShouldContain(PlaygroundSettings.StorageAccountKey, Case.Sensitive);
+    }
+
+    [Theory]
+    // Account names that CONTAIN the emulator's. Both are legal, registrable Azure storage account
+    // names — 3-24 lower-case alphanumerics — so a Contains() guard would have booted either with a
+    // real key attached.
+    [InlineData("DefaultEndpointsProtocol=https;AccountName=devstoreaccount1prod;AccountKey=c2VjcmV0Cg==;")]
+    [InlineData("DefaultEndpointsProtocol=https;AccountName=devstoreaccount123;AccountKey=c2VjcmV0Cg==;")]
+    // A second account name alongside the emulator's: the string names two accounts, and which one
+    // wins is the SDK's business rather than this guard's.
+    [InlineData("AccountName=devstoreaccount1;AccountName=placeholderstorage;AccountKey=c2VjcmV0Cg==")]
+    // The shorthand, as a substring of a setting name that is not it.
+    [InlineData("XUseDevelopmentStorage=true")]
+    [InlineData("UseDevelopmentStorage=true1")]
+    [InlineData("UseDevelopmentStorage=false;AccountName=devstoreaccount1")]
+    // A key beside the shorthand, which supplies the emulator's credential itself: the key is
+    // either dead weight or one that is being smuggled past the guard.
+    [InlineData("UseDevelopmentStorage=true;AccountKey=c2VjcmV0Cg==")]
+    // A SAS is a credential the local loop has no use for.
+    [InlineData("AccountName=devstoreaccount1;SharedAccessSignature=sv=2024-11-04&sig=c2VjcmV0Cg==")]
+    // Not a connection string at all: a bare word, and a segment with no value.
+    [InlineData("devstoreaccount1")]
+    [InlineData("AccountName=devstoreaccount1;rubbish")]
+    [InlineData("=devstoreaccount1")]
+    public void An_emulator_string_that_only_looks_like_the_emulator_fails_the_boot(string configured)
+    {
+        // The guard compares parsed segment VALUES rather than searching the string, because the
+        // rows above are what a search accepts. It is not a live exploit — every one of them needs
+        // an operator to configure it — but "no storage key can arrive through a service flag" is a
+        // defence-in-depth claim four doc blocks make, and a claim that holds only for the shapes
+        // nobody typed is not one.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(
+            () => Read((PlaygroundSettings.StorageEmulatorKey, configured)));
+
+        failure.Message.ShouldNotContain("c2VjcmV0Cg==", Case.Insensitive,
+            "a boot failure that echoed the value would print the key it is refusing");
     }
 
     [Fact]

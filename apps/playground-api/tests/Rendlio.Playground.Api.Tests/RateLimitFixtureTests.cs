@@ -135,8 +135,13 @@ public sealed class RateLimitFixtureTests
 
         json.ShouldNotContain(Address, Case.Insensitive);
         json.ShouldNotContain("203.0.113", Case.Insensitive);
-        json.ShouldNotContain("10", Case.Insensitive);
-        json.ShouldNotContain("30", Case.Insensitive);
+
+        // "Says nothing about the limits" as a property rather than as two spellings of "10" and
+        // "30": no digit reaches the body at all, so neither the allowance nor how much of it is
+        // spent can be read out of one — and unlike a search for the two numbers, this keeps
+        // holding when the message is reworded or the configured limits change.
+        json.Where(char.IsAsciiDigit).ShouldBeEmpty(
+            "a digit in the refusal body would be publishing part of the abuse budget");
     }
 
     [Fact]
