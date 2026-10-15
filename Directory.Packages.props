@@ -217,15 +217,17 @@
   <ItemGroup Label="apps/playground-api + apps/converter-worker (Lane B) — never referenced from src/ or tests/">
     <!-- The FS-16 playground service and its queue worker (ops repo, Lane B). Licence checks
          recorded in docs/adr/010-lane-b-playground-dependencies.md; every id below is entered in
-         spec/dependency-policy.json with restriction "projects-only", naming the two
-         apps/playground-api projects — four ids excepted, whose rows name five: Azure.Data.Tables,
-         and Azure.Storage.Blobs with its Azure.Storage.Common and System.IO.Hashing transitives,
-         this lane's two plus the three apps/licence-service ones that resolve them too (ADR-009).
+         spec/dependency-policy.json with restriction "projects-only", naming the
+         apps/playground-api projects AND the apps/converter-worker ones. Some rows name further
+         apps/ directories as well, because other lanes resolve the same ids.
          These shipped at "not-in-src" while the playground directories did not exist; B2 has
-         scaffolded them, so the containment is now exact — DEP008 fires on a Lane B package in
-         any other graph, including a tests/** or tools/** one that "not-in-src" would have let
-         through. apps/converter-worker is NOT named: it does not exist yet, and a guessed path is
-         invisible to the gate rather than wrong out loud.
+         scaffolded both lane services, so the containment is now exact — DEP008 fires on a Lane B
+         package in any other graph, including a tests/** or tools/** one that "not-in-src" would
+         have let through. apps/converter-worker WAS held out of these rows until it existed,
+         because a guessed path is invisible to the gate rather than wrong out loud; RE-241
+         scaffolded it and RE-358 widened the rows in the same merge window, which is the tripwire
+         RealRepositoryTests.Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
+         exists to fire.
 
          WHY THESE ARE PINNED BEFORE ANY PROJECT REFERENCES THEM. Central package management makes
          a pin mandatory for a PackageReference, and the two lane services do not exist yet
