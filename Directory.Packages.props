@@ -155,6 +155,45 @@
          apps/licence-service/src/** is not that); ADR-010 §Containment records the tightening and
          why it is a narrowing. What this lane knows about the package is recorded on the pin
          itself. -->
+    <!-- FS-15 §3 / FS-18 §5 step 6 licence signing.
+         CryptographyClient.SignDataAsync(SignatureAlgorithm.ES256, …) under the Function app's
+         managed identity is the ONLY signer for every tier: the EC P-256 private key is
+         non-exportable in kv-placeholder and never exists outside the vault, so there is no
+         alternative that does not put key material somewhere. B3-07 landed everything around it —
+         the FS-15 §1 compact-JWS assembler, IJwsSigner, the kid rules, the test-only local ECDSA
+         signer — and could not land KeyVaultJwsSigner, because a Lane B PR may not admit a package
+         (apps/README.md "Dependencies"). This pin is that admission; the PackageReference is a
+         lane PR.
+
+         4.8.0, and NOT the current 4.10.0. 4.8.0's net8.0 group declares Azure.Core [1.46.2, ) and
+         nothing else — the System.Text.Json / System.Memory / System.Threading.Tasks.Extensions
+         tail 4.7.0's netstandard2.0 group carried is gone — so it adds exactly one id to this lane
+         and moves no version. Measured, not read off the nuspec alone: the package was referenced
+         from Rendlio.Commerce.Core, all three lane lock files were regenerated under a forced
+         evaluation and diffed, and the delta was one id in and nothing else touched. 4.10.0
+         measures the same TODAY — its floor is Azure.Core [1.54.0, ) and ADR-009's
+         Azure.Data.Tables 12.12.0 already took this lane to 1.62.0, above both floors — but that
+         floor would make the vault client a second package holding Azure.Core up, and this lane's
+         Azure.Core version should be set by its table client and followed by everything else. The
+         cost of 4.8.0 is one fact worth stating: its newest asset group is net8.0, so a net10.0
+         project binds lib/net8.0. That is NuGet's ordinary fallback, not a warning. Neither the
+         vulnerability nor the deprecation report of `dotnet list package`, run transitively with
+         the reference temporarily in place, says anything about 4.8.0. ADR-009 carries all of it.
+
+         Azure.Identity 1.17.0 IS PINNED AND MUST STILL NOT BE REFERENCED. It is already in the
+         Functions and Tests graphs transitively, via the App Insights chain, at exactly 1.17.0 —
+         so the pin moves no resolved version. What it moves is those two lock entries, from
+         Transitive to CentralTransitive, which is NU1004 ("… moved to be centrally managed
+         invalidated the lock file") unless the lane lock files are regenerated in the same commit,
+         as they were here. What it does NOT do is make the id referenceable: Azure.Core 1.62.0
+         ships Azure.Identity.DefaultAzureCredential itself, so a PackageReference makes every use
+         of that type CS0433 — measured, and recorded in ADR-009 under "Azure.Identity is not
+         referenced, and must not be". Rendlio.Commerce.Core binds the credential from Azure.Core
+         and keeps doing so; the vault signer takes the same TokenCredential from DI. The pin exists
+         for this file's own reason — pin the transitive graph too — and it closes the gap
+         apps/README.md flagged when it sent this package to an M1-queue item. -->
+    <PackageVersion Include="Azure.Identity" Version="1.17.0" />
+    <PackageVersion Include="Azure.Security.KeyVault.Keys" Version="4.8.0" />
     <!-- 2.23.0 and NOT the 3.1.x line, deliberately. Microsoft.Azure.Functions.Worker
          .ApplicationInsights 2.51.0 depends on Microsoft.ApplicationInsights
          .PerfCounterCollector [2.23.0, ) — the classic App Insights 2.x stack — so 2.23.0 is the
