@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -113,6 +114,37 @@ public sealed class WorkerHostTests
         settings.PoisonDequeues.ShouldBe(5);
         settings.HardKill.ShouldBe(TimeSpan.FromSeconds(45));
         settings.WorkRoot.ShouldBe("/scratch");
+    }
+
+    [Theory]
+    [InlineData(null, 90)]
+    [InlineData("45", 45)]
+    public void Given_a_configured_hard_kill_When_the_host_composes_the_runner_Then_that_is_what_the_child_is_held_to(
+        string? configured,
+        int expectedSeconds)
+    {
+        // WorkerHost registers `new CliRunner(settings.HardKill)` and says why: "the hard kill is a
+        // settings value rather than a constructor default, so a revision that moved it moves what the
+        // child is actually held to". Nothing checked that. A one-token edit to CliRunner's argument
+        // would leave PLAY_HARD_KILL_SECONDS parsing correctly, resolving correctly, and having no
+        // effect whatever on a running child — every other row here would stay green.
+        //
+        // Read off the field rather than timed, and deliberately: making a child outlive the kill needs
+        // PLAY_STUB_SLEEP_MS, and the host-composed runner builds its child's environment from an
+        // allow-list that (correctly) refuses it. The scrubbing is worth more than a black-box assertion
+        // here, so this is the white-box one that fits behind it.
+        using IHost host = WorkerHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+                [new KeyValuePair<string, string?>(WorkerSettings.HardKillSecondsKey, configured)]));
+
+        var runner = (CliRunner)host.Services.GetRequiredService<ICliRunner>();
+
+        FieldInfo field = typeof(CliRunner)
+            .GetField("_hardKill", BindingFlags.Instance | BindingFlags.NonPublic)
+            .ShouldNotBeNull("CliRunner no longer stores its hard kill in _hardKill; update this row");
+
+        field.GetValue(runner).ShouldBe(TimeSpan.FromSeconds(expectedSeconds));
     }
 
     [Fact]
