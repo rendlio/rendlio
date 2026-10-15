@@ -160,8 +160,11 @@ public sealed class NumberFormatEngineTests
     /// §10.5–§10.6's with the elapsed one. So the theory that named a staged section becomes the
     /// fact that none is staged — the same turn
     /// <see cref="Every_value_kind_FS02_S2_admits_now_renders"/> took when §13 landed. The engine's
-    /// <c>Owner</c>/<c>Staged</c> scaffolding is unreachable from every kind now, and the front's
-    /// closing work item owns removing it.</para>
+    /// <c>Owner</c>/<c>Staged</c> scaffolding was unreachable from every kind once the last
+    /// renderer landed, and the front's closing work item deleted it: the dispatch's default arm
+    /// now says §6 cannot select the kind rather than that the kind is staged, and
+    /// <c>Fs02BatteryAuditTests.No_staging_stub_remains_in_the_number_formats_module</c> greps the
+    /// module's source so it cannot come back.</para>
     /// </remarks>
     [Fact]
     public void Every_section_kind_FS02_admits_now_renders()

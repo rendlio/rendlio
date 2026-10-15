@@ -384,11 +384,7 @@ public sealed class CjkEraDetectFixtureTests
                 foreach (double value in Values)
                 {
                     string label = code + " @ " + value.ToString("R", CultureInfo.InvariantCulture);
-                    FormatResult? rendered = Render(engine, compiled, value, label);
-                    if (rendered is not FormatResult result)
-                    {
-                        continue;
-                    }
+                    FormatResult result = Render(engine, compiled, value, label);
 
                     foreach (FormatDiagnostic diagnostic in result.Diagnostics)
                     {
@@ -400,7 +396,7 @@ public sealed class CjkEraDetectFixtureTests
                     // again the same segments.
                     CompiledFormat again = engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette);
                     CompiledFormats.Describe(again).ShouldBe(CompiledFormats.Describe(compiled), code);
-                    ExpectedStrings.Describe(Render(engine, again, value, label)?.Segments ?? [])
+                    ExpectedStrings.Describe(Render(engine, again, value, label).Segments)
                         .ShouldBe(ExpectedStrings.Describe(result.Segments), code);
                     formatted++;
                 }
@@ -410,57 +406,35 @@ public sealed class CjkEraDetectFixtureTests
         }
 
         // The sweep is only evidence if it swept: an empty Families would make every assertion
-        // above vacuous and the theory would still be green. And a sweep that reached only staged
-        // renderers would have compiled everything and rendered nothing.
+        // above vacuous and the theory would still be green. An equality on both counts rather
+        // than a floor on the second, now that nothing can skip a combination — the floor was
+        // there because a staged renderer used to return early, and the FS-02 front's closing work
+        // item retired the last of those throws.
         swept.ShouldBe(Families.Length * 2);
-        formatted.ShouldBeGreaterThan(Families.Length);
+        formatted.ShouldBe(swept * Values.Length);
     }
 
-    /// <summary>
-    /// Formats one swept combination, or returns null when the program selects a renderer the FS-02
-    /// front has not landed. The engine stages four of them and throws a
-    /// <see cref="NotImplementedException"/> naming the owning FS section rather than producing an
-    /// empty cell, so a staged path is a known gap and not this sweep's subject — but only if it
-    /// really is one of those four, which is what the two assertions here establish. Anything else
-    /// propagates, which is the crash the sweep is looking for.
-    /// </summary>
+    /// <summary>Formats one swept combination.</summary>
+    /// <remarks>
+    /// This used to catch a <see cref="NotImplementedException"/> and return null for it, then
+    /// classify the message and the program's section kinds to establish that the throw really was
+    /// one of the four staged renderers rather than a defect wearing a staged message. Every one of
+    /// those renderers landed and the FS-02 front's closing work item removed the engine's staged
+    /// throw with them, so there is nothing left to classify: no combination can return early any
+    /// more, which is why the sweep's own count is now an equality. A throw here is an escape and
+    /// fails the theory, which is the only outcome the sweep was ever looking for.
+    /// </remarks>
     /// <param name="engine">The engine.</param>
     /// <param name="compiled">The compiled program.</param>
     /// <param name="value">The value.</param>
     /// <param name="label">The code and value, for a readable failure.</param>
-    /// <returns>The result, or null for a staged renderer.</returns>
-    private static FormatResult? Render(
+    /// <returns>The result.</returns>
+    private static FormatResult Render(
         NumberFormatEngine engine,
         CompiledFormat compiled,
         double value,
-        string label)
-    {
-        try
-        {
-            return engine.Format(CellValue.ForNumber(value), compiled);
-        }
-        catch (NotImplementedException staged)
-        {
-            staged.Message.ShouldEndWith(" lands it.", customMessage: label);
-            staged.Message.ShouldContain("is not implemented yet: FS-02 §", customMessage: label);
-
-            // A staged throw has to be attributable to the program: either every section is a text
-            // section (§12 rule 4's routing) or the code carries a section kind whose renderer is
-            // one of the four the engine stages. A NotImplementedException from a Number, Date,
-            // General or LiteralOnly program would be a defect wearing a staged message.
-            SectionKind[] kinds = [.. compiled.Sections.Select(static section => section.Kind)];
-            bool attributable = kinds.All(static kind => kind == SectionKind.Text)
-                || kinds.Any(static kind => kind is SectionKind.Scientific
-                    or SectionKind.Fraction
-                    or SectionKind.Elapsed
-                    or SectionKind.Text);
-            attributable.ShouldBeTrue(
-                customMessage: $"{label} threw the staged NotImplementedException, but its "
-                    + $"sections are [{string.Join(", ", kinds)}] — all of them kinds the engine "
-                    + "renders. A staged message on an implemented path is a defect.");
-            return null;
-        }
-    }
+        string label) =>
+        Should.NotThrow(() => engine.Format(CellValue.ForNumber(value), compiled), customMessage: label);
 
     /// <summary>Every era and calendar spelling FS-02 §4's two rows name.</summary>
     /// <returns>The spellings, in FS order.</returns>

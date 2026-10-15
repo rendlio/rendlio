@@ -19,12 +19,16 @@ namespace Rendlio.NumberFormats.Tests;
 /// a case deletes its own assertion and the suite stays green. §18's header sentence — "each row
 /// becomes a fixture assertion verified against real Excel" — is a statement about all fifty, and
 /// the missing half of it is asserted here.</para>
-/// <para><b>Four questions, each answered against a document rather than against a list kept
-/// here.</b> Is every row 1–50 claimed? Do two cases claiming one row agree? Does each row sit in
-/// the fixture FS-02's own Fixtures table gives it? And does that fixture's README record the row,
-/// which is the provenance line the oracle export id will later join. A hard-coded row-to-fixture
-/// map in this file would be a fourth copy of the mapping and would drift from the FS the first
-/// time a row moved; the table in the FS is read instead, and the FS is normative.</para>
+/// <para><b>Five questions, each answered against a document rather than against a list kept
+/// here.</b> Does §18 still print the rows this file requires a case for? Is every one of them
+/// claimed? Do two cases claiming one row agree? Does each row sit in the fixture FS-02's own
+/// Fixtures table gives it? And does that fixture's README record the row, which is the provenance
+/// line the oracle export id will later join. A hard-coded row-to-fixture map in this file would be
+/// a fourth copy of the mapping and would drift from the FS the first time a row moved; the table
+/// in the FS is read instead, and the FS is normative. The first question is the same principle
+/// applied to this file's own <see cref="RowCount"/>: a required set stated as a number, and
+/// nothing comparing it to the section that decides it, is a ledger that cannot see a row §18
+/// gained.</para>
 /// <para><b>The rest is the front's closing evidence.</b> Engine-tier determinism over the whole
 /// battery (two runs, byte-compared, one of them under a hostile ambient culture), the registry's
 /// M1 fixture rule scoped to <c>F-NUM-*</c>, and the audit that no staging stub survives in
@@ -54,6 +58,15 @@ public sealed class Fs02BatteryAuditTests
     /// </summary>
     private static readonly Regex FixtureRow = new(
         @"^\|\s*(?<fixture>NUM/[a-z0-9-]+)\s*\|(?<ids>[^|]*)\|(?<assertions>.*)$",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// A numbered row of §18's own table: <c>| 17 | 12200000 | `0.00E+00` | `1.22E+07` |</c>. Its
+    /// header row (<c>| # | Value | …</c>) and its separator (<c>|---|---|---|---|</c>) do not
+    /// match, and §18 prints no other table.
+    /// </summary>
+    private static readonly Regex WorkedExampleRow = new(
+        @"^\|\s*(?<row>\d{1,3})\s*\|",
         RegexOptions.Multiline);
 
     /// <summary>
@@ -98,6 +111,44 @@ public sealed class Fs02BatteryAuditTests
     private static IReadOnlyList<RowClaim> Claims { get; } = ReadClaims();
 
     // ---- The ledger: all fifty rows, once each, in the right fixture ----
+
+    [Fact]
+    public void S18_prints_exactly_the_rows_this_audit_requires_a_case_for()
+    {
+        // What the fifty in RowCount is, checked against the section that decides it. Every other
+        // count in this file is read off a document or held against one — LedgerCount against the
+        // number of rows the Fixtures table actually has, the F-NUM total against a second and
+        // deliberately different pattern — and RowCount was the one exception, a constant standing
+        // for a document nothing compared it to.
+        //
+        // That gap is a false pass in the direction this whole file exists to close.
+        // Every_S18_row_is_claimed_by_a_fixture_case compares the claimed set against 1..RowCount,
+        // so a fifty-FIRST row landing in §18 with no fixture case behind it fails nothing: the
+        // claimed set is still exactly 1..50, the ledger reads green, and the front carries a row
+        // of fixture debt that says it carries none. A row DELETED from §18 is the same shape from
+        // the other side — its orphaned case keeps claiming a row the FS no longer prints.
+        // Fs02WorkedExamplesTests cannot see either one: it walks the claims, and neither a row
+        // nobody claimed nor a row that stopped existing is a claim.
+        //
+        // Written as the whole sequence rather than a count so it also states what the numbering
+        // is: 1..RowCount, ascending, no gap and no number printed twice. §18's rows are addressed
+        // by number in fixture READMEs, in the Fixtures table's Key-assertions cells and in the
+        // `row` field of every expected-strings case, so a duplicate or a skipped number would put
+        // two different examples behind one address.
+        int[] printed =
+        [
+            .. WorkedExampleRow.Matches(Section("## 18. Worked examples", "## Feature registry entries"))
+                .Select(static row => int.Parse(row.Groups["row"].Value, CultureInfo.InvariantCulture)),
+        ];
+
+        printed.ShouldBe(
+            [.. Enumerable.Range(1, RowCount)],
+            customMessage: $"FS-02 §18 prints {printed.Length} numbered rows and this audit requires "
+                + $"a fixture case for {RowCount}. §18 is normative and this file is not: bring "
+                + "RowCount to what the FS prints, and the rows it gained then have to be claimed "
+                + $"by a fixture case before {nameof(Every_S18_row_is_claimed_by_a_fixture_case)} "
+                + "goes green again.");
+    }
 
     [Fact]
     public void Every_S18_row_is_claimed_by_a_fixture_case()

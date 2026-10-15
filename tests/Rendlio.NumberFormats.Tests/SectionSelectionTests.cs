@@ -537,6 +537,125 @@ public sealed class SectionSelectionTests
             .FormatCode.ShouldBe(new string('0', 300));
     }
 
+    // ---- §3's exclusion as a property, over every arrangement rather than the known shapes ----
+
+    /// <summary>
+    /// The premise the engine's render dispatch rests on: §6 selects no text section, from any
+    /// arrangement of them, at any value.
+    /// </summary>
+    /// <remarks>
+    /// <para>The four facts above this one — a text section leaving the list, every text section
+    /// leaving it, and neither the first nor the second serving as step 1.3's unconditional
+    /// fallback — are the shapes RE-309 was found at, each pinned by the code that found it. This
+    /// is the same claim without a shape: build every code of one to four sections over an alphabet
+    /// that spells a text section, a numeric one, a conditional one, a literal-only one and an
+    /// empty one, and render each over values that reach every arm of §6 — a positive, a negative,
+    /// both zeros, and one no condition in the alphabet matches.</para>
+    /// <para><b>What a failure here is.</b> Text is the one <see cref="SectionKind"/> the dispatch
+    /// in <c>NumberFormatEngine</c> has no arm for, so §6 handing it one is the whole of how that
+    /// dispatch's default arm becomes reachable — and it now throws an
+    /// <see cref="InvalidOperationException"/> saying §6 cannot select the kind, which a selection
+    /// that just did would make a false statement as well as a crash. It is also an undeclared
+    /// escape from <c>fuzz-numfmt</c>, whose declared-refusal set is empty: a nightly AFL crash
+    /// waiting on a corpus seed of the shape, which is exactly how RE-309 would have surfaced if a
+    /// seed had reached it first. Asserted over the arrangements rather than only at the codes
+    /// those four pin, because the defect was never about a particular code — it was about which
+    /// sections §3 removes, and a reading that removes the wrong subset fails at some arrangement,
+    /// not necessarily at one somebody thought to write down. Measured: a reading under which text
+    /// sections leave the list only in two- and three-section programs is caught here and missed by
+    /// three of the four.</para>
+    /// </remarks>
+    [Fact]
+    public void Section_6_selects_no_text_section_from_any_arrangement_of_them()
+    {
+        // `@` and `"t"@` are text by content (§3); `;;;` positions a fourth section, which is text
+        // by position whatever it spells. The rest are what a text section can sit among.
+        string[] alphabet = ["@", "\"t\"@", "0.0", "[<0]0.0", "\"n/a\"", string.Empty];
+
+        // Every arm of §6: 2.1/2.2/2.3 by sign, step 3's `[<0]` matched and unmatched, and negative
+        // zero, which §6 sends to the non-negative arm at both section counts.
+        double[] values = [5, -5, 0, -0.0, 1234.5];
+
+        var engine = new NumberFormatEngine();
+        int asserted = 0;
+
+        foreach (string code in Arrangements(alphabet))
+        {
+            if (!code.Contains('@', StringComparison.Ordinal) && code.Count(static c => c == ';') < 3)
+            {
+                // No text section to select — neither by content nor by §3's fourth position — so
+                // the code says nothing about this property and only costs time.
+                continue;
+            }
+
+            // Compile is inside the guard for the same reason Format is: §5 step 6 answers a
+            // grammar violation with W2101 and the substituted General program, so it has no throw
+            // to make either, and `fuzz-numfmt` declares neither. (The one code the FS does refuse
+            // outright is the empty one — argument validation, not a format decision — and the
+            // filter above has already let it past.)
+            CompiledFormat compiled = Should.NotThrow(
+                () => engine.Compile(code, CultureSpec.EnUs, date1904: false, Palette),
+                customMessage: $"'{code}' throws out of Compile.");
+
+            // §12 rule 4 routes an all-text program without consulting §6 at all, and that routing
+            // is TextSectionTests'. Counting those as evidence here would let the sweep look large
+            // while asserting the property over fewer codes than it appears to.
+            bool everySectionIsText = compiled.Sections.All(
+                static section => section.Kind == SectionKind.Text);
+
+            foreach (double value in values)
+            {
+                FormatResult result = Should.NotThrow(
+                    () => engine.Format(CellValue.ForNumber(value), compiled),
+                    customMessage: FormattableString.Invariant($"'{code}' over {value}"));
+
+                // §2's biconditional reads the applied section back out: only a text section gives a
+                // number class Text, and §6 never applies one. `NumericHashEligible` is the same
+                // decision from the other side — §17 rule 1 hashes class Number or Date and never
+                // class Text — so a selection that reached the text section would have to lie about
+                // both to pass, and it is the pair that says which section ran when the string alone
+                // cannot.
+                if (!everySectionIsText)
+                {
+                    result.Class.ShouldNotBe(
+                        ValueClass.Text,
+                        customMessage: FormattableString.Invariant(
+                            $"§6 applied a text section to {value} under '{code}'. §3 removes every ")
+                            + "text section from the positional list before §6 runs, so no walk of "
+                            + "that list can yield one — and NumberFormatEngine's dispatch has no "
+                            + "arm for the kind.");
+                    asserted++;
+                }
+            }
+        }
+
+        // Non-vacuity, counted where the property is asserted rather than where the loop runs: a
+        // filter or a compile change that quietly left only all-text programs behind would still
+        // render thousands of cells while saying nothing about §6 at all.
+        asserted.ShouldBeGreaterThan(1000);
+    }
+
+    /// <summary>Every format code of one to four sections over an alphabet of section spellings.</summary>
+    /// <param name="alphabet">The section spellings.</param>
+    /// <returns>The codes, shortest first.</returns>
+    private static IEnumerable<string> Arrangements(IReadOnlyList<string> alphabet)
+    {
+        IEnumerable<string[]> tuples = [.. alphabet.Select(static section => new[] { section })];
+
+        for (int length = 1; length <= 4; length++)
+        {
+            foreach (string[] tuple in tuples)
+            {
+                yield return string.Join(';', tuple);
+            }
+
+            if (length < 4)
+            {
+                tuples = [.. tuples.SelectMany(tuple => alphabet.Select(section => (string[])[.. tuple, section]))];
+            }
+        }
+    }
+
     private static FormatResult Render(string code, double value)
     {
         var engine = new NumberFormatEngine();
