@@ -239,7 +239,7 @@ public sealed class RealRepositoryTests
         var covered = new List<string>();
         var unwidened = new List<string>();
 
-        foreach (XElement group in AppsOnlyPinGroups())
+        foreach (XElement group in PinGroupsLabelled("apps/"))
         {
             string[] roots =
             [
@@ -303,9 +303,16 @@ public sealed class RealRepositoryTests
     /// The ids pinned in the root pins file's <c>apps/</c> item groups, which that file labels by
     /// the lane directory they serve.
     /// </summary>
-    private static string[] AppsOnlyPins()
+    private static string[] AppsOnlyPins() => PinsInGroupsLabelled("apps/");
+
+    /// <summary>
+    /// The ids pinned in every root-pins item group whose <c>Label</c> starts with
+    /// <paramref name="labelPrefix"/> — <c>apps/</c> for every lane, a lane's own directory for one
+    /// of them.
+    /// </summary>
+    private static string[] PinsInGroupsLabelled(string labelPrefix)
     {
-        string[] ids = [.. AppsOnlyPinGroups().SelectMany(PinnedIdsOf)];
+        string[] ids = [.. PinGroupsLabelled(labelPrefix).SelectMany(PinnedIdsOf)];
 
         ids.ShouldNotBeEmpty();
         ids.ShouldAllBe(id => id.Length > 0);
@@ -313,10 +320,11 @@ public sealed class RealRepositoryTests
     }
 
     /// <summary>
-    /// The root pins file's <c>apps/</c> item groups. The lookup asserts it found a non-empty set,
-    /// so a relabelled group fails here rather than quietly leaving its pins unasserted.
+    /// The root pins file's item groups whose <c>Label</c> starts with
+    /// <paramref name="labelPrefix"/>. The lookup asserts it found a non-empty set, so a
+    /// relabelled group fails here rather than quietly leaving its pins unasserted.
     /// </summary>
-    private static XElement[] AppsOnlyPinGroups()
+    private static XElement[] PinGroupsLabelled(string labelPrefix)
     {
         XElement[] groups =
         [
@@ -326,10 +334,11 @@ public sealed class RealRepositoryTests
                 .Where(element =>
                     string.Equals(element.Name.LocalName, "ItemGroup", StringComparison.Ordinal)
                     && element.Attribute("Label")?.Value
-                        .StartsWith("apps/", StringComparison.Ordinal) == true),
+                        .StartsWith(labelPrefix, StringComparison.Ordinal) == true),
         ];
 
-        groups.ShouldNotBeEmpty("the apps/ pin groups are identified by an ItemGroup Label starting 'apps/'");
+        groups.ShouldNotBeEmpty(
+            $"the pin groups are identified by an ItemGroup Label starting '{labelPrefix}'");
         return groups;
     }
 
