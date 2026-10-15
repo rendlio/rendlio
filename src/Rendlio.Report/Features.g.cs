@@ -449,6 +449,12 @@ public static class Features
     /// <summary>streamed worksheet parse: rows, cells, cols, sheetFormatPr (FS-01, milestone M1).</summary>
     public const string F_PARSE_Worksheet = "F-PARSE-worksheet";
 
+    /// <summary>XLSB input filter — demand-gated candidate: built only on documented inbound demand, never a separate product (FS-01, milestone OUT).</summary>
+    public const string F_PARSE_XlsbInputFilter = "F-PARSE-xlsb-input-filter";
+
+    /// <summary>.xlsb binary main part refused with W1006 and the .xlsx remedy (FS-01, milestone M1).</summary>
+    public const string F_PARSE_XlsbRefusal = "F-PARSE-xlsb-refusal";
+
     /// <summary>DTD-prohibited, resolver-free, depth/size-capped XML (FS-01, milestone M1).</summary>
     public const string F_PARSE_XmlHardening = "F-PARSE-xml-hardening";
 
@@ -812,6 +818,8 @@ public static class Features
         F_PARSE_Tables,
         F_PARSE_Workbook,
         F_PARSE_Worksheet,
+        F_PARSE_XlsbInputFilter,
+        F_PARSE_XlsbRefusal,
         F_PARSE_XmlHardening,
         F_PDF_17,
         F_PDF_A2b,
@@ -1032,6 +1040,8 @@ public static class Features
         new(F_PARSE_Tables, "M4"),
         new(F_PARSE_Workbook, "M1"),
         new(F_PARSE_Worksheet, "M1"),
+        new(F_PARSE_XlsbInputFilter, "OUT"),
+        new(F_PARSE_XlsbRefusal, "M1"),
         new(F_PARSE_XmlHardening, "M1"),
         new(F_PDF_17, "M1"),
         new(F_PDF_A2b, "M1"),

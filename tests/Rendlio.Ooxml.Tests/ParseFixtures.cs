@@ -23,6 +23,12 @@ internal static class ParseFixtures
     internal const string LegacyXlsCfb = "PARSE/legacy-xls-cfb";
 
     /// <summary>
+    /// FS-01 §1.1 — an OPC package whose main part declares the <c>.xlsb</c> binary content type,
+    /// refused with W1006 before the part is opened.
+    /// </summary>
+    internal const string XlsbRefusal = "PARSE/xlsb-refusal";
+
+    /// <summary>
     /// FS-01 §4.1/§4.5 rule 4 — the sheet list in workbook order across all four
     /// <c>SheetKind</c>s and all three <c>@state</c>s, plus <c>date1904</c> and both
     /// <c>calcPr</c> flags.
@@ -277,6 +283,26 @@ internal static class ParseFixtures
     /// <summary>The strict SpreadsheetML root namespace, from FS-01 §2.3.</summary>
     internal const string StrictSpreadsheetMl = "http://purl.oclc.org/ooxml/spreadsheetml/main";
 
+    /// <summary>
+    /// The main part of <see cref="XlsbRefusal"/>, named and placed the way a real <c>.xlsb</c>
+    /// names it — a `.bin` under `xl/`, reached through the package's `officeDocument`
+    /// relationship. The name is never what the refusal keys on (§1.1 reads the declared content
+    /// type), and it is spelled realistically so the fixture cannot be mistaken for one that
+    /// passes by having an odd file name.
+    /// </summary>
+    internal const string BinaryWorkbookPart = "xl/workbook.bin";
+
+    /// <summary>
+    /// What stands in for the BIFF12 record stream in <see cref="XlsbRefusal"/>. Deliberately not
+    /// a forged one: §1.1 refuses on the declared content type and never opens the part, so bytes
+    /// shaped like [MS-XLSB] records would be a claim about a format this repo does not read and
+    /// cannot check. The placeholder says what it is instead, so nobody unpacking the fixture has
+    /// to work it out.
+    /// </summary>
+    internal const string BinaryWorkbookPlaceholder =
+        "Not a BIFF12 record stream. FS-01 §1.1 refuses this package on the main part's declared "
+        + "content type, before the part is opened, so these bytes are never read.";
+
     private const string TransitionalMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     private const string X14Namespace = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
@@ -296,6 +322,17 @@ internal static class ParseFixtures
 
     private const string WorkbookContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+
+    /// <summary>
+    /// The <c>.xlsb</c> main-part content type, spelled out here rather than taken from
+    /// <see cref="MainPartContentTypes.BinaryWorkbook"/>. Every content type in this generator is
+    /// its own copy on purpose: the committed bytes must not be a function of the production
+    /// constant they are the test of, or a typo in that constant would rewrite the fixture to
+    /// match itself. <c>The_binary_main_part_declares_the_content_type_FS_01_names</c> is what
+    /// holds the two together.
+    /// </summary>
+    private const string BinaryWorkbookContentType =
+        "application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml";
 
     private const string WorksheetContentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
@@ -330,6 +367,7 @@ internal static class ParseFixtures
         StrictNamespace,
         EncryptedCfb,
         LegacyXlsCfb,
+        XlsbRefusal,
         WorkbookSheets,
         DefinedNamesPrint,
         WorksheetStream,
@@ -570,6 +608,7 @@ internal static class ParseFixtures
         StrictNamespace => BuildPackage(StrictSpreadsheetMl, BenignSheet(TransitionalMain)),
         EncryptedCfb => BuildCompoundFile("EncryptedPackage"),
         LegacyXlsCfb => BuildCompoundFile("Workbook"),
+        XlsbRefusal => BuildBinaryWorkbookPackage(),
         WorkbookSheets => BuildWorkbook(
             WorkbookSheetsSheets,
             [],
@@ -1715,6 +1754,33 @@ internal static class ParseFixtures
         ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
         ZipEntrySpec.Text("xl/worksheets/sheet1.xml", sheetXml),
     ]);
+
+    /// <summary>
+    /// FS-01 §1.1's binary main part: a structurally sound OPC package — real ZIP, real
+    /// <c>[Content_Types].xml</c>, real package relationship — whose only fault is that the main
+    /// part it points at declares the <c>.xlsb</c> content type. Everything else is in contract so
+    /// the refusal cannot be credited to something else going wrong first.
+    /// </summary>
+    /// <returns>The archive bytes.</returns>
+    private static byte[] BuildBinaryWorkbookPackage() => ZipBuilder.Build(
+        ZipEntrySpec.Text("[Content_Types].xml", BinaryWorkbookContentTypes()),
+        ZipEntrySpec.Text("_rels/.rels", BinaryWorkbookRels()),
+        ZipEntrySpec.Text(BinaryWorkbookPart, BinaryWorkbookPlaceholder));
+
+    /// <summary>
+    /// The <c>.xlsb</c> package's content types. The main part is declared with an
+    /// <c>Override</c>, which is how a workbook Excel saves as <c>.xlsb</c> declares it — a
+    /// <c>Default Extension="bin"</c> would type every <c>.bin</c> part in the package as a main
+    /// workbook, and §1.1's rule is about the main part alone.
+    /// </summary>
+    /// <returns>The part's XML.</returns>
+    private static string BinaryWorkbookContentTypes() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{BinaryWorkbookPart}" ContentType="{BinaryWorkbookContentType}"/></Types>""";
+
+    /// <summary>The package relationship pointing at the binary main part.</summary>
+    /// <returns>The part's XML.</returns>
+    private static string BinaryWorkbookRels() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationshipsNamespace}"><Relationship Id="rId1" Type="{OfficeDocumentRelationships}/officeDocument" Target="{BinaryWorkbookPart}"/></Relationships>""";
 
     private static string ContentTypes() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="{ContentTypesNamespace}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{WorkbookContentType}"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="{WorksheetContentType}"/></Types>""";

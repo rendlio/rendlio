@@ -34,6 +34,7 @@ public sealed partial class ParseWarningsTests
         ("W1003", "Required part missing or unreadable: {0}."),
         ("W1004", "Malformed XML in required part {0}: {1}."),
         ("W1005", "Malformed XML in optional part {0}; part skipped."),
+        ("W1006", "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
         ("W1008", "Strict OOXML namespace not supported until M5."),
         ("W1009", "Unknown part ignored: {0}."),
         ("W1010", "VBA project present; macros are never executed."),
@@ -249,13 +250,25 @@ public sealed partial class ParseWarningsTests
     }
 
     [Fact]
-    public void The_xlsb_and_compound_file_details_are_the_FS_wording()
+    public void The_compound_file_details_are_the_FS_wording()
     {
-        // §1.1's message details, which the W1002 and W1003 variants carry as arguments.
+        // §1.1's message details, which the two W1002 variants carry as arguments. The .xlsb
+        // refusal no longer has one: §1.1 gave it its own code, so its whole sentence is a
+        // template and lives in the table above.
         ParseWarnings.EncryptedDetail.ShouldBe(
             "password-protected workbook; Rendlio cannot open encrypted files — remove the password in Excel and retry");
         ParseWarnings.LegacyWorkbookDetail.ShouldBe("legacy binary .xls workbook; save as .xlsx and retry");
-        ParseWarnings.BinaryWorkbookDetail.ShouldBe("binary .xlsb main part; save as .xlsx and retry");
+    }
+
+    [Fact]
+    public void The_xlsb_refusal_message_names_the_format_and_the_remedy()
+    {
+        // Asserted as the formatted sentence rather than as the template. The template is already
+        // pinned to FS-01 twice over (DeclaredRows and the FsTable transcription); what those
+        // cannot show is what a user is actually handed, and this sentence is quoted copy — the
+        // site's public XLSB position cites it — so it is stable once merged.
+        ParseWarnings.Messages.Format(ParseWarnings.BinaryWorkbookRefused, ["xl/workbook.bin"])
+            .ShouldBe("Binary .xlsb workbook: xl/workbook.bin; not supported — save as .xlsx and retry.");
     }
 
     [Fact]

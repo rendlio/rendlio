@@ -23,8 +23,9 @@ public static class MainPartContentTypes
     public const string MacroEnabledTemplate = "application/vnd.ms-excel.template.macroEnabled.main+xml";
 
     /// <summary>
-    /// An <c>.xlsb</c> binary workbook — OUT permanently (FS-01 Scope). It is named here so the
-    /// refusal can be specific: W1003 with the <c>.xlsb</c> detail rather than the generic
+    /// An <c>.xlsb</c> binary workbook — OUT of scope (FS-01 Scope), and a demand-gated input-filter
+    /// candidate rather than a refusal that can never change. It is named here so the refusal can be
+    /// specific: W1006 with the format and its remedy, rather than the generic W1003
     /// "unknown content type" path.
     /// </summary>
     public const string BinaryWorkbook = "application/vnd.ms-excel.sheet.binary.macroEnabled.main+xml";

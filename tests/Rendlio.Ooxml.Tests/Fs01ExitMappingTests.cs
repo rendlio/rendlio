@@ -40,7 +40,7 @@ namespace Rendlio.Ooxml.Tests;
 public sealed partial class Fs01ExitMappingTests
 {
     /// <summary>
-    /// §7's four invalid-input codes, in the order the FS's sentence writes them. Each has a drive
+    /// §7's five invalid-input codes, in the order the FS's sentence writes them. Each has a drive
     /// in <see cref="InvalidInput"/> that reaches its refusal.
     /// </summary>
     private static readonly string[] Section7InvalidInputCodes =
@@ -49,6 +49,7 @@ public sealed partial class Fs01ExitMappingTests
         ParseWarnings.OleCompoundFile,
         ParseWarnings.RequiredPartMissing,
         ParseWarnings.MalformedRequiredPart,
+        ParseWarnings.BinaryWorkbookRefused,
     ];
 
     /// <summary>
@@ -135,11 +136,11 @@ public sealed partial class Fs01ExitMappingTests
     }
 
     [Fact]
-    public void The_invalid_input_list_is_exactly_the_four_codes_the_FS_writes()
+    public void The_invalid_input_list_is_exactly_the_codes_the_FS_writes()
     {
         // Read out of FS-01 §7 rather than trusted from the TheoryData above, the same discipline
-        // ParseWarningsTests.FsTable applies to the warning table: a fifth code added to §7's
-        // sentence has to arrive here as a failure, not as a row nobody added.
+        // ParseWarningsTests.FsTable applies to the warning table: a code added to §7's sentence
+        // has to arrive here as a failure, not as a row nobody added.
         string firstSentence = Fs01SectionSeven().Split('.')[0];
 
         WarningCode().Matches(firstSentence).Select(static match => match.Value).ToList()
@@ -341,6 +342,10 @@ public sealed partial class Fs01ExitMappingTests
             ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
             ("xl/workbook.xml", "<?xml version=\"1.0\" encoding=\"windows-1252\"?>"
                 + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>"))),
+
+        // §1.1's binary main part, driven from the committed fixture that exists for it.
+        ParseWarnings.BinaryWorkbookRefused =>
+            GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal)),
 
         _ => throw new InvalidOperationException(
             $"'{code}' is in InvalidInputCodes with no drive: add one rather than dropping the row."),

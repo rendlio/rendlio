@@ -36,6 +36,7 @@ public sealed partial class ParseWarningsTests
         ParseWarnings.RequiredPartMissing,
         ParseWarnings.MalformedRequiredPart,
         ParseWarnings.MalformedOptionalPart,
+        ParseWarnings.BinaryWorkbookRefused,
         ParseWarnings.StrictNamespace,
         ParseWarnings.UnknownPart,
         ParseWarnings.AlternateContentSkipped,
@@ -184,6 +185,11 @@ public sealed partial class ParseWarningsTests
             ("xl/workbook.xml", "<?xml version=\"1.0\" encoding=\"windows-1252\"?>"
                 + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>")))
             .Warning(code),
+
+        // The committed fixture, not a synthetic package: PARSE/xlsb-refusal exists for exactly
+        // this refusal, and a second hand-built .xlsb-shaped container here would be a copy of it.
+        ParseWarnings.BinaryWorkbookRefused =>
+            GraphRun.BuildFile(RepoPaths.FixtureInput(ParseFixtures.XlsbRefusal)).Warning(code),
 
         ParseWarnings.MalformedOptionalPart => GraphRun.Build(TestPackage.WithWorkbookRels(
             [Rel.Office("rId1", "worksheet", "sheet.xml")],

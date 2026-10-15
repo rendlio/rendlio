@@ -35,6 +35,13 @@ public static class ParseWarnings
     /// <summary>An optional part is not well-formed XML; it is skipped and the conversion continues (§1.4).</summary>
     public const string MalformedOptionalPart = "W1005";
 
+    /// <summary>
+    /// The main part declares the <c>.xlsb</c> binary content type (FS-01 §1.1). Its own code
+    /// rather than a <see cref="RequiredPartMissing"/> variant: that template reads "required part
+    /// missing or unreadable" and this part is neither — it is present, identified, and declined.
+    /// </summary>
+    public const string BinaryWorkbookRefused = "W1006";
+
     /// <summary>The workbook root element is in the strict ECMA-376 namespace (§2.3).</summary>
     public const string StrictNamespace = "W1008";
 
@@ -155,13 +162,6 @@ public static class ParseWarnings
         "not a recognised Excel compound file; Rendlio reads .xlsx and .xlsm only";
 
     /// <summary>
-    /// FS-01 §1.1 detail completing the <see cref="RequiredPartMissing"/> variant for a
-    /// <c>.xlsb</c> main part. Binary workbooks are permanently OUT of scope, so the message
-    /// says what to do rather than only what failed.
-    /// </summary>
-    public const string BinaryWorkbookDetail = "binary .xlsb main part; save as .xlsx and retry";
-
-    /// <summary>
     /// <see cref="PhoneticGuidePresent"/> detail when the guide text is displayed in the
     /// workbook. FS-01 spells W1025's template with an optional clause,
     /// "Phonetic guide text present{, displayed but not rendered}.", and the "when" column
@@ -179,6 +179,7 @@ public static class ParseWarnings
         new(RequiredPartMissing, "Required part missing or unreadable: {0}."),
         new(MalformedRequiredPart, "Malformed XML in required part {0}: {1}."),
         new(MalformedOptionalPart, "Malformed XML in optional part {0}; part skipped."),
+        new(BinaryWorkbookRefused, "Binary .xlsb workbook: {0}; not supported — save as .xlsx and retry."),
         new(StrictNamespace, "Strict OOXML namespace not supported until M5."),
         new(UnknownPart, "Unknown part ignored: {0}."),
         new(VbaProjectPresent, "VBA project present; macros are never executed."),
