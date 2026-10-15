@@ -57,7 +57,7 @@ public sealed record GraphPart(
 /// <c>.rels</c> part for them, so "never followed" is a property of the graph rather than a rule
 /// each reader has to observe. The warnings those parts carry (W1010–W1013, W1021, W1026) are
 /// raised by <see cref="DetectOnlyParts"/>, which consumes the finished graph, not here — this
-/// type's own warnings are W1003, W1004, W1005, W1008 and W1009.</para>
+/// type's own warnings are W1003, W1004, W1005, W1006, W1008 and W1009.</para>
 /// </remarks>
 public sealed class OpcPartGraph
 {
@@ -141,8 +141,8 @@ public sealed class OpcPartGraph
     /// <returns>The graph.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="InvalidContainerException">
-    /// A part FS-01 §1.1 requires is missing, is a <c>.xlsb</c> main part, or is malformed:
-    /// W1003 or W1004, <c>invalid-input</c>, exit 3.
+    /// A part FS-01 §1.1 requires is missing or malformed (W1003 or W1004), or the main part
+    /// declares the <c>.xlsb</c> binary content type (W1006): <c>invalid-input</c>, exit 3.
     /// </exception>
     /// <exception cref="ResourceLimitException">A limit was breached while reading (exit 4).</exception>
     public static OpcPartGraph Build(
