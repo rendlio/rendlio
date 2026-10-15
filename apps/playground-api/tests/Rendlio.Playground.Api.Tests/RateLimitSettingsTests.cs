@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Rendlio.Playground.Api.RateLimiting;
+using Rendlio.Playground.Api.Tests.Fakes;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -220,6 +221,41 @@ public sealed class RateLimitSettingsTests
         using WebApplication app = PlaygroundApiHost.Build([]);
 
         app.Services.GetRequiredService<IRateLimiter>().ShouldBeOfType<UnconfiguredRateLimiter>();
+    }
+
+    [Fact]
+    public async Task The_unconfigured_limiter_keeps_the_real_one_s_contracts()
+    {
+        // It stands in for the deployed limiter on every revision with no storage, which is every
+        // developer's `dotnet run`. A stand-in that accepted a blank address, or that ignored a
+        // cancelled request, would let a caller discover the difference only in production — where
+        // the real limiter is the one answering.
+        var limiter = new UnconfiguredRateLimiter(new RecordingLogger<UnconfiguredRateLimiter>());
+
+        (await limiter.TryAcquireAsync("203.0.113.7", default)).IsAllowed.ShouldBeTrue();
+
+        await Should.ThrowAsync<ArgumentException>(() => limiter.TryAcquireAsync(" ", default));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => limiter.TryAcquireAsync("203.0.113.7", cancelled.Token));
+    }
+
+    [Fact]
+    public void The_unconfigured_limiter_says_so_once_and_names_both_settings()
+    {
+        // The warning is the only thing standing between "the app-layer limit is off" and nobody
+        // knowing. It has to name what would turn it on, or it is a line an operator reads and
+        // cannot act on.
+        var logger = new RecordingLogger<UnconfiguredRateLimiter>();
+
+        _ = new UnconfiguredRateLimiter(logger);
+
+        logger.All.ShouldContain("Warning", Case.Sensitive);
+        logger.All.ShouldContain(PlaygroundSettings.StorageAccountKey, Case.Sensitive);
+        logger.All.ShouldContain(PlaygroundSettings.StorageEmulatorKey, Case.Sensitive);
     }
 
     [Fact]

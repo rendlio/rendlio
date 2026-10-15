@@ -177,6 +177,79 @@ public sealed class RateLimitPurgeTests
     }
 
     [Fact]
+    public async Task A_sweep_that_cannot_reach_the_table_warns_and_leaves_the_host_running()
+    {
+        // An unhandled exception out of ExecuteAsync stops the whole app by default, so an
+        // unreachable table would take GET /v1/samples down with the retention sweep — the gallery
+        // the island falls back TO. Only RequestFailedException is caught, so this proves the
+        // transport failure is survivable without also claiming a bug in the sweep would be.
+        var store = new InMemoryRateLimitCounterStore { Unreachable = true };
+        var logger = new RecordingLogger<RateLimitPurgeService>();
+
+        using var service = new RateLimitPurgeService(store, new TestClock("2026-08-24T13:00:00Z"), logger)
+        {
+            FirstSweepDelay = TimeSpan.FromMilliseconds(1),
+            SweepPeriod = TimeSpan.FromMilliseconds(5),
+        };
+
+        await service.StartAsync(CancellationToken.None);
+
+        try
+        {
+            await WaitUntilAsync(() => logger.Lines.Count > 0);
+        }
+        finally
+        {
+            await service.StopAsync(CancellationToken.None);
+        }
+
+        logger.All.ShouldContain("Warning", Case.Sensitive);
+        logger.All.ShouldContain("retention sweep", Case.Insensitive);
+
+        // ExecuteTask is how a BackgroundService reports having died. Faulted here would mean the
+        // host had been told to stop.
+        service.ExecuteTask.ShouldNotBeNull().IsFaulted.ShouldBeFalse("a warned sweep is not a stopped host");
+    }
+
+    [Fact]
+    public async Task Stopping_the_host_ends_the_sweep_rather_than_faulting_it()
+    {
+        // The timer waits on the stopping token, so a shutdown cancels it mid-wait. That has to end
+        // the loop cleanly: a BackgroundService whose ExecuteAsync faults on the way down turns
+        // every deploy into an error in the revision's last log lines.
+        var store = new InMemoryRateLimitCounterStore();
+
+        using var service = new RateLimitPurgeService(
+            store,
+            new TestClock("2026-08-24T13:00:00Z"),
+            new RecordingLogger<RateLimitPurgeService>())
+        {
+            FirstSweepDelay = TimeSpan.FromMinutes(5),
+        };
+
+        await service.StartAsync(CancellationToken.None);
+        await service.StopAsync(CancellationToken.None);
+
+        service.ExecuteTask.ShouldNotBeNull().IsFaulted.ShouldBeFalse();
+        store.Operations.ShouldBe(0, "the first tick had not come round yet");
+    }
+
+    [Fact]
+    public async Task A_cancelled_sweep_is_abandoned()
+    {
+        var store = new InMemoryRateLimitCounterStore();
+        store.Seed("caller-a", "h-2026082213", count: 4, purgeAfter: At("2026-08-24T13:00:00Z"));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => store.PurgeAsync(At("2026-08-24T13:00:00Z"), cancelled.Token));
+
+        store.Rows.Count.ShouldBe(1, "rows already deleted stay deleted, and none had been");
+    }
+
+    [Fact]
     public void The_sweep_refuses_a_null_dependency()
     {
         var store = new InMemoryRateLimitCounterStore();

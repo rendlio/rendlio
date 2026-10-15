@@ -102,6 +102,38 @@ public sealed class ArgumentContractTests
     }
 
     [Fact]
+    public async Task The_table_store_refuses_a_blank_key_before_it_reaches_the_wire()
+    {
+        // Every guard on this type runs ahead of the table client, which is what makes these
+        // assertions safe in a unit-test run: the account below does not exist and no call here
+        // opens a socket. The transport's own round trips are B2-18's Azurite leg; its documented
+        // <exception> rows are checkable now, and this is the only coverage the type has above its
+        // constructor.
+        var store = new TableRateLimitCounterStore(
+            new TableServiceClient("UseDevelopmentStorage=true"),
+            PlaygroundSettings.DefaultRateLimitsTable);
+
+        await Should.ThrowAsync<ArgumentException>(() => store.ReadAsync(" ", "h-2026082413", default));
+        await Should.ThrowAsync<ArgumentException>(() => store.ReadAsync("partition", " ", default));
+
+        await Should.ThrowAsync<ArgumentException>(
+            () => store.TryCreateAsync(" ", "h-2026082413", DateTimeOffset.UnixEpoch, default));
+        await Should.ThrowAsync<ArgumentException>(
+            () => store.TryCreateAsync("partition", " ", DateTimeOffset.UnixEpoch, default));
+
+        await Should.ThrowAsync<ArgumentException>(() => store.TryUpdateAsync(" ", "h-2026082413", 1, "etag", default));
+        await Should.ThrowAsync<ArgumentException>(() => store.TryUpdateAsync("partition", " ", 1, "etag", default));
+
+        // A blank ETag would make a conditional write unconditional, which is the one thing the
+        // multi-replica rule rests on.
+        await Should.ThrowAsync<ArgumentException>(
+            () => store.TryUpdateAsync("partition", "h-2026082413", 1, " ", default));
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => store.TryUpdateAsync("partition", "h-2026082413", -1, "etag", default));
+    }
+
+    [Fact]
     public void The_rate_limited_result_refuses_a_delay_that_is_not_positive()
     {
         // Retry-After: 0 reads as "come straight back", which is the one thing a refused caller must
