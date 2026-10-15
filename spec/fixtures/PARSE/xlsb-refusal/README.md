@@ -91,9 +91,26 @@ fixture is for.
   `[Content_Types].xml` names the type `MainPartContentTypes.BinaryWorkbook` holds, which is what
   keeps the generator's own copy of the string honest.
 - `The_committed_fixture_still_matches_its_generator`.
+- `The_fixture_README_quotes_the_message_the_run_actually_produces` — drives this input and
+  asserts that *this file* contains the sentence the run produced, and the code that carried it.
+  The "Expected outcome" line above is quoted copy, so it is checked rather than trusted.
 
-`tests/Rendlio.Ooxml.Tests/OpcPartGraphTests.cs` covers the rule itself at unit level, including
-the generic W1003 branch that must not claim `.xlsb`.
+`tests/Rendlio.Ooxml.Tests/OpcPartGraphTests.cs` and
+`tests/Rendlio.Ooxml.Tests/OpcPartGraphWalkTests.cs` cover the rule itself at unit level,
+including the generic W1003 branch that must not claim `.xlsb`. The `Walk` half is what pins
+W1006 *against* W1003 for declarations this fixture deliberately does not use:
+
+- `An_xlsb_main_part_matches_ignoring_case` — the content-type compare ignores case, and since
+  §1.1 gave the binary branch its own code that compare decides *which sentence* the user gets.
+  Tightened to ordinal, a mixed-case declaration falls through to W1003.
+- `An_xlsb_main_part_is_still_refused_as_W1006_under_any_culture` — de-DE and tr-TR, driven from
+  the mixed-case declaration so the compare is actually exercised. The capital `I` in `BINARY`
+  is the character tr-TR lower-cases to a dotless `ı`; the message is asserted verbatim, not
+  just the code, because it is quoted copy.
+- `An_xlsb_main_part_typed_by_extension_default_is_refused` — the type declared through a
+  `Default` extension rule instead of an `Override`. This fixture uses the `Override` form, so
+  this is the half the committed package cannot cover.
+
 `tests/Rendlio.Ooxml.Tests/Fs01ExitMappingTests.cs` and
 `tests/Rendlio.Ooxml.Tests/ParseWarningsTests.FsTable.cs` drive this fixture for §7's exit mapping
 and for W1006's severity.
