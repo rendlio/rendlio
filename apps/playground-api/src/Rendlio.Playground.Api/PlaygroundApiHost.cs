@@ -20,6 +20,17 @@ internal static class PlaygroundApiHost
     /// <summary>The CORS policy the whole surface runs under.</summary>
     internal const string CorsPolicyName = "playground-site";
 
+    /// <summary>
+    /// The response headers cross-origin script is allowed to read, beyond the seven the CORS
+    /// safelist grants unconditionally. One entry today: <c>Retry-After</c>, without which the
+    /// FS-16 §3.1 step 3 refusal arrives at the island unactionable.
+    /// </summary>
+    /// <remarks>
+    /// A field rather than an inline argument so the list is a thing with a name that a reviewer of
+    /// the next header can find. Kept as short as the surface allows — see the policy's comment.
+    /// </remarks>
+    private static readonly string[] ExposedResponseHeaders = ["Retry-After"];
+
     /// <summary>Builds the application.</summary>
     /// <param name="args">Process arguments, passed through to the host builder.</param>
     /// <param name="configure">
@@ -81,14 +92,26 @@ internal static class PlaygroundApiHost
         // rendlio.com calls api.rendlio.com cross-origin (an FS-16 [OPEN]; see
         // PlaygroundSettings.CorsOrigins). GET and POST are the whole surface. No credentials: this
         // API takes no cookie and no browser-managed auth, so allowing them would widen the policy
-        // for nothing. Any header, because the request headers are not the security boundary here
-        // and pinning them would break B2-08's preflight for no gain.
+        // for nothing. Any REQUEST header, because the request headers are not the security boundary
+        // here and pinning them would break B2-08's preflight for no gain.
+        //
+        // Exposure is the other direction and does not follow from AllowAnyHeader: script may read
+        // only the seven CORS-safelisted response headers (Cache-Control, Content-Language,
+        // Content-Length, Content-Type, Expires, Last-Modified, Pragma) unless
+        // Access-Control-Expose-Headers names the rest. Retry-After is not among the seven, so the
+        // FS-16 §3.1 step 3 refusal would reach the island with its actionable half unreadable —
+        // correct on the wire and null to `response.headers.get('Retry-After')`. THE RULE, for
+        // whatever B2-08 and B2-10 add next: a response header this API sets that the island has to
+        // read has to be named here too. Named one at a time and never with the "*" wildcard —
+        // a wildcard would expose every future header without anyone deciding to, which is the
+        // mistake this line exists to fix, running the other way.
         builder.Services.AddCors(options => options.AddPolicy(
             CorsPolicyName,
             policy => policy
                 .WithOrigins([.. settings.CorsOrigins])
                 .WithMethods("GET", "POST")
-                .AllowAnyHeader()));
+                .AllowAnyHeader()
+                .WithExposedHeaders(ExposedResponseHeaders)));
 
         // The clock the FS-16 §3.2 SAS expiry is measured from. Registered rather than read
         // statically so the fixture suite can assert "now + 1h" as an equality instead of a

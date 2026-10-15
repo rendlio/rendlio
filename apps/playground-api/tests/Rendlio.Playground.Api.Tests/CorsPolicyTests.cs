@@ -160,6 +160,30 @@ public sealed class CorsPolicyTests
         Header(response, "Access-Control-Allow-Credentials").ShouldBeNull();
     }
 
+    [Fact]
+    public async Task Exactly_one_response_header_is_exposed_and_it_is_not_a_wildcard()
+    {
+        // The sibling of Credentials_are_never_allowed: what the policy REFUSES to widen.
+        // RateLimitFixtureTests.The_refusal_is_readable_cross_origin_including_its_retry_after pins
+        // that Retry-After is exposed — the thing the island needs. This pins the other half, that
+        // nothing else is, which no assertion of the form "contains Retry-After" can see:
+        //
+        //   * "*" exposes every response header this API will ever set, without anyone deciding to.
+        //     It is also silently inert the moment credentials are ever allowed, so it would fail
+        //     open in one deployment and closed in the next.
+        //   * a second entry added alongside Retry-After is a widening of what cross-origin script
+        //     may read, and belongs in a review rather than in a `params` list nobody re-reads.
+        //
+        // Exposure is emitted on actual responses, not on preflight, so this asserts on a GET.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        using HttpResponseMessage response = await GetWithOrigin(server, "/v1/samples", "https://rendlio.com");
+
+        Header(response, "Access-Control-Expose-Headers")
+            .ShouldNotBeNull()
+            .ShouldBe("Retry-After");
+    }
+
     [Theory]
     [InlineData("not-a-url")]
     [InlineData("rendlio.com")]
