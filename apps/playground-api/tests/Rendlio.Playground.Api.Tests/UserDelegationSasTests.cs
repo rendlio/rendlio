@@ -147,6 +147,86 @@ public sealed class UserDelegationSasTests
             .ShouldNotBe(QueryOf(Sign(JobBlobs.Thumbnail(JobIdentifier, 2)))["sig"].ToString());
     }
 
+    [Fact]
+    public void The_same_grant_and_the_same_key_sign_to_the_same_url_every_time()
+    {
+        // Determinism pointed at a capability URL. Sign takes a clock reading from nowhere and adds
+        // no nonce, so two mints of one grant are one string — which is what makes every other
+        // assertion in this class a statement about the signer rather than about the run that
+        // happened to produce it. A signer that reached for a clock or a Guid would fail here
+        // first, and in front of a visitor it would fail as two links for one blob.
+        Sign(JobBlobs.Result(JobIdentifier)).AbsoluteUri
+            .ShouldBe(Sign(JobBlobs.Result(JobIdentifier)).AbsoluteUri);
+    }
+
+    [Fact]
+    public void The_signed_url_is_the_same_string_whatever_culture_minted_it()
+    {
+        // `se` is a formatted DateTimeOffset and `sig` is an HMAC over a string that contains it, so
+        // a signer that formatted with the ambient culture would put a different expiry — and a
+        // different signature — in every URL a differently-configured revision minted. Azure parses
+        // `se` as ISO-8601 and validates `sig` against the canonical string it rebuilds itself, so
+        // that URL is not merely odd: it is one the visitor's browser gets a 403 from.
+        //
+        // The culture is a clone of the invariant one with hostile separators rather than a named
+        // locale, because this lane inherits the repo-wide InvariantGlobalization and has no ICU
+        // data to make `de-DE` out of — the same helper, for the same reason, as the engine's
+        // IrCultureInvarianceTests.
+        string invariant = Sign(JobBlobs.Result(JobIdentifier)).AbsoluteUri;
+
+        string hostile = InHostileCulture(() => Sign(JobBlobs.Result(JobIdentifier)).AbsoluteUri);
+
+        hostile.ShouldBe(invariant);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> under a culture that formats dates and numbers unlike the
+    /// invariant one, then restores the culture.
+    /// </summary>
+    /// <typeparam name="T">The body's result.</typeparam>
+    /// <param name="body">The body.</param>
+    /// <returns>The body's result.</returns>
+    /// <remarks>
+    /// <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution context only, so a
+    /// concurrently running test collection is unaffected — and the body below is synchronous, so
+    /// it cannot outlive the restore.
+    /// </remarks>
+    private static T InHostileCulture<T>(Func<T> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = HostileCulture();
+
+            // Self-check: without it, a culture that stopped being hostile would make the test above
+            // pass by asserting that invariant equals invariant.
+            ExpiresAt.UtcDateTime.ToString("G", CultureInfo.CurrentCulture).ShouldBe("2026!24!08 13?00?00");
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>
+    /// A clone of the invariant culture whose dates and numbers read nothing like ISO-8601. Needs no
+    /// ICU data, which this lane does not have.
+    /// </summary>
+    private static CultureInfo HostileCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NumberDecimalSeparator = ",";
+        culture.NumberFormat.NegativeSign = "!";
+        culture.DateTimeFormat.DateSeparator = "!";
+        culture.DateTimeFormat.TimeSeparator = "?";
+        culture.DateTimeFormat.ShortDatePattern = "yyyy!dd!MM";
+        culture.DateTimeFormat.LongTimePattern = "HH?mm?ss";
+        return culture;
+    }
+
     /// <summary>A delegation key of the shape the account issues, with a signable value.</summary>
     /// <remarks>
     /// <para>The value is the HMAC key, so it has to be base64 — but it is a credential for nothing:
