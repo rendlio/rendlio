@@ -699,6 +699,15 @@ record outside this contract is a `500`, not a `404` — see the `[OPEN]` below.
 Anything else in the record — `exitCode`, `pages`, `startedUtc`, `finishedUtc` — is ignored, not
 rejected.
 
+**`errorCode` is the name FS-16 does not quote, and it is now settled (RE-407).** §4 and §5 quote the
+`running` and `done` documents as literal JSON and not the `failed` one, so the failure reason's
+property was each lane's to guess — and both did, differently: the worker wrote `error` (its
+`W-OPEN-1`), this API read `errorCode`, and until the store adapters register, nobody would have seen
+it. Every real failure would have arrived with the field absent, been projected to `internal_error`,
+and taken the drift warning with it, so the four codes above could never reach a caller. The worker
+now writes `errorCode` and its `StatusAndReportTests` reads this lane's `JobStatusDocument` off disk
+to hold the two names together — rename either alone and the worker's suite goes red.
+
 Two of the four values are refused rather than guessed. A `status` outside the four would have to be
 either invented on the wire or silently folded into one of them, and both tell a caller something
 untrue about its job. A `mode` that is present but is neither value is refused for a sharper reason:
