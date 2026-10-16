@@ -12,6 +12,17 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- SkiaSharp's own nuspec pulls in the Win32 and macOS native satellites but never a Linux
+         one, so on Linux `libSkiaSharp` is simply absent and the first SkiaSharp call throws
+         DllNotFoundException out of a static constructor. Measured, not assumed:
+         `linux-gate.ps1 tests/Rendlio.Text.Tests` without this line fails exactly the eight
+         face-parse theory cases and passes the other 39 — the docs/DEVELOPMENT.md §6 shape,
+         green on Windows and red on the runner. Here rather than in src/Rendlio.Text because a
+         Linux-only native package on the library would land in every consumer's graph including
+         Windows ones; the CLI's per-RID publish (FS-00 §5) is where the shipping side of this
+         belongs, and it is a separate change. NoDependencies is the variant the dependency policy
+         already records: it needs no fontconfig on the host. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
   </ItemGroup>
 
   <ItemGroup>

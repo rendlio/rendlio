@@ -5,4 +5,75 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Both are pinned in Directory.Packages.props, both are MIT, and both are recorded in
+         spec/dependency-policy.json against this project by name — SkiaSharp "Raster + canvas for
+         src/Rendlio.Text and src/Rendlio.Render.Png", HarfBuzzSharp "FS-06 text shaping" — so
+         neither needs an ADR of its own (FS-00 §5; ADR-011 covers the vendored fonts, which are a
+         different kind of dependency and the one the licence gate cannot yet see).
+         They are declared here, ahead of the code that calls them, because this project is being
+         built by several children of the FS-06 front in parallel and a package line added three
+         times is three conflicts in one file. SkiaSharp lands first in anger in FS-06 §5's metrics
+         and in the §2 face-parse sanity check; HarfBuzzSharp in §6's shaping pipeline.
+         Each of the two brings a Win32 and a macOS native-asset satellite with it — their own
+         nuspecs depend on those for every non-mobile target framework, so they are not declinable
+         — which is four new transitive packages in six lock files. All four are MIT by the same
+         nuspec expression and are now recorded in spec/dependency-policy.json beside the Linux
+         satellites that were already there; without those rows the dependency-policy gate reports
+         DEP003 and CI is red.
+         That gate is named here by its policy file rather than by its tools/ directory on purpose:
+         SupplyChainWiringTests keeps it out of the product by searching every src/ project file for
+         its name as plain text, so prose that spells it reads as a reference. Same trap
+         Rendlio.NumberFormats.csproj's own header warns about, from the other side. -->
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="HarfBuzzSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- FS-06 §6 shapes styled runs into IR TextRun ops, so the shaping child emits types this
+         project owns none of. Rendlio.Ir is a leaf library (FS-00 §4), so the edge only points
+         this way. -->
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <!-- FS-06 §1's reporting contract: every substitution is a fonts.substitutions[] row and a
+         W5xxx recorded through ReportBuilder at the moment of decision (FS-00 §3 R2, FS-09 §6).
+         Also a leaf library. -->
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+    <!-- FS-06 §1's sandbox paragraph: whichever code assembles the font sources for steps 1–2
+         reads SandboxPolicy.AllowsUserFontDirectories / AllowsSystemFonts rather than inferring
+         them from the options, because RENDLIO_FONTS_DIR arrives from the environment and an
+         option-level check alone would leave a route to a non-bundled font open (FS-12 §16.1–2,
+         §12.4). SandboxPolicy lives in Rendlio.Ooxml, upstream of this project in pipeline order,
+         so FS-00 §4's downward rule holds. -->
+    <ProjectReference Include="..\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- FS-06 §2's eight faces and two SIL OFL 1.1 texts. Provenance, hashes and licence
+         identifiers are in Assets/manifest.json and docs/adr/011-bundled-fonts-carlito-caladea.md.
+
+         Embedded rather than copied beside the assembly, because FS-06 §1 step 2 turns system
+         fonts OFF by default and FS-12 §12.4 admits no route to a non-bundled font under the
+         sandbox: a bundled set that could be edited, or lost by a single-file publish, would make
+         both promises conditional on the deployment.
+
+         LogicalName is stated rather than left to the SDK's default of
+         $(RootNamespace).<dotted path>. The default is identical to these strings today, which is
+         exactly the problem — renaming Assets/Fonts/ would silently rename the runtime contract
+         that Assets/manifest.json's `resource` column and BundledAssetsTests both spell out. -->
+    <None Remove="Assets\**" />
+    <None Include="Assets\README.md" />
+    <EmbeddedResource Include="Assets\manifest.json"
+                      LogicalName="Rendlio.Text.Assets.manifest.json" />
+    <EmbeddedResource Include="Assets\Fonts\*.ttf"
+                      LogicalName="Rendlio.Text.Assets.Fonts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Licenses\*.txt"
+                      LogicalName="Rendlio.Text.Assets.Licenses.%(Filename)%(Extension)" />
+    <!-- FS-06 §2 also ships the texts as files, in a `licenses/` directory beside the binary. The
+         NuGet-package and Docker-image spellings of that are M2 PKG items; this is the build-output
+         one, and it flows to every project that references this one. -->
+    <None Include="Assets\Licenses\*.txt"
+          Link="licenses\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

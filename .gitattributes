@@ -40,6 +40,15 @@
 *.woff binary
 *.woff2 binary
 
+# The FS-06 §2 bundled licence texts, beside the faces above. Their bytes are pinned by a sha256
+# in src/Rendlio.Text/Assets/manifest.json and by tests/Rendlio.Text.Tests/BundledAssetsTests, so
+# a checkout that rewrote their line endings would redden a build over a diff nobody can see —
+# the same property the fuzz seeds have, and the same treatment. `* text=auto eol=lf` above
+# already delivers LF and both files arrived from upstream as LF, so this changes no byte today;
+# it makes byte-exactness definitional rather than incidental. The .ttf faces themselves are
+# already covered by `*.ttf binary`, and manifest.json is ordinary text that must stay LF.
+src/Rendlio.Text/Assets/Licenses/** -text
+
 # Golden IR files and compat reports are JSON text and must diff cleanly in PRs —
 # they are the unit-level oracle (FS-00).
 *.ir.json text eol=lf
