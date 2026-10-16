@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Jobs;
 
@@ -8,7 +9,7 @@ namespace Rendlio.Playground.Worker.Tests;
 /// <summary>
 /// The <c>status.json</c> documents FS-16 §5 writes, and the compat-report fields it reads.
 /// </summary>
-public sealed class StatusAndReportTests
+public sealed partial class StatusAndReportTests
 {
     private static readonly DateTimeOffset Instant =
         new(2026, 8, 19, 9, 15, 0, TimeSpan.Zero);
@@ -67,10 +68,40 @@ public sealed class StatusAndReportTests
     {
         JsonElement document = Parse(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant));
 
+        // The names are spelled out here, not read off JobStatus.FailureProperty as they were until
+        // RE-407: an expectation built from the constant is satisfied by whatever the constant says,
+        // so it passed just as green while the worker wrote `error` and the API read `errorCode`.
         document.EnumerateObject().Select(property => property.Name)
-            .ShouldBe(["status", JobStatus.FailureProperty, "finishedUtc"]);
+            .ShouldBe(["status", "errorCode", "finishedUtc"]);
         document.GetProperty("status").GetString().ShouldBe("failed");
-        document.GetProperty(JobStatus.FailureProperty).GetString().ShouldBe("timeout");
+        document.GetProperty("errorCode").GetString().ShouldBe("timeout");
+    }
+
+    [Fact]
+    public void Given_the_APIs_own_reader_When_it_is_compared_Then_it_reads_the_property_this_worker_writes()
+    {
+        // W-OPEN-1: FS-16 quotes the `running` and `done` documents as literal JSON and not the
+        // `failed` one, so this property name is the two lanes' to agree on rather than the FS's to
+        // hand down. Nothing compared them until RE-407, and they did not agree — the worker wrote
+        // `error`, the API's record read `errorCode`, and every real failure would therefore have
+        // reached a caller as `internal_error` with the four published §3.2 codes unreachable.
+        //
+        // Compared as source text rather than through a reference to the API's assembly: these are
+        // two independently deployed services, and a ProjectReference between their lanes would be a
+        // dependency-graph change (ADR-010) to assert one string. The pattern is anchored on the
+        // member name, so a later member with its own JsonPropertyName cannot be read in its place.
+        string reader = FindApiJobStatusDocument();
+        Match attribute = ApiFailurePropertyAttribute().Match(File.ReadAllText(reader));
+
+        attribute.Success.ShouldBeTrue(
+            $"no [property: JsonPropertyName(...)] on the ErrorCode member of '{reader}'. If the "
+            + "API's record has been reshaped, this test is the thing that has to be taught the new "
+            + "shape — the two lanes agreeing is what it exists to check.");
+
+        attribute.Groups["name"].Value.ShouldBe(
+            JobStatus.FailureProperty,
+            "the API reads a different property of status.json than this worker writes, so every "
+            + "failed job would be answered as internal_error. Change both, or neither.");
     }
 
     [Fact]
@@ -325,6 +356,52 @@ public sealed class StatusAndReportTests
 
     private static JsonElement Parse(byte[] document) =>
         JsonDocument.Parse(document).RootElement.Clone();
+
+    /// <summary>
+    /// The API lane's <c>status.json</c> reader, found by walking up from the test assembly the way
+    /// <see cref="StubCli"/> finds the stub's binary — both lanes are directories under
+    /// <c>apps/</c> and both are members of <c>apps/apps.sln</c>.
+    /// </summary>
+    /// <remarks>
+    /// Never falls back to "not found": a suite that cannot locate the file it is comparing against
+    /// must fail rather than pass, because a skipped contract reads as a kept one.
+    /// </remarks>
+    private static string FindApiJobStatusDocument()
+    {
+        const string relativePath =
+            "playground-api/src/Rendlio.Playground.Api/Jobs/JobStatusDocument.cs";
+
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (directory.Name == "apps")
+            {
+                string candidate = Path.Combine(
+                    directory.FullName,
+                    relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+                File.Exists(candidate).ShouldBeTrue(
+                    $"'{candidate}' does not exist, so this worker's status.json contract cannot be "
+                    + "held against the API that reads it.");
+
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            $"no apps/ directory above '{AppContext.BaseDirectory}', so {relativePath} cannot be resolved.");
+    }
+
+    /// <summary>
+    /// The <c>JsonPropertyName</c> the API's status record reads its failure code under.
+    /// </summary>
+    /// <returns>The matcher; group <c>name</c> is the property name.</returns>
+    [GeneratedRegex(
+        """\[property:\s*JsonPropertyName\("(?<name>[^"]*)"\)\]\s*string\?\s+ErrorCode""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ApiFailurePropertyAttribute();
 
     private static CompatReport ReadReport(string json)
     {

@@ -82,16 +82,24 @@ internal static class JobStatus
     /// The property carrying the <see cref="JobFailureReason"/> on a <see cref="Failed"/> document.
     /// </summary>
     /// <remarks>
-    /// <b>[OPEN] — the one field name here FS-16 does not quote.</b> §4 and §5 spell the outcomes as
-    /// <c>failed/internal_error</c>, <c>failed/invalid_input</c>, <c>failed/resource_limit</c> and
-    /// <c>failed/timeout</c> — a status and a reason — but only the <c>running</c> and <c>done</c>
-    /// documents appear in the FS as literal JSON, so the reason's property name is undefined. The
-    /// documented fallback implemented here is <c>error</c>, the natural pairing with that spelling.
-    /// It is a constant so that an FS-16 amendment is one edit and not a search; the API's status
-    /// endpoint (B2-09) has to agree with whatever it says, which is why this is worth resolving
-    /// rather than leaving to two independent guesses.
+    /// <para><b>[W-OPEN-1, RESOLVED] — the one field name here FS-16 does not quote.</b> §4 and §5
+    /// spell the outcomes as <c>failed/internal_error</c>, <c>failed/invalid_input</c>,
+    /// <c>failed/resource_limit</c> and <c>failed/timeout</c> — a status and a reason — but only the
+    /// <c>running</c> and <c>done</c> documents appear in the FS as literal JSON, so the reason's
+    /// property name is the two lanes' to settle. It is settled as <c>errorCode</c>: the name the
+    /// API's reader publishes it under (<c>JobStatusDocument</c>'s record, documented in
+    /// <c>apps/playground-api/README.md</c>), and the accurate one, because the value is a member of
+    /// a closed four-code set rather than a sentence. A bare <c>error</c> invites the sentence — and
+    /// a document carrying both a code and a human message, which the API's suite already exercises,
+    /// reads correctly only when the code says it is one.</para>
+    /// <para>It stays a constant so that an FS-16 amendment is one edit and not a search. What keeps
+    /// the two lanes from drifting apart again is not the constant, though — it is
+    /// <c>StatusAndReportTests</c>, which reads the API's reader off disk and fails when either side
+    /// is renamed alone. Until that test existed both sides were free to guess, and they did: the
+    /// worker wrote <c>error</c>, the API read <c>errorCode</c>, and every real failure would have
+    /// surfaced to a caller as <c>internal_error</c>.</para>
     /// </remarks>
-    internal const string FailureProperty = "error";
+    internal const string FailureProperty = "errorCode";
 
     /// <summary>
     /// The instant format the two quoted documents use: <c>2026-08-19T09:15:00Z</c>.
@@ -167,7 +175,7 @@ internal static class JobStatus
         });
 
     /// <summary>
-    /// Step 4 / §4 poison: <c>{ "status": "failed", "error": "...", "finishedUtc": ... }</c>.
+    /// Step 4 / §4 poison: <c>{ "status": "failed", "errorCode": "...", "finishedUtc": ... }</c>.
     /// </summary>
     /// <param name="reason">Which of the four FS-16 §5 failures this was.</param>
     /// <param name="finishedUtc">When the worker gave up.</param>
