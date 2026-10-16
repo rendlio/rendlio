@@ -11,10 +11,19 @@ namespace Rendlio.Playground.Api.Jobs;
 /// document's fields for the convert pipeline only (<c>status</c>, <c>exitCode</c>, <c>pages</c>,
 /// <c>thumbnails</c>, <c>startedUtc</c>/<c>finishedUtc</c>), and §3.4 requires this endpoint to
 /// answer a diagnose job with <c>reportUrl</c> alone — which it cannot do unless the document says
-/// which pipeline ran. <see cref="Mode"/> is the minimal discriminator that closes that gap; the
-/// README records the whole contract, the worker (B2-04/05) writes it, and neither side guessed it
-/// silently.
+/// which pipeline ran. <see cref="Mode"/> is the minimal discriminator that closes that gap and the
+/// README records the whole contract, so neither side guessed it silently.
 /// </para>
+/// <para><b>The worker does not write it yet, and that is a live gap rather than a caveat.</b> Its
+/// <c>done</c> record is §5 step 6's list for BOTH modes, so <see cref="JobRunState.Done"/> plus an
+/// absent <see cref="Mode"/> — which <see cref="Parse"/> reads as <see cref="JobMode.Convert"/>,
+/// per the README's <c>[OPEN]</c> 3 — is what a finished DIAGNOSIS looks like today. The consequence
+/// is one layer out, in <see cref="JobStatusResolver"/>: <c>resultUrl</c> and <c>thumbnails</c> for a
+/// job that rendered nothing. The fix is the producer's (a filed work item against
+/// <c>apps/converter-worker/</c>) and this reader is deliberately NOT changed to guess around it —
+/// defaulting the absent case to diagnose would withhold a real conversion's PDF from the visitor who
+/// asked for it. Two tests in this lane pin the current answer so the producer's fix turns them red:
+/// see <c>JobStatusModeSeamTests</c> and <c>DiagnoseFixtureTests</c>.</para>
 /// <para><b>Unread fields are ignored, never rejected.</b> <c>exitCode</c>, <c>pages</c> and the two
 /// timestamps are the worker's and the operator's; FS-16 §3.2's response carries none of them, so
 /// this API neither needs them nor may echo them. A document carrying more than this type names is
