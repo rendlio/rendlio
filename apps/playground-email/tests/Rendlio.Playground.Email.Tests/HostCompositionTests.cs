@@ -151,6 +151,55 @@ public sealed class HostCompositionTests
     }
 
     [Fact]
+    public void Deleting_through_the_unconfigured_queue_refuses_with_the_same_explanation()
+    {
+        // Both verbs, not just the one the drain reaches first. A DeleteAsync that quietly returned a
+        // completed task would make the port look half-implemented: the drain would report a clean
+        // execution for messages it never removed.
+        using IHost host = Build();
+
+        IEmailQueue queue = host.Services.GetRequiredService<IEmailQueue>();
+
+        NotSupportedException failure = Should.Throw<NotSupportedException>(
+            () => { _ = queue.DeleteAsync(new QueueMessageLease("m1", "receipt", "{}", 1), CancellationToken.None); });
+        failure.Message.ShouldBe(UnconfiguredEmailQueue.Explanation);
+    }
+
+    [Fact]
+    public async Task A_failure_the_drain_could_not_absorb_is_still_an_exit_code_and_the_host_still_stops()
+    {
+        // The backstop in EmailJobHost.RunAsync, which nothing else in this suite reaches. EmailDrain
+        // handles a broken queue and a refused send itself; what it does NOT wrap is the recording that
+        // follows an accepted send, so a metrics port that threw would take the whole drain with it.
+        //
+        // The claim being pinned is the platform contract, not the metric: whatever escapes, the process
+        // RETURNS A CODE rather than dying on a signal — an operator reading an ACA Job execution must
+        // not see a segfault where the truth is a bug — and the host is stopped either way, because on
+        // this path the log is the only record of what happened and an unflushed pipeline loses it.
+        using RecordingLoggerProvider logs = new();
+        InMemoryEmailQueue queue = new();
+        queue.Enqueue(Messages.ProducerExample);
+
+        using IHost host = Build(services: builder =>
+        {
+            builder.Logging.AddProvider(logs);
+            builder.Services.AddSingleton<IEmailQueue>(queue);
+            builder.Services.AddSingleton<IEmailSender>(new RecordingEmailSender());
+            builder.Services.AddSingleton<IMetrics>(new ThrowingMetrics());
+        });
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        exitCode.ShouldBe(DrainOutcome.Failure);
+        host.Services.GetRequiredService<IHostApplicationLifetime>()
+            .ApplicationStopped.IsCancellationRequested
+            .ShouldBeTrue("the stop is in a finally so a drain that threw still flushes the log");
+        logs.Lines.ShouldContain(
+            line => line.Contains("job execution failed", StringComparison.Ordinal),
+            "the failure is logged rather than swallowed on the way to the exit code");
+    }
+
+    [Fact]
     public void Nothing_in_the_host_is_a_hosted_service()
     {
         // An ACA Job drains once and exits; a BackgroundService would have to stop the application to end
@@ -159,6 +208,15 @@ public sealed class HostCompositionTests
 
         host.Services.GetServices<IHostedService>()
             .ShouldNotContain(service => service is BackgroundService);
+    }
+
+    /// <summary>
+    /// An <see cref="IMetrics"/> that fails, standing in for anything the drain does not wrap.
+    /// </summary>
+    private sealed class ThrowingMetrics : IMetrics
+    {
+        public void Count(string name, long value = 1, IReadOnlyDictionary<string, string>? dimensions = null) =>
+            throw new InvalidOperationException("the metrics port failed");
     }
 
     /// <summary>
