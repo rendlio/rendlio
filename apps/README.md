@@ -13,10 +13,11 @@ holds the playground service; it holds no engine code and never will.
 |---|---|---|---|
 | `apps/playground-api/` | B2 (playground) | permanent | the FS-16 HTTP surface: upload, job status, artefact download |
 | `apps/converter-worker/` | B2 (playground) | permanent | the queue worker that runs the `rendlio` CLI as a child process (FS-00 §4, FS-16 §1) |
+| `apps/playground-email/` | B2 (playground) | permanent | the FS-16 §1 `playground-email` ACA Job: drains the §7 `emails` queue and sends the `playground-report` message through Postmark |
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 
-All five exist today. `apps/playground-api/` is the FS-16
+All six exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 landed the §3.1 ladder in full
@@ -31,7 +32,13 @@ run, the step 6 artefact uploads, the step 8 `emails` enqueue and the §3.1 corp
 the `emails` and corpus adapters are still ahead of us. The ports stayed either way: every §5 branch
 is a queue or blob state, and a suite that needed a container to assert them would be run rarely and
 trusted less.
-Review routing for all five is the block at
+`apps/playground-email/` is the FS-16 §7 consumer of that queue as of B2-13 — the message contract,
+the one-email-per-job rule, the `playground-report` template, the Postmark request and the image —
+behind one port, `IEmailQueue`, whose Azure adapter is the `emails` one named just above and waits
+on the dependency paragraph below. It is a lane root of its own and **not** a subdirectory of
+`apps/converter-worker/`, which is where the B2 plan put it; the reason is measured rather than
+preferred and is in that lane's own README under "Why this is its own lane root".
+Review routing for all six is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
 slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file
@@ -131,7 +138,10 @@ in those lists too, as of RE-358** — and B2-04b is the item that spent the wid
 `Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. The rule
 the widening was needed for still stands for the next id: widen the `projects` lists in the **same
 change** that adds the reference, never after it, because `build.yml` runs the gate on every PR and
-a `DEP008` filed on its own makes the **engine's** CI red for everyone.
+a `DEP008` filed on its own makes the **engine's** CI red for everyone. **`apps/playground-email/`
+is now the directory in that state** — B2-13 landed it on zero Lane B pins, its host arriving on the
+same `FrameworkReference` and its queue sitting behind a port, so the item is open rather than
+already breached; the one it needs is what its `Azure.Storage.Queues` adapter consumes.
 
 One divergence inside the lane is worth knowing before it surprises someone: the two services
 resolve **different `Azure.Core` versions** — `1.62.0` in `apps/playground-api`, whose

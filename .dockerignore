@@ -1,0 +1,31 @@
+# .dockerignore — the exclusions every image built from this repository needs.
+#
+# At the repo root because a Docker build context cannot reach above its own directory and central
+# package management makes the root the only workable context for any project here
+# (apps/playground-email/Dockerfile says why).
+#
+# THIS FILE IS LOAD-BEARING, not housekeeping. A developer's working tree carries bin/ and obj/
+# from a Windows build; obj/project.assets.json records absolute Windows paths and the host's
+# NuGet cache location, so copying one into a Linux image makes `dotnet publish --no-restore`
+# either fail or build against a graph resolved somewhere else. Excluding them is what makes an
+# image build reproduce from source rather than from whatever was last built locally.
+
+# Build output and restore state — see above.
+**/bin/
+**/obj/
+artifacts/
+
+# History and tooling that no image needs, and that would invalidate a layer on every commit.
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+**/*.user
+
+# The corpus checkout (FS-13) is large and reaches no image.
+corpus/
+
+# Docker's own files.
+.dockerignore
+**/Dockerfile
