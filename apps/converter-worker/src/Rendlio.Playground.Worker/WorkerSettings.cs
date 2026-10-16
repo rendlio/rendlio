@@ -70,9 +70,10 @@ internal sealed class WorkerSettings
     /// <remarks>
     /// A setting because FS-16 OPEN-2 has not settled the thumbnail count. The FS text says <c>1-3</c>,
     /// so <c>1-3</c> ships; the day OPEN-2 answers differently it is a revision setting and not a
-    /// release. Grammar per FS-10 §2 (<c>all</c>, or a comma-separated list of pages and ascending
-    /// ranges), validated by <see cref="Read"/> so a malformed value fails the revision rather than
-    /// turning every thumbnail run into an FS-10 exit 3.
+    /// release. Validated by <see cref="Read"/> so a malformed value fails the revision rather than
+    /// turning every thumbnail run into an FS-10 exit 3 — and validated more strictly than FS-10 §2's
+    /// grammar, because the count is consumed as a range rather than as a set. See
+    /// <see cref="ReadThumbnailPages"/>.
     /// </remarks>
     internal const string ThumbnailPagesKey = "PLAY_THUMB_PAGES";
 
@@ -369,14 +370,20 @@ internal sealed class WorkerSettings
     }
 
     /// <summary>
-    /// Validates a <c>--pages</c> selection against the FS-10 §2 grammar: <c>all</c>, or a
-    /// comma-separated list of 1-based pages and ascending ranges.
+    /// Validates a <c>--pages</c> selection: <c>all</c>, or a <b>leading contiguous</b> range from 1.
     /// </summary>
     /// <remarks>
-    /// Validated here rather than left to the CLI for the same reason every other value is: the CLI's
-    /// answer to a malformed selection is exit 3 on every job, silently reported as zero thumbnails.
-    /// Not <em>interpreted</em> here, though — how many pages <c>1-3</c> selects from a 2-page document
-    /// is the CLI's business, and the worker counts the files that appeared.
+    /// <para>Validated here rather than left to the CLI for the same reason every other value is: the
+    /// CLI's answer to a malformed selection is exit 3 on every job, silently reported as zero
+    /// thumbnails. Not <em>interpreted</em> here, though — how many pages <c>1-3</c> selects from a
+    /// 2-page document is the CLI's business, and the worker counts the files that appeared.</para>
+    /// <para><b>Stricter than FS-10 §2, on purpose.</b> The grammar there allows gaps (<c>1,4-5</c>),
+    /// and this refuses them, because the count this setting produces is consumed as a <em>range</em>:
+    /// the FS-16 §3.2 <c>done</c> response mints one SAS URL per page from 1 to the <c>thumbnails</c>
+    /// count, so <c>1,4-5</c> would advertise three thumbnails of which two were never produced. The
+    /// coupling is real either way; the choice is between enforcing it at boot and documenting it in
+    /// prose, and this file's own doctrine is that a malformed value should fail the revision rather
+    /// than every job it touches.</para>
     /// </remarks>
     private static string ReadThumbnailPages(string? configured)
     {
@@ -391,30 +398,36 @@ internal sealed class WorkerSettings
             return pages;
         }
 
+        // The selection has to cover 1..N with no gap, so `expected` walks up from 1 and every token
+        // has to continue it. That is stricter than FS-10 §2's grammar and deliberately so — see the
+        // remark above.
+        int expected = 1;
         foreach (string token in pages.Split(','))
         {
             string[] bounds = token.Split('-');
-            bool usable = bounds.Length switch
-            {
-                1 => Page(bounds[0]) is > 0,
-                2 => Page(bounds[0]) is { } first and > 0 && Page(bounds[1]) is { } last && last >= first,
-                _ => false,
-            };
+            int? first = bounds.Length is 1 or 2 ? Page(bounds[0]) : null;
+            int? last = bounds.Length == 2 ? Page(bounds[1]) : first;
 
-            if (!usable)
+            if (first != expected || last is not { } end || end < expected)
             {
                 throw Malformed(
                     ThumbnailPagesKey,
                     configured,
-                    "expected 'all', or a comma-separated list of 1-based pages and ascending ranges "
-                    + "such as '1-3' or '1,4-5' (FS-10 §2)");
+                    "expected 'all', or a leading contiguous page range starting at 1 — '1', '1-3' or "
+                    + "'1,2,3'. FS-10 §2 also allows gaps ('1,4-5'), but the FS-16 §3.2 `done` response "
+                    + "mints one URL per page from 1 to the thumbnail COUNT, so a gap would advertise "
+                    + "artefacts that were never produced");
             }
+
+            expected = end + 1;
         }
 
         return pages;
 
         static int? Page(string value) =>
-            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int page) ? page : null;
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int page) && page >= 1
+                ? page
+                : null;
     }
 
     /// <summary>

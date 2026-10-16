@@ -96,6 +96,15 @@ public sealed class WorkerSettingsTests
     [InlineData(WorkerSettings.ThumbnailPagesKey, "first three")]
     [InlineData(WorkerSettings.ThumbnailPagesKey, "1-3,")]
     [InlineData(WorkerSettings.ThumbnailPagesKey, "1-2-3")]
+
+    // Legal FS-10 §2 selections, refused here anyway: each leaves a gap below its highest page, and
+    // the FS-16 §3.2 `done` response mints one URL per page from 1 to the COUNT. `1,4-5` would
+    // advertise three thumbnails of which two were never produced.
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "2-3")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1,4-5")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1,3")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "9-9")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1-3,3")]
     [InlineData(WorkerSettings.CorpusInboxEnabledKey, "1")]
     [InlineData(WorkerSettings.CorpusInboxEnabledKey, "yes")]
     [InlineData(WorkerSettings.CorpusCopyFailedKey, "on")]
@@ -117,14 +126,18 @@ public sealed class WorkerSettingsTests
     [Theory]
     [InlineData("all")]
     [InlineData("1")]
+    [InlineData("1-1")]
     [InlineData("1-3")]
-    [InlineData("1,4-5,9")]
-    [InlineData("2-2")]
-    public void Given_a_page_selection_the_FS10_grammar_allows_When_it_is_read_Then_it_is_passed_through(
+    [InlineData("1,2,3")]
+    [InlineData("1-2,3")]
+    [InlineData("1,2-4")]
+    public void Given_a_leading_contiguous_page_selection_When_it_is_read_Then_it_is_passed_through(
         string configured)
     {
-        // FS-10 §2: "all (default) | 1-5,8". Validated, never interpreted — how many pages `1-3`
-        // selects from a two-page document is the CLI's business, and the worker counts what appeared.
+        // Validated, never interpreted — how many pages `1-3` selects from a two-page document is the
+        // CLI's business, and the worker counts what appeared. What IS interpreted is contiguity from 1,
+        // and only because the count is consumed as a range downstream; the spelling is passed through
+        // untouched, so `1,2,3` reaches the CLI as `1,2,3`.
         Read((WorkerSettings.ThumbnailPagesKey, configured)).ThumbnailPages.ShouldBe(configured);
     }
 
