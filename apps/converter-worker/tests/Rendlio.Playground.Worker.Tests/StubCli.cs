@@ -34,6 +34,21 @@ internal static class StubCli
     internal static string Path => LazyPath.Value;
 
     /// <summary>
+    /// The <c>LastWriteTime</c> every entry of <see cref="ValidWorkbook"/> is stamped with.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Fixed, and it has to be.</b> <see cref="ZipArchive"/> defaults an entry's
+    /// <c>LastWriteTime</c> to the current instant and writes it into the local and central headers, so
+    /// two calls to <see cref="ValidWorkbook"/> either side of a second boundary return <em>different
+    /// bytes</em>. Every row that put the workbook somewhere and then compared it against a freshly
+    /// built one was therefore a coin flip on a two-second-long test — measured, not supposed: the
+    /// FS-16 §3.1 corpus row failed roughly one run in three before this was pinned.</para>
+    /// <para>FS-16 §4's own example instant, so the fixture and the message fixtures read the same. Any
+    /// value in the DOS range (1980–2107) would do; a varying one would not.</para>
+    /// </remarks>
+    internal static readonly DateTimeOffset FixtureInstant = new(2026, 8, 19, 9, 15, 0, TimeSpan.Zero);
+
+    /// <summary>
     /// A minimal workbook the stub accepts: a ZIP whose <c>xl/workbook.xml</c> declares two sheets.
     /// </summary>
     /// <remarks>
@@ -42,13 +57,15 @@ internal static class StubCli
     /// acceptance criteria (magic <c>PK</c>, an <c>xl/workbook.xml</c>, at least one <c>sheet</c>
     /// element), so the fixture states them rather than hiding them in a binary.
     /// </remarks>
-    /// <returns>The workbook bytes.</returns>
+    /// <returns>The workbook bytes. Identical on every call — see <see cref="FixtureInstant"/>.</returns>
     internal static byte[] ValidWorkbook()
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
             ZipArchiveEntry entry = zip.CreateEntry("xl/workbook.xml");
+            entry.LastWriteTime = FixtureInstant;
+
             using Stream content = entry.Open();
             content.Write(Encoding.UTF8.GetBytes(
                 """
