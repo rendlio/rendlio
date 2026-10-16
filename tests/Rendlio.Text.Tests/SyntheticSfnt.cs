@@ -1,0 +1,483 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Text;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// Builds sfnt font files byte by byte, so the reader's contract can be pinned on faces the
+/// vendored set does not contain.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The eight bundled faces (FS-06 §2) are the ground truth for what the reader must get
+/// <i>right</i> — they are real fonts, and <c>BundledFontProvenanceTests</c> already holds their
+/// tables to their manifest. What they cannot be is wrong: all eight are TrueType 1.0, carry a
+/// format 4 Windows BMP <c>cmap</c> and no format 12 one, map every digit, and set
+/// <c>numberOfHMetrics</c> equal to <c>numGlyphs</c> so no glyph ever falls in the trailing-advance
+/// run. Three of the paths FS-06 §4 depends on — format 12 coverage, the trailing run, and every
+/// malformed-table refusal — are therefore unreachable from them.
+/// </para>
+/// <para>
+/// So the tables here are written rather than found. Every field the reader looks at is a parameter;
+/// the ones it ignores (checksums, the <c>head</c> dates, the format 4 binary-search hints) are
+/// written to their correct values anyway, so that a sibling child which starts reading them finds
+/// a font rather than a fixture.
+/// </para>
+/// </remarks>
+internal static class SyntheticSfnt
+{
+    /// <summary><c>sfntVersion</c> 1.0 — TrueType outlines.</summary>
+    internal const uint TrueTypeVersion = 0x0001_0000;
+
+    /// <summary><c>sfntVersion</c> <c>'OTTO'</c> — CFF outlines.</summary>
+    internal const uint OpenTypeCffVersion = 0x4F54_544F;
+
+    /// <summary><c>sfntVersion</c> <c>'ttcf'</c> — a TrueType collection header (FS-06 OPEN-7).</summary>
+    internal const uint CollectionVersion = 0x7474_6366;
+
+    /// <summary>Bytes of offset table before the first directory record.</summary>
+    internal const int OffsetTableLength = 12;
+
+    /// <summary>Bytes in one table directory record.</summary>
+    internal const int DirectoryRecordLength = 16;
+
+    /// <summary>Windows platform id — the <c>cmap</c> subtable font tools maintain.</summary>
+    internal const int WindowsPlatform = 3;
+
+    /// <summary>Unicode platform id.</summary>
+    internal const int UnicodePlatform = 0;
+
+    /// <summary>Macintosh platform id, whose subtables are byte encodings and are never read.</summary>
+    internal const int MacintoshPlatform = 1;
+
+    /// <summary>Windows encoding 1 — BMP (UCS-2).</summary>
+    internal const int WindowsBmpEncoding = 1;
+
+    /// <summary>Windows encoding 10 — the full repertoire (UCS-4).</summary>
+    internal const int WindowsFullEncoding = 10;
+
+    /// <summary>Windows encoding 0 — Symbol, which maps the U+F000 private-use block.</summary>
+    internal const int WindowsSymbolEncoding = 0;
+
+    /// <summary>
+    /// A complete, valid font: <c>head</c>, <c>maxp</c>, <c>hhea</c>, <c>hmtx</c>, <c>cmap</c>, in
+    /// the tag order the format asks for.
+    /// </summary>
+    /// <param name="unitsPerEm">The em square in design units.</param>
+    /// <param name="glyphCount"><c>maxp.numGlyphs</c>.</param>
+    /// <param name="advances">
+    /// The <c>hmtx</c> advances, which also fix <c>hhea.numberOfHMetrics</c>. Any glyph at or above
+    /// their count takes the last one, which is the trailing-advance run.
+    /// </param>
+    /// <param name="cmap">The <c>cmap</c> table, from <see cref="Cmap"/>.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] Font(ushort unitsPerEm, ushort glyphCount, ushort[] advances, byte[] cmap) =>
+        Assemble(
+            TrueTypeVersion,
+            ("cmap", cmap),
+            ("head", Head(unitsPerEm)),
+            ("hhea", Hhea((ushort)advances.Length)),
+            ("hmtx", Hmtx(advances)),
+            ("maxp", Maxp(glyphCount)));
+
+    /// <summary>
+    /// Assembles an offset table and directory over the given tables, in the order given.
+    /// </summary>
+    /// <remarks>
+    /// The order is not sorted for you: the format requires the directory to be ascending by tag and
+    /// to hold each tag once, and a test that wants a font breaking either has to be able to write
+    /// one. Tables are padded to a four-byte boundary, as the format requires; the per-table
+    /// checksums are written as zero, which no reader in this project looks at.
+    /// </remarks>
+    /// <param name="version">The <c>sfntVersion</c> word.</param>
+    /// <param name="tables">The four-character tags and their table bytes.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] Assemble(uint version, params (string Tag, byte[] Bytes)[] tables)
+    {
+        int directoryEnd = OffsetTableLength + (tables.Length * DirectoryRecordLength);
+
+        Writer directory = new();
+        directory.UInt32(version);
+        directory.UInt16(tables.Length);
+        int entrySelector = tables.Length == 0 ? 0 : BitOperations.Log2((uint)tables.Length);
+        directory.UInt16(16 << entrySelector);
+        directory.UInt16(entrySelector);
+        directory.UInt16((tables.Length * DirectoryRecordLength) - (16 << entrySelector));
+
+        int cursor = directoryEnd;
+        foreach ((string tag, byte[] bytes) in tables)
+        {
+            directory.Tag(tag);
+            directory.UInt32(0);
+            directory.UInt32((uint)cursor);
+            directory.UInt32((uint)bytes.Length);
+            cursor += Aligned(bytes.Length);
+        }
+
+        Writer font = new();
+        font.Bytes(directory.ToArray());
+        foreach ((_, byte[] bytes) in tables)
+        {
+            font.Bytes(bytes);
+            font.Pad(Aligned(bytes.Length) - bytes.Length);
+        }
+
+        return font.ToArray();
+    }
+
+    /// <summary>A 54-byte <c>head</c> table.</summary>
+    /// <param name="unitsPerEm">The em square, at offset 18.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Head(ushort unitsPerEm)
+    {
+        Writer head = new();
+        head.UInt32(0x0001_0000);       // version 1.0
+        head.UInt32(0x0001_0000);       // fontRevision
+        head.UInt32(0);                 // checkSumAdjustment
+        head.UInt32(0x5F0F_3CF5);       // magicNumber
+        head.UInt16(0);                 // flags
+        head.UInt16(unitsPerEm);
+        head.UInt32(0);                 // created, high
+        head.UInt32(0);                 // created, low
+        head.UInt32(0);                 // modified, high
+        head.UInt32(0);                 // modified, low
+        head.Int16(0);                  // xMin
+        head.Int16(0);                  // yMin
+        head.Int16(unitsPerEm);         // xMax
+        head.Int16(unitsPerEm);         // yMax
+        head.UInt16(0);                 // macStyle
+        head.UInt16(8);                 // lowestRecPPEM
+        head.Int16(2);                  // fontDirectionHint
+        head.Int16(0);                  // indexToLocFormat
+        head.Int16(0);                  // glyphDataFormat
+        return head.ToArray();
+    }
+
+    /// <summary>A 32-byte version 1.0 <c>maxp</c> table.</summary>
+    /// <param name="glyphCount"><c>numGlyphs</c>, at offset 4.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Maxp(ushort glyphCount)
+    {
+        Writer maxp = new();
+        maxp.UInt32(0x0001_0000);       // version 1.0
+        maxp.UInt16(glyphCount);
+        maxp.Pad(26);                   // the thirteen instruction/composite limits, all zero
+        return maxp.ToArray();
+    }
+
+    /// <summary>A 36-byte <c>hhea</c> table.</summary>
+    /// <param name="horizontalMetricCount"><c>numberOfHMetrics</c>, its last field at offset 34.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Hhea(ushort horizontalMetricCount)
+    {
+        Writer hhea = new();
+        hhea.UInt32(0x0001_0000);       // version 1.0
+        hhea.Int16(800);                // ascender
+        hhea.Int16(-200);               // descender
+        hhea.Int16(0);                  // lineGap
+        hhea.UInt16(1000);              // advanceWidthMax
+        hhea.Int16(0);                  // minLeftSideBearing
+        hhea.Int16(0);                  // minRightSideBearing
+        hhea.Int16(1000);               // xMaxExtent
+        hhea.Int16(1);                  // caretSlopeRise
+        hhea.Int16(0);                  // caretSlopeRun
+        hhea.Int16(0);                  // caretOffset
+        hhea.Pad(8);                    // four reserved words
+        hhea.Int16(0);                  // metricDataFormat
+        hhea.UInt16(horizontalMetricCount);
+        return hhea.ToArray();
+    }
+
+    /// <summary>An <c>hmtx</c> table of <c>longHorMetric</c> entries, left side bearings zero.</summary>
+    /// <param name="advances">One advance width per entry.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Hmtx(params ushort[] advances)
+    {
+        Writer hmtx = new();
+        foreach (ushort advance in advances)
+        {
+            hmtx.UInt16(advance);
+            hmtx.Int16(0);
+        }
+
+        return hmtx.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>cmap</c> table holding the given subtables, in the order given.
+    /// </summary>
+    /// <param name="subtables">Platform id, encoding id, and the subtable bytes.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Cmap(params (int Platform, int Encoding, byte[] Subtable)[] subtables)
+    {
+        Writer cmap = new();
+        cmap.UInt16(0);                 // version
+        cmap.UInt16(subtables.Length);
+
+        int cursor = CmapSubtableOffset(subtables.Length);
+        foreach ((int platform, int encoding, byte[] subtable) in subtables)
+        {
+            cmap.UInt16(platform);
+            cmap.UInt16(encoding);
+            cmap.UInt32((uint)cursor);
+            cursor += subtable.Length;
+        }
+
+        foreach ((_, _, byte[] subtable) in subtables)
+        {
+            cmap.Bytes(subtable);
+        }
+
+        return cmap.ToArray();
+    }
+
+    /// <summary>Where the first subtable of a <c>cmap</c> with this many encoding records begins.</summary>
+    /// <param name="subtableCount">The number of encoding records.</param>
+    /// <returns>The byte offset from the start of the <c>cmap</c> table.</returns>
+    internal static int CmapSubtableOffset(int subtableCount) => 4 + (subtableCount * 8);
+
+    /// <summary>
+    /// A format 4 subtable in delta mode: each segment maps a contiguous code-point range onto a
+    /// contiguous glyph range, with <c>idRangeOffset</c> zero.
+    /// </summary>
+    /// <remarks>
+    /// The mandatory terminating segment (U+FFFF onto glyph 0) is appended for you. Segments must be
+    /// given in ascending order, as the format requires.
+    /// </remarks>
+    /// <param name="segments">First and last code point, and the glyph the first maps to.</param>
+    /// <returns>The subtable bytes.</returns>
+    internal static byte[] SegmentedSubtable(params (int First, int Last, int StartGlyph)[] segments)
+    {
+        int segmentCount = segments.Length + 1;
+
+        Writer subtable = new();
+        subtable.UInt16(4);
+        subtable.UInt16(16 + (8 * segmentCount));   // length
+        subtable.UInt16(0);                         // language
+        WriteSegmentHeader(subtable, segmentCount);
+
+        foreach ((_, int last, _) in segments)
+        {
+            subtable.UInt16(last);
+        }
+
+        subtable.UInt16(0xFFFF);                    // endCode of the terminating segment
+        subtable.UInt16(0);                         // reservedPad
+
+        foreach ((int first, _, _) in segments)
+        {
+            subtable.UInt16(first);
+        }
+
+        subtable.UInt16(0xFFFF);                    // startCode of the terminating segment
+
+        foreach ((int first, _, int startGlyph) in segments)
+        {
+            // The format adds idDelta modulo 65536, so the difference wraps for a glyph range below
+            // its code-point range.
+            subtable.UInt16((startGlyph - first) & 0xFFFF);
+        }
+
+        subtable.UInt16(1);                         // idDelta 1 maps U+FFFF onto glyph 0
+
+        for (int index = 0; index < segmentCount; index++)
+        {
+            subtable.UInt16(0);                     // idRangeOffset: delta mode throughout
+        }
+
+        return subtable.ToArray();
+    }
+
+    /// <summary>
+    /// A format 4 subtable in glyph-array mode: one segment whose <c>idRangeOffset</c> points into
+    /// the <c>glyphIdArray</c>, so the mapping need not be contiguous and can carry holes.
+    /// </summary>
+    /// <param name="first">The code point <paramref name="glyphs"/> starts at.</param>
+    /// <param name="delta">
+    /// The segment's <c>idDelta</c>, added to every non-zero entry of <paramref name="glyphs"/>. A
+    /// non-zero value is what makes the format's "a zero entry stays unmapped" rule observable.
+    /// </param>
+    /// <param name="glyphs">One glyph id per code point; 0 means unmapped.</param>
+    /// <returns>The subtable bytes.</returns>
+    internal static byte[] IndexedSubtable(int first, int delta, params ushort[] glyphs)
+    {
+        const int SegmentCount = 2;
+
+        Writer subtable = new();
+        subtable.UInt16(4);
+        subtable.UInt16(16 + (8 * SegmentCount) + (2 * glyphs.Length));
+        subtable.UInt16(0);
+        WriteSegmentHeader(subtable, SegmentCount);
+
+        subtable.UInt16(first + glyphs.Length - 1); // endCode[0]
+        subtable.UInt16(0xFFFF);                    // endCode[1]
+        subtable.UInt16(0);                         // reservedPad
+        subtable.UInt16(first);                     // startCode[0]
+        subtable.UInt16(0xFFFF);                    // startCode[1]
+        subtable.UInt16(delta & 0xFFFF);            // idDelta[0]
+        subtable.UInt16(1);                         // idDelta[1]
+
+        // idRangeOffset is measured from its own slot, not from the start of the subtable: the one
+        // offset in the format that is relative to where it was read. idRangeOffset[0] sits four
+        // bytes before the end of the array, and the glyph array begins right after it.
+        subtable.UInt16(4);                         // idRangeOffset[0]
+        subtable.UInt16(0);                         // idRangeOffset[1]
+
+        foreach (ushort glyph in glyphs)
+        {
+            subtable.UInt16(glyph);
+        }
+
+        return subtable.ToArray();
+    }
+
+    /// <summary>A format 12 subtable: segmented coverage of the full repertoire.</summary>
+    /// <param name="groups">First and last code point, and the glyph the first maps to.</param>
+    /// <returns>The subtable bytes.</returns>
+    internal static byte[] CoverageSubtable(params (uint First, uint Last, uint StartGlyph)[] groups)
+    {
+        Writer subtable = new();
+        subtable.UInt16(12);
+        subtable.UInt16(0);                         // reserved
+        subtable.UInt32((uint)(16 + (12 * groups.Length)));
+        subtable.UInt32(0);                         // language
+        subtable.UInt32((uint)groups.Length);
+
+        foreach ((uint first, uint last, uint startGlyph) in groups)
+        {
+            subtable.UInt32(first);
+            subtable.UInt32(last);
+            subtable.UInt32(startGlyph);
+        }
+
+        return subtable.ToArray();
+    }
+
+    /// <summary>
+    /// A subtable of a format this reader does not read — format 6, the trimmed single-range
+    /// mapping Macintosh subtables use.
+    /// </summary>
+    /// <param name="first">The code point the range starts at.</param>
+    /// <param name="glyphs">One glyph id per code point.</param>
+    /// <returns>The subtable bytes.</returns>
+    internal static byte[] TrimmedSubtable(int first, params ushort[] glyphs)
+    {
+        Writer subtable = new();
+        subtable.UInt16(6);
+        subtable.UInt16(10 + (2 * glyphs.Length));
+        subtable.UInt16(0);                         // language
+        subtable.UInt16(first);
+        subtable.UInt16(glyphs.Length);
+
+        foreach (ushort glyph in glyphs)
+        {
+            subtable.UInt16(glyph);
+        }
+
+        return subtable.ToArray();
+    }
+
+    /// <summary>The file offset of one table's directory record.</summary>
+    /// <param name="font">The font file.</param>
+    /// <param name="tag">The four-character tag.</param>
+    /// <returns>The record's offset from the start of the file.</returns>
+    internal static int DirectoryRecordOffset(byte[] font, string tag)
+    {
+        int count = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4, 2));
+        for (int index = 0; index < count; index++)
+        {
+            int record = OffsetTableLength + (index * DirectoryRecordLength);
+            if (Encoding.ASCII.GetString(font, record, 4) == tag)
+            {
+                return record;
+            }
+        }
+
+        throw new InvalidOperationException($"The synthetic font declares no '{tag}' table.");
+    }
+
+    /// <summary>The file offset of one table's contents, as its directory record declares it.</summary>
+    /// <param name="font">The font file.</param>
+    /// <param name="tag">The four-character tag.</param>
+    /// <returns>The table's offset from the start of the file.</returns>
+    internal static int TableOffset(byte[] font, string tag) =>
+        (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(DirectoryRecordOffset(font, tag) + 8, 4));
+
+    /// <summary>A copy of the font with one big-endian <c>uint16</c> replaced.</summary>
+    /// <param name="font">The font file.</param>
+    /// <param name="offset">The field's file offset.</param>
+    /// <param name="value">The value to write.</param>
+    /// <returns>The patched copy.</returns>
+    internal static byte[] PatchUInt16(byte[] font, int offset, int value)
+    {
+        byte[] copy = [.. font];
+        BinaryPrimitives.WriteUInt16BigEndian(copy.AsSpan(offset, 2), (ushort)value);
+        return copy;
+    }
+
+    /// <summary>A copy of the font with one big-endian <c>uint32</c> replaced.</summary>
+    /// <param name="font">The font file.</param>
+    /// <param name="offset">The field's file offset.</param>
+    /// <param name="value">The value to write.</param>
+    /// <returns>The patched copy.</returns>
+    internal static byte[] PatchUInt32(byte[] font, int offset, uint value)
+    {
+        byte[] copy = [.. font];
+        BinaryPrimitives.WriteUInt32BigEndian(copy.AsSpan(offset, 4), value);
+        return copy;
+    }
+
+    private static void WriteSegmentHeader(Writer subtable, int segmentCount)
+    {
+        int entrySelector = BitOperations.Log2((uint)segmentCount);
+        subtable.UInt16(segmentCount * 2);                          // segCountX2
+        subtable.UInt16(2 << entrySelector);                        // searchRange
+        subtable.UInt16(entrySelector);
+        subtable.UInt16((segmentCount * 2) - (2 << entrySelector)); // rangeShift
+    }
+
+    private static int Aligned(int length) => (length + 3) & ~3;
+
+    /// <summary>A big-endian byte sink, which is all the sfnt format needs to be written with.</summary>
+    private sealed class Writer
+    {
+        private readonly List<byte> _bytes = [];
+
+        internal void UInt16(int value)
+        {
+            _bytes.Add((byte)(value >> 8));
+            _bytes.Add((byte)value);
+        }
+
+        internal void Int16(int value) => UInt16(value & 0xFFFF);
+
+        internal void UInt32(uint value)
+        {
+            _bytes.Add((byte)(value >> 24));
+            _bytes.Add((byte)(value >> 16));
+            _bytes.Add((byte)(value >> 8));
+            _bytes.Add((byte)value);
+        }
+
+        internal void Tag(string tag)
+        {
+            foreach (char character in tag)
+            {
+                _bytes.Add((byte)character);
+            }
+        }
+
+        internal void Bytes(byte[] value) => _bytes.AddRange(value);
+
+        internal void Pad(int count)
+        {
+            for (int index = 0; index < count; index++)
+            {
+                _bytes.Add(0);
+            }
+        }
+
+        internal byte[] ToArray() => [.. _bytes];
+    }
+}

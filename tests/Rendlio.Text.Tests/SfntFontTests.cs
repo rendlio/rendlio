@@ -1,0 +1,633 @@
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// The sfnt reader behind FS-06 §4: the offset table and directory, <c>head.unitsPerEm</c>, the
+/// <c>cmap</c> lookup that answers <c>gid(d)</c>, and the <c>hhea</c>/<c>hmtx</c> pair that answers
+/// <c>advance(gid)</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Two halves, and they check different things. Against the eight vendored faces, every pinned
+/// number below was read out of the binaries' own tables — <c>head</c> offset 18, <c>maxp</c>
+/// offset 4, <c>hhea</c> offset 34, and the <c>cmap</c> walk — so the ground truth is the font, not
+/// an observation of any other renderer. Against synthetic faces (<see cref="SyntheticSfnt"/>),
+/// the paths the bundled set cannot reach: format 12 coverage, the trailing-advance run, the
+/// glyph-array branch of format 4, and every refusal.
+/// </para>
+/// <para>
+/// The refusals matter as much as the arithmetic. FS-06 §1 step 1 turns an unreadable font into
+/// W5007 and skips it, which it can only do if this reader throws rather than returning a number
+/// it made up from a truncated table.
+/// </para>
+/// </remarks>
+public sealed class SfntFontTests
+{
+    private const string FontResourcePrefix = "Rendlio.Text.Assets.Fonts.";
+
+    /// <summary>The em square the synthetic faces below use, so their arithmetic reads in per-mille.</summary>
+    private const ushort SyntheticUnitsPerEm = 1000;
+
+    /// <summary>
+    /// What each vendored face's own tables say. Read from the binaries with an independent parser,
+    /// not produced by the reader under test.
+    /// </summary>
+    /// <param name="File">The face's file name under <c>Assets/Fonts</c>.</param>
+    /// <param name="UnitsPerEm"><c>head</c> offset 18.</param>
+    /// <param name="GlyphCount"><c>maxp</c> offset 4.</param>
+    /// <param name="HorizontalMetricCount"><c>hhea</c> offset 34.</param>
+    /// <param name="DigitGlyphs">The glyphs U+0030..U+0039 map to through the face's <c>cmap</c>.</param>
+    /// <param name="DigitAdvances">Those glyphs' <c>hmtx</c> advances, in design units.</param>
+    private sealed record FaceFacts(
+        string File,
+        ushort UnitsPerEm,
+        ushort GlyphCount,
+        ushort HorizontalMetricCount,
+        ushort[] DigitGlyphs,
+        ushort[] DigitAdvances);
+
+    /// <summary>
+    /// The eight faces of FS-06 §2.
+    /// <para>
+    /// Carlito is a Calibri metric substitute and gives all ten digits one advance — tabular
+    /// figures — while its glyph ids are not contiguous: '6' and '8' sit at 1141 and 1142, far from
+    /// the 399..406 run the other eight digits occupy. Caladea's figures are proportional, so its
+    /// ten advances differ, and in the Bold and BoldItalic faces the widest digit is '8' rather
+    /// than '0'. Both properties are load-bearing for the tests below: the first pins the
+    /// segment walk on a real discontinuity, the second makes FS-06 §4's maximum a maximum.
+    /// </para>
+    /// </summary>
+    private static readonly FaceFacts[] Vendored =
+    [
+        new(
+            "Carlito-Regular.ttf", 2048, 2783, 2783,
+            [399, 400, 401, 402, 403, 404, 1141, 405, 1142, 406],
+            [1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038]),
+        new(
+            "Carlito-Bold.ttf", 2048, 2783, 2783,
+            [399, 400, 401, 402, 403, 404, 1141, 405, 1142, 406],
+            [1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038]),
+        new(
+            "Carlito-Italic.ttf", 2048, 2783, 2783,
+            [398, 399, 400, 401, 402, 403, 1140, 404, 1141, 405],
+            [1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038]),
+        new(
+            "Carlito-BoldItalic.ttf", 2048, 2782, 2782,
+            [398, 399, 400, 401, 402, 403, 1140, 404, 1141, 405],
+            [1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038, 1038]),
+        new(
+            "Caladea-Regular.ttf", 1000, 464, 464,
+            [342, 343, 344, 345, 346, 347, 348, 349, 350, 351],
+            [517, 362, 472, 461, 492, 475, 470, 470, 485, 478]),
+        new(
+            "Caladea-Bold.ttf", 1000, 464, 464,
+            [342, 343, 344, 345, 346, 347, 348, 349, 350, 351],
+            [533, 458, 507, 508, 553, 520, 538, 494, 556, 534]),
+        new(
+            "Caladea-Italic.ttf", 1000, 459, 459,
+            [336, 337, 338, 339, 340, 341, 342, 343, 344, 345],
+            [488, 394, 459, 439, 490, 455, 459, 442, 479, 465]),
+        new(
+            "Caladea-BoldItalic.ttf", 1000, 459, 459,
+            [336, 337, 338, 339, 340, 341, 342, 343, 344, 345],
+            [541, 438, 506, 510, 558, 522, 529, 513, 550, 529]),
+    ];
+
+    /// <summary>The eight faces, by file name.</summary>
+    /// <returns>One row per face.</returns>
+    public static TheoryData<string> VendoredFaces()
+    {
+        TheoryData<string> data = new();
+        foreach (FaceFacts facts in Vendored)
+        {
+            data.Add(facts.File);
+        }
+
+        return data;
+    }
+
+    /// <summary>The five tables FS-06 §4's formula cannot be evaluated without.</summary>
+    /// <returns>One row per tag.</returns>
+    public static TheoryData<string> RequiredTags() => new("head", "maxp", "hhea", "hmtx", "cmap");
+
+    [Theory]
+    [MemberData(nameof(VendoredFaces))]
+    public void The_vendored_face_reports_the_em_square_glyph_count_and_metric_count_its_tables_carry(string file)
+    {
+        FaceFacts facts = Facts(file);
+        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(Face(file)));
+
+        metrics.UnitsPerEm.ShouldBe(
+            facts.UnitsPerEm,
+            customMessage:
+                $"'{file}' declares head.unitsPerEm = {metrics.UnitsPerEm}. It is the denominator of "
+                + "every ratio in FS-06 §4 and §5, so reading it from the wrong offset scales every "
+                + "measurement of this face at once.");
+
+        metrics.GlyphCount.ShouldBe(facts.GlyphCount);
+        metrics.HorizontalMetricCount.ShouldBe(facts.HorizontalMetricCount);
+
+        // The premise SyntheticSfnt is built on: all eight faces give every glyph its own advance,
+        // so none of them can exercise the trailing-advance run and a synthetic face has to.
+        metrics.HorizontalMetricCount.ShouldBe(
+            metrics.GlyphCount,
+            customMessage:
+                $"'{file}' now has a trailing-advance run (numberOfHMetrics {metrics.HorizontalMetricCount} "
+                + $"< numGlyphs {metrics.GlyphCount}). SyntheticSfnt's remarks say no bundled face does.");
+    }
+
+    [Theory]
+    [MemberData(nameof(VendoredFaces))]
+    public void The_digits_resolve_to_the_glyph_ids_the_vendored_cmap_records(string file)
+    {
+        // FS-06 §4's `gid(d)`. Pinned per digit rather than through the §4 method, which takes a
+        // maximum over the ten and so cannot distinguish a cmap walk that resolves nine of them.
+        // Carlito is the sharp case: its '6' and '8' live at 1141/1142 while the other eight digits
+        // run 399..406, so a segment walk that stops at the first segment, or that adds the wrong
+        // segment's idDelta, gets a plausible-looking number for both.
+        FaceFacts facts = Facts(file);
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Face(file)));
+
+        for (int digit = 0; digit < facts.DigitGlyphs.Length; digit++)
+        {
+            characterMap.GlyphId('0' + digit).ShouldBe(
+                facts.DigitGlyphs[digit],
+                customMessage: $"'{file}' maps U+003{digit} to a different glyph than its cmap records.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(VendoredFaces))]
+    public void The_digit_glyphs_advance_by_the_widths_the_vendored_hmtx_records(string file)
+    {
+        FaceFacts facts = Facts(file);
+        var font = SfntFont.Read(Face(file));
+        var metrics = SfntHorizontalMetrics.Read(font);
+        var characterMap = SfntCharacterMap.Read(font);
+
+        for (int digit = 0; digit < facts.DigitAdvances.Length; digit++)
+        {
+            metrics.AdvanceWidth(characterMap.GlyphId('0' + digit)).ShouldBe(
+                facts.DigitAdvances[digit],
+                customMessage: $"'{file}' advances U+003{digit} by a different width than its hmtx records.");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(VendoredFaces))]
+    public void Every_vendored_face_maps_all_ten_digits(string file)
+    {
+        // Weaker than the pinned ids and worth having beside them: it says the *reason* the pins
+        // hold is that these faces cover the digits, so a face re-vendored from a subset build
+        // fails here with one sentence instead of ten mismatched numbers.
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Face(file)));
+
+        for (int digit = '0'; digit <= '9'; digit++)
+        {
+            characterMap.GlyphId(digit).ShouldNotBe(
+                (ushort)0,
+                customMessage:
+                    $"'{file}' has no glyph for U+{digit:X4}, so FS-06 §4 would measure .notdef for it.");
+        }
+    }
+
+    [Fact]
+    public void Every_bundled_face_resolves_through_a_format_4_cmap()
+    {
+        // The premise SyntheticSfnt exists for, asserted rather than assumed: if a re-vendoring
+        // ever brings a format 12 subtable with it, the format 4 branch stops being covered by the
+        // eight theories above and this is where that is noticed.
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            SfntCharacterMap.Read(SfntFont.Read(face.ReadBytes())).Format.ShouldBe(4);
+        }
+    }
+
+    [Fact]
+    public void A_glyph_past_numberOfHMetrics_takes_the_last_advance()
+    {
+        // hmtx is numberOfHMetrics (advance, bearing) pairs followed by bearings alone, and every
+        // glyph past the count repeats the last pair's advance. Reading it as a flat array returns
+        // a left side bearing — signed, and here zero — as an advance for glyph 3 upwards, which
+        // would make the MDW of a monospaced-tail font 0.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("cmap", DigitCmap(1)),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(3)),
+            ("hmtx", SyntheticSfnt.Hmtx(100, 200, 300)),
+            ("maxp", SyntheticSfnt.Maxp(12)));
+
+        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(font));
+
+        metrics.AdvanceWidth(0).ShouldBe((ushort)100);
+        metrics.AdvanceWidth(1).ShouldBe((ushort)200);
+        metrics.AdvanceWidth(2).ShouldBe((ushort)300);
+        metrics.AdvanceWidth(3).ShouldBe((ushort)300, "the first glyph of the trailing run");
+        metrics.AdvanceWidth(11).ShouldBe((ushort)300, "the last glyph of the trailing run");
+    }
+
+    [Fact]
+    public void A_format_12_subtable_is_preferred_over_a_format_4_one()
+    {
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 1))),
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                SyntheticSfnt.CoverageSubtable((0x30, 0x39, 20))));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 40)));
+
+        characterMap.Format.ShouldBe(12);
+        characterMap.GlyphId('0').ShouldBe((ushort)20);
+    }
+
+    [Fact]
+    public void A_format_12_subtable_maps_above_the_BMP()
+    {
+        // U+1D7F6..U+1D7FF, MATHEMATICAL MONOSPACE DIGIT ZERO..NINE — a range only format 12 can
+        // reach, and the reason FS-06 §11.2 keeps a format 12 cmap in a subset when one is used.
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                SyntheticSfnt.CoverageSubtable((0x1D7F6, 0x1D7FF, 40))));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 64)));
+
+        characterMap.GlyphId(0x1D7F6).ShouldBe((ushort)40);
+        characterMap.GlyphId(0x1D7FF).ShouldBe((ushort)49);
+        characterMap.GlyphId(0x1D7F5).ShouldBe((ushort)0);
+        characterMap.GlyphId(SfntCharacterMap.MaxCodePoint).ShouldBe((ushort)0);
+    }
+
+    [Fact]
+    public void A_format_4_subtable_maps_nothing_above_the_BMP()
+    {
+        // Format 4's code points are uint16, so a supplementary code point is simply absent from it
+        // — the unmapped case, not a malformed one, and not a truncation of the code point to its
+        // low sixteen bits, which would map U+10030 onto the glyph for '0'.
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(DigitCmap(1), 16)));
+
+        characterMap.Format.ShouldBe(4);
+        characterMap.GlyphId(0x10030).ShouldBe((ushort)0);
+    }
+
+    [Fact]
+    public void A_hole_in_a_format_4_glyph_array_is_unmapped_rather_than_shifted_by_the_delta()
+    {
+        // The glyph-array branch of format 4, with a non-zero idDelta. The format says a zero entry
+        // means unmapped and must not have the delta added: without that rule every hole in the
+        // array becomes glyph 5 here, and a digit the font does not have would measure as one it
+        // does.
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.IndexedSubtable('0', 5, 7, 0, 9)));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 32)));
+
+        characterMap.GlyphId('0').ShouldBe((ushort)12);
+        characterMap.GlyphId('1').ShouldBe((ushort)0);
+        characterMap.GlyphId('2').ShouldBe((ushort)14);
+    }
+
+    [Fact]
+    public void A_windows_subtable_wins_a_tie_with_a_unicode_one()
+    {
+        // Both are format 4 and both are Unicode, so the choice has to be a stated rule: the
+        // Windows record wins even though it is the later of the two. A reader that took "the first
+        // eligible" would measure this font differently after a re-vendoring that reordered two
+        // subtables describing the same mapping — the same font, a different answer.
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.UnicodePlatform, 3, SyntheticSfnt.SegmentedSubtable(('0', '9', 1))),
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 50))));
+
+        SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 64))).GlyphId('0').ShouldBe((ushort)50);
+    }
+
+    [Fact]
+    public void A_symbol_subtable_is_not_read_as_Unicode()
+    {
+        // Platform 3 encoding 0 maps the U+F000 private-use block, so U+0030 in it is whatever glyph
+        // the font put there — not a digit. Reading it as Unicode would give a confidently wrong
+        // MDW for every symbol font.
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsSymbolEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 77))));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 96)));
+
+        characterMap.Format.ShouldBe(0);
+        characterMap.GlyphId('0').ShouldBe((ushort)0);
+    }
+
+    [Fact]
+    public void A_cmap_offering_no_format_4_or_12_Unicode_subtable_maps_every_code_point_to_glyph_zero()
+    {
+        // A format 6 Macintosh subtable, and a cmap with no subtables at all. Neither is a
+        // malformed font, and FS-06 §4's formula applies literally to what is left: every digit is
+        // unmapped, so every digit is glyph 0. Whether a font covers the text is FS-06 §6.4's
+        // question, not this one's.
+        byte[] trimmed = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.MacintoshPlatform, 0, SyntheticSfnt.TrimmedSubtable('0', 1, 2, 3)));
+
+        SfntCharacterMap.Read(SfntFont.Read(Font(trimmed, 16))).GlyphId('0').ShouldBe((ushort)0);
+        SfntCharacterMap.Read(SfntFont.Read(Font(SyntheticSfnt.Cmap(), 16))).GlyphId('0').ShouldBe((ushort)0);
+    }
+
+    [Fact]
+    public void The_first_directory_record_of_a_duplicated_tag_wins()
+    {
+        // The format admits one record per tag; a file with two has two answers. Taking the earlier
+        // one is a rule, so the reader gives the same measurement on every run and every machine —
+        // FS-00 §3 R4 makes the output a function of the input bytes, malformed ones included.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("cmap", DigitCmap(1)),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("head", SyntheticSfnt.Head(2048)),
+            ("hhea", SyntheticSfnt.Hhea(16)),
+            ("hmtx", SyntheticSfnt.Hmtx([.. Enumerable.Repeat((ushort)500, 16)])),
+            ("maxp", SyntheticSfnt.Maxp(16)));
+
+        SfntHorizontalMetrics.Read(SfntFont.Read(font)).UnitsPerEm.ShouldBe(SyntheticUnitsPerEm);
+    }
+
+    [Fact]
+    public void A_CFF_flavoured_font_is_read()
+    {
+        // FS-06 §1 step 1 scans .otf, whose outlines live in a CFF table rather than glyf. Nothing
+        // FS-06 §4 reads differs, so the only thing that could refuse such a font is an sfntVersion
+        // check that admits 0x00010000 alone.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.OpenTypeCffVersion,
+            ("cmap", DigitCmap(1)),
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(16)),
+            ("hmtx", SyntheticSfnt.Hmtx([.. Enumerable.Repeat((ushort)500, 16)])),
+            ("maxp", SyntheticSfnt.Maxp(16)));
+
+        SfntFont.Read(font).Version.ShouldBe(SyntheticSfnt.OpenTypeCffVersion);
+        SfntHorizontalMetrics.Read(SfntFont.Read(font)).UnitsPerEm.ShouldBe(SyntheticUnitsPerEm);
+    }
+
+    [Fact]
+    public void A_file_shorter_than_an_offset_table_is_refused()
+    {
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(ReadOnlyMemory<byte>.Empty))
+            .Message.ShouldContain("0 bytes");
+
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(new byte[SyntheticSfnt.OffsetTableLength - 1]))
+            .Message.ShouldContain("11 bytes");
+    }
+
+    [Fact]
+    public void A_collection_header_is_refused_by_name()
+    {
+        // FS-06 OPEN-7: §1 step 1 scans .ttc, but ResolvedFont carries no face index, so which face
+        // of a collection was resolved is not stated anywhere. Defaulting to face 0 would be this
+        // reader inventing the rule; the message names the open decision instead.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.CollectionVersion,
+            ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)));
+
+        string message = Should.Throw<SfntFormatException>(() => SfntFont.Read(font)).Message;
+
+        message.ShouldContain("ttcf");
+        message.ShouldContain("OPEN-7");
+    }
+
+    [Fact]
+    public void An_unknown_sfntVersion_is_refused()
+    {
+        byte[] font = SyntheticSfnt.Assemble(0x0002_0000, ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)));
+
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(font))
+            .Message.ShouldContain("0x00020000");
+    }
+
+    [Fact]
+    public void A_directory_that_does_not_fit_the_file_is_refused()
+    {
+        // numTables is sixteen bits of attacker-controlled input, and a directory of 500 records
+        // needs 8012 bytes this file does not have. Refused before the loop allocates for it.
+        byte[] font = SyntheticSfnt.PatchUInt16(ValidFont(), 4, 500);
+
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(font))
+            .Message.ShouldContain("500 tables");
+    }
+
+    [Fact]
+    public void A_table_reaching_past_the_end_of_the_file_is_refused()
+    {
+        byte[] valid = ValidFont();
+        byte[] font = SyntheticSfnt.PatchUInt32(
+            valid, SyntheticSfnt.DirectoryRecordOffset(valid, "head") + 12, 0x1_0000);
+
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(font))
+            .Message.ShouldContain("'head' table is declared at offset");
+    }
+
+    [Fact]
+    public void A_table_whose_offset_and_length_overflow_32_bits_is_refused()
+    {
+        // offset 0xFFFFFFF0 plus length 0x20 is 0x1_00000010, which truncated to 32 bits is 16 —
+        // comfortably "inside" a file of any size. The bounds check is 64-bit for this reason.
+        byte[] valid = ValidFont();
+        int record = SyntheticSfnt.DirectoryRecordOffset(valid, "head");
+        byte[] font = SyntheticSfnt.PatchUInt32(
+            SyntheticSfnt.PatchUInt32(valid, record + 8, 0xFFFF_FFF0), record + 12, 0x20);
+
+        Should.Throw<SfntFormatException>(() => SfntFont.Read(font));
+    }
+
+    [Theory]
+    [MemberData(nameof(RequiredTags))]
+    public void A_font_missing_a_required_table_is_refused(string missing)
+    {
+        (string Tag, byte[] Bytes)[] tables = [.. ValidTables().Where(table => table.Tag != missing)];
+
+        Should.Throw<SfntFormatException>(
+                () => ReadEverything(SyntheticSfnt.Assemble(SyntheticSfnt.TrueTypeVersion, tables)))
+            .Message.ShouldContain($"no '{missing}' table");
+    }
+
+    [Fact]
+    public void A_truncated_table_is_refused_at_the_field_that_leaves_it()
+    {
+        // head is 54 bytes and unitsPerEm sits at offset 18. A ten-byte head is structurally in the
+        // file and in the directory, so nothing before the field read can notice it.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Replace(ValidTables(), "head", new byte[10])]);
+
+        Should.Throw<SfntFormatException>(() => ReadEverything(font))
+            .Message.ShouldContain("'head' table is 10 bytes");
+    }
+
+    [Fact]
+    public void A_zero_em_square_is_refused()
+    {
+        // The one value FS-06 §4's division cannot take. Every other unitsPerEm yields a ratio.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Replace(ValidTables(), "head", SyntheticSfnt.Head(0))]);
+
+        Should.Throw<SfntFormatException>(() => ReadEverything(font))
+            .Message.ShouldContain("head.unitsPerEm = 0");
+    }
+
+    [Fact]
+    public void A_zero_numberOfHMetrics_is_refused()
+    {
+        // With no entries there is no last entry for the trailing run to repeat, so no glyph in the
+        // font would have a readable advance.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Replace(ValidTables(), "hhea", SyntheticSfnt.Hhea(0))]);
+
+        Should.Throw<SfntFormatException>(() => ReadEverything(font))
+            .Message.ShouldContain("hhea.numberOfHMetrics = 0");
+    }
+
+    [Fact]
+    public void A_numberOfHMetrics_above_numGlyphs_is_refused()
+    {
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Replace(ValidTables(), "maxp", SyntheticSfnt.Maxp(3))]);
+
+        Should.Throw<SfntFormatException>(() => ReadEverything(font))
+            .Message.ShouldContain("cannot exceed the glyph count");
+    }
+
+    [Fact]
+    public void An_hmtx_shorter_than_numberOfHMetrics_is_refused()
+    {
+        // Refused once, at construction, rather than at the first glyph that falls off the end:
+        // a font this shape would otherwise measure some digits and throw on others, and the
+        // maximum FS-06 §4 takes would depend on which.
+        byte[] font = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            [.. Replace(ValidTables(), "hmtx", SyntheticSfnt.Hmtx(100, 200))]);
+
+        Should.Throw<SfntFormatException>(() => ReadEverything(font))
+            .Message.ShouldContain("its hmtx table is 8 bytes");
+    }
+
+    [Fact]
+    public void A_cmap_naming_a_glyph_the_font_does_not_define_is_refused()
+    {
+        byte[] font = Font(DigitCmap(900), 16);
+        var parsed = SfntFont.Read(font);
+        var metrics = SfntHorizontalMetrics.Read(parsed);
+        var characterMap = SfntCharacterMap.Read(parsed);
+
+        Should.Throw<SfntFormatException>(() => metrics.AdvanceWidth(characterMap.GlyphId('0')))
+            .Message.ShouldContain("maxp.numGlyphs is 16");
+    }
+
+    [Fact]
+    public void A_format_12_group_naming_a_glyph_above_65535_is_refused()
+    {
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                SyntheticSfnt.CoverageSubtable((0x30, 0x39, 70_000))));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 16)));
+
+        Should.Throw<SfntFormatException>(() => characterMap.GlyphId('0'))
+            .Message.ShouldContain("at most 65536 glyphs");
+    }
+
+    [Fact]
+    public void A_format_4_subtable_with_no_segments_is_refused()
+    {
+        // segCountX2 = 0 leaves the binary search with an empty array to search, and the four
+        // parallel arrays with no extent. Refused when the subtable is chosen, not on first use.
+        byte[] valid = Font(DigitCmap(1), 16);
+        int segmentCountField = SyntheticSfnt.TableOffset(valid, "cmap")
+            + SyntheticSfnt.CmapSubtableOffset(1)
+            + 6;
+
+        Should.Throw<SfntFormatException>(
+                () => SfntCharacterMap.Read(SfntFont.Read(SyntheticSfnt.PatchUInt16(valid, segmentCountField, 0))))
+            .Message.ShouldContain("segCountX2 = 0");
+    }
+
+    [Fact]
+    public void A_cmap_subtable_offset_outside_its_table_is_refused()
+    {
+        // Not skipped as ineligible: a Unicode encoding record pointing nowhere is a corrupt font,
+        // and treating it as "this font has fewer subtables" would silently narrow its repertoire.
+        byte[] valid = Font(DigitCmap(1), 16);
+        int subtableOffsetField = SyntheticSfnt.TableOffset(valid, "cmap") + 8;
+
+        Should.Throw<SfntFormatException>(
+            () => SfntCharacterMap.Read(SfntFont.Read(SyntheticSfnt.PatchUInt32(valid, subtableOffsetField, 0x7FFF))));
+    }
+
+    [Fact]
+    public void A_code_point_outside_Unicode_is_the_callers_error_not_the_fonts()
+    {
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Face("Carlito-Regular.ttf")));
+
+        Should.Throw<ArgumentOutOfRangeException>(() => characterMap.GlyphId(-1));
+        Should.Throw<ArgumentOutOfRangeException>(() => characterMap.GlyphId(SfntCharacterMap.MaxCodePoint + 1));
+    }
+
+    [Fact]
+    public void A_tag_is_described_by_its_characters_with_unprintable_bytes_replaced()
+    {
+        // The tag in a refusal message comes out of a malformed font, so it is arbitrary input.
+        SfntFont.DescribeTag(SfntFont.HeadTag).ShouldBe("head");
+        SfntFont.DescribeTag(SfntFont.CmapTag).ShouldBe("cmap");
+        SfntFont.DescribeTag(0x0001_0000).ShouldBe("....");
+    }
+
+    /// <summary>Reads every table FS-06 §4's formula needs, so one call exercises all five.</summary>
+    /// <param name="font">The font file.</param>
+    private static void ReadEverything(ReadOnlyMemory<byte> font)
+    {
+        var parsed = SfntFont.Read(font);
+        SfntHorizontalMetrics.Read(parsed);
+        SfntCharacterMap.Read(parsed);
+    }
+
+    /// <summary>A Windows BMP format 4 <c>cmap</c> mapping U+0030..U+0039 onto ten glyphs.</summary>
+    /// <param name="startGlyph">The glyph U+0030 maps to.</param>
+    /// <returns>The <c>cmap</c> table bytes.</returns>
+    private static byte[] DigitCmap(int startGlyph) =>
+        SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', startGlyph))));
+
+    /// <summary>A valid synthetic font with the given <c>cmap</c> and one advance per glyph.</summary>
+    /// <param name="cmap">The <c>cmap</c> table.</param>
+    /// <param name="glyphCount">How many glyphs the font defines.</param>
+    /// <returns>The font file.</returns>
+    private static byte[] Font(byte[] cmap, ushort glyphCount) =>
+        SyntheticSfnt.Font(
+            SyntheticUnitsPerEm, glyphCount, [.. Enumerable.Repeat((ushort)500, glyphCount)], cmap);
+
+    private static byte[] ValidFont() =>
+        SyntheticSfnt.Assemble(SyntheticSfnt.TrueTypeVersion, ValidTables());
+
+    private static (string Tag, byte[] Bytes)[] ValidTables() =>
+    [
+        ("cmap", DigitCmap(1)),
+        ("head", SyntheticSfnt.Head(SyntheticUnitsPerEm)),
+        ("hhea", SyntheticSfnt.Hhea(16)),
+        ("hmtx", SyntheticSfnt.Hmtx([.. Enumerable.Repeat((ushort)500, 16)])),
+        ("maxp", SyntheticSfnt.Maxp(16)),
+    ];
+
+    private static IEnumerable<(string Tag, byte[] Bytes)> Replace(
+        (string Tag, byte[] Bytes)[] tables,
+        string tag,
+        byte[] bytes) =>
+        tables.Select(table => table.Tag == tag ? (table.Tag, bytes) : table);
+
+    private static FaceFacts Facts(string file) => Vendored.Single(facts => facts.File == file);
+
+    private static byte[] Face(string file) =>
+        BundledFonts.Faces.Single(face => face.ResourceName == FontResourcePrefix + file).ReadBytes();
+}

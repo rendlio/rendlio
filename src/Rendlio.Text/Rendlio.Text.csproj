@@ -76,4 +76,19 @@
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The sfnt reader (SfntFont / SfntTable / SfntCharacterMap / SfntHorizontalMetrics) is
+         internal and stays internal: FS-06's only public measurement is §4's
+         MeasureMaxDigitWidthPx, and the tables behind it are a shared implementation the §1, §5 and
+         §11 children extend rather than a surface consumers compile against.
+         The grant is what lets the reader's own contract be pinned. Two of its claims cannot be
+         reached through the §4 method with the eight bundled faces: FS-06 §4 states the formula in
+         terms of `gid(d)`, and the public method takes a maximum over ten of them, so no assertion
+         on it can pin the glyph id of one digit — and the bundled set carries no format 12 cmap
+         subtable, no truncated hmtx and no trailing-advance run, so the paths that read those are
+         only reachable from a synthetic face. Testing them through the public method would mean
+         either widening the surface or leaving them unpinned. -->
+    <InternalsVisibleTo Include="Rendlio.Text.Tests" />
+  </ItemGroup>
+
 </Project>
