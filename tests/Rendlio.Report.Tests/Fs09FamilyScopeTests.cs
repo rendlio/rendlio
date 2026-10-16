@@ -104,16 +104,20 @@ public sealed partial class Fs09FamilyScopeTests
     /// The schema's own annotation repeats the envelope core for whoever reads the published
     /// contract without the FS. Two copies of a list is two chances to be wrong, so the copy is
     /// pinned to the original rather than to a third transcription here.
+    /// <para>
+    /// It repeats the rule and cites nothing: the annotation used to close on "see
+    /// docs/FS/FS-09-compat-report.md §2", which is a path into this repo published on a public
+    /// URL. <see cref="The_published_schema_points_at_nothing_inside_this_repo"/> is what keeps it
+    /// out; the pinning this test does is what makes the citation unnecessary.
+    /// </para>
     /// </summary>
     [Fact]
-    public void The_schemas_annotation_repeats_the_envelope_core_and_points_at_the_subsection()
+    public void The_schemas_annotation_repeats_the_envelope_core()
     {
         Schema.RootElement.TryGetProperty("$comment", out JsonElement comment).ShouldBeTrue(
             "The schema no longer carries the family-scope annotation (FS-09 §2.1).");
 
         string text = comment.GetString()!;
-        text.ShouldContain(Fs09);
-        text.ShouldContain(SubsectionTitle);
 
         Match parenthetical = AnnotationEnvelopeList().Match(text);
         parenthetical.Success.ShouldBeTrue(
@@ -127,6 +131,34 @@ public sealed partial class Fs09FamilyScopeTests
             DeclaredNames(EnvelopeSentence(), "family envelope core"),
             ignoreOrder: true,
             $"The schema's annotation and {Fs09} §2.1 disagree about which fields are envelope core.");
+    }
+
+    /// <summary>
+    /// This file is the published contract literally: the website vendors these bytes and serves
+    /// them unmodified at the <c>$id</c> URL, so whatever is written here is publication. A repo
+    /// path or an FS module name is therefore not a harmless annotation — it puts this repo's
+    /// layout on a public URL, and the consumer who reads it has nothing to follow, because the
+    /// document it names ships to nobody.
+    /// <para>
+    /// The whole file rather than <c>$comment</c> alone: the leak is "an internal pointer reaches a
+    /// public URL", and a <c>description</c> publishes one exactly as well as an annotation does.
+    /// A bare <c>§</c> is deliberately not on the list — a section sign is punctuation, and every
+    /// citation this is meant to catch carries the module name <see cref="FsModuleReference"/>
+    /// matches, so forbidding it would cost a legitimate wording without closing anything.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void The_published_schema_points_at_nothing_inside_this_repo()
+    {
+        const string Rule = "The schema is served verbatim at its $id URL, so an internal pointer "
+            + "here is published. State the rule in the schema and leave the citation in the FS.";
+
+        string schema = File.ReadAllText(RepoPaths.CompatReportSchema);
+
+        schema.ShouldNotContain("docs/", customMessage: Rule);
+        schema.ShouldNotContain(".md", customMessage: Rule);
+        schema.ShouldNotContain(SubsectionTitle, customMessage: Rule);
+        FsModuleReference().Matches(schema).ShouldBeEmpty(Rule);
     }
 
     /// <summary>
@@ -325,6 +357,10 @@ public sealed partial class Fs09FamilyScopeTests
 
     [GeneratedRegex(@"envelope core \((?<list>[^)]*)\)", RegexOptions.CultureInvariant)]
     private static partial Regex AnnotationEnvelopeList();
+
+    /// <summary>An FS module by name — <c>FS-09</c>, <c>FS-09-compat-report.md</c>, <c>FS-00 §8</c>.</summary>
+    [GeneratedRegex(@"FS-[0-9]{2}", RegexOptions.CultureInvariant)]
+    private static partial Regex FsModuleReference();
 
     /// <summary>One row of FS-00 §8's range table: <c>| W1xxx | domain | owner |</c>.</summary>
     [GeneratedRegex(
