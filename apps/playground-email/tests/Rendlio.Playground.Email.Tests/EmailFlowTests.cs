@@ -294,6 +294,43 @@ public sealed class EmailFlowTests
     }
 
     [Fact]
+    public async Task A_delete_that_fails_on_a_retired_message_faults_the_execution_without_counting_a_send()
+    {
+        // The other delete-failure shape, and the one whose consequence is worse than the sent one's: a
+        // message retired at the threshold that cannot be deleted comes back, and comes back retired, so
+        // it never leaves the queue on its own. The execution has to report that, and it must not report
+        // it as a send or a failed send — nothing was handed to the provider at all.
+        using var scenario = DrainScenario.Create(poisonDequeues: 3);
+        scenario.Queue.Enqueue(Messages.ProducerExample, dequeueCount: 4);
+        scenario.Queue.DeleteFailure = new InvalidOperationException("delete refused");
+
+        DrainOutcome outcome = await scenario.RunAsync();
+
+        outcome.ShouldBe(new DrainOutcome(Sent: 0, Dropped: 1, Failed: 0, Faulted: true));
+        outcome.ExitCode.ShouldBe(DrainOutcome.Failure);
+        scenario.Sender.Sent.ShouldBeEmpty();
+        scenario.Metrics.Named(EmailMetrics.SentTotal).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_drain_that_only_dropped_messages_still_exits_zero()
+    {
+        // Dropped is not Failed: an unreadable message and a duplicate are both terminal and both
+        // deleted, so nothing is left on the queue and there is nothing for ACA to retry. An exit code
+        // that said otherwise would put a permanently-red execution history in front of an operator for
+        // a producer bug that this job already absorbed.
+        using var scenario = DrainScenario.Create();
+        scenario.Queue.Enqueue("{ this is not json");
+        scenario.Queue.Enqueue(Messages.ProducerExample, dequeueCount: 9);
+
+        DrainOutcome outcome = await scenario.RunAsync();
+
+        outcome.ShouldBe(new DrainOutcome(Sent: 0, Dropped: 2, Failed: 0, Faulted: false));
+        outcome.ExitCode.ShouldBe(DrainOutcome.Success);
+        scenario.Queue.Remaining.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task An_empty_queue_ends_the_execution_cleanly()
     {
         // How a queue-triggered ACA Job ends. One receive, no send, exit zero.

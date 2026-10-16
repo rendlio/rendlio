@@ -140,6 +140,40 @@ public sealed class MessageContractTests
             () => EmailJobMessageParser.Parse(Messages.Body(email: email)));
     }
 
+    [Theory]
+    [InlineData(@"a\nb@c.example")]
+    [InlineData(@"a\rb@c.example")]
+    [InlineData(@"a\tb@c.example")]
+    [InlineData(@"them@x.example\r\nBcc:attacker")]
+    public void An_address_carrying_an_escaped_control_character_is_refused(string escaped)
+    {
+        // The parser's refusal is by CATEGORY, not by a list, and this is the row that says so. A
+        // control character cannot arrive as a raw byte — JSON forbids one inside a string — so the
+        // only way a producer can send one is the escape sequence, and each argument above is the
+        // escape spelled in the JSON body rather than in this file. The last one is the classic
+        // header-injection shape: it does not reach a header here (the recipient goes into a JSON
+        // body, which System.Text.Json escapes) but an address that carries CRLF is not one
+        // deliverable recipient by any reading, and refusing it is what keeps that true if the
+        // provider is ever reached some other way.
+        EmailJobMessageException refusal = Should.Throw<EmailJobMessageException>(
+            () => EmailJobMessageParser.Parse(Messages.Body(email: escaped)));
+
+        // It has to be the ADDRESS check that refused it, not the JSON reader choking on a malformed
+        // body — a row that passed for the second reason would prove nothing about the first. Both
+        // facts below are only true once the document parsed and the jobId was read.
+        refusal.JobId.ShouldBe(Messages.JobId);
+        refusal.Message.ShouldContain("deliverable address");
+    }
+
+    [Fact]
+    public void A_count_too_large_for_its_type_is_refused_rather_than_wrapped()
+    {
+        // A page count past int.MaxValue is a producer this job does not know; the alternative to a
+        // refusal is an overflow rendered into someone's inbox as a negative number of pages.
+        Should.Throw<EmailJobMessageException>(
+            () => EmailJobMessageParser.Parse(Messages.Body(pages: "2147483648")));
+    }
+
     [Fact]
     public void A_refusal_never_quotes_the_address()
     {

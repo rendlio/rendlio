@@ -233,6 +233,62 @@ public sealed class PostmarkSenderTests
         handler.Requests.Count.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task A_two_hundred_carrying_a_provider_error_code_is_a_failure_and_not_an_acceptance()
+    {
+        // The status alone does not decide it. Postmark answers this endpoint with an ErrorCode in the
+        // body, and reading a non-zero one as success would return a provider id for a message nobody
+        // accepted — which makes the drain DELETE a queue message whose email never went out, and the
+        // notification is then lost with no counter to show for it.
+        using StubHttpMessageHandler handler = new(
+            HttpStatusCode.OK,
+            """{ "MessageID": "", "ErrorCode": 300, "Message": "Invalid email request" }""");
+        using HttpClient http = new(handler);
+        using PostmarkEmailSender sender = new(EmailJobSettings.ForTests(Token), http);
+
+        EmailSendException failure = await Should.ThrowAsync<EmailSendException>(() => sender.SendAsync(Email));
+
+        failure.ProviderErrorCode.ShouldBe(300);
+        failure.IsTransient.ShouldBeFalse("a 200 the provider itself flagged will read the same way next time");
+        failure.Message.ShouldContain("300");
+    }
+
+    [Fact]
+    public async Task An_accepted_send_with_no_message_id_still_returns_a_handle_rather_than_null()
+    {
+        // EmailSendResult.ProviderMessageId is logged, and a null there would be a NullReferenceException
+        // on the success path — the one path that must not fail after the email has gone out.
+        using StubHttpMessageHandler handler = new(HttpStatusCode.OK, """{ "ErrorCode": 0 }""");
+        using HttpClient http = new(handler);
+        using PostmarkEmailSender sender = new(EmailJobSettings.ForTests(Token), http);
+
+        EmailSendResult result = await sender.SendAsync(Email);
+
+        result.ProviderMessageId.ShouldNotBeNull();
+        result.ProviderMessageId.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_adapter_that_owns_its_client_disposes_cleanly_and_twice()
+    {
+        // The registration in EmailJobHost takes this constructor, so the client and handler this
+        // instance created are released by the container at the end of the execution — and a container
+        // that disposed twice, or a Dispose after the host had already stopped, must not throw on the
+        // way out of a job execution that is otherwise finished.
+        using PostmarkEmailSender sender = new(EmailJobSettings.ForTests(Token));
+
+        // No network: the guard runs before the request is built, which is what lets the owned-client
+        // constructor be exercised at all without reaching api.postmarkapp.com.
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => sender.SendAsync(Email, new CancellationToken(canceled: true)));
+
+        // Twice by hand, and a third time when the `using` leaves scope — which is the shape that
+        // matters, because the container disposes what it created and a host that stopped on a failure
+        // path can reach Dispose more than once.
+        Should.NotThrow(sender.Dispose);
+        Should.NotThrow(sender.Dispose);
+    }
+
     private static string Accepted() =>
         """
         {
