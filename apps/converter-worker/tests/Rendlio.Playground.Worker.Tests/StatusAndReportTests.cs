@@ -90,7 +90,7 @@ public sealed partial class StatusAndReportTests
         // two independently deployed services, and a ProjectReference between their lanes would be a
         // dependency-graph change (ADR-010) to assert one string. The pattern is anchored on the
         // member name, so a later member with its own JsonPropertyName cannot be read in its place.
-        string reader = FindApiJobStatusDocument();
+        string reader = FindApiLaneFile(ApiStatusDocumentPath);
         Match attribute = ApiFailurePropertyAttribute().Match(File.ReadAllText(reader));
 
         attribute.Success.ShouldBeTrue(
@@ -102,6 +102,44 @@ public sealed partial class StatusAndReportTests
             JobStatus.FailureProperty,
             "the API reads a different property of status.json than this worker writes, so every "
             + "failed job would be answered as internal_error. Change both, or neither.");
+    }
+
+    [Fact]
+    public void Given_the_APIs_published_codes_When_they_are_compared_Then_they_are_the_reasons_this_worker_writes()
+    {
+        // The property name agreeing is only half of W-OPEN-1. What travels IN that property is a
+        // second vocabulary the two lanes also keep independently — `JobFailureReason` here, the
+        // `internal const string`s of `JobErrorCodes` there — and the API projects anything it does
+        // not publish onto `internal_error` rather than refusing it (JobErrorCodes.Project). So a
+        // fifth reason added here, or one respelled on either side, reproduces exactly the defect
+        // RE-407 fixed — a real failure answered as `internal_error` — for that reason alone, and
+        // the property-name test above would stay green through all of it.
+        //
+        // Read off disk for the reason the test above is: two independently deployed lanes, and a
+        // ProjectReference between them to assert four strings would be a dependency-graph change
+        // (ADR-010). `const int MaxLoggableLength` is not matched — the pattern is `const string`.
+        string codes = FindApiLaneFile(ApiErrorCodesPath);
+
+        IReadOnlyList<string> published = ApiPublishedCode()
+            .Matches(File.ReadAllText(codes))
+            .Select(match => match.Groups["wire"].Value)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        published.ShouldNotBeEmpty(
+            $"no `internal const string` codes found in '{codes}'. If JobErrorCodes has been "
+            + "reshaped, this test is the thing that has to be taught the new shape — the two lanes "
+            + "publishing the same four values is what it exists to check.");
+
+        // Compared as sets: the wire contract is which values are legal, not the order either lane
+        // happens to declare them in. Both lanes do list them in FS-16 §5 step 4 order today, but
+        // pinning that would fail a harmless reordering while catching nothing a caller can see.
+        published.ShouldBe(
+            JobFailureReason.All.Select(reason => reason.Wire).Order(StringComparer.Ordinal),
+            Case.Sensitive,
+            "the API publishes a different set of failure codes than this worker writes, so a "
+            + "failure carrying one of the differences would be answered as internal_error. A "
+            + "fifth code on either side is an FS-16 §3.2 amendment, not a one-lane edit.");
     }
 
     [Fact]
@@ -357,20 +395,27 @@ public sealed partial class StatusAndReportTests
     private static JsonElement Parse(byte[] document) =>
         JsonDocument.Parse(document).RootElement.Clone();
 
+    /// <summary>The API lane's <c>status.json</c> reader.</summary>
+    private const string ApiStatusDocumentPath =
+        "playground-api/src/Rendlio.Playground.Api/Jobs/JobStatusDocument.cs";
+
+    /// <summary>The API lane's published failure-code set.</summary>
+    private const string ApiErrorCodesPath =
+        "playground-api/src/Rendlio.Playground.Api/Jobs/JobErrorCodes.cs";
+
     /// <summary>
-    /// The API lane's <c>status.json</c> reader, found by walking up from the test assembly the way
+    /// A file in the API lane, found by walking up from the test assembly the way
     /// <see cref="StubCli"/> finds the stub's binary — both lanes are directories under
     /// <c>apps/</c> and both are members of <c>apps/apps.sln</c>.
     /// </summary>
+    /// <param name="relativePath">The file, relative to <c>apps/</c>, with <c>/</c> separators.</param>
+    /// <returns>Its absolute path.</returns>
     /// <remarks>
     /// Never falls back to "not found": a suite that cannot locate the file it is comparing against
     /// must fail rather than pass, because a skipped contract reads as a kept one.
     /// </remarks>
-    private static string FindApiJobStatusDocument()
+    private static string FindApiLaneFile(string relativePath)
     {
-        const string relativePath =
-            "playground-api/src/Rendlio.Playground.Api/Jobs/JobStatusDocument.cs";
-
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {
@@ -382,7 +427,7 @@ public sealed partial class StatusAndReportTests
 
                 File.Exists(candidate).ShouldBeTrue(
                     $"'{candidate}' does not exist, so this worker's status.json contract cannot be "
-                    + "held against the API that reads it.");
+                    + "held against the API lane that reads it.");
 
                 return candidate;
             }
@@ -402,6 +447,15 @@ public sealed partial class StatusAndReportTests
         """\[property:\s*JsonPropertyName\("(?<name>[^"]*)"\)\]\s*string\?\s+ErrorCode""",
         RegexOptions.CultureInvariant)]
     private static partial Regex ApiFailurePropertyAttribute();
+
+    /// <summary>
+    /// One published failure code in the API's <c>JobErrorCodes</c>.
+    /// </summary>
+    /// <returns>The matcher; group <c>wire</c> is the code as it appears on the wire.</returns>
+    [GeneratedRegex(
+        """internal\s+const\s+string\s+\w+\s*=\s*"(?<wire>[^"]*)"\s*;""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ApiPublishedCode();
 
     private static CompatReport ReadReport(string json)
     {
