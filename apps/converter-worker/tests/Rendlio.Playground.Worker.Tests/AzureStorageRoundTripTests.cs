@@ -242,6 +242,46 @@ public sealed class AzureStorageRoundTripTests
     }
 
     [Fact]
+    public async Task Given_an_already_cancelled_token_When_the_queue_is_used_Then_neither_verb_reports_success()
+    {
+        // ConversionWorker passes its stoppingToken to both verbs, and an ACA revision being replaced
+        // cancels it mid-loop. Each has a way of failing that is silent rather than loud, and neither is
+        // checkable against InMemoryJobQueue — which is a fake that cannot be wrong about a token:
+        //
+        //   ReceiveAsync returning null under cancellation would be indistinguishable from "the queue is
+        //   empty", which is the port's documented meaning for null — so a shutting-down replica would
+        //   read as an idle one and the loop would spin instead of ending.
+        //
+        //   DeleteAsync completing under cancellation would be FS-16 §5 step 9 reporting a retirement it
+        //   did not perform. The job would be redelivered anyway and the worker's own logs would say it
+        //   had been dealt with.
+        string queue = _azurite.QueueName(nameof(Given_an_already_cancelled_token_When_the_queue_is_used_Then_neither_verb_reports_success));
+        QueueClient producer = _azurite.Queues().GetQueueClient(queue);
+        await producer.CreateIfNotExistsAsync();
+        await producer.SendMessageAsync(BinaryData.FromString(JobMessages.Body()), null, null);
+
+        var consumer = new AzureJobQueue(_azurite.Queues(), queue, WorkerSettings.VisibilityTimeout);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await consumer.ReceiveAsync(cancelled.Token));
+
+        // And the cancelled receive did not consume the message: a live one still finds it, which is
+        // what makes the redelivery FS-16 §4 relies on actually happen.
+        QueueMessageLease? lease = await consumer.ReceiveAsync(CancellationToken.None);
+        lease.ShouldNotBeNull("the cancelled receive took the message with it");
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await consumer.DeleteAsync(lease, cancelled.Token));
+
+        // Still on the queue. That this count means "not deleted" rather than "leased and therefore
+        // invisible" is the lease row above — it measures a leased message still counting 1.
+        (await producer.GetPropertiesAsync()).Value.ApproximateMessagesCount.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Given_a_path_naming_a_container_FS16_does_not_define_When_the_store_is_asked_Then_it_refuses_before_any_request()
     {
         // inputBlob arrives on an untrusted queue message and JobMessageParser checks only that it is
