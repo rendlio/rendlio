@@ -18,6 +18,11 @@ namespace Rendlio.Playground.Worker.Storage;
 /// point the worker at any container the app's identity can read — and have the conversion publish
 /// what it found. The closed set is not invented policy: it is §6's container list, and a path naming
 /// a third container is not one this contract produces.</para>
+/// <para><b>The container check alone does NOT deliver that, and review round 1 proved it.</b> Naming
+/// the container from the first segment and leaving the rest alone is escapable with a <c>..</c>, which
+/// <see cref="Uri"/> resolves once the name is in the request URI. <see cref="Split"/> therefore
+/// validates the blob name against a positive shape as well; its remarks carry the measurement,
+/// including the two escaping shapes the review itself did not name.</para>
 /// <para><b>Directionality is deliberately NOT enforced</b> — download is not restricted to
 /// <c>uploads</c>, nor writes to <c>results</c>. Both containers are job-scoped playground storage,
 /// so the reachability question is settled by the paragraph above, and the port's own contract
@@ -85,18 +90,39 @@ internal sealed class AzureJobBlobStore : IJobBlobStore
 
     /// <summary>Splits a full blob path into the container and the blob inside it.</summary>
     /// <remarks>
-    /// Refuses everything that is not a plain <c>{container}/{name}</c> naming one of
-    /// <see cref="Containers"/>. The name itself is not otherwise constrained — Blob Storage allows
-    /// <c>/</c> in a blob name and FS-16 §6 uses it as a job prefix, so <c>results/{jobId}/status.json</c>
-    /// splits into <c>results</c> and <c>{jobId}/status.json</c>. What cannot happen is a path
-    /// escaping its container, because there is no container-relative syntax to escape with: the
-    /// container is chosen from a closed set before any of the rest is looked at.
+    /// <para>Accepts <c>{container}/{name}</c> where the container is one of <see cref="Containers"/>
+    /// and every <c>/</c>-separated segment of the name matches <see cref="IsLegalSegment"/>. Blob
+    /// Storage allows <c>/</c> in a blob name and FS-16 §6 uses it as a job prefix, so
+    /// <c>results/{jobId}/status.json</c> splits into <c>results</c> and <c>{jobId}/status.json</c>.
+    /// </para>
+    /// <para><b>The closed container set is not on its own enough, and the previous version of this
+    /// remark claimed otherwise.</b> It said "there is no container-relative syntax to escape with" —
+    /// there is, and it is <c>..</c>. A blob name is joined into the request URI and
+    /// <see cref="Uri"/> resolves dot segments, so <c>uploads/../private/x</c> passed the container
+    /// check on its first segment and then read <c>private</c>. That is the review round 1 [High], and
+    /// it is measured in
+    /// <c>AzureStorageRoundTripTests.Given_a_hostile_input_blob_…</c> against a real service.</para>
+    /// <para><b>Why a POSITIVE shape rather than a refusal of <c>.</c> and <c>..</c>.</b> Enumerating
+    /// dangerous constructs is precisely how this was missed the first time. Re-measuring the
+    /// neighbourhood found <b>seven</b> escaping shapes, not the five the review named:
+    /// <c>uploads/x#/../../other/s</c> and <c>uploads/x?/../../other/s</c> also escape — a <c>#</c> or
+    /// <c>?</c> earlier in the name does not stop the dot segments after it — and so does the empty
+    /// segment in <c>uploads//../other/s</c>. Meanwhile <c>%2e%2e</c>, <c>..%2f</c> and <c>..\</c> never
+    /// escaped at all, because the SDK percent-escapes them. A blocklist has to be right about every
+    /// one of those; an allow-list only has to admit what FS-16 actually produces, which is a job id
+    /// and a fixed file name. So the day the SDK's escaping changes, this does not become a hole.</para>
+    /// <para>The cost is stated so nobody has to discover it: a blob name outside
+    /// <see cref="IsLegalSegment"/> is refused at run time rather than at compile time. Every name this
+    /// contract produces is a GUID segment plus one of <c>in.xlsx</c>, <c>status.json</c>,
+    /// <c>out.pdf</c>, <c>report.json</c>, <c>thumb-N.png</c>; a future one that needs a character
+    /// outside that class changes this method, deliberately, with a row.</para>
     /// </remarks>
     /// <param name="blobPath">A full blob path, as FS-16 §4/§5 spell them.</param>
     /// <returns>The container name and the blob name within it.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="blobPath"/> is null or blank, has no blob name, or names a container FS-16 §6
-    /// does not define.
+    /// <paramref name="blobPath"/> is null or blank, has no blob name, names a container FS-16 §6 does
+    /// not define, or has a blob-name segment that is empty, a dot segment, or outside
+    /// <see cref="IsLegalSegment"/>.
     /// </exception>
     internal static (string Container, string Name) Split(string blobPath)
     {
@@ -106,7 +132,7 @@ internal sealed class AzureJobBlobStore : IJobBlobStore
         string container = separator < 0 ? string.Empty : blobPath[..separator];
         string name = separator < 0 ? string.Empty : blobPath[(separator + 1)..];
 
-        if (name.Length == 0 || !Containers.Contains(container, StringComparer.Ordinal))
+        if (name.Length == 0 || !Containers.Contains(container, StringComparer.Ordinal) || !IsLegalName(name))
         {
             // The path is NOT echoed. A blob path is content-adjacent — it carries a job id, and on a
             // hostile message it carries whatever the sender chose — and the FS-16 logging rule keeps
@@ -114,11 +140,59 @@ internal sealed class AzureJobBlobStore : IJobBlobStore
             throw new ArgumentException(
                 "a job blob path must be '<container>/<name>' naming one of the FS-16 §6 containers ("
                 + string.Join(", ", Containers)
-                + "); the path itself is not repeated here because it is content-adjacent",
+                + "), whose name is made of '/'-separated segments of letters, digits, '.', '-' and '_'"
+                + " — no empty segment and no '.' or '..', which resolve out of the container; the path"
+                + " itself is not repeated here because it is content-adjacent",
                 nameof(blobPath));
         }
 
         return (container, name);
+    }
+
+    /// <summary>Whether every <c>/</c>-separated segment of a blob name is legal.</summary>
+    /// <remarks>
+    /// Split on <c>/</c> with no <see cref="StringSplitOptions.RemoveEmptyEntries"/>, deliberately: an
+    /// empty segment is one of the shapes that escaped (<c>uploads//../other/s</c>), so it has to be
+    /// seen rather than skipped.
+    /// </remarks>
+    private static bool IsLegalName(string name)
+    {
+        foreach (Range segment in name.AsSpan().Split('/'))
+        {
+            if (!IsLegalSegment(name.AsSpan()[segment]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// One segment of a blob name: non-empty, not a dot segment, and letters, digits, <c>.</c>,
+    /// <c>-</c> and <c>_</c> only.
+    /// </summary>
+    /// <remarks>
+    /// ASCII only — <see cref="char.IsAsciiLetterOrDigit"/> rather than <c>char.IsLetterOrDigit</c>
+    /// — because a Unicode name would be percent-escaped on the wire and normalisation forms would then
+    /// decide whether two paths are one, which is not a question a job id needs to raise.
+    /// </remarks>
+    private static bool IsLegalSegment(ReadOnlySpan<char> segment)
+    {
+        if (segment.IsEmpty || segment is "." or "..")
+        {
+            return false;
+        }
+
+        foreach (char character in segment)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -139,6 +140,84 @@ public sealed class StorageSettingsTests
         // The last row is the one that matters: a connection string pasted into the account-name
         // setting is how a production key would arrive if this were unchecked.
         Should.Throw<InvalidOperationException>(() => Read((WorkerSettings.StorageAccountKey, account)));
+    }
+
+    [Theory]
+    // Case A of the review's measurement: the shape check catches the paste.
+    [InlineData(WorkerSettings.StorageAccountKey, null)]
+    // Case B, and the worse one: the both-set check fires FIRST, so the shape check that would have
+    // caught the paste is never reached. Before the fix this was the branch that leaked.
+    [InlineData(WorkerSettings.StorageAccountKey, WorkerSettings.StorageEmulatorKey)]
+    public void Given_a_connection_string_pasted_into_a_setting_When_it_is_read_Then_the_key_is_not_in_the_message(
+        string key,
+        string? alsoSet)
+    {
+        // ROUND 1 [High]. WorkerSettings.Read runs before builder.Build(), so this throws out of Program
+        // unhandled — the value lands on stderr, in the ACA revision's console log, and in whatever Log
+        // Analytics workspace is wired to it. A wider and more durable sink than the config store the
+        // operator mistyped it into.
+        string pasted = "DefaultEndpointsProtocol=https;AccountName=prodacct;AccountKey=" + EmulatorKey;
+
+        (string, string?)[] settings = alsoSet is null
+            ? [(key, pasted)]
+            : [(key, pasted), (alsoSet, "UseDevelopmentStorage=true")];
+
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(() => Read(settings));
+
+        // The whole value, and the key inside it, and every fragment long enough to be one.
+        failure.Message.ShouldNotContain(pasted);
+        failure.Message.ShouldNotContain(EmulatorKey);
+        failure.Message.ShouldNotContain("prodacct");
+        failure.Message.ShouldNotContain("AccountKey");
+
+        // Still actionable: which setting, that it was redacted, and how long it was.
+        failure.Message.ShouldContain(key);
+        failure.Message.ShouldContain("<redacted>");
+        failure.Message.ShouldContain(pasted.Length.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData(WorkerSettings.PoisonDequeuesKey)]
+    [InlineData(WorkerSettings.HardKillSecondsKey)]
+    [InlineData(WorkerSettings.ConversionsQueueKey)]
+    [InlineData(WorkerSettings.WorkRootKey)]
+    [InlineData(WorkerSettings.ConvertCliKey)]
+    public void Given_a_connection_string_pasted_into_any_other_setting_When_it_is_read_Then_it_is_not_echoed_either(
+        string key)
+    {
+        // The reason the redaction is in Malformed and not two literals at the two storage throw sites:
+        // the NEXT PLAY_* setting must not be able to reintroduce this. The rows that cannot throw at
+        // all (a queue name, a work root, a CLI path — all ReadNonEmpty, which accepts anything) are
+        // here on purpose too: they document that a value which never reaches Malformed cannot leak
+        // through it either, so this theory stays honest as settings are added.
+        string pasted = "DefaultEndpointsProtocol=https;AccountName=prodacct;AccountKey=" + EmulatorKey;
+
+        try
+        {
+            Read((key, pasted));
+        }
+        catch (InvalidOperationException failure)
+        {
+            failure.Message.ShouldNotContain(EmulatorKey);
+            failure.Message.ShouldNotContain("prodacct");
+            failure.Message.ShouldContain("<redacted>");
+        }
+    }
+
+    [Theory]
+    [InlineData("ab")]                 // a plausible typo: short enough to be an account name
+    [InlineData("Placeholderstorage")]     // upper case, and the operator wants to see which value
+    [InlineData("rendlio-storage")]    // a dash
+    public void Given_a_short_malformed_account_name_When_it_is_read_Then_it_IS_echoed(string account)
+    {
+        // The other side of the redaction, and it is deliberate: a boot failure has to be actionable.
+        // A value short enough to be a plausible account name cannot be a key, so it is shown — the
+        // redaction is scoped to values that could not be what the setting wants, not applied blindly.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(
+            () => Read((WorkerSettings.StorageAccountKey, account)));
+
+        failure.Message.ShouldContain(account);
+        failure.Message.ShouldNotContain("<redacted>");
     }
 
     [Fact]

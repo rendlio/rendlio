@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Azure;
+using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Queues;
 using Azure.Storage.Queues.Models;
@@ -76,9 +77,24 @@ public sealed class AzureStorageRoundTripTests
             await host.StartAsync();
             try
             {
-                await WaitForAsync(async () => await _azurite.ReadAsync(statusPath) is { Text: var text }
-                    && JsonDocument.Parse(text).RootElement.GetProperty("status").GetString()
-                        != JobStatus.Running);
+                // ROUND 1 [Medium]: the queue is IN the predicate, not asserted after the shutdown.
+                // JobRunner writes the terminal status (step 6) and deletes the message (step 9) on the
+                // same stoppingToken that StopAsync cancels, and ConversionWorker catches that
+                // cancellation and breaks — so a poll that returned as soon as the status went terminal
+                // could stop the host in the window between the two, and the delete would never run.
+                // Waiting for both makes step 9 a measurement taken while the thing that performs it is
+                // still alive, instead of a read taken after it was cancelled.
+                await WaitForAsync(async () =>
+                {
+                    if (await _azurite.ReadAsync(statusPath) is not { Text: var text }
+                        || JsonDocument.Parse(text).RootElement.GetProperty("status").GetString()
+                            == JobStatus.Running)
+                    {
+                        return false;
+                    }
+
+                    return (await producer.GetPropertiesAsync()).Value.ApproximateMessagesCount == 0;
+                });
             }
             finally
             {
@@ -103,7 +119,9 @@ public sealed class AzureStorageRoundTripTests
         status.Value.ContentType.ShouldBe(AzureJobBlobStore.StatusContentType);
 
         // FS-16 §5 step 9. Asserted from the service rather than from a recorder, which is the whole
-        // reason this row exists: the in-memory queue cannot be wrong about a delete.
+        // reason this row exists: the in-memory queue cannot be wrong about a delete. That this count
+        // means "deleted" and not merely "leased" is not assumed — the lease row below measures that a
+        // leased message still counts as 1, which is what makes a 0 here load-bearing.
         QueueProperties properties = await producer.GetPropertiesAsync();
         properties.ApproximateMessagesCount.ShouldBe(0);
 
@@ -132,7 +150,15 @@ public sealed class AzureStorageRoundTripTests
 
         var consumer = new AzureJobQueue(_azurite.Queues(), queue, WorkerSettings.VisibilityTimeout);
 
-        await Should.ThrowAsync<Exception>(async () => await consumer.ReceiveAsync(CancellationToken.None));
+        // ROUND 1 [Low]: the specific type, not Exception. `Exception` also passes for a 404, a
+        // connection reset or an NRE inside the adapter, so the row could have gone green on an
+        // unrelated failure while the property it names silently stopped holding. FormatException is
+        // what the SDK actually raises here — measured, and the message is asserted too so a future
+        // FormatException from somewhere else in the call chain cannot stand in for this one.
+        FormatException failure = await Should.ThrowAsync<FormatException>(
+            async () => await consumer.ReceiveAsync(CancellationToken.None));
+
+        failure.Message.ShouldContain("Base-64");
     }
 
     [Fact]
@@ -174,6 +200,15 @@ public sealed class AzureStorageRoundTripTests
         JobMessage parsed = JobMessageParser.Parse(first.Body);
         parsed.JobId.ShouldBe(JobMessages.JobId);
         first.DequeueCount.ShouldBe(1);
+
+        // ROUND 1 [Medium], the half that makes the headline row's step-9 assertion mean something. A
+        // LEASED message still counts as 1 — measured here rather than assumed from the service's docs —
+        // so `ApproximateMessagesCount == 0` over there can only be a delete, never an invisible
+        // message. Without this row, an emulator that excluded leased messages from the count would make
+        // that assertion silently vacuous rather than red.
+        (await producer.GetPropertiesAsync()).Value.ApproximateMessagesCount.ShouldBe(
+            1,
+            "a leased message must still be counted, or the step-9 assertion proves nothing");
 
         (await consumer.ReceiveAsync(CancellationToken.None)).ShouldBeNull();
 
@@ -225,6 +260,77 @@ public sealed class AzureStorageRoundTripTests
         failure.Message.ShouldNotContain("private/9f3c2d84");
         failure.Message.ShouldContain(AzureJobBlobStore.UploadsContainer);
         failure.Message.ShouldContain(AzureJobBlobStore.ResultsContainer);
+    }
+
+    [Theory]
+    [InlineData("uploads/../{0}/secret.txt")]
+    [InlineData("results/../{0}/secret.txt")]
+    [InlineData("uploads/../../{0}/secret.txt")]
+    [InlineData("uploads/./../{0}/secret.txt")]
+    [InlineData("uploads/x/../../{0}/secret.txt")]
+    [InlineData("uploads//../{0}/secret.txt")]
+    [InlineData("uploads/..//{0}/secret.txt")]
+    [InlineData("uploads/%2e%2e/{0}/secret.txt")]
+    [InlineData("uploads/%2E%2E/{0}/secret.txt")]
+    [InlineData("uploads/..%2f{0}/secret.txt")]
+    [InlineData("uploads/x#/../../{0}/secret.txt")]
+    [InlineData("uploads/x?/../../{0}/secret.txt")]
+    [InlineData("uploads/..\\{0}/secret.txt")]
+    public async Task Given_a_hostile_input_blob_When_the_store_is_asked_Then_a_blob_outside_the_two_containers_is_never_read(
+        string shape)
+    {
+        // ROUND 1 [High], and the row that proves it closed. `Split` picks the container from the FIRST
+        // segment and used to hand the rest of the path to GetBlobClient unexamined — but a blob name is
+        // joined into the request URI, where System.Uri resolves dot segments. So
+        // `uploads/../<other>/secret` passed the closed-set guard and then read <other>. Measured on
+        // this row before the fix: the first five shapes did NOT throw and the download SUCCEEDED.
+        //
+        // THE ASSERTION IS THE SECURITY PROPERTY, NOT THE MECHANISM. Some of these shapes are refused by
+        // the guard; others never had to be, because the SDK percent-escapes them (`%2e%2e`, `..%2f`,
+        // `#`, `?`, `\`) so they address a literally-named blob inside `uploads` that does not exist. A
+        // row that demanded `ArgumentException` for all of them would be asserting which of the two
+        // mechanisms happens to catch each one — and would go red the day the SDK's escaping changes,
+        // for a shape that was never dangerous. What must hold is that the bytes never arrive. The tight
+        // contract assertion — that a dot segment is refused by `Split` itself — is in `BlobPathTests`,
+        // where the closed-set contract lives.
+        const string Outside = "b204b-outside";
+        const string Secret = "if you can read this, the container guard does not hold";
+
+        BlobContainerClient outside = _azurite.Blobs().GetBlobContainerClient(Outside);
+        await outside.CreateIfNotExistsAsync(PublicAccessType.None);
+        await outside.GetBlobClient("secret.txt")
+            .UploadAsync(BinaryData.FromString(Secret), overwrite: true);
+
+        string destination = Path.Combine(Path.GetTempPath(), $"b204b-escape-{Guid.NewGuid():N}.bin");
+        var store = new AzureJobBlobStore(_azurite.Blobs());
+
+        try
+        {
+            try
+            {
+                await store.DownloadAsync(
+                    string.Format(CultureInfo.InvariantCulture, shape, Outside),
+                    destination,
+                    CancellationToken.None);
+            }
+            catch (Exception failure) when (failure is ArgumentException or RequestFailedException)
+            {
+                // Either mechanism is an acceptable outcome; what follows is what must hold either way.
+            }
+
+            if (File.Exists(destination))
+            {
+                (await File.ReadAllTextAsync(destination)).ShouldNotContain(
+                    Secret,
+                    Case.Sensitive,
+                    $"'{shape}' read a blob outside the FS-16 §6 containers");
+            }
+        }
+        finally
+        {
+            File.Delete(destination);
+            await outside.DeleteIfExistsAsync();
+        }
     }
 
     /// <summary>The deployed composition, pointed at the emulator and the stub.</summary>
