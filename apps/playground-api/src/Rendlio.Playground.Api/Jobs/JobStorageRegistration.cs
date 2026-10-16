@@ -51,9 +51,14 @@ internal static class JobStorageRegistration
     /// account is configured and <see cref="PlaygroundSettings.StorageEmulator"/> when the developer
     /// loop's emulator is; the two are mutually exclusive by boot-time refusal.
     /// </param>
-    /// <returns><see langword="true"/> when the adapters were registered.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
-    internal static bool AddBlobStorage(IServiceCollection services, PlaygroundSettings settings)
+    /// <remarks>
+    /// Returns nothing on purpose. Whether the adapters were registered is already observable where
+    /// it matters — in the container, which is what <c>JobStorageRegistrationTests</c> asserts on,
+    /// and at the route, which answers <c>501</c> for every identifier alike when they were not. A
+    /// <see cref="bool"/> here would be a second answer to the same question with no caller.
+    /// </remarks>
+    internal static void AddBlobStorage(IServiceCollection services, PlaygroundSettings settings)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(settings);
@@ -64,14 +69,12 @@ internal static class JobStorageRegistration
 
         if (client is null)
         {
-            return false;
+            return;
         }
 
         services.AddSingleton<IJobStore>(new BlobJobStore(client));
         services.AddSingleton<IArtefactSasMinter>(provider =>
             new UserDelegationSasMinter(client, provider.GetRequiredService<TimeProvider>()));
-
-        return true;
     }
 
     /// <summary>The account client both adapters share.</summary>
