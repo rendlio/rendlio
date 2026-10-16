@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
@@ -184,6 +185,53 @@ public sealed class ArgumentContractTests
         // there is no endpoint to build, and saying so beats a null reference.
         Should.Throw<InvalidOperationException>(() => StorageClients.Blobs(settings, credential));
         Should.Throw<InvalidOperationException>(() => StorageClients.Queues(settings, credential));
+    }
+
+    [Fact]
+    public void The_job_storage_adapters_refuse_a_null_client_or_a_blank_job()
+    {
+        // The FS-16 §3.2 half of this class. Every other adapter on the lane has a row here and the
+        // two ports the status route reads had none — while their <exception> rows say a blank job
+        // identifier is refused, which is the guard that stops a composed blob path like
+        // `results//status.json` from being asked for at all.
+        var blobs = new BlobServiceClient(new Uri("https://example.blob.core.windows.net"));
+
+        Should.Throw<ArgumentNullException>(() => { _ = new BlobJobStore(null!); });
+        Should.Throw<ArgumentNullException>(() => { _ = new UserDelegationSasMinter(null!, TimeProvider.System); });
+        Should.Throw<ArgumentNullException>(() => { _ = new UserDelegationSasMinter(blobs, null!); });
+        Should.Throw<ArgumentNullException>(() => BlobJobStore.IsBlobMissing(null!));
+
+        // Every guard above and below runs ahead of the SDK client, which is what makes these safe
+        // in a unit run: the account above does not exist and nothing here opens a socket.
+        var store = new BlobJobStore(blobs);
+
+        Should.Throw<ArgumentException>(() => store.ReadStatusAsync(" ", default).AsTask());
+        Should.Throw<ArgumentException>(() => store.UploadExistsAsync(" ", default).AsTask());
+
+        // And the grant's own two, which are where "one blob, never a prefix and never the
+        // container" stops being a comment: a blank blob name signs the container.
+        var minter = new UserDelegationSasMinter(blobs, TimeProvider.System);
+
+        Should.Throw<ArgumentException>(
+            () => minter.MintReadOnlyAsync(
+                new ArtefactGrant(" ", JobBlobs.Result("a-job"), DateTimeOffset.UnixEpoch),
+                default).AsTask());
+        Should.Throw<ArgumentException>(
+            () => minter.MintReadOnlyAsync(
+                new ArtefactGrant(JobBlobs.ResultsContainer, " ", DateTimeOffset.UnixEpoch),
+                default).AsTask());
+    }
+
+    [Fact]
+    public void The_job_storage_registration_refuses_null()
+    {
+        var services = new ServiceCollection();
+        var settings = PlaygroundSettings.Read(new ConfigurationBuilder().Build());
+
+        Should.Throw<ArgumentNullException>(() => JobStorageRegistration.AddBlobStorage(null!, settings));
+        Should.Throw<ArgumentNullException>(() => JobStorageRegistration.AddBlobStorage(services, null!));
+        Should.Throw<ArgumentNullException>(() => { _ = JobStorageRegistration.CreateClient(null!); });
+        Should.Throw<ArgumentNullException>(() => { _ = JobStorageRegistration.CreateEmulatorClient(null!); });
     }
 
     [Fact]
