@@ -14,9 +14,9 @@ namespace Rendlio.Playground.Worker.Jobs;
 /// <para><b>What is here and what is not.</b> Steps 1 (status <c>running</c>), 2 (download), 3 (the
 /// child process), 4 (the exit-code mapping), the terminal half of 6 (the <c>status.json</c> write)
 /// and 9 (delete the message, delete the working directory) are implemented. Step 5 (thumbnails), the
-/// artefact half of 6 and step 8 (the <c>emails</c> enqueue) go through
-/// <see cref="IJobOutputs"/> and are B2-05's; step 7's report-aggregate metrics go through
-/// <see cref="IMetrics"/> and are B2-14's.</para>
+/// artefact half of 6, step 8 (the <c>emails</c> enqueue) and the §3.1 corpus copy go through
+/// <see cref="IJobOutputs"/> — two calls, either side of the status write, in the order §5 numbers
+/// them; step 7's report-aggregate metrics go through <see cref="IMetrics"/> and are B2-14's.</para>
 /// <para><b>What deletes the message, and what does not.</b> A job that reached a terminal outcome —
 /// any exit code, the hard kill, an unusable message, poison — has its message deleted, because
 /// re-running it would produce the same outcome three more times. A job that failed for a reason
@@ -45,7 +45,7 @@ internal sealed partial class JobRunner
     /// <param name="queue">The FS-16 §4 queue.</param>
     /// <param name="blobs">Input download and status publication.</param>
     /// <param name="cli">The child-process seam.</param>
-    /// <param name="outputs">The B2-05 seam.</param>
+    /// <param name="outputs">Steps 5, 6's artefacts, 8 and the §3.1 corpus copy.</param>
     /// <param name="metrics">The B2-14 seam.</param>
     /// <param name="alerter">Where FS-16 §5 step 4 ops alerts go.</param>
     /// <param name="time">
@@ -171,9 +171,15 @@ internal sealed partial class JobRunner
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            var outcome = JobOutcome.FromCli(result, CompatReport.ReadOrNull(reportPath));
+            // Read once and kept: the exit-4 discriminator needs it now and the FS-16 §7 e-mail context
+            // needs it after the status write, and reading the file twice would let a job that was
+            // mapped from one report be described by another.
+            var report = CompatReport.ReadOrNull(reportPath);
+            var outcome = JobOutcome.FromCli(result, report);
 
-            // Steps 5, 6 (artefacts) and 8 — B2-05. NoJobOutputs reports no thumbnails until then.
+            // Step 5 and step 6's artefacts, before the terminal document: its `thumbnails` field is
+            // this call's return value, and a `done` status must not be published ahead of the
+            // artefacts it describes.
             int thumbnails = outcome.IsDone
                 ? await _outputs.PublishAsync(
                         new JobArtefacts(
@@ -194,6 +200,7 @@ internal sealed partial class JobRunner
 
             await WriteStatusAsync(message.JobId, status, cancellationToken).ConfigureAwait(false);
 
+            // Step 7's own half — the outcome counters. §5 step 7's report-aggregate metrics are B2-14's.
             Record(message, outcome, finishedUtc - startedUtc);
             JobFinished(
                 _logger,
@@ -208,6 +215,15 @@ internal sealed partial class JobRunner
             {
                 await AlertAsync(message, outcome, result.HardKilled, cancellationToken).ConfigureAwait(false);
             }
+
+            // Step 8 and the FS-16 §3.1 corpus copy, after the terminal document — the order §5 numbers
+            // them in, and what makes step 8's "exactly once" hold: an e-mail sent ahead of a status
+            // write that then failed would be sent again by the redelivery. Both are documented not to
+            // fail the job, so this is the last thing that can go wrong before the message is retired.
+            await _outputs.CompleteAsync(
+                    new JobCompletion(message, workDirectory, outcome, report, thumbnails),
+                    cancellationToken)
+                .ConfigureAwait(false);
 
             // Step 9, first half. Last, and only now: everything the submitter will ever see about this
             // job has been published, so a crash before this line costs a redelivery rather than a

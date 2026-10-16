@@ -69,17 +69,27 @@ internal static class WorkerHost
         builder.Services.AddSingleton<IMetrics, LoggingMetrics>();
         builder.Services.AddSingleton<IOpsAlerter, LoggingOpsAlerter>();
 
-        // Steps 5, 6 (artefacts) and 8 — B2-05 replaces this registration and nothing else.
-        builder.Services.AddSingleton<IJobOutputs, NoJobOutputs>();
-
         // The hard kill is a settings value rather than a constructor default, so a revision that
         // moved it moves what the child is actually held to.
         builder.Services.AddSingleton<ICliRunner>(_ => new CliRunner(settings.HardKill));
 
-        // B2-04b replaces these two. See UnconfiguredStorage for why they are throwing stubs today.
+        // Steps 5, 6 (artefacts), 8 and the §3.1 corpus copy. Its CLI runner is NOT the one registered
+        // above: the step 5 child shares the conversion's queue lease, so it gets what the visibility
+        // timeout has left rather than a second full hard kill — see WorkerSettings.ThumbnailHardKill.
+        builder.Services.AddSingleton<IJobOutputs>(services => new JobOutputs(
+            settings,
+            new CliRunner(settings.ThumbnailHardKill),
+            services.GetRequiredService<IJobBlobStore>(),
+            services.GetRequiredService<IEmailQueue>(),
+            services.GetRequiredService<ICorpusInbox>(),
+            services.GetRequiredService<ILogger<JobOutputs>>()));
+
+        // B2-04b replaces these four. See UnconfiguredStorage for why they are throwing stubs today.
         builder.Services.AddSingleton<UnconfiguredStorage>();
         builder.Services.AddSingleton<IJobQueue>(services => services.GetRequiredService<UnconfiguredStorage>());
         builder.Services.AddSingleton<IJobBlobStore>(services => services.GetRequiredService<UnconfiguredStorage>());
+        builder.Services.AddSingleton<IEmailQueue>(services => services.GetRequiredService<UnconfiguredStorage>());
+        builder.Services.AddSingleton<ICorpusInbox>(services => services.GetRequiredService<UnconfiguredStorage>());
 
         builder.Services.AddSingleton<JobRunner>();
         builder.Services.AddHostedService(services => new ConversionWorker(

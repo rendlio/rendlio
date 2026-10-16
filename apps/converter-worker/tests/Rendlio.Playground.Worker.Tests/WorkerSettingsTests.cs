@@ -22,6 +22,110 @@ public sealed class WorkerSettingsTests
         settings.PoisonDequeues.ShouldBe(3);
         settings.HardKill.ShouldBe(TimeSpan.FromSeconds(90));
         settings.CliTimeout.ShouldBe(TimeSpan.FromSeconds(60));
+
+        // FS-16 §7's queue and §5 step 5's two tuning values (FS-16 OPEN-2 candidates).
+        settings.EmailsQueue.ShouldBe("emails");
+        settings.ThumbnailPages.ShouldBe("1-3");
+        settings.ThumbnailDpi.ShouldBe(96);
+
+        // B2-OPEN-1: off until the container exists, and successes only when it does.
+        settings.CorpusInboxEnabled.ShouldBeFalse();
+        settings.CorpusCopyFailed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Given_the_default_hard_kill_When_the_thumbnail_budget_is_derived_Then_the_pair_fits_one_lease()
+    {
+        // W-OPEN-4. FS-16 bounds the conversion child at 90 s and the lease at 120 s "(> 90 s worker
+        // hard kill)", and then step 5 adds a SECOND child to the same lease without bounding it — the
+        // C3 line carries no --timeout, so the CLI's own FS-10 §2 default of 300 s applies. Two children
+        // at 90 s each is 180 s against a 120 s lease, which is the two-replicas-one-job race the
+        // timeout exists to prevent. The documented fallback spends the lease rather than exceeding it.
+        WorkerSettings settings = Read();
+
+        settings.ThumbnailHardKill.ShouldBe(TimeSpan.FromSeconds(30));
+        (settings.HardKill + settings.ThumbnailHardKill).ShouldBe(WorkerSettings.VisibilityTimeout);
+    }
+
+    [Theory]
+    [InlineData("1", 119)]
+    [InlineData("45", 75)]
+    [InlineData("119", 1)]
+    public void Given_any_accepted_hard_kill_When_the_thumbnail_budget_is_derived_Then_it_stays_positive(
+        string configured,
+        int expectedSeconds)
+    {
+        // Read already refuses a hard kill at or above the visibility timeout, so the remainder cannot
+        // be zero or negative — which is what makes deriving it safe rather than another value to
+        // validate. A run that gets one second and produces nothing is a logged non-event, not a
+        // failed job.
+        WorkerSettings settings = Read((WorkerSettings.HardKillSecondsKey, configured));
+
+        settings.ThumbnailHardKill.ShouldBe(TimeSpan.FromSeconds(expectedSeconds));
+        settings.ThumbnailHardKill.ShouldBeGreaterThan(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Given_the_B2_05_settings_When_they_are_configured_Then_each_one_governs()
+    {
+        WorkerSettings settings = Read(
+            (WorkerSettings.EmailsQueueKey, "emails-2"),
+            (WorkerSettings.ThumbnailPagesKey, "1-5"),
+            (WorkerSettings.ThumbnailDpiKey, "150"),
+            (WorkerSettings.CorpusInboxEnabledKey, "true"),
+            (WorkerSettings.CorpusCopyFailedKey, "TRUE"));
+
+        settings.EmailsQueue.ShouldBe("emails-2");
+        settings.ThumbnailPages.ShouldBe("1-5");
+        settings.ThumbnailDpi.ShouldBe(150);
+
+        // Case-insensitive, because an ACA revision is typed by a human.
+        settings.CorpusInboxEnabled.ShouldBeTrue();
+        settings.CorpusCopyFailed.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(WorkerSettings.ThumbnailDpiKey, "95")]
+    [InlineData(WorkerSettings.ThumbnailDpiKey, "601")]
+    [InlineData(WorkerSettings.ThumbnailDpiKey, "0")]
+    [InlineData(WorkerSettings.ThumbnailDpiKey, "96.5")]
+    [InlineData(WorkerSettings.ThumbnailDpiKey, "high")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1-")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "3-1")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "0-3")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "first three")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1-3,")]
+    [InlineData(WorkerSettings.ThumbnailPagesKey, "1-2-3")]
+    [InlineData(WorkerSettings.CorpusInboxEnabledKey, "1")]
+    [InlineData(WorkerSettings.CorpusInboxEnabledKey, "yes")]
+    [InlineData(WorkerSettings.CorpusCopyFailedKey, "on")]
+    public void Given_a_malformed_B2_05_value_When_settings_are_read_Then_the_boot_fails_naming_the_key(
+        string key,
+        string value)
+    {
+        // Same doctrine as every other value here: a malformed --dpi or --pages is an FS-10 exit 3 on
+        // EVERY thumbnail run, reported as a silent "thumbnails": 0, and a corpus flag that read `1` as
+        // false would drop a submitter's opt-in without saying so. Failing the revision is the visible
+        // version of both.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(
+            () => Read((key, value)));
+
+        failure.Message.ShouldContain(key);
+        failure.Message.ShouldContain(value);
+    }
+
+    [Theory]
+    [InlineData("all")]
+    [InlineData("1")]
+    [InlineData("1-3")]
+    [InlineData("1,4-5,9")]
+    [InlineData("2-2")]
+    public void Given_a_page_selection_the_FS10_grammar_allows_When_it_is_read_Then_it_is_passed_through(
+        string configured)
+    {
+        // FS-10 §2: "all (default) | 1-5,8". Validated, never interpreted — how many pages `1-3`
+        // selects from a two-page document is the CLI's business, and the worker counts what appeared.
+        Read((WorkerSettings.ThumbnailPagesKey, configured)).ThumbnailPages.ShouldBe(configured);
     }
 
     [Fact]

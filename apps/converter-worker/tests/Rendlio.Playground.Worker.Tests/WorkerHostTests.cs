@@ -33,8 +33,9 @@ public sealed class WorkerHostTests
         host.Services.GetRequiredService<IOpsAlerter>().ShouldBeOfType<LoggingOpsAlerter>();
         host.Services.GetRequiredService<TimeProvider>().ShouldBe(TimeProvider.System);
 
-        // Steps 5, 6 (artefacts) and 8 are B2-05's; the seam is registered and does nothing.
-        host.Services.GetRequiredService<IJobOutputs>().ShouldBeOfType<NoJobOutputs>();
+        // Steps 5, 6 (artefacts), 8 and the §3.1 corpus copy. The rest of this suite substitutes the
+        // seam, so this is the row that holds the DEPLOYED registration to the real publisher.
+        host.Services.GetRequiredService<IJobOutputs>().ShouldBeOfType<JobOutputs>();
 
         IHostedService hosted = host.Services.GetServices<IHostedService>().ShouldHaveSingleItem();
         hosted.ShouldBeOfType<ConversionWorker>();
@@ -61,12 +62,13 @@ public sealed class WorkerHostTests
     }
 
     [Fact]
-    public void Given_no_adapter_yet_When_any_storage_member_is_called_Then_all_four_explain_themselves()
+    public void Given_no_adapter_yet_When_any_storage_member_is_called_Then_all_seven_explain_themselves()
     {
-        // All four, not one. The point of a throwing stub over an absent registration is that the state
-        // of the service is legible from its own output; a member that fell through to a silent success
-        // — a status document that went nowhere, a download that left an empty file — would be worse
-        // than the "unable to resolve service" this shape exists to avoid.
+        // All of them, not one. The point of a throwing stub over an absent registration is that the
+        // state of the service is legible from its own output; a member that fell through to a silent
+        // success — a status document that went nowhere, a download that left an empty file, a corpus
+        // copy that never happened — would be worse than the "unable to resolve service" this shape
+        // exists to avoid.
         using IHost host = WorkerHost.Build([]);
 
         UnconfiguredStorage storage = host.Services.GetRequiredService<UnconfiguredStorage>();
@@ -76,6 +78,61 @@ public sealed class WorkerHostTests
         Should.Throw<NotSupportedException>(() => storage.DeleteAsync(lease, CancellationToken.None));
         Should.Throw<NotSupportedException>(() => storage.DownloadAsync("uploads/x/in.xlsx", "in.xlsx", CancellationToken.None));
         Should.Throw<NotSupportedException>(() => storage.WriteAsync("results/x/status.json", default, CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.UploadAsync("results/x/out.pdf", "out.pdf", CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.CopyAsync("xlsx/x", "in.xlsx", CancellationToken.None));
+        Should.Throw<NotSupportedException>(() => storage.SendAsync("{}", CancellationToken.None));
+    }
+
+    [Fact]
+    public void Given_no_adapter_yet_When_the_two_B2_05_ports_resolve_Then_they_are_the_same_explaining_stub()
+    {
+        // The FS-16 §7 queue and the §3.1 corpus inbox are separate ports because they are separate
+        // capabilities, and they resolve to one instance for the same reason the other two do: B2-04b
+        // replaces four registrations, and until it does the service is legible about why it cannot run.
+        using IHost host = WorkerHost.Build([]);
+
+        host.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<UnconfiguredStorage>();
+        host.Services.GetRequiredService<ICorpusInbox>()
+            .ShouldBeSameAs(host.Services.GetRequiredService<IEmailQueue>());
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("45", 75)]
+    public void Given_a_configured_hard_kill_When_the_host_composes_the_publisher_Then_the_thumbnail_child_gets_the_rest_of_the_lease(
+        string? configured,
+        int expectedSeconds)
+    {
+        // W-OPEN-4. Step 5 adds a SECOND child process to the same queue lease and FS-16 bounds neither
+        // the pair nor the C3 line (which carries no --timeout, so the CLI's own FS-10 §2 default of
+        // 300 s applies). Two children at the full 90 s hard kill would take 180 s against a 120 s
+        // visibility timeout — the two-replicas-one-job race the timeout exists to prevent. So the
+        // conversion keeps its FS-16 budget and the thumbnails get what is left.
+        //
+        // Read off the field for the same reason the row above does: making a child outlive the kill
+        // needs PLAY_STUB_SLEEP_MS, and the host-composed runner's allow-list correctly refuses it.
+        using IHost host = WorkerHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+                [new KeyValuePair<string, string?>(WorkerSettings.HardKillSecondsKey, configured)]));
+
+        var publisher = (JobOutputs)host.Services.GetRequiredService<IJobOutputs>();
+
+        var thumbnailCli = (CliRunner)typeof(JobOutputs)
+            .GetField("_thumbnailCli", BindingFlags.Instance | BindingFlags.NonPublic)
+            .ShouldNotBeNull("JobOutputs no longer stores its runner in _thumbnailCli; update this row")
+            .GetValue(publisher)
+            .ShouldNotBeNull();
+
+        // Not the runner the container registers for the conversion: a shared instance would give the
+        // thumbnail child the conversion's full budget and put the pair outside the lease.
+        thumbnailCli.ShouldNotBeSameAs(host.Services.GetRequiredService<ICliRunner>());
+
+        typeof(CliRunner)
+            .GetField("_hardKill", BindingFlags.Instance | BindingFlags.NonPublic)
+            .ShouldNotBeNull()
+            .GetValue(thumbnailCli)
+            .ShouldBe(TimeSpan.FromSeconds(expectedSeconds));
     }
 
     [Fact]

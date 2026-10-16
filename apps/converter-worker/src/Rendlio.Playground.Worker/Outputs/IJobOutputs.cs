@@ -1,3 +1,4 @@
+using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Jobs;
 
 namespace Rendlio.Playground.Worker.Outputs;
@@ -31,46 +32,73 @@ internal sealed record JobArtefacts(
     int Pages);
 
 /// <summary>
-/// The B2-05 seam: FS-16 §5 steps 5, 6 (beyond <c>status.json</c>) and 8.
+/// One job that has reached a terminal outcome and had its <c>status.json</c> published.
 /// </summary>
 /// <remarks>
-/// <para>Thumbnails (step 5, invocation row C3), the artefact uploads (step 6), the corpus copy and
-/// the <c>emails</c> enqueue (step 8) are B2-05's, and this interface is where they attach. It exists
-/// in B2-04 rather than arriving with them because the <c>done</c> document's <c>thumbnails</c> field
-/// is written here: with the seam in place B2-05 changes an implementation, and without it B2-05 would
-/// have had to change <see cref="JobStatus.DoneDocument"/> and the runner's control flow as well.</para>
-/// <para>Called only for a job that reached <c>done</c>, only before the working directory is deleted,
-/// and never for a failure — FS-16 §5 step 5 says "On success run thumbnails", and step 8 says "if
-/// <c>options.email</c> present <b>and status <c>done</c></b>".</para>
+/// Separate from <see cref="JobArtefacts"/> because the two calls happen either side of the step 6
+/// status write and see different worlds: artefacts exist before it, and a terminal outcome exists
+/// after it. This one is also handed over on the <em>failure</em> path, which is why it carries an
+/// outcome rather than an exit code.
+/// </remarks>
+/// <param name="Message">The job, for <c>options.email</c> and <c>options.corpusOptIn</c>.</param>
+/// <param name="WorkDirectory">
+/// <c>{workRoot}/{jobId}</c>, still on disk: FS-16 §3.1 puts the corpus copy "before cleanup", and
+/// step 9's <c>finally</c> is what comes next.
+/// </param>
+/// <param name="Outcome">
+/// What FS-16 §5 step 4 decided. <c>done</c> gates step 8, and gates the corpus copy unless
+/// <see cref="WorkerSettings.CorpusCopyFailed"/> says otherwise.
+/// </param>
+/// <param name="Report">
+/// The report the CLI wrote, or <see langword="null"/> if it wrote none. Read for the FS-16 §7 e-mail
+/// context and nothing else.
+/// </param>
+/// <param name="Thumbnails">What <see cref="IJobOutputs.PublishAsync"/> returned.</param>
+internal sealed record JobCompletion(
+    JobMessage Message,
+    string WorkDirectory,
+    JobOutcome Outcome,
+    CompatReport? Report,
+    int Thumbnails);
+
+/// <summary>
+/// The B2-05 seam: FS-16 §5 steps 5, 6 (beyond <c>status.json</c>) and 8, plus the §3.1 corpus copy.
+/// </summary>
+/// <remarks>
+/// <para><b>Two calls, and the order matters.</b> <see cref="PublishAsync"/> runs steps 5 and 6's
+/// artefact uploads <em>before</em> the terminal <c>status.json</c>, because its return value is that
+/// document's <c>thumbnails</c> field and because a <c>done</c> document must not be published ahead of
+/// the artefacts it describes. <see cref="CompleteAsync"/> runs step 8 and the §3.1 corpus copy
+/// <em>after</em> it, which is the order FS-16 §5 numbers them in — and which is what makes "the e-mail
+/// is enqueued exactly once" hold: an e-mail sent before a status write that then failed would be sent
+/// again by the redelivery.</para>
+/// <para><see cref="PublishAsync"/> is called only for a job that reached <c>done</c> — FS-16 §5 step 5
+/// says "On success run thumbnails". <see cref="CompleteAsync"/> is called for every job that reached a
+/// terminal outcome through the CLI, success or failure, because B2-OPEN-1's <c>PLAY_CORPUS_COPY_FAILED</c>
+/// has to be able to reach the failure path; step 8's own gate ("if <c>options.email</c> present
+/// <b>and status <c>done</c></b>") is applied inside.</para>
 /// </remarks>
 internal interface IJobOutputs
 {
-    /// <summary>Publishes a completed job's artefacts.</summary>
+    /// <summary>Runs step 5 and uploads step 6's artefacts.</summary>
     /// <param name="artefacts">What the run produced.</param>
     /// <param name="cancellationToken">Cancels the publication.</param>
     /// <returns>
-    /// How many thumbnails were produced, for the FS-16 §5 step 6 <c>done</c> document. Zero when
-    /// step 5 did not run — which is every job until B2-05 lands, and every diagnose job forever.
+    /// How many thumbnails were produced, for the FS-16 §5 step 6 <c>done</c> document. Zero when step
+    /// 5 did not run — every diagnose job (FS-16 §3.4) — and zero when it ran and produced nothing.
     /// </returns>
     public Task<int> PublishAsync(JobArtefacts artefacts, CancellationToken cancellationToken);
-}
 
-/// <summary>
-/// The <see cref="IJobOutputs"/> in force until B2-05: publishes nothing, reports no thumbnails.
-/// </summary>
-/// <remarks>
-/// A registered no-op rather than a nullable dependency, so the runner has one control flow and B2-05
-/// is a registration change. The <c>done</c> document it produces is honest — <c>"thumbnails": 0</c>
-/// is what a worker that ran no thumbnails should say, not a field to omit until someone fills it in.
-/// </remarks>
-internal sealed class NoJobOutputs : IJobOutputs
-{
-    /// <inheritdoc />
-    public Task<int> PublishAsync(JobArtefacts artefacts, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(artefacts);
-
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(0);
-    }
+    /// <summary>Runs step 8 and the FS-16 §3.1 corpus copy, after the terminal status document.</summary>
+    /// <remarks>
+    /// <b>Must not fail the job.</b> Everything the submitter will ever see has already been published
+    /// by the time this is called, and the only thing an exception here could achieve is a redelivery
+    /// that converts the same workbook again and risks a second notification. An implementation
+    /// therefore reports its own failures — a log line, a metric — and returns; only cancellation
+    /// propagates, because that is shutdown and not a failure.
+    /// </remarks>
+    /// <param name="completion">The terminal outcome.</param>
+    /// <param name="cancellationToken">Shutdown.</param>
+    /// <returns>A task that completes when both have been attempted.</returns>
+    public Task CompleteAsync(JobCompletion completion, CancellationToken cancellationToken);
 }

@@ -1,8 +1,9 @@
 namespace Rendlio.Playground.Worker.Storage;
 
 /// <summary>
-/// The <see cref="IJobQueue"/> and <see cref="IJobBlobStore"/> registered until B2-04b lands the
-/// Azure adapters: every call fails with an explanation.
+/// The <see cref="IJobQueue"/>, <see cref="IJobBlobStore"/>, <see cref="IEmailQueue"/> and
+/// <see cref="ICorpusInbox"/> registered until B2-04b lands the Azure adapters: every call fails with
+/// an explanation.
 /// </summary>
 /// <remarks>
 /// <para><b>Why the service ships without its storage adapter.</b> The FS-16 §4/§5 contract — the
@@ -21,7 +22,7 @@ namespace Rendlio.Playground.Worker.Storage;
 /// the service is legible from its own output. It is also what makes the composition testable in full
 /// — <see cref="WorkerHost"/> builds the real graph, and the suite replaces exactly these two.</para>
 /// </remarks>
-internal sealed class UnconfiguredStorage : IJobQueue, IJobBlobStore
+internal sealed class UnconfiguredStorage : IJobQueue, IJobBlobStore, IEmailQueue, ICorpusInbox
 {
     /// <summary>The message every member fails with.</summary>
     internal const string Explanation =
@@ -29,7 +30,7 @@ internal sealed class UnconfiguredStorage : IJobQueue, IJobBlobStore
         + "Azure.Storage.Blobs cannot be referenced from apps/converter-worker/ until "
         + "spec/dependency-policy.json names its project directories (DEP008). B2-04b lands the "
         + "adapters behind that M1-queue item. Until then this host composes and starts, and the "
-        + "FS-16 §4/§5 contract runs only against an injected IJobQueue/IJobBlobStore.";
+        + "FS-16 §4/§5 contract runs only against injected ports.";
 
     /// <inheritdoc />
     public Task<QueueMessageLease?> ReceiveAsync(CancellationToken cancellationToken) => throw NotYet();
@@ -44,6 +45,17 @@ internal sealed class UnconfiguredStorage : IJobQueue, IJobBlobStore
     /// <inheritdoc />
     public Task WriteAsync(string blobPath, ReadOnlyMemory<byte> content, CancellationToken cancellationToken) =>
         throw NotYet();
+
+    /// <inheritdoc />
+    public Task UploadAsync(string blobPath, string sourcePath, CancellationToken cancellationToken) =>
+        throw NotYet();
+
+    /// <inheritdoc />
+    public Task CopyAsync(string blobPath, string sourcePath, CancellationToken cancellationToken) =>
+        throw NotYet();
+
+    /// <inheritdoc />
+    public Task SendAsync(string body, CancellationToken cancellationToken) => throw NotYet();
 
     private static NotSupportedException NotYet() => new(Explanation);
 }

@@ -53,6 +53,81 @@ public sealed class CliContractTests
     }
 
     [Fact]
+    public void Given_a_thumbnail_run_When_the_vector_is_built_Then_it_is_row_C3_byte_for_byte()
+    {
+        // FS-16 §5 step 5, quoted: `rendlio convert /tmp/{jobId}/in.xlsx -o /tmp/{jobId}/thumbs/
+        // --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"`. The double quotes are
+        // shell quoting in a readable document; the VALUE is thumb-{page}.png, and `{page}` is the
+        // CLI's own token (FS-10 §2) which the worker must pass through rather than substitute.
+        string[] arguments = CliInvocation.Thumbnails(
+            "/tmp/j/in.xlsx",
+            "/tmp/j/thumbs",
+            WorkerSettings.DefaultThumbnailDpi,
+            WorkerSettings.DefaultThumbnailPages);
+
+        arguments.ShouldBe(
+        [
+            "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/thumbs",
+            "--format", "png",
+            "--dpi", "96",
+            "--pages", "1-3",
+            "--png-pattern", "thumb-{page}.png",
+        ]);
+
+        // The report was written by the C1/C2 run; a second --report would overwrite it with a
+        // document-less version of itself, and neither --deterministic nor --timeout is in the line.
+        arguments.ShouldNotContain("--report");
+        arguments.ShouldNotContain("--deterministic");
+        arguments.ShouldNotContain("--timeout");
+        arguments.ShouldNotContain("--max-memory");
+    }
+
+    [Fact]
+    public void Given_the_C3_output_directory_When_the_vector_is_built_Then_no_trailing_separator_is_added()
+    {
+        // The one token in the C3 cell that can be read two ways. `{thumbs}/` looks like "the path,
+        // then a slash", and the conformance suite — which IS the executable definition of this row —
+        // reads the slash as part of the PLACEHOLDER: its substitution table pairs the token
+        // `{thumbs}/` with `/conformance/thumbs`, no separator, and Invocations.C3 passes that through
+        // verbatim. So a worker that appended one would be sending a command line one character away
+        // from the one swap day is proven against, and neither suite would see it. This row is the
+        // whole of why not, spelled where someone would otherwise "fix" it.
+        CliInvocation.Thumbnails("/tmp/j/in.xlsx", "/tmp/j/thumbs", 96, "1-3")[3]
+            .ShouldBe("/tmp/j/thumbs");
+    }
+
+    [Theory]
+    [InlineData(1, "thumb-1.png")]
+    [InlineData(3, "thumb-3.png")]
+    [InlineData(12, "thumb-12.png")]
+    public void Given_a_page_When_its_thumbnail_is_named_Then_the_name_round_trips(int page, string expected)
+    {
+        // The two directions of the --png-pattern token, both derived from the one constant: the worker
+        // hands the pattern to the CLI and then has to recognise what the CLI wrote, and a reader that
+        // drifted from the pattern would report a thumbnail count no page has.
+        CliInvocation.ThumbnailName(page).ShouldBe(expected);
+        CliInvocation.ThumbnailPage(expected).ShouldBe(page);
+    }
+
+    [Theory]
+    [InlineData("thumb-.png")]
+    [InlineData("thumb-0.png")]
+    [InlineData("thumb--1.png")]
+    [InlineData("thumb-+1.png")]
+    [InlineData("thumb- 1.png")]
+    [InlineData("thumb-1.PNG")]
+    [InlineData("thumb-1")]
+    [InlineData("out.pdf")]
+    [InlineData("")]
+    public void Given_a_name_that_is_not_a_thumbnail_When_it_is_read_Then_it_is_no_page(string fileName)
+    {
+        // `thumbnails` in the done document is what the site will try to fetch, so the reader accepts
+        // only what the pattern can actually have produced: a positive whole number, no sign, no
+        // whitespace, exact case.
+        CliInvocation.ThumbnailPage(fileName).ShouldBeNull();
+    }
+
+    [Fact]
     public void Given_a_diagnose_job_When_the_vector_is_built_Then_it_is_row_C4_and_asks_for_no_document()
     {
         string[] arguments = CliInvocation.Diagnose("/tmp/j/in.xlsx", "/tmp/j/report.json");

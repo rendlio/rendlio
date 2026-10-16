@@ -103,15 +103,30 @@ internal static class JobStatus
     /// </remarks>
     internal const string InstantFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
+    /// <summary>The blob path of one of a job's results (FS-16 §6).</summary>
+    /// <remarks>
+    /// The single place <c>results/{jobId}/…</c> is composed, so the status document, <c>out.pdf</c>,
+    /// <c>report.json</c> and the thumbnails cannot end up under two spellings of the same prefix. The
+    /// FS-16 §6 layout is flat: the thumbnails are produced into <c>{workRoot}/{jobId}/thumbs/</c> but
+    /// uploaded beside the rest, as <c>results/{jobId}/thumb-1.png</c>.
+    /// </remarks>
+    /// <param name="jobId">The job id, already validated by <see cref="JobMessageParser"/>.</param>
+    /// <param name="name">The artefact's file name.</param>
+    /// <returns><c>results/{jobId}/{name}</c>.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    internal static string ResultPath(string jobId, string name)
+    {
+        ArgumentNullException.ThrowIfNull(jobId);
+        ArgumentNullException.ThrowIfNull(name);
+
+        return string.Concat(ResultsPrefix, jobId, "/", name);
+    }
+
     /// <summary>The blob path of a job's status document.</summary>
     /// <param name="jobId">The job id, already validated by <see cref="JobMessageParser"/>.</param>
     /// <returns><c>results/{jobId}/status.json</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="jobId"/> is <see langword="null"/>.</exception>
-    internal static string BlobPath(string jobId)
-    {
-        ArgumentNullException.ThrowIfNull(jobId);
-        return string.Concat(ResultsPrefix, jobId, "/", StatusBlobName);
-    }
+    internal static string BlobPath(string jobId) => ResultPath(jobId, StatusBlobName);
 
     /// <summary>
     /// Step 1: <c>{ "status": "running", "startedUtc": ... }</c>.
@@ -134,9 +149,10 @@ internal static class JobStatus
     /// (FS-09 §5).
     /// </param>
     /// <param name="thumbnails">
-    /// How many thumbnails were produced. Always zero until B2-05 implements step 5 — the value comes
-    /// from <see cref="Outputs.IJobOutputs"/> rather than from a literal here, so B2-05 fills the field
-    /// in without touching this writer.
+    /// How many thumbnails FS-16 §5 step 5 produced and step 6 uploaded, from
+    /// <see cref="Outputs.IJobOutputs.PublishAsync"/>. Zero for a diagnose job, which has none by
+    /// design (FS-16 §3.4), and zero for a convert job whose thumbnail run failed — which FS-16 makes
+    /// a logged non-event rather than a failed job.
     /// </param>
     /// <param name="finishedUtc">When the worker finished.</param>
     /// <returns>The UTF-8 document.</returns>
