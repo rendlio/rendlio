@@ -128,6 +128,9 @@ internal sealed class ConversionOptions
     /// <see langword="false"/> only for a diagnose request that asked for PDF/A — which is
     /// <c>400 bad_options</c>, §3.1's own code for step 8.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="mode"/> is not one of the two pipelines FS-16 defines.
+    /// </exception>
     /// <remarks>
     /// <para><b><c>pdfa: false</c> is accepted, and only a <c>true</c> is refused.</b> §3.4 says
     /// "<c>options.pdfa</c> is rejected (400 <c>bad_options</c>)" without saying whether the MEMBER
@@ -143,8 +146,22 @@ internal sealed class ConversionOptions
     /// passing a different mode. This is the one rule that is not, and it reads as one rung with it
     /// (see <c>Endpoints.UploadLadder</c> step 8), sharing its code, its message and its §9
     /// <c>reason</c> so a caller cannot tell which of the two refused.</para>
+    /// <para><b>Exhaustive, and a third mode throws.</b> Written as
+    /// <c>mode != Diagnose || !Pdfa</c> this would hand a future third <see cref="Jobs.JobMode"/> the
+    /// PERMISSIVE arm by inheritance — in a file whose neighbour argues at length that defaulting is
+    /// the leaking direction (<see cref="ConvertJobMessage"/>'s <c>Wire</c>). Two modes today, so
+    /// nothing was wrong; the asymmetry was. Throwing rather than returning
+    /// <see langword="false"/> for the unknown arm, because <see langword="false"/> is a
+    /// CALLER-facing <c>400 bad_options</c> and a mode this service does not understand is not the
+    /// caller's mistake — it would also put step 8 in front of <c>Wire</c>'s honest 500 and hide the
+    /// fault behind a nonsense refusal. Same exception, same reasoning, one rung earlier.</para>
     /// </remarks>
-    internal bool IsAllowedIn(Jobs.JobMode mode) => mode != Jobs.JobMode.Diagnose || !Pdfa;
+    internal bool IsAllowedIn(Jobs.JobMode mode) => mode switch
+    {
+        Jobs.JobMode.Convert => true,
+        Jobs.JobMode.Diagnose => !Pdfa,
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "not an FS-16 pipeline"),
+    };
 
     /// <summary>
     /// FS-16 §3.1 step 8's "≤254 chars and a basic RFC 5322 shape".
