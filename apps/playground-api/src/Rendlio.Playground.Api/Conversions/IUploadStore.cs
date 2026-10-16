@@ -16,7 +16,7 @@ namespace Rendlio.Playground.Api.Conversions;
 /// one, which is stronger than remembering not to.</para>
 /// <para><b>Who implements it.</b> <see cref="BlobUploadStore"/>, over the app's managed identity;
 /// it is registered only when a storage connection is configured, and the ladder answers
-/// <c>501 not_implemented</c> when it is not (see <c>Endpoints.ConversionEndpoint</c>).</para>
+/// <c>501 not_implemented</c> when it is not (see <c>Endpoints.UploadLadder</c>).</para>
 /// </remarks>
 internal interface IUploadStore
 {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Rendlio.Playground.Api.Conversions;
+using Rendlio.Playground.Api.Jobs;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -38,6 +39,64 @@ public sealed class ConvertJobMessageTests
         root.GetProperty("mode").GetString().ShouldBe("convert");
         root.GetProperty("inputBlob").GetString().ShouldBe("uploads/" + JobIdentifier + "/in.xlsx");
         root.GetProperty("enqueuedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
+    }
+
+    [Theory]
+    [InlineData(false, "convert")]
+    [InlineData(true, "diagnose")]
+    public void The_mode_is_the_pipeline_the_ladder_ran_spelled_as_FS_16_section_4_spells_it(
+        bool diagnose,
+        string expected)
+    {
+        // One queue and two modes, which is why §4 has a discriminator rather than two queues. The
+        // strings are asserted as strings because the worker is a separate service binding this
+        // JSON — a renamed value here is an FS-16 §4 change and an RFC, never a silent drift.
+        //
+        // A bool rather than the JobMode itself, because a `public` [Theory] method may not take an
+        // `internal` parameter type (CS0051) and this assembly sees the service through
+        // InternalsVisibleTo.
+        using JsonDocument message = Serialise(
+            ConversionOptions.Defaults,
+            "2026-08-19T09:15:00Z",
+            diagnose ? JobMode.Diagnose : JobMode.Convert);
+
+        message.RootElement.GetProperty("mode").GetString().ShouldBe(expected);
+    }
+
+    [Fact]
+    public void A_diagnose_message_differs_from_a_convert_one_in_the_mode_and_in_nothing_else()
+    {
+        // §3.4 changes one member of §4's message and no other. Asserted as an equality between the
+        // two payloads with the discriminator taken out, so a member that started varying by mode —
+        // a mode-dependent inputBlob, a dropped options object — fails here rather than at the
+        // worker.
+        const string Clock = "2026-08-19T09:15:00Z";
+
+        string convert = Encoding.UTF8.GetString(
+            ConvertJobMessage.For(JobIdentifier, JobMode.Convert, ConversionOptions.Defaults, Instant(Clock))
+                .ToPayload()
+                .ToArray());
+        string diagnose = Encoding.UTF8.GetString(
+            ConvertJobMessage.For(JobIdentifier, JobMode.Diagnose, ConversionOptions.Defaults, Instant(Clock))
+                .ToPayload()
+                .ToArray());
+
+        convert.ShouldNotBe(diagnose);
+        diagnose.Replace(
+            "\"mode\":\"diagnose\"",
+            "\"mode\":\"convert\"",
+            StringComparison.Ordinal).ShouldBe(convert);
+    }
+
+    [Fact]
+    public void A_mode_outside_the_two_throws_rather_than_being_written_as_convert()
+    {
+        // The failure direction is the point. A default-to-convert would enqueue a RENDERING job for
+        // a request that asked only for a diagnosis, which is the one mistake §3.4's privacy rule
+        // cannot survive; a producer that cannot spell the mode must not produce a message.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => ConvertJobMessage.For(
+                JobIdentifier, (JobMode)42, ConversionOptions.Defaults, DateTimeOffset.UnixEpoch));
     }
 
     [Fact]
@@ -111,7 +170,7 @@ public sealed class ConvertJobMessageTests
         // here: a message whose bytes moved between two identical enqueues would make the queue
         // impossible to diff and a replay impossible to recognise.
         var message = ConvertJobMessage.For(
-            JobIdentifier, ConversionOptions.Defaults, Instant("2026-08-19T09:15:00Z"));
+            JobIdentifier, JobMode.Convert, ConversionOptions.Defaults, Instant("2026-08-19T09:15:00Z"));
 
         message.ToPayload().ToArray().ShouldBe(message.ToPayload().ToArray());
     }
@@ -155,9 +214,10 @@ public sealed class ConvertJobMessageTests
     public void The_message_refuses_a_blank_job_or_a_null_options()
     {
         Should.Throw<ArgumentException>(
-            () => ConvertJobMessage.For(" ", ConversionOptions.Defaults, DateTimeOffset.UnixEpoch));
+            () => ConvertJobMessage.For(
+                " ", JobMode.Convert, ConversionOptions.Defaults, DateTimeOffset.UnixEpoch));
         Should.Throw<ArgumentNullException>(
-            () => ConvertJobMessage.For(JobIdentifier, null!, DateTimeOffset.UnixEpoch));
+            () => ConvertJobMessage.For(JobIdentifier, JobMode.Convert, null!, DateTimeOffset.UnixEpoch));
     }
 
     [Fact]
@@ -170,7 +230,7 @@ public sealed class ConvertJobMessageTests
             .ShouldBeTrue();
 
         string json = Encoding.UTF8.GetString(
-            ConvertJobMessage.For(JobIdentifier, options, Instant("2026-08-19T09:15:00Z"))
+            ConvertJobMessage.For(JobIdentifier, JobMode.Convert, options, Instant("2026-08-19T09:15:00Z"))
                 .ToPayload()
                 .ToArray());
 
@@ -185,7 +245,10 @@ public sealed class ConvertJobMessageTests
         CultureInfo.InvariantCulture,
         DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
 
-    private static JsonDocument Serialise(ConversionOptions options, string clock) =>
+    private static JsonDocument Serialise(
+        ConversionOptions options,
+        string clock,
+        JobMode mode = JobMode.Convert) =>
         JsonDocument.Parse(
-            ConvertJobMessage.For(JobIdentifier, options, Instant(clock)).ToPayload().ToArray());
+            ConvertJobMessage.For(JobIdentifier, mode, options, Instant(clock)).ToPayload().ToArray());
 }

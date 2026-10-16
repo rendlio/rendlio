@@ -21,9 +21,10 @@ public sealed class ApiContractTests
     public void The_route_table_is_exactly_the_routes_the_lane_has_landed()
     {
         // Read from the built app, not from a list restated here: an endpoint added without a
-        // thought about the grammar below has to come through this test first. B2-08 and B2-10 fill
-        // in the two POST ladders without adding a route; anything that DOES add one extends this
-        // list deliberately.
+        // thought about the grammar below has to come through this test first. B2-08 and B2-10
+        // filled in the two POST ladders without adding a route — and B2-10 added none for
+        // diagnose status either, because §3.4 polls the conversions one. Anything that DOES add a
+        // route extends this list deliberately.
         string[] routes = [.. MappedRoutes().Select(route => route.Method + " " + route.Path).Order(StringComparer.Ordinal)];
 
         routes.ShouldBe(

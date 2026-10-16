@@ -1,6 +1,7 @@
 using System.Globalization;
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Turnstile;
@@ -8,8 +9,8 @@ using Rendlio.Playground.Api.Turnstile;
 namespace Rendlio.Playground.Api.Endpoints;
 
 /// <summary>
-/// <c>POST /v1/conversions</c> — the FS-16 §3.1 validation ladder, all twelve steps, in §3.1's
-/// order.
+/// The FS-16 §3.1 validation ladder, all twelve steps, in §3.1's order — and, per §3.4, the ladder
+/// both <c>POST /v1/conversions</c> and <c>POST /v1/diagnose</c> run.
 /// </summary>
 /// <remarks>
 /// <para><b>The order is the contract, not an implementation detail.</b> §3.1 says "in order (fail
@@ -18,29 +19,55 @@ namespace Rendlio.Playground.Api.Endpoints;
 /// and not a queued job. <see cref="HandleAsync"/> is therefore written as a straight run of guards
 /// numbered against §3.1 rather than as a validator object, so a reviewer can read the FS beside it
 /// and a reordering is a visible diff.</para>
+/// <para><b>One ladder, two routes, and that is §3.4's own wording rather than a saving.</b> §3.4
+/// specifies the diagnose endpoint as "identical fields and identical validation ladder to §3.1
+/// (kill switch, size, rate limit, Turnstile, extension, magic bytes, options — same guards, same
+/// error codes)". A second copy of these twelve rungs would make "identical" a thing somebody has to
+/// keep true; one pipeline parameterised by <see cref="JobMode"/> makes it a thing that cannot come
+/// apart. Every difference §3.4 does state is a named branch on that parameter and there are exactly
+/// two of them — the queue message's <c>mode</c> at step 11, and the <c>options.pdfa</c> rule inside
+/// step 8.</para>
+/// <para><b>What §3.4 does NOT change is as load-bearing as what it does.</b> The status URL step 12
+/// answers with is <c>/v1/conversions/{jobId}</c> for both ("status is polled via the same
+/// <c>GET /v1/conversions/{jobId}</c>"), the §8.2 rate check counts both against one allowance
+/// ("conversions + diagnoses combined" — the route never reaches
+/// <see cref="IRateLimiter.TryAcquireAsync"/>), the §9 counters and their label values are the same
+/// instruments, and the upload still lands at <c>uploads/{jobId}/in.xlsx</c>. A diagnose request is
+/// not a different shape of job to this service; it is the same job with a different discriminator on
+/// it.</para>
 /// <para><b>Nothing is stored and nothing is enqueued before steps 10 and 11.</b> The identifier is
 /// not minted until step 9, the blob is not written until step 10, and the queue message is not sent
 /// until step 11 — so every refusal above them leaves this service and its storage account exactly as
 /// they were. That is what the FS-16 §13 rows <c>play-oversized-11mb</c>, <c>play-encrypted-cfb</c>
-/// and <c>play-turnstile-invalid</c> assert ("nothing enqueued or stored", "no blob written").</para>
+/// and <c>play-turnstile-invalid</c> assert ("nothing enqueued or stored", "no blob written"). It is
+/// also the whole of what <c>play-diagnose-privacy</c> asks of the POST side: step 10 writes one
+/// blob, and this ladder has no other port to write through.</para>
 /// <para><b>The caller's filename dies here.</b> Step 6 reads its extension and step 10 does not
 /// receive it: <see cref="IUploadStore.UploadAsync"/> takes a job identifier and bytes, and the §4
 /// message has nowhere to put one. §3.1 step 10 is explicit — "the original filename is NOT
 /// persisted anywhere and NOT passed onward … the report's optional <c>input.fileName</c> stays
 /// absent (privacy)".</para>
-/// <para><b>What reaches the log is the job identifier and the rung, and nothing else.</b> Not the
-/// filename, not a byte of the file, not its hash, not the caller's address, not the email. The §9
-/// counters carry the same discipline: their only label values are the constants §9 names.</para>
-/// <para><b>With no storage configured the route answers <c>501 not_implemented</c></b>, which is
-/// what it answered before this work item and what the local loop still gets. A service with nowhere
-/// to put an upload cannot honestly accept one, and blaming the caller with a 4xx for a revision's
-/// missing setting would be worse than saying so. The check sits below rung 3 because rungs 1 to 3
-/// are decided without storage and a caller who is out of quota should hear that first.</para>
+/// <para><b>What reaches the log is the job identifier, its mode and the rung, and nothing else.</b>
+/// Not the filename, not a byte of the file, not its hash, not the caller's address, not the email.
+/// The mode is the route the request arrived on rather than anything the caller chose to put in it,
+/// and it is there because §9's counters have no <c>mode</c> label — the log is where the two
+/// pipelines are separable at all. The §9 counters carry the same discipline as the rest: their only
+/// label values are the constants §9 names.</para>
+/// <para><b>With no storage configured the routes answer <c>501 not_implemented</c></b>, which is
+/// what they answered before this work item and what the local loop still gets. A service with
+/// nowhere to put an upload cannot honestly accept one, and blaming the caller with a 4xx for a
+/// revision's missing setting would be worse than saying so. The check sits below rung 3 because
+/// rungs 1 to 3 are decided without storage and a caller who is out of quota should hear that
+/// first.</para>
 /// </remarks>
-internal static partial class ConversionEndpoint
+internal static partial class UploadLadder
 {
     /// <summary>Runs the FS-16 §3.1 ladder for one request.</summary>
     /// <param name="context">The request.</param>
+    /// <param name="mode">
+    /// Which of the two FS-16 pipelines this request is for — the route it arrived on, not anything
+    /// the caller supplied. §3.4's two differences from §3.1 are the only things it decides.
+    /// </param>
     /// <param name="configuration">The configuration root the kill switch is re-read from.</param>
     /// <param name="logger">Where the ladder records what it accepted and what it could not.</param>
     /// <param name="rateLimiter">The FS-16 §8.2 rate check — step 3.</param>
@@ -49,6 +76,7 @@ internal static partial class ConversionEndpoint
     /// <returns>The result to write.</returns>
     internal static async Task<IResult> HandleAsync(
         HttpContext context,
+        JobMode mode,
         IConfiguration configuration,
         ILogger logger,
         IRateLimiter rateLimiter,
@@ -58,9 +86,9 @@ internal static partial class ConversionEndpoint
         IUploadMetrics metrics = context.RequestServices.GetRequiredService<IUploadMetrics>();
 
         // ── Step 1. Kill switch ───────────────────────────────────────────────────────────────
-        // First and staying first. §8.3 makes it an incident-response lever, and a lever that spent
-        // a caller's rate-limit quota or read their upload before answering would be a lever with
-        // side effects.
+        // First and staying first, on both routes. §8.3 makes it an incident-response lever, and a
+        // lever that spent a caller's rate-limit quota or read their upload before answering would
+        // be a lever with side effects.
         if (KillSwitch.IsClosed(configuration))
         {
             metrics.UploadRejected(UploadRejectionReasons.Disabled);
@@ -81,6 +109,10 @@ internal static partial class ConversionEndpoint
         // The address is resolved here and passed straight in: it exists as a local for the length
         // of one call and reaches nothing but the limiter's hash and — below — siteverify's
         // optional `remoteip`. It is never logged and never stored (§8.2, SEC-04).
+        //
+        // `mode` is deliberately NOT part of what is passed. §8.2's limits are "conversions +
+        // diagnoses combined", so the key is the caller and the window and that is the whole of it;
+        // a limiter that knew which route it was refusing would be two allowances.
         string clientIp = ClientIp.Resolve(context, clientIpHeader);
 
         RateLimitDecision decision = await rateLimiter
@@ -170,7 +202,14 @@ internal static partial class ConversionEndpoint
         }
 
         // ── Step 8. The `options` JSON ────────────────────────────────────────────────────────
-        if (!ConversionOptions.TryParse(form.Options, out ConversionOptions options))
+        // Two rules and one rung. The parse is §3.1's, identical on both routes; the second call is
+        // §3.4's one addition — "`options.pdfa` is rejected (400 `bad_options`)" — and it is a rung
+        // rather than a separate refusal because §3.4 gives it §3.1's own code. One guard, one
+        // `bad_options`, one §9 `reason`, so nothing about which of the two rules refused reaches
+        // the caller: an unknown member is rejected precisely so this service cannot be probed, and
+        // a distinguishable pdfa refusal would answer that probe on the diagnose route.
+        if (!ConversionOptions.TryParse(form.Options, out ConversionOptions options)
+            || !options.IsAllowedIn(mode))
         {
             metrics.UploadRejected(UploadRejectionReasons.Options);
             return ApiErrors.BadOptionsResult();
@@ -180,23 +219,34 @@ internal static partial class ConversionEndpoint
         // §3.1: "jobId = Guid.NewGuid() lowercase hyphenated". The "D" format IS lower-case
         // hyphenated, and JobId.IsWellFormed — the grammar the status route answers to — accepts
         // exactly that spelling and no other, so the identifier this ladder issues is the identifier
-        // that service answers to.
+        // that service answers to. One namespace for both modes: a diagnose job and a convert job
+        // are told apart by the record, never by the shape of their identifier.
         string jobId = Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture);
 
         // ── Step 10. Upload uploads/{jobId}/in.xlsx ───────────────────────────────────────────
-        // The first thing on this ladder that writes anything. The filename is not passed: the port
-        // has nowhere to put one.
+        // The first thing on this ladder that writes anything, and — on either route — the only
+        // thing. The filename is not passed: the port has nowhere to put one.
         await uploads.UploadAsync(jobId, form.Content, cancellationToken).ConfigureAwait(false);
 
         // ── Step 11. Enqueue the §4 message ───────────────────────────────────────────────────
+        // The one message member `mode` decides, onto the one queue §4 gives a discriminator for.
         TimeProvider time = context.RequestServices.GetRequiredService<TimeProvider>();
-        var message = ConvertJobMessage.For(jobId, options, time.GetUtcNow());
+        var message = ConvertJobMessage.For(jobId, mode, options, time.GetUtcNow());
 
         await queue.EnqueueAsync(message.ToPayload(), cancellationToken).ConfigureAwait(false);
 
         // ── Step 12. 202 with the relative status URL ─────────────────────────────────────────
+        // §3.4: "status is polled via the same GET /v1/conversions/{jobId}". So a diagnose job's
+        // statusUrl names the conversions path, and that is the contract rather than an oversight —
+        // there is deliberately no GET /v1/diagnose/{jobId}.
         metrics.UploadAccepted();
-        JobAccepted(logger, jobId);
+
+        // The mode goes in, spelled as §4 spells it rather than as the enum does, so an operator
+        // grepping a log line and a queue message is grepping one token. It is the route the request
+        // arrived on and nothing the caller chose, so it is the one thing about a request this
+        // ladder may name — and it is the only place the two pipelines ARE separable in
+        // observability, since §9's counters carry no `mode` label (an FS-16 §9 [OPEN]).
+        JobAccepted(logger, jobId, message.Mode);
 
         return TypedResults.Accepted(
             (string?)null,
@@ -206,6 +256,10 @@ internal static partial class ConversionEndpoint
     /// <summary>The FS-16 §3.1 step 12 <c>statusUrl</c> for a job — relative, as §3.1 writes it.</summary>
     /// <param name="jobId">The job identifier.</param>
     /// <returns>The path a caller polls.</returns>
+    /// <remarks>
+    /// No mode parameter, and that is §3.4's requirement rather than a simplification: both ladders
+    /// answer with the conversions path, because there is one status route for both.
+    /// </remarks>
     internal static string StatusUrlFor(string jobId) =>
         PlaygroundEndpoints.ConversionsPath + "/" + jobId;
 
@@ -238,12 +292,12 @@ internal static partial class ConversionEndpoint
     [LoggerMessage(
         EventId = 33,
         Level = LogLevel.Warning,
-        Message = "A conversion was posted but no storage account is configured, so there is nowhere to put the upload; the route answers 501. Set PLAY_STORAGE_ACCOUNT or PLAY_STORAGE_EMULATOR.")]
+        Message = "An upload was posted but no storage account is configured, so there is nowhere to put it; the route answers 501. Set PLAY_STORAGE_ACCOUNT or PLAY_STORAGE_EMULATOR.")]
     private static partial void StorageNotConfigured(ILogger logger);
 
     [LoggerMessage(
         EventId = 34,
         Level = LogLevel.Information,
-        Message = "Conversion job {JobId} accepted: the upload is stored and the job is queued.")]
-    private static partial void JobAccepted(ILogger logger, string jobId);
+        Message = "Job {JobId} accepted in {Mode} mode: the upload is stored and the job is queued.")]
+    private static partial void JobAccepted(ILogger logger, string jobId, string mode);
 }

@@ -1,9 +1,11 @@
 using Rendlio.Playground.Api.Conversions;
+using Rendlio.Playground.Api.Jobs;
 
 namespace Rendlio.Playground.Api.Tests;
 
 /// <summary>
-/// FS-16 §3.1 step 8: the <c>options</c> object, and what is not one.
+/// FS-16 §3.1 step 8: the <c>options</c> object, and what is not one — plus §3.4's one addition to
+/// it.
 /// </summary>
 /// <remarks>
 /// The ladder tests drive a handful of these over HTTP; this is the table, because the rule has more
@@ -164,6 +166,51 @@ public sealed class ConversionOptionsTests
         // address is a header-injection shape for whatever sends the mail, and the address travels
         // to a consumer this service does not control.
         ConversionOptions.TryParse(json, out _).ShouldBeFalse(json);
+    }
+
+    // ── §3.4's one addition. The parse above is identical on both routes; this is not. ───────────
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("""{"pdfa":false}""")]
+    [InlineData("""{"pdfa":false,"email":"a@b.example","marketingOptIn":true,"corpusOptIn":true}""")]
+    public void Options_that_did_not_ask_for_pdfa_are_allowed_in_both_pipelines(string? json)
+    {
+        // `pdfa: false` in particular: §3.4 says "options.pdfa is rejected" without saying whether
+        // the MEMBER or the REQUEST is what is rejected, and the reading here is the request — a
+        // false says exactly what a diagnose job does anyway, and it lets the island post one
+        // options object to both routes. Recorded as an FS-16 §3.4 [OPEN] in the lane README.
+        ConversionOptions.TryParse(json, out ConversionOptions options).ShouldBeTrue();
+
+        options.IsAllowedIn(JobMode.Convert).ShouldBeTrue();
+        options.IsAllowedIn(JobMode.Diagnose).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("""{"pdfa":true}""")]
+    [InlineData("""{"pdfa":true,"email":"a@b.example"}""")]
+    [InlineData("""{"corpusOptIn":true,"pdfa":true}""")]
+    public void A_request_for_pdfa_is_allowed_in_convert_and_refused_in_diagnose(string json)
+    {
+        // §3.4: the report "is produced from structure only; no PDF, no thumbnails, no cell content
+        // is ever rendered or stored" — so there is nothing for PDF/A-2b to be a conformance level
+        // OF. The convert half of each row is what makes this a MODE rule rather than a new parse
+        // rule: the same JSON is perfectly good on the other route.
+        ConversionOptions.TryParse(json, out ConversionOptions options).ShouldBeTrue(json);
+
+        options.IsAllowedIn(JobMode.Convert).ShouldBeTrue(json);
+        options.IsAllowedIn(JobMode.Diagnose).ShouldBeFalse(json);
+    }
+
+    [Fact]
+    public void The_parse_itself_is_mode_blind()
+    {
+        // The rule is a SECOND call rather than a parameter of the first, so no future call site can
+        // obtain a different PARSE by passing a different mode. `pdfa: true` parses on both routes;
+        // only IsAllowedIn tells them apart.
+        ConversionOptions.TryParse("""{"pdfa":true}""", out ConversionOptions options).ShouldBeTrue();
+        options.Pdfa.ShouldBeTrue();
     }
 
     [Fact]

@@ -21,6 +21,10 @@ namespace Rendlio.Playground.Api.Conversions;
 /// <para><b>The email is validated and never logged.</b> It travels in the §4 queue message and
 /// nowhere else in this service: not to a log line, not to a metric label, not into the blob's
 /// metadata (FS-16 §8.2 and the lane's privacy rule).</para>
+/// <para><b>The parse is identical on both POST routes; one rule after it is not.</b> §3.4 gives the
+/// diagnose ladder "identical fields" and the same <c>options</c> object, and adds exactly one
+/// refusal to it — see <see cref="IsAllowedIn"/>. Everything above stays mode-blind, which is what
+/// makes "identical" a property of this type rather than of two call sites agreeing.</para>
 /// </remarks>
 internal sealed class ConversionOptions
 {
@@ -114,6 +118,33 @@ internal sealed class ConversionOptions
         options = parsed;
         return true;
     }
+
+    /// <summary>
+    /// FS-16 §3.4's one addition to step 8: whether these options are ones the given pipeline
+    /// accepts.
+    /// </summary>
+    /// <param name="mode">Which ladder is asking.</param>
+    /// <returns>
+    /// <see langword="false"/> only for a diagnose request that asked for PDF/A — which is
+    /// <c>400 bad_options</c>, §3.1's own code for step 8.
+    /// </returns>
+    /// <remarks>
+    /// <para><b><c>pdfa: false</c> is accepted, and only a <c>true</c> is refused.</b> §3.4 says
+    /// "<c>options.pdfa</c> is rejected (400 <c>bad_options</c>)" without saying whether the MEMBER
+    /// or the REQUEST is what is rejected. The reading here is the request: a diagnose run "is
+    /// produced from structure only; no PDF, no thumbnails, no cell content is ever rendered or
+    /// stored", so there is nothing for PDF/A-2b to be a conformance level OF — while a
+    /// <c>pdfa: false</c> says exactly what a diagnose job does anyway. It also lets the island post
+    /// one options object to both routes, which is what a single upload form on
+    /// <c>rendlio.com</c> naturally serialises. Recorded as an FS-16 §3.4 <c>[OPEN]</c> in the lane
+    /// README; the stricter reading is one <c>||</c> away if FS-16 answers otherwise.</para>
+    /// <para><b>Separate from <see cref="TryParse"/> on purpose.</b> That method is §3.1's parse and
+    /// is the same on both routes — mode-blind, so no future call site can get a DIFFERENT parse by
+    /// passing a different mode. This is the one rule that is not, and it reads as one rung with it
+    /// (see <c>Endpoints.UploadLadder</c> step 8), sharing its code, its message and its §9
+    /// <c>reason</c> so a caller cannot tell which of the two refused.</para>
+    /// </remarks>
+    internal bool IsAllowedIn(Jobs.JobMode mode) => mode != Jobs.JobMode.Diagnose || !Pdfa;
 
     /// <summary>
     /// FS-16 §3.1 step 8's "≤254 chars and a basic RFC 5322 shape".
