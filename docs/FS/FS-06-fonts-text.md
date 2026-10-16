@@ -90,7 +90,13 @@ public static int MeasureMaxDigitWidthPx(ResolvedFont font, double sizePt)
 // return (int)Math.Ceiling(max over d in '0'..'9')
 ```
 
-All subsequent MDW pixel math and the ×0.75 px→pt conversion live in FS-03.
+Read from the font's own `head`, `cmap`, `hhea`, `maxp` and `hmtx` tables in design units. No hinting, no device-space measurement, and no intermediate rounding: the ceiling is the only rounding in the formula, because a ±1 px MDW shifts every column width FS-03 §2 derives and can move a page break.
+
+**`gid(d)`** is the chosen `cmap` subtable's mapping of the code point. Only Unicode subtables of format 4 (BMP segment mapping) or 12 (segmented coverage of the full repertoire) are read — platform 3 encoding 1 or 10, or platform 0, any encoding; platform 3 encoding 0 is a Symbol subtable over the U+F000 private-use block and platform 1 is a byte encoding, so neither is Unicode. Preference, highest first: format 12 over format 4, then platform 3 over platform 0, then the earlier encoding record. Stated rather than "the first usable one" because fonts routinely ship several subtables describing the same mapping, and a font whose subtables are reordered by a re-vendoring is the same font (FS-00 §3 R4).
+
+A digit with **no entry** in the chosen subtable resolves to glyph 0 and the formula applies to it literally — `hmtx.advance(0)` is a defined advance — as does a font offering no eligible subtable at all. So every font that can be read has an MDW. Whether a font *covers* the text is §6.4's question, answered where the fallback chain and W5003/W5004 are; MDW does not duplicate it. `hmtx` is read through `hhea.numberOfHMetrics`: glyphs at or above that count take the last entry's advance (the trailing-advance run), so reading `hmtx` as a flat array returns a left side bearing for them.
+
+A font whose tables cannot be read — an absent or truncated `head`/`cmap`/`hhea`/`maxp`/`hmtx`, a directory record outside the file, `unitsPerEm` 0, `numberOfHMetrics` 0 or above `numGlyphs` — is refused rather than measured; §1 step 1 is the boundary that turns that into W5007 and skips the file. All subsequent MDW pixel math and the ×0.75 px→pt conversion live in FS-03.
 
 ## 5. Font metrics and line height
 
@@ -253,3 +259,4 @@ Exact URS clause numbers are bound in the FS-00 traceability matrix; IDs above u
 | OPEN-4 | Super/subscript scale and baseline-shift factors | Excel fixture, 400% zoom screenshots, measure glyph size and shift; replace §7 constants. |
 | OPEN-5 | Accounting underline exact position and edge gaps | Excel fixture with accounting underlines at several sizes/column widths; measure; encode §8 rows. |
 | OPEN-6 | Tab character rendering and trailing-space underline span | Excel fixture with embedded tabs and trailing spaces under single underline; observe; encode in §6.1/§8. |
+| OPEN-7 | Which face of a `.ttc` collection does resolution use? | §1 step 1 scans `.ttc`, but `ResolvedFont` carries no face index and `FontBytes` is "the complete font file", so a collection has no stated resolution. Decide whether §1 enumerates every face of a collection as its own candidate (adding a face index to `ResolvedFont`, which §11's subset tag then has to include) or refuses collections with W5007; encode in §1 step 1 and in the `ResolvedFont` record. Until then `Rendlio.Text`'s sfnt reader refuses a `ttcf` header rather than defaulting to face 0. |
