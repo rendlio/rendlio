@@ -162,6 +162,39 @@ public sealed partial class Fs09FamilyScopeTests
     }
 
     /// <summary>
+    /// Where the annotation stops is the whole of the edit this test was written for: the internal
+    /// citation that used to close it sat between the rule and the rule's period, so "the pointer
+    /// is gone" and "the annotation ends here" are one statement measured two ways.
+    /// <see cref="The_published_schema_points_at_nothing_inside_this_repo"/> is the denylist, and
+    /// it catches the clause that was actually removed; this is the boundary, and it catches the
+    /// next one too — a clause naming no FS module and no file would walk through the denylist
+    /// intact, and it would still be published.
+    /// <para>
+    /// The tail rather than the whole string: the envelope list is already pinned to FS-09 §2.1 by
+    /// <see cref="The_schemas_annotation_repeats_the_envelope_core"/>, and transcribing it a third
+    /// time here would give one list two masters. What follows that list is a rule with no second
+    /// copy anywhere in the repo, and the site republishes it verbatim on its reference page — so
+    /// it is pinned literally, and nothing may trail it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void The_annotation_closes_on_the_family_rule_with_nothing_after_it()
+    {
+        const string ClosingRule = "This schema is never extended to carry another format.";
+
+        Schema.RootElement.TryGetProperty("$comment", out JsonElement comment).ShouldBeTrue(
+            "The schema no longer carries the family-scope annotation (FS-09 §2.1).");
+
+        comment.GetString()!.ShouldEndWith(
+            ClosingRule,
+            Case.Sensitive,
+            $"The annotation no longer ends on '{ClosingRule}'. Whatever trails it is published: "
+            + "the site serves this file's bytes unmodified at the $id URL and renders the "
+            + "annotation on its public reference page. A citation belongs in FS-09 §2.1, which "
+            + "ships to nobody.");
+    }
+
+    /// <summary>
     /// <c>$comment</c> is an annotation only where the validator never looks it up as a schema
     /// member. At the root it is inert; inside a <c>properties</c> map it is a property
     /// <em>name</em> (proved below), and reports would then be validated against a member no
