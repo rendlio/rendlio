@@ -427,8 +427,9 @@ and the local loop runs it in neither — so every read arm of the §3.2 resolut
 here, and the `done` arm's signing fails at request time as a `500` on that one arm. Proving a real
 signature is B2-18/B2-20's, on the staging leg, where a managed identity actually exists; what is
 pinned here instead is the *policy* (`ArtefactSasPolicyTests`: read-only, one blob, one hour, minted
-per GET) and the *signature shape* against a fabricated key (`UserDelegationSasTests`). Neither
-needs a live delegation key.
+per GET), the *signature shape* against a fabricated key (`UserDelegationSasTests`) and the *key
+cache* against a stubbed account (`UserDelegationKeyCacheTests`). None of the three needs a live
+delegation key.
 
 `PLAY_STORAGE_EMULATOR` takes the **emulator only**: `UseDevelopmentStorage=true`, or a connection
 string whose `AccountName` is `devstoreaccount1` (which is how you reach an Azurite on a non-default
@@ -832,6 +833,15 @@ fetching one per URL would put a round trip in front of every link in every poll
 and `spr=https` are asserted on the produced URL in `UserDelegationSasTests`, against a delegation
 key `BlobsModelFactory` fabricates — so the policy is checked on every build with no storage account
 in the loop.
+
+**The cache is tested too, and it is the part that fails quietly.** `UserDelegationKeyCacheTests`
+subclasses `BlobServiceClient` — the SDK's own mocking seam; `GetUserDelegationKeyAsync` is
+`virtual` on the pin — so the four behaviours that only a concurrent caller or a bad day would
+reach are executed rather than described: two polls landing together share one fetch, a *failed*
+fetch is not remembered (or a transient 503 would take signing out for the life of the process), a
+caller that disconnects abandons its own wait and not the shared fetch, and a key that no longer
+outlasts the SAS by `KeyMargin` is re-fetched. That last one is the quiet failure: a stale key mints
+a URL that looks fine here and is refused when the visitor clicks it.
 
 **What is still the staging leg's to prove, and why.** Whether Azure *accepts* the signature. A
 fabricated key cannot answer that, and neither can the emulator: Azurite implements
