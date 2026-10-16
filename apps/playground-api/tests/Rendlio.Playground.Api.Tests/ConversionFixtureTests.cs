@@ -232,6 +232,44 @@ public sealed class ConversionFixtureTests
     }
 
     [Fact]
+    public async Task A_body_of_exactly_the_cap_is_accepted_and_one_byte_more_is_not()
+    {
+        // §3.1 step 2 is "Content-Length > 10 485 760", not ">=" — so the cap itself is a legal
+        // upload and the byte after it is not. A `>=` would refuse a caller who sent exactly what
+        // the site told them they could, and no other row in this suite sits on the boundary: the
+        // one above it is comfortably under and the oversized rows are megabytes over.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync();
+
+        // The envelope's own bytes count toward Content-Length, so the file is sized to make the
+        // WHOLE body land on the cap rather than the part.
+        int envelope = ConversionHarness.Body(ConversionHarness.Workbook(1024)).Bytes.Length - 1024;
+
+        MultipartBody atCap = ConversionHarness.Body(
+            ConversionHarness.Workbook((int)UploadForm.MaxRequestBytes - envelope));
+
+        atCap.Bytes.Length.ShouldBe((int)UploadForm.MaxRequestBytes);
+
+        using (HttpResponseMessage accepted = await harness.PostAsync(atCap))
+        {
+            accepted.StatusCode.ShouldBe(HttpStatusCode.Accepted, "the cap itself is inside the limit");
+        }
+
+        MultipartBody pastCap = ConversionHarness.Body(
+            ConversionHarness.Workbook((int)UploadForm.MaxRequestBytes - envelope + 1));
+
+        pastCap.Bytes.Length.ShouldBe((int)UploadForm.MaxRequestBytes + 1);
+
+        using HttpResponseMessage refused = await harness.PostAsync(pastCap);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(refused);
+        body.RootElement.GetProperty("error").GetProperty("code").GetString().ShouldBe("file_too_large");
+
+        harness.Uploads.Count.ShouldBe(1, "the body on the cap was stored and the one past it was not");
+    }
+
+    [Fact]
     public async Task Nothing_in_this_lane_writes_the_uploaded_bytes_into_the_queue_message()
     {
         // §4 lists six members and the workbook is not among them. A message carrying the file would
