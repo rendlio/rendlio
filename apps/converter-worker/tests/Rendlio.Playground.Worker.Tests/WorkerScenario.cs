@@ -33,6 +33,7 @@ internal static class JobMessages
     /// <param name="schemaVersion">The wire version.</param>
     /// <param name="inputBlob">The input path; defaults to <see cref="InputBlob(string)"/>.</param>
     /// <param name="enqueuedUtc">The enqueue instant.</param>
+    /// <param name="corpusOptIn">The URS COR-03/PLAY-22 checkbox (FS-16 §3.1). Default off, as it is.</param>
     /// <returns>The JSON body, as the queue adapter would hand it over: decoded, not base64.</returns>
     internal static string Body(
         string jobId = JobId,
@@ -41,7 +42,8 @@ internal static class JobMessages
         string? email = null,
         int schemaVersion = 1,
         string? inputBlob = null,
-        string enqueuedUtc = EnqueuedUtc)
+        string enqueuedUtc = EnqueuedUtc,
+        bool corpusOptIn = false)
     {
         string emailJson = email is null
             ? "null"
@@ -59,7 +61,7 @@ internal static class JobMessages
                 "pdfa": {{(pdfa ? "true" : "false")}},
                 "email": {{emailJson}},
                 "marketingOptIn": false,
-                "corpusOptIn": false
+                "corpusOptIn": {{(corpusOptIn ? "true" : "false")}}
               },
               "enqueuedUtc": {{JsonSerializer.Serialize(enqueuedUtc)}}
             }
@@ -89,6 +91,8 @@ internal sealed class WorkerScenario : IDisposable
         WorkerSettings settings,
         InMemoryJobQueue queue,
         InMemoryBlobStore blobs,
+        InMemoryEmailQueue emails,
+        InMemoryCorpusInbox corpus,
         RecordingMetrics metrics,
         RecordingOpsAlerter alerts,
         RecordingLoggerProvider logs,
@@ -100,6 +104,8 @@ internal sealed class WorkerScenario : IDisposable
         Settings = settings;
         Queue = queue;
         Blobs = blobs;
+        Emails = emails;
+        Corpus = corpus;
         Metrics = metrics;
         Alerts = alerts;
         Logs = logs;
@@ -117,8 +123,14 @@ internal sealed class WorkerScenario : IDisposable
     /// <summary>The FS-16 §4 queue.</summary>
     internal InMemoryJobQueue Queue { get; }
 
-    /// <summary>The blob store — inputs in, status documents out.</summary>
+    /// <summary>The blob store — inputs in, status documents and step 6 artefacts out.</summary>
     internal InMemoryBlobStore Blobs { get; }
+
+    /// <summary>The FS-16 §7 <c>emails</c> queue step 8 produces onto.</summary>
+    internal InMemoryEmailQueue Emails { get; }
+
+    /// <summary>The FS-16 §3.1 corpus inbox.</summary>
+    internal InMemoryCorpusInbox Corpus { get; }
 
     /// <summary>Every metric the run emitted.</summary>
     internal RecordingMetrics Metrics { get; }
@@ -141,6 +153,17 @@ internal sealed class WorkerScenario : IDisposable
     /// </summary>
     internal RecordingCliRunner? Invocations { get; private init; }
 
+    /// <summary>
+    /// Every FS-16 §5 step 5 invocation, when the scenario was created with both
+    /// <c>recordInvocations</c> and <c>publish</c>; otherwise <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// A second recorder rather than one shared list, because the two runs are held to different
+    /// deadlines and therefore are two <see cref="CliRunner"/> instances — see
+    /// <see cref="WorkerSettings.ThumbnailHardKill"/>.
+    /// </remarks>
+    internal RecordingCliRunner? ThumbnailInvocations { get; private init; }
+
     /// <summary>Creates a scenario.</summary>
     /// <param name="name">A name unique within the suite; it becomes the scratch directory's.</param>
     /// <param name="environment">
@@ -152,10 +175,20 @@ internal sealed class WorkerScenario : IDisposable
     /// <param name="poisonDequeues">The FS-16 §4 threshold.</param>
     /// <param name="now">The instant the clock starts at.</param>
     /// <param name="outputs">
-    /// The B2-05 seam. <see cref="NoJobOutputs"/> — what the host registers today — unless a row needs
-    /// to see what step 5 would be handed, or needs a non-zero thumbnail count to flow into the
-    /// <c>done</c> document.
+    /// Steps 5, 6's artefacts, 8 and the §3.1 corpus copy. <see cref="NoJobOutputs"/> unless a row needs
+    /// to see what the seam is handed, or needs a non-zero thumbnail count to flow into the <c>done</c>
+    /// document. Pass <paramref name="publish"/> instead to get the real one.
     /// </param>
+    /// <param name="publish">
+    /// Wires the real <see cref="JobOutputs"/> — what the host registers — over
+    /// <see cref="Emails"/>, <see cref="Corpus"/> and <see cref="Blobs"/>. Opt-in rather than the
+    /// default because it starts a SECOND child process per convert job for the step 5 thumbnails, and
+    /// the rows that are about steps 1–4 and 9 should not pay for one they do not assert on.
+    /// </param>
+    /// <param name="thumbnailPages"><c>PLAY_THUMB_PAGES</c>; the FS-16 <c>1-3</c> when omitted.</param>
+    /// <param name="thumbnailDpi"><c>PLAY_THUMB_DPI</c>; the FS-16 96 when omitted.</param>
+    /// <param name="corpusInboxEnabled"><c>PLAY_CORPUS_INBOX_ENABLED</c> (B2-OPEN-1).</param>
+    /// <param name="corpusCopyFailed"><c>PLAY_CORPUS_COPY_FAILED</c> (B2-OPEN-1).</param>
     /// <param name="convertCli">
     /// <c>PLAY_CLI_CONVERT</c>. The stub unless a row is pinning WHICH of the two settings a mode
     /// reads — with both at the same binary, an inverted mapping is invisible.
@@ -177,7 +210,12 @@ internal sealed class WorkerScenario : IDisposable
         IJobOutputs? outputs = null,
         string? convertCli = null,
         string? diagnoseCli = null,
-        bool recordInvocations = false)
+        bool recordInvocations = false,
+        bool publish = false,
+        string? thumbnailPages = null,
+        int? thumbnailDpi = null,
+        bool corpusInboxEnabled = false,
+        bool corpusCopyFailed = false)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -202,7 +240,12 @@ internal sealed class WorkerScenario : IDisposable
             workRoot,
             poisonDequeues ?? WorkerSettings.DefaultPoisonDequeues,
             hardKill ?? TimeSpan.FromSeconds(30),
-            cliTimeout);
+            cliTimeout,
+            WorkerSettings.DefaultEmailsQueue,
+            thumbnailPages,
+            thumbnailDpi,
+            corpusInboxEnabled,
+            corpusCopyFailed);
 
         var logs = new RecordingLoggerProvider();
         ILoggerFactory loggerFactory = LoggerFactory.Create(builder =>
@@ -213,6 +256,8 @@ internal sealed class WorkerScenario : IDisposable
 
         var queue = new InMemoryJobQueue();
         var blobs = new InMemoryBlobStore();
+        var emails = new InMemoryEmailQueue();
+        var corpus = new InMemoryCorpusInbox();
         var metrics = new RecordingMetrics();
         var alerts = new RecordingOpsAlerter();
         var clock = new StubTimeProvider(now);
@@ -220,21 +265,59 @@ internal sealed class WorkerScenario : IDisposable
         var cli = new CliRunner(settings.HardKill, environment);
         RecordingCliRunner? invocations = recordInvocations ? new RecordingCliRunner(cli) : null;
 
+        // The step 5 child gets its own runner, held to the same budget WorkerHost gives it — and the
+        // same `environment`, so a row that needs a stub hook on the thumbnail run can set one.
+        RecordingCliRunner? thumbnailInvocations = null;
+        IJobOutputs publisher;
+        if (outputs is not null)
+        {
+            publisher = outputs;
+        }
+        else if (publish)
+        {
+            ICliRunner thumbnailCli = new CliRunner(settings.ThumbnailHardKill, environment);
+            thumbnailInvocations = recordInvocations ? new RecordingCliRunner(thumbnailCli) : null;
+
+            publisher = new JobOutputs(
+                settings,
+                thumbnailInvocations ?? thumbnailCli,
+                blobs,
+                emails,
+                corpus,
+                loggerFactory.CreateLogger<JobOutputs>());
+        }
+        else
+        {
+            publisher = new NoJobOutputs();
+        }
+
         var runner = new JobRunner(
             settings,
             queue,
             blobs,
             invocations ?? (ICliRunner)cli,
-            outputs ?? new NoJobOutputs(),
+            publisher,
             metrics,
             alerts,
             clock,
             loggerFactory.CreateLogger<JobRunner>());
 
         return new WorkerScenario(
-            workRoot, settings, queue, blobs, metrics, alerts, logs, clock, loggerFactory, runner)
+            workRoot,
+            settings,
+            queue,
+            blobs,
+            emails,
+            corpus,
+            metrics,
+            alerts,
+            logs,
+            clock,
+            loggerFactory,
+            runner)
         {
             Invocations = invocations,
+            ThumbnailInvocations = thumbnailInvocations,
         };
     }
 

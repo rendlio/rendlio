@@ -1,19 +1,22 @@
 namespace Rendlio.Playground.Worker.Storage;
 
 /// <summary>
-/// The blob side of FS-16 §5: fetch the input (step 2) and publish the status document (steps 1, 6).
+/// The blob side of FS-16 §5: fetch the input (step 2), publish the status document (steps 1, 6) and
+/// upload the artefacts (step 6).
 /// </summary>
 /// <remarks>
 /// <para>A port for the same two reasons as <see cref="IJobQueue"/>: the FS-16 §5 branches are
 /// assertable without a container, and this tree may not take an <c>Azure.Storage.Blobs</c> reference
 /// until the M1-queue item widens the <c>spec/dependency-policy.json</c> rows (B2-04b).</para>
-/// <para>Paths are full blob paths, composed by the worker — <c>results/{jobId}/status.json</c> comes
-/// from <see cref="Jobs.JobStatus.BlobPath"/>, and the input path arrives on the message. The adapter
+/// <para>Paths are full blob paths, composed by the worker — <c>results/{jobId}/…</c> comes from
+/// <see cref="Jobs.JobStatus.ResultPath"/>, and the input path arrives on the message. The adapter
 /// resolves them against one container and adds nothing of its own, so what FS-16 §5 spells is what
 /// the storage account holds.</para>
-/// <para>The rest of step 6 — uploading <c>out.pdf</c>, <c>report.json</c> and the thumbnails — is
-/// B2-05 and goes through <see cref="Outputs.IJobOutputs"/> rather than being added here. This port
-/// stays the shape the FS-16 §4/§5 contract itself needs.</para>
+/// <para><b>One container, and only the two FS-16 §6 prefixes.</b> The corpus inbox is a different
+/// container with a different lifetime — <c>uploads/</c> and <c>results/</c> are wiped on the §6
+/// 15-minute rule, <c>corpus-inbox</c> accumulates indefinitely — so it is <see cref="ICorpusInbox"/>
+/// and not a third path here. A port that could address both would make "the worker cannot write to
+/// the corpus unless the submitter opted in" a matter of reading the call sites.</para>
 /// </remarks>
 internal interface IJobBlobStore
 {
@@ -42,4 +45,19 @@ internal interface IJobBlobStore
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when the document is stored.</returns>
     public Task WriteAsync(string blobPath, ReadOnlyMemory<byte> content, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Step 6 — uploads one artefact the CLI wrote: <c>out.pdf</c>, <c>report.json</c> or a thumbnail.
+    /// </summary>
+    /// <remarks>
+    /// A path and not a byte array: an <c>out.pdf</c> is the largest thing this service handles, the
+    /// container's tmpfs is 512 MiB, and there is no reason for the whole document to exist twice.
+    /// Overwrite semantics, as for <see cref="WriteAsync"/> — a redelivered job (FS-16 §4) re-uploads
+    /// the same artefacts to the same paths, and the second run's are the ones to keep.
+    /// </remarks>
+    /// <param name="blobPath">From <see cref="Jobs.JobStatus.ResultPath"/>.</param>
+    /// <param name="sourcePath">The file inside the job's own working directory.</param>
+    /// <param name="cancellationToken">Cancels the upload.</param>
+    /// <returns>A task that completes when the artefact is stored.</returns>
+    public Task UploadAsync(string blobPath, string sourcePath, CancellationToken cancellationToken);
 }

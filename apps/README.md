@@ -21,10 +21,13 @@ All five exist today. `apps/playground-api/` is the FS-16
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 and B2-10 plug the rest of the
 two POST ladders into it.
-`apps/converter-worker/` is the FS-16 §4 queue consumer and §5 steps 1–4 and 9 as of B2-04 — the
-status documents, the child-process invocation, the exit-code mapping, the hard kill, the poison
-path and the tmpfs lifecycle — against `IJobQueue`/`IJobBlobStore` ports whose Azure adapters are
-B2-04b (and whose reason for not being there yet is the dependency paragraph below).
+`apps/converter-worker/` is the FS-16 §4 queue consumer and the whole of §5 bar step 7 as of B2-05 —
+B2-04 landed the status documents, the child-process invocation, the exit-code mapping, the hard
+kill, the poison path and the tmpfs lifecycle (steps 1–4 and 9), and B2-05 adds the row C3 thumbnail
+run, the step 6 artefact uploads, the step 8 `emails` enqueue and the §3.1 corpus opt-in copy. Step
+7's report-aggregate metrics are B2-14. All of it runs against four ports —
+`IJobQueue`/`IJobBlobStore`/`IEmailQueue`/`ICorpusInbox` — whose Azure adapters are B2-04b (and whose
+reason for not being there yet is the dependency paragraph below).
 Review routing for all five is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team

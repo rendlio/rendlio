@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Jobs;
+using Rendlio.Playground.Worker.Outputs;
 using Rendlio.Playground.Worker.Tests.Fakes;
 
 namespace Rendlio.Playground.Worker.Tests;
@@ -221,14 +222,19 @@ public sealed class CliSeamTests
     }
 
     [Fact]
-    public async Task Given_a_failed_job_When_it_ends_Then_the_outputs_seam_is_never_reached()
+    public async Task Given_a_failed_job_When_it_ends_Then_nothing_is_published_but_the_completion_still_happens()
     {
-        // FS-16 §5 step 5 is "On success run thumbnails" and step 8 is "if options.email present AND
-        // status done". A worker that published on the failure path would email a submitter about a
+        // FS-16 §5 step 5 is "On success run thumbnails", so PublishAsync must not be reached: a worker
+        // that published on the failure path would upload artefacts that do not exist and hand step 8 a
         // conversion that did not happen.
+        //
+        // CompleteAsync IS reached, and that is not the same thing. It carries step 8 — whose own gate
+        // then refuses a failed job — and the FS-16 §3.1 corpus copy, which B2-OPEN-1's
+        // PLAY_CORPUS_COPY_FAILED has to be able to apply to exactly this outcome. The seam is where the
+        // gate lives; the runner's job is to say what happened.
         var outputs = new RecordingJobOutputs(thumbnails: 3);
         using var scenario = WorkerScenario.Create(
-            nameof(Given_a_failed_job_When_it_ends_Then_the_outputs_seam_is_never_reached),
+            nameof(Given_a_failed_job_When_it_ends_Then_nothing_is_published_but_the_completion_still_happens),
             StubCli.WithHooks((StubCli.ExitHook, "5")),
             outputs: outputs);
         scenario.PutInput(JobMessages.JobId);
@@ -237,6 +243,36 @@ public sealed class CliSeamTests
 
         scenario.Status().GetProperty("status").GetString().ShouldBe(JobStatus.Failed);
         outputs.Published.ShouldBeEmpty();
+
+        JobCompletion completion = outputs.Completed.ShouldHaveSingleItem();
+        completion.Outcome.IsDone.ShouldBeFalse();
+        completion.Outcome.Reason.ShouldBe(JobFailureReason.InternalError);
+        completion.Thumbnails.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Given_a_done_job_When_it_ends_Then_the_completion_carries_the_report_and_the_thumbnail_count()
+    {
+        // What CompleteAsync is handed, which is what the FS-16 §7 e-mail context is built from. The
+        // report is the one the exit-code mapping already read — read once and kept, so a job mapped
+        // from one report cannot be described by another.
+        var outputs = new RecordingJobOutputs(thumbnails: 2);
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_done_job_When_it_ends_Then_the_completion_carries_the_report_and_the_thumbnail_count),
+            outputs: outputs);
+        scenario.PutInput(JobMessages.JobId);
+
+        await scenario.RunAsync(JobMessages.Body());
+
+        JobCompletion completion = outputs.Completed.ShouldHaveSingleItem();
+        completion.Outcome.IsDone.ShouldBeTrue();
+        completion.Thumbnails.ShouldBe(2);
+        completion.Report.ShouldNotBeNull().Status.ShouldBe("warnings");
+
+        // W9001 is FS-15 §9's watermark warning, which the playground gets on every convert run by
+        // design (FS-16 §1: it runs licence-less). A literal rather than a constant: the worker has no
+        // reason to name it anywhere else, and inventing one would be inventing vocabulary.
+        completion.Report.WarningCodes.ShouldContain("W9001");
     }
 
     [Fact]

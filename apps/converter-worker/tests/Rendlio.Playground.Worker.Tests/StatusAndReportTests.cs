@@ -21,6 +21,21 @@ public sealed class StatusAndReportTests
     }
 
     [Fact]
+    public void Given_the_FS16_section_6_layout_When_result_paths_are_composed_Then_they_are_flat_under_the_job()
+    {
+        // "results/{jobId}/out.pdf | report.json | thumb-1.png..thumb-3.png | status.json" — one flat
+        // prefix. The thumbnails are PRODUCED into {workRoot}/{jobId}/thumbs/ and uploaded beside the
+        // rest, so a `thumbs/` segment reaching a blob path would be a layout the API cannot serve.
+        JobStatus.ResultPath(JobMessages.JobId, CliInvocation.OutputFileName)
+            .ShouldBe($"results/{JobMessages.JobId}/out.pdf");
+        JobStatus.ResultPath(JobMessages.JobId, CliInvocation.ThumbnailName(2))
+            .ShouldBe($"results/{JobMessages.JobId}/thumb-2.png");
+
+        JobStatus.ResultPath(JobMessages.JobId, CliInvocation.ThumbnailName(2))
+            .ShouldNotContain(CliInvocation.ThumbnailDirectoryName);
+    }
+
+    [Fact]
     public void Given_step_1_When_the_running_document_is_written_Then_it_is_the_shape_FS16_quotes()
     {
         // `{ "status": "running", "startedUtc": ... }` — two fields, no more.
@@ -127,9 +142,10 @@ public sealed class StatusAndReportTests
 
         report.WarningCodes.ShouldBe(["W8109"]);
 
-        // And the type has nowhere to put one: its whole surface is the four field paths FS-16 §5 and
-        // §9 need. A property added here that carried a message would fail this line before it reached
-        // a log.
+        // And the type has nowhere to put one: its whole surface is the field paths FS-16 §5, §7 and §9
+        // need. A property added here that carried a message would fail this line before it reached a
+        // log. `Features` is counts per status and nothing else — see FeatureCounts, whose own surface
+        // the row below pins.
         typeof(CompatReport)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Select(property => property.Name)
@@ -137,7 +153,51 @@ public sealed class StatusAndReportTests
             // The record's own synthesised member, not a field of the report.
             .Where(name => name != "EqualityContract")
             .Order(StringComparer.Ordinal)
-            .ShouldBe(["ExitCode", "Pages", "SaysTimeout", "Status", "WarningCodes"]);
+            .ShouldBe(["ExitCode", "Features", "Pages", "SaysTimeout", "Status", "WarningCodes"]);
+    }
+
+    [Fact]
+    public void Given_a_report_with_features_When_it_is_read_Then_only_the_per_status_counts_are_kept()
+    {
+        // FS-16 §7's featureSummary, and the ENG-12 line it sits behind: a feature entry's `id`,
+        // `detail` and `locations[]` name sheets, cells and chart titles, and none of them has anywhere
+        // to go. Entries per status and not the sum of their `count` fields — 500 instances of one
+        // unsupported chart type is still one thing to tell a submitter about.
+        CompatReport report = ReadReport("""
+            {
+              "result": { "status": "unsupported-content", "exitCode": 2 },
+              "pages": { "count": 3 },
+              "features": [
+                { "id": "F-PARSE-workbook", "status": "rendered", "count": 1 },
+                { "id": "F-STY-fills", "status": "rendered", "count": 41 },
+                { "id": "F-CHT-bar", "status": "approximated", "count": 2, "detail": "Q3 Revenue chart" },
+                { "id": "F-PARSE-macros", "status": "unsupported", "count": 500 }
+              ]
+            }
+            """);
+
+        report.Features.ShouldBe(new FeatureCounts(Rendered: 2, Approximated: 1, Unsupported: 1, Skipped: 0));
+
+        typeof(FeatureCounts)
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(property => property.Name)
+            .Where(name => name != "EqualityContract")
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["Approximated", "Rendered", "Skipped", "Unsupported"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "features": [] }""")]
+    [InlineData("""{ "features": {} }""")]
+    [InlineData("""{ "features": [ 7, null, { "status": 42 }, { "status": "invented" } ] }""")]
+    public void Given_a_features_array_that_is_not_the_expected_shape_When_it_is_read_Then_nothing_is_counted(
+        string json)
+    {
+        // The schema's `status` is a closed enum of four values, so a fifth means the document did not
+        // validate — and folding it into one of the four would make a summary that reads plausibly and
+        // is wrong. Skipped instead, and the conformance suite's standing assertion 1 is where a binary
+        // that emits one is caught.
+        ReadReport(json).Features.ShouldBe(FeatureCounts.None);
     }
 
     [Theory]

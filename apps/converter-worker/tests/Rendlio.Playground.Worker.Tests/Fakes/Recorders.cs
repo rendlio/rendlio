@@ -220,16 +220,50 @@ internal sealed record PublishedArtefacts(
     string JobId);
 
 /// <summary>
+/// An <see cref="IJobOutputs"/> that publishes nothing and reports no thumbnails.
+/// </summary>
+/// <remarks>
+/// <para>The default for every row that is about steps 1–4 and 9 rather than about publication. The
+/// deployed composition is <c>JobOutputs</c> (asserted by <c>WorkerHostTests</c>), and the rows that are
+/// about it wire it explicitly through <see cref="WorkerScenario.Create"/>'s <c>publish</c> flag —
+/// otherwise every unrelated row in this suite would start a second child process for thumbnails it
+/// does not assert on.</para>
+/// <para>It lives here and not in the service because nothing in production registers it: it was
+/// <c>Rendlio.Playground.Worker.Outputs.NoJobOutputs</c> until B2-05 filled the seam in.</para>
+/// </remarks>
+internal sealed class NoJobOutputs : IJobOutputs
+{
+    /// <inheritdoc />
+    public Task<int> PublishAsync(JobArtefacts artefacts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artefacts);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(0);
+    }
+
+    /// <inheritdoc />
+    public Task CompleteAsync(JobCompletion completion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 /// An <see cref="IJobOutputs"/> that records what it was handed and reports a fixed thumbnail count.
 /// </summary>
 /// <remarks>
-/// Stands in for B2-05. The count is settable because the FS-16 §5 step 6 <c>done</c> document's
-/// <c>thumbnails</c> field is written from this return value: <see cref="NoJobOutputs"/> always answers
-/// zero, so a runner that ignored the seam and wrote a literal would look correct against it.
+/// The count is settable because the FS-16 §5 step 6 <c>done</c> document's <c>thumbnails</c> field is
+/// written from this return value: <see cref="NoJobOutputs"/> always answers zero, so a runner that
+/// ignored the seam and wrote a literal would look correct against it.
 /// </remarks>
 internal sealed class RecordingJobOutputs : IJobOutputs
 {
     private readonly List<PublishedArtefacts> _published = [];
+    private readonly List<JobCompletion> _completed = [];
 
     /// <summary>Creates the recorder.</summary>
     /// <param name="thumbnails">What to report as the thumbnail count.</param>
@@ -240,6 +274,9 @@ internal sealed class RecordingJobOutputs : IJobOutputs
 
     /// <summary>Every publication, in order.</summary>
     internal IReadOnlyList<PublishedArtefacts> Published => _published;
+
+    /// <summary>Every completion, in order — including the failure paths, which publish nothing.</summary>
+    internal IReadOnlyList<JobCompletion> Completed => _completed;
 
     /// <summary>The count this seam reports for the <c>done</c> document.</summary>
     internal int Thumbnails { get; }
@@ -266,6 +303,20 @@ internal sealed class RecordingJobOutputs : IJobOutputs
             artefacts.Message.JobId));
 
         return Task.FromResult(Thumbnails);
+    }
+
+    /// <inheritdoc />
+    public Task CompleteAsync(JobCompletion completion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(completion);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The record itself and not a projection of it: everything a row asserts on here is a value —
+        // the outcome, the options, the counts. Its WorkDirectory is the one exception and is only a
+        // string by the time a row reads it, because step 9's `finally` has deleted what it names.
+        _completed.Add(completion);
+        return Task.CompletedTask;
     }
 
     private static byte[] ReadPrefix(string path)

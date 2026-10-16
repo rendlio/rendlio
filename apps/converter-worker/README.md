@@ -23,19 +23,29 @@ tests/Rendlio.Playground.Worker.Tests/  the FS-16 §4/§5 contract suite
 | 2 | download the input to `{workRoot}/{jobId}/in.xlsx` | **yes** |
 | 3 | run the CLI as a child process, 90 s hard kill | **yes** |
 | 4 | exit-code mapping (0/1/2 → `done`; 3, 4, 5, hard kill → the four failures) | **yes** |
-| 5 | thumbnails | B2-05 — seam: `Outputs.IJobOutputs` |
-| 6 | artefact uploads · the final `status.json` | uploads B2-05; **the status document is here** |
+| 5 | thumbnails — the CONFORMANCE.md row C3 child process | **yes** |
+| 6 | artefact uploads · the final `status.json` | **yes** |
 | 7 | metrics from the report aggregates | B2-14 — seam: `Diagnostics.IMetrics` |
-| 8 | the `emails` enqueue | B2-05 — seam: `Outputs.IJobOutputs` |
+| 8 | the `emails` enqueue | **yes** |
 | 9 | delete the message; delete `{workRoot}/{jobId}` recursively | **yes**, the second half in a `finally` |
+| §3.1 | the corpus opt-in copy to `corpus-inbox/xlsx/{jobId}` | **yes**, behind a flag — see below |
 | §4 | the poison path (`dequeueCount > 3`) | **yes** |
 
-**One thing is missing that is not a step: the storage adapters.** `Storage.IJobQueue` and
-`Storage.IJobBlobStore` are ports, and the only implementation registered today is
-`UnconfiguredStorage`, which fails every call with an explanation. **B2-04b** lands the
-`Azure.Storage.Queues` / `Azure.Storage.Blobs` implementations, and it is blocked on an M1-queue
-item — see "Dependencies" below. Until it merges this service composes and starts but converts
-nothing; the whole FS-16 §4/§5 contract above runs, and is tested, against injected ports.
+**One thing is missing that is not a step: the storage adapters.** `Storage.IJobQueue`,
+`Storage.IJobBlobStore`, `Storage.IEmailQueue` and `Storage.ICorpusInbox` are ports, and the only
+implementation registered today is `UnconfiguredStorage`, which fails every call with an
+explanation. **B2-04b** lands the `Azure.Storage.Queues` / `Azure.Storage.Blobs` implementations,
+and it is blocked on an M1-queue item — see "Dependencies" below. Until it merges this service
+composes and starts but converts nothing; the whole FS-16 §4/§5 contract above runs, and is tested,
+against injected ports.
+
+**Four ports and not two, because they are four capabilities.** `IJobBlobStore` addresses the one
+FS-16 §6 container the playground wipes on the 15-minute rule; `ICorpusInbox` addresses
+`corpus-inbox`, "the one FS-16 store that accumulates indefinitely" (FAMILY-CONTRACTS, frozen).
+`IJobQueue` consumes `conversions`; `IEmailQueue` produces onto `emails`. Collapsing either pair
+would make "nothing reaches the corpus unless the submitter opted in" and "this worker never
+re-queues a job" claims a reader has to establish by auditing call sites, rather than facts about
+which capability is wired in.
 
 ## Dependencies — why this project has zero NuGet packages
 
@@ -92,24 +102,114 @@ once at boot and validated there, so a malformed value fails the revision rather
 
 | Variable | Default | What |
 |---|---|---|
-| `PLAY_CLI_CONVERT` | `rendlio` | the binary for `mode: "convert"` |
+| `PLAY_CLI_CONVERT` | `rendlio` | the binary for `mode: "convert"`, and for the step 5 thumbnail run (row C3 is a `convert` invocation) |
 | `PLAY_CLI_DIAGNOSE` | `rendlio` | the binary for `mode: "diagnose"` |
 | `PLAY_CONVERSIONS_QUEUE` | `conversions` | the queue consumed (B2-04b's adapter reads it) |
+| `PLAY_EMAILS_QUEUE` | `emails` | the FS-16 §7 queue step 8 produces onto (same) |
 | `PLAY_POISON_DEQUEUES` | `3` | FS-16 §4's threshold; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
 | `PLAY_HARD_KILL_SECONDS` | `90` | FS-16 §5 step 3's backstop. Refused at or above the 120 s visibility timeout |
 | `PLAY_WORK_ROOT` | `/tmp` | the tmpfs mount per-job directories are created under |
+| `PLAY_THUMB_PAGES` | `1-3` | step 5's `--pages`; a setting because **FS-16 OPEN-2** may retune the count. Validated against the FS-10 §2 grammar at boot |
+| `PLAY_THUMB_DPI` | `96` | step 5's `--dpi`; same OPEN-2 reason. Refused outside FS-10 §2's 96…600 |
+| `PLAY_CORPUS_INBOX_ENABLED` | `false` | whether the FS-16 §3.1 corpus copy runs at all (**B2-OPEN-1**) |
+| `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
 
-**Two values are deliberately NOT configurable.** The 120 s visibility timeout is a constant because
+The two booleans take `true` or `false` in any casing and nothing else: a revision that wrote `1` or
+`yes` meaning "on" and silently got "off" would, for `PLAY_CORPUS_INBOX_ENABLED`, be the difference
+between honouring a submitter's opt-in and dropping it. Refusing the boot is the visible version.
+
+**Three values are deliberately NOT configurable.** The 120 s visibility timeout is a constant because
 FS-16 §4's parenthetical ("> 90 s worker hard kill") is the reason for the number — a timeout at or
 below the hard kill would let a message reappear while its own child is still running, so two
-replicas would convert one job and race on its `status.json`. And the CLI's own `--timeout 60` has
+replicas would convert one job and race on its `status.json`. The CLI's own `--timeout 60` has
 no key at all: the invocation line is frozen (CONFORMANCE.md §1 row C1), and an ops-settable
-`--timeout` is exactly the drift the conformance suite exists to prevent.
+`--timeout` is exactly the drift the conformance suite exists to prevent. And the **step 5
+thumbnail deadline** is derived, not set: `120 s − PLAY_HARD_KILL_SECONDS`, so the two child
+processes of one job always fit inside one queue lease — see W-OPEN-4 below for why that needed
+deciding at all.
 
 `PLAY_CLI_CONVERT` and `PLAY_CLI_DIAGNOSE` are two settings and not one because of CONFORMANCE.md
 §5's progressive integration: diagnose needs parsing and reporting only, so it goes real months
 before convert does, and the image points the two at different binaries for the duration. **No
 worker code changes** — two config values and an image rebuild.
+
+## The `emails` message — the contract B2-13 consumes
+
+FS-16 §7 names four outer fields and four `context` keys and stops there. This is what the worker
+actually enqueues, and it is written down here because a consumer in another service reads it:
+
+```json
+{
+  "jobId": "9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f",
+  "email": "a@b.example",
+  "template": "playground-report",
+  "context": {
+    "pages": 12,
+    "resultStatus": "unsupported-content",
+    "warningCount": 3,
+    "featureSummary": { "rendered": 41, "approximated": 2, "unsupported": 1, "skipped": 0 }
+  }
+}
+```
+
+The four outer fields are FS-16 §7's. The `context` values are this work item's, and each is a
+decision rather than an obvious reading:
+
+- **`pages`** is the number the `done` document published, not a second read of the report. One
+  number in two places a submitter can see it (here and B2-09's status endpoint), so they cannot
+  disagree.
+- **`resultStatus`** is the *report's* `result.status` — one of the six values
+  `schemas/compat-report.v1.schema.json` enumerates — and not the worker's `done`/`failed`. Step 8
+  only fires on `done`, so a `resultStatus` of `done` would carry no information; what a template
+  wants is which of `success` / `warnings` / `unsupported-content` it was. `null` when the run
+  produced no readable report, rather than absent: a document whose keys come and go is one a
+  template cannot be written against.
+- **`warningCount`** is how many entries `warnings[]` had. A count, never a code and never a
+  message — an FS-09 warning message names sheets and cells.
+- **`featureSummary`** is keyed by the four `features[].status` values the schema enumerates, in that
+  order, each carrying **how many entries** had that status — not the sum of their `count` fields. An
+  entry is one kind of thing the engine could or could not do, which is what a summary sentence is
+  about, and 500 instances of one unsupported chart type is still one thing to tell someone about.
+  All four keys are always present, so a template never distinguishes "zero" from "missing".
+
+Nothing content-derived is in it. The address is the point of the message; everything else is a
+count, an identifier, or a value from a closed schema enum. `Outputs.EmailMessage` is the writer and
+the only place the shape exists; `EmailMessageTests` pins it byte for byte, because property order is
+what makes the document reproducible (FS-00 §3 R4).
+
+**Enqueued exactly once, and after the terminal `status.json`.** That order is FS-16 §5's own — step
+8 follows step 6 — and it is also what makes "once" true: an e-mail sent *before* a status write that
+then failed would leave the message on the queue, and the redelivery would send a second one. A
+failure to enqueue is logged at error level and **not** retried; see below.
+
+## The corpus inbox — FS-16 §3.1, and the one store that is never wiped
+
+`corpusOptIn` is the URS COR-03/PLAY-22 checkbox, and "only when true is the upload copied to the
+access-controlled `corpus-inbox` container at path `xlsx/{jobId}` before cleanup". Three gates, and
+only one of them is a setting:
+
+| Gate | Where from | Why |
+|---|---|---|
+| `PLAY_CORPUS_INBOX_ENABLED` | ops | off until the container exists, so a playground deployed before it neither fails jobs nor accumulates anything |
+| `options.corpusOptIn` | the submitter | **never** a setting. No configuration may turn a "no" into a copy |
+| `PLAY_CORPUS_COPY_FAILED` | ops | B2-OPEN-1's open half; the proposed default is successes only |
+
+The path is frozen and so is the container name: a revision able to move them could split one corpus
+across two layouts, and this store is the one that is never wiped. The prefix is the **input
+format** and not the product — FS-16 §3.1's own reason is that "a future engine's playground writes
+under its own format prefix, e.g. `docx/`, so opt-in corpora never interleave". The blob is named by
+job id alone and carries no extension: the prefix already states the format, and a name derived from
+the upload would be the submitter's filename, which this worker never receives.
+
+**The copy reads the local `in.xlsx`, not the `uploads/` blob.** Those are the exact bytes the CLI
+was given, they are still in the job's own directory because §3.1 says the copy happens "before
+cleanup", and reading them there cannot lose the race against the §6 15-minute wipe. It also keeps
+the adapter a plain block-blob upload rather than a cross-container server-side copy with its own
+authorisation shape.
+
+**Not reached from the poison or unusable-message paths.** Those retire a message the worker never
+ran a conversion for, so there is nothing to have opted in *about*, and B2-OPEN-1's "whether failed
+conversions are copied" is about conversions that ran and failed.
 
 ## Decisions worth knowing before you change something
 
@@ -119,6 +219,40 @@ would produce the same outcome three more times. A job that failed for a reason 
 (storage unreachable, the tmpfs full) leaves the message **undeleted**, so the FS-16 §4 visibility
 timeout redelivers it and the `dequeueCount` ladder retires it if the condition persists. Deleting
 on every path would make that ladder unreachable and turn one bad minute into one lost job.
+
+**What fails a job among the outputs, and what does not.** Step 6's uploads do: they run *before* the
+`done` document, so an upload that throws leaves no terminal status, leaves the message on the queue,
+and gets the FS-16 §4 redelivery — because a `done` status pointing at artefacts that are not there
+is worse than a job that has not answered yet. Nothing else does. Step 5 is explicitly non-fatal in
+FS-16 ("a thumbnail failure does not fail the job"), and step 8 and the corpus copy run *after* the
+terminal status, where the only thing an exception could achieve is converting the same workbook
+again — and, for step 8, risking a second e-mail. So those three report their own failures (a log
+line, at warning for thumbnails and error for a dropped notification or copy) and return. **No ops
+alert for any of them:** FS-16 §5 step 4 pairs an alert with exit 5 and the hard kill, and a third
+occasion would be adding to the contract rather than implementing it — the same reason the poison
+path raises none.
+
+**A missing artefact is logged, not thrown.** On `done` the CLI has written what FS-10 §4 says it
+writes; if it has not, that is a CLI-contract violation and not a storage problem, and re-running it
+"would produce the same outcome three more times" — which is this service's own reason for not
+redelivering a terminal job. So that upload is skipped with a log line naming the job and the
+artefact, the rest of step 6 still happens, and the CLI conformance suite's standing assertions are
+where a binary that does this is caught.
+
+**`-o {thumbs}` carries no trailing separator, and that is deliberate.** Row C3 writes it
+`{thumbs}/`, which reads like "the path, then a slash" — but the conformance suite, which is the
+executable definition of the row, reads the slash as part of the *placeholder*: its substitution table
+pairs the token `{thumbs}/` with `/conformance/thumbs` and `Invocations.C3` passes that through
+verbatim. A worker that appended one would send a command line one character away from the one swap
+day is proven against, and neither suite would notice. `CliContractTests` has the row that says so.
+
+**The thumbnail count is what exists, not what was asked for.** FS-16 §5 step 5's own "(N ≤ 3)" says
+the CLI may write fewer than `--pages` selected, because a two-page document has no third page. So
+the worker reads the produced files back out of `{workRoot}/{jobId}/thumbs/` and the `done`
+document's `thumbnails` is their count — which is what the site can actually fetch. Read off the
+directory rather than probed by index, so nothing here assumes an upper bound on `PLAY_THUMB_PAGES`;
+one consequence for ops is that the value should stay a **leading contiguous range**, because the
+site addresses thumbnails as `thumb-1` … `thumb-N`.
 
 **Shutdown is not the hard kill,** even though both cancel the same wait. The child is terminated
 either way, but a cancelled job did not fail — the replica is leaving — so nothing is written and
@@ -161,6 +295,10 @@ called, so nothing here can leak a name it never had.
 | W-OPEN-1 | **The failure reason's property name in `status.json`.** §4 and §5 spell the outcomes `failed/internal_error`, `failed/invalid_input`, `failed/resource_limit`, `failed/timeout` — a status and a reason — but only the `running` and `done` documents appear in the FS as literal JSON. | `"error"`, the natural pairing with that spelling. One constant (`JobStatus.FailureProperty`), so an amendment is one edit. **The API's status endpoint (B2-09) has to agree with whatever it says** — worth resolving rather than leaving to two independent guesses. |
 | W-OPEN-2 | **The ops alert vocabulary.** FS-16's alert vocabulary is not quoted in this work item, and inventing `ALRT-PLAY-00N` would be inventing the contract. | `IOpsAlerter` takes a free-text summary and a context map. When §12's equivalent is quoted, an `AlertCode` type lands exactly as B3's did — one parameter at the two call sites in `JobRunner`. |
 | W-OPEN-3 | **The metric dimension vocabulary.** §4 quotes `rendlio_play_conversions_total{status="poison"}`; the `done` and `failed` values of that dimension are this lane's, because a poison count with no denominator cannot be read. | The `status.json` spellings, so the metric and the document agree by construction. Constants in `WorkerMetrics`; if §9 names a different vocabulary it is those that change and not their call sites. §5 step 7's report-aggregate metrics are not emitted here at all (B2-14). |
+| W-OPEN-4 | **How long the step 5 child may live.** FS-16 bounds the *conversion* child at 90 s and pins the visibility timeout at 120 s so a message cannot reappear while its own child is alive — then step 5 adds a **second** child to the same lease and bounds neither. The C3 line carries no `--timeout`, so the CLI's own FS-10 §2 default of 300 s applies, and two runs at the full hard kill would take 180 s against a 120 s lease: exactly the two-replicas-one-job race the timeout exists to prevent. | Spend the lease rather than exceed it. The conversion keeps its whole FS-16 budget and the thumbnails get `VisibilityTimeout − HardKill` (30 s at the defaults, and always positive because `WorkerSettings.Read` already refuses a hard kill at or above the timeout). Not a flag on the invocation — row C3 is frozen. A thumbnail run that runs out of budget is a thumbnail failure, which FS-16 makes non-fatal. |
+| W-OPEN-5 | **No `schemaVersion` on the `emails` message.** The `conversions` message has one, and its own reason applies here too: a queue is a rolling-deployment boundary, so an old consumer will see new messages. | FS-16 §7 quotes four fields and adding a fifth to a quoted contract is inventing it rather than implementing it (apps/README.md rule 1), so the message ships as §7 writes it. Worth having, and it is an FS-16 amendment: one field in `Outputs.EmailMessage` and one check in B2-13. |
+| B2-OPEN-1 | **Corpus-inbox placement and copier.** §3.1 fixes the container name and the path `xlsx/{jobId}` but not which storage account hosts it (playground vs the FS-13 corpus account), which component performs the copy, or whether **failed** conversions are copied — "arguably the most valuable ones". Needs C1, the corpus owner. | The proposed default, exactly: the worker copies, after the terminal status, into the playground account, successes only. `PLAY_CORPUS_INBOX_ENABLED` is off until the container exists and `PLAY_CORPUS_COPY_FAILED` is off, so **C1's answer is a configuration flip in both directions**. If C1 rules for the FS-13 account, that is a change inside `ICorpusInbox`'s adapter and a connection setting; nothing above the port moves. |
+| FS-16 OPEN-2 | thumbnail count and DPI | 3 pages at 96 dpi, the FS-16 §5 step 5 values — as `PLAY_THUMB_PAGES` / `PLAY_THUMB_DPI`, so a retune is a revision setting. **OPEN-3** (pdf.js vs PNG pages) is site-side; the worker produces thumbnails either way. |
 | FS-16 OPEN-5 | poison threshold 3 vs 5 | The FS text says 3, so 3 ships — as `PLAY_POISON_DEQUEUES`, so the answer is a revision setting and not a release. |
 | B2-OPEN-3 | KEDA's 10 s polling vs ACA's fixed 30 s | Infrastructure (B2-15). The consumer makes **no** assumption about dequeue latency: it asks for a message, and waits a second when there is none. |
 
@@ -191,6 +329,18 @@ back `done`/exit 1.
 
 The suite is **serial** (`AssemblyInfo.cs`): several rows start a child process and two set
 process-wide environment variables, and the whole thing runs in seconds.
+
+**The publisher is opt-in per row** (`WorkerScenario.Create(publish: true)`), and the default is a
+no-op `IJobOutputs`. A convert job with the real publisher starts a *second* child process for the
+step 5 thumbnails, and the rows that are about steps 1–4 and 9 should not pay for one they do not
+assert on. `WorkerHostTests` is what holds the **deployed** registration to the real
+`Outputs.JobOutputs`, so the substitution cannot hide a host that composes the wrong one.
+
+Two step 5 rows cannot go through the scenario at all, and the reason is worth knowing before adding
+a third: the conversion and the thumbnail run **read the same setting** (`PLAY_CLI_CONVERT`, because
+row C3 is a `convert` invocation), so a stub hook that made one fail would make both fail and the row
+would not say which. Those rows drive `JobOutputs.PublishAsync` directly against a substituted
+`ICliRunner` — see `ScratchJob` in `JobOutputsTests`.
 
 Azurite-backed integration tests are **not** here. `Testcontainers.Azurite` is a Lane B pin whose
 policy row does not name this directory (same DEP008 reason as above), so the round trip through a

@@ -6,20 +6,23 @@ namespace Rendlio.Playground.Worker.Cli;
 /// The argument vectors FS-16 §5 step 3 produces — and the only ones this worker ever produces.
 /// </summary>
 /// <remarks>
-/// <para>These are rows C1, C2 and C4 of the CLI conformance matrix
+/// <para>These are rows C1, C2, C3 and C4 of the CLI conformance matrix
 /// (<c>apps/cli-conformance/CONFORMANCE.md</c> §1), which is the executable definition of this seam:
 /// the same vectors are spelled there in <c>Invocations.cs</c> and executed against both the stub and
 /// the real CLI. <b>Byte-exact</b> is not a figure of speech — swap day is proven by replacing one
 /// binary in the image and re-running that suite, so a flag added, reordered or reworded here without
 /// a matching FS-16 amendment breaks the proof.</para>
-/// <para>Row C3 (thumbnails) is absent on purpose: step 5 is B2-05, and a vector nothing calls would
-/// be a contract nothing checks.</para>
 /// <para>Every value is a separate element. Nothing is quoted, escaped or joined into a command line
 /// — <see cref="System.Diagnostics.ProcessStartInfo.ArgumentList"/> hands the vector to the OS as-is,
-/// so a path containing a space or a quote is passed through rather than re-parsed.</para>
+/// so a path containing a space or a quote is passed through rather than re-parsed. The double quotes
+/// CONFORMANCE.md row C3 shows around <c>"thumb-{page}.png"</c> are shell quoting in a document meant
+/// to be readable, not part of the value.</para>
 /// </remarks>
 internal static class CliInvocation
 {
+    /// <summary>The <c>--png-pattern</c> token the CLI substitutes the page number for (FS-10 §2).</summary>
+    private const string PageToken = "{page}";
+
     /// <summary>The FS-16 §5 step 3 <c>--timeout</c>: the engine's own wall-clock budget.</summary>
     internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
@@ -44,6 +47,24 @@ internal static class CliInvocation
 
     /// <summary>The compatibility report both verbs write.</summary>
     internal const string ReportFileName = "report.json";
+
+    /// <summary>
+    /// The directory inside the job's own working directory that FS-16 §5 step 5 writes thumbnails
+    /// into: <c>/tmp/{jobId}/thumbs/</c>.
+    /// </summary>
+    internal const string ThumbnailDirectoryName = "thumbs";
+
+    /// <summary>
+    /// The FS-16 §5 step 5 <c>--png-pattern</c>: <c>thumb-{page}.png</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>{page}</c> is the CLI's own token (FS-10 §2), left for the CLI to substitute — so this
+    /// string is passed through verbatim and is not a format placeholder of ours.
+    /// <see cref="ThumbnailName"/> and <see cref="ThumbnailPage"/> are the two directions of that
+    /// substitution as the worker needs them, derived from this one constant so a retuned pattern
+    /// cannot leave the reader behind.
+    /// </remarks>
+    internal const string ThumbnailPattern = "thumb-" + PageToken + ".png";
 
     /// <summary>
     /// Row C1/C2 — every convert job:
@@ -101,6 +122,101 @@ internal static class CliInvocation
         ArgumentNullException.ThrowIfNull(report);
 
         return [DiagnoseVerb, input, "--report", report];
+    }
+
+    /// <summary>
+    /// Row C3 — thumbnails after a successful convert (FS-16 §5 step 5):
+    /// <c>convert {in} -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern thumb-{page}.png</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>A second <c>convert</c> invocation and not a flag on the first: <c>--format</c> takes one
+    /// value, so one run produces either the document or the images. That is why step 5 is a separate
+    /// child process, and why it runs only after step 4 has already decided the job is <c>done</c>.</para>
+    /// <para>No <c>--report</c>, no <c>--deterministic</c>, no <c>--timeout</c> and no
+    /// <c>--max-memory</c>: FS-16 §5 step 5 quotes this line in full and none of them is in it. The
+    /// report was written by the C1/C2 run and a second one would overwrite it with a document-less
+    /// version of itself.</para>
+    /// <para><b>The directory is passed exactly as given — no trailing separator is added.</b> Row C3
+    /// writes it <c>{thumbs}/</c> and it is tempting to read the slash as part of the value, but it is
+    /// part of the <em>placeholder</em>: the conformance suite's own substitution table pairs the token
+    /// <c>{thumbs}/</c> with a path that has no trailing separator, and that suite is the executable
+    /// definition of this row. Appending one would make the worker's command line differ from the one
+    /// swap day is proven against, by a character no test on either side would see.</para>
+    /// </remarks>
+    /// <param name="input">The downloaded workbook — the same file the C1/C2 run converted.</param>
+    /// <param name="thumbnailDirectory">Where the images go: <c>{workRoot}/{jobId}/thumbs</c>.</param>
+    /// <param name="dpi">
+    /// The <c>--dpi</c> value, from <see cref="WorkerSettings.ThumbnailDpi"/>. 96 in the FS-16 line;
+    /// configurable because FS-16 OPEN-2 may retune it.
+    /// </param>
+    /// <param name="pages">
+    /// The <c>--pages</c> selection, from <see cref="WorkerSettings.ThumbnailPages"/>. <c>1-3</c> in
+    /// the FS-16 line; same OPEN-2 reason.
+    /// </param>
+    /// <returns>The argument vector.</returns>
+    /// <exception cref="ArgumentNullException">Any path or <paramref name="pages"/> is <see langword="null"/>.</exception>
+    internal static string[] Thumbnails(string input, string thumbnailDirectory, int dpi, string pages)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(thumbnailDirectory);
+        ArgumentNullException.ThrowIfNull(pages);
+
+        return
+        [
+            ConvertVerb, input, "-o", thumbnailDirectory,
+            "--format", "png",
+            "--dpi", dpi.ToString(CultureInfo.InvariantCulture),
+            "--pages", pages,
+            "--png-pattern", ThumbnailPattern,
+        ];
+    }
+
+    /// <summary>The file name <see cref="ThumbnailPattern"/> produces for one page.</summary>
+    /// <param name="page">The 1-based page number.</param>
+    /// <returns>E.g. <c>thumb-1.png</c>.</returns>
+    internal static string ThumbnailName(int page) =>
+        ThumbnailPattern.Replace(
+            PageToken,
+            page.ToString(CultureInfo.InvariantCulture),
+            StringComparison.Ordinal);
+
+    /// <summary>
+    /// The inverse of <see cref="ThumbnailName"/>: the page a produced file is a thumbnail of.
+    /// </summary>
+    /// <remarks>
+    /// How the worker learns how many thumbnails the CLI actually wrote (the FS-16 §5 step 6
+    /// <c>thumbnails</c> field) without assuming an upper bound on <c>--pages</c>. Anything that is
+    /// not <see cref="ThumbnailPattern"/> with a positive whole number in the token's place is not a
+    /// thumbnail — the directory is the worker's own and holds nothing else, but a reader that
+    /// accepted <c>thumb-.png</c> or <c>thumb--1.png</c> would report a count no page has.
+    /// </remarks>
+    /// <param name="fileName">A file name, without its directory.</param>
+    /// <returns>The page number, or <see langword="null"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="fileName"/> is <see langword="null"/>.</exception>
+    internal static int? ThumbnailPage(string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        int token = ThumbnailPattern.IndexOf(PageToken, StringComparison.Ordinal);
+        string prefix = ThumbnailPattern[..token];
+        string suffix = ThumbnailPattern[(token + PageToken.Length)..];
+
+        if (fileName.Length <= prefix.Length + suffix.Length
+            || !fileName.StartsWith(prefix, StringComparison.Ordinal)
+            || !fileName.EndsWith(suffix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> digits = fileName.AsSpan(
+            prefix.Length,
+            fileName.Length - prefix.Length - suffix.Length);
+
+        // NumberStyles.None: no sign, no separator, no whitespace — so `thumb-+1.png` is not page 1.
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int page)
+            && page >= 1
+            ? page
+            : null;
     }
 
     private static string Seconds(TimeSpan value) =>

@@ -103,17 +103,70 @@ public sealed class PrivacyTests
         ShouldNotAppear(scenario, CliInvocationOutputFileName);
     }
 
+    [Fact]
+    public async Task Given_a_publishing_job_with_an_email_When_it_completes_Then_the_address_reaches_the_emails_queue_and_nowhere_else()
+    {
+        // The one place the address is supposed to go, and the proof that it goes nowhere else once the
+        // B2-05 outputs are live. Asserted with the corpus copy switched on as well, so every store this
+        // worker can write to is covered by the same sweep: the blob container, the corpus inbox, the
+        // log, and the metric dimensions.
+        using WorkerScenario scenario = await RunAsync(
+            nameof(Given_a_publishing_job_with_an_email_When_it_completes_Then_the_address_reaches_the_emails_queue_and_nowhere_else),
+            publish: true,
+            corpusOptIn: true);
+
+        scenario.Emails.Sent.ShouldHaveSingleItem().ShouldContain(Email);
+
+        ShouldNotAppear(scenario, Email);
+        foreach ((string path, byte[] content) in scenario.Blobs.Uploads)
+        {
+            System.Text.Encoding.UTF8.GetString(content)
+                .ShouldNotContain(Email, Case.Insensitive, $"{path} carries the submitter's address");
+        }
+
+        foreach ((_, byte[] copied) in scenario.Corpus.Copies)
+        {
+            System.Text.Encoding.UTF8.GetString(copied).ShouldNotContain(Email, Case.Insensitive);
+        }
+    }
+
+    [Fact]
+    public async Task Given_a_publishing_job_When_the_corpus_copy_happens_Then_it_is_named_by_job_id_alone()
+    {
+        // FS-16 §3.1's corpus is the one store that is never wiped, so a filename reaching it would
+        // outlive every other trace of the job. It cannot: the worker only ever knows `in.xlsx`, and the
+        // destination is composed from the job id. This row is what says so about the store, rather than
+        // about the code path that writes to it.
+        using WorkerScenario scenario = await RunAsync(
+            nameof(Given_a_publishing_job_When_the_corpus_copy_happens_Then_it_is_named_by_job_id_alone),
+            publish: true,
+            corpusOptIn: true);
+
+        string path = scenario.Corpus.Copies.ShouldHaveSingleItem().BlobPath;
+        path.ShouldBe($"xlsx/{JobMessages.JobId}");
+        path.ShouldNotContain("Q3 Revenue Forecast FINAL", Case.Insensitive);
+        path.ShouldNotContain(JobMessage.InputFileName, Case.Insensitive);
+    }
+
     /// <summary>The document name the stub echoes in its summary line, spelled once.</summary>
     private static string CliInvocationOutputFileName =>
         Rendlio.Playground.Worker.Cli.CliInvocation.OutputFileName;
 
-    private static async Task<WorkerScenario> RunAsync(string name)
+    private static async Task<WorkerScenario> RunAsync(
+        string name,
+        bool publish = false,
+        bool corpusOptIn = false)
     {
-        var scenario = WorkerScenario.Create(name);
+        var scenario = WorkerScenario.Create(
+            name,
+            publish: publish,
+            corpusInboxEnabled: corpusOptIn);
+
         try
         {
             scenario.Blobs.Put(InputBlob, StubCli.ValidWorkbook());
-            await scenario.RunAsync(JobMessages.Body(email: Email, inputBlob: InputBlob))
+            await scenario.RunAsync(
+                    JobMessages.Body(email: Email, inputBlob: InputBlob, corpusOptIn: corpusOptIn))
                 .ConfigureAwait(false);
 
             scenario.Status().GetProperty("status").GetString().ShouldBe(JobStatus.Done);

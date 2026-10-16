@@ -55,6 +55,55 @@ internal sealed class WorkerSettings
     /// <summary>The queue the worker consumes. FS-16 §4; default <c>conversions</c>.</summary>
     internal const string ConversionsQueueKey = "PLAY_CONVERSIONS_QUEUE";
 
+    /// <summary>The queue FS-16 §5 step 8 enqueues on. FS-16 §7; default <c>emails</c>.</summary>
+    /// <remarks>
+    /// A setting for the same reason <see cref="ConversionsQueueKey"/> is one and not a constant: the
+    /// adapter (B2-04b) needs a name from somewhere, and a queue name is the kind of thing an ops
+    /// rename should not require a release for. The <em>message shape</em> is the contract, not the
+    /// queue's name — see <see cref="Outputs.EmailMessage"/>.
+    /// </remarks>
+    internal const string EmailsQueueKey = "PLAY_EMAILS_QUEUE";
+
+    /// <summary>
+    /// The FS-16 §5 step 5 <c>--pages</c> selection. Default <c>1-3</c>.
+    /// </summary>
+    /// <remarks>
+    /// A setting because FS-16 OPEN-2 has not settled the thumbnail count. The FS text says <c>1-3</c>,
+    /// so <c>1-3</c> ships; the day OPEN-2 answers differently it is a revision setting and not a
+    /// release. Grammar per FS-10 §2 (<c>all</c>, or a comma-separated list of pages and ascending
+    /// ranges), validated by <see cref="Read"/> so a malformed value fails the revision rather than
+    /// turning every thumbnail run into an FS-10 exit 3.
+    /// </remarks>
+    internal const string ThumbnailPagesKey = "PLAY_THUMB_PAGES";
+
+    /// <summary>The FS-16 §5 step 5 <c>--dpi</c>. Default 96; FS-10 §2 allows 96…600.</summary>
+    /// <remarks>Same FS-16 OPEN-2 reason as <see cref="ThumbnailPagesKey"/>.</remarks>
+    internal const string ThumbnailDpiKey = "PLAY_THUMB_DPI";
+
+    /// <summary>
+    /// Whether the FS-16 §3.1 corpus copy is performed at all. Default <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <b>B2-OPEN-1 is open</b>: §3.1 fixes the container name and the path but not which storage
+    /// account hosts it, which component copies, or whether failed conversions are copied. The
+    /// proposed default while it is open — "worker copies after terminal status, playground account,
+    /// successes only" — is what is implemented, and this flag is what keeps it inert until the
+    /// container exists. Off means nothing here can write to a store that accumulates indefinitely,
+    /// which is the safe direction for the one FS-16 store that is never wiped.
+    /// </remarks>
+    internal const string CorpusInboxEnabledKey = "PLAY_CORPUS_INBOX_ENABLED";
+
+    /// <summary>
+    /// Whether a <em>failed</em> conversion's workbook is also copied to the corpus inbox. Default
+    /// <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// The other half of B2-OPEN-1, and the half its own text calls "arguably the most valuable ones".
+    /// The proposed default is successes only, so that is what ships — as a flag, so the decision C1
+    /// (the corpus owner) returns is a configuration flip rather than a code change.
+    /// </remarks>
+    internal const string CorpusCopyFailedKey = "PLAY_CORPUS_COPY_FAILED";
+
     /// <summary>
     /// Where per-job working directories are created. FS-16 §5 step 2 names <c>/tmp/{jobId}</c>,
     /// and the container mounts <c>/tmp</c> as a 512 MiB tmpfs.
@@ -71,6 +120,21 @@ internal sealed class WorkerSettings
 
     /// <summary>The FS-16 §4 default queue name. No product prefix — the name is the contract.</summary>
     internal const string DefaultConversionsQueue = "conversions";
+
+    /// <summary>The FS-16 §7 default queue name. Same rule: no prefix.</summary>
+    internal const string DefaultEmailsQueue = "emails";
+
+    /// <summary>The FS-16 §5 step 5 <c>--pages</c> value (OPEN-2 candidate: fewer, or more).</summary>
+    internal const string DefaultThumbnailPages = "1-3";
+
+    /// <summary>The FS-16 §5 step 5 <c>--dpi</c> value (OPEN-2 candidate: higher).</summary>
+    internal const int DefaultThumbnailDpi = 96;
+
+    /// <summary>The lowest <c>--dpi</c> FS-10 §2 accepts.</summary>
+    internal const int MinimumDpi = 96;
+
+    /// <summary>The highest <c>--dpi</c> FS-10 §2 accepts.</summary>
+    internal const int MaximumDpi = 600;
 
     /// <summary>The FS-16 §5 step 2 tmpfs mount.</summary>
     internal const string DefaultWorkRoot = "/tmp";
@@ -107,6 +171,11 @@ internal sealed class WorkerSettings
     /// <param name="poisonDequeues">The FS-16 §4 poison threshold.</param>
     /// <param name="hardKill">The FS-16 §5 step 3 backstop.</param>
     /// <param name="cliTimeout">The CLI's own <c>--timeout</c>; the FS-16 value when omitted.</param>
+    /// <param name="emailsQueue">The FS-16 §7 queue; the FS-16 name when omitted.</param>
+    /// <param name="thumbnailPages">The step 5 <c>--pages</c>; the FS-16 value when omitted.</param>
+    /// <param name="thumbnailDpi">The step 5 <c>--dpi</c>; the FS-16 value when omitted.</param>
+    /// <param name="corpusInboxEnabled">Whether the FS-16 §3.1 corpus copy runs at all.</param>
+    /// <param name="corpusCopyFailed">Whether it also runs for a failed conversion.</param>
     internal WorkerSettings(
         string convertCli,
         string diagnoseCli,
@@ -114,7 +183,12 @@ internal sealed class WorkerSettings
         string workRoot,
         int poisonDequeues,
         TimeSpan hardKill,
-        TimeSpan? cliTimeout = null)
+        TimeSpan? cliTimeout = null,
+        string? emailsQueue = null,
+        string? thumbnailPages = null,
+        int? thumbnailDpi = null,
+        bool corpusInboxEnabled = false,
+        bool corpusCopyFailed = false)
     {
         ConvertCli = convertCli;
         DiagnoseCli = diagnoseCli;
@@ -123,6 +197,11 @@ internal sealed class WorkerSettings
         PoisonDequeues = poisonDequeues;
         HardKill = hardKill;
         CliTimeout = cliTimeout ?? Cli.CliInvocation.DefaultTimeout;
+        EmailsQueue = emailsQueue ?? DefaultEmailsQueue;
+        ThumbnailPages = thumbnailPages ?? DefaultThumbnailPages;
+        ThumbnailDpi = thumbnailDpi ?? DefaultThumbnailDpi;
+        CorpusInboxEnabled = corpusInboxEnabled;
+        CorpusCopyFailed = corpusCopyFailed;
     }
 
     /// <summary>The binary run for <c>mode: "convert"</c>.</summary>
@@ -142,6 +221,44 @@ internal sealed class WorkerSettings
 
     /// <summary>How long a child process may live before the worker kills it (FS-16 §5 step 3).</summary>
     internal TimeSpan HardKill { get; }
+
+    /// <summary>The queue FS-16 §5 step 8 enqueues the notification on (FS-16 §7).</summary>
+    internal string EmailsQueue { get; }
+
+    /// <summary>The FS-16 §5 step 5 <c>--pages</c> selection.</summary>
+    internal string ThumbnailPages { get; }
+
+    /// <summary>The FS-16 §5 step 5 <c>--dpi</c>.</summary>
+    internal int ThumbnailDpi { get; }
+
+    /// <summary>Whether the FS-16 §3.1 corpus copy runs at all (B2-OPEN-1).</summary>
+    internal bool CorpusInboxEnabled { get; }
+
+    /// <summary>Whether the corpus copy also runs for a failed conversion (B2-OPEN-1).</summary>
+    internal bool CorpusCopyFailed { get; }
+
+    /// <summary>
+    /// How long the FS-16 §5 step 5 thumbnail child may live: whatever the visibility timeout has
+    /// left after <see cref="HardKill"/>. 30 s at the FS-16 defaults.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>[OPEN] — W-OPEN-4, and the reason this is derived rather than configured.</b> FS-16
+    /// bounds the <em>conversion</em> child at 90 s and pins the visibility timeout at 120 s so a
+    /// message cannot reappear while its own child is alive. Step 5 adds a <em>second</em> child to the
+    /// same lease and FS-16 does not bound it: the C3 line carries no <c>--timeout</c>, so the CLI's own
+    /// FS-10 §2 default of 300 s applies, and two runs held to <see cref="HardKill"/> each would take
+    /// 180 s against a 120 s lease — exactly the two-replicas-one-job race
+    /// <see cref="VisibilityTimeout"/> exists to prevent.</para>
+    /// <para>The documented fallback is to spend the lease rather than exceed it: the conversion keeps
+    /// its full FS-16 budget and the thumbnails get the remainder, so total child time stays inside the
+    /// lease by construction whatever <c>PLAY_HARD_KILL_SECONDS</c> is set to (<see cref="Read"/>
+    /// already refuses a hard kill at or above the timeout, so this is always positive). Not a flag on
+    /// the invocation: the C3 vector is frozen (CONFORMANCE.md §1) and an ops-settable
+    /// <c>--timeout</c> is the drift that suite exists to prevent. A thumbnail run that runs out of
+    /// budget is a thumbnail failure, which FS-16 makes non-fatal — <c>done</c> with
+    /// <c>"thumbnails": 0</c>.</para>
+    /// </remarks>
+    internal TimeSpan ThumbnailHardKill => VisibilityTimeout - HardKill;
 
     /// <summary>
     /// The value passed as the CLI's own <c>--timeout</c>. 60 s, per the FS-16 §5 invocation line.
@@ -184,7 +301,13 @@ internal sealed class WorkerSettings
             ReadNonEmpty(configuration[ConversionsQueueKey], DefaultConversionsQueue),
             ReadNonEmpty(configuration[WorkRootKey], DefaultWorkRoot),
             ReadPoisonDequeues(configuration[PoisonDequeuesKey]),
-            hardKill);
+            hardKill,
+            cliTimeout: null,
+            ReadNonEmpty(configuration[EmailsQueueKey], DefaultEmailsQueue),
+            ReadThumbnailPages(configuration[ThumbnailPagesKey]),
+            ReadThumbnailDpi(configuration[ThumbnailDpiKey]),
+            ReadFlag(CorpusInboxEnabledKey, configuration[CorpusInboxEnabledKey]),
+            ReadFlag(CorpusCopyFailedKey, configuration[CorpusCopyFailedKey]));
     }
 
     private static string ReadNonEmpty(string? configured, string fallback) =>
@@ -220,6 +343,98 @@ internal sealed class WorkerSettings
         }
 
         return TimeSpan.FromSeconds(seconds);
+    }
+
+    private static int ReadThumbnailDpi(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return DefaultThumbnailDpi;
+        }
+
+        if (!int.TryParse(configured.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int dpi)
+            || dpi < MinimumDpi
+            || dpi > MaximumDpi)
+        {
+            // FS-10 §2's own range. Outside it the CLI answers exit 3, which would turn every
+            // thumbnail run into a logged failure and every done document into "thumbnails": 0.
+            throw Malformed(
+                ThumbnailDpiKey,
+                configured,
+                $"expected a whole number between {MinimumDpi.ToString(CultureInfo.InvariantCulture)} "
+                + $"and {MaximumDpi.ToString(CultureInfo.InvariantCulture)} (FS-10 §2)");
+        }
+
+        return dpi;
+    }
+
+    /// <summary>
+    /// Validates a <c>--pages</c> selection against the FS-10 §2 grammar: <c>all</c>, or a
+    /// comma-separated list of 1-based pages and ascending ranges.
+    /// </summary>
+    /// <remarks>
+    /// Validated here rather than left to the CLI for the same reason every other value is: the CLI's
+    /// answer to a malformed selection is exit 3 on every job, silently reported as zero thumbnails.
+    /// Not <em>interpreted</em> here, though — how many pages <c>1-3</c> selects from a 2-page document
+    /// is the CLI's business, and the worker counts the files that appeared.
+    /// </remarks>
+    private static string ReadThumbnailPages(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return DefaultThumbnailPages;
+        }
+
+        string pages = configured.Trim();
+        if (pages == "all")
+        {
+            return pages;
+        }
+
+        foreach (string token in pages.Split(','))
+        {
+            string[] bounds = token.Split('-');
+            bool usable = bounds.Length switch
+            {
+                1 => Page(bounds[0]) is > 0,
+                2 => Page(bounds[0]) is { } first and > 0 && Page(bounds[1]) is { } last && last >= first,
+                _ => false,
+            };
+
+            if (!usable)
+            {
+                throw Malformed(
+                    ThumbnailPagesKey,
+                    configured,
+                    "expected 'all', or a comma-separated list of 1-based pages and ascending ranges "
+                    + "such as '1-3' or '1,4-5' (FS-10 §2)");
+            }
+        }
+
+        return pages;
+
+        static int? Page(string value) =>
+            int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int page) ? page : null;
+    }
+
+    /// <summary>
+    /// Reads a boolean flag. Strict: only <c>true</c> and <c>false</c>, in any casing.
+    /// </summary>
+    /// <remarks>
+    /// A revision that wrote <c>1</c>, <c>yes</c> or <c>True </c> meaning "on" and silently got "off"
+    /// would, for <see cref="CorpusInboxEnabledKey"/>, be the difference between honouring a
+    /// submitter's opt-in and dropping it. Refusing the boot is the visible failure.
+    /// </remarks>
+    private static bool ReadFlag(string key, string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return false;
+        }
+
+        return bool.TryParse(configured.Trim(), out bool value)
+            ? value
+            : throw Malformed(key, configured, "expected 'true' or 'false'");
     }
 
     private static string Seconds(TimeSpan value) =>
