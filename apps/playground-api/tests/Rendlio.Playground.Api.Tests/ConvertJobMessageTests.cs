@@ -117,6 +117,41 @@ public sealed class ConvertJobMessageTests
     }
 
     [Fact]
+    public void A_host_culture_with_other_separators_does_not_change_the_instant()
+    {
+        // `enqueuedUtc` is rendered with a custom format string, and `:` in one of those is resolved
+        // through DateTimeFormatInfo.TimeSeparator — so a call site that lost its explicit
+        // InvariantCulture would write `09!15!00` on a node whose locale said so, and the worker
+        // (a different process, parsing §4's one spelling) would reject every message from it. The
+        // sibling lane pins the same thing on the consuming side; this is the producing side.
+        //
+        // A mutated clone of the invariant culture rather than a named one: the repo sets
+        // InvariantGlobalization, which for a test assembly makes PredefinedCulturesOnly true, so
+        // `new CultureInfo("fi-FI")` throws rather than producing a Finnish culture. The clone needs
+        // no ICU data and bites harder.
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            var hostile = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            hostile.DateTimeFormat.TimeSeparator = "!";
+            hostile.DateTimeFormat.DateSeparator = "!";
+            CultureInfo.CurrentCulture = hostile;
+
+            // The fixture bites: an unqualified render of the same instant is not the same text.
+            Instant("2026-08-19T09:15:00Z").ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+                .ShouldBe("2026-08-19T09!15!00Z");
+
+            using JsonDocument message = Serialise(ConversionOptions.Defaults, "2026-08-19T09:15:00Z");
+
+            message.RootElement.GetProperty("enqueuedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
     public void The_message_refuses_a_blank_job_or_a_null_options()
     {
         Should.Throw<ArgumentException>(
