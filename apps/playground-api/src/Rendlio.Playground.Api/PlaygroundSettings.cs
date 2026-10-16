@@ -13,14 +13,24 @@ namespace Rendlio.Playground.Api;
 /// <para><see cref="EnabledKey"/> is deliberately NOT read here. The kill switch has to be read at
 /// request time (FS-16 §8.3 gives it a 30-second bound), so it is <see cref="KillSwitch"/>'s job
 /// and nothing caches it. Every setting below is the opposite kind: they shape the response
-/// document, the CORS policy and the rate limiter's storage, all of which are fixed for the
+/// document, the CORS policy and the storage two features read — the FS-16 §8.2 counter table and
+/// the FS-16 §6 containers the §3.2 status route serves out of — all of which are fixed for the
 /// lifetime of a revision, so they are read once and a malformed value fails the boot rather than
 /// the first request.</para>
+/// <para><b>One storage account, one emulator string, and both features read the same pair.</b>
+/// <see cref="StorageAccountKey"/> names ONE account and is validated ONCE, here; the counter table
+/// and the two containers live in it together, so a second key and a second validator over the same
+/// name would only make which sentence an operator gets an accident of call order.
+/// <see cref="StorageEmulatorKey"/> is the local counterpart and serves both clients as well —
+/// <c>TableServiceClient</c> and <c>BlobServiceClient</c> each take a connection string directly, so
+/// the developer loop is one Azurite and one variable.</para>
 /// <para><b>One setting fails the boot by being absent rather than malformed, and one deliberately
 /// does not.</b> A storage connection that is configured twice is refused, because which shape wins
-/// would then be an accident of provider order; a storage connection that is configured not at all
-/// is a warning and an <see cref="RateLimiting.UnconfiguredRateLimiter"/>, because refusing that
-/// boot would take the §3.3 gallery down with the rate limiter — and the gallery is what the site
+/// would then be an accident of provider order. A storage connection that is configured not at all
+/// is NOT a boot failure, and it degrades along two documented paths at once: the limiter becomes an
+/// <see cref="RateLimiting.UnconfiguredRateLimiter"/> that warns once and allows, and the §3.2 route
+/// gets no adapter and goes on answering <c>501 not_implemented</c> for every identifier alike.
+/// Refusing that boot would take the §3.3 gallery down with both — and the gallery is what the site
 /// island falls back TO.</para>
 /// </remarks>
 internal sealed class PlaygroundSettings
@@ -51,10 +61,13 @@ internal sealed class PlaygroundSettings
     /// <summary>The header carrying the real client address behind the edge.</summary>
     internal const string ClientIpHeaderKey = "PLAY_CLIENT_IP_HEADER";
 
-    /// <summary>The storage account holding the counter table, reached by managed identity.</summary>
+    /// <summary>
+    /// The storage account holding the FS-16 §8.2 counter table and the two FS-16 §6 containers,
+    /// by name, reached by managed identity. The deployed spelling.
+    /// </summary>
     internal const string StorageAccountKey = "PLAY_STORAGE_ACCOUNT";
 
-    /// <summary>The developer loop's emulator connection string.</summary>
+    /// <summary>The developer loop's emulator connection string, for the table and the containers alike.</summary>
     internal const string StorageEmulatorKey = "PLAY_STORAGE_EMULATOR";
 
     /// <summary>
@@ -96,6 +109,9 @@ internal sealed class PlaygroundSettings
     /// </summary>
     internal const string EmulatorAccountName = "devstoreaccount1";
 
+    /// <summary>The public cloud's blob service host — the suffix an account name is composed with.</summary>
+    private const string PublicCloudBlobSuffix = ".blob.core.windows.net";
+
     private PlaygroundSettings(
         IReadOnlyList<string> corsOrigins,
         Uri samplesBaseUrl,
@@ -116,6 +132,16 @@ internal sealed class PlaygroundSettings
         ClientIpHeader = clientIpHeader;
         StorageAccount = storageAccount;
         StorageEmulator = storageEmulator;
+
+        // Composed here rather than read from a setting of its own, so the endpoint and the account
+        // name cannot disagree and there is exactly one validator over the name. Safe by then: the
+        // name has already passed the 3-24-lower-case-alphanumeric check, which is also exactly the
+        // alphabet that cannot smuggle a port, a path or a second host into the composed URL.
+        BlobServiceUri = storageAccount is null
+            ? null
+            : new Uri(
+                Uri.UriSchemeHttps + Uri.SchemeDelimiter + storageAccount + PublicCloudBlobSuffix,
+                UriKind.Absolute);
     }
 
     /// <summary>
@@ -195,7 +221,8 @@ internal sealed class PlaygroundSettings
     /// pasted into a service flag. FS-16 §8.2 does not name this setting — it says the counters are
     /// in an Azure Table and leaves how the service reaches one unstated — so it is recorded as an
     /// FS-16 [OPEN] alongside the emulator shape. Named generically rather than after the rate
-    /// limiter because B2-09's uploads and B2-10's job records live in the same account.
+    /// limiter because B2-09's uploads and B2-10's job records live in the same account — and they
+    /// do: <see cref="BlobServiceUri"/> is a projection of this name and nothing else.
     /// </remarks>
     internal string? StorageAccount { get; }
 
@@ -211,6 +238,9 @@ internal sealed class PlaygroundSettings
     /// "managed identity for table access, no secrets in config" a property of the code: a
     /// connection string carrying a key for any account but the emulator's cannot start the app, so
     /// the only way to reach a real account is <see cref="StorageAccount"/>.
+    /// <para>Both clients take it: the counter table's <c>TableServiceClient</c> and — since the
+    /// FS-16 §3.2 adapters landed — the <c>BlobServiceClient</c> behind
+    /// <see cref="Jobs.IJobStore"/>. One Azurite, one variable, whichever port it was started on.</para>
     /// </remarks>
     internal string? StorageEmulator { get; }
 
@@ -226,6 +256,34 @@ internal sealed class PlaygroundSettings
     /// an upload cannot honestly accept one.
     /// </remarks>
     internal bool HasStorage => StorageAccount is not null || StorageEmulator is not null;
+
+    /// <summary>
+    /// The blob service the FS-16 §6 containers live in, composed from <see cref="StorageAccount"/>,
+    /// or <see langword="null"/> when no cloud account is configured.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A projection, not a setting.</b> There is no <c>PLAY_*</c> variable for an endpoint:
+    /// the account name is validated once and the public cloud's host is composed from it, so the
+    /// two cannot disagree and an operator has one name to get right rather than two spellings of
+    /// it. An account the public-cloud suffix cannot address — a sovereign cloud, a private
+    /// endpoint — is therefore not reachable through configuration today; that is a deliberate
+    /// narrowing of the surface, and widening it is a new setting with its own decision, not a
+    /// second reader bolted onto this one.</para>
+    /// <para><b>Null is a supported state, and it is the one the developer loop is in.</b> Null here
+    /// registers no adapter and <c>GET /v1/conversions/{jobId}</c> goes on answering
+    /// <c>501 not_implemented</c> for every identifier alike — exactly the state B2-09 shipped.
+    /// Null does NOT mean "no blobs at all": <see cref="StorageEmulator"/> yields a client of its
+    /// own, which is what makes the local loop one Azurite and one variable. A <em>malformed</em>
+    /// account name is the opposite case and fails the boot, because it is a deploy mistake — a
+    /// revision answering 501 over a mistyped name would be indistinguishable from one that was
+    /// never given a storage account at all.</para>
+    /// <para><b>No key and no connection string in the deployed spelling.</b> FS-16 §6 mints a
+    /// user-delegation SAS with the app's managed identity, so this service holds no storage
+    /// credential at all; an account name is a public fact about where the data is, not authority
+    /// over it. <c>LaneCredentialTests</c> is what keeps that true of the whole lane rather than
+    /// only of this class.</para>
+    /// </remarks>
+    internal Uri? BlobServiceUri { get; }
 
     /// <summary>Reads and validates the startup settings.</summary>
     /// <param name="configuration">The application configuration.</param>
@@ -445,7 +503,17 @@ internal sealed class PlaygroundSettings
     /// <para>Both set is a boot failure: which one wins would be an accident of provider order
     /// rather than a choice, and the two point at different accounts by construction.</para>
     /// <para>Neither set is NOT a boot failure — see the type's remarks. It yields
-    /// <see cref="RateLimiting.UnconfiguredRateLimiter"/>, which warns once at startup.</para>
+    /// <see cref="RateLimiting.UnconfiguredRateLimiter"/> for the counters and no adapter at all for
+    /// the §3.2 route, which then answers <c>501</c>.</para>
+    /// <para><b>Not one of these three sentences echoes the value it is refusing.</b> Every arm
+    /// passes <c>&lt;redacted&gt;</c> to <see cref="Malformed"/>, because every arm fires on a value
+    /// that has NOT been validated yet — and the one thing an operator plausibly pastes into either
+    /// setting by mistake is a connection string carrying an <c>AccountKey</c>. These exceptions are
+    /// unhandled at <c>Program.cs</c>, so the string reaches stderr, the revision's log stream and
+    /// Log Analytics from there: a guard that rejects a credential and then prints it has moved the
+    /// credential somewhere more widely readable than the configuration it came from. The message
+    /// stays actionable without the value — it names the setting and says what a legal value is, and
+    /// the operator can already see what they typed.</para>
     /// <para>An emulator connection string that is not the emulator's is a boot failure, and that is
     /// the guard that keeps a storage key out of configuration: the only shape that reaches a real
     /// account is <see cref="StorageAccount"/>, which is a name and carries no credential. The
@@ -462,7 +530,7 @@ internal sealed class PlaygroundSettings
         {
             throw Malformed(
                 StorageAccountKey,
-                account,
+                "<redacted>",
                 $"'{StorageEmulatorKey}' is set as well, and which of the two the app would use is"
                 + " then an accident of provider order rather than a decision");
         }
@@ -472,7 +540,7 @@ internal sealed class PlaygroundSettings
         {
             throw Malformed(
                 StorageAccountKey,
-                account,
+                "<redacted>",
                 "a storage account name is 3-24 lower-case letters and digits — a name, never a"
                 + " connection string and never a key");
         }

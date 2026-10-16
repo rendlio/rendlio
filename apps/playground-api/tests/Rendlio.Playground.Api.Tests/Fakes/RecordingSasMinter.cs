@@ -7,12 +7,12 @@ namespace Rendlio.Playground.Api.Tests.Fakes;
 /// A minter that signs nothing and remembers everything it was asked for.
 /// </summary>
 /// <remarks>
-/// <para>This is where the SAS <em>policy</em> becomes an assertion. Signing needs a storage account
-/// — Azurite implements <c>getUserDelegationKey</c> but only in OAuth mode, over HTTPS, against a
-/// bearer token carrying <c>oid</c>/<c>tid</c>, and this lane's CI runs no emulator for this service
-/// — so the staging leg (B2-18/B2-20) is what proves the signature. What is decidable here, and is
-/// the part a code change could silently get wrong, is what the endpoint ASKS for: which container,
-/// which single blob, and until when. Those are the recorded grants.</para>
+/// <para>This is where the SAS <em>policy</em> becomes an assertion at the ENDPOINT's level: what it
+/// asks for — which container, which single blob, and until when. The signer's own half is asserted
+/// in <c>UserDelegationSasTests</c>, on the query string a fabricated delegation key produces; what
+/// neither can reach is whether Azure accepts the signature, because the lane's emulator implements
+/// <c>getUserDelegationKey</c> only in OAuth mode, over HTTPS, against a bearer token carrying
+/// <c>oid</c>/<c>tid</c>. That is the staging leg's (B2-18/B2-20).</para>
 /// <para>The URL it hands back is deliberately not a plausible SAS. A stub that looked like the real
 /// thing would invite an assertion on its query string, and that assertion would be about this
 /// class rather than about the service.</para>

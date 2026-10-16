@@ -19,10 +19,11 @@ namespace Rendlio.Playground.Api.Endpoints;
 /// has no other way to learn what became of it — and §8.3 makes the switch a lever against accepting
 /// NEW work, which a read of an existing job is not. Recorded in the README; if FS-16 answers
 /// otherwise, this is one gate call.</para>
-/// <para><b>Storage is a port, and its absence is the ladder's next rung.</b> The blob adapter
-/// behind <see cref="IJobStore"/> and <see cref="IArtefactSasMinter"/> is its own work item. Until
-/// it is registered this route answers <c>501 not_implemented</c> — for every identifier alike, so
-/// nothing about the grammar can be read off the difference — rather than a fabricated <c>404</c>,
+/// <para><b>Storage is a port, and its absence is an answer.</b> The blob adapters behind
+/// <see cref="IJobStore"/> and <see cref="IArtefactSasMinter"/> are registered only when a revision
+/// names a storage account (<see cref="JobStorageRegistration"/>); with none named — the developer
+/// loop's state — this route answers <c>501 not_implemented</c> for every identifier alike, so
+/// nothing about the grammar can be read off the difference, rather than a fabricated <c>404</c>,
 /// which would tell a caller its job does not exist when the truth is that this service has not
 /// looked.</para>
 /// </remarks>
@@ -88,6 +89,6 @@ internal static partial class JobStatusEndpoint
     [LoggerMessage(
         EventId = 2,
         Level = LogLevel.Warning,
-        Message = "A job status was requested but no blob store is registered; the route answers 501 until the storage adapter lands.")]
+        Message = "A job status was requested but this revision names no storage account, so the route answers 501. Set PLAY_STORAGE_ACCOUNT to serve it.")]
     private static partial void StorageNotConfigured(ILogger logger);
 }

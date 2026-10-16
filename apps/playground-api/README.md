@@ -20,12 +20,13 @@ B2-07 landed the host every later endpoint plugs into: the §3 error envelope, t
 gallery, the §3.1 kill switch, and the first rung of the two POST ladders. B2-09 added the §3.2
 status route on top of it, B2-11 the §8.2 app-layer rate limit as step 3 of those ladders, and
 B2-08 the whole of the §3.1 conversion ladder — all twelve steps, the upload, the §4 queue message
-and the §9 counters.
+and the §9 counters. B2-09a then landed the Azure adapters underneath the status
+route, so that route now serves too.
 
 | Route | Status | Notes |
 |---|---|---|
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
-| `GET /v1/conversions/{jobId}` | **complete, needs a store** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy; `501 not_implemented` until the blob adapter is registered. See below. |
+| `GET /v1/conversions/{jobId}` | **complete** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy, reading the §6 containers with the app's managed identity. Answers `501 not_implemented` only on a revision with no storage configured. See below. |
 | `POST /v1/conversions` | **complete** | FS-16 §3.1, all twelve steps in §3.1's order. `501 not_implemented` on a revision with no storage account — see "The conversion ladder". |
 | `POST /v1/diagnose` | **steps 1 and 3** | The kill-switch gate, the §8.2 rate check, then `501 not_implemented`. B2-10 lands the rest, *below* those two and never above the gate. |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
@@ -35,9 +36,9 @@ island and the kill-switch drill (B2-19) need something to call, and `play-kills
 fixture on this path — but claiming to have accepted a diagnosis would be a lie the caller could not
 detect.
 
-Not here yet, and not by omission: the diagnose ladder's own rungs, the artefact-download side of
-storage, and the Azure blob adapter behind the status route's two ports. Those are B2-10 and B2-09's
-follow-up, and they register in *this* host.
+Not here yet, and not by omission: the diagnose ladder's own rungs, and the artefact-download
+side of storage. Those are B2-10 and its follow-ups, and they register in *this* host —
+through the same seam the storage adapters came in on.
 
 ---
 
@@ -48,6 +49,7 @@ apps/playground-api/
   src/Rendlio.Playground.Api/            # the minimal API
   src/Rendlio.Playground.Api/Samples/    #   samples.v1.json — the §3.3 gallery document
   src/Rendlio.Playground.Api/Jobs/       #   the §3.2 resolution, the job record, the two ports
+                                         #   and the Azure adapters behind them
   tests/Rendlio.Playground.Api.Tests/    # the fixture suite (§13 rows)
   README.md                              # this file
 ```
@@ -84,7 +86,38 @@ CORS, the status-code-pages middleware, `System.Text.Json`, the multipart reader
 metrics API (`System.Diagnostics.Metrics`). That ceiling is a rule, not a coincidence: the pins and
 the licence-policy rows are engine-lane files, so a package that is not already pinned *and* already
 recorded for this project is an M1-queue item first (`apps/README.md`, "Dependencies"). All three of
-these were, under ADR-010.
+these were, under ADR-010. `Azure.Storage.Blobs` serves the §3.2 route's §6 container
+reads as well as the step 10 upload.
+
+**`Azure.Identity` must not be added**: `Azure.Core` ships `DefaultAzureCredential` itself, and
+referencing both makes every use of it `CS0433` (ADR-009).
+
+Regenerate and commit `packages.lock.json` with any `PackageReference` change — `RestoreLockedMode`
+is on in CI, and a drifted lock file under `apps/` fails the **engine's** restore too.
+
+### The storage-backed tests
+
+`BlobJobStoreTests` and `JobStatusAzuriteTests` read real blobs out of a real blob service. They run
+against Azurite, they are **never skipped in CI**, and they skip on a developer box that has no
+emulator — with the command that fixes it in the skip reason:
+
+```bash
+azurite-blob --silent --location ./artifacts/azurite
+# or:  docker run --rm -p 10000-10002:10000-10002 mcr.microsoft.com/azure-storage/azurite:3.34.0
+```
+
+`artifacts/` rather than `./.azurite`, because the root `.gitignore` already covers it — an emulator
+writes its extents wherever it is pointed, and that should not be a directory `git status` reports.
+
+`PLAYGROUND_API_TEST_STORAGE` points them at an emulator on other ports. It is deliberately outside
+the `PLAY_*` namespace — it is a fact about the machine the tests run on, not a switch the service
+reads — and it takes an Azurite connection string, `UseDevelopmentStorage=true` being the default.
+
+The skip is bounded rather than absolute, and the reason is `tools/linux-gate`: every `apps/**` diff
+has to pass `linux-gate.ps1 apps` before it is handed on, that container runs no emulator, and a
+hard failure would leave every future work item's mandatory gate red for a reason none of them
+caused. `apps-ci.yml`'s `playground` job runs Azurite as a service container, and `AzuriteGuardTests`
+— which needs no emulator itself — fails if a CI run could ever produce a skip.
 
 ---
 
@@ -92,8 +125,9 @@ these were, under ADR-010.
 
 Nothing in the local loop has to touch Azure, and nothing in it needs a real secret. With no storage
 setting the FS-16 §8.2 rate limiter allows every request and says so once at startup, and
-`POST /v1/conversions` answers `501 not_implemented` because steps 10 and 11 have nowhere to go —
-see "Storage, locally" below for pointing both at Azurite instead. The Turnstile secret is
+`POST /v1/conversions` answers `501 not_implemented` because steps 10 and 11 have nowhere to go,
+as does `GET /v1/conversions/{jobId}` for every identifier alike — see "Storage, locally"
+below for pointing them all at one Azurite instead. The Turnstile secret is
 `TURNSTILE_SECRET_KEY`; locally it takes Cloudflare's **published** always-passes test value, and
 with no value at all every upload is refused `403 turnstile_failed`.
 
@@ -125,7 +159,7 @@ curl -s -X POST http://localhost:8080/v1/conversions \
 
 curl -s -X POST http://localhost:8080/v1/diagnose
 
-# 501 until the blob adapter is registered — locally there is no storage account to read.
+# 501 with no storage setting — locally there is no blob service to read.
 curl -s http://localhost:8080/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90
 ```
 
@@ -150,23 +184,47 @@ become one** — a credential belongs in Key Vault, never in a service flag.
 | `PLAY_ENABLED` | *(unset — closed)* | FS-16 §3.1 kill switch. See below. |
 | `PLAY_CORS_ORIGINS` | `https://rendlio.com` | Comma-separated browser origins allowed to call this API. Replaces the default rather than extending it. |
 | `PLAY_SAMPLES_BASE_URL` | `https://rendlio.com/samples/` | Absolute base the gallery's asset paths resolve against. Must be https and must end in `/`. |
-| `PLAY_STORAGE_ACCOUNT` | *(unset)* | Storage account **name** holding the counter table, reached with the app's managed identity. The deployed shape. |
-| `PLAY_STORAGE_EMULATOR` | *(unset)* | The developer loop's Azurite connection string. Refused unless it names the emulator — see below. |
+| `PLAY_STORAGE_ACCOUNT` | *(unset — no storage)* | Storage account **name** — 3 to 24 lowercase letters and digits — holding both the FS-16 §8.2 counter table and the two FS-16 §6 containers, reached with the app's managed identity. The containers resolve to `https://<name>.blob.core.windows.net`. The deployed shape. |
+| `PLAY_STORAGE_EMULATOR` | *(unset)* | The developer loop's Azurite connection string, for the table and the containers alike. Refused unless it names the emulator — see below. |
 | `PLAY_RATELIMITS_TABLE` | `RateLimits` | The FS-16 §8.2 counter table. Must match what the ops Bicep provisions. |
 | `PLAY_JOBS_QUEUE` | `convert-jobs` | The FS-16 §4 queue the accepted job is enqueued onto. Likewise must match the Bicep — see `[OPEN]` 9. |
 | `PLAY_RATE_PER_HOUR` | `10` | Requests per wall-clock hour per caller, conversions and diagnoses combined. |
 | `PLAY_RATE_PER_DAY` | `30` | Requests per UTC day per caller, likewise. |
 | `PLAY_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header the caller's address is read from. Blank means "the socket address alone". |
 
+**One account, one emulator string, and two features reading the pair.** There is deliberately no
+third storage variable: the account name is validated once and the blob endpoint is *composed* from
+it, so the table and the containers cannot end up pointing at different accounts and an operator has
+one name to get right rather than two spellings of it. An account the public-cloud suffix cannot
+address — a sovereign cloud, a private endpoint — is therefore not reachable through configuration
+today; widening that is a new setting with its own decision, not a second reader bolted onto this
+one.
+
 A malformed value **fails the boot**, on purpose: every setting here shapes the response, the CORS
-policy or an abuse-response control for the whole revision, so a bad value is a deploy mistake and
-belongs in the startup log rather than in the first request. That covers `PLAY_CORS_ORIGINS` and
-`PLAY_SAMPLES_BASE_URL`, a rate limit that is not a positive whole decimal number (`+10`,
-` 10`, `10.0`, `0`), a `PLAY_RATELIMITS_TABLE` that is not a legal Azure table name, a
+policy, the storage or an abuse-response control for the whole revision, so a bad value is a deploy
+mistake and belongs in the startup log rather than in the first request. That covers
+`PLAY_CORS_ORIGINS` and `PLAY_SAMPLES_BASE_URL`, a rate limit that is not a positive whole decimal
+number (`+10`, ` 10`, `10.0`, `0`), a `PLAY_RATELIMITS_TABLE` that is not a legal Azure table name, a
 `PLAY_JOBS_QUEUE` that is not a legal Azure queue name, a
 `PLAY_CLIENT_IP_HEADER` that is not an RFC 9110 token, a `PLAY_STORAGE_ACCOUNT` that is not a bare
 account name, and **both** storage settings being set at once — which of the two would win is
 otherwise an accident of provider order rather than a decision.
+
+**None of those refusals echoes the value it is refusing.** The one thing an operator plausibly
+pastes into either storage setting by mistake is a connection string carrying an `AccountKey`, and a
+boot failure goes to stderr, the revision's log stream and Log Analytics from there — so a guard
+that rejected a credential and then printed it would have moved that credential somewhere more
+widely readable than the configuration it came from. The message names the setting and says what a
+legal value is; it does not repeat what was set.
+
+**Neither setting can express a credential for a real account, and that is the point.** An account
+name is a public fact about where the data is, not authority over it: the app reaches it with its
+managed identity, which holds `Storage Blob Delegator` plus the data roles (the ops repo's Bicep
+seed). `PLAY_STORAGE_EMULATOR` is the only shape that may carry a key at all, and it is refused
+unless it names Azurite's published development account — see "Storage, locally". So no account key
+and no connection string for a real account exists in this service, in its configuration, or in this
+repo; `LaneCredentialTests` scans every committed file in the lane for the shapes that carry one, so
+that stays true of the next PR as well as of this one.
 
 ### The one setting that is not `PLAY_*`
 
@@ -184,13 +242,16 @@ the opposite kind — an unverifiable challenge must refuse, an uncountable rate
 revision with no secret logs a warning and answers every upload `403 turnstile_failed`, without
 making an outbound request to say so.
 
-**One absence is deliberately not a boot failure.** With neither `PLAY_STORAGE_ACCOUNT` nor
-`PLAY_STORAGE_EMULATOR` set there is no counter table, so the app-layer rate limit cannot run: the
-service logs one warning at startup and allows every request. Refusing to boot would take
-`GET /v1/samples` down as well, and that gallery is exactly what the site island falls back **to**
-— FS-16 §8.1 makes Cloudflare's rule the authoritative layer and §8.2 this one defence in depth, so
-the inner layer's configuration must not be able to close the outer product. It is also the normal
-state of the local loop.
+**One absence is deliberately not a boot failure, and it degrades along two paths at once.** With
+neither `PLAY_STORAGE_ACCOUNT` nor `PLAY_STORAGE_EMULATOR` set there is no counter table, so the
+app-layer rate limit cannot run: the service logs one warning at startup and allows every request.
+There is also no blob service, so no storage adapter is registered and
+`GET /v1/conversions/{jobId}` answers `501 not_implemented` for every identifier alike — the state
+B2-09 shipped, and nothing about the job-id grammar can be read off the difference. Refusing to boot
+would take `GET /v1/samples` down along with both, and that gallery is exactly what the site island
+falls back **to** — FS-16 §8.1 makes Cloudflare's rule the authoritative layer and §8.2 this one
+defence in depth, so the inner layer's configuration must not be able to close the outer product. It
+is also the normal state of the local loop.
 
 ### The kill switch
 
@@ -338,12 +399,13 @@ layer fails, so this is recorded as an `[OPEN]` below.
 
 ### Storage, locally
 
-Nothing in the local loop reaches Azure. With neither storage setting the limiter allows everything
-and says so once at startup, and the conversion ladder answers `501`, which is fine for working on
-anything else. To exercise the real thing, point it at Azurite:
+Nothing in the local loop *has to* reach Azure. With neither storage setting the limiter allows
+everything and says so once at startup, and the conversion ladder and the §3.2 status route
+both answer `501` — fine for working on anything else. To exercise the real thing, point
+**one** Azurite at **one** variable and all of it uses that:
 
 ```bash
-# Azurite's defaults; use a full connection string if 10002 is taken on your machine.
+# Azurite's defaults; use a full connection string if a port is taken on your machine.
 PLAY_ENABLED=true PLAY_STORAGE_EMULATOR="UseDevelopmentStorage=true"   dotnet run --project apps/playground-api/src/Rendlio.Playground.Api
 ```
 
@@ -358,6 +420,15 @@ working perfectly in Azure. `2025-05-05` is the ceiling of the oldest Azurite th
 holds on that one and on every newer one, and Azure keeps accepting superseded versions
 indefinitely. `Azure.Data.Tables` happens to default lower, which is why the counter table has
 always worked and nothing here caught it.
+
+**What the local loop cannot do is mint the `done` body's SAS.** Azurite implements
+`getUserDelegationKey` only in OAuth mode, which it serves over HTTPS against a real bearer token,
+and the local loop runs it in neither — so every read arm of the §3.2 resolution works end to end
+here, and the `done` arm's signing fails at request time as a `500` on that one arm. Proving a real
+signature is B2-18/B2-20's, on the staging leg, where a managed identity actually exists; what is
+pinned here instead is the *policy* (`ArtefactSasPolicyTests`: read-only, one blob, one hour, minted
+per GET) and the *signature shape* against a fabricated key (`UserDelegationSasTests`). Neither
+needs a live delegation key.
 
 `PLAY_STORAGE_EMULATOR` takes the **emulator only**: `UseDevelopmentStorage=true`, or a connection
 string whose `AccountName` is `devstoreaccount1` (which is how you reach an Azurite on a non-default
@@ -730,23 +801,45 @@ The `0..512` bound on `thumbnails` is **not** a product page limit. FS-16 has it
 it fails with `resource_limit` long before this. It is the count past which a malformed record is
 likelier than a real job, and it earns its keep because every thumbnail costs one minted URL.
 
-### What is not wired yet
+### What is behind the two ports
 
-The two reads and the signing sit behind `IJobStore` and `IArtefactSasMinter`, and until an adapter
-is registered the route answers `501 not_implemented` — for **every** identifier alike, so nothing
-about the grammar can be read off the difference, and never a fabricated `404`, which would tell a
-caller its job does not exist when the truth is that this service has not looked.
+`IJobStore` and `IArtefactSasMinter` are the seam; `BlobJobStore` and `UserDelegationSasMinter` are
+what a deployed revision has on the other side of it. Both register through
+`PlaygroundApiHost.Build`'s service seam — the same seam the fixture suite uses, and *before* it, so
+a test's fake displaces them. The composition under test differs from the deployed one in the
+adapters alone.
 
-The adapter is its own work item, the shape B2-04b gives the worker's `IJobBlobStore`, and it
-registers through `PlaygroundApiHost.Build`'s service seam — the same seam the fixture suite uses,
-so the composition under test differs from the deployed one in the adapters alone.
+**The store reads and can do nothing else.** No create, no upload, no delete — not even the
+create-if-absent. The containers are the ops repo's Bicep
+seed to make, the POST ladder (B2-08) writes the upload, and the TTL sweep (B2-16) removes both
+prefixes. A reader that made its own container would need write authority on a container holding
+every visitor's workbook, which is the authority the SAS exists to avoid handing out.
 
-**Why the split, in one measurement.** Signing a user-delegation SAS needs a storage account.
-Azurite *does* implement `getUserDelegationKey` — 3.36.0's handler decodes an `oid` and a `tid` out
-of the bearer token — but only in OAuth mode, which it serves over HTTPS against a real token, and
-the `playground` job in `apps-ci.yml` runs no emulator at all. So the policy the signer is handed
-lives above the port where every build asserts it, and the signature is proved in the staging leg
-(B2-18/B2-20).
+**A missing blob is an answer; a missing container is not.** Both come back `404`, and only the
+`x-ms-error-code` tells them apart — `BlobNotFound` is FS-16 §3.2's ordinary case, `ContainerNotFound`
+is a storage account nobody seeded. The store swallows the first and lets everything else through to
+the `500`, because a fabricated `404` would tell an island that a conversion still running had
+expired. Both codes are measured against a real service in `BlobJobStoreTests` rather than assumed.
+
+**The record is read with a bound.** 64 KiB, orders of magnitude above the eight fields the contract
+above describes, and a record over it is refused rather than truncated — a truncated one would come
+back as invalid JSON and blame the wrong component.
+
+**The SAS is a user-delegation SAS.** The identity asks the account for a delegation key and the
+minter signs with it; the key is cached (it says nothing about which blob is being signed, so
+fetching one per URL would put a round trip in front of every link in every poll) while each
+*signature* is computed per grant, so "minted per GET" stays a property of the link. `sp=r`, `sr=b`
+and `spr=https` are asserted on the produced URL in `UserDelegationSasTests`, against a delegation
+key `BlobsModelFactory` fabricates — so the policy is checked on every build with no storage account
+in the loop.
+
+**What is still the staging leg's to prove, and why.** Whether Azure *accepts* the signature. A
+fabricated key cannot answer that, and neither can the emulator: Azurite implements
+`getUserDelegationKey` — 3.36.0's handler decodes an `oid` and a `tid` out of the bearer token — but
+only in OAuth mode, which it serves over HTTPS against a real token, and a SAS minted here carries
+the SDK's current `sv`, which no released Azurite accepts either. B2-18/B2-20 is where a real
+signature is exercised. The reads are not in that position: they are tested against Azurite on every
+CI run.
 
 ---
 
@@ -802,8 +895,11 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    the connection. Fallback: `PLAY_STORAGE_ACCOUNT` (a name, managed identity, the deployed shape)
    or `PLAY_STORAGE_EMULATOR` (Azurite, the developer loop), exactly one of the two, with the
    emulator setting refusing anything that is not the emulator. Named generically rather than after
-   the rate limiter because the §3.1 step 10 uploads, the §4 queue and B2-10's job records all live
-   in the same account and reach it the same way.
+   the rate limiter because it is not the rate limiter's alone: the §3.1 step 10 uploads, the
+   §4 queue, B2-09a's §6 container reads and B2-10's job records all live in that one
+   account and reach it the same way — each endpoint *composed* from the account name
+   rather than configured beside it, so §4, §6 and §8.2 cannot end up addressing different
+   accounts.
 7. **Which way the app layer fails when it cannot reach its table.** §8.2 does not say. Fallback:
    it allows the request and logs a warning, because §8.1 makes Cloudflare's rule the authoritative
    layer — it is unaffected and still counting — while refusing here would take the playground and
