@@ -52,6 +52,9 @@ public sealed class HostCultureTests
     /// <summary>An instant spelled the way the hostile culture spells one, and no other way.</summary>
     private const string CultureShapedInstant = "08!19!2026 09!15!00";
 
+    /// <summary>Stands in for the per-run scratch directory in a compared argument vector.</summary>
+    private const string JobToken = "{job}";
+
     [Fact]
     public void Given_a_host_culture_with_other_separators_When_enqueuedUtc_is_read_Then_the_FS16_instant_still_parses()
     {
@@ -135,6 +138,87 @@ public sealed class HostCultureTests
         {
             content.ShouldNotContain("!");
         }
+    }
+
+    [Fact]
+    public async Task Given_a_host_culture_with_other_separators_When_the_step_5_and_step_8_outputs_are_produced_Then_they_are_invariant()
+    {
+        // The row above runs a whole job but not a PUBLISHING one, so neither of this work item's two
+        // new formatting paths is reached by it: the FS-16 §5 step 5 argument vector (`--dpi 96`, built
+        // by CliInvocation.Thumbnails) and the FS-16 §7 message body (built by EmailMessage.Compose).
+        // Both are read by another process — the CLI parses the vector, B2-13 parses the message — so a
+        // replica whose node had a different locale is the same class of bug as an instant rendered
+        // `09!15!00`, and the same argument applies: an operator would see it on some nodes and not
+        // others.
+        //
+        // Asserted as one run against another rather than against a literal, because the sharp question
+        // is not what the bytes are but whether the CULTURE can move them. A fixture spelled out here
+        // would also have to spell the stub's feature counts, which are the stub's business and not
+        // this row's.
+        (string hostileEmail, IReadOnlyList<string> hostileVector) = await PublishAsync(hostile: true);
+        (string invariantEmail, IReadOnlyList<string> invariantVector) = await PublishAsync(hostile: false);
+
+        hostileVector.ShouldBe(invariantVector);
+        hostileEmail.ShouldBe(invariantEmail);
+
+        // Not vacuous: the run really did produce both of the things being compared, and the vector the
+        // hostile culture produced is still row C3 rather than merely equal to another broken one.
+        // Path.Combine and not a literal separator: this suite's only CI lane is Linux and this box is
+        // Windows, so a hard-coded `\` would be a row that is green on exactly one of them.
+        hostileVector.ShouldBe(
+        [
+            "convert",
+            Path.Combine(JobToken, JobMessage.InputFileName),
+            "-o",
+            Path.Combine(JobToken, Cli.CliInvocation.ThumbnailDirectoryName),
+            "--format", "png",
+            "--dpi", "96",
+            "--pages", "1-3",
+            "--png-pattern", "thumb-{page}.png",
+        ]);
+
+        JsonDocument.Parse(hostileEmail).RootElement.GetProperty("context")
+            .GetProperty("pages").GetInt32().ShouldBe(3);
+    }
+
+    /// <summary>Runs one publishing job and returns its step 8 message and its step 5 vector.</summary>
+    /// <param name="hostile">Whether to install <see cref="TemporaryCulture"/> around the run.</param>
+    /// <returns>
+    /// The FS-16 §7 message body, and the FS-16 §5 step 5 argument vector with the job's own directory
+    /// replaced by a token. The two runs need separate scratch directories — the suite's rows run in
+    /// parallel and step 9 deletes what it owns — so the paths differ between them by construction and
+    /// comparing them would only be comparing the scenario names. Every element that is not a path is
+    /// left exactly as the worker built it, which is the half a culture could move.
+    /// </returns>
+    private static async Task<(string Email, IReadOnlyList<string> Vector)> PublishAsync(bool hostile)
+    {
+        using TemporaryCulture? culture = hostile ? new TemporaryCulture() : null;
+
+        if (hostile)
+        {
+            // The fixture bites — the same demonstration the rows above make, on the thread this job
+            // starts on. (Its awaits resume on thread-pool threads, which is why TemporaryCulture sets
+            // DefaultThreadCurrentCulture too.)
+            Instant.ToString("HH:mm:ss").ShouldBe("09!15!00");
+        }
+
+        using var scenario = WorkerScenario.Create(
+            hostile ? "culture-outputs-hostile" : "culture-outputs-invariant",
+            now: "2026-08-19T09:15:00Z",
+            recordInvocations: true,
+            publish: true);
+        scenario.PutInput(JobMessages.JobId);
+
+        await scenario.RunAsync(JobMessages.Body(email: "someone@example.invalid"));
+
+        string jobDirectory = scenario.JobDirectory();
+        IReadOnlyList<string> vector =
+        [
+            .. scenario.ThumbnailInvocations!.SingleVector()
+                .Select(argument => argument.Replace(jobDirectory, JobToken, StringComparison.Ordinal)),
+        ];
+
+        return (scenario.Emails.Sent.ShouldHaveSingleItem(), vector);
     }
 
     private static JsonElement Parse(byte[] document) =>
