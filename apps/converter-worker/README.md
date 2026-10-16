@@ -31,13 +31,21 @@ tests/Rendlio.Playground.Worker.Tests/  the FS-16 §4/§5 contract suite
 | §3.1 | the corpus opt-in copy to `corpus-inbox/xlsx/{jobId}` | **yes**, behind a flag — see below |
 | §4 | the poison path (`dequeueCount > 3`) | **yes** |
 
-**One thing is missing that is not a step: the storage adapters.** `Storage.IJobQueue`,
-`Storage.IJobBlobStore`, `Storage.IEmailQueue` and `Storage.ICorpusInbox` are ports, and the only
-implementation registered today is `UnconfiguredStorage`, which fails every call with an
-explanation. **B2-04b** lands the `Azure.Storage.Queues` / `Azure.Storage.Blobs` implementations,
-and it is blocked on an M1-queue item — see "Dependencies" below. Until it merges this service
-composes and starts but converts nothing; the whole FS-16 §4/§5 contract above runs, and is tested,
-against injected ports.
+**The storage adapters are here as of B2-04b — for two of the four ports.** `Storage.IJobQueue` and
+`Storage.IJobBlobStore` are still ports — every §5 branch above is a queue or blob state, and a suite
+that needed a container to assert them would be run rarely and trusted less — but the implementations
+the deployed worker gets are now `Storage.AzureJobQueue` and `Storage.AzureJobBlobStore`, over
+`Azure.Storage.Queues` and `Azure.Storage.Blobs`. `UnconfiguredStorage` survives as the branch taken
+when **no storage connection is configured**: it fails every call naming the two settings that fix
+it, so a revision with no account composes, starts, logs, and says what is wrong — rather than
+crash-looping with the reason buried in the platform's diagnostics.
+
+**`Storage.IEmailQueue` and `Storage.ICorpusInbox` still resolve to `UnconfiguredStorage`, in every
+configuration.** B2-05 landed those two ports and the call sites that drive them; their adapters are
+not B2-04b's scope. `WorkerHost.AddStorage` registers them rather than leaving them absent because
+`Outputs.JobOutputs` resolves both as required services — an absent registration would stop a
+*configured* worker composing at all, where the stub makes the missing capability name itself at the
+call that needs it. Steps 5, 6 and 8 therefore run in the suite and fail on a real account.
 
 **Four ports and not two, because they are four capabilities.** `IJobBlobStore` addresses the one
 FS-16 §6 container the playground wipes on the 15-minute rule; `ICorpusInbox` addresses
@@ -47,41 +55,47 @@ would make "nothing reaches the corpus unless the submitter opted in" and "this 
 re-queues a job" claims a reader has to establish by auditing call sites, rather than facts about
 which capability is wired in.
 
-## Dependencies — why this project has zero NuGet packages
+## Dependencies — the two packages this project takes, and why it took none before
 
-`apps/README.md` §Dependencies is the rule; this directory is the case it names:
+`apps/README.md` §Dependencies is the rule. This directory used to be the case it named:
 
 > One thing still needs a companion M1-queue item: **`apps/converter-worker/` is not in any of those
 > lists** — it does not exist yet, and its directories join the same way when it does, so its first
 > PR to resolve a Lane B id needs one.
 
-Every ADR-010 Lane B row in `spec/dependency-policy.json` is `restriction: "projects-only"` and
-names only the two `apps/playground-api` project directories. `tools/licence-gate` fails **DEP008**
-("a `projects-only` package appears in a project outside its allowed list") the moment a
-`packages.lock.json` under this directory names one — and that gate runs in `build.yml`, so the
-consequence is the **engine's** CI going red on every open PR, not just this lane's.
+**RE-358 widened those rows and B2-04b spent the widening.** This project now takes
+`Azure.Storage.Blobs` and `Azure.Storage.Queues`; the suite takes those plus
+`Testcontainers.Azurite`. Every id in both closures is a `restriction: "projects-only"` row naming
+this directory, and `dotnet run --project tools/licence-gate -- check --require-nuspec` is clean on
+all of it.
 
-`spec/` is M1-owned under `PARALLEL-WORK-2026-10-07` rule 1, so the widening is an M1-queue
-Chore and the adapters that need it are B2-04b.
+**`Azure.Core` is NOT referenced, and `Azure.Identity` must never be.** `Azure.Core` arrives
+transitively under both storage packages and carries `DefaultAzureCredential` itself; referencing
+`Azure.Identity` as well would define that type twice and make every use of it `CS0433` — measured on
+an earlier service, since removed. Note that this
+project resolves `Azure.Core` **1.55.0** while `apps/playground-api` resolves **1.62.0** (its
+`Azure.Data.Tables` floor lifts it): both are gate-clean and both carry the credential, but it is one
+shared assumption on two versions — see `apps/README.md` for the standing note.
 
-**And the widening is needed before this directory can merge at all — measured, not predicted.**
-Taking zero pins keeps `licence-gate check` clean, but it does not clear
-`tools/licence-gate.Tests`'s `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`,
-which keys off the project directories *existing with committed lock files* rather than off any
-`PackageReference`. `RestorePackagesWithLockFile` is repo-wide, so both projects here contribute the
-moment they exist, and the test reports 88 unwidened pairs (44 pinned ids × 2 directories). That
-assertion lives in a `rendlio.sln` member declared in `spec/test-assemblies.json`, so it is
-`build.yml` that goes red.
+The rule the widening was needed for still holds for the next id. `tools/licence-gate` fails
+**DEP008** ("a `projects-only` package appears in a project outside its allowed list") the moment a
+`packages.lock.json` under this directory names an id whose row does not list it — and that gate runs
+in `build.yml`, so the consequence is the **engine's** CI going red on every open PR, not just this
+lane's. `spec/` is M1-owned under `PARALLEL-WORK-2026-10-07` rule 1, so widening a row is an
+M1-queue Chore, and it lands in the **same change** as the reference, never after it.
 
-This is the tripwire working, not a surprise — the test's own comment says
-"`apps/converter-worker` … **reds this test the day B2 scaffolds it without widening these rows**.
-That is the reminder ADR-010 §Containment promises in prose." There is no lane-local way around it
-that is not gaming a supply-chain control: dropping the lock files or weakening the root
-`Directory.Build.props` for this lane would both be worse than the coupling. So the M1-queue item
-lands with this PR, not after it.
+**Why B2-04 could not simply reference them and widen later — measured, not predicted.** Taking zero
+pins kept `licence-gate check` clean, but it did not clear `tools/licence-gate.Tests`'s
+`Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`, which keys off the project
+directories *existing with committed lock files* rather than off any `PackageReference`.
+`RestorePackagesWithLockFile` is repo-wide, so both projects here contributed the moment they existed,
+and the test reported 88 unwidened pairs (44 pinned ids × 2 directories). That assertion lives in a
+`rendlio.sln` member declared in `spec/test-assemblies.json`, so it was `build.yml` that went red —
+the tripwire working, exactly as the test's own comment promised ("`apps/converter-worker` …
+**reds this test the day B2 scaffolds it without widening these rows**").
 
-So the generic host arrives as a **`FrameworkReference` on `Microsoft.AspNetCore.App`** instead —
-the same zero-NuGet trick `apps/playground-api` uses as a stated rule. The 10.0.11 shared framework
+The generic host still arrives as a **`FrameworkReference` on `Microsoft.AspNetCore.App`** rather than
+as a package — the same trick `apps/playground-api` uses as a stated rule. The 10.0.11 shared framework
 carries `Microsoft.Extensions.Hosting`, `.Hosting.Abstractions`, `.DependencyInjection`,
 `.Configuration.*`, `.Logging.*` and `.Options`: the whole of what `Host.CreateApplicationBuilder`
 and `BackgroundService` need. Nothing here serves HTTP; the shared framework is the host library,
@@ -91,8 +105,12 @@ not a web server.
 `mcr.microsoft.com/dotnet/aspnet:10.0`, **not** `mcr.microsoft.com/dotnet/runtime:10.0`, or the app
 fails at startup with a missing framework.
 
-The test project takes only `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio` and
-`Shouldly`, all of which are recorded `not-in-src` and so are unrestricted outside `src/**`.
+The test project takes `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio` and `Shouldly`
+— all recorded `not-in-src` and so unrestricted outside `src/**` — plus `Azure.Storage.Blobs`,
+`Azure.Storage.Queues` and `Testcontainers.Azurite`, which are `projects-only` rows naming it.
+`Testcontainers.Azurite` was **rejected** for an earlier service by ADR-009 (since withdrawn) (its `SSH.NET` 2024.2.0
+restored with `NU1903`, and warnings are errors repo-wide); ADR-010 re-measured the closure for Lane
+B at `SSH.NET` 2026.0.0, which is the pinned version and the reason it restores clean here.
 
 ## Configuration
 
@@ -104,7 +122,7 @@ once at boot and validated there, so a malformed value fails the revision rather
 |---|---|---|
 | `PLAY_CLI_CONVERT` | `rendlio` | the binary for `mode: "convert"`, and for the step 5 thumbnail run (row C3 is a `convert` invocation) |
 | `PLAY_CLI_DIAGNOSE` | `rendlio` | the binary for `mode: "diagnose"` |
-| `PLAY_CONVERSIONS_QUEUE` | `conversions` | the queue consumed (B2-04b's adapter reads it) |
+| `PLAY_CONVERSIONS_QUEUE` | `conversions` | the queue consumed. **See W-OPEN-6 — the API's default is a different name** |
 | `PLAY_EMAILS_QUEUE` | `emails` | the FS-16 §7 queue step 8 produces onto (same) |
 | `PLAY_POISON_DEQUEUES` | `3` | FS-16 §4's threshold; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
 | `PLAY_HARD_KILL_SECONDS` | `90` | FS-16 §5 step 3's backstop. Refused at or above the 120 s visibility timeout |
@@ -113,6 +131,22 @@ once at boot and validated there, so a malformed value fails the revision rather
 | `PLAY_THUMB_DPI` | `96` | step 5's `--dpi`; same OPEN-2 reason. Refused outside FS-10 §2's 96…600 |
 | `PLAY_CORPUS_INBOX_ENABLED` | `false` | whether the FS-16 §3.1 corpus copy runs at all (**B2-OPEN-1**) |
 | `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
+| `PLAY_STORAGE_ACCOUNT` | *(unset)* | the storage account NAME holding the §4 queue and the §6 containers. Managed identity is the credential — there is no key to set |
+| `PLAY_STORAGE_EMULATOR` | *(unset)* | the local loop only: an Azurite connection string. **Refused unless it names `devstoreaccount1`** |
+
+`PLAY_STORAGE_ACCOUNT` and `PLAY_STORAGE_EMULATOR` are mutually exclusive and both may be unset. Both
+set is a boot failure — which of the two won would be an accident of provider order rather than a
+decision. Neither set is **not** a failure: the host starts and every storage call fails naming these
+two settings, which is a legible service rather than a crash-looping ACA revision.
+
+`PLAY_STORAGE_EMULATOR` accepts `UseDevelopmentStorage=true`, or a connection string whose
+`AccountName` is `devstoreaccount1`, **and nothing else** — parsed segment by segment, not searched,
+so `AccountName=devstoreaccount1prod` and `XUseDevelopmentStorage=true` are both refused. That guard
+is what makes "managed identity for storage, no secrets in config" a property of the code: a
+connection string carrying a key for any account but the emulator's cannot start the worker, so the
+only way to reach a real account is `PLAY_STORAGE_ACCOUNT`. The endpoint HOST is deliberately
+unchecked, which is what makes an Azurite on non-default ports reachable — and is not a way for a key
+to travel, because shared-key authentication signs the account name it was given.
 
 The two booleans take `true` or `false` in any casing and nothing else: a revision that wrote `1` or
 `yes` meaning "on" and silently got "off" would, for `PLAY_CORPUS_INBOX_ENABLED`, be the difference
@@ -303,6 +337,38 @@ Windows bootstrap tail so the suite can run on a developer machine), and nothing
 variables the Azure SDK reads. An allow-list stays correct when someone invents a new secret-bearing
 variable; a deny-list does not.
 
+**The first path segment of a blob path is the container, and only two names are reachable.** FS-16
+§6 defines `uploads` and `results`, and §4 puts `"inputBlob": "uploads/{jobId}/in.xlsx"` on the wire —
+so `uploads` is a container and `{jobId}/in.xlsx` is the blob inside it, which is exactly where
+`playground-api`'s own upload store writes it. `AzureJobBlobStore.Split` is that reading in one place,
+and it refuses anything that is not a plain `{container}/{name}` naming one of those two. That closed
+set is not invented policy, it is §6's container list — and it is load-bearing: `inputBlob` arrives on
+an untrusted queue message and `JobMessageParser` constrains it only to be non-empty, so without the
+guard anything that could write the queue could point the worker at any container the app's identity
+can read, and have the conversion publish what it found.
+
+**Create-if-absent is on the write path only.** The worker is the FIRST writer to `results` — the API
+creates `uploads`, nothing creates `results` — so without it every job's step 1 fails against a fresh
+account. The download path deliberately does not create: a container that has to be created before
+the input can be read does not contain the input, and creating it would turn a missing upload into an
+empty file the CLI then reports as invalid input. Both are created `PublicAccessType.None`
+*explicitly*, though that is already the SDK default, because §6's "no anonymous access" is a
+requirement of the container rather than a default it happens to inherit.
+
+**The consumer does not create the queue.** The producing side does (`playground-api`
+create-if-absents on first send) and FS-16 gives the worker no such step — but the load-bearing reason
+is W-OPEN-6 below: a consumer that created its own queue would turn a producer/consumer name
+disagreement into an empty queue polled forever in silence, where not creating it makes the first
+receive a visible `QueueNotFound`.
+
+**A body the queue client cannot base64-decode faults rather than disappearing.** No
+`MessageDecodingFailed` handler is registered, so a message that is not valid base64 — a producer bug,
+since FS-16 §4 fixes the encoding — throws out of `ReceiveAsync` and the consumer loop logs it. A
+handler that swallowed it would hide the message behind an apparently empty queue; one that deleted it
+would invent a disposition FS-16 does not describe. The cost is bounded: the message is invisible for
+the visibility timeout after each attempt, so it costs one failed receive every 120 s and the queue
+keeps draining around it.
+
 **`jobId` is round-tripped through `Guid`.** It becomes both a filesystem path segment and a blob
 prefix, and it arrives on an untrusted queue message. Parsing it as a GUID and re-serialising *the
 parsed value* is what makes both safe — a `jobId` of `../../etc` never reaches a path because it
@@ -323,6 +389,8 @@ called, so nothing here can leak a name it never had.
 | W-OPEN-5 | **No `schemaVersion` on the `emails` message.** The `conversions` message has one, and its own reason applies here too: a queue is a rolling-deployment boundary, so an old consumer will see new messages. | FS-16 §7 quotes four fields and adding a fifth to a quoted contract is inventing it rather than implementing it (apps/README.md rule 1), so the message ships as §7 writes it. Worth having, and it is an FS-16 amendment: one field in `Outputs.EmailMessage` and one check in B2-13. |
 | B2-OPEN-1 | **Corpus-inbox placement and copier.** §3.1 fixes the container name and the path `xlsx/{jobId}` but not which storage account hosts it (playground vs the FS-13 corpus account), which component performs the copy, or whether **failed** conversions are copied — "arguably the most valuable ones". Needs C1, the corpus owner. | The proposed default, exactly: the worker copies, after the terminal status, into the playground account, successes only. `PLAY_CORPUS_INBOX_ENABLED` is off until the container exists and `PLAY_CORPUS_COPY_FAILED` is off, so **C1's answer is a configuration flip in both directions**. If C1 rules for the FS-13 account, that is a change inside `ICorpusInbox`'s adapter and a connection setting; nothing above the port moves. |
 | FS-16 OPEN-2 | thumbnail count and DPI | 3 pages at 96 dpi, the FS-16 §5 step 5 values — as `PLAY_THUMB_PAGES` / `PLAY_THUMB_DPI`, so a retune is a revision setting. **OPEN-3** (pdf.js vs PNG pages) is site-side; the worker produces thumbnails either way. |
+| W-OPEN-6 | **The queue's NAME.** FS-16 §4 gives the message and never names the queue it goes on. This worker defaults `PLAY_CONVERSIONS_QUEUE` to `conversions`, the word §4 uses for the queue in prose; `playground-api` defaults `PLAY_JOBS_QUEUE` to `convert-jobs` and records the same [OPEN] from its side. **A deployment that leaves both at their defaults has a producer and a consumer on two different queues** — jobs accepted, nothing converted. | Neither default moves without an FS-16 answer, because either edit is the other lane's contract. What ships instead is the failure being loud: the consumer does **not** create its queue, so the mismatch is a `QueueNotFound` on the first receive rather than an empty queue polled in silence. B2-15's infrastructure must set **both** variables to one name explicitly, not rely on either default. |
+| W-OPEN-7 | **`status.json`'s content type.** FS-16 §6 has the browser fetching the document over a per-job read-only SAS and never says what type it is stored as. | `application/json` (`AzureJobBlobStore.StatusContentType`). It is the consequential choice, not a cosmetic one: a blob stored as `application/octet-stream` is offered as a download rather than parsed. Stated once as a property of the port — which writes status documents and nothing else — rather than guessed from a path extension. |
 | FS-16 OPEN-5 | poison threshold 3 vs 5 | The FS text says 3, so 3 ships — as `PLAY_POISON_DEQUEUES`, so the answer is a revision setting and not a release. |
 | B2-OPEN-3 | KEDA's 10 s polling vs ACA's fixed 30 s | Infrastructure (B2-15). The consumer makes **no** assumption about dequeue latency: it asks for a message, and waits a second when there is none. |
 
@@ -373,6 +441,53 @@ row C3 is a `convert` invocation), so a stub hook that made one fail would make 
 would not say which. Those rows drive `JobOutputs.PublishAsync` directly against a substituted
 `ICliRunner` — see `ScratchJob` in `JobOutputsTests`.
 
-Azurite-backed integration tests are **not** here. `Testcontainers.Azurite` is a Lane B pin whose
-policy row does not name this directory (same DEP008 reason as above), so the round trip through a
-real queue and container lands with B2-04b / B2-18.
+### The Azurite-backed rows
+
+`AzureStorageRoundTripTests` drives the FS-16 §4/§5 contract against **real** Azure Storage — the half
+B2-04 could not reach. The headline row builds the deployed composition (`WorkerHost.Build`, nothing
+injected), puts FS-16 §4's message on a real queue base64-encoded exactly as `playground-api` does,
+and asserts that `results/{jobId}/status.json` lands with the right content type in a private
+container and that the message is gone. The rest pin what only exists at the boundary: the base64
+decode, the pop-receipt delete, the visibility lease, that `dequeueCount` is the *service's* count,
+and the `QueueNotFound` of W-OPEN-6.
+
+**They are never skipped when storage is missing** — they hard-fail with the command that fixes it.
+`AzureJobQueue` and `AzureJobBlobStore` have no other coverage, so a suite that went green without
+asking the service would be reporting on nothing. `AzuriteFixture` starts its own Azurite with
+`Testcontainers.Azurite` (needing a running Docker daemon), unless **`AZURITE_CONNECTION`** is set in
+the environment, in which case it uses that connection and starts nothing.
+
+**`AZURITE_CONNECTION` and not `PLAY_STORAGE_EMULATOR`, deliberately.** The `PLAY_*` name is a live
+configuration key for *both* Lane B services and `Host.CreateApplicationBuilder` reads environment
+variables, so exporting it to point this fixture somewhere silently changes what every other row in the
+lane sees — measured: one Linux run of `apps/apps.sln` with it exported reddened fourteen
+`Rendlio.Playground.Api.Tests` rows whose subject is "no storage configured". A test-only variable in
+no service's namespace is the fix, the same call `apps/cli-conformance` makes with `CLI_UNDER_TEST`.
+
+CI needs no plumbing for this: `apps-ci.yml`'s `playground` job runs on `ubuntu-latest`, which has a
+daemon, and it runs the whole suite. **`tools/linux-gate` is the one place that cannot** — it mounts
+this checkout read-only into `mcr.microsoft.com/dotnet/sdk:10.0` with no docker socket, so nothing can
+start a container there. Take the Linux leg's verdict on everything else by excluding the trait:
+
+```bash
+pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'Storage!=azurite'
+```
+
+To take a Linux verdict on the storage rows *as well*, run the container half by hand on a network an
+Azurite is on and point `AZURITE_CONNECTION` at it — `linux-gate.ps1` passes no arbitrary environment
+through, so this is a `docker run` of `run-inside.sh` rather than a gate invocation. It is what B2-04b
+did before handing off; the finding above is what it found.
+
+Container names are the real ones (`uploads`, `results`) and the fixture does not rename them — a
+fixture that could would let the suite pass against names production never uses — so isolation comes
+from a GUID job id per row. The queue name *is* per-run, because it is a setting the worker itself
+reads: renaming it exercises that seam rather than bypassing one.
+
+**One thing the Azurite rows do not pin: the artefact content type.** `WriteAsync` states
+`application/json` for `status.json` (W-OPEN-7) because that port writes one kind of document.
+`UploadAsync` carries three — `out.pdf`, `report.json` and the thumbnails — and FS-16 names a type
+for none of them, so `AzureJobBlobStore` states none and the service default applies. Whether that is
+right is B2-05's call to make and is tracked as a follow-up, not settled here: over the §6 read-only
+SAS an `application/octet-stream` is offered as a download rather than rendered, which is the same
+consideration that made the `status.json` type worth deciding.
+

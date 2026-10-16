@@ -42,33 +42,16 @@ public sealed class WorkerHostTests
     }
 
     [Fact]
-    public void Given_no_adapter_yet_When_the_storage_ports_resolve_Then_they_are_the_same_explaining_stub()
+    public void Given_no_storage_connection_When_any_storage_member_is_called_Then_all_seven_explain_themselves()
     {
-        // B2-04b replaces exactly these two registrations. Until then they resolve — the host composes
-        // and starts — and fail at the first call with the reason and the work item, rather than as an
-        // "unable to resolve service" that reads like a wiring bug.
-        using IHost host = WorkerHost.Build([]);
-
-        IJobQueue queue = host.Services.GetRequiredService<IJobQueue>();
-        IJobBlobStore blobs = host.Services.GetRequiredService<IJobBlobStore>();
-
-        queue.ShouldBeOfType<UnconfiguredStorage>();
-        blobs.ShouldBeSameAs(queue);
-
-        NotSupportedException failure = Should.Throw<NotSupportedException>(
-            () => queue.ReceiveAsync(CancellationToken.None));
-        failure.Message.ShouldContain("B2-04b");
-        failure.Message.ShouldContain("DEP008");
-    }
-
-    [Fact]
-    public void Given_no_adapter_yet_When_any_storage_member_is_called_Then_all_seven_explain_themselves()
-    {
-        // All of them, not one. The point of a throwing stub over an absent registration is that the
+        // All seven, not one. The point of a throwing stub over an absent registration is that the
         // state of the service is legible from its own output; a member that fell through to a silent
         // success — a status document that went nowhere, a download that left an empty file, a corpus
         // copy that never happened — would be worse than the "unable to resolve service" this shape
         // exists to avoid.
+        //
+        // WHICH port resolves for which configuration is StorageSettingsTests' subject; this row is
+        // about the unconfigured one being complete.
         using IHost host = WorkerHost.Build([]);
 
         UnconfiguredStorage storage = host.Services.GetRequiredService<UnconfiguredStorage>();
@@ -87,8 +70,9 @@ public sealed class WorkerHostTests
     public void Given_no_adapter_yet_When_the_two_B2_05_ports_resolve_Then_they_are_the_same_explaining_stub()
     {
         // The FS-16 §7 queue and the §3.1 corpus inbox are separate ports because they are separate
-        // capabilities, and they resolve to one instance for the same reason the other two do: B2-04b
-        // replaces four registrations, and until it does the service is legible about why it cannot run.
+        // capabilities, and they resolve to one instance for the same reason the other two do: until
+        // their adapters land the service is legible about why it cannot run. B2-04b replaced the
+        // other two, so these are the registrations AddStorage keeps in every configuration.
         using IHost host = WorkerHost.Build([]);
 
         host.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<UnconfiguredStorage>();

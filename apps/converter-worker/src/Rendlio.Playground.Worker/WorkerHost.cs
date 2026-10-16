@@ -1,3 +1,5 @@
+using Azure.Core;
+using Azure.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,8 +35,8 @@ internal static class WorkerHost
     /// </param>
     /// <param name="configureServices">
     /// Optional extra composition, applied last so it wins. The suite uses it to substitute the two
-    /// storage ports, which is exactly the seam B2-04b fills with Azure clients; nothing in the
-    /// deployed path passes it, so the graph under test is still the graph that ships.
+    /// storage ports — the same seam <see cref="AddStorage"/> fills with Azure clients — so the
+    /// hermetic rows drive the shipped graph; nothing in the deployed path passes it.
     /// </param>
     /// <returns>The built host, not yet started.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is <see langword="null"/>.</exception>
@@ -84,12 +86,7 @@ internal static class WorkerHost
             services.GetRequiredService<ICorpusInbox>(),
             services.GetRequiredService<ILogger<JobOutputs>>()));
 
-        // B2-04b replaces these four. See UnconfiguredStorage for why they are throwing stubs today.
-        builder.Services.AddSingleton<UnconfiguredStorage>();
-        builder.Services.AddSingleton<IJobQueue>(services => services.GetRequiredService<UnconfiguredStorage>());
-        builder.Services.AddSingleton<IJobBlobStore>(services => services.GetRequiredService<UnconfiguredStorage>());
-        builder.Services.AddSingleton<IEmailQueue>(services => services.GetRequiredService<UnconfiguredStorage>());
-        builder.Services.AddSingleton<ICorpusInbox>(services => services.GetRequiredService<UnconfiguredStorage>());
+        AddStorage(builder.Services, settings);
 
         builder.Services.AddSingleton<JobRunner>();
         builder.Services.AddHostedService(services => new ConversionWorker(
@@ -101,5 +98,59 @@ internal static class WorkerHost
         configureServices?.Invoke(builder);
 
         return builder.Build();
+    }
+
+    /// <summary>
+    /// Registers the FS-16 §4 queue and the §6 containers — the Azure clients when a storage
+    /// connection is configured, <see cref="UnconfiguredStorage"/> when none is.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The two ports are registered together or not at all.</b> There is no configuration
+    /// that yields a queue without a blob store: both come from one account, and a worker that could
+    /// dequeue a job but not write its <c>status.json</c> would take a message off the queue, fail
+    /// outside the CLI, and leave it for redelivery — forever, and silently from the submitter's side.
+    /// </para>
+    /// <para><b><see cref="DefaultAzureCredential"/> comes from <c>Azure.Core</c>.</b> The
+    /// <c>Azure.Identity</c> PACKAGE is deliberately not referenced by this project: since 1.62.0
+    /// <c>Azure.Core</c> — which arrives transitively under both storage packages — carries the
+    /// credential types, and referencing both would define the type twice and make every use of it
+    /// <c>CS0433</c> (ADR-009, measured on the licence service).</para>
+    /// <para><b>The credential is resolved lazily and only on the account-name branch.</b> It is
+    /// registered as a service rather than constructed inline so the emulator branch never builds
+    /// one — <see cref="DefaultAzureCredential"/>'s constructor probes the environment — and so a
+    /// test can substitute one that refuses to hand out a token.</para>
+    /// <para><b>The two B2-05 ports get the explaining stub in every configuration.</b> The FS-16 §7
+    /// <c>emails</c> queue (<see cref="IEmailQueue"/>) and the §3.1 corpus inbox
+    /// (<see cref="ICorpusInbox"/>) have no Azure adapter yet — B2-04b covers the two ports the §4/§5
+    /// contract itself needs. They are registered rather than left absent because
+    /// <see cref="Outputs.JobOutputs"/> resolves both as required services: without a registration a
+    /// CONFIGURED worker would fail to compose at all, and with one the missing capability names
+    /// itself at the call it is actually needed on.</para>
+    /// </remarks>
+    private static void AddStorage(IServiceCollection services, WorkerSettings settings)
+    {
+        services.AddSingleton<UnconfiguredStorage>();
+        services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<UnconfiguredStorage>());
+        services.AddSingleton<ICorpusInbox>(provider => provider.GetRequiredService<UnconfiguredStorage>());
+
+        if (!settings.HasStorage)
+        {
+            services.AddSingleton<IJobQueue>(provider => provider.GetRequiredService<UnconfiguredStorage>());
+            services.AddSingleton<IJobBlobStore>(provider => provider.GetRequiredService<UnconfiguredStorage>());
+            return;
+        }
+
+        services.AddSingleton<TokenCredential>(static _ => new DefaultAzureCredential());
+
+        // The visibility timeout is passed rather than read from the static inside the adapter, for
+        // the reason the CliRunner registration above gives: what the adapter is actually held to is
+        // visible here, and therefore assertable here.
+        services.AddSingleton<IJobQueue>(provider => new AzureJobQueue(
+            StorageClients.Queues(settings, provider.GetRequiredService<TokenCredential>()),
+            settings.ConversionsQueue,
+            WorkerSettings.VisibilityTimeout));
+
+        services.AddSingleton<IJobBlobStore>(provider => new AzureJobBlobStore(
+            StorageClients.Blobs(settings, provider.GetRequiredService<TokenCredential>())));
     }
 }

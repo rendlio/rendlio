@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Text.Json;
+using Azure;
+using Azure.Storage.Blobs.Models;
+using Azure.Storage.Queues;
+using Azure.Storage.Queues.Models;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Rendlio.Playground.Worker.Jobs;
+using Rendlio.Playground.Worker.Storage;
+
+namespace Rendlio.Playground.Worker.Tests;
+
+/// <summary>
+/// The FS-16 §4/§5 contract against REAL Azure Storage — the half B2-04 could not reach.
+/// </summary>
+/// <remarks>
+/// <para>Everything else in this suite runs against <see cref="Fakes.InMemoryJobQueue"/> and
+/// <see cref="Fakes.InMemoryBlobStore"/>, and that is the right shape for the contract's branches: a
+/// suite that needed a container to assert the poison ladder would be run rarely and trusted less.
+/// What it cannot check is the two things that only exist at the boundary — that the producer's base64
+/// and the consumer's decode agree, and that a full blob path resolves to the container the API
+/// actually wrote to. Those are what these rows are for.</para>
+/// <para><b>The headline row drives <see cref="WorkerHost.Build"/>, not the adapters directly.</b> The
+/// point is that the DEPLOYED composition converts a message off a real queue: settings read from
+/// <c>PLAY_*</c>, credential branch chosen, clients built with their pinned service versions, adapters
+/// registered, consumer started. Half of what could break here is in the wiring, and a row that
+/// new'd up the two adapters itself would not touch any of it.</para>
+/// <para><b>The suite plays the API's side by hand</b> — put the upload in <c>uploads</c>, send the
+/// §4 message base64-encoded — rather than referencing <c>Rendlio.Playground.Api</c>. Two ACA apps,
+/// no project reference between them (see the worker's project file); what keeps the two halves
+/// honest is that both send and expect FS-16 §4's literal shape, which is what
+/// <see cref="JobMessages.Body"/> spells.</para>
+/// </remarks>
+[Collection(AzuriteSuite.Name)]
+[Trait(AzuriteRows.Name, AzuriteRows.Trait)]
+public sealed class AzureStorageRoundTripTests
+{
+    private readonly AzuriteFixture _azurite;
+
+    /// <summary>Creates the fixture-bound rows.</summary>
+    /// <param name="azurite">The collection's emulator.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="azurite"/> is null.</exception>
+    public AzureStorageRoundTripTests(AzuriteFixture azurite)
+    {
+        ArgumentNullException.ThrowIfNull(azurite);
+        _azurite = azurite;
+    }
+
+    [Fact]
+    public async Task Given_a_section_4_message_on_a_real_queue_When_the_deployed_host_runs_Then_the_job_is_converted_and_retired()
+    {
+        // The whole point of B2-04b, in one row: a message the API's own encoding put on a real queue,
+        // consumed by the composition Program.cs runs, converted by a real child process, and answered
+        // with results/{jobId}/status.json in a real container — then deleted.
+        string jobId = AzuriteFixture.JobId();
+        string queue = _azurite.QueueName(nameof(Given_a_section_4_message_on_a_real_queue_When_the_deployed_host_runs_Then_the_job_is_converted_and_retired));
+        string statusPath = JobStatus.BlobPath(jobId);
+        _azurite.Track(statusPath);
+
+        string inputBlob = await _azurite.PutInputAsync(jobId, StubCli.ValidWorkbook());
+
+        // The producing side: create-if-absent and a base64 body, which is what the API's
+        // StorageConvertJobQueue does. FS-16 §4's message, verbatim.
+        QueueClient producer = _azurite.Queues().GetQueueClient(queue);
+        await producer.CreateIfNotExistsAsync();
+        await producer.SendMessageAsync(
+            BinaryData.FromString(JobMessages.Body(jobId: jobId, inputBlob: inputBlob)),
+            visibilityTimeout: null,
+            timeToLive: null);
+
+        using (var workRoot = TempWorkRoot.Create(nameof(Given_a_section_4_message_on_a_real_queue_When_the_deployed_host_runs_Then_the_job_is_converted_and_retired)))
+        {
+            using IHost host = BuildHost(queue, workRoot.Path);
+
+            await host.StartAsync();
+            try
+            {
+                await WaitForAsync(async () => await _azurite.ReadAsync(statusPath) is { Text: var text }
+                    && JsonDocument.Parse(text).RootElement.GetProperty("status").GetString()
+                        != JobStatus.Running);
+            }
+            finally
+            {
+                await host.StopAsync();
+            }
+        }
+
+        (string Text, string? ContentType)? status = await _azurite.ReadAsync(statusPath);
+        status.ShouldNotBeNull($"nothing was written to {statusPath}");
+
+        JsonElement document = JsonDocument.Parse(status.Value.Text).RootElement;
+        document.GetProperty("status").GetString().ShouldBe(JobStatus.Done);
+
+        // In range, not a literal: FS-16 §5 step 4 maps 0, 1 and 2 all to `done`, and WHICH of them a
+        // valid workbook draws is the CLI's business — CliContractTests pins that against the stub, and
+        // at swap day the real binary may well answer differently. This row is about the storage
+        // boundary, and hard-coding the stub's 1 here would make it fail for a reason it does not check.
+        document.GetProperty("exitCode").GetInt32().ShouldBeInRange(0, 2);
+
+        // The lane's choice, and the consequential one: FS-16 §6 has the browser fetching this over a
+        // read-only SAS, and application/octet-stream is offered as a download rather than parsed.
+        status.Value.ContentType.ShouldBe(AzureJobBlobStore.StatusContentType);
+
+        // FS-16 §5 step 9. Asserted from the service rather than from a recorder, which is the whole
+        // reason this row exists: the in-memory queue cannot be wrong about a delete.
+        QueueProperties properties = await producer.GetPropertiesAsync();
+        properties.ApproximateMessagesCount.ShouldBe(0);
+
+        // §6: "no anonymous access". The worker created this container, so the guarantee is the
+        // adapter's to keep — and CreateIfNotExists defaults to private, which is exactly why the
+        // adapter passes PublicAccessType.None explicitly rather than inheriting it.
+        BlobContainerProperties container = await _azurite.Blobs()
+            .GetBlobContainerClient(AzureJobBlobStore.ResultsContainer)
+            .GetPropertiesAsync();
+        container.PublicAccess.ShouldBe(PublicAccessType.None);
+    }
+
+    [Fact]
+    public async Task Given_a_body_that_is_not_base64_When_the_adapter_receives_Then_it_faults_instead_of_reporting_an_empty_queue()
+    {
+        // A producer that forgot FS-16 §4's encoding. The adapter registers no MessageDecodingFailed
+        // handler, so this surfaces as a fault the consumer loop logs — NOT as a null, which would hide
+        // the message behind an apparently empty queue, and not as a delete, which would invent a
+        // disposition FS-16 does not describe. The type is the SDK's; that it throws at all is the
+        // contract.
+        string queue = _azurite.QueueName(nameof(Given_a_body_that_is_not_base64_When_the_adapter_receives_Then_it_faults_instead_of_reporting_an_empty_queue));
+
+        QueueClient raw = _azurite.Queues(base64: false).GetQueueClient(queue);
+        await raw.CreateIfNotExistsAsync();
+        await raw.SendMessageAsync(BinaryData.FromString(JobMessages.Body()), null, null);
+
+        var consumer = new AzureJobQueue(_azurite.Queues(), queue, WorkerSettings.VisibilityTimeout);
+
+        await Should.ThrowAsync<Exception>(async () => await consumer.ReceiveAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Given_a_queue_that_was_never_created_When_the_consumer_receives_Then_it_faults_rather_than_reporting_it_empty()
+    {
+        // The "this consumer does not create the queue" decision, made checkable. It matters because
+        // the two halves of this lane do not agree on a default queue name (W-OPEN-6): a consumer that
+        // created its own would poll an empty queue forever in silence, and this is what makes that
+        // configuration a visible failure instead.
+        var consumer = new AzureJobQueue(
+            _azurite.Queues(),
+            _azurite.QueueName(nameof(Given_a_queue_that_was_never_created_When_the_consumer_receives_Then_it_faults_rather_than_reporting_it_empty)),
+            WorkerSettings.VisibilityTimeout);
+
+        RequestFailedException failure = await Should.ThrowAsync<RequestFailedException>(
+            async () => await consumer.ReceiveAsync(CancellationToken.None));
+
+        failure.Status.ShouldBe(404);
+    }
+
+    [Fact]
+    public async Task Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible()
+    {
+        // The visibility timeout is not decoration: FS-16 §4 pins it above the 90 s hard kill so a
+        // message cannot reappear while its own child process is still alive, and two replicas cannot
+        // convert one job. This is the half of that which is assertable in milliseconds — the message
+        // does not come back at once.
+        string queue = _azurite.QueueName(nameof(Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible));
+        QueueClient producer = _azurite.Queues().GetQueueClient(queue);
+        await producer.CreateIfNotExistsAsync();
+        await producer.SendMessageAsync(BinaryData.FromString(JobMessages.Body()), null, null);
+
+        var consumer = new AzureJobQueue(_azurite.Queues(), queue, WorkerSettings.VisibilityTimeout);
+
+        QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
+        first.ShouldNotBeNull();
+
+        // The port's promise: the body is the DECODED JSON, so JobMessageParser never sees base64.
+        JobMessage parsed = JobMessageParser.Parse(first.Body);
+        parsed.JobId.ShouldBe(JobMessages.JobId);
+        first.DequeueCount.ShouldBe(1);
+
+        (await consumer.ReceiveAsync(CancellationToken.None)).ShouldBeNull();
+
+        // And the lease really does authorise the delete, which is the other half of what the port
+        // claims about the pop receipt.
+        await consumer.DeleteAsync(first, CancellationToken.None);
+        (await producer.GetPropertiesAsync()).Value.ApproximateMessagesCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Given_a_lease_that_expired_When_it_is_handed_out_again_Then_the_dequeue_count_is_the_services_own()
+    {
+        // FS-16 §4's poison ladder counts redeliveries, and the count comes off the service — nothing
+        // in this worker increments it. A short visibility timeout is the only way to see that in a
+        // second rather than in two minutes, and it is exactly why AzureJobQueue takes the timeout as a
+        // constructor argument instead of reaching into WorkerSettings.VisibilityTimeout itself.
+        string queue = _azurite.QueueName(nameof(Given_a_lease_that_expired_When_it_is_handed_out_again_Then_the_dequeue_count_is_the_services_own));
+        QueueClient producer = _azurite.Queues().GetQueueClient(queue);
+        await producer.CreateIfNotExistsAsync();
+        await producer.SendMessageAsync(BinaryData.FromString(JobMessages.Body()), null, null);
+
+        var consumer = new AzureJobQueue(_azurite.Queues(), queue, TimeSpan.FromSeconds(1));
+
+        QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
+        first.ShouldNotBeNull();
+        first.DequeueCount.ShouldBe(1);
+
+        QueueMessageLease? redelivered = await ReceiveWhenVisibleAsync(consumer);
+        redelivered.ShouldNotBeNull("the one-second lease never expired");
+        redelivered.DequeueCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Given_a_path_naming_a_container_FS16_does_not_define_When_the_store_is_asked_Then_it_refuses_before_any_request()
+    {
+        // inputBlob arrives on an untrusted queue message and JobMessageParser checks only that it is
+        // present. Without this guard, anything that could write the queue could point the worker at
+        // any container the app's identity can read — and have the conversion publish what it found.
+        var store = new AzureJobBlobStore(_azurite.Blobs());
+
+        ArgumentException failure = await Should.ThrowAsync<ArgumentException>(
+            async () => await store.DownloadAsync(
+                "private/9f3c2d84/secret.bin",
+                System.IO.Path.Combine(System.IO.Path.GetTempPath(), "never-written.bin"),
+                CancellationToken.None));
+
+        // The refusal does not echo the path: a blob path is content-adjacent, and on a hostile message
+        // it carries whatever the sender chose.
+        failure.Message.ShouldNotContain("private/9f3c2d84");
+        failure.Message.ShouldContain(AzureJobBlobStore.UploadsContainer);
+        failure.Message.ShouldContain(AzureJobBlobStore.ResultsContainer);
+    }
+
+    /// <summary>The deployed composition, pointed at the emulator and the stub.</summary>
+    /// <remarks>
+    /// Every value here is a <c>PLAY_*</c> key the platform itself sets on a revision, which is the
+    /// point: nothing is injected through <c>configureServices</c>, so the graph under test is the
+    /// graph <c>Program.cs</c> builds. The hard kill is shortened only so a hung child could not hold
+    /// the row for 90 seconds.
+    /// </remarks>
+    private IHost BuildHost(string queue, string workRoot) =>
+        WorkerHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>(WorkerSettings.StorageEmulatorKey, _azurite.ConnectionString),
+                new KeyValuePair<string, string?>(WorkerSettings.ConversionsQueueKey, queue),
+                new KeyValuePair<string, string?>(WorkerSettings.WorkRootKey, workRoot),
+                new KeyValuePair<string, string?>(WorkerSettings.ConvertCliKey, StubCli.Path),
+                new KeyValuePair<string, string?>(WorkerSettings.DiagnoseCliKey, StubCli.Path),
+                new KeyValuePair<string, string?>(WorkerSettings.HardKillSecondsKey, "30"),
+            ]));
+
+    /// <summary>
+    /// Polls until <paramref name="done"/>, then gives up. Polling rather than a fixed wait for the
+    /// usual reason: a fixed wait is either flaky on a loaded machine or slow on an idle one — and here
+    /// the work includes a container round trip and a child process.
+    /// </summary>
+    private static async Task WaitForAsync(Func<Task<bool>> done)
+    {
+        for (int attempt = 0; attempt < 240; attempt++)
+        {
+            if (await done())
+            {
+                return;
+            }
+
+            await Task.Delay(125);
+        }
+    }
+
+    /// <summary>Receives once the lease this row shortened has expired, or gives up.</summary>
+    /// <remarks>
+    /// A loop rather than a <c>Task.Delay</c> of the timeout: Azurite makes a message visible on its
+    /// own schedule, so "one second plus a margin" is a guess and this is a measurement.
+    /// </remarks>
+    private static async Task<QueueMessageLease?> ReceiveWhenVisibleAsync(AzureJobQueue consumer)
+    {
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            QueueMessageLease? lease = await consumer.ReceiveAsync(CancellationToken.None);
+            if (lease is not null)
+            {
+                return lease;
+            }
+
+            await Task.Delay(125);
+        }
+
+        return null;
+    }
+}
+
+/// <summary>A scratch directory standing in for the container's <c>/tmp</c> tmpfs.</summary>
+/// <remarks>
+/// <see cref="WorkerScenario"/> makes its own and keeps it for the FS-16 §5 step 9 assertions; the
+/// storage rows need only that the worker has somewhere to write, so this is the same idea with none
+/// of the accessors.
+/// </remarks>
+internal sealed class TempWorkRoot : IDisposable
+{
+    private TempWorkRoot(string path)
+    {
+        Path = path;
+    }
+
+    /// <summary>The directory.</summary>
+    internal string Path { get; }
+
+    /// <summary>Creates it, replacing a leftover from a previous run of the same row.</summary>
+    /// <param name="name">A name unique within the suite.</param>
+    /// <returns>The directory, to be disposed by the caller.</returns>
+    internal static TempWorkRoot Create(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        // The process id keeps two concurrent `dotnet test` runs on one machine apart without a clock
+        // or a random source, exactly as WorkerScenario does it.
+        string path = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            "rendlio-worker-tests",
+            string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}-{name}"));
+
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
+        }
+
+        Directory.CreateDirectory(path);
+        return new TempWorkRoot(path);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // A leftover temp directory is not worth failing a green row over; Create deletes it next
+            // time round.
+        }
+    }
+}
