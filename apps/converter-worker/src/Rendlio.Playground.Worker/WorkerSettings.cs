@@ -106,6 +106,19 @@ internal sealed class WorkerSettings
     internal const string CorpusCopyFailedKey = "PLAY_CORPUS_COPY_FAILED";
 
     /// <summary>
+    /// The storage account holding the FS-16 §4 queue and the §6 containers, reached with the app's
+    /// managed identity.
+    /// </summary>
+    /// <remarks>
+    /// The same spelling the API reads, because it is the same account. See
+    /// <see cref="StorageAccount"/> for why it is a name and never a connection string.
+    /// </remarks>
+    internal const string StorageAccountKey = "PLAY_STORAGE_ACCOUNT";
+
+    /// <summary>The developer loop's emulator connection string.</summary>
+    internal const string StorageEmulatorKey = "PLAY_STORAGE_EMULATOR";
+
+    /// <summary>
     /// Where per-job working directories are created. FS-16 §5 step 2 names <c>/tmp/{jobId}</c>,
     /// and the container mounts <c>/tmp</c> as a 512 MiB tmpfs.
     /// </summary>
@@ -139,6 +152,12 @@ internal sealed class WorkerSettings
 
     /// <summary>The FS-16 §5 step 2 tmpfs mount.</summary>
     internal const string DefaultWorkRoot = "/tmp";
+
+    /// <summary>
+    /// The one account name an emulator connection string may carry. Azurite's, and a well-known
+    /// value rather than a credential.
+    /// </summary>
+    internal const string EmulatorAccountName = "devstoreaccount1";
 
     /// <summary>The FS-16 §4 default poison threshold (OPEN-5 candidate: 5).</summary>
     internal const int DefaultPoisonDequeues = 3;
@@ -177,6 +196,8 @@ internal sealed class WorkerSettings
     /// <param name="thumbnailDpi">The step 5 <c>--dpi</c>; the FS-16 value when omitted.</param>
     /// <param name="corpusInboxEnabled">Whether the FS-16 §3.1 corpus copy runs at all.</param>
     /// <param name="corpusCopyFailed">Whether it also runs for a failed conversion.</param>
+    /// <param name="storageAccount">The account name, or null when it is not the configured shape.</param>
+    /// <param name="storageEmulator">The emulator connection, or null.</param>
     internal WorkerSettings(
         string convertCli,
         string diagnoseCli,
@@ -189,7 +210,9 @@ internal sealed class WorkerSettings
         string? thumbnailPages = null,
         int? thumbnailDpi = null,
         bool corpusInboxEnabled = false,
-        bool corpusCopyFailed = false)
+        bool corpusCopyFailed = false,
+        string? storageAccount = null,
+        string? storageEmulator = null)
     {
         ConvertCli = convertCli;
         DiagnoseCli = diagnoseCli;
@@ -203,6 +226,8 @@ internal sealed class WorkerSettings
         ThumbnailDpi = thumbnailDpi ?? DefaultThumbnailDpi;
         CorpusInboxEnabled = corpusInboxEnabled;
         CorpusCopyFailed = corpusCopyFailed;
+        StorageAccount = storageAccount;
+        StorageEmulator = storageEmulator;
     }
 
     /// <summary>The binary run for <c>mode: "convert"</c>.</summary>
@@ -274,6 +299,50 @@ internal sealed class WorkerSettings
     /// </remarks>
     internal TimeSpan CliTimeout { get; }
 
+    /// <summary>
+    /// The storage account holding the FS-16 §4 queue and the §6 containers, reached with the app's
+    /// managed identity. Null when the developer loop's emulator is configured instead, or when
+    /// neither is.
+    /// </summary>
+    /// <remarks>
+    /// An account NAME and never a connection string, so no storage key exists to leak or to be
+    /// pasted into a revision flag — the same shape, and the same guard, as the API's
+    /// <c>PLAY_STORAGE_ACCOUNT</c>. FS-16 §4/§6 do not name this setting; they say the queue and the
+    /// containers are in Azure Storage and leave how a service reaches one unstated, so the spelling
+    /// is an FS-16 [OPEN] settled by matching the sibling service rather than by inventing a second
+    /// convention for one account.
+    /// </remarks>
+    internal string? StorageAccount { get; }
+
+    /// <summary>
+    /// The developer loop's storage connection string. Null in every deployed shape.
+    /// </summary>
+    /// <remarks>
+    /// Restricted to the emulator — <c>UseDevelopmentStorage=true</c>, or a connection string whose
+    /// <c>AccountName</c> is <see cref="EmulatorAccountName"/> — and a boot failure otherwise. That
+    /// restriction is what makes "managed identity for storage, no secrets in config" a property of
+    /// the code rather than a promise about it: a connection string carrying a key for any account
+    /// but the emulator's cannot start the worker, so the only way to reach a real account is
+    /// <see cref="StorageAccount"/>. Azurite's own key is a published development value, and it lives
+    /// in test code and in the lane README, never in a default here.
+    /// </remarks>
+    internal string? StorageEmulator { get; }
+
+    /// <summary>
+    /// Whether a storage connection is configured at all, and therefore whether the FS-16 §4
+    /// consumer and the §5 blob steps can run.
+    /// </summary>
+    /// <remarks>
+    /// <para>One flag for both, because they share one account. Neither being set is not a boot
+    /// failure: the host composes, starts, and registers <see cref="Storage.UnconfiguredStorage"/>,
+    /// which fails the first call with the reason. That direction is deliberate and it is the
+    /// opposite of the API's for the upload ladder — a service with no queue to read cannot do
+    /// anything useful, but it CAN say so once per call in a log a human reads, whereas refusing to
+    /// boot in Azure Container Apps produces a crash-looping revision whose reason is buried in the
+    /// platform's own diagnostics.</para>
+    /// </remarks>
+    internal bool HasStorage => StorageAccount is not null || StorageEmulator is not null;
+
     /// <summary>Reads and validates the startup settings.</summary>
     /// <param name="configuration">The application configuration.</param>
     /// <returns>The validated settings.</returns>
@@ -296,6 +365,10 @@ internal sealed class WorkerSettings
                 + " s, or a message reappears while its own child is still running");
         }
 
+        (string? storageAccount, string? storageEmulator) = ReadStorage(
+            configuration[StorageAccountKey],
+            configuration[StorageEmulatorKey]);
+
         return new WorkerSettings(
             ReadNonEmpty(configuration[ConvertCliKey], DefaultCli),
             ReadNonEmpty(configuration[DiagnoseCliKey], DefaultCli),
@@ -308,7 +381,9 @@ internal sealed class WorkerSettings
             ReadThumbnailPages(configuration[ThumbnailPagesKey]),
             ReadThumbnailDpi(configuration[ThumbnailDpiKey]),
             ReadFlag(CorpusInboxEnabledKey, configuration[CorpusInboxEnabledKey]),
-            ReadFlag(CorpusCopyFailedKey, configuration[CorpusCopyFailedKey]));
+            ReadFlag(CorpusCopyFailedKey, configuration[CorpusCopyFailedKey]),
+            storageAccount,
+            storageEmulator);
     }
 
     private static string ReadNonEmpty(string? configured, string fallback) =>
@@ -449,6 +524,141 @@ internal sealed class WorkerSettings
             ? value
             : throw Malformed(key, configured, "expected 'true' or 'false'");
     }
+    /// <summary>
+    /// Settles which storage connection is in force, and refuses the two shapes that are not a
+    /// decision.
+    /// </summary>
+    /// <remarks>
+    /// <para>Both set is a boot failure: which one wins would be an accident of provider order rather
+    /// than a choice, and the two point at different accounts by construction.</para>
+    /// <para>Neither set is NOT a boot failure — see <see cref="HasStorage"/>.</para>
+    /// <para>An emulator connection string that is not the emulator's is a boot failure, and that is
+    /// the guard that keeps a storage key out of configuration: the only shape that reaches a real
+    /// account is <see cref="StorageAccount"/>, which is a name and carries no credential. The guard
+    /// compares parsed values rather than searching the string — see
+    /// <see cref="IsEmulatorConnection"/>.</para>
+    /// <para>This is the API's <c>PlaygroundSettings.ReadStorage</c>, rule for rule. The duplication is
+    /// the same trade its own remarks record: two ACA apps, no shared library, and the invariant
+    /// ("no key for any account but the emulator's may start the process") has to hold in each
+    /// process that opens a client rather than in a place both happen to call.</para>
+    /// </remarks>
+    private static (string? Account, string? Emulator) ReadStorage(string? account, string? emulator)
+    {
+        string? trimmedAccount = string.IsNullOrWhiteSpace(account) ? null : account.Trim();
+        string? trimmedEmulator = string.IsNullOrWhiteSpace(emulator) ? null : emulator.Trim();
+
+        if (trimmedAccount is not null && trimmedEmulator is not null)
+        {
+            throw Malformed(
+                StorageAccountKey,
+                account,
+                $"'{StorageEmulatorKey}' is set as well, and which of the two the worker would use is"
+                + " then an accident of provider order rather than a decision");
+        }
+
+        if (trimmedAccount is not null
+            && (trimmedAccount.Length is < 3 or > 24 || !trimmedAccount.All(IsLowerAlphanumeric)))
+        {
+            throw Malformed(
+                StorageAccountKey,
+                account,
+                "a storage account name is 3-24 lower-case letters and digits — a name, never a"
+                + " connection string and never a key");
+        }
+
+        if (trimmedEmulator is not null && !IsEmulatorConnection(trimmedEmulator))
+        {
+            throw Malformed(
+                StorageEmulatorKey,
+                "<redacted>",
+                $"this setting takes the emulator only — 'UseDevelopmentStorage=true' or a connection"
+                + $" string for account '{EmulatorAccountName}'. A real account is reached through"
+                + $" '{StorageAccountKey}' and the app's managed identity, so no storage key is ever a"
+                + " revision flag");
+        }
+
+        return (trimmedAccount, trimmedEmulator);
+    }
+
+    /// <summary>Whether a connection string names nothing but the storage emulator.</summary>
+    /// <remarks>
+    /// <para><b>Parsed, never searched.</b> A substring test passes strings that name something else
+    /// entirely: <c>AccountName=devstoreaccount1prod</c> and <c>AccountName=devstoreaccount123</c> are
+    /// both legal, registrable account names that contain <c>AccountName=devstoreaccount1</c>, and
+    /// <c>XUseDevelopmentStorage=true</c> contains <c>UseDevelopmentStorage=true</c>. So the string is
+    /// split into its <c>key=value</c> segments and the segment VALUES are compared — on the first
+    /// <c>=</c> only, because an <c>AccountKey</c> is base64 and ends in padding.</para>
+    /// <para><b>What is accepted, exactly.</b> Every segment must parse as <c>key=value</c>; the
+    /// connection must name the emulator, as <c>UseDevelopmentStorage=true</c> or as
+    /// <c>AccountName=</c><see cref="EmulatorAccountName"/>; no <c>AccountName</c> may name any other
+    /// account; and an <c>AccountKey</c> may appear only beside the emulator account named in full,
+    /// because Azurite's key is a published development value whereas a key sitting beside the
+    /// <c>UseDevelopmentStorage=true</c> shorthand — which supplies that credential itself — is either
+    /// dead weight or a smuggled one. A <c>SharedAccessSignature</c> is refused outright: the local
+    /// loop has no use for one.</para>
+    /// <para><b>What this does not check is the endpoint host.</b> A string may point
+    /// <c>QueueEndpoint</c> or <c>BlobEndpoint</c> anywhere, which is what makes an Azurite on a
+    /// non-default port reachable at all — and what lets the suite point at a container-mapped one.
+    /// That is not a way for a key to travel: the only credential such a string may carry is the
+    /// emulator's own, and shared-key authentication signs the account name it was given, so a real
+    /// service rejects it.</para>
+    /// </remarks>
+    private static bool IsEmulatorConnection(string connectionString)
+    {
+        bool namesEmulatorAccount = false;
+        bool usesShorthand = false;
+        bool carriesKey = false;
+
+        foreach (string segment in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string trimmed = segment.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            int separator = trimmed.IndexOf('=', StringComparison.Ordinal);
+            if (separator <= 0)
+            {
+                return false;
+            }
+
+            string name = trimmed[..separator].TrimEnd();
+            string value = trimmed[(separator + 1)..].Trim();
+
+            if (name.Equals("UseDevelopmentStorage", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!value.Equals("true", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                usesShorthand = true;
+            }
+            else if (name.Equals("AccountName", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!value.Equals(EmulatorAccountName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                namesEmulatorAccount = true;
+            }
+            else if (name.Equals("AccountKey", StringComparison.OrdinalIgnoreCase))
+            {
+                carriesKey = true;
+            }
+            else if (name.Equals("SharedAccessSignature", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return (namesEmulatorAccount || usesShorthand) && (!carriesKey || namesEmulatorAccount);
+    }
+
+    private static bool IsLowerAlphanumeric(char character) =>
+        char.IsAsciiDigit(character) || char.IsAsciiLetterLower(character);
 
     private static string Seconds(TimeSpan value) =>
         value.TotalSeconds.ToString(CultureInfo.InvariantCulture);

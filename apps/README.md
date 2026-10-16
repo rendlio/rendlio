@@ -26,8 +26,11 @@ B2-04 landed the status documents, the child-process invocation, the exit-code m
 kill, the poison path and the tmpfs lifecycle (steps 1–4 and 9), and B2-05 adds the row C3 thumbnail
 run, the step 6 artefact uploads, the step 8 `emails` enqueue and the §3.1 corpus opt-in copy. Step
 7's report-aggregate metrics are B2-14. All of it runs against four ports —
-`IJobQueue`/`IJobBlobStore`/`IEmailQueue`/`ICorpusInbox` — whose Azure adapters are B2-04b (and whose
-reason for not being there yet is the dependency paragraph below).
+`IJobQueue`/`IJobBlobStore`/`IEmailQueue`/`ICorpusInbox`. The first two have their
+`Azure.Storage.Queues`/`Azure.Storage.Blobs` adapters as of B2-04b, exercised against a real Azurite;
+the `emails` and corpus adapters are still ahead of us. The ports stayed either way: every §5 branch
+is a queue or blob state, and a suite that needed a container to assert them would be run rarely and
+trusted less.
 Review routing for all five is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
@@ -122,14 +125,21 @@ land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstract
 rows now name
 `apps/playground-api/src/Rendlio.Playground.Api` and
 `apps/playground-api/tests/Rendlio.Playground.Api.Tests` alongside B3's three, so a playground
-project resolving one is no longer `DEP008`. One thing still needs a companion M1-queue item:
-**`apps/converter-worker/` is not in any of those lists.** Its two project directories now exist and
-carry lock files, but B2-04 got there by taking **no** Lane B pin at all — the generic host comes in
-on a `FrameworkReference` to the ASP.NET Core shared framework, and storage sits behind ports — so
-the item is still open rather than already breached. B2-04b is the PR that needs it: the first
-`Azure.Storage.*` reference from that tree is `DEP008`, and `build.yml` runs the gate on every PR, so
-filing it first would make the **engine's** CI red for everyone. Widen those `projects` lists in the
-same change that adds the reference, never after it.
+project resolving one is no longer `DEP008`. **`apps/converter-worker/`'s two project directories are
+in those lists too, as of RE-358** — and B2-04b is the item that spent the widening: the worker takes
+`Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
+`Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. The rule
+the widening was needed for still stands for the next id: widen the `projects` lists in the **same
+change** that adds the reference, never after it, because `build.yml` runs the gate on every PR and
+a `DEP008` filed on its own makes the **engine's** CI red for everyone.
+
+One divergence inside the lane is worth knowing before it surprises someone: the two services
+resolve **different `Azure.Core` versions** — `1.62.0` in `apps/playground-api`, whose
+`Azure.Data.Tables` 12.12.0 floor lifts it, and `1.55.0` in `apps/converter-worker`, whose graph is
+storage-only. Both are gate-clean (the id is `projects-only` and deliberately unpinned; see the
+`Directory.Packages.props` note on `NU1004`) and both carry `DefaultAzureCredential`, so nothing is
+broken — but the credential's behaviour is a shared assumption resolving to two versions, which is
+worth pinning the day either lane needs it to be.
 And one thing needs no item at all, only knowing: a project wanting `DefaultAzureCredential` must
 **not** reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
 `Azure.Identity.DefaultAzureCredential` itself and arrives with `Azure.Data.Tables`, so

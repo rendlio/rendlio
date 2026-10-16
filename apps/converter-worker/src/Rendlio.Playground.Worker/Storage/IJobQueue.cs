@@ -28,13 +28,14 @@ internal sealed record QueueMessageLease(string MessageId, string PopReceipt, st
 /// The FS-16 §4 <c>conversions</c> queue, as the worker needs it: take one, then delete it.
 /// </summary>
 /// <remarks>
-/// <para>A port, not an <c>Azure.Storage.Queues</c> call, for two reasons. The first is testing: every
-/// FS-16 §5 branch — poison, the hard kill, each exit-code row — is a queue state, and a suite that
-/// needed a container to assert them would be run rarely and trusted less. The second is the lane's
-/// dependency rule: <c>apps/converter-worker/</c> is named in no <c>spec/dependency-policy.json</c>
-/// <c>projects</c> list, so a <c>PackageReference</c> from this tree is <c>DEP008</c> and fails the
-/// <em>engine's</em> CI (apps/README.md, "Dependencies"). The Azure adapter lands in B2-04b, behind
-/// the M1-queue item that widens those rows.</para>
+/// <para>A port, not an <c>Azure.Storage.Queues</c> call, because every FS-16 §5 branch — poison, the
+/// hard kill, each exit-code row — is a queue state, and a suite that needed a container to assert
+/// them would be run rarely and trusted less. It was also the lane's dependency rule when B2-04
+/// landed: <c>apps/converter-worker/</c> was named in no <c>spec/dependency-policy.json</c>
+/// <c>projects</c> list, so a <c>PackageReference</c> from this tree was <c>DEP008</c> and failed the
+/// <em>engine's</em> CI (apps/README.md, "Dependencies"). RE-358 widened those rows and
+/// <see cref="AzureJobQueue"/> is what the deployed worker now gets — the port stayed, because the
+/// first reason did not go away.</para>
 /// <para>There is deliberately no <c>Abandon</c>. FS-16 gives the worker two dispositions — delete the
 /// message (step 9) or leave it alone and let the 120-second visibility timeout redeliver it — and a
 /// third verb would invite a redelivery path the FS does not describe.</para>

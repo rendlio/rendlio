@@ -6,17 +6,20 @@ namespace Rendlio.Playground.Worker.Storage;
 /// </summary>
 /// <remarks>
 /// <para>A port for the same two reasons as <see cref="IJobQueue"/>: the FS-16 §5 branches are
-/// assertable without a container, and this tree may not take an <c>Azure.Storage.Blobs</c> reference
-/// until the M1-queue item widens the <c>spec/dependency-policy.json</c> rows (B2-04b).</para>
+/// assertable without a container, which is what makes the contract suite something that runs on
+/// every push, and the deployed composition stays one graph. <see cref="AzureJobBlobStore"/> is the
+/// implementation the deployed worker gets.</para>
 /// <para>Paths are full blob paths, composed by the worker — <c>results/{jobId}/…</c> comes from
-/// <see cref="Jobs.JobStatus.ResultPath"/>, and the input path arrives on the message. The adapter
-/// resolves them against one container and adds nothing of its own, so what FS-16 §5 spells is what
+/// <see cref="Jobs.JobStatus.ResultPath"/>, and the input path arrives on the message. <b>The first
+/// segment is the container</b> and the rest is the blob within it: FS-16 §6 defines two containers,
+/// and §4's <c>"inputBlob": "uploads/9f3c2d84-.../in.xlsx"</c> is where the API's own upload store
+/// put it. The adapter splits on that and adds nothing of its own, so what FS-16 §5 spells is what
 /// the storage account holds.</para>
-/// <para><b>One container, and only the two FS-16 §6 prefixes.</b> The corpus inbox is a different
-/// container with a different lifetime — <c>uploads/</c> and <c>results/</c> are wiped on the §6
-/// 15-minute rule, <c>corpus-inbox</c> accumulates indefinitely — so it is <see cref="ICorpusInbox"/>
-/// and not a third path here. A port that could address both would make "the worker cannot write to
-/// the corpus unless the submitter opted in" a matter of reading the call sites.</para>
+/// <para><b>Only the two containers FS-16 §6 names.</b> The corpus inbox is a different container
+/// with a different lifetime — <c>uploads/</c> and <c>results/</c> are wiped on the §6 15-minute
+/// rule, <c>corpus-inbox</c> accumulates indefinitely — so it is <see cref="ICorpusInbox"/> and not
+/// a third path here. A port that could address both would make "the worker cannot write to the
+/// corpus unless the submitter opted in" a matter of reading the call sites.</para>
 /// </remarks>
 internal interface IJobBlobStore
 {
