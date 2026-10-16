@@ -153,26 +153,29 @@ public sealed class JobOutputsTests
     }
 
     [Fact]
-    public async Task Given_a_page_selection_that_matches_nothing_When_the_job_completes_Then_it_is_done_with_no_thumbnails()
+    public async Task Given_a_retuned_page_selection_When_the_job_completes_Then_that_is_what_reaches_the_output()
     {
-        // FS-16 §5 step 5's own "(N <= 3)": the CLI may write fewer than were asked for, because a
-        // two-page document has no third page. The count in the done document is what EXISTS, so the
-        // site never offers a thumbnail it cannot fetch — and a run that produced none is still a done
-        // job, because step 5's failure is not the job's.
+        // FS-16 OPEN-2's whole point: retuning the thumbnail count is a revision setting, not a release.
+        // A non-default PLAY_THUMB_PAGES has to reach the C3 vector AND change what is uploaded and
+        // counted — with both at the default, a setting the worker read and then ignored would be
+        // invisible.
         using WorkerScenario scenario = Create(
-            nameof(Given_a_page_selection_that_matches_nothing_When_the_job_completes_Then_it_is_done_with_no_thumbnails),
-            thumbnailPages: "9-9");
+            nameof(Given_a_retuned_page_selection_When_the_job_completes_Then_that_is_what_reaches_the_output),
+            recordInvocations: true,
+            thumbnailPages: "1-2");
 
         await scenario.RunAsync(JobMessages.Body());
 
-        JsonElement status = scenario.Status();
-        status.GetProperty("status").GetString().ShouldBe(JobStatus.Done);
-        status.GetProperty("thumbnails").GetInt32().ShouldBe(0);
+        scenario.ThumbnailInvocations!.SingleVector().ShouldContain("1-2");
 
-        scenario.Blobs.Uploads.Select(upload => upload.BlobPath)
-            .ShouldNotContain(path => path.Contains("thumb-", StringComparison.Ordinal));
-
-        scenario.Logs.Lines.ShouldContain(line => line.Contains("thumbnails incomplete", StringComparison.Ordinal));
+        scenario.Status().GetProperty("thumbnails").GetInt32().ShouldBe(2);
+        scenario.Blobs.Uploads.Select(upload => upload.BlobPath).ShouldBe(
+        [
+            $"results/{JobMessages.JobId}/out.pdf",
+            $"results/{JobMessages.JobId}/report.json",
+            $"results/{JobMessages.JobId}/thumb-1.png",
+            $"results/{JobMessages.JobId}/thumb-2.png",
+        ]);
     }
 
     [Theory]
@@ -187,19 +190,71 @@ public sealed class JobOutputsTests
         // only)." Driven against the publisher directly because the failure has to be the step 5 child
         // and not the conversion: both read PLAY_CLI_CONVERT, so a stub hook that broke one would break
         // the other, and the row would prove nothing about which run failed.
+        //
+        // The runner writes TWO thumbnails and then reports the failure, which is the whole point: a
+        // child that is killed or that exits 3 has usually already flushed something, and a row whose
+        // runner left an empty directory would pass whether the publisher salvaged those files or not.
         using var work = new ScratchJob(nameof(Given_a_thumbnail_run_that_fails_When_the_job_is_published_Then_the_job_is_unaffected) + exitCode);
 
-        int thumbnails = await work.PublishAsync(new FixedCliRunner(exitCode, hardKilled));
+        int thumbnails = await work.PublishAsync(new WritingCliRunner(2, exitCode, hardKilled));
 
+        // Nothing is salvaged. B2-09 mints one SAS URL per page from 1 to this count, so the count is a
+        // promise that thumb-1..thumb-N exist AND are complete — and a child killed mid-write leaves a
+        // torn PNG that satisfies neither. "No preview" beats "a wrong preview the submitter cannot
+        // tell is wrong".
         thumbnails.ShouldBe(0);
 
-        // Step 6 still happened: the document and the report are the submitter's, and the thumbnails
-        // are a convenience.
+        // Step 6 still happened for the two artefacts that ARE the submitter's, and the salvageable
+        // thumbnails are not among the uploads.
         work.Blobs.Uploads.Select(upload => upload.BlobPath).ShouldBe(
         [
             $"results/{JobMessages.JobId}/out.pdf",
             $"results/{JobMessages.JobId}/report.json",
         ]);
+
+        // The files really were there to be salvaged, so the row cannot pass by the runner having
+        // written nothing.
+        Directory.EnumerateFiles(Path.Combine(work.JobDirectory, CliInvocation.ThumbnailDirectoryName))
+            .Count().ShouldBe(2);
+
+        work.Logs.Lines.ShouldContain(line => line.Contains("thumbnails incomplete", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Given_a_thumbnail_run_that_succeeds_When_the_job_is_published_Then_what_it_wrote_is_published()
+    {
+        // The positive control for the theory above, and the reason it can be trusted: the SAME runner,
+        // the SAME two files, differing only in the reported outcome. Without this row "thumbnails
+        // .ShouldBe(0)" would hold just as well for a publisher that never read the directory at all.
+        using var work = new ScratchJob(nameof(Given_a_thumbnail_run_that_succeeds_When_the_job_is_published_Then_what_it_wrote_is_published));
+
+        int thumbnails = await work.PublishAsync(
+            new WritingCliRunner(2, ExitCodes.Warnings, hardKilled: false));
+
+        thumbnails.ShouldBe(2);
+        work.Blobs.Uploads.Select(upload => upload.BlobPath).ShouldBe(
+        [
+            $"results/{JobMessages.JobId}/out.pdf",
+            $"results/{JobMessages.JobId}/report.json",
+            $"results/{JobMessages.JobId}/thumb-1.png",
+            $"results/{JobMessages.JobId}/thumb-2.png",
+        ]);
+    }
+
+    [Fact]
+    public async Task Given_a_successful_thumbnail_run_that_wrote_nothing_When_the_job_is_published_Then_the_count_is_zero()
+    {
+        // FS-16 §5 step 5's own "(N <= 3)": the CLI may write fewer than --pages selected, because a
+        // two-page document has no third page — down to none. The count in the done document is what
+        // exists, so the site never offers a thumbnail it cannot fetch, and this is still a done job.
+        using var work = new ScratchJob(nameof(Given_a_successful_thumbnail_run_that_wrote_nothing_When_the_job_is_published_Then_the_count_is_zero));
+
+        int thumbnails = await work.PublishAsync(
+            new WritingCliRunner(0, ExitCodes.Warnings, hardKilled: false));
+
+        thumbnails.ShouldBe(0);
+        work.Blobs.Uploads.Count.ShouldBe(2);
+        work.Logs.Lines.ShouldContain(line => line.Contains("thumbnails incomplete", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -643,6 +698,68 @@ internal sealed class FixedCliRunner : ICliRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_result);
+    }
+}
+
+/// <summary>
+/// An <see cref="ICliRunner"/> that writes thumbnails into the invocation's own output directory and
+/// then reports whatever outcome it was given.
+/// </summary>
+/// <remarks>
+/// <para>What <see cref="FixedCliRunner"/> cannot express, and the case that matters: a step 5 child
+/// that was hard-killed or exited 3 has usually already flushed part of its output. A runner that left
+/// an empty directory makes "the publisher reported zero" true whether the publisher salvages those
+/// files or ignores them, so it cannot tell the two implementations apart.</para>
+/// <para>The directory comes out of the argument vector rather than being passed in, so the row also
+/// depends on <c>-o</c> being where <see cref="CliInvocation.Thumbnails"/> puts it — a reordering that
+/// slipped past <c>CliContractTests</c> would surface here as files written somewhere the publisher
+/// does not look.</para>
+/// </remarks>
+internal sealed class WritingCliRunner : ICliRunner
+{
+    /// <summary>The PNG signature plus the minimum of a header, so a reader sees a real image.</summary>
+    private static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
+    private readonly int _pages;
+    private readonly CliResult _result;
+
+    /// <summary>Creates the runner.</summary>
+    /// <param name="pages">How many <c>thumb-N.png</c> files to write, from page 1 upwards.</param>
+    /// <param name="exitCode">What to report as the exit code.</param>
+    /// <param name="hardKilled">Whether to report the hard kill as having fired.</param>
+    internal WritingCliRunner(int pages, int exitCode, bool hardKilled)
+    {
+        _pages = pages;
+        _result = new CliResult(exitCode, hardKilled, TimeSpan.FromMilliseconds(1), string.Empty);
+    }
+
+    /// <inheritdoc />
+    public async Task<CliResult> RunAsync(
+        string executable,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        int output = arguments.ToList().IndexOf("-o");
+        output.ShouldBeGreaterThanOrEqualTo(0, "the C3 vector carries no -o");
+
+        string directory = arguments[output + 1];
+        Directory.CreateDirectory(directory);
+
+        for (int page = 1; page <= _pages; page++)
+        {
+            await File.WriteAllBytesAsync(
+                    Path.Combine(directory, CliInvocation.ThumbnailName(page)),
+                    Png,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return _result;
     }
 }
 

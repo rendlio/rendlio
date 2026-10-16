@@ -52,6 +52,12 @@ namespace Rendlio.Playground.Worker.Outputs;
 /// <para><b>Nothing content-derived.</b> The one piece of user data here is the address, which is
 /// the entire point of the message; everything else is a count, an identifier or a schema enum value.
 /// No filename (the worker never receives one), no sheet names, no warning text, no blob path.</para>
+/// <para><b>Delivery is at-least-once, and <c>jobId</c> is the de-duplication key.</b> The worker
+/// enqueues after the terminal <c>status.json</c> and before FS-16 §5 step 9 deletes the queue
+/// message, so a crash in that window redelivers the job and produces a second, byte-identical
+/// message. A queue and a mail queue are two systems with no shared transaction, so no ordering closes
+/// that window — which is why <c>jobId</c> is on the message rather than only in its context, and why
+/// a consumer must treat two messages with the same <c>jobId</c> as one notification.</para>
 /// </remarks>
 internal static class EmailMessage
 {

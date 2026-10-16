@@ -109,7 +109,7 @@ once at boot and validated there, so a malformed value fails the revision rather
 | `PLAY_POISON_DEQUEUES` | `3` | FS-16 §4's threshold; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
 | `PLAY_HARD_KILL_SECONDS` | `90` | FS-16 §5 step 3's backstop. Refused at or above the 120 s visibility timeout |
 | `PLAY_WORK_ROOT` | `/tmp` | the tmpfs mount per-job directories are created under |
-| `PLAY_THUMB_PAGES` | `1-3` | step 5's `--pages`; a setting because **FS-16 OPEN-2** may retune the count. Validated against the FS-10 §2 grammar at boot |
+| `PLAY_THUMB_PAGES` | `1-3` | step 5's `--pages`; a setting because **FS-16 OPEN-2** may retune the count. Must be `all` or a **leading contiguous range from 1** — stricter than FS-10 §2, see below |
 | `PLAY_THUMB_DPI` | `96` | step 5's `--dpi`; same OPEN-2 reason. Refused outside FS-10 §2's 96…600 |
 | `PLAY_CORPUS_INBOX_ENABLED` | `false` | whether the FS-16 §3.1 corpus copy runs at all (**B2-OPEN-1**) |
 | `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
@@ -177,10 +177,20 @@ count, an identifier, or a value from a closed schema enum. `Outputs.EmailMessag
 the only place the shape exists; `EmailMessageTests` pins it byte for byte, because property order is
 what makes the document reproducible (FS-00 §3 R4).
 
-**Enqueued exactly once, and after the terminal `status.json`.** That order is FS-16 §5's own — step
-8 follows step 6 — and it is also what makes "once" true: an e-mail sent *before* a status write that
-then failed would leave the message on the queue, and the redelivery would send a second one. A
-failure to enqueue is logged at error level and **not** retried; see below.
+**Enqueued after the terminal `status.json`, and delivered at-least-once.** The order is FS-16 §5's
+own — step 8 follows step 6 — and it is what removes the large duplicate window: an e-mail sent
+*before* a status write that then failed would leave the message on the queue, and the redelivery
+would send a second one for every failed write.
+
+One window it does not remove, and **B2-13 has to handle it**: the enqueue precedes step 9's queue
+delete, so a crash or a shutdown-cancellation between the two redelivers the job and produces a
+second, byte-identical message. A queue and a mail queue are two systems with no shared transaction,
+so no ordering closes that — which is why `jobId` is a top-level field rather than only a context
+value. **Two messages with the same `jobId` are one notification.** Within a single delivery the
+enqueue happens exactly once; across redeliveries it is at-least-once.
+
+A failure to enqueue is logged at error level and **not** retried; see "What fails a job among the
+outputs" below.
 
 ## The corpus inbox — FS-16 §3.1, and the one store that is never wiped
 
@@ -250,9 +260,23 @@ day is proven against, and neither suite would notice. `CliContractTests` has th
 the CLI may write fewer than `--pages` selected, because a two-page document has no third page. So
 the worker reads the produced files back out of `{workRoot}/{jobId}/thumbs/` and the `done`
 document's `thumbnails` is their count — which is what the site can actually fetch. Read off the
-directory rather than probed by index, so nothing here assumes an upper bound on `PLAY_THUMB_PAGES`;
-one consequence for ops is that the value should stay a **leading contiguous range**, because the
-site addresses thumbnails as `thumb-1` … `thumb-N`.
+directory rather than probed by index, so nothing here assumes an upper bound on `PLAY_THUMB_PAGES`.
+
+**…but only a successful run's files are read at all.** A run that was hard-killed or that exited
+3/4/5 publishes nothing, whatever it left behind. The reason is the consumer: B2-09's status endpoint
+mints one SAS URL per page from `1` to the `thumbnails` count, so the count is a promise that
+`thumb-1` … `thumb-N` all exist *and are complete*. A child killed mid-write leaves a torn PNG that
+satisfies neither, and one that exited 3 or 4 was told by FS-10 §4 to leave no partial output but had
+no chance to act on it. Salvaging a subset would trade "no preview" for "a wrong preview", and a
+submitter cannot tell the second one is wrong. `JobOutputsTests` has the pair of rows that pin it —
+the same fake writing the same two files, differing only in the outcome it reports.
+
+**That count is a range, which is why `PLAY_THUMB_PAGES` is validated more strictly than FS-10 §2.**
+The grammar there allows gaps (`1,4-5`); this refuses them and requires `all` or a leading contiguous
+range from 1. `1,4-5` is three pages, so the `done` response would advertise three thumbnails of which
+two were never produced. The coupling to B2-09 is real either way — the choice is between enforcing it
+at boot and writing it down in prose, and this service's doctrine is that a malformed value fails the
+revision rather than every job it touches.
 
 **Shutdown is not the hard kill,** even though both cancel the same wait. The child is terminated
 either way, but a cancelled job did not fail — the replica is leaving — so nothing is written and

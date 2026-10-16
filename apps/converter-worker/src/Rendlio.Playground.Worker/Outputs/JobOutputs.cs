@@ -48,10 +48,12 @@ internal sealed partial class JobOutputs : IJobOutputs
     /// <param name="logger">Where this publisher's own log goes.</param>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
-    /// Public on an internal type for the same reason <see cref="JobRunner"/>'s is: the DI container
-    /// resolves only public constructors.
+    /// Internal, unlike <see cref="JobRunner"/>'s: that one is <c>AddSingleton&lt;JobRunner&gt;()</c> and
+    /// so is activated by the container, which resolves only public constructors.
+    /// <see cref="WorkerHost"/> builds this one from an explicit factory — it has to, because the step 5
+    /// runner is not the <see cref="ICliRunner"/> the container holds — so nothing reflects over it.
     /// </remarks>
-    public JobOutputs(
+    internal JobOutputs(
         WorkerSettings settings,
         ICliRunner thumbnailCli,
         IJobBlobStore blobs,
@@ -135,6 +137,14 @@ internal sealed partial class JobOutputs : IJobOutputs
     /// <c>"thumbnails": 0</c> — and the job's real outcome is untouched. Cancellation is the exception:
     /// that is the replica shutting down, and the runner needs it to propagate so the message goes back
     /// for redelivery rather than being retired as a job that finished.</para>
+    /// <para><b>A run that did not succeed publishes nothing, whatever it left behind.</b> The directory
+    /// is not even read on that path, and the reason is the consumer: B2-09 mints one SAS URL per page
+    /// from <c>1</c> to the <c>thumbnails</c> count, so the count is a promise that <c>thumb-1</c> …
+    /// <c>thumb-N</c> all exist and are complete. A child that was hard-killed mid-write leaves a file
+    /// that satisfies neither — a torn PNG the site would present as a page of the document — and one
+    /// that exited 3 or 4 was told by FS-10 §4 to leave no partial output but had no chance to act on
+    /// it. Publishing a salvaged subset would trade "no preview" for "a wrong preview", which is the
+    /// worse of the two and the one a submitter cannot tell is wrong.</para>
     /// </remarks>
     private async Task<IReadOnlyList<int>> ThumbnailsAsync(
         JobArtefacts artefacts,
@@ -160,10 +170,14 @@ internal sealed partial class JobOutputs : IJobOutputs
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            IReadOnlyList<int> pages = Produced(directory);
+            // Only a successful run's output is read at all: see the remark above for why a salvaged
+            // subset of a killed run's files is worse than none.
+            bool succeeded = !result.HardKilled && ExitCodes.IsSuccess(result.ExitCode);
+            IReadOnlyList<int> pages = succeeded ? Produced(directory) : [];
 
-            if (result.HardKilled || !ExitCodes.IsSuccess(result.ExitCode) || pages.Count == 0)
+            if (!succeeded || pages.Count == 0)
             {
+                // `Produced` is the number PUBLISHED, so the log line and the done document agree.
                 ThumbnailsIncomplete(_logger, jobId, result.ExitCode, result.HardKilled, pages.Count);
             }
 
@@ -221,13 +235,21 @@ internal sealed partial class JobOutputs : IJobOutputs
     /// message (§7)."
     /// </summary>
     /// <remarks>
-    /// Both halves of the gate, and neither is redundant. A failed conversion must not e-mail anyone
-    /// about a result that does not exist, and a job that asked for no e-mail must not be told about
-    /// itself. A failure to enqueue is logged at error level and swallowed: the alternative is letting
-    /// the exception retire nothing, so the message is redelivered, the workbook is converted again and
-    /// the recipient is at risk of two e-mails — and "exactly once per job" is the criterion this step
-    /// is held to. No ops alert: FS-16 §5 step 4 pairs alerts with exit 5 and the hard kill, and adding
-    /// a third occasion would be adding to the contract.
+    /// <para>Both halves of the gate, and neither is redundant. A failed conversion must not e-mail
+    /// anyone about a result that does not exist, and a job that asked for no e-mail must not be told
+    /// about itself.</para>
+    /// <para>A failure to enqueue is logged at error level and swallowed. Letting the exception out
+    /// would retire nothing, so the message would be redelivered, the workbook converted again, and the
+    /// recipient put at risk of two e-mails — a worse outcome than the notification this one drops. No
+    /// ops alert: FS-16 §5 step 4 pairs alerts with exit 5 and the hard kill, and adding a third
+    /// occasion would be adding to the contract.</para>
+    /// <para><b>At-least-once, not exactly-once, and the difference is one window.</b> Enqueuing after
+    /// the terminal <c>status.json</c> is what removes the large window — every failed status write
+    /// would otherwise re-send — but this call still precedes FS-16 §5 step 9's
+    /// <c>DeleteAsync</c>, so a crash or a shutdown between the two redelivers the job and enqueues a
+    /// second notification. Nothing here can close that: the queue and the mail queue are two systems
+    /// with no shared transaction. The message carries <c>jobId</c>, which is the de-duplication key
+    /// B2-13 needs, and <see cref="Outputs.EmailMessage"/>'s own remarks say so.</para>
     /// </remarks>
     private async Task EnqueueEmailAsync(JobCompletion completion, CancellationToken cancellationToken)
     {
