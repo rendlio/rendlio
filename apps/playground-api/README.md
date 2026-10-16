@@ -18,27 +18,21 @@ here is reachable from `src/`. A clean convert reports no warnings and exits 0.
 
 B2-07 landed the host every later endpoint plugs into: the §3 error envelope, the §3.3 sample
 gallery, the §3.1 kill switch, and the first rung of the two POST ladders. B2-09 added the §3.2
-status route on top of it, B2-11 the §8.2 app-layer rate limit as step 3 of those ladders, and
+status route on top of it, B2-11 the §8.2 app-layer rate limit as step 3 of those ladders,
 B2-08 the whole of the §3.1 conversion ladder — all twelve steps, the upload, the §4 queue message
-and the §9 counters. B2-09a then landed the Azure adapters underneath the status
-route, so that route now serves too.
+and the §9 counters — and B2-10 the §3.4 diagnose ladder, which is that same ladder. B2-09a then
+landed the Azure adapters underneath the status route, so that route now serves too.
 
 | Route | Status | Notes |
 |---|---|---|
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
 | `GET /v1/conversions/{jobId}` | **complete** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy, reading the §6 containers with the app's managed identity. Answers `501 not_implemented` only on a revision with no storage configured. See below. |
-| `POST /v1/conversions` | **complete** | FS-16 §3.1, all twelve steps in §3.1's order. `501 not_implemented` on a revision with no storage account — see "The conversion ladder". |
-| `POST /v1/diagnose` | **steps 1 and 3** | The kill-switch gate, the §8.2 rate check, then `501 not_implemented`. B2-10 lands the rest, *below* those two and never above the gate. |
+| `POST /v1/conversions` | **complete** | FS-16 §3.1, all twelve steps in §3.1's order. `501 not_implemented` on a revision with no storage account — see "The upload ladder". |
+| `POST /v1/diagnose` | **complete** | FS-16 §3.4 — the *same* twelve steps, in the same order, with the same codes. Two differences and no others: `mode: "diagnose"` on the queue message, and `options.pdfa` refused. See "The diagnose ladder". |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
 
-`501` on the diagnose route rather than a fabricated `202`: the route has to exist now — the site
-island and the kill-switch drill (B2-19) need something to call, and `play-killswitch-body` is a
-fixture on this path — but claiming to have accepted a diagnosis would be a lie the caller could not
-detect.
-
-Not here yet, and not by omission: the diagnose ladder's own rungs, and the artefact-download
-side of storage. Those are B2-10 and its follow-ups, and they register in *this* host —
-through the same seam the storage adapters came in on.
+Not here yet, and not by omission: the artefact-download side of storage. That is a follow-up, and it
+registers in *this* host — through the same seam the storage adapters came in on.
 
 ---
 
@@ -133,10 +127,10 @@ caused. `apps-ci.yml`'s `playground` job runs Azurite as a service container, an
 ## Running it locally
 
 Nothing in the local loop has to touch Azure, and nothing in it needs a real secret. With no storage
-setting the FS-16 §8.2 rate limiter allows every request and says so once at startup, and
-`POST /v1/conversions` answers `501 not_implemented` because steps 10 and 11 have nowhere to go,
-as does `GET /v1/conversions/{jobId}` for every identifier alike — see "Storage, locally"
-below for pointing them all at one Azurite instead. The Turnstile secret is
+setting the FS-16 §8.2 rate limiter allows every request and says so once at startup, and both POST
+routes answer `501 not_implemented` because steps 10 and 11 have nowhere to go, as does
+`GET /v1/conversions/{jobId}` for every identifier alike — see "Storage, locally" below for pointing
+them all at one Azurite instead. The Turnstile secret is
 `TURNSTILE_SECRET_KEY`; locally it takes Cloudflare's **published** always-passes test value, and
 with no value at all every upload is refused `403 turnstile_failed`.
 
@@ -166,7 +160,12 @@ curl -s -X POST http://localhost:8080/v1/conversions \
   -F 'options={"pdfa":false}'
 # {"jobId":"2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90","statusUrl":"/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90"}
 
-curl -s -X POST http://localhost:8080/v1/diagnose
+# The §3.4 ladder: identical fields, and a statusUrl on the CONVERSIONS path — §3.4 polls the same
+# route. Swap `false` for `true` above and this one is 400 bad_options.
+curl -s -X POST http://localhost:8080/v1/diagnose \
+  -F file=@book.xlsx \
+  -F turnstileToken=XXXX.DUMMY.TOKEN.XXXX \
+  -F 'options={"pdfa":false}'
 
 # 501 with no storage setting — locally there is no blob service to read.
 curl -s http://localhost:8080/v1/conversions/2f681b04-1c0e-4b41-9c3d-6a1f5e7d8a90
@@ -476,8 +475,8 @@ island switches state on the member's presence, so an ordinary failure must not 
 | `turnstile_failed` | 403 | FS-16 §3.1 step 5 — siteverify did not answer success, for any reason. |
 | `unsupported_type` | 415 | FS-16 §3.1 steps 6 and 7 — the extension, or the first bytes, are not a workbook this service converts. |
 | `encrypted_file` | 422 | FS-16 §3.1 step 7 — a CFB wrapper. The one message on this ladder that tells the caller what to do. |
-| `bad_options` | 400 | FS-16 §3.1 step 8 — the `options` JSON is not the object §3.1 specifies. |
-| `not_implemented` | 501 | A route whose ladder lands in a later work item, or a revision with no storage account. |
+| `bad_options` | 400 | FS-16 §3.1 step 8 — the `options` JSON is not the object §3.1 specifies. On `/v1/diagnose`, also an `options.pdfa` that asked for PDF/A (§3.4). |
+| `not_implemented` | 501 | A revision with no storage account (either POST route), or the status route before its blob adapter is registered. |
 | `not_found` | 404 | No route matched — or, on the status route, no such job (FS-16 §3.2). One code, because there is one kind of "not found" on this API; the two carry different sentences, because "no such path" would be false about a path that exists. |
 | `method_not_allowed` | 405 | The path exists; that method does not. |
 | `error` | 500 | An unhandled exception. Also the fallback for any other status that would otherwise answer with an empty body. |
@@ -528,11 +527,17 @@ The document carries asset **paths**, not URLs, and the service resolves them ag
 
 ---
 
-## The conversion ladder — `POST /v1/conversions`
+## The upload ladder — `POST /v1/conversions` and `POST /v1/diagnose`
 
 FS-16 §3.1, all twelve steps, **in §3.1's order**, fail fast, first failure wins. The body is
 `multipart/form-data` with `file` (binary, required, ≤ 10 MB), `turnstileToken` (string, required)
 and `options` (a JSON string, optional).
+
+**One ladder serves both POST routes.** §3.4 specifies the diagnose endpoint as "identical fields and
+identical validation ladder to §3.1 … same guards, same error codes", so there is one pipeline
+(`Endpoints/UploadLadder.cs`) parameterised by mode rather than two copies of twelve rungs somebody
+has to keep in step. Everything in this section is true of both routes; "The diagnose ladder" below
+is the two places they differ.
 
 | # | The rung | Refusal |
 |---|---|---|
@@ -543,11 +548,11 @@ and `options` (a JSON string, optional).
 | 5 | Turnstile siteverify, server-side | `403 turnstile_failed` |
 | 6 | Filename extension ∈ {`.xlsx`, `.xlsm`}, case-insensitive | `415 unsupported_type` |
 | 7 | First 4 bytes `50 4B 03 04`; first 8 bytes `D0 CF 11 E0 A1 B1 1A E1` | `422 encrypted_file` for the CFB wrapper, `415 unsupported_type` for anything else |
-| 8 | `options` JSON — unknown fields rejected, `email` ≤ 254 chars and a plausible shape | `400 bad_options` |
+| 8 | `options` JSON — unknown fields rejected, `email` ≤ 254 chars and a plausible shape; on `/v1/diagnose`, also no `pdfa: true` (§3.4) | `400 bad_options` |
 | 9 | `jobId = Guid.NewGuid()`, lower-case hyphenated | — |
 | 10 | Upload `uploads/{jobId}/in.xlsx`, `application/octet-stream` | — |
-| 11 | Enqueue the §4 message | — |
-| 12 | `202 { "jobId": "…", "statusUrl": "/v1/conversions/{jobId}" }` | — |
+| 11 | Enqueue the §4 message — `mode` is the route's | — |
+| 12 | `202 { "jobId": "…", "statusUrl": "/v1/conversions/{jobId}" }` — the conversions path from **both** routes | — |
 
 **The order is the contract, and it is testable.** An oversized request carrying a bad token is
 `413`, not `403`; a bad token on a `.pdf` is `403`, not `415`; a password-protected workbook named
@@ -627,10 +632,11 @@ is this lane's documented fallback (`[OPEN]` 14).
 Those six members and no others, base64-encoded on the queue per the Azure convention — which is a
 decision that has to be stated on the producing side, because `Azure.Storage.Queues` 12.x sends the
 bytes as they are while a Functions queue trigger decodes base64 by default, and two halves of one
-queue disagreeing about it is a message the worker cannot read. `mode` is `convert` from this ladder;
-B2-10's diagnose ladder writes `diagnose` onto the **same** queue, which is why §4 has a
-discriminator rather than two queues. The **120-second visibility timeout is the consumer's
-concern** (§4 says so) and is not set here.
+queue disagreeing about it is a message the worker cannot read. `mode` names the route the job came
+in on — `convert` or `mode: "diagnose"` — onto the **same** queue, which is why §4 has a
+discriminator rather than two queues. Nothing else in the message varies by mode: same
+`schemaVersion`, same `inputBlob` shape, same four-member `options`. The **120-second visibility
+timeout is the consumer's concern** (§4 says so) and is not set here.
 
 `corpusOptIn` is the URS COR-03 / PLAY-22 checkbox and defaults to **false** — a consent that
 defaulted to true would be no consent at all. `options` is strict: an unknown member, a member of
@@ -645,7 +651,10 @@ Two counters, on the `Rendlio.Playground.Api` meter, by §9's exact names and la
 - `rendlio_play_uploads_total{outcome=accepted|rejected}`
 - `rendlio_play_upload_rejected_total{reason=size|rate|turnstile|extension|magic|encrypted|options|disabled}`
 
-**No label value is ever derived from the request** — only those constants reach an instrument, and
+**One pair for both POST routes, with no `mode` dimension** — a diagnose rejection counts in the same
+series a conversion's does, and §3.4's own refusal counts under `options` because it *is* step 8
+(`[OPEN]` 16). **No label value is ever derived from the request** — only those constants reach an
+instrument, and
 the meter refuses anything else rather than publishing it. A metric dimension is as public as a log
 line and is retained longer. The exporter that publishes them is B2-14; it subscribes to the meter
 by name and changes nothing here, which is why the counters exist before it does — a counter added
@@ -657,9 +666,51 @@ breakdown (`[OPEN]` 12).
 
 Steps 10 and 11 have nowhere to go, so the ladder says so rather than fabricating a `202` — checked
 below rung 3, so a closed playground still answers `503` and a caller out of quota still answers
-`429`, and above the parse, so a caller's 10 MB is not read only to be thrown away. That is what the
-route answered before this work item and what the local loop still gets. A 4xx here would tell a
-caller their perfectly good request was the problem.
+`429`, and above the parse, so a caller's 10 MB is not read only to be thrown away. That is what both
+POST routes answered before their ladders landed and what the local loop still gets. A 4xx here would
+tell a caller their perfectly good request was the problem.
+
+---
+
+## The diagnose ladder — `POST /v1/diagnose`
+
+FS-16 §3.4. The section above is this route, in full, with **two** differences and no others. The
+privacy property is the whole point of the endpoint: the report "is produced from structure only; no
+PDF, no thumbnails, no cell content is ever rendered or stored" (§3.4, FS-09 diagnose mode, ENG-12) —
+so this service stores `uploads/{jobId}/in.xlsx` and nothing else, and there is no code path here that
+could write an artefact.
+
+**1. The queue message carries `mode: "diagnose"`.** Same queue, same six members, same
+`inputBlob` — the worker runs `rendlio diagnose` instead of a conversion, and the discriminator is
+the whole of how it knows.
+
+**2. `options.pdfa` is refused — `400 bad_options`.** It is step 8's code because it is step 8's
+rule, so a caller cannot tell it from an unknown-member refusal: same status, same message, same §9
+`reason`. `pdfa: false` is accepted (`[OPEN]` 15).
+
+**This API is the only place that rule is enforced**, which is why it is a rung rather than a note.
+The worker carries `options.pdfa` straight into its invocation — `--format pdfa` (FS-16 §5 step 3) —
+and its diagnose path has no separate guard, so a `pdfa: true` that got past step 8 would reach the
+CLI as a request to *produce a document* for a job whose whole contract is that none exists.
+
+And the three things §3.4 explicitly does **not** change, each of which would be an easy accident:
+
+| | |
+|---|---|
+| `statusUrl` | `/v1/conversions/{jobId}`, from this route too. §3.4: "status is polled via the same `GET /v1/conversions/{jobId}`" — there is deliberately no `GET /v1/diagnose/{jobId}`, and no `POST /v1/diagnose/{jobId}` grammar of any kind. |
+| the §8.2 allowance | One counter for both routes: "10/h and 30/day per IP (conversions + diagnoses combined)". The endpoint is not part of the rate-limit key, so nothing about which route was called reaches the limiter. |
+| the §9 counters | The same two instruments and the same eight `reason` values. No `mode` label (`[OPEN]` 16). |
+
+**What a finished diagnosis looks like** is the status route's business, and §3.4 fixes it there: a
+`done` diagnose job carries `reportUrl` **only** — never `resultUrl`, never `thumbnails`, and no SAS
+is minted for either. The `mode` discriminator in `status.json` is what the resolver reads to know;
+see "`status.json` — the contract with the worker" below, and `[OPEN]` 3 for why that field had to
+exist at all.
+
+The end-to-end row (`play-diagnose-privacy`) against a real `rendlio diagnose` is B2-18's. This
+lane's suite answers the API's whole half of it: the POST writes one blob and queues one
+`mode: "diagnose"` message, and a poll for that job answers `reportUrl` alone having asked for
+exactly one grant.
 
 ---
 
@@ -864,7 +915,7 @@ CI run.
 
 ## `[OPEN]` items against FS-16
 
-Fourteen things this lane needed and FS-16 does not state. Every one is implemented as a documented
+Sixteen things this lane needed and FS-16 does not state. Every one is implemented as a documented
 fallback and every one belongs in FS-16's own table; none was guessed silently.
 
 1. **The API's own CORS.** §6 specifies Storage CORS ("allow origin `https://rendlio.com`, method
@@ -878,10 +929,10 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    (`Cache-Control`, `Content-Language`, `Content-Length`, `Content-Type`, `Expires`,
    `Last-Modified`, `Pragma`); `Retry-After` is not among them, so an unexposed one is correct on
    the wire and `null` to `response.headers.get('Retry-After')` — the §3.1 step 3 refusal reaching
-   the island with its actionable half missing. **The rule for the headers B2-08 and B2-10 add
-   next:** a response header this API sets that the island has to read must be named on the policy
+   the island with its actionable half missing. **The rule for the next header anyone
+   adds:** a response header this API sets that the island has to read must be named on the policy
    too, one at a time. Never the `*` wildcard, which would expose every future header without
-   anyone deciding to.
+   anyone deciding to. B2-08 and B2-10 both landed without needing one.
 2. **Where the `samples` container is published.** §3.3 says the gallery lives in a "public-read
    `samples` blob container" but never names that container's public host. Inventing one in a
    committed file would be inventing infrastructure, so the file carries paths and
@@ -960,6 +1011,26 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
 14. **How long siteverify gets.** §3.1 step 5 specifies the call and no timeout. Fallback: ten
     seconds, then the fail-closed arm. It is an abuse control in front of an upload, and a caller
     waiting on a challenge check is a caller watching a spinner.
+15. **Whether `options.pdfa: false` is a rejected `options.pdfa`.** §3.4 says "`options.pdfa` is
+    rejected (`400 bad_options`)" and does not say whether the MEMBER or the REQUEST is what is
+    rejected — the two readings differ on exactly one input, `{"pdfa": false}`. Fallback: the
+    request. A diagnose run renders nothing, so there is nothing for PDF/A-2b to be a conformance
+    level *of* — and a `pdfa: false` states exactly what a diagnose job does anyway, while the
+    stricter reading would make the single upload form on `rendlio.com` serialise a different
+    `options` object per route, which is a shape B1 has already mocked from the FS text. The
+    stricter reading is one `||` away in `ConversionOptions.IsAllowedIn` if FS-16 answers otherwise.
+    Either way `{"pdfa": true}` is `400 bad_options`, which is what §13's `play-diagnose-privacy`
+    depends on.
+16. **Whether the §9 counters distinguish the two ladders.** §9's two names and eight `reason`
+    values were written against §3.1, and §3.4 — which adds a route and a refusal — adds nothing to
+    them. Fallback: one pair of instruments for both routes, no `mode` dimension, and §3.4's
+    `options.pdfa` refusal counted under `options` because it is step 8. A ninth label or a second
+    dimension would be inventing part of the contract B2-14's exporter and the ops dashboards read.
+    The cost is real and is stated rather than hidden: a dashboard cannot tell a diagnose rejection
+    from a conversion's, so "uploads are being refused" will not say which endpoint. What answers
+    that question instead is the accepted-job **log** line, which names the mode in §4's spelling —
+    the same token the queue message carries — so an operator can correlate the two by hand. Giving
+    the counters the label is an FS-16 §9 amendment, not this lane's to invent.
 
 **Two more, adjacent, that are observations rather than fallbacks.** The digest is a plain SHA-256
 over a public salt, so it pseudonymises rather than protects — see "What the hash does, and does not

@@ -65,9 +65,11 @@ public sealed class KillSwitchBodyFixtureTests
     [InlineData("/v1/diagnose")]
     public async Task With_the_switch_on_the_gate_is_open_and_the_ladder_is_honest(string path)
     {
-        // B2-07 is step 1 of the ladder only: the gate, then a refusal that says so. 501 rather
-        // than a fabricated 202 — claiming to have accepted a conversion would be a lie the caller
-        // could not detect. B2-08 and B2-10 replace this arm, below the gate, never above it.
+        // Both ladders are complete now, and this server has no storage account — so the honest
+        // answer below the gate is 501 rather than a fabricated 202, on either route. Claiming to
+        // have accepted a conversion, or a diagnosis, would be a lie the caller could not detect.
+        // The gate is what this row is about: it is above the storage check, so a CLOSED playground
+        // still answers 503 (the rows above) rather than this 501.
         await using PlaygroundServer server = await PlaygroundServer.StartAsync(
             (PlaygroundSettings.EnabledKey, "true"));
 

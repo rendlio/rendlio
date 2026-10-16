@@ -10,6 +10,12 @@ namespace Rendlio.Playground.Api.Metrics;
 /// all written against those strings, so they live in one place rather than at each call site. The
 /// exporter that publishes them is B2-14 — this is the abstraction it wires, which is why the
 /// interface exists at all rather than a <c>Meter</c> being reached for directly in the endpoint.</para>
+/// <para><b>One pair of counters for both POST ladders, with no <c>mode</c> dimension.</b> §9's names
+/// and labels were written for §3.1 and §3.4 adds none of its own, so a diagnose rejection counts in
+/// exactly the same series a convert one does. Splitting them — or adding a ninth label, or a second
+/// dimension — would be inventing part of the contract B2-14's exporter and the ops dashboards read.
+/// Recorded as an FS-16 §9 <c>[OPEN]</c> in the lane README, because it does mean a dashboard cannot
+/// tell the two ladders apart.</para>
 /// <para><b>Step 4 has no <c>reason</c>, and that is an FS-16 §9 [OPEN] rather than an omission
 /// here.</b> The eight labels §9 lists cover ladder steps 1, 2, 3, 5, 6, 7 (twice) and 8 — there is
 /// no value for step 4's <c>missing_field</c>. Inventing a ninth would be inventing part of the
@@ -21,7 +27,7 @@ namespace Rendlio.Playground.Api.Metrics;
 internal interface IUploadMetrics
 {
     /// <summary>
-    /// Counts one accepted conversion — FS-16 §3.1 step 12 answered 202.
+    /// Counts one accepted job — FS-16 §3.1 step 12 answered 202, on either POST route.
     /// </summary>
     /// <remarks>
     /// Emitted after the blob and the queue message are both written, so the counter means "this
@@ -76,6 +82,7 @@ internal static class UploadMetricNames
 internal static class UploadOutcomes
 {
     /// <summary>FS-16 §3.1 step 12 — the job was stored, enqueued and answered 202.</summary>
+    /// <remarks>A diagnose job too: §3.4 shares §3.1's ladder and therefore its step 12.</remarks>
     internal const string Accepted = "accepted";
 
     /// <summary>Any rung of the ladder refused.</summary>
@@ -112,7 +119,10 @@ internal static class UploadRejectionReasons
     /// <summary>Step 7 — the CFB wrapper Excel puts an encrypted workbook in.</summary>
     internal const string Encrypted = "encrypted";
 
-    /// <summary>Step 8 — the <c>options</c> JSON is not the object §3.1 specifies.</summary>
+    /// <summary>
+    /// Step 8 — the <c>options</c> JSON is not the object §3.1 specifies, or (§3.4, diagnose only)
+    /// it asked for PDF/A. One label for one rung: §9 names no second value for it.
+    /// </summary>
     internal const string Options = "options";
 
     /// <summary>Every value §9 lists, in ladder order.</summary>

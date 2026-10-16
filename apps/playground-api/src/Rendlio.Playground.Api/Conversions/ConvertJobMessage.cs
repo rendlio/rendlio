@@ -6,8 +6,8 @@ namespace Rendlio.Playground.Api.Conversions;
 
 /// <summary>
 /// The FS-16 §4 queue message, the whole of it:
-/// <c>{ "schemaVersion": 1, "jobId": "…", "mode": "convert", "inputBlob": "uploads/…/in.xlsx",
-/// "options": { … }, "enqueuedUtc": "…" }</c>.
+/// <c>{ "schemaVersion": 1, "jobId": "…", "mode": "convert"|"diagnose",
+/// "inputBlob": "uploads/…/in.xlsx", "options": { … }, "enqueuedUtc": "…" }</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>This is a contract with a consumer written from the same FS text</b> — the Lane B
@@ -35,12 +35,15 @@ internal sealed record ConvertJobMessage
     internal const int CurrentSchemaVersion = 1;
 
     /// <summary>The <c>mode</c> the FS-16 §3.1 conversion ladder enqueues.</summary>
-    /// <remarks>
-    /// A constant rather than a parameter: §3.4's diagnose ladder is B2-10's, it enqueues
-    /// <c>diagnose</c>, and the discriminator belongs to whichever ladder wrote the message. One
-    /// queue, two modes, and this file only ever writes the one it is the ladder for.
-    /// </remarks>
     internal const string ConvertMode = "convert";
+
+    /// <summary>The <c>mode</c> the FS-16 §3.4 diagnose ladder enqueues.</summary>
+    /// <remarks>
+    /// One queue and two modes, which is why §4 has a discriminator rather than two queues: §3.4's
+    /// worker "runs <c>rendlio diagnose</c>" over the same upload, and the difference is the
+    /// pipeline rather than the transport.
+    /// </remarks>
+    internal const string DiagnoseMode = "diagnose";
 
     /// <summary>
     /// The instant format §4's example uses: whole seconds, UTC, <c>Z</c>.
@@ -76,10 +79,18 @@ internal sealed record ConvertJobMessage
     [JsonPropertyOrder(1)]
     public required string JobId { get; init; }
 
-    /// <summary>Which pipeline the worker runs. Always <see cref="ConvertMode"/> from this ladder.</summary>
+    /// <summary>
+    /// Which pipeline the worker runs — <see cref="ConvertMode"/> or <see cref="DiagnoseMode"/>.
+    /// </summary>
+    /// <remarks>
+    /// <c>required</c> rather than defaulted to <see cref="ConvertMode"/>, and that is the failure
+    /// direction that matters: a defaulted discriminator would let a future producer forget the
+    /// member and have a diagnose job run as a conversion — rendering a workbook somebody asked us
+    /// only to look at. <see cref="For"/> is the one thing that sets it.
+    /// </remarks>
     [JsonPropertyName("mode")]
     [JsonPropertyOrder(2)]
-    public string Mode { get; init; } = ConvertMode;
+    public required string Mode { get; init; }
 
     /// <summary>
     /// The uploaded workbook's path, container included: <c>uploads/{jobId}/in.xlsx</c>.
@@ -100,12 +111,22 @@ internal sealed record ConvertJobMessage
 
     /// <summary>Composes the §4 message for one accepted job.</summary>
     /// <param name="jobId">The step 9 identifier.</param>
+    /// <param name="mode">
+    /// Which ladder accepted it — the route, never anything the caller supplied.
+    /// </param>
     /// <param name="options">The step 8 options.</param>
     /// <param name="enqueuedUtc">The clock's reading at step 11.</param>
     /// <returns>The message.</returns>
     /// <exception cref="ArgumentException"><paramref name="jobId"/> is null or blank.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
-    internal static ConvertJobMessage For(string jobId, ConversionOptions options, DateTimeOffset enqueuedUtc)
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="mode"/> is not one of the two pipelines §4 spells.
+    /// </exception>
+    internal static ConvertJobMessage For(
+        string jobId,
+        Jobs.JobMode mode,
+        ConversionOptions options,
+        DateTimeOffset enqueuedUtc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
         ArgumentNullException.ThrowIfNull(options);
@@ -113,6 +134,7 @@ internal sealed record ConvertJobMessage
         return new ConvertJobMessage
         {
             JobId = jobId,
+            Mode = Wire(mode),
             InputBlob = Jobs.JobBlobs.UploadsContainer + "/" + Jobs.JobBlobs.Upload(jobId),
             Options = new ConvertJobOptions
             {
@@ -128,6 +150,26 @@ internal sealed record ConvertJobMessage
     /// <summary>The message as the bytes that go on the queue.</summary>
     /// <returns>The UTF-8 JSON.</returns>
     internal BinaryData ToPayload() => new(JsonSerializer.SerializeToUtf8Bytes(this, WireOptions));
+
+    /// <summary>How a pipeline is spelled on the wire — §4's two values and no third.</summary>
+    /// <remarks>
+    /// <para>The <see cref="Jobs.JobMode"/> enum is this service's in-process name for the pair of
+    /// pipelines; this method is the PRODUCER's spelling table for it, and
+    /// <c>Jobs.JobStatusDocument</c> holds the READER's. Two tables rather than one shared
+    /// attribute-driven mapping, because §4 (the message this service writes) and §5 step 6 (the
+    /// record the worker writes) are two contracts that happen to agree today — a rename forced on
+    /// one of them must not silently move the other.</para>
+    /// <para>An unrecognised value throws rather than falling back to <see cref="ConvertMode"/>, for
+    /// the reason the reader refuses an unrecognised <c>mode</c>: defaulting is the one direction
+    /// that leaks, because it would run a rendering pipeline over a workbook whose owner asked only
+    /// for a diagnosis.</para>
+    /// </remarks>
+    private static string Wire(Jobs.JobMode mode) => mode switch
+    {
+        Jobs.JobMode.Convert => ConvertMode,
+        Jobs.JobMode.Diagnose => DiagnoseMode,
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "not an FS-16 §4 pipeline"),
+    };
 }
 
 /// <summary>

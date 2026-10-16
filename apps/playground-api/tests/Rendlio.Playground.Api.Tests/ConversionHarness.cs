@@ -14,7 +14,7 @@ internal readonly record struct MultipartBody(byte[] Bytes, string ContentType);
 
 /// <summary>
 /// The deployed service with the FS-16 §3.1 ladder's four dependencies substituted, and the requests
-/// the site island makes of it.
+/// the site island makes of it — at either POST route, because §3.4 runs the same ladder.
 /// </summary>
 /// <remarks>
 /// <para><b>What is replaced, and nothing else:</b> the two storage ports, the clock, and the
@@ -233,7 +233,7 @@ internal sealed class ConversionHarness : IAsyncDisposable
         return new MultipartBody(body.ToArray(), "multipart/form-data; boundary=" + Boundary);
     }
 
-    /// <summary>Posts a composed body to <c>POST /v1/conversions</c>.</summary>
+    /// <summary>Posts a composed body to one of the two FS-16 POST ladders.</summary>
     /// <param name="body">The body.</param>
     /// <param name="address">The caller's address.</param>
     /// <param name="chunked">
@@ -241,20 +241,30 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// <c>Content-Length</c> at all — FS-16 §13's "lying Content-Length" case.
     /// </param>
     /// <param name="origin">A browser <c>Origin</c>, when the test is about CORS.</param>
+    /// <param name="path">
+    /// Which ladder to post to. <c>/v1/conversions</c> unless a test says otherwise — the parameter
+    /// exists so the §3.4 suites can send BYTE-FOR-BYTE the same request to the other route, which is
+    /// what "identical fields and identical validation ladder" has to mean to be testable.
+    /// </param>
     /// <returns>The response. The caller owns it.</returns>
     internal Task<HttpResponseMessage> PostAsync(
         MultipartBody body,
         string address = Address,
         bool chunked = false,
-        string? origin = null) =>
-        PostRawAsync(body.ContentType, body.Bytes, address, chunked, origin);
+        string? origin = null,
+        string path = PlaygroundEndpoints.ConversionsPath) =>
+        PostRawAsync(body.ContentType, body.Bytes, address, chunked, origin, path);
 
     /// <summary>Posts a valid FS-16 §3.1 request.</summary>
     /// <param name="options">The <c>options</c> field, or null to omit it.</param>
     /// <param name="address">The caller's address.</param>
+    /// <param name="path">Which ladder to post to.</param>
     /// <returns>The response. The caller owns it.</returns>
-    internal Task<HttpResponseMessage> PostValidAsync(string? options = null, string address = Address) =>
-        PostAsync(Body(Workbook(), options: options), address);
+    internal Task<HttpResponseMessage> PostValidAsync(
+        string? options = null,
+        string address = Address,
+        string path = PlaygroundEndpoints.ConversionsPath) =>
+        PostAsync(Body(Workbook(), options: options), address, path: path);
 
     /// <summary>Posts an arbitrary body, for the cases that are not a multipart form at all.</summary>
     /// <param name="contentType">The <c>Content-Type</c> to declare.</param>
@@ -262,20 +272,20 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// <param name="address">The caller's address.</param>
     /// <param name="chunked">Whether to send it chunked.</param>
     /// <param name="origin">A browser <c>Origin</c>.</param>
+    /// <param name="path">Which ladder to post to.</param>
     /// <returns>The response. The caller owns it.</returns>
     internal async Task<HttpResponseMessage> PostRawAsync(
         string contentType,
         byte[] bytes,
         string address = Address,
         bool chunked = false,
-        string? origin = null)
+        string? origin = null,
+        string path = PlaygroundEndpoints.ConversionsPath)
     {
         using var content = new ByteArrayContent(bytes);
         content.Headers.TryAddWithoutValidation("Content-Type", contentType);
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            new Uri(PlaygroundEndpoints.ConversionsPath, UriKind.Relative))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
         {
             Content = content,
         };

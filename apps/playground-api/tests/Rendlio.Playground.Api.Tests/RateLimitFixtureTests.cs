@@ -60,6 +60,10 @@ public sealed class RateLimitFixtureTests
     {
         // FS-16 §8.2: "10/h and 30/day per IP (conversions + diagnoses combined)". Six of one and
         // four of the other is ten, so the eleventh is refused whichever route it arrives on.
+        //
+        // Here the ten requests are counted on their way to a 501, which is this server's honest
+        // answer with no storage account and is what makes the point about the KEY without any
+        // storage in the picture. DiagnoseLadderTests has the twin where all ten are ACCEPTED.
         var store = new InMemoryRateLimitCounterStore();
         await using PlaygroundServer server = await StartAsync(store, "2026-08-24T13:30:00Z");
 

@@ -1,7 +1,8 @@
 namespace Rendlio.Playground.Api.Conversions;
 
 /// <summary>
-/// FS-16 §3.1 step 12's body: <c>{ "jobId": "…", "statusUrl": "/v1/conversions/{jobId}" }</c>.
+/// FS-16 §3.1 step 12's body: <c>{ "jobId": "…", "statusUrl": "/v1/conversions/{jobId}" }</c> — from
+/// both POST ladders, because §3.4 polls "the same <c>GET /v1/conversions/{jobId}</c>".
 /// </summary>
 /// <param name="JobId">The step 9 identifier, lower-case hyphenated.</param>
 /// <param name="StatusUrl">

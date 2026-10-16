@@ -150,7 +150,7 @@ internal static class PlaygroundApiHost
         // FS-16 §3.1's rungs 5 and 10 to 12, and the §9 counters. Also all TryAdd, and also
         // registered whatever the storage settings say: what is absent without a storage account is
         // the upload port and the queue port, and the conversion ladder answers 501 rather than
-        // pretending — see Endpoints.ConversionEndpoint.
+        // pretending — see Endpoints.UploadLadder.
         ConversionServices.Add(builder.Services, settings, builder.Configuration);
 
         SampleGalleryResponse gallery = SampleGallery.Load(settings.SamplesBaseUrl);

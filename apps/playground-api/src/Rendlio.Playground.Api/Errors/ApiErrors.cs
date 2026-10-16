@@ -7,11 +7,14 @@ namespace Rendlio.Playground.Api.Errors;
 /// The error codes this work item's surface can return, and the results that carry them.
 /// </summary>
 /// <remarks>
-/// FS-16 §3 fixes the envelope and §3.1 names every code the conversion ladder returns; it
+/// <para>FS-16 §3 fixes the envelope and §3.1 names every code the conversion ladder returns; it
 /// publishes no catalogue for the codes a bare framework response would otherwise return with no
 /// body at all. Recorded as an FS-16 [OPEN]; the documented fallback is the three additional codes
 /// (<see cref="NotFound"/>, <see cref="MethodNotAllowed"/>, <see cref="Unexpected"/>) plus
-/// <see cref="NotImplemented"/>, kept deliberately few. B2-10 brings the diagnose ladder's own.
+/// <see cref="NotImplemented"/>, kept deliberately few.</para>
+/// <para>The diagnose ladder adds none of its own. §3.4 gives it the "same error codes" as §3.1 and
+/// its one extra refusal is <see cref="BadOptions"/> — step 8's code, because the rule it breaks is
+/// step 8's rule.</para>
 /// </remarks>
 internal static class ApiErrors
 {
@@ -39,7 +42,10 @@ internal static class ApiErrors
     /// <summary>FS-16 §3.1 step 7 — a CFB wrapper, which is how Excel stores an encrypted workbook.</summary>
     internal const string EncryptedFile = "encrypted_file";
 
-    /// <summary>FS-16 §3.1 step 8 — the <c>options</c> JSON is not the object §3.1 specifies.</summary>
+    /// <summary>
+    /// FS-16 §3.1 step 8 — the <c>options</c> JSON is not the object §3.1 specifies. On the §3.4
+    /// diagnose ladder, also an <c>options.pdfa</c> that asked for PDF/A.
+    /// </summary>
     internal const string BadOptions = "bad_options";
 
     /// <summary>
@@ -188,11 +194,12 @@ internal static class ApiErrors
                 "This workbook is password-protected. Remove the password in Excel and upload it again."),
             statusCode: StatusCodes.Status422UnprocessableEntity);
 
-    /// <summary>The FS-16 §3.1 step 8 refusal: 400 <c>bad_options</c>.</summary>
+    /// <summary>The FS-16 §3.1 step 8 refusal — and §3.4's <c>options.pdfa</c> one: 400 <c>bad_options</c>.</summary>
     /// <remarks>
-    /// It names neither the offending member nor its value. An unknown field is rejected precisely
-    /// so a caller cannot probe what this service accepts, and echoing the field back would answer
-    /// the probe.
+    /// It names neither the offending member nor its value, and it does not say which of step 8's
+    /// rules refused. An unknown field is rejected precisely so a caller cannot probe what this
+    /// service accepts, and echoing the field back — or giving the diagnose route's pdfa refusal a
+    /// message of its own — would answer the probe.
     /// </remarks>
     /// <returns>The 400 result.</returns>
     internal static IResult BadOptionsResult() =>

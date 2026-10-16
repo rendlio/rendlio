@@ -19,8 +19,8 @@ holds the playground service; it holds no engine code and never will.
 All five exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
-SAS minting sit behind two ports awaiting their Azure adapter; B2-08 and B2-10 plug the rest of the
-two POST ladders into it.
+SAS minting sit behind two ports awaiting their Azure adapter; B2-08 landed the §3.1 ladder in full
+and B2-10 the §3.4 one, which is the same ladder under a second route.
 `apps/converter-worker/` is the FS-16 §4 queue consumer and the whole of §5 bar step 7 as of B2-05 —
 B2-04 landed the status documents, the child-process invocation, the exit-code mapping, the hard
 kill, the poison path and the tmpfs lifecycle (steps 1–4 and 9), and B2-05 adds the row C3 thumbnail

@@ -264,6 +264,48 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_readme_documents_both_post_routes_the_service_actually_maps()
+    {
+        // Verb and path together, read out of the code. The route table at the top of the README is
+        // where a reader learns what this service answers, and §3.4's ladder went from "steps 1 and
+        // 3" to complete without its path moving — so nothing else in this suite would notice that
+        // table going stale.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain(
+            "`POST " + Endpoints.PlaygroundEndpoints.ConversionsPath + "`", Case.Sensitive);
+        readme.ShouldContain(
+            "`POST " + Endpoints.PlaygroundEndpoints.DiagnosePath + "`", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_readme_documents_the_FS_16_section_4_mode_the_diagnose_ladder_writes()
+    {
+        // `convert` is pinned as a JSON value by the queue-message block above. §3.4's mode never
+        // appears in a block — there is one canonical §4 example, and a second would be a second
+        // thing to keep true — so it is documented in prose, and this is what ties that prose to the
+        // producer's constant. The discriminator is the whole of how the worker tells the two
+        // pipelines apart, so a README spelling it differently would be a README the worker's author
+        // could be misled by.
+        LaneFiles.ReadText(LaneFiles.ReadmeRelativePath).ShouldContain(
+            "`mode: \"" + Conversions.ConvertJobMessage.DiagnoseMode + "\"`", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_readme_documents_the_one_refusal_the_two_ladders_do_not_share()
+    {
+        // §3.4's `options.pdfa` rule is the only thing about this API a client has to branch on per
+        // route, and its reading is an [OPEN] — `pdfa: false` is accepted — so the README has to
+        // carry BOTH halves or a B1 client would be mocked from half a rule. The code is pinned by
+        // ConversionOptionsTests; this is the prose.
+        string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
+
+        readme.ShouldContain("`options.pdfa`", Case.Sensitive);
+        readme.ShouldContain("`pdfa: false`", Case.Sensitive);
+        readme.ShouldContain("`" + Errors.ApiErrors.BadOptions + "`", Case.Sensitive);
+    }
+
+    [Fact]
     public void The_readme_documents_the_status_route_the_service_actually_maps()
     {
         // Verb and path together: the README's route table is where a reader learns both, and §3.4

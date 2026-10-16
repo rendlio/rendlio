@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Rendlio.Playground.Api.Conversions;
+using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Tests.Fakes;
@@ -242,18 +243,40 @@ public sealed class UploadMetricsTests
     }
 
     [Fact]
-    public async Task The_diagnose_ladder_publishes_nothing()
+    public async Task An_accepted_diagnosis_counts_in_the_same_series_a_conversion_does()
     {
-        // B2-10 owns the diagnose ladder's metric decisions. Counting its 501 as a rejected upload
-        // would put a number nobody chose on a dashboard.
+        // §3.4 adds nothing to §9: the same two counters, the same label values, and no `mode`
+        // dimension — so one accepted job on either route is one `outcome=accepted`. Splitting the
+        // series, or adding a ninth label, would be inventing part of the contract B2-14's exporter
+        // and the ops dashboards read (an FS-16 §9 [OPEN] in the lane README).
         await using ConversionHarness harness = await ConversionHarness.StartAsync();
         using RecordedMeasurements metrics = Watch(harness);
 
-        using HttpResponseMessage response = await harness.Server.Client.PostAsync(
-            new Uri("/v1/diagnose", UriKind.Relative), content: null);
+        using HttpResponseMessage response = await harness.PostValidAsync(
+            path: PlaygroundEndpoints.DiagnosePath);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NotImplemented);
-        metrics.All.ShouldBeEmpty();
+        RecordedMeasurement counted = metrics.On(UploadMetricNames.UploadsTotal).ShouldHaveSingleItem();
+        counted.Value.ShouldBe(1);
+        counted.Tag(UploadMetricNames.OutcomeLabel).ShouldBe("accepted");
+
+        metrics.On(UploadMetricNames.UploadRejectedTotal).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_diagnose_rejection_carries_the_same_reason_a_conversion_rejection_would()
+    {
+        // The §3.4 refusal that has no §3.1 twin — `options.pdfa` on the diagnose route — still
+        // counts under §9's `options`, because it IS step 8. A label of its own would be a ninth
+        // value nobody chose.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync();
+        using RecordedMeasurements metrics = Watch(harness);
+
+        using HttpResponseMessage response = await harness.PostValidAsync(
+            """{"pdfa":true}""", path: PlaygroundEndpoints.DiagnosePath);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        ShouldHaveCounted(metrics, UploadRejectionReasons.Options);
     }
 
     [Fact]
