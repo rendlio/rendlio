@@ -336,6 +336,13 @@ step 5 thumbnails, and the rows that are about steps 1–4 and 9 should not pay 
 assert on. `WorkerHostTests` is what holds the **deployed** registration to the real
 `Outputs.JobOutputs`, so the substitution cannot hide a host that composes the wrong one.
 
+**`StubCli.ValidWorkbook()` is byte-stable, and it has to be told to be.** `ZipArchive` defaults an
+entry's `LastWriteTime` to the current instant and writes it into the local and central headers, so
+two calls either side of a second boundary returned *different bytes* — which made every row that
+stored the workbook and then compared it against a freshly built one a coin flip. Measured, not
+supposed: the §3.1 corpus row failed about one run in three before `StubCli.FixtureInstant` pinned it.
+One row in `JobOutputsTests` asserts the fixture against itself, which is what keeps it pinned.
+
 Two step 5 rows cannot go through the scenario at all, and the reason is worth knowing before adding
 a third: the conversion and the thumbnail run **read the same setting** (`PLAY_CLI_CONVERT`, because
 row C3 is a `convert` invocation), so a stub hook that made one fail would make both fail and the row

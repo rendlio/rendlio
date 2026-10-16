@@ -379,6 +379,17 @@ public sealed class JobOutputsTests
     }
 
     [Fact]
+    public void Given_the_workbook_fixture_When_it_is_built_twice_Then_the_bytes_are_identical()
+    {
+        // The guard behind the row above, and behind every other row that compares stored bytes to a
+        // freshly built fixture. ZipArchive stamps each entry's LastWriteTime from the current instant
+        // by default and writes it into the headers, so two calls either side of a second boundary
+        // returned different bytes — a coin flip on a two-second test, and it failed about one run in
+        // three before StubCli.FixtureInstant pinned it. This row is what keeps it pinned.
+        StubCli.ValidWorkbook().ShouldBe(StubCli.ValidWorkbook());
+    }
+
+    [Fact]
     public async Task Given_corpus_opt_in_When_the_inbox_is_disabled_Then_nothing_is_copied()
     {
         // B2-OPEN-1's default: off until the container exists. A playground deployed before it must not
