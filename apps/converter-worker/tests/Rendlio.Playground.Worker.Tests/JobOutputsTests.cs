@@ -553,12 +553,200 @@ public sealed class JobOutputsTests
         Directory.Exists(scenario.JobDirectory()).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task Given_a_retuned_dpi_When_the_job_completes_Then_that_is_what_reaches_the_C3_vector()
+    {
+        // The other half of FS-16 OPEN-2 — "config, default 3 @ 96 dpi". PLAY_THUMB_PAGES is pinned
+        // above; PLAY_THUMB_DPI had nothing between WorkerSettingsTests (the value is READ) and
+        // CliContractTests (the vector spells whatever it is HANDED), so a settings property the
+        // publisher never passed on would have been invisible in both.
+        using WorkerScenario scenario = Create(
+            nameof(Given_a_retuned_dpi_When_the_job_completes_Then_that_is_what_reaches_the_C3_vector),
+            recordInvocations: true,
+            thumbnailDpi: 150);
+
+        await scenario.RunAsync(JobMessages.Body());
+
+        IReadOnlyList<string> vector = scenario.ThumbnailInvocations!.SingleVector();
+        vector.ShouldBe(
+        [
+            "convert",
+            Path.Combine(scenario.JobDirectory(), JobMessage.InputFileName),
+            "-o",
+            Path.Combine(scenario.JobDirectory(), CliInvocation.ThumbnailDirectoryName),
+            "--format", "png",
+            "--dpi", "150",
+            "--pages", "1-3",
+            "--png-pattern", "thumb-{page}.png",
+        ]);
+
+        // Still a done job with its thumbnails: a retune changes the images, not the outcome.
+        scenario.Status().GetProperty("thumbnails").GetInt32().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Given_more_than_nine_thumbnails_When_they_are_published_Then_they_go_up_in_page_order()
+    {
+        // `Produced` orders by PAGE NUMBER and not by name, and past nine that is the difference between
+        // 1, 2, 3 ... 12 and 1, 10, 11, 12, 2, 3 ... — `thumb-10.png` sorts before `thumb-2.png` as
+        // text. A leading contiguous `PLAY_THUMB_PAGES` of `1-12` is a legal setting (OPEN-2 may retune
+        // upwards), so this is a reachable configuration and not a hypothetical, and the count that
+        // reaches the done document is what B2-09 mints thumb-1 .. thumb-N from.
+        using var work = new ScratchJob(nameof(Given_more_than_nine_thumbnails_When_they_are_published_Then_they_go_up_in_page_order));
+
+        int thumbnails = await work.PublishAsync(
+            new WritingCliRunner(12, ExitCodes.Clean, hardKilled: false));
+
+        thumbnails.ShouldBe(12);
+        work.Blobs.Uploads
+            .Select(upload => upload.BlobPath)
+            .Where(path => path.EndsWith(".png", StringComparison.Ordinal))
+            .ShouldBe(Enumerable.Range(1, 12).Select(page => $"results/{JobMessages.JobId}/thumb-{page}.png"));
+    }
+
+    [Fact]
+    public async Task Given_a_file_that_is_not_a_thumbnail_beside_them_When_the_job_is_published_Then_it_is_neither_counted_nor_uploaded()
+    {
+        // The count is the count of THUMBNAILS, not of files in the directory — B2-09 turns it into one
+        // SAS URL per page, so anything else the directory picked up would advertise a page that does
+        // not exist. `CliContractTests` pins the name reader in isolation; this pins that the publisher
+        // is the thing that uses it, on names a CLI could plausibly leave behind (a sidecar, a temp file,
+        // a page-less spelling of the pattern).
+        using var work = new ScratchJob(nameof(Given_a_file_that_is_not_a_thumbnail_beside_them_When_the_job_is_published_Then_it_is_neither_counted_nor_uploaded));
+
+        int thumbnails = await work.PublishAsync(
+            new WritingCliRunner(
+                2,
+                ExitCodes.Clean,
+                hardKilled: false,
+                alsoWrite: ["thumb-.png", "thumb-0.png", "thumb-1.png.tmp", "manifest.json"]));
+
+        thumbnails.ShouldBe(2);
+        work.Blobs.Uploads.Select(upload => upload.BlobPath).ShouldBe(
+        [
+            $"results/{JobMessages.JobId}/out.pdf",
+            $"results/{JobMessages.JobId}/report.json",
+            $"results/{JobMessages.JobId}/thumb-1.png",
+            $"results/{JobMessages.JobId}/thumb-2.png",
+        ]);
+
+        // The row cannot pass by the runner having written nothing: six files, two of them thumbnails.
+        Directory.EnumerateFiles(Path.Combine(work.JobDirectory, CliInvocation.ThumbnailDirectoryName))
+            .Count().ShouldBe(6);
+    }
+
+    [Fact]
+    public async Task Given_a_done_job_whose_document_is_missing_When_it_is_published_Then_the_rest_of_step_6_still_happens()
+    {
+        // The deliberate decision at JobOutputs' "a missing artefact is logged, not thrown": on `done`
+        // the CLI has written what FS-10 §4 says it writes, so an absent out.pdf is a CLI-contract
+        // violation and not a storage problem — re-running it would produce the same outcome three more
+        // times. So the one upload is skipped, NAMED in the log, and the rest of step 6 proceeds. It is
+        // reasoned about in the file and in the README and nothing measured it.
+        using var work = new ScratchJob(nameof(Given_a_done_job_whose_document_is_missing_When_it_is_published_Then_the_rest_of_step_6_still_happens));
+        File.Delete(Path.Combine(work.JobDirectory, CliInvocation.OutputFileName));
+
+        int thumbnails = await work.PublishAsync(
+            new WritingCliRunner(2, ExitCodes.Clean, hardKilled: false));
+
+        // No exception, and everything that DID exist still went up — including the thumbnails, which
+        // come after the missing document in step 6's order.
+        thumbnails.ShouldBe(2);
+        work.Blobs.Uploads.Select(upload => upload.BlobPath).ShouldBe(
+        [
+            $"results/{JobMessages.JobId}/report.json",
+            $"results/{JobMessages.JobId}/thumb-1.png",
+            $"results/{JobMessages.JobId}/thumb-2.png",
+        ]);
+
+        // Named, not just counted: an operator reading this line has to know WHICH artefact was absent.
+        work.Logs.Lines.ShouldContain(
+            line => line.Contains("produced no out.pdf to upload", StringComparison.Ordinal)
+                && line.Contains(JobMessages.JobId, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Given_a_cancelled_completion_When_step_8_is_reached_Then_the_cancellation_is_not_swallowed()
+    {
+        // The counterpart of the step 5 cancellation row, on the other side of the status write.
+        // `CompleteAsync` swallows every failure by design — a redelivery would convert the workbook
+        // again and risk a second e-mail — and cancellation is the one thing that must still cross it:
+        // it means the replica is shutting down, so the runner needs it to propagate rather than go on
+        // to delete the queue message as though the job had been retired.
+        using var work = new ScratchJob(nameof(Given_a_cancelled_completion_When_step_8_is_reached_Then_the_cancellation_is_not_swallowed));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => work.CompleteAsync(
+                JobMessages.Body(email: "someone@example.invalid"),
+                cancelled.Token));
+
+        work.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Given_a_cancelled_completion_When_the_corpus_copy_is_reached_Then_the_cancellation_is_not_swallowed()
+    {
+        // Same rule for the §3.1 copy, isolated: no `options.email`, so step 8 returns without touching
+        // the token and the only thing that can throw is the copy. A broad catch that ate this would
+        // turn a rolling deployment into jobs whose messages were deleted with nothing copied.
+        using var work = new ScratchJob(
+            nameof(Given_a_cancelled_completion_When_the_corpus_copy_is_reached_Then_the_cancellation_is_not_swallowed),
+            corpusInboxEnabled: true);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => work.CompleteAsync(
+                JobMessages.Body(email: null, corpusOptIn: true),
+                cancelled.Token));
+
+        work.Corpus.Copies.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Given_a_redelivered_job_When_it_runs_a_second_time_Then_both_deliveries_produce_the_same_bytes()
+    {
+        // At-least-once, stated as a measurement rather than as a paragraph. FS-16 §4 can redeliver a
+        // message whose step 8 already ran (the enqueue precedes step 9's DeleteAsync), so B2-13 and the
+        // corpus both have to be able to treat the second delivery as the first — which only works if
+        // the second is byte-identical and lands on the same path. `jobId` is the de-duplication key
+        // exactly because these bytes carry no delivery-specific field.
+        using WorkerScenario scenario = Create(
+            nameof(Given_a_redelivered_job_When_it_runs_a_second_time_Then_both_deliveries_produce_the_same_bytes),
+            corpusInboxEnabled: true);
+
+        string body = JobMessages.Body(email: "someone@example.invalid", corpusOptIn: true);
+        await scenario.RunAsync(body);
+        await scenario.RunAsync(body, dequeueCount: 2);
+
+        // Two notifications, and a consumer can only dedupe them if they are the same message.
+        scenario.Emails.Sent.Count.ShouldBe(2);
+        scenario.Emails.Sent[1].ShouldBe(scenario.Emails.Sent[0]);
+
+        // The corpus is the one FS-16 store that is never wiped, so a second delivery must overwrite
+        // one blob rather than accumulate a second: same path, same bytes, named by job id alone.
+        scenario.Corpus.Copies.Count.ShouldBe(2);
+        scenario.Corpus.Copies.Select(copy => copy.BlobPath).Distinct()
+            .ShouldHaveSingleItem().ShouldBe($"xlsx/{JobMessages.JobId}");
+        scenario.Corpus.Copies[1].Content.ShouldBe(scenario.Corpus.Copies[0].Content);
+
+        // And the terminal document, which the browser poll reads: running, done, running, done.
+        scenario.Blobs.Writes.Count.ShouldBe(4);
+        scenario.Blobs.Writes[3].Content.ShouldBe(scenario.Blobs.Writes[1].Content);
+        scenario.Queue.Deleted.Count.ShouldBe(2);
+    }
+
     /// <summary>Creates a scenario with the real publisher wired over the in-memory ports.</summary>
     private static WorkerScenario Create(
         string name,
         IReadOnlyDictionary<string, string>? environment = null,
         bool recordInvocations = false,
         string? thumbnailPages = null,
+        int? thumbnailDpi = null,
         bool corpusInboxEnabled = false,
         bool corpusCopyFailed = false)
     {
@@ -568,6 +756,7 @@ public sealed class JobOutputsTests
             recordInvocations: recordInvocations,
             publish: true,
             thumbnailPages: thumbnailPages,
+            thumbnailDpi: thumbnailDpi,
             corpusInboxEnabled: corpusInboxEnabled,
             corpusCopyFailed: corpusCopyFailed);
 
@@ -591,7 +780,11 @@ internal sealed class ScratchJob : IDisposable
 
     /// <summary>Lays out <c>{root}/{jobId}/</c> with an input, a document and a report.</summary>
     /// <param name="name">A name unique within the suite; it becomes the scratch directory's.</param>
-    internal ScratchJob(string name)
+    /// <param name="corpusInboxEnabled">
+    /// <c>PLAY_CORPUS_INBOX_ENABLED</c> (B2-OPEN-1), for the rows that drive
+    /// <see cref="CompleteAsync"/> and need the §3.1 copy to be reachable at all.
+    /// </param>
+    internal ScratchJob(string name, bool corpusInboxEnabled = false)
     {
         ArgumentNullException.ThrowIfNull(name);
 
@@ -612,7 +805,8 @@ internal sealed class ScratchJob : IDisposable
             WorkerSettings.DefaultConversionsQueue,
             _root,
             WorkerSettings.DefaultPoisonDequeues,
-            TimeSpan.FromSeconds(30));
+            TimeSpan.FromSeconds(30),
+            corpusInboxEnabled: corpusInboxEnabled);
     }
 
     /// <summary>The job's own directory.</summary>
@@ -624,6 +818,12 @@ internal sealed class ScratchJob : IDisposable
     /// <summary>Where step 6's artefacts went.</summary>
     internal InMemoryBlobStore Blobs { get; } = new();
 
+    /// <summary>The FS-16 §7 queue step 8 produces onto.</summary>
+    internal InMemoryEmailQueue Emails { get; } = new();
+
+    /// <summary>The FS-16 §3.1 corpus inbox.</summary>
+    internal InMemoryCorpusInbox Corpus { get; } = new();
+
     /// <summary>Every log line the publisher wrote.</summary>
     internal RecordingLoggerProvider Logs { get; } = new();
 
@@ -633,21 +833,9 @@ internal sealed class ScratchJob : IDisposable
     /// <returns>The thumbnail count the publisher reported.</returns>
     internal async Task<int> PublishAsync(ICliRunner thumbnailCli, CancellationToken cancellationToken = default)
     {
-        using ILoggerFactory factory = LoggerFactory.Create(builder =>
-        {
-            builder.SetMinimumLevel(LogLevel.Trace);
-            builder.AddProvider(Logs);
-        });
+        using ILoggerFactory factory = Factory();
 
-        var outputs = new JobOutputs(
-            Settings,
-            thumbnailCli,
-            Blobs,
-            new InMemoryEmailQueue(),
-            new InMemoryCorpusInbox(),
-            factory.CreateLogger<JobOutputs>());
-
-        return await outputs.PublishAsync(
+        return await Outputs(factory, thumbnailCli).PublishAsync(
                 new JobArtefacts(
                     JobMessageParser.Parse(JobMessages.Body()),
                     JobDirectory,
@@ -655,6 +843,34 @@ internal sealed class ScratchJob : IDisposable
                     Path.Combine(JobDirectory, CliInvocation.ReportFileName),
                     ExitCodes.Warnings,
                     Pages: 3),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs step 8 and the FS-16 §3.1 corpus copy through the real <see cref="JobOutputs"/>.
+    /// </summary>
+    /// <remarks>
+    /// The <c>done</c> half of <see cref="JobOutputs.CompleteAsync"/>'s world, driven without a
+    /// conversion for the same reason <see cref="PublishAsync"/> is: a row about what
+    /// <em>cancellation</em> does to step 8 has to be able to hand it a token that is already cancelled,
+    /// which a scenario driving the whole runner cannot — the runner would never reach step 8.
+    /// </remarks>
+    /// <param name="body">The FS-16 §4 message, for <c>options.email</c> and <c>options.corpusOptIn</c>.</param>
+    /// <param name="cancellationToken">Passed straight through.</param>
+    /// <returns>A task that completes when both have been attempted.</returns>
+    internal async Task CompleteAsync(string body, CancellationToken cancellationToken = default)
+    {
+        using ILoggerFactory factory = Factory();
+
+        await Outputs(factory, new FixedCliRunner(ExitCodes.Clean, hardKilled: false))
+            .CompleteAsync(
+                new JobCompletion(
+                    JobMessageParser.Parse(body),
+                    JobDirectory,
+                    JobOutcome.Done(ExitCodes.Warnings, pages: 3),
+                    Report: null,
+                    Thumbnails: 0),
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -674,6 +890,16 @@ internal sealed class ScratchJob : IDisposable
             // A leftover temp directory is not worth failing a green row over.
         }
     }
+
+    private ILoggerFactory Factory() =>
+        LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Trace);
+            builder.AddProvider(Logs);
+        });
+
+    private JobOutputs Outputs(ILoggerFactory factory, ICliRunner thumbnailCli) =>
+        new(Settings, thumbnailCli, Blobs, Emails, Corpus, factory.CreateLogger<JobOutputs>());
 }
 
 /// <summary>An <see cref="ICliRunner"/> that starts no process and reports a fixed result.</summary>
@@ -722,15 +948,25 @@ internal sealed class WritingCliRunner : ICliRunner
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
 
     private readonly int _pages;
+    private readonly IReadOnlyList<string> _alsoWrite;
     private readonly CliResult _result;
 
     /// <summary>Creates the runner.</summary>
     /// <param name="pages">How many <c>thumb-N.png</c> files to write, from page 1 upwards.</param>
     /// <param name="exitCode">What to report as the exit code.</param>
     /// <param name="hardKilled">Whether to report the hard kill as having fired.</param>
-    internal WritingCliRunner(int pages, int exitCode, bool hardKilled)
+    /// <param name="alsoWrite">
+    /// File names to write into the same directory that are <em>not</em> thumbnails, so a row can pin
+    /// that the count the <c>done</c> document publishes is the count of thumbnails and not of files.
+    /// </param>
+    internal WritingCliRunner(
+        int pages,
+        int exitCode,
+        bool hardKilled,
+        IReadOnlyList<string>? alsoWrite = null)
     {
         _pages = pages;
+        _alsoWrite = alsoWrite ?? [];
         _result = new CliResult(exitCode, hardKilled, TimeSpan.FromMilliseconds(1), string.Empty);
     }
 
@@ -756,6 +992,12 @@ internal sealed class WritingCliRunner : ICliRunner
                     Path.Combine(directory, CliInvocation.ThumbnailName(page)),
                     Png,
                     cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        foreach (string name in _alsoWrite)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(directory, name), Png, cancellationToken)
                 .ConfigureAwait(false);
         }
 
