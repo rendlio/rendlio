@@ -263,7 +263,16 @@ public sealed class RateLimitSettingsTests
         // Deliberately NOT a boot failure: refusing to start would make one missing environment
         // variable take down GET /v1/samples too, and that gallery is what the site island falls
         // back TO. FS-16 §8.1 ranks the layers — Cloudflare's rule is the authoritative one.
-        using WebApplication app = PlaygroundApiHost.Build([]);
+        //
+        // "Neither shape" is spelled as two EMPTY entries rather than two absent keys. Absent, the
+        // environment provider underneath answers, and a developer who exported
+        // PLAY_STORAGE_EMULATOR — the value this lane's own README tells them to set — gets the
+        // table-backed limiter here: a red test that says nothing about the code. See
+        // PlaygroundServer.ConfigurationWithoutAmbientStorage, which is the one place that decides
+        // what an unnamed PLAY_STORAGE_* is worth for this whole suite.
+        using WebApplication app = PlaygroundApiHost.Build(
+            [],
+            builder => builder.AddInMemoryCollection(PlaygroundServer.ConfigurationWithoutAmbientStorage()));
 
         app.Services.GetRequiredService<IRateLimiter>().ShouldBeOfType<UnconfiguredRateLimiter>();
     }
@@ -306,12 +315,14 @@ public sealed class RateLimitSettingsTests
     [Fact]
     public void A_configured_storage_account_gets_the_table_backed_limiter()
     {
+        // Masked as well, in the other direction: naming ONE storage shape leaves the other to the
+        // environment provider, and both set is a boot failure by design — so with
+        // PLAY_STORAGE_ACCOUNT exported this test failed on "both are set" before the mask, without
+        // ever reaching the limiter it is about.
         using WebApplication app = PlaygroundApiHost.Build(
             [],
-            builder => builder.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                [PlaygroundSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
-            }));
+            builder => builder.AddInMemoryCollection(PlaygroundServer.ConfigurationWithoutAmbientStorage(
+                (PlaygroundSettings.StorageEmulatorKey, "UseDevelopmentStorage=true"))));
 
         // Resolving the limiter builds the TableServiceClient and nothing else — no round trip, so
         // this test needs no emulator running.

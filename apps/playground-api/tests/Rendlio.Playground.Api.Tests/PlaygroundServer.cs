@@ -28,7 +28,11 @@ namespace Rendlio.Playground.Api.Tests;
 /// environment variables. Environment variables are process-global, so two tests with different
 /// kill-switch settings would race; configuration added by
 /// <see cref="PlaygroundApiHost.Build"/> is per-instance
-/// and, being added last, also overrides anything the ambient environment happens to define.</para>
+/// and, being added last, also overrides anything the ambient environment happens to define —
+/// <b>for the keys a test names</b>. A key no test mentions is absent from the collection, and the
+/// environment provider underneath it answers instead. See
+/// <see cref="ConfigurationWithoutAmbientStorage"/> for the two keys where that is not survivable
+/// and what this fixture does about it.</para>
 /// </remarks>
 internal sealed class PlaygroundServer : IAsyncDisposable
 {
@@ -70,7 +74,9 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// <summary>Boots the service with the given configuration.</summary>
     /// <param name="settings">
     /// Configuration entries, highest precedence. A null value leaves the key absent rather than
-    /// present-and-empty, which is how the "unset" cases are expressed.
+    /// present-and-empty, which is how the "unset" cases are expressed — except for the two
+    /// <c>PLAY_STORAGE_*</c> keys, which are present-and-empty whatever a test says. See
+    /// <see cref="ConfigurationWithoutAmbientStorage"/> for why the difference exists.
     /// </param>
     /// <returns>The running server.</returns>
     internal static Task<PlaygroundServer> StartAsync(params (string Key, string? Value)[] settings) =>
@@ -150,9 +156,7 @@ internal sealed class PlaygroundServer : IAsyncDisposable
         Action<IServiceCollection>? configureServices,
         params (string Key, string? Value)[] settings)
     {
-        var configuration = settings
-            .Where(setting => setting.Value is not null)
-            .ToDictionary(setting => setting.Key, setting => setting.Value, StringComparer.Ordinal);
+        Dictionary<string, string?> configuration = ConfigurationWithoutAmbientStorage(settings);
 
         // Port 0: the OS assigns. Read back from app.Urls once the server has bound.
         configuration[WebHostDefaults.ServerUrlsKey] = "http://127.0.0.1:0";
@@ -175,6 +179,68 @@ internal sealed class PlaygroundServer : IAsyncDisposable
 
         var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single(), UriKind.Absolute) };
         return new PlaygroundServer(app, client);
+    }
+
+    /// <summary>
+    /// The entries a test named, over a mask that hides whatever <c>PLAY_STORAGE_*</c> the machine
+    /// running the suite happens to export.
+    /// </summary>
+    /// <param name="settings">
+    /// Configuration entries, highest precedence. A null value leaves the key absent rather than
+    /// present-and-empty — except for the two storage keys, which stay masked.
+    /// </param>
+    /// <returns>A fresh dictionary the caller owns.</returns>
+    /// <remarks>
+    /// <para><b>Why those two keys are written even when no test names them.</b> Every other
+    /// <c>PLAY_*</c> setting shapes a response document or a policy; these two decide whether the
+    /// FS-16 §3.2 ports EXIST, because <see cref="JobStorageRegistration.AddBlobStorage"/>
+    /// composes an adapter from them. Before there were adapters the ambient environment could not
+    /// change the shape of the container, so leaving an unnamed key absent cost nothing; now it
+    /// decides what the suite is testing.</para>
+    /// <para><b>Measured, not feared.</b> With <c>PLAY_STORAGE_EMULATOR</c> exported — the value
+    /// this lane's README tells a developer to set — the four tests that assert "no adapter, so
+    /// 501" fail on real assertions, and
+    /// <c>JobStatusResilienceTests.The_501_is_not_something_a_shared_cache_may_keep</c> comes back
+    /// <c>404</c>: the reads reach a real emulator whose containers do not exist, so a job that was
+    /// never looked for is reported gone — the fabricated 404 that class exists to forbid. With an
+    /// account name exported instead, the real store resolves a cloud host and
+    /// <c>DefaultAzureCredential</c> goes hunting for a token, which is the one thing this lane is
+    /// built not to do (<c>apps-ci.yml</c>: no secret, no <c>azure/login</c>).</para>
+    /// <para><b>An empty entry is how "unset" is spelled to the reader.</b>
+    /// <c>PlaygroundSettings.ReadStorage</c> tests both values with
+    /// <see cref="string.IsNullOrWhiteSpace"/>, so a masked key composes exactly what a clean
+    /// machine composes: no adapter, and a 501. The mask is a floor and not a ceiling — it goes in
+    /// BEFORE the named entries, so a test that does mean to configure storage still gets what it
+    /// asked for.</para>
+    /// <para><b>It masks BOTH keys even when a test names one of them</b>, because the exposure runs
+    /// in both directions: a test that configures the emulator and says nothing about the account
+    /// gets "both are set" — a boot failure — on a machine that exports
+    /// <c>PLAY_STORAGE_ACCOUNT</c>. Naming one shape is not saying the other is absent, and this is
+    /// where it becomes so.</para>
+    /// <para><b>Public to the whole suite, and on this type on purpose.</b> Callers that never start
+    /// a server use it too — <c>JobStorageRegistrationTests</c>, <c>RateLimitSettingsTests</c> and
+    /// <c>RateLimitPurgeTests</c> all build the host and ask the container. It lives here anyway
+    /// because this type's remarks are where this suite states how it supplies <c>PLAY_*</c>
+    /// configuration at all, and one place deciding beats four copies of the same three lines.</para>
+    /// </remarks>
+    internal static Dictionary<string, string?> ConfigurationWithoutAmbientStorage(
+        params (string Key, string? Value)[] settings)
+    {
+        Dictionary<string, string?> configuration = new(StringComparer.Ordinal)
+        {
+            [PlaygroundSettings.StorageAccountKey] = string.Empty,
+            [PlaygroundSettings.StorageEmulatorKey] = string.Empty,
+        };
+
+        foreach ((string key, string? value) in settings)
+        {
+            if (value is not null)
+            {
+                configuration[key] = value;
+            }
+        }
+
+        return configuration;
     }
 
     /// <summary>Stops the server and disposes the client.</summary>

@@ -113,6 +113,15 @@ writes its extents wherever it is pointed, and that should not be a directory `g
 the `PLAY_*` namespace — it is a fact about the machine the tests run on, not a switch the service
 reads — and it takes an Azurite connection string, `UseDevelopmentStorage=true` being the default.
 
+**And it is the only storage variable the suite reads.** A `PLAY_STORAGE_EMULATOR` or
+`PLAY_STORAGE_ACCOUNT` exported into your shell — which "Storage, locally" below tells you to do for
+`dotnet run` — is masked out of every host the suite boots, because those two decide whether the
+FS-16 §3.2 and §3.1 ports EXIST and would otherwise make `dotnet test` compose something other than
+what CI composes. Measured before the mask existed, with the emulator variable exported: 53 of the
+192 tests in the six affected classes went red, most of them the conversion ladder's, because the
+ambient setting turned the §8.2 rate limiter real and step 3 then spent one shared table quota
+across the whole class. A test that means to configure storage still names it and still wins.
+
 The skip is bounded rather than absolute, and the reason is `tools/linux-gate`: every `apps/**` diff
 has to pass `linux-gate.ps1 apps` before it is handed on, that container runs no emulator, and a
 hard failure would leave every future work item's mandatory gate red for a reason none of them

@@ -71,6 +71,87 @@ public sealed class JobStorageRegistrationTests
     }
 
     [Fact]
+    public async Task A_test_that_names_no_storage_gets_none_whatever_the_machine_exports()
+    {
+        // The shared fixture writes both storage keys whether a test names them or not, and this is
+        // that mask asserted where it is observable rather than where it is written. Deterministic
+        // on any machine: drop the mask and this reads null on a clean shell and the developer's own
+        // value on a dirty one, and neither is the empty string.
+        //
+        // Why it matters here rather than in PlaygroundServer's own file: before this work item no
+        // PLAY_* setting could add a service, so an unnamed key was free. These two compose the
+        // FS-16 §3.2 ports, so an unnamed one is the difference between testing the 501 and testing
+        // a real adapter against whatever storage the shell happens to point at.
+        await using PlaygroundServer server = await PlaygroundServer.StartAsync();
+
+        server.Configuration[PlaygroundSettings.StorageAccountKey].ShouldBe(string.Empty);
+        server.Configuration[PlaygroundSettings.StorageEmulatorKey].ShouldBe(string.Empty);
+
+        server.Services.GetService<IJobStore>().ShouldBeNull();
+        server.Services.GetService<IArtefactSasMinter>().ShouldBeNull();
+    }
+
+    [Fact]
+    public void An_ambient_storage_setting_cannot_reach_the_composition()
+    {
+        // What the mask has to actually beat, and the one claim the two tests either side of this
+        // one take on trust: that an empty in-memory entry OUTRANKS a provider underneath it. An
+        // AddInMemoryCollection that skipped empty values, or a mask added before the environment
+        // rather than after, would leave both of them green and this red.
+        //
+        // The ambient environment is modelled by a lower-precedence provider rather than set for
+        // real: Environment.SetEnvironmentVariable is process-global and xUnit runs these classes in
+        // parallel, so touching PLAY_STORAGE_EMULATOR itself would race every other class in the
+        // assembly — which is why HostConfigurationTests probes under a name of its own. Precedence
+        // is what is under test, and the environment provider WebApplication.CreateBuilder installs
+        // is exactly a provider that `configure` is invoked after.
+        using WebApplication app = PlaygroundApiHost.Build(
+            [],
+            builder =>
+            {
+                builder.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    [PlaygroundSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
+                });
+
+                builder.AddInMemoryCollection(PlaygroundServer.ConfigurationWithoutAmbientStorage());
+            });
+
+        app.Services.GetService<IJobStore>().ShouldBeNull(
+            "a developer's own shell must not decide which ports this suite composes");
+        app.Services.GetService<IArtefactSasMinter>().ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_storage_setting_a_test_does_name_still_wins_over_the_mask()
+    {
+        // The mask is a floor and not a ceiling: it goes into the dictionary BEFORE the entries a
+        // test named. Seeded after them instead, this fixture would compose no storage however
+        // loudly a test asked for it — and nothing else in the suite would notice, because every
+        // other test wants exactly the mask.
+        //
+        // Asserted on the dictionary and then on the container, and NOT through a started server.
+        // The first draft booted one on `UseDevelopmentStorage=true` to watch the adapter arrive,
+        // which points a live host — Kestrel, the §8.2 sweep, a real table client — at whatever
+        // happens to hold ports 10000-10002 on the machine running the suite. That is the one thing
+        // this class's remarks promise it does not do, and it is not worth doing for an assertion
+        // the container answers directly. Build without StartAsync is the class's own idiom, for
+        // the reason those remarks give: the credential probes on its first token request, and
+        // nothing here makes one.
+        Dictionary<string, string?> configuration = PlaygroundServer.ConfigurationWithoutAmbientStorage(
+            (PlaygroundSettings.StorageAccountKey, Account));
+
+        configuration[PlaygroundSettings.StorageAccountKey].ShouldBe(Account);
+        configuration[PlaygroundSettings.StorageEmulatorKey].ShouldBe(string.Empty);
+
+        using WebApplication app = PlaygroundApiHost.Build(
+            [],
+            builder => builder.AddInMemoryCollection(configuration));
+
+        app.Services.GetService<IJobStore>().ShouldBeOfType<BlobJobStore>();
+    }
+
+    [Fact]
     public void A_test_supplied_port_still_displaces_the_real_adapter()
     {
         // The ordering that keeps the composition under test and the deployed composition one piece
@@ -232,19 +313,16 @@ public sealed class JobStorageRegistrationTests
     /// The settings as a configuration dictionary, with both storage keys always present.
     /// </summary>
     /// <remarks>
-    /// A key a test did not name is written as an empty string rather than left out, and a null
-    /// value likewise: an empty entry reads as unset (<see cref="string.IsNullOrWhiteSpace"/>) and
-    /// masks whatever the ambient environment defines. Without that, a developer whose own shell
-    /// exports <c>PLAY_STORAGE_ACCOUNT</c> would see the "neither set" and "one set" rows here fail
-    /// the boot on "both are set" — a red suite that says nothing about the code.
+    /// The mask is <see cref="PlaygroundServer.ConfigurationWithoutAmbientStorage"/>'s, so ONE
+    /// place decides what an unnamed <c>PLAY_STORAGE_*</c> is worth and both fixtures compose the
+    /// same way. The null rule below is this class's own and differs on purpose:
+    /// <see cref="The_account_name_composes_the_endpoint_rather_than_naming_it"/> has null as a
+    /// VALUE under test, so a null named here has to reach the reader as an empty entry rather than
+    /// leave the key absent for the environment provider to answer.
     /// </remarks>
     private static Dictionary<string, string?> Settings(params (string Key, string? Value)[] settings)
     {
-        Dictionary<string, string?> configuration = new(StringComparer.Ordinal)
-        {
-            [PlaygroundSettings.StorageAccountKey] = string.Empty,
-            [PlaygroundSettings.StorageEmulatorKey] = string.Empty,
-        };
+        Dictionary<string, string?> configuration = PlaygroundServer.ConfigurationWithoutAmbientStorage();
 
         foreach ((string key, string? value) in settings)
         {
