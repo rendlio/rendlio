@@ -277,6 +277,20 @@
       "why": "Native assets for the linux-x64/linux-arm64 CLI publishes."
     },
     {
+      "id": "HarfBuzzSharp.NativeAssets.Win32",
+      "licence": "MIT",
+      "evidence": "nuspec 8.3.1.1: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Native assets for the win-x64 CLI publish. Not referenced anywhere: HarfBuzzSharp 8.3.1.1's own nuspec depends on it for every non-mobile target framework, so it enters the graph with HarfBuzzSharp and cannot be declined."
+    },
+    {
+      "id": "HarfBuzzSharp.NativeAssets.macOS",
+      "licence": "MIT",
+      "evidence": "nuspec 8.3.1.1: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Native assets for the osx-arm64 CLI publish. Transitive via HarfBuzzSharp on the same terms as the Win32 satellite above."
+    },
+    {
       "id": "Microsoft.ApplicationInsights",
       "licence": "MIT",
       "evidence": "nuspec 2.23.0: license type=expression value=MIT",
@@ -1178,6 +1192,20 @@
       "evidence": "nuspec 3.119.0: license type=expression value=MIT",
       "restriction": "none",
       "why": "Self-contained Linux native assets for the linux-x64/linux-arm64 CLI publishes and the M2 Docker image."
+    },
+    {
+      "id": "SkiaSharp.NativeAssets.Win32",
+      "licence": "MIT",
+      "evidence": "nuspec 3.119.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Native assets for the win-x64 CLI publish. Not referenced anywhere: SkiaSharp 3.119.0's own nuspec depends on it for every non-mobile target framework, so it enters the graph with SkiaSharp and cannot be declined. The Linux entry above is the opposite case — that one is chosen, because SkiaSharp does not pull a Linux satellite in at all."
+    },
+    {
+      "id": "SkiaSharp.NativeAssets.macOS",
+      "licence": "MIT",
+      "evidence": "nuspec 3.119.0: license type=expression value=MIT",
+      "restriction": "none",
+      "why": "Native assets for the osx-arm64 CLI publish. Transitive via SkiaSharp on the same terms as the Win32 satellite above."
     },
     {
       "id": "System.Buffers",
