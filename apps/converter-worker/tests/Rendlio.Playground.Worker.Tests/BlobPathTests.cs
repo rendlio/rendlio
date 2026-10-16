@@ -43,6 +43,20 @@ public sealed class BlobPathTests
     [InlineData("in.xlsx")]                       // no container at all
     [InlineData("uploads/")]                      // a container and no blob
     [InlineData("/x/in.xlsx")]                    // an empty container name
+    // ROUND 1 [High]. Every one of these passed the container check on its first segment and then read
+    // a different container, because Uri resolves dot segments once the blob name is in the request
+    // URI. Measured end to end against a real service in AzureStorageRoundTripTests; these are the
+    // same shapes at the level the contract lives at.
+    [InlineData("uploads/../private/x/secret.bin")]
+    [InlineData("results/../private/x/secret.bin")]
+    [InlineData("uploads/../../private/x/secret.bin")]
+    [InlineData("uploads/./../results/x")]
+    [InlineData("uploads/x/../../private/x")]
+    [InlineData("uploads//../private/x")]         // an EMPTY segment, which also escaped
+    [InlineData("uploads/x#/../../private/x")]    // a '#' does not stop the dot segments after it
+    [InlineData("uploads/x?/../../private/x")]    // nor does a '?' — neither was in the review
+    [InlineData("uploads/./x/in.xlsx")]           // a bare '.' segment, refused with the rest
+    [InlineData("uploads/x//in.xlsx")]            // an empty segment on its own
     public void Given_a_path_outside_the_FS16_section_6_containers_When_it_is_split_Then_it_is_refused(string path)
     {
         // An inputBlob arrives on an untrusted queue message and JobMessageParser constrains it only to
@@ -55,6 +69,26 @@ public sealed class BlobPathTests
         // chose — the same call JobMessageParser makes about echoing one.
         failure.Message.ShouldNotContain(path);
         failure.ParamName.ShouldBe("blobPath");
+    }
+
+    [Theory]
+    [InlineData("uploads/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/in.xlsx")]
+    [InlineData("results/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/status.json")]
+    [InlineData("results/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/out.pdf")]
+    [InlineData("results/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/report.json")]
+    [InlineData("results/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/thumb-1.png")]
+    [InlineData("results/9f3c2d84-5f47-4d7e-9a1e-1f2b3c4d5e6f/thumb-12.png")]
+    public void Given_every_path_this_contract_actually_produces_When_it_is_split_Then_it_is_accepted(string path)
+    {
+        // The positive direction, and it is not decoration: round 1's fix replaced "refuse dot segments"
+        // with an allow-list, and an allow-list's failure mode is being too TIGHT. These are every name
+        // FS-16 §5/§6 produces across B2-04, B2-04b and B2-05 — the input, the status document, and the
+        // three artefact kinds step 6 uploads. If a later tightening of IsLegalSegment breaks one of
+        // them, it breaks here rather than on a job.
+        (string container, string name) = AzureJobBlobStore.Split(path);
+
+        AzureJobBlobStore.Containers.ShouldContain(container);
+        path.ShouldBe($"{container}/{name}");
     }
 
     [Theory]

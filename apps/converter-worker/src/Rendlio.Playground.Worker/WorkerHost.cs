@@ -111,10 +111,13 @@ internal static class WorkerHost
     /// outside the CLI, and leave it for redelivery — forever, and silently from the submitter's side.
     /// </para>
     /// <para><b><see cref="DefaultAzureCredential"/> comes from <c>Azure.Core</c>.</b> The
-    /// <c>Azure.Identity</c> PACKAGE is deliberately not referenced by this project: since 1.62.0
+    /// <c>Azure.Identity</c> PACKAGE is deliberately not referenced by this project:
     /// <c>Azure.Core</c> — which arrives transitively under both storage packages — carries the
-    /// credential types, and referencing both would define the type twice and make every use of it
-    /// <c>CS0433</c> (ADR-009, measured on the licence service).</para>
+    /// credential types itself, and referencing both would define the type twice and make every use of
+    /// it <c>CS0433</c> (measured in an earlier service, since removed). No version is quoted here on
+    /// purpose: <c>Directory.Packages.props</c> and <c>apps/README.md</c> say "since 1.62.0", which is
+    /// what <c>apps/playground-api</c> resolves, while this project's storage-only graph resolves
+    /// <c>1.55.0</c> and compiles against the credential there. The project file records that.</para>
     /// <para><b>The credential is resolved lazily and only on the account-name branch.</b> It is
     /// registered as a service rather than constructed inline so the emulator branch never builds
     /// one — <see cref="DefaultAzureCredential"/>'s constructor probes the environment — and so a

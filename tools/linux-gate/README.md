@@ -146,8 +146,25 @@ It is not CI, and reading it as CI is the way to be wrong with it:
 - **No `dotnet format`.** Both workflows already run it, on Linux, over their own scope.
 - **No locked-mode restore.** `RestoreLockedMode` is on under `GITHUB_ACTIONS` only, and this leg
   does not pretend to be CI, so a drifted lock file stays CI's finding rather than this one's.
-- **No Azurite**, so the `licence` scope's storage-backed tests behave here as they do on a bare
-  developer machine — skipped or red, depending on the fixture's own guard.
+- **No Azurite, and no docker socket either**, so the storage-backed tests behave here as they do on
+  a bare developer machine — skipped or red, depending on the fixture's own guard. **Two scopes have
+  fixtures that refuse to skip, so for them this is a red the gate cannot avoid and you should not
+  chase:**
+
+  | Scope | Rows | Take the verdict on the rest with |
+  |---|---|---|
+  | `apps` | `Rendlio.Playground.Worker.Tests`'s `Storage=azurite` rows — `AzuriteFixture` starts its own container with `Testcontainers.Azurite`, which needs a daemon | `-Filter 'Storage!=azurite'` |
+
+  ```bash
+  pwsh -File tools/linux-gate/linux-gate.ps1 apps -Filter 'Storage!=azurite'
+  ```
+
+  This matters because `CONTRIBUTING.md` §"Platform-sensitivity gate" prescribes the bare `apps`
+  invocation, and every future `apps/**` work item would otherwise meet the same red and have to
+  re-derive that it is by design. It is by design: a storage test that quietly does not run is worse
+  than one that fails, so both fixtures refuse to skip
+  (`apps/converter-worker/README.md` §"The Azurite-backed rows" has the reasoning and the
+  `AZURITE_CONNECTION` escape hatch for taking a Linux verdict on them too).
 - **The image is the SDK image**, not the runner's. Same distribution family as `ubuntu-latest`
   today (Ubuntu 24.04), not the same machine.
 

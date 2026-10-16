@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 
@@ -158,6 +159,46 @@ internal sealed class WorkerSettings
     /// value rather than a credential.
     /// </summary>
     internal const string EmulatorAccountName = "devstoreaccount1";
+
+    /// <summary>The shortest legal storage account name.</summary>
+    internal const int AccountNameMinLength = 3;
+
+    /// <summary>The longest legal storage account name.</summary>
+    /// <remarks>
+    /// Deliberately NOT the bound <see cref="Describe"/> echoes up to — see
+    /// <see cref="MaxEchoedLength"/> for why tying the two together was wrong.
+    /// </remarks>
+    internal const int AccountNameMaxLength = 24;
+
+    /// <summary>
+    /// The longest a configured value may be and still be echoed in a boot failure.
+    /// </summary>
+    /// <remarks>
+    /// <para>Above the longest value any setting here legally holds — a 24-character account name, a
+    /// page range, a number — and far below the shortest credential shape: a storage <c>AccountKey</c>
+    /// is 88 base64 characters and a connection string or SAS is longer still. So an operator's typo is
+    /// shown and a paste is not. See <see cref="Describe"/>.</para>
+    /// <para><b>Not tied to <see cref="AccountNameMaxLength"/>, though the first attempt was.</b> That
+    /// made the bound 24, which redacted values other settings legitimately report — B2-05's
+    /// <c>PLAY_THUMB_PAGES</c> rows assert the message names the value, and a long-but-harmless page
+    /// range would have stopped being diagnosable.</para>
+    /// </remarks>
+    private const int MaxEchoedLength = 48;
+
+    /// <summary>
+    /// Characters that stop a configured value from being echoed in a boot failure: connection-string
+    /// and base64 punctuation (<c>= ; / \ " '</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>Not a list of dangerous characters — a list of characters that cannot appear in any value
+    /// these settings accept, so a value carrying one is by definition not the thing the operator meant
+    /// to set and might be a credential. See <see cref="Describe"/>.</para>
+    /// <para><b>Whitespace is deliberately NOT here, though the first attempt included it.</b> No
+    /// credential shape contains a space, and legitimately-malformed values do: it made
+    /// <c>PLAY_THUMB_PAGES=first three</c> unreadable, which B2-05's own row caught. A member that
+    /// excludes diagnostics without excluding any credential is the wrong member.</para>
+    /// </remarks>
+    private static readonly SearchValues<char> Unechoable = SearchValues.Create("=;/\\\"'");
 
     /// <summary>The FS-16 §4 default poison threshold (OPEN-5 candidate: 5).</summary>
     internal const int DefaultPoisonDequeues = 3;
@@ -557,13 +598,15 @@ internal sealed class WorkerSettings
         }
 
         if (trimmedAccount is not null
-            && (trimmedAccount.Length is < 3 or > 24 || !trimmedAccount.All(IsLowerAlphanumeric)))
+            && (trimmedAccount.Length < AccountNameMinLength
+                || trimmedAccount.Length > AccountNameMaxLength
+                || !trimmedAccount.All(IsLowerAlphanumeric)))
         {
             throw Malformed(
                 StorageAccountKey,
                 account,
-                "a storage account name is 3-24 lower-case letters and digits — a name, never a"
-                + " connection string and never a key");
+                $"a storage account name is {AccountNameMinLength}-{AccountNameMaxLength} lower-case"
+                + " letters and digits — a name, never a connection string and never a key");
         }
 
         if (trimmedEmulator is not null && !IsEmulatorConnection(trimmedEmulator))
@@ -664,5 +707,48 @@ internal sealed class WorkerSettings
         value.TotalSeconds.ToString(CultureInfo.InvariantCulture);
 
     private static InvalidOperationException Malformed(string key, string? configured, string why) =>
-        new($"{key}={configured ?? "<unset>"} is not usable: {why}.");
+        new($"{key}={Describe(configured)} is not usable: {why}.");
+
+    /// <summary>
+    /// A configured value as it may appear in a boot failure: itself when it cannot be carrying a
+    /// credential, and a length otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Review round 1 [High].</b> This used to interpolate the raw value, and
+    /// <see cref="Read"/> runs before <c>builder.Build()</c> — so a connection string pasted into
+    /// <see cref="StorageAccountKey"/> threw out of <c>Program</c> unhandled with the account key on
+    /// stderr, into the ACA revision's console log and whatever Log Analytics workspace is wired to it:
+    /// a wider and more durable sink than the config store the operator mistyped it into. Measured on
+    /// this branch, both on the shape check and — worse — on the both-set check, which fires FIRST and
+    /// so never reaches the shape check that would have caught the paste.</para>
+    /// <para><b>Central rather than two literals at the two throw sites.</b> The sibling
+    /// <see cref="StorageEmulatorKey"/> branch already passed <c>"&lt;redacted&gt;"</c> by hand, which
+    /// is exactly why the gap was invisible: the fix looked done. Doing it here means the next
+    /// <c>PLAY_*</c> setting someone adds cannot reintroduce it, and there is a row that says so.</para>
+    /// <para><b>Why a length and not silence.</b> A boot failure has to be actionable. "24 characters"
+    /// against a rule that says 3-24 is diagnosable; the value itself is not needed to fix a paste. And
+    /// a value SHORT enough to be a plausible account name is still echoed, so an ordinary typo reads
+    /// as it always did — the redaction is scoped to values that could not be what the setting wants.
+    /// </para>
+    /// </remarks>
+    private static string Describe(string? configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return "<unset>";
+        }
+
+        // Longer than any value these settings legally hold, or carrying connection-string punctuation.
+        // Both are "this is not an account name, a page range or a number", and a thing that is none of
+        // those may be a credential.
+        if (configured.Length > MaxEchoedLength
+            || configured.AsSpan().IndexOfAny(Unechoable) >= 0)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"<redacted> ({configured.Length} characters)");
+        }
+
+        return configured;
+    }
 }

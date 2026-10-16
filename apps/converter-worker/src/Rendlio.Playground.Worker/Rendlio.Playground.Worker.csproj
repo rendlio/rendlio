@@ -13,10 +13,18 @@
     ENGINE's build.yml for everyone. RE-358 widened those rows; B2-04b (this) is the item that
     consumes the widening, and Azure.Storage.Blobs / Azure.Storage.Queues are what it spends it on.
 
-    Azure.Core is NOT referenced and must not be: it arrives transitively under both, and since
-    1.62.0 it is also the home of DefaultAzureCredential. Azure.Identity is likewise not referenced
-    — both assemblies define that type, so every use of it would be CS0433 (ADR-009,
+    Azure.Core is NOT referenced and must not be: it arrives transitively under both, and it is also
+    the home of DefaultAzureCredential. Azure.Identity is likewise not referenced — both assemblies
+    define that type, so every use of it would be CS0433 (ADR-009,
     docs/adr/010-lane-b-playground-dependencies.md).
+
+    NO VERSION IN THAT SENTENCE, deliberately. The Directory.Packages.props note and apps/README.md
+    say "since 1.62.0", which is the version apps/playground-api resolves — its Azure.Data.Tables
+    12.12.0 floor lifts it. THIS project's graph is storage-only and resolves Azure.Core 1.55.0, and
+    it compiles against the credential there, so the version that makes the claim true here is not
+    the one those documents name. The CS0433 conclusion holds either way; the number was the only
+    part that was wrong, so it is gone rather than restated per-lane. apps/README.md carries the
+    standing note about the divergence.
 
     The generic host still arrives as a FrameworkReference rather than a package.
     Microsoft.AspNetCore.App 10.0.11 carries Microsoft.Extensions.Hosting, .Hosting.Abstractions,

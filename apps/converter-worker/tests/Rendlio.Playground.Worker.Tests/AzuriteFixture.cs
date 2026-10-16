@@ -67,6 +67,12 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// </summary>
     internal const string ConnectionVariable = "AZURITE_CONNECTION";
 
+    /// <summary>
+    /// How much of a row name goes into a queue name. <c>conv-</c> + this + <c>-</c> + a 32-character
+    /// GUID is 58, inside Azure's 63-character ceiling.
+    /// </summary>
+    private const int SlugLength = 20;
+
     private readonly List<string> _queues = [];
     private readonly List<string> _blobs = [];
 
@@ -117,7 +123,14 @@ public sealed class AzuriteFixture : IAsyncLifetime
     {
         if (ConnectionString.Length != 0)
         {
-            var queues = new QueueServiceClient(ConnectionString);
+            // ROUND 1 [Medium]: Queues(), not `new QueueServiceClient(ConnectionString)`. An unpinned
+            // client sends an x-ms-version no released Azurite accepts and answers 400
+            // InvalidHeaderValue — this file and StorageClients both record that as a measured fact —
+            // and the catch below then swallowed it, so nothing was ever deleted. That defeated the one
+            // case the teardown exists for: the ambient AZURITE_CONNECTION emulator, where every run
+            // used to leave a conv-<guid> queue behind. The blob loop below always used the pinned
+            // Blobs(), which is what made the asymmetry easy to miss.
+            QueueServiceClient queues = Queues();
             foreach (string queue in _queues)
             {
                 try
@@ -155,21 +168,53 @@ public sealed class AzuriteFixture : IAsyncLifetime
     }
 
     /// <summary>A queue name unique to this run, registered for teardown.</summary>
-    /// <param name="row">The calling row, so a failure names which one left the queue behind.</param>
+    /// <remarks>
+    /// ROUND 1 [Low]: <paramref name="row"/> used to be validated and then discarded, so the doc and the
+    /// inline comment promised a name the caller could recognise and every call site's
+    /// <c>nameof(...)</c> went nowhere. It is now a sanitised, truncated prefix of the returned name.
+    /// Azure queue names are 3-63 characters of lower-case alphanumerics and dashes and may not start or
+    /// end with one, which is what <see cref="Slug"/> enforces; the GUID after it is the isolation.
+    /// </remarks>
+    /// <param name="row">The calling row, so a leftover queue says which one left it behind.</param>
     /// <returns>The name, which no queue holds yet.</returns>
     public string QueueName(string row)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(row);
 
-        // Azure queue names are 3-63 lower-case alphanumerics and dashes, so the row name cannot go in
-        // as-is; the GUID is the isolation and the row is only for the reader of a leftover.
-        string name = "conv-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        string name = string.Concat(
+            "conv-",
+            Slug(row),
+            "-",
+            Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+
         lock (_queues)
         {
             _queues.Add(name);
         }
 
         return name;
+    }
+
+    /// <summary>A row name as a queue-name-legal fragment: lower case, dashes, and short.</summary>
+    /// <remarks>
+    /// Truncated to <see cref="SlugLength"/> so <c>conv-</c> + slug + <c>-</c> + a 32-character GUID
+    /// stays inside the 63-character ceiling with room to spare. Trailing dashes are trimmed because a
+    /// queue name may not end in one, and a truncation lands on a dash often enough to matter.
+    /// </remarks>
+    private static string Slug(string row)
+    {
+        int length = Math.Min(row.Length, SlugLength);
+        char[] slug = new char[length];
+
+        for (int index = 0; index < length; index++)
+        {
+            char character = char.ToLowerInvariant(row[index]);
+            slug[index] = char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)
+                ? character
+                : '-';
+        }
+
+        return new string(slug).Trim('-');
     }
 
     /// <summary>A job id unique to this run. Blob isolation, since the containers are the real ones.</summary>
