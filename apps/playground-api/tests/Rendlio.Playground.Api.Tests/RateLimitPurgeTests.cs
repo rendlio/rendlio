@@ -156,12 +156,15 @@ public sealed class RateLimitPurgeTests
         // The lane README says the sweep lives here rather than in B2-12, so B2-12 does not land a
         // second one over the same table. A registration nothing asserts is a registration a
         // refactor drops.
+        // Both halves go through the suite's storage mask
+        // (PlaygroundServer.ConfigurationWithoutAmbientStorage), so what decides this test is the
+        // setting it names and never one the developer's shell exported. Measured before it was
+        // added: with PLAY_STORAGE_ACCOUNT set the half below failed the boot on "both are set",
+        // and with PLAY_STORAGE_EMULATOR set the unconfigured half found the sweep registered.
         using (WebApplication configured = PlaygroundApiHost.Build(
             [],
-            builder => builder.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
-            {
-                [PlaygroundSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
-            })))
+            builder => builder.AddInMemoryCollection(PlaygroundServer.ConfigurationWithoutAmbientStorage(
+                (PlaygroundSettings.StorageEmulatorKey, "UseDevelopmentStorage=true")))))
         {
             // Built, never started: constructing the hosted service opens no connection, and
             // starting it would put a timer against Azurite into a unit-test run.
@@ -169,7 +172,9 @@ public sealed class RateLimitPurgeTests
                 .OfType<RateLimitPurgeService>().ShouldHaveSingleItem();
         }
 
-        using WebApplication unconfigured = PlaygroundApiHost.Build([]);
+        using WebApplication unconfigured = PlaygroundApiHost.Build(
+            [],
+            builder => builder.AddInMemoryCollection(PlaygroundServer.ConfigurationWithoutAmbientStorage()));
 
         unconfigured.Services.GetServices<IHostedService>()
             .OfType<RateLimitPurgeService>().ShouldBeEmpty(
