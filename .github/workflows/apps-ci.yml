@@ -113,6 +113,27 @@ jobs:
     name: playground
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
+    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests). Same image and
+    # same ports as the licence-service job above, which is what `UseDevelopmentStorage=true`
+    # resolves to, so the suite needs no configuration here.
+    #
+    # It stays true that this workflow needs NO secret and NO azure/login: an emulator is local, and
+    # nothing in the suite may reach a cloud endpoint. What the emulator canNOT do is issue a user
+    # delegation key over anything but its OAuth mode (HTTPS, a certificate, and a bearer token
+    # carrying oid/tid), so the SAS *signature* is not exercised here — its policy is asserted
+    # without a network in UserDelegationSasTests, and acceptance is B2-18/B2-20's.
+    #
+    # The blob port is the only one this lane uses today; all three are mapped so the next lane-B
+    # test that needs a queue does not also have to change CI.
+    services:
+      azurite:
+        image: mcr.microsoft.com/azure-storage/azurite:3.34.0
+        ports:
+          - 10000:10000
+          - 10001:10001
+          - 10002:10002
+
     steps:
       - uses: actions/checkout@v4
 

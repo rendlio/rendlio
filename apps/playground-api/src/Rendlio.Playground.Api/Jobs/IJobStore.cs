@@ -13,10 +13,11 @@ namespace Rendlio.Playground.Api.Jobs;
 /// case: it is what a job in the queue looks like, and it is what a job whose 60-minute TTL has
 /// passed looks like. An exception is reserved for a container that could not be reached, which is a
 /// 500 and not a 404.</para>
-/// <para><b>Who implements it.</b> The Azure adapter — a <c>BlobContainerClient</c> per container,
-/// reached with the app's managed identity — is its own work item, the same shape B2-04b gives the
-/// worker's <c>IJobBlobStore</c>. Until it is registered the route answers <c>501</c>; see
-/// <see cref="Endpoints.JobStatusEndpoint"/>.</para>
+/// <para><b>Who implements it.</b> <see cref="BlobJobStore"/> — a <c>BlobContainerClient</c> per
+/// container, over a service client the app's managed identity has authenticated. It is registered
+/// only when a revision names a storage account; with none named the route answers <c>501</c> for
+/// every identifier alike, which is the developer loop's state. See
+/// <see cref="Endpoints.JobStatusEndpoint"/> and <see cref="JobStorageRegistration"/>.</para>
 /// </remarks>
 internal interface IJobStore
 {

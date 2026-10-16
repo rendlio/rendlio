@@ -129,6 +129,51 @@ public sealed class RateLimitSettingsTests
     }
 
     [Theory]
+    // A connection string pasted into the account-name setting: the mistake the row above refuses,
+    // now asserted on what the refusal SAYS.
+    [InlineData("DefaultEndpointsProtocol=https;AccountName=placeholderstorage;AccountKey=c2VjcmV0Cg==;")]
+    // A SAS-bearing service URL, which is what an operator copies out of the portal's "connection
+    // string" blade or out of Storage Explorer.
+    [InlineData("https://placeholderstorage.blob.core.windows.net/?sv=2026-06-06&sig=c2VjcmV0Cg==&se=2026-08-25T13:00:00Z")]
+    public void A_credential_in_the_account_setting_does_not_reach_the_boot_log(string configured)
+    {
+        // The account-name arm fires BEFORE the value has been validated, so what it holds may be
+        // anything — and these exceptions are unhandled at Program.cs, so the string reaches stderr,
+        // the revision's log stream and Log Analytics from there. A guard that rejects a credential
+        // and then prints it has moved that credential somewhere more widely readable than the
+        // configuration it came from. Same rule the emulator arm already followed; this is the arm
+        // that did not.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(
+            () => Read((PlaygroundSettings.StorageAccountKey, configured)));
+
+        failure.Message.ShouldNotContain("c2VjcmV0Cg==", Case.Insensitive,
+            "a boot failure that echoed the value would print the credential it is refusing");
+        failure.Message.ShouldNotContain(configured, Case.Sensitive);
+
+        // Still actionable without it: the setting is named and the sentence says what a legal
+        // value is, which is everything the operator cannot already see in their own configuration.
+        failure.Message.ShouldContain(PlaygroundSettings.StorageAccountKey, Case.Sensitive);
+        failure.Message.ShouldContain("3-24 lower-case letters and digits", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Configuring_both_storage_shapes_does_not_echo_either_value()
+    {
+        // The other arm that fires on an unvalidated account name. It is reachable with a
+        // credential in exactly the same way: an operator who pasted a connection string into
+        // PLAY_STORAGE_ACCOUNT and left PLAY_STORAGE_EMULATOR set gets this arm, not the one above.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(() => Read(
+            (PlaygroundSettings.StorageAccountKey,
+                "DefaultEndpointsProtocol=https;AccountName=placeholderstorage;AccountKey=c2VjcmV0Cg==;"),
+            (PlaygroundSettings.StorageEmulatorKey, "UseDevelopmentStorage=true")));
+
+        failure.Message.ShouldNotContain("c2VjcmV0Cg==", Case.Insensitive,
+            "a boot failure that echoed the value would print the credential it is refusing");
+        failure.Message.ShouldContain(PlaygroundSettings.StorageAccountKey, Case.Sensitive);
+        failure.Message.ShouldContain(PlaygroundSettings.StorageEmulatorKey, Case.Sensitive);
+    }
+
+    [Theory]
     [InlineData("UseDevelopmentStorage=true")]
     [InlineData("usedevelopmentstorage=TRUE")]
     [InlineData("UseDevelopmentStorage=true;")]

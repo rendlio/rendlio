@@ -4,18 +4,19 @@
     apps/playground-api/src/Rendlio.Playground.Api — the FS-16 §3 HTTP surface: an ACA app,
     .NET 10 minimal API (FS-16 §1 component row, no exceptions). B2-07 ships the error
     envelope, the sample gallery, the kill switch and the ladder's first step; B2-09 adds the
-    §3.2 status route with its resolution, body and SAS policy, behind storage ports whose Azure
-    adapters are their own work item; the real conversion and diagnose ladders arrive with B2-08
-    and B2-10.
+    §3.2 status route with its resolution, body and SAS policy, behind two storage ports, and
+    B2-09a the Azure adapters behind those; the real conversion and diagnose ladders arrive with
+    B2-08 and B2-10.
 
     Three NuGet packages, and only three: Azure.Data.Tables for the FS-16 §8.2 rate-limit
     counters, and Azure.Storage.Blobs + Azure.Storage.Queues for §3.1 steps 10 and 11 — the
-    upload container and the §4 convert-job queue. Everything else is the ASP.NET Core shared
-    framework, which the Web SDK adds implicitly: CORS, the status-code-pages middleware, the
-    hosted-service base, System.Text.Json, MultipartReader (Microsoft.AspNetCore.WebUtilities),
-    IHttpClientFactory (Microsoft.Extensions.Http) and the metrics API
-    (System.Diagnostics.DiagnosticSource) all come from there, and adding a package for any of
-    them would be an M1-queue item for nothing.
+    upload container and the §4 convert-job queue. Blobs also serves the §3.2 status route's
+    reads and the user-delegation SAS its `done` body carries (B2-09a). Everything else is
+    the ASP.NET Core shared framework, which the Web SDK adds implicitly: CORS, the
+    status-code-pages middleware, the hosted-service base, System.Text.Json, MultipartReader
+    (Microsoft.AspNetCore.WebUtilities), IHttpClientFactory (Microsoft.Extensions.Http) and
+    the metrics API (System.Diagnostics.DiagnosticSource) all come from there, and adding a
+    package for any of them would be an M1-queue item for nothing.
 
     A package here is normally an M1-queue item first, because the pins in the root
     Directory.Packages.props and the rows in spec/dependency-policy.json are engine-lane files
@@ -27,10 +28,11 @@
     first made build.yml's `dotnet restore apps/apps.sln` line live rather than inert; these two
     add the ids DEP011 cross-checks next.
 
-    NOT Azure.Identity, deliberately and permanently: Azure.Core 1.62.0 arrives with
-    Azure.Data.Tables and ships Azure.Identity.DefaultAzureCredential itself, so referencing the
-    package as well makes every use of that type CS0433 (ADR-009, measured on the licence
-    service).
+    NOT Azure.Identity, deliberately and permanently: Azure.Core arrives with both packages and
+    ships Azure.Identity.DefaultAzureCredential itself, so referencing the package as well makes
+    every use of that type CS0433 (measured). No version is quoted here on purpose: which Azure.Core this
+    project resolves is whichever of the two dependency chains asks higher, and a number written
+    into a comment goes stale on the next pin bump. packages.lock.json is the answer.
 
     Lane B, not the engine. The repo-root Directory.Build.props applies in full
     (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
@@ -46,8 +48,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The FS-16 §8.2 RateLimits table. Version comes from the root Directory.Packages.props
-         (central package management: no Version attribute here, ever). -->
+    <!-- Versions come from the root Directory.Packages.props (central package management: no
+         Version attribute here, ever).
+
+         Azure.Data.Tables: the FS-16 §8.2 RateLimits table.
+
+         Azure.Storage.Blobs: the FS-16 §6 containers, read with the app's managed identity, and
+         the user-delegation SAS the §3.2 `done` body carries (Jobs/BlobJobStore.cs,
+         Jobs/UserDelegationSasMinter.cs). Azure.Core arrives with it and brings
+         Azure.Identity.DefaultAzureCredential, so the identity-based connection needs no second
+         package — and MUST NOT have one; see the NOT Azure.Identity paragraph above. -->
     <PackageReference Include="Azure.Data.Tables" />
     <!-- FS-16 §3.1 step 10 / §6: the private `uploads` container. -->
     <PackageReference Include="Azure.Storage.Blobs" />

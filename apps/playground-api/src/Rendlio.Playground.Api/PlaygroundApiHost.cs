@@ -1,6 +1,7 @@
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
+using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
 
@@ -46,11 +47,12 @@ internal static class PlaygroundApiHost
     /// </param>
     /// <param name="configureServices">
     /// Optional extra registrations, and whatever is registered here wins — from both directions:
-    /// they are applied after the clock, which is a plain <c>Add</c> that a later one overrides, and
-    /// before <see cref="RateLimiting.RateLimitingServices"/>, every one of whose registrations is a
+    /// they are applied after the clock and after the FS-16 §3.2 storage adapters, both of which are
+    /// plain <c>Add</c>s a later one overrides, and before
+    /// <see cref="RateLimiting.RateLimitingServices"/>, every one of whose registrations is a
     /// <c>TryAdd</c>. The FS-16 §3.2 status route reads its blob store and its SAS minter out of the
-    /// container, so this is where a test supplies them — and where the work item that lands the
-    /// Azure adapters will register the real ones. It is also how the FS-16 §13 row
+    /// container, so this is where a test supplies them — displacing the Azure adapters registered
+    /// from <c>PLAY_STORAGE_*</c> just above the call. It is also how the FS-16 §13 row
     /// <c>play-rate-limit-11th</c> substitutes the rate limiter's storage (the transport) and still
     /// drives the deployed limiter, the deployed settings and the deployed endpoint. Nothing in the
     /// deployed path passes it.
@@ -121,10 +123,22 @@ internal static class PlaygroundApiHost
         // as happily on 59 minutes.
         builder.Services.AddSingleton(TimeProvider.System);
 
-        // After the clock, so a test or a later work item replaces rather than merely adds to it,
-        // and before the registrations below, all of which are TryAdd — see the parameter's
-        // documentation. The status route's IJobStore and IArtefactSasMinter arrive here and
-        // nowhere else. A no-op on the deployed path.
+        // The FS-16 §3.2 storage adapters, when PLAY_STORAGE_ACCOUNT names the account the §6
+        // containers live in, or PLAY_STORAGE_EMULATOR points at the developer loop's Azurite. With
+        // neither set nothing is registered and the status route goes on answering 501 for every
+        // identifier alike — what B2-09 shipped, and the same "neither set" configuration that
+        // gives the rate limiter below its UnconfiguredRateLimiter.
+        //
+        // After the clock, which the SAS minter resolves, and BEFORE configureServices so a later
+        // AddSingleton of the same port wins: the fixture suite's fakes must be able to displace the
+        // real adapters, which is what keeps the composition under test and the deployed composition
+        // one piece of code.
+        JobStorageRegistration.AddBlobStorage(builder.Services, settings);
+
+        // Between the registration above and the TryAdd ones below, so a test or a later work item
+        // replaces rather than merely adds to either: an AddSingleton here displaces the status
+        // route's real IJobStore and IArtefactSasMinter, while the rate-limit and conversion ports
+        // below decline to overwrite whatever it left. A no-op on the deployed path.
         configureServices?.Invoke(builder.Services);
 
         // FS-16 §8.2's app-layer rate limit, and the retention sweep over its table. Registered

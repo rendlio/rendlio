@@ -39,6 +39,10 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!-- The Azurite fixture writes the blobs the FS-16 §6 reads then find, and the SAS tests
+         fabricate a user-delegation key with BlobsModelFactory so the signing policy is asserted
+         without a storage account. Same pin and same policy rows as the service project. -->
+    <PackageReference Include="Azure.Storage.Blobs" />
   </ItemGroup>
 
   <ItemGroup>

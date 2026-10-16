@@ -10,13 +10,13 @@ namespace Rendlio.Playground.Api.Tests;
 /// asks for rather than on what a signer produces.
 /// </summary>
 /// <remarks>
-/// <para><b>Why the grants and not the signature.</b> Signing a user-delegation SAS needs a storage
-/// account. Azurite implements <c>getUserDelegationKey</c> — measured against 3.36.0, whose handler
-/// decodes an <c>oid</c> and a <c>tid</c> out of the bearer token — but only in OAuth mode, which it
-/// serves over HTTPS against a real token, and this lane's <c>playground</c> CI job runs no emulator
-/// at all. The staging leg (B2-18/B2-20) is what proves a signature. What is decidable here, and is
-/// the half a code change could silently get wrong, is the policy the signer is handed: which
-/// container, which single blob, and until when.</para>
+/// <para><b>Why the grants and not the signature.</b> This is the ENDPOINT's half of the policy —
+/// the grants it hands the signer: which container, which single blob, and until when. The signer's
+/// own half, the query string it then produces, is <see cref="UserDelegationSasTests"/>. Neither
+/// reaches whether Azure accepts the signature, and the emulator cannot stand in for that: Azurite
+/// implements <c>getUserDelegationKey</c> — measured against 3.36.0, whose handler decodes an
+/// <c>oid</c> and a <c>tid</c> out of the bearer token — but only in OAuth mode, which it serves
+/// over HTTPS against a real token. The staging leg (B2-18/B2-20) is what proves a signature.</para>
 /// <para><b>Read-only is structural, not asserted.</b> <see cref="ArtefactGrant"/> has no permission
 /// member and <see cref="IArtefactSasMinter"/> has one method, <c>MintReadOnlyAsync</c>. There is no
 /// value this endpoint could pass that would ask for write or delete on a container that also holds
