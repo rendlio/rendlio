@@ -203,6 +203,28 @@ public sealed class ConversionOptionsTests
         options.IsAllowedIn(JobMode.Diagnose).ShouldBeFalse(json);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_mode_outside_the_two_throws_rather_than_taking_the_permissive_arm(bool pdfa)
+    {
+        // The documented `<exception>` on IsAllowedIn, and the one assertion that holds its SHAPE
+        // rather than its answers. Written as `mode != Diagnose || !Pdfa` the two theories above
+        // stay green — Convert is still true, Diagnose still refuses a pdfa — while a third
+        // JobMode silently inherits the ALLOWING arm. This is the row that goes red for that,
+        // and it is the twin of ConvertJobMessageTests'
+        // A_mode_outside_the_two_throws_rather_than_being_written_as_convert: one rung apart, the
+        // same refusal to guess which pipeline a caller is in.
+        //
+        // Both pdfa values, because the permissive rewrite differs by it: with `pdfa: true` the
+        // wrong arm returns true, with `pdfa: false` it returns true as well and only the
+        // exception distinguishes a rule that ran from one that did not.
+        ConversionOptions.TryParse(pdfa ? """{"pdfa":true}""" : "{}", out ConversionOptions options)
+            .ShouldBeTrue();
+
+        Should.Throw<ArgumentOutOfRangeException>(() => options.IsAllowedIn((JobMode)42));
+    }
+
     [Fact]
     public void The_parse_itself_is_mode_blind()
     {
