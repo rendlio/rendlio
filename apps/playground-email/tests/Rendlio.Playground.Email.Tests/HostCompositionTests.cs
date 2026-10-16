@@ -1,0 +1,195 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Email.Diagnostics;
+using Rendlio.Playground.Email.Jobs;
+using Rendlio.Playground.Email.Mail;
+using Rendlio.Playground.Email.Storage;
+using Rendlio.Playground.Email.Tests.Fakes;
+
+namespace Rendlio.Playground.Email.Tests;
+
+/// <summary>
+/// The DEPLOYED composition — the graph <c>Program.cs</c> runs, not a rebuilt approximation of it.
+/// </summary>
+/// <remarks>
+/// Every other class in this suite substitutes the two seams a deployment fills. These rows are what stop
+/// that substitution from hiding a host that composes something else: they resolve out of the real
+/// container and assert the concrete types.
+/// </remarks>
+public sealed class HostCompositionTests
+{
+    [Fact]
+    public void The_host_composes_the_real_Postmark_adapter_and_the_FS16_settings()
+    {
+        using IHost host = Build();
+
+        host.Services.GetRequiredService<IEmailSender>().ShouldBeOfType<PostmarkEmailSender>();
+        host.Services.GetRequiredService<IMetrics>().ShouldBeOfType<LoggingMetrics>();
+        host.Services.GetRequiredService<EmailJobSettings>().EmailsQueue.ShouldBe("emails");
+        host.Services.GetRequiredService<EmailDrain>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void The_queue_port_is_the_throwing_stub_until_its_Azure_adapter_lands()
+    {
+        // Not a hole in the composition — a registration that says what is missing and why. An
+        // unregistered dependency would fail as an InvalidOperationException naming an interface, which
+        // reads like a wiring bug rather than a work item.
+        using IHost host = Build();
+
+        IEmailQueue queue = host.Services.GetRequiredService<IEmailQueue>();
+        queue.ShouldBeOfType<UnconfiguredEmailQueue>();
+
+        NotSupportedException failure = Should.Throw<NotSupportedException>(
+            () => { _ = queue.ReceiveAsync(CancellationToken.None); });
+        failure.Message.ShouldContain("DEP008");
+        failure.Message.ShouldContain("apps/playground-email/");
+    }
+
+    [Fact]
+    public void One_drain_instance_serves_the_whole_execution_so_its_dedupe_scope_is_the_job_run()
+    {
+        // FS-16 §7's one-email-per-job rule is enforced over a set held by the drain, so "within the job
+        // run" is only true if the container hands out one instance.
+        using IHost host = Build();
+
+        host.Services.GetRequiredService<EmailDrain>()
+            .ShouldBeSameAs(host.Services.GetRequiredService<EmailDrain>());
+    }
+
+    [Fact]
+    public void A_missing_provider_token_fails_the_build_rather_than_the_first_message()
+    {
+        // Read before Build, so a revision that forgot the Key Vault reference never reaches the queue.
+        InvalidOperationException failure = Should.Throw<InvalidOperationException>(
+            () =>
+            {
+                using IHost unused = EmailJobHost.Build([], configuration => configuration.AddInMemoryCollection(
+                    new Dictionary<string, string?> { [EmailJobSettings.PostmarkServerTokenKey] = null }));
+            });
+
+        failure.Message.ShouldContain(EmailJobSettings.PostmarkServerTokenKey);
+    }
+
+    [Fact]
+    public void A_malformed_sender_fails_the_build()
+    {
+        Should.Throw<InvalidOperationException>(() =>
+        {
+            using IHost unused = Build(new Dictionary<string, string?>
+            {
+                [EmailJobSettings.PostmarkServerTokenKey] = "token",
+                [EmailJobSettings.FromKey] = "playground@not-the-verified-domain.example",
+            });
+        });
+    }
+
+    [Fact]
+    public async Task Build_and_run_refuse_null_arguments()
+    {
+        Should.Throw<ArgumentNullException>(() =>
+        {
+            using IHost unused = EmailJobHost.Build(null!);
+        });
+
+        // RunAsync is an async method, so its guard surfaces on the returned task rather than at the call.
+        await Should.ThrowAsync<ArgumentNullException>(() => EmailJobHost.RunAsync((IHost)null!));
+        await Should.ThrowAsync<ArgumentNullException>(() => EmailJobHost.RunAsync((string[])null!));
+    }
+
+    [Fact]
+    public async Task RunAsync_drains_the_substituted_queue_and_returns_the_exit_code()
+    {
+        // The whole process, end to end, over the deployed graph with only the two seams replaced — which
+        // is the closest this suite gets to what an ACA Job execution does.
+        RecordingEmailSender sender = new();
+        InMemoryEmailQueue queue = new();
+        queue.Enqueue(Messages.ProducerExample);
+
+        using IHost host = Build(services: builder =>
+        {
+            builder.Services.AddSingleton<IEmailQueue>(queue);
+            builder.Services.AddSingleton<IEmailSender>(sender);
+        });
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        exitCode.ShouldBe(DrainOutcome.Success);
+        sender.Sent.ShouldHaveSingleItem().To.ShouldBe(Messages.Recipient);
+        queue.Deleted.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task RunAsync_reports_a_failure_when_the_queue_cannot_be_read()
+    {
+        InMemoryEmailQueue queue = new() { ReceiveFailure = new InvalidOperationException("unreachable") };
+
+        using IHost host = Build(services: builder =>
+            builder.Services.AddSingleton<IEmailQueue>(queue));
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        exitCode.ShouldBe(DrainOutcome.Failure);
+    }
+
+    [Fact]
+    public async Task The_entry_point_returns_an_exit_code_rather_than_letting_anything_escape()
+    {
+        // The overload Program.cs calls, run with no configuration injected — so it takes whichever
+        // unresolved path this machine gives it: a refused POSTMARK_SERVER_TOKEN, or a host that built and
+        // then met the queue port with no adapter. Both must END, with a code.
+        //
+        // Measured, not assumed. Letting the settings refusal escape ended the container on a SIGNAL —
+        // `docker run` reported 139 — and an operator reading an ACA Job execution would see a segfault
+        // where the truth is a missing setting. The exit code is the whole contract with the platform, so
+        // there is no path on which this may throw instead.
+        int exitCode = await EmailJobHost.RunAsync([]);
+
+        exitCode.ShouldBe(DrainOutcome.Failure);
+    }
+
+    [Fact]
+    public void Nothing_in_the_host_is_a_hosted_service()
+    {
+        // An ACA Job drains once and exits; a BackgroundService would have to stop the application to end
+        // the run and would have nowhere to put the exit code the platform reads.
+        using IHost host = Build();
+
+        host.Services.GetServices<IHostedService>()
+            .ShouldNotContain(service => service is BackgroundService);
+    }
+
+    /// <summary>
+    /// Builds the deployed host over an explicit configuration.
+    /// </summary>
+    /// <remarks>
+    /// The in-memory source is applied by <c>configure</c>, which the host layers LAST — so a developer
+    /// machine with <c>POSTMARK_SERVER_TOKEN</c> or a <c>PLAY_*</c> value exported cannot decide a row.
+    /// The missing-token row relies on the same mechanism from the other side: a provider that holds the
+    /// key with a null value shadows the environment provider beneath it.
+    /// </remarks>
+    private static IHost Build(
+        Dictionary<string, string?>? values = null,
+        Action<HostApplicationBuilder>? services = null)
+    {
+        Dictionary<string, string?> configured = values ?? new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+            [EmailJobSettings.EmailsQueueKey] = null,
+            [EmailJobSettings.FromKey] = null,
+            [EmailJobSettings.PoisonDequeuesKey] = null,
+        };
+
+        return EmailJobHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(configured),
+            builder =>
+            {
+                // Keep the suite's own output quiet; the rows that read log lines use the drain directly.
+                builder.Logging.ClearProviders();
+                services?.Invoke(builder);
+            });
+    }
+}

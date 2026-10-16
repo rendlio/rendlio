@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-email/src/Rendlio.Playground.Email — the FS-16 §1 `playground-email` ACA Job:
+    a queue-triggered run-to-completion process that drains the FS-16 §7 `emails` queue and sends
+    ONE transactional `playground-report` message per job through Postmark.
+
+    WHY THIS IS ITS OWN LANE ROOT AND NOT apps/converter-worker/jobs/playground-email/. The B2 work
+    item recommended nesting it under the converter worker; it cannot go there, and the reason is a
+    gate rather than a preference. tools/licence-gate.Tests'
+    Every_apps_only_pin_names_every_lane_project_directory_its_group_serves reads every
+    packages.lock.json in the repo, groups them by the lane roots each apps/ ItemGroup Label in the
+    root Directory.Packages.props names, and requires EVERY pinned id in that group to name EVERY
+    project directory under those roots in spec/dependency-policy.json. RestorePackagesWithLockFile
+    is repo-wide, so a new project under apps/converter-worker/ acquires a lock file the moment it
+    exists — and the group labelled "apps/playground-api + apps/converter-worker" pins 44 ids, so two
+    new directories under that root are 88 unwidened pairs and a RED test. That test is a member of
+    rendlio.sln and is declared in spec/test-assemblies.json, so it reddens the ENGINE's build.yml
+    for every open PR. The fix is a spec/dependency-policy.json edit, which is M1-owned surface this
+    lane may not touch (apps/README.md rule 1) and which this work item forbids explicitly.
+
+    A new lane root is under no apps/ pin group Label, so it contributes nothing to that assertion,
+    and the containment it protects is STRONGER here rather than weaker: this directory is in no
+    policy row's `projects` list at all, so the first Lane B pin resolved from this tree is DEP008.
+    Measured, not assumed — see apps/playground-email/README.md, "Why this is its own lane root".
+
+    ZERO NuGet packages, the same rule apps/playground-api and apps/converter-worker state in their
+    own project files, and here it also has a second consequence: Postmark is reached over its
+    documented REST endpoint with a plain HttpClient rather than through its client package. The
+    licence service made the same call for the same provider (ADR-009, PostmarkEmailSender) — one
+    POST, one JSON body, one response object buys nothing a package would add, and the work item's
+    own instruction is that a Postmark NuGet client would need B2-03b registration first.
+
+    So the generic host arrives as a FrameworkReference on Microsoft.AspNetCore.App, exactly as in
+    the converter worker: the 10.0.11 shared framework carries Microsoft.Extensions.Hosting,
+    .Hosting.Abstractions, .DependencyInjection, .Configuration.*, .Logging.* and .Options.
+    Nothing here serves HTTP.
+
+    ONE DEPLOYMENT CONSEQUENCE, stated where it cannot be missed: the image base must be
+    mcr.microsoft.com/dotnet/aspnet:10.0, NOT mcr.microsoft.com/dotnet/runtime:10.0, or the job
+    fails at startup with a missing framework. ../../Dockerfile is written to that base.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full (warnings-as-errors,
+    AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock files, the
+    Platform=AnyCPU pin — never pass -p:Platform=…); src/Directory.Build.props does not reach here,
+    so the RENDLIO001-005 engine analyzers are absent. No clock, no network and no randomness
+    outside the two places this job needs them — the Postmark endpoint and the provider's own
+    accepted-at timestamp — is still how this service is written.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Email</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Email</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Playground.Email.Tests" />
+  </ItemGroup>
+
+</Project>

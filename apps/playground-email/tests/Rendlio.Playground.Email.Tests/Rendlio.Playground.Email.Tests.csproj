@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-email/tests/Rendlio.Playground.Email.Tests — the FS-16 §7 contract's own suite:
+    the message schema, the one-email-per-job rule, the retirement threshold, the rendered template,
+    the Postmark request and response, and the privacy rule that keeps the recipient's address out of
+    every log line and metric dimension.
+
+    Nested under the lane directory, not under the repo's tests/ tree: that tree is M1-exclusive
+    (apps/README.md rule 1), and apps/.editorconfig grants Given_When_Then method names to exactly
+    this layout — its [*/tests/**.cs] section matches apps/<lane>/tests/. NOT a member of rendlio.sln
+    either: the engine's test-gate floors come from spec/test-assemblies.json, so a Lane B assembly
+    joining it would redden the engine's own suite with TRN007. The lane runs under apps/apps.sln in
+    .github/workflows/apps-ci.yml.
+
+    THE PROVIDER IS MOCKED AT THE TRANSPORT, not at the port, wherever the request shape is what a row
+    is about: Fakes/StubHttpMessageHandler answers from a script and keeps what it was asked, so the
+    Postmark adapter's own request — endpoint, token header, content type, body fields — is assertable
+    without a network. Rows that are about the drain rather than the provider substitute the port.
+    Nothing in this suite reaches api.postmarkapp.com, and nothing in it holds a real token.
+
+    Every package below is already pinned in the root Directory.Packages.props and recorded in
+    spec/dependency-policy.json with restriction not-in-src, so it is unrestricted outside src/**; a
+    new one would be an M1-queue item first (apps/README.md, "Dependencies"). The job project itself
+    takes ZERO packages, deliberately — see its project file.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Email.Tests</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Email.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Playground.Email\Rendlio.Playground.Email.csproj" />
+  </ItemGroup>
+
+</Project>

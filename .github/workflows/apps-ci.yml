@@ -14,6 +14,16 @@
 # own pipelines, not here — deploys run from Rendlio/ops through its own gh-ops-main / gh-ops-pr
 # identities (AZURE-CI-WIRING §8). A PR that adds a credential to this file is rejected.
 #
+# ONE THING SITS JUST INSIDE THAT LINE, and it is spelled out so it cannot be read as a precedent
+# for anything else: `playground-email-image` publishes a container image to GHCR, and it does so
+# with the built-in GITHUB_TOKEN and `packages: write` scoped to that one job. There is no secret to
+# provision and none is coming — release.yml's credential map already writes this down for the
+# product image ("NO secret to provision, and none is coming … it pushes with the built-in
+# GITHUB_TOKEN — needing only `packages: write` added to the permissions block"). Publishing an
+# image is not deploying: nothing here reaches a subscription, and the image is inert until the ops
+# repo's Bicep points a revision at it. The push is gated on a push to `main`; a pull request builds
+# the image and pushes nothing.
+#
 # Why each lane brings a standalone solution rather than a solution filter on rendlio.sln:
 # apps/README.md, "[B2-OPEN-6]". Short version — a .slnf can only filter projects that are already
 # members of rendlio.sln, and that membership would drag every apps project into the engine's
@@ -30,12 +40,18 @@ on:
       - '.github/workflows/apps-ci.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
+      # Both are inputs to the playground-email image build, which restores from the repo root.
+      - 'global.json'
+      - '.dockerignore'
   pull_request:
     paths:
       - 'apps/**'
       - '.github/workflows/apps-ci.yml'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
+      # Both are inputs to the playground-email image build, which restores from the repo root.
+      - 'global.json'
+      - '.dockerignore'
 
 # Least privilege, same as build.yml: this workflow only reads the repository.
 permissions:
@@ -106,9 +122,9 @@ jobs:
           retention-days: 30
 
   # One job per lane solution, named after the lane so the check list says which lane is red — the
-  # convention the licence-service job above set. This one is B2's `apps/apps.sln`: today the stub
-  # CLI and the conformance suite, later playground-api and converter-worker. The stub disappears
-  # at swap day; the job does not.
+  # convention the licence-service job above set. This one is B2's `apps/apps.sln`: the stub CLI, the
+  # conformance suite, playground-api, converter-worker and playground-email. The stub disappears at
+  # swap day; the job does not.
   playground:
     name: playground
     runs-on: ubuntu-latest
@@ -193,6 +209,73 @@ jobs:
           name: apps-test-results-playground
           path: artifacts/apps-test-results
           retention-days: 30
+
+  # The FS-16 §1 `playground-email` ACA Job image. A job of its own rather than a step in
+  # `playground`, so the check list says which of the two went red, and because this one needs a
+  # permission the rest of the workflow must not have.
+  #
+  # It BUILDS on every trigger and PUSHES only from `main`. The build is the coverage: the image is
+  # the one place the lane's zero-NuGet decision becomes a runtime fact — Microsoft.Extensions.Hosting
+  # arrives as a FrameworkReference on the ASP.NET Core shared framework, so a base image of
+  # mcr.microsoft.com/dotnet/runtime:10.0 compiles and then fails at startup. The smoke step below is
+  # what turns that from a comment in the Dockerfile into a failing check.
+  playground-email-image:
+    name: playground-email image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # The built-in GITHUB_TOKEN's package scope, and nothing else. See the header.
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # The image build's own context is the repository ROOT, because central package management
+      # puts global.json, Directory.Build.props and Directory.Packages.props there and a restore
+      # that could not see them would resolve a graph nobody reviewed. The Dockerfile says so too.
+      - name: Build the image
+        run: >
+          docker build
+          --file apps/playground-email/Dockerfile
+          --tag playground-email:${{ github.sha }}
+          .
+
+      # A container that starts, refuses its missing Key Vault reference and EXITS WITH A CODE. Three
+      # claims in one run: the shared framework is present (the host got far enough to read settings),
+      # the read-only root filesystem FS-16's hardening gives this job is enough for it, and a
+      # configuration refusal is an exit rather than a signal — measured, because letting that
+      # exception escape ended the container on 139 and an operator would have read a segfault.
+      - name: Smoke-test the image (refuses its missing token, cleanly)
+        run: |
+          set +e
+          output=$(docker run --rm --read-only "playground-email:${{ github.sha }}" 2>&1)
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" = "1" || {
+            echo "::error::expected exit 1 from a run with no POSTMARK_SERVER_TOKEN, got $code"
+            exit 1
+          }
+          echo "$output" | grep -q "POSTMARK_SERVER_TOKEN is unset" || {
+            echo "::error::the refusal did not name the setting it is refusing"
+            exit 1
+          }
+
+      # Only from main, and only on a push: a pull request from a fork has a read-only token, and an
+      # image published from an unmerged branch is an image nobody reviewed.
+      - name: Publish to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          # GHCR wants a lower-case path; github.repository_owner is not guaranteed to be one.
+          IMAGE: ghcr.io/${{ github.repository_owner }}/playground-email
+        run: |
+          IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          echo "${{ secrets.GITHUB_TOKEN }}" \
+            | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+          docker tag "playground-email:${{ github.sha }}" "$IMAGE:${{ github.sha }}"
+          docker tag "playground-email:${{ github.sha }}" "$IMAGE:main"
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:main"
 
   # The other leg of the same suite: the REAL CLI, CLI_UNDER_TEST_KIND=real. Present and skipped.
   #
