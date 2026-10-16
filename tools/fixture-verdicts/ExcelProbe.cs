@@ -340,7 +340,7 @@ internal sealed class ExcelSession : IDisposable
                 }
 
                 // Quit did not take. An Excel left holding a file handle blocks the next run and,
-                // in a linked worktree, blocks the worktree being removed at all.
+                // in a git worktree, blocks the worktree being removed at all.
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit(QuitGrace);
             }
