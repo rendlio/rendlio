@@ -208,6 +208,11 @@
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" Version="5.5.5" />
+    <!-- The timer trigger extension (B3-14). FS-18 §1 puts three schedules on this app, and an
+         isolated-worker [TimerTrigger] cannot bind without it. 4.3.1 asks for
+         Extensions.Abstractions [1.3.0, ) and Worker.Core [1.18.0, ), both already floored higher
+         by the packages above, so it brings no id into any graph and moves no resolved version. -->
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" Version="4.3.1" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.11" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.11" />
