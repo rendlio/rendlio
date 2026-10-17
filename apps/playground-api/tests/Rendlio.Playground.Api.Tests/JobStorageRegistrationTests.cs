@@ -259,6 +259,34 @@ public sealed class JobStorageRegistrationTests
         PlaygroundSettings.Read(configuration).BlobServiceUri?.AbsoluteUri.ShouldBe(expected);
     }
 
+    [Theory]
+    [InlineData("abc")]                          // exactly the 3-character floor
+    [InlineData("abcdefghijklmnopqrstuvwx")]     // exactly the 24-character ceiling
+    [InlineData("placeholder2stg9")]                 // digits, which the rule admits beside letters
+    public void The_settled_account_rule_admits_its_own_edges(string configured)
+    {
+        // The REFUSING side of "3-24 lower-case letters and digits" is pinned row by row above; the
+        // admitting side was pinned nowhere, and every accepted name in this suite is a 14-character
+        // all-letter one. So `is < 3 or > 24` could tighten to `< 4 or > 23`, or the alphabet could
+        // drop `IsAsciiDigit`, with the whole suite still green — and the sentence the boot throws
+        // and the README's settled `[OPEN]` 6 both quietly no longer true. The rows are the
+        // boundaries exactly, not near-misses: 25 characters is already covered as a refusal, so 24
+        // is the one length that tells the two readings apart.
+        //
+        // Asserted through the composition rather than by "it did not throw", because a name that
+        // passes the validator but composes no endpoint would satisfy the weaker claim: null here
+        // is a §6 blob adapter the deployed path never registers.
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(Settings((PlaygroundSettings.StorageAccountKey, configured)))
+            .Build();
+
+        PlaygroundSettings.Read(configuration)
+            .BlobServiceUri
+            .ShouldNotBeNull()
+            .AbsoluteUri
+            .ShouldBe($"https://{configured}.blob.core.windows.net/");
+    }
+
     [Fact]
     public void The_emulator_yields_no_composed_endpoint()
     {
