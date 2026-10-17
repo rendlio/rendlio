@@ -81,7 +81,8 @@ public sealed record PlaygroundTelemetrySettings(Uri? Endpoint, string Protocol)
     /// semantics the SDK's own <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> has, so a value copied from a
     /// collector's documentation works under either protocol and switching
     /// <see cref="ProtocolKey"/> alone moves a revision between transports. A value that already
-    /// ends in the signal path is left exactly as written rather than given a second one.</para>
+    /// ends in the signal path is not given a second one, and either way a trailing slash is
+    /// dropped — one collector, one URL, however the setting was typed.</para>
     /// </remarks>
     public Uri? ExporterEndpoint
     {
@@ -92,10 +93,17 @@ public sealed record PlaygroundTelemetrySettings(Uri? Endpoint, string Protocol)
                 return Endpoint;
             }
 
+            // ROUND 2 [Low]: the trimmed path is what BOTH branches return. It used to only pick the
+            // branch and then be discarded, so an operator who wrote the full URL with a trailing
+            // slash — the same copy-paste the /V1/Metrics row anticipates for case — got
+            // `.../v1/metrics/` back, one character off the URL the base-address spelling produces.
             string path = Endpoint.AbsolutePath.TrimEnd('/');
-            return path.EndsWith(MetricsSignalPath, StringComparison.OrdinalIgnoreCase)
-                ? Endpoint
-                : new UriBuilder(Endpoint) { Path = string.Concat(path, MetricsSignalPath) }.Uri;
+            return new UriBuilder(Endpoint)
+            {
+                Path = path.EndsWith(MetricsSignalPath, StringComparison.OrdinalIgnoreCase)
+                    ? path
+                    : string.Concat(path, MetricsSignalPath),
+            }.Uri;
         }
     }
 

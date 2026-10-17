@@ -677,6 +677,12 @@ and, when `PLAY_OTEL_ENDPOINT` is set, an OTLP exporter that subscribes to the m
 no endpoint the instruments are still created and still recorded, so `dotnet-counters` shows both
 counters in the local loop with no collector anywhere.
 
+Every series this service publishes carries `service.name=playground-api`, which is how a dashboard
+tells its metrics from the converter worker's under the same ten names. It is fixed in code rather
+than configurable — a service that could be renamed per revision would break every query grouped on
+it — and `OtlpExporterWiringTests` reads it back out of an exported payload, not out of the constant,
+so deleting the `ConfigureResource` call fails there too.
+
 **OTLP, and not `Azure.Monitor.OpenTelemetry.Exporter`.** §9's destination is Azure Monitor *managed
 Prometheus*, which ingests over OTLP through the platform's OpenTelemetry agent; the Azure Monitor
 exporter writes to Application Insights instead — a different store, queried a different way, and
