@@ -351,7 +351,11 @@ internal sealed class WorkerSettings
     /// <c>PLAY_STORAGE_ACCOUNT</c>. FS-16 §4/§6 do not name this setting; they say the queue and the
     /// containers are in Azure Storage and leave how a service reaches one unstated, so the spelling
     /// is an FS-16 [OPEN] settled by matching the sibling service rather than by inventing a second
-    /// convention for one account.
+    /// convention for one account. <b>The sibling's own shape is settled as of RE-408</b> — two
+    /// storage settings there and no third, the account name carrying the endpoint by projection —
+    /// so matching it is matching a decided contract rather than a fallback that may move. What is
+    /// still owed either way is the FS-16 amendment naming these variables, which is the ops repo's
+    /// edit; see <c>apps/playground-api/README.md</c>, <c>[OPEN]</c> 6.
     /// </remarks>
     internal string? StorageAccount { get; }
 

@@ -936,7 +936,9 @@ CI run.
 ## `[OPEN]` items against FS-16
 
 Sixteen things this lane needed and FS-16 does not state. Every one is implemented as a documented
-fallback and every one belongs in FS-16's own table; none was guessed silently.
+fallback and every one belongs in FS-16's own table; none was guessed silently. **One of the sixteen
+is no longer a fallback** — item 6, the storage pair — and its row says what it settled to and what
+is still owed. The other fifteen stand as written.
 
 1. **The API's own CORS.** §6 specifies Storage CORS ("allow origin `https://rendlio.com`, method
    GET, for the pdf.js/report fetches") and is silent on this API's, yet the island on
@@ -1003,15 +1005,37 @@ fallback and every one belongs in FS-16's own table; none was guessed silently.
    `CF-Connecting-IP`, and what stops a spoofed one counting is that only Cloudflare's edge — which
    overwrites the header on every hop — can reach the ingress at all. An ingress opened to the
    internet turns the rate limiter into an opt-in one.
-6. **How this service reaches a storage account.** §8.2 names an Azure Table and says nothing about
-   the connection. Fallback: `PLAY_STORAGE_ACCOUNT` (a name, managed identity, the deployed shape)
-   or `PLAY_STORAGE_EMULATOR` (Azurite, the developer loop), exactly one of the two, with the
-   emulator setting refusing anything that is not the emulator. Named generically rather than after
-   the rate limiter because it is not the rate limiter's alone: the §3.1 step 10 uploads, the
-   §4 queue, B2-09a's §6 container reads and B2-10's job records all live in that one
-   account and reach it the same way — each endpoint *composed* from the account name
-   rather than configured beside it, so §4, §6 and §8.2 cannot end up addressing different
-   accounts.
+6. **How this service reaches a storage account. (SETTLED — RE-408.)** §8.2 names an Azure Table and
+   says nothing about the connection; §6 names two containers and says nothing about it either. Two
+   silences, and the two features that had to break them were built by different changes — which is
+   how the lane briefly carried two ways in, and why this row is the one of the sixteen that had to
+   be decided rather than left standing. It is decided now, to the shape the merged RE-367 × RE-240
+   contract ships: **two storage variables, and no third.**
+
+   `PLAY_STORAGE_ACCOUNT` is one account **name** — read once and validated once, 3 to 24 lowercase
+   letters and digits — holding §8.2's counter table and §6's two containers together.
+   `PLAY_STORAGE_EMULATOR` is the developer loop's Azurite connection string and serves the table
+   client and the blob client alike, so the local loop is one emulator and one variable. **The blob
+   service endpoint is a projection of the account name, not a setting of its own**: it is composed
+   as `https://<name>.blob.core.windows.net` from a name that has already passed the one validator,
+   so §4, §6 and §8.2 cannot end up addressing different accounts and an operator has one name to
+   get right rather than two spellings of it. Both set is a boot failure — which of the two won
+   would otherwise be an accident of provider order. Neither set is deliberately *not* a failure and
+   degrades along two documented paths at once: the warn-once limiter, and no blob adapter, so
+   `GET /v1/conversions/{jobId}` answers `501 not_implemented` for every identifier alike (item 13,
+   and "One absence is deliberately not a boot failure" above).
+
+   Named generically rather than after the rate limiter because it was never the rate limiter's
+   alone: the §3.1 step 10 uploads, the §4 queue, the §6 container reads and the §3.2 job records
+   all live in that one account and reach it the same way.
+
+   **What is settled is this repository's shape, not FS-16's text.** §8.2 still names no setting, so
+   the amendment that writes these two variables into FS-16's own table is still owed — and it is
+   the ops repo's edit, not this lane's. What changed is that the row stopped being a fallback a
+   later change may re-litigate, and it is held rather than asserted:
+   `JobStorageRegistrationTests` pins the composition and both pairwise rules, and
+   `LaneDocumentationTests` pins the `PLAY_*` roster in both directions and refuses a third storage
+   spelling anywhere in the lane.
 7. **Which way the app layer fails when it cannot reach its table.** §8.2 does not say. Fallback:
    it allows the request and logs a warning, because §8.1 makes Cloudflare's rule the authoritative
    layer — it is unaffected and still counting — while refusing here would take the playground and

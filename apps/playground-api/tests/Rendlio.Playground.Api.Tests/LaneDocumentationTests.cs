@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Samples;
 
@@ -12,7 +13,7 @@ namespace Rendlio.Playground.Api.Tests;
 /// copies. Nothing else in this suite compares the two, so a renamed field or a changed code would
 /// otherwise leave the README documenting a response nobody receives.
 /// </remarks>
-public sealed class LaneDocumentationTests
+public sealed partial class LaneDocumentationTests
 {
     /// <summary>
     /// Every <c>PLAY_*</c> setting the service reads. One roster, checked in both directions below.
@@ -70,6 +71,40 @@ public sealed class LaneDocumentationTests
 
         readme.ShouldContain(Turnstile.TurnstileVerifier.SecretKeySetting, Case.Sensitive);
         readme.ShouldNotContain("PLAY_TURNSTILE", Case.Sensitive);
+    }
+
+    [Fact]
+    public void No_file_in_this_lane_names_a_third_storage_setting()
+    {
+        // The README's `[OPEN]` 6 is settled as TWO storage settings and no third: one account name
+        // holding the FS-16 §8.2 table and the §6 containers together, one emulator string serving
+        // both clients locally, and the §6 blob endpoint COMPOSED from the name rather than
+        // configured beside it. Nothing held the "no third" half. The two roster tests above pass
+        // just as happily with a third storage key in code and a row for it in the README, and
+        // JobStorageRegistrationTests proves what the endpoint IS composed from without proving
+        // that nothing else may name it — so an endpoint setting could return and leave §4, §6 and
+        // §8.2 free to address different accounts again, which is the failure the composition
+        // exists to make unreachable.
+        //
+        // Read off disk rather than off the roster above, because that roster is hand-maintained: a
+        // key the service read and nobody added to it would be invisible in both directions. The
+        // prose form this lane writes for the namespace itself carries no letter after its last
+        // underscore and is therefore not a name — see the pattern.
+        List<string> named = [];
+
+        foreach (string file in LaneSourceAndDocFiles())
+        {
+            foreach (Match match in StorageSettingName().Matches(File.ReadAllText(file)))
+            {
+                named.Add(match.Value);
+            }
+        }
+
+        named.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ShouldBe(
+            [PlaygroundSettings.StorageAccountKey, PlaygroundSettings.StorageEmulatorKey],
+            Case.Sensitive,
+            "the storage contract is two settings and no third — the blob endpoint is a projection "
+            + "of the account name, not a setting of its own (README `[OPEN]` 6)");
     }
 
     [Fact]
@@ -384,4 +419,36 @@ public sealed class LaneDocumentationTests
         Assert.Fail($"no ```json block in {LaneFiles.ReadmeRelativePath} contains {marker}");
         return JsonDocument.Parse("{}");
     }
+
+    /// <summary>
+    /// Every committed <c>.cs</c> and <c>.md</c> file in the lane, build output excluded.
+    /// </summary>
+    /// <returns>Absolute paths.</returns>
+    /// <remarks>
+    /// Source and prose together, and no exemptions: a setting named only in a test fixture or only
+    /// in a README row is still a setting somebody will reach for.
+    /// </remarks>
+    private static IEnumerable<string> LaneSourceAndDocFiles() =>
+        Directory
+            .EnumerateFiles(LaneFiles.LaneRoot, "*", SearchOption.AllDirectories)
+            .Where(file =>
+                (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                && !Path.GetRelativePath(LaneFiles.LaneRoot, file)
+                    .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Any(segment =>
+                        segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                        || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>
+    /// A storage setting's full name: the shared prefix, then at least one upper-case run.
+    /// </summary>
+    /// <returns>The matcher.</returns>
+    /// <remarks>
+    /// The trailing run is what makes this a name matcher rather than a prefix matcher, so the
+    /// wildcard form the lane writes for the namespace itself — the prefix and an asterisk — is not
+    /// a match, and neither is the pattern text in this file.
+    /// </remarks>
+    [GeneratedRegex("PLAY_STORAGE_[A-Z]+(?:_[A-Z]+)*", RegexOptions.CultureInvariant)]
+    private static partial Regex StorageSettingName();
 }
