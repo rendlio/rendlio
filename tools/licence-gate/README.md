@@ -145,19 +145,22 @@ usage:
 
 | Code | Meaning |
 |---|---|
-| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file), or an input is missing entirely — no lock file anywhere, or no `Directory.Packages.props`. Exit 2, no verdict. |
+| DEP001 | An input could not be read or is not the shape expected (policy file, a lock file, the pins file, a `vendoredAssets` manifest, or a `--sbom` target that is not a CycloneDX document), an input is missing entirely — no lock file anywhere, or no `Directory.Packages.props` — or `sbom-merge` could not write the merged document back. Exit 2, no verdict. |
 | DEP002 | The policy file is malformed: bad JSON, unsupported `version`, missing/unknown field, bad `restriction`, `projects` without `projects-only` (or vice versa), duplicate id, ids out of ordinal order. |
 | DEP003 | A resolved package — or a `Directory.Packages.props` pin — has no entry in the policy file. Fail-closed: record the licence and the ADR. |
-| DEP004 | The recorded licence is not in `allowedLicences`. |
-| DEP005 | A banned licence family — either a package's recorded licence, or `allowedLicences` itself being widened to one. |
+| DEP004 | The recorded licence is not in `allowedLicences` — a `packages` entry's or a `vendoredAssets` entry's; the rule is about the record, not the surface it was recorded on. |
+| DEP005 | A banned licence family — a package's recorded licence, a `vendoredAssets` entry's, or `allowedLicences` itself being widened to one. |
 | DEP006 | A package id matches `bannedPackagePatterns` (`iText*`, `HyperFormula*`, `*GPL*`), whether resolved or merely pinned. |
 | DEP007 | A `not-in-src` package appears in a `src/**` project's graph. |
 | DEP008 | A `projects-only` package appears in a project outside its allowed list. |
 | DEP009 | A CI-only tool appears as a NuGet dependency (the message names the project, and says so explicitly when it is under `src/`), or is listed under `packages`. |
 | DEP010 | A policy entry matches nothing in the graph and nothing in the pins — stale; remove it. |
-| DEP011 | The restored package's own SPDX expression disagrees with the recorded licence: relicensed, or the entry is wrong. A disjunction (`MIT OR Apache-2.0`) is a choice, so matching one disjunct is enough; a conjunction is not. |
+| DEP011 | Two records of one licence disagree. For a package: the restored package's own SPDX expression against the recorded licence — relicensed, or the entry is wrong. A disjunction (`MIT OR Apache-2.0`) is a choice, so matching one disjunct is enough; a conjunction is not. **For a `vendoredAssets` entry there is no restored package and no nuspec** — it is the *manifest row's* licence against the policy entry's, and since the SBOM carries the row's, the two may not disagree (§9 rule 2). |
 | DEP012 | The restored package declares no licence at all — no SPDX expression, no licence file, no `licenseUrl`. It cannot satisfy FS-00 §5 under any attestation. |
 | DEP013 | `--require-nuspec` and the package is not in the local cache, so nothing was cross-checked. |
+| DEP014 | A path a `vendoredAssets` entry declares is not in the tree. Paths are compared ordinally against a directory listing, never with `File.Exists`, so a difference of **case** counts — that drift passes on Windows and reds the case-sensitive runner (§9). |
+| DEP015 | A `*.ttf` / `*.otf` / `*.ttc` under `src/` that no `vendoredAssets` entry declares. An undeclared vendored binary ships without its licence, its evidence or the ADR that recorded it (`docs/DEVELOPMENT.md` §5). |
+| DEP016 | The policy and the manifest do not describe the same files, in either direction: a declared path with no manifest row, or a manifest row no entry declares. Either way the gate and the SBOM would be describing different sets. |
 
 ## 6. The two FS-00 §5 exceptions, as executed assertions
 

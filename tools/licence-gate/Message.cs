@@ -26,6 +26,15 @@ internal static class Message
     internal static string Dep001CannotRead(string path, string osError) =>
         $"DEP001: cannot read {path}: {osError}";
 
+    /// <summary>
+    /// The one DEP001 that is not about reading. <c>sbom-merge</c> is the only verb that writes, and
+    /// a write that fails for a permission or disk reason must not be announced as a read that did
+    /// not: the file it names is on disk and readable, and the operator would go looking at the
+    /// wrong thing.
+    /// </summary>
+    internal static string Dep001CannotWrite(string path, string osError) =>
+        $"DEP001: cannot write {path}: {osError}";
+
     internal static string Dep001LockVersion(string path, string version) =>
         $"DEP001: {path}: lock file version {version} is unsupported (this tool implements 1 and 2)";
 
