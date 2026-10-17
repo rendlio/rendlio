@@ -25,7 +25,7 @@ tests/Rendlio.Playground.Worker.Tests/  the FS-16 §4/§5 contract suite
 | 4 | exit-code mapping (0/1/2 → `done`; 3, 4, 5, hard kill → the four failures) | **yes** |
 | 5 | thumbnails — the CONFORMANCE.md row C3 child process | **yes** |
 | 6 | artefact uploads · the final `status.json` | **yes** |
-| 7 | metrics from the report aggregates | B2-14 — seam: `Diagnostics.IMetrics` |
+| 7 | metrics from the report aggregates | **yes**, B2-14 — see "Metrics" below |
 | 8 | the `emails` enqueue | **yes** |
 | 9 | delete the message; delete `{workRoot}/{jobId}` recursively | **yes**, the second half in a `finally` |
 | §3.1 | the corpus opt-in copy to `corpus-inbox/xlsx/{jobId}` | **yes**, behind a flag — see below |
@@ -55,7 +55,12 @@ would make "nothing reaches the corpus unless the submitter opted in" and "this 
 re-queues a job" claims a reader has to establish by auditing call sites, rather than facts about
 which capability is wired in.
 
-## Dependencies — the two packages this project takes, and why it took none before
+**One §9 metric follows the configuration:** `rendlio_play_queue_depth` is polled from
+`IJobQueue.ApproximateDepthAsync`, which `Storage.AzureJobQueue` answers from the queue's own
+metadata. With no storage configured `UnconfiguredStorage` answers "unknown" rather than throwing, so
+the gauge stays silent. Silent and not zero, deliberately — see "Metrics".
+
+## Dependencies — the five packages this project takes, and why it took none before
 
 `apps/README.md` §Dependencies is the rule. This directory used to be the case it named:
 
@@ -63,11 +68,16 @@ which capability is wired in.
 > lists** — it does not exist yet, and its directories join the same way when it does, so its first
 > PR to resolve a Lane B id needs one.
 
-**RE-358 widened those rows and B2-04b spent the widening.** This project now takes
-`Azure.Storage.Blobs` and `Azure.Storage.Queues`; the suite takes those plus
-`Testcontainers.Azurite`. Every id in both closures is a `restriction: "projects-only"` row naming
-this directory, and `dotnet run --project tools/licence-gate -- check --require-nuspec` is clean on
-all of it.
+**RE-358 widened those rows, and B2-04b and B2-14 spent the widening.** This project now takes
+`Azure.Storage.Blobs` and `Azure.Storage.Queues` for the storage adapters, and `OpenTelemetry`,
+`OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol` for the FS-16
+§9 exporter; the suite takes the two storage ids plus `Testcontainers.Azurite`. Every id in both
+closures is a `restriction: "projects-only"` row naming this directory, and `dotnet run --project
+tools/licence-gate -- check --require-nuspec` is clean on all of it.
+
+**Measured, not assumed:** the exporter's closure is exactly five ids — those three plus
+`OpenTelemetry.Api` and `OpenTelemetry.Api.ProviderBuilderExtensions` — because everything else the
+OpenTelemetry packages want is already in the shared framework.
 
 **`Azure.Core` is NOT referenced, and `Azure.Identity` must never be.** `Azure.Core` arrives
 transitively under both storage packages and carries `DefaultAzureCredential` itself; referencing
@@ -94,12 +104,18 @@ and the test reported 88 unwidened pairs (44 pinned ids × 2 directories). That 
 the tripwire working, exactly as the test's own comment promised ("`apps/converter-worker` …
 **reds this test the day B2 scaffolds it without widening these rows**").
 
+**The FS-16 §9 metric contract itself is not a package here.** It is a `ProjectReference` to
+`apps/playground-telemetry/`, a sibling lane directory with **zero** packages of its own — a new
+project directory *under this root* would have reddened that same
+`Every_apps_only_pin_names_every_lane_project_directory_its_group_serves` with 44 unwidened pairs and
+no `PackageReference` anywhere in the diff. That project's README has the whole argument.
+
 The generic host still arrives as a **`FrameworkReference` on `Microsoft.AspNetCore.App`** rather than
 as a package — the same trick `apps/playground-api` uses as a stated rule. The 10.0.11 shared framework
 carries `Microsoft.Extensions.Hosting`, `.Hosting.Abstractions`, `.DependencyInjection`,
-`.Configuration.*`, `.Logging.*` and `.Options`: the whole of what `Host.CreateApplicationBuilder`
-and `BackgroundService` need. Nothing here serves HTTP; the shared framework is the host library,
-not a web server.
+`.Configuration.*`, `.Logging.*`, `.Options` and `System.Diagnostics.DiagnosticSource`: the whole of
+what `Host.CreateApplicationBuilder`, `BackgroundService` and the metrics API need. Nothing here
+serves HTTP; the shared framework is the host library, not a web server.
 
 **One consequence reaches the Dockerfile (B2-06):** the image base must be
 `mcr.microsoft.com/dotnet/aspnet:10.0`, **not** `mcr.microsoft.com/dotnet/runtime:10.0`, or the app
@@ -133,6 +149,8 @@ once at boot and validated there, so a malformed value fails the revision rather
 | `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
 | `PLAY_STORAGE_ACCOUNT` | *(unset)* | the storage account NAME holding the §4 queue and the §6 containers. Managed identity is the credential — there is no key to set |
 | `PLAY_STORAGE_EMULATOR` | *(unset)* | the local loop only: an Azurite connection string. **Refused unless it names `devstoreaccount1`** |
+| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | the OTLP collector the FS-16 §9 metrics go to. Absolute `http`/`https` |
+| `PLAY_OTEL_PROTOCOL` | `grpc` | which OTLP transport: `grpc` or `http/protobuf` |
 
 `PLAY_STORAGE_ACCOUNT` and `PLAY_STORAGE_EMULATOR` are mutually exclusive and both may be unset. Both
 set is a boot failure — which of the two won would be an accident of provider order rather than a
@@ -147,6 +165,10 @@ connection string carrying a key for any account but the emulator's cannot start
 only way to reach a real account is `PLAY_STORAGE_ACCOUNT`. The endpoint HOST is deliberately
 unchecked, which is what makes an Azurite on non-default ports reachable — and is not a way for a key
 to travel, because shared-key authentication signs the account name it was given.
+
+The two `PLAY_OTEL_*` rows are read by the shared `Rendlio.Playground.Telemetry`, because the API and
+the jobs read the same two names; `apps/playground-telemetry/README.md` documents them once for all
+three.
 
 The two booleans take `true` or `false` in any casing and nothing else: a revision that wrote `1` or
 `yes` meaning "on" and silently got "off" would, for `PLAY_CORPUS_INBOX_ENABLED`, be the difference
@@ -384,7 +406,7 @@ called, so nothing here can leak a name it never had.
 |---|---|---|
 | W-OPEN-1 **(RESOLVED — RE-407)** | **The failure reason's property name in `status.json`.** §4 and §5 spell the outcomes `failed/internal_error`, `failed/invalid_input`, `failed/resource_limit`, `failed/timeout` — a status and a reason — but only the `running` and `done` documents appear in the FS as literal JSON. | **`"errorCode"`** — the name the API's reader publishes it under (`JobStatusDocument`, `apps/playground-api/README.md`), and the accurate one: the value is a member of a closed four-code set, not a sentence, and a `failed` record carrying both a code and a human `message` reads correctly only when the code says it is one. Still one constant (`JobStatus.FailureProperty`), so an FS-16 amendment is one edit — but what holds the two lanes together now is `StatusAndReportTests`, which reads the API's reader off disk and fails when either side is renamed alone. It was not held before: this row said `"error"` while the API read `errorCode`, and every real failure would have surfaced to a caller as `internal_error`. |
 | W-OPEN-2 | **The ops alert vocabulary.** FS-16's alert vocabulary is not quoted in this work item, and inventing `ALRT-PLAY-00N` would be inventing the contract. | `IOpsAlerter` takes a free-text summary and a context map. When §12's equivalent is quoted, an `AlertCode` type lands exactly as B3's did — one parameter at the two call sites in `JobRunner`. |
-| W-OPEN-3 | **The metric dimension vocabulary.** §4 quotes `rendlio_play_conversions_total{status="poison"}`; the `done` and `failed` values of that dimension are this lane's, because a poison count with no denominator cannot be read. | The `status.json` spellings, so the metric and the document agree by construction. Constants in `WorkerMetrics`; if §9 names a different vocabulary it is those that change and not their call sites. §5 step 7's report-aggregate metrics are not emitted here at all (B2-14). |
+| ~~W-OPEN-3~~ | **RESOLVED by FS-16 §9, in B2-14.** The question was this counter's dimension vocabulary; §9 answers it in full and answers one half against what this lane had guessed. `status` takes six values — `done` and the four §5 step 4 reasons, plus §4's `poison` — so the bare `failed` is gone and the metric now carries the *reason*, which is still the `status.json` spelling. And **`mode` is not a label at all**: §9 fixes this counter's label set at `status` alone. That loses the convert/diagnose attribution W-OPEN-3 wanted, deliberately — an extra label silently re-scopes every series under a metric, and the mode is in the job's log line, which is where an operator reading a spike goes next. Constants now live in `Rendlio.Playground.Telemetry`. |
 | W-OPEN-4 | **How long the step 5 child may live.** FS-16 bounds the *conversion* child at 90 s and pins the visibility timeout at 120 s so a message cannot reappear while its own child is alive — then step 5 adds a **second** child to the same lease and bounds neither. The C3 line carries no `--timeout`, so the CLI's own FS-10 §2 default of 300 s applies, and two runs at the full hard kill would take 180 s against a 120 s lease: exactly the two-replicas-one-job race the timeout exists to prevent. | Spend the lease rather than exceed it. The conversion keeps its whole FS-16 budget and the thumbnails get `VisibilityTimeout − HardKill` (30 s at the defaults, and always positive because `WorkerSettings.Read` already refuses a hard kill at or above the timeout). Not a flag on the invocation — row C3 is frozen. A thumbnail run that runs out of budget is a thumbnail failure, which FS-16 makes non-fatal. |
 | W-OPEN-5 | **No `schemaVersion` on the `emails` message.** The `conversions` message has one, and its own reason applies here too: a queue is a rolling-deployment boundary, so an old consumer will see new messages. | FS-16 §7 quotes four fields and adding a fifth to a quoted contract is inventing it rather than implementing it (apps/README.md rule 1), so the message ships as §7 writes it. Worth having, and it is an FS-16 amendment: one field in `Outputs.EmailMessage` and one check in B2-13. |
 | B2-OPEN-1 | **Corpus-inbox placement and copier.** §3.1 fixes the container name and the path `xlsx/{jobId}` but not which storage account hosts it (playground vs the FS-13 corpus account), which component performs the copy, or whether **failed** conversions are copied — "arguably the most valuable ones". Needs C1, the corpus owner. | The proposed default, exactly: the worker copies, after the terminal status, into the playground account, successes only. `PLAY_CORPUS_INBOX_ENABLED` is off until the container exists and `PLAY_CORPUS_COPY_FAILED` is off, so **C1's answer is a configuration flip in both directions**. If C1 rules for the FS-13 account, that is a change inside `ICorpusInbox`'s adapter and a connection setting; nothing above the port moves. |
@@ -397,6 +419,43 @@ called, so nothing here can leak a name it never had.
 
 `[B2-OPEN-4]` (the T7/VBA exit-2 question, RFC-0001) does not touch this service: 0, 1 and 2 all map
 to `done`.
+
+## Metrics — FS-16 §9, and §5 step 7
+
+Six of the ten §9 metrics are this service's, on the shared `Rendlio.Playground` meter:
+
+| metric | when |
+|---|---|
+| `rendlio_play_conversions_total{status}` | every job retired — `done`, one of the four §5 step 4 reasons, or §4's `poison` |
+| `rendlio_play_conversion_duration_seconds` | dequeue to status document, in seconds, into §9's nine buckets |
+| `rendlio_play_engine_exit_code_total{code}` | every CLI exit, by the FS-10 §4 code |
+| `rendlio_play_report_feature_status_total{feature_id,status}` | one increment per `features[]` entry per conversion |
+| `rendlio_play_report_warning_total{code}` | one increment per `warnings[]` entry per conversion |
+| `rendlio_play_queue_depth` | polled from `IJobQueue.ApproximateDepthAsync` every 15 s |
+
+**Step 7 is "counts only, never content", and the reader is where that is enforced first.**
+`CompatReport` takes an entry's `id` and `status` and nothing else — not its `count`, not its
+`detail`, not its `locations`, and from `warnings[]` the `code` and never the `message`. FS-09 puts
+sheet names, cell references and chart titles in exactly those fields. `FeatureAggregate` has
+nowhere to put one, which is what makes the rule a property of the type rather than of a call site.
+
+**The exit code is not counted on the hard-kill path.** FS-16 §5 step 3 terminates the child, so
+what `CliResult` carries is the operating system's number and not the CLI's — the record says so —
+and §9 fixes that label at the six FS-10 §4 defines. The job itself is still counted, as
+`internal_error`.
+
+**The queue-depth gauge is a poll, not a reading taken at collection time.** An observable-gauge
+callback is synchronous and runs on the exporter's collection thread; asking Azure Storage for a
+message count is a network round trip. `Diagnostics.QueueDepthMonitor` is a second hosted service
+that reads on its own cadence and hands the answer over; the gauge reports the last answer. A depth
+that could not be read **withdraws** the gauge rather than reporting zero — zero is what an
+autoscaler acts on, and a storage fault that looked like an empty queue would scale the service to
+nothing at the moment the backlog is growing.
+
+The names, the labels, the recorder and the ten-name snapshot test are `apps/playground-telemetry/`.
+What is here is `Diagnostics/WorkerTelemetry.cs`: one `AddMeter` and, when `PLAY_OTEL_ENDPOINT` is
+set, an OTLP exporter. With no endpoint the instruments still record, so `dotnet-counters` shows
+every one of the six in the local loop.
 
 ## Building and testing
 

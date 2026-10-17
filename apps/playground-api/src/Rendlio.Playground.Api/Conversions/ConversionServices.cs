@@ -1,15 +1,13 @@
-using System.Diagnostics.Metrics;
 using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.Turnstile;
 
 namespace Rendlio.Playground.Api.Conversions;
 
 /// <summary>
-/// Registers what FS-16 §3.1's rungs 5 and 10 to 12 need: the Turnstile verifier, the §9 counters,
-/// and — only when a storage account is configured — the upload container and the §4 queue.
+/// Registers what FS-16 §3.1's rungs 5 and 10 to 12 need: the Turnstile verifier and — only when a
+/// storage account is configured — the upload container and the §4 queue.
 /// </summary>
 /// <remarks>
 /// <para><b>Everything is <c>TryAdd</c>, and this runs after the host's service hook</b>, so a
@@ -35,6 +33,11 @@ namespace Rendlio.Playground.Api.Conversions;
 internal static class ConversionServices
 {
     /// <summary>Adds the conversion ladder's dependencies.</summary>
+    /// <remarks>
+    /// The FS-16 §9 counters are NOT here: they moved to
+    /// <see cref="Metrics.PlaygroundApiTelemetry"/> with B2-14, because the recorder and the
+    /// exporter that publishes it are one decision and the worker and the jobs make the same one.
+    /// </remarks>
     /// <param name="services">The service collection.</param>
     /// <param name="settings">The validated startup settings.</param>
     /// <param name="configuration">
@@ -52,9 +55,6 @@ internal static class ConversionServices
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(configuration);
-
-        services.TryAddSingleton<IUploadMetrics>(provider =>
-            new UploadMeter(provider.GetRequiredService<IMeterFactory>()));
 
         // A named client so the primary handler — the seam the FS-16 §13 turnstile row substitutes
         // — can be replaced for this one client and nothing else. Registered unconditionally: the

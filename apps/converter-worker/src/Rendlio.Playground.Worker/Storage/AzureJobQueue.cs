@@ -99,4 +99,23 @@ internal sealed class AzureJobQueue : IJobQueue
             .DeleteMessageAsync(lease.MessageId, lease.PopReceipt, cancellationToken)
             .ConfigureAwait(false);
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A fault is thrown rather than answered as <see langword="null"/>, which is the same judgement
+    /// the rest of this adapter makes: <see cref="Diagnostics.QueueDepthMonitor"/> is the one place
+    /// that decides what an unreadable depth does to the gauge, and it withdraws it and logs. An
+    /// adapter that swallowed the fault here would make a queue that cannot be reached
+    /// indistinguishable from one whose count is genuinely unknown, and take the log with it.
+    /// </remarks>
+    public async Task<long?> ApproximateDepthAsync(CancellationToken cancellationToken)
+    {
+        // Queue metadata, not a message read: no lease is taken and nothing becomes invisible, which
+        // is why polling it on a timer is safe next to the consumer's own receive loop.
+        QueueProperties properties = await _client
+            .GetPropertiesAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return properties.ApproximateMessagesCountLong;
+    }
 }

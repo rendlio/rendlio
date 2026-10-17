@@ -323,10 +323,11 @@ public sealed partial class StatusAndReportTests
 
         report.WarningCodes.ShouldBe(["W8109"]);
 
-        // And the type has nowhere to put one: its whole surface is the field paths FS-16 §5, §7 and §9
-        // need. A property added here that carried a message would fail this line before it reached a
-        // log. `Features` is counts per status and nothing else — see FeatureCounts, whose own surface
-        // the row below pins.
+        // And the type has nowhere to put one: its whole surface is the five field paths FS-16 §5, §7
+        // and §9 need. A property added here that carried a message would fail this line before it
+        // reached a log. `Features` is an entry's `id` and `status` and nothing else — see
+        // FeatureAggregate, whose own surface the row below pins, and FeatureCounts for the narrower
+        // reduction the §7 e-mail takes instead.
         typeof(CompatReport)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Select(property => property.Name)
@@ -338,12 +339,64 @@ public sealed partial class StatusAndReportTests
     }
 
     [Fact]
-    public void Given_a_report_with_features_When_it_is_read_Then_only_the_per_status_counts_are_kept()
+    public void Given_a_report_with_feature_aggregates_When_it_is_read_Then_only_the_id_and_the_status_are_kept()
     {
-        // FS-16 §7's featureSummary, and the ENG-12 line it sits behind: a feature entry's `id`,
-        // `detail` and `locations[]` name sheets, cells and chart titles, and none of them has anywhere
-        // to go. Entries per status and not the sum of their `count` fields — 500 instances of one
-        // unsupported chart type is still one thing to tell a submitter about.
+        // FS-16 §5 step 7's aggregates, and the same rule from the other array: an entry's `detail`
+        // and its `locations` name sheets and cells, so the reader takes the id and the status and
+        // walks past the rest. FeatureAggregate has nowhere to put either — which is what makes
+        // "counts only, never content" a property of the type rather than of a call site.
+        CompatReport report = ReadReport("""
+            {
+              "result": { "status": "warnings", "exitCode": 1 },
+              "pages": { "count": 3 },
+              "features": [
+                {
+                  "id": "F-CHT-bar",
+                  "status": "approximated",
+                  "count": 37,
+                  "detail": "Q3 Revenue",
+                  "locations": [ { "sheet": "Q3 Revenue", "ref": "B12" } ]
+                },
+                { "id": "F-PARSE-workbook", "status": "rendered", "count": 1 }
+              ]
+            }
+            """);
+
+        report.Features.Select(feature => (feature.Id, feature.Status))
+            .ShouldBe([("F-CHT-bar", "approximated"), ("F-PARSE-workbook", "rendered")]);
+
+        typeof(FeatureAggregate)
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Select(property => property.Name)
+            .Where(name => name != "EqualityContract")
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["Id", "Status"]);
+    }
+
+    [Theory]
+    [InlineData("""{ "features": [ { "status": "rendered" } ] }""")]
+    [InlineData("""{ "features": [ { "id": "F-CHT-bar" } ] }""")]
+    [InlineData("""{ "features": [ { "id": 7, "status": "rendered" } ] }""")]
+    [InlineData("""{ "features": [ { "id": "", "status": "rendered" } ] }""")]
+    [InlineData("""{ "features": { "id": "F-CHT-bar", "status": "rendered" } }""")]
+    [InlineData("""{ "features": [ 7, null ] }""")]
+    public void Given_a_feature_entry_missing_half_the_label_pair_When_it_is_read_Then_it_is_skipped(string json)
+    {
+        // Both fields or neither: the metric is a label PAIR, and an entry missing one of them
+        // cannot be counted under a status that was never stated. The schema requires both, so this
+        // only fires on a document the schema would already reject — and the reader degrades rather
+        // than throwing, for the same reason every other malformed field here does.
+        ReadReport(json).Features.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Given_a_report_with_features_When_the_counts_are_derived_Then_only_the_per_status_totals_are_kept()
+    {
+        // FS-16 §7's featureSummary, and the ENG-12 line it sits behind. The report keeps each entry's
+        // registry `id` because §9 makes it half a label pair; the e-mail takes this reduction of it
+        // instead, so no `id`, `detail` or `locations[]` can reach a template. Entries per status and
+        // not the sum of their `count` fields — 500 instances of one unsupported chart type is still
+        // one thing to tell a submitter about.
         CompatReport report = ReadReport("""
             {
               "result": { "status": "unsupported-content", "exitCode": 2 },
@@ -357,7 +410,8 @@ public sealed partial class StatusAndReportTests
             }
             """);
 
-        report.Features.ShouldBe(new FeatureCounts(Rendered: 2, Approximated: 1, Unsupported: 1, Skipped: 0));
+        FeatureCounts.From(report.Features)
+            .ShouldBe(new FeatureCounts(Rendered: 2, Approximated: 1, Unsupported: 1, Skipped: 0));
 
         typeof(FeatureCounts)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -370,15 +424,20 @@ public sealed partial class StatusAndReportTests
     [Theory]
     [InlineData("""{ "features": [] }""")]
     [InlineData("""{ "features": {} }""")]
-    [InlineData("""{ "features": [ 7, null, { "status": 42 }, { "status": "invented" } ] }""")]
-    public void Given_a_features_array_that_is_not_the_expected_shape_When_it_is_read_Then_nothing_is_counted(
+    [InlineData("""{ "features": [ 7, null, { "status": 42 } ] }""")]
+    [InlineData("""{ "features": [ { "id": "F-CHT-bar", "status": "invented" } ] }""")]
+    public void Given_features_with_no_countable_status_When_the_counts_are_derived_Then_nothing_is_counted(
         string json)
     {
         // The schema's `status` is a closed enum of four values, so a fifth means the document did not
         // validate — and folding it into one of the four would make a summary that reads plausibly and
-        // is wrong. Skipped instead, and the conformance suite's standing assertion 1 is where a binary
-        // that emits one is caught.
-        ReadReport(json).Features.ShouldBe(FeatureCounts.None);
+        // is wrong. Counted nowhere instead, and the conformance suite's standing assertion 1 is where
+        // a binary that emits one is caught.
+        //
+        // The last row is the one that reaches the reduction with an entry in hand, and it is where the
+        // two surfaces part: a `status` outside the four is still half a §9 label pair, so the reader
+        // keeps it — and the reduction is what declines to count it.
+        FeatureCounts.From(ReadReport(json).Features).ShouldBe(FeatureCounts.None);
     }
 
     [Theory]

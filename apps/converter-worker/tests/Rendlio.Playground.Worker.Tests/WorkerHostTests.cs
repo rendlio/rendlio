@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Jobs;
@@ -29,7 +30,7 @@ public sealed class WorkerHostTests
         host.Services.GetRequiredService<JobRunner>().ShouldNotBeNull();
         host.Services.GetRequiredService<WorkerSettings>().ConvertCli.ShouldBe(WorkerSettings.DefaultCli);
         host.Services.GetRequiredService<ICliRunner>().ShouldBeOfType<CliRunner>();
-        host.Services.GetRequiredService<IMetrics>().ShouldBeOfType<LoggingMetrics>();
+        host.Services.GetRequiredService<IPlaygroundMetrics>().ShouldBeOfType<PlaygroundMeter>();
         host.Services.GetRequiredService<IOpsAlerter>().ShouldBeOfType<LoggingOpsAlerter>();
         host.Services.GetRequiredService<TimeProvider>().ShouldBe(TimeProvider.System);
 
@@ -37,12 +38,14 @@ public sealed class WorkerHostTests
         // seam, so this is the row that holds the DEPLOYED registration to the real publisher.
         host.Services.GetRequiredService<IJobOutputs>().ShouldBeOfType<JobOutputs>();
 
-        IHostedService hosted = host.Services.GetServices<IHostedService>().ShouldHaveSingleItem();
-        hosted.ShouldBeOfType<ConversionWorker>();
+        // Two, and the FS-16 §9 queue-depth poll is the second: it is independent of the consumer,
+        // so a worker whose queue cannot be read still records every metric a finished job produces.
+        host.Services.GetServices<IHostedService>().Select(service => service.GetType())
+            .ShouldBe([typeof(ConversionWorker), typeof(QueueDepthMonitor)], ignoreOrder: true);
     }
 
     [Fact]
-    public void Given_no_storage_connection_When_any_storage_member_is_called_Then_all_seven_explain_themselves()
+    public async Task Given_no_storage_connection_When_any_storage_member_is_called_Then_all_seven_explain_themselves()
     {
         // All seven, not one. The point of a throwing stub over an absent registration is that the
         // state of the service is legible from its own output; a member that fell through to a silent
@@ -64,6 +67,12 @@ public sealed class WorkerHostTests
         Should.Throw<NotSupportedException>(() => storage.UploadAsync("results/x/out.pdf", "out.pdf", CancellationToken.None));
         Should.Throw<NotSupportedException>(() => storage.CopyAsync("xlsx/x", "in.xlsx", CancellationToken.None));
         Should.Throw<NotSupportedException>(() => storage.SendAsync("{}", CancellationToken.None));
+
+        // Seven and not eight: the FS-16 §9 depth read is the one member that answers instead of
+        // throwing, because it is polled on a timer and "no adapter" and "the read failed" are the
+        // same fact to a gauge — nobody can say how deep the queue is. A throw here would be a
+        // warning every fifteen seconds saying what this type says once.
+        (await storage.ApproximateDepthAsync(CancellationToken.None)).ShouldBeNull();
     }
 
     [Fact]

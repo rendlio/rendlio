@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Jobs;
 using Rendlio.Playground.Worker.Tests.Fakes;
@@ -232,14 +233,23 @@ public sealed class ExitCodeMappingTests
 
         await scenario.RunAsync(JobMessages.Body());
 
-        RecordedMetric counted = scenario.Metrics.Counts.ShouldHaveSingleItem();
-        counted.Name.ShouldBe(WorkerMetrics.ConversionsTotal);
+        RecordedMetric counted = scenario.Metrics.On(PlaygroundMetricNames.ConversionsTotal)
+            .ShouldHaveSingleItem();
         counted.Value.ShouldBe(1);
-        counted.Dimension(WorkerMetrics.StatusDimension).ShouldBe(JobStatus.Done);
-        counted.Dimension(WorkerMetrics.ModeDimension).ShouldBe("convert");
+        counted.Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.Done);
+
+        // `status` and nothing else. FS-16 §9 fixes this counter's label set at one name, so the
+        // `mode` dimension this worker used to carry is gone — it is in the job's log line instead.
+        counted.Dimensions.Keys.ShouldBe([PlaygroundMetricLabels.Status]);
 
         RecordedMetric measured = scenario.Metrics.Measurements.ShouldHaveSingleItem();
-        measured.Name.ShouldBe(WorkerMetrics.JobDurationMilliseconds);
+        measured.Name.ShouldBe(PlaygroundMetricNames.ConversionDurationSeconds);
+        measured.Dimensions.ShouldBeEmpty();
+
+        // The FS-10 §4 exit code, counted apart from the outcome: the stub's default run is exit 0
+        // exit 1 and a `done` job, and a dashboard needs both facts.
+        scenario.Metrics.On(PlaygroundMetricNames.EngineExitCodeTotal).ShouldHaveSingleItem()
+            .Dimension(PlaygroundMetricLabels.Code).ShouldBe("1");
     }
 
     /// <summary>Asserts the FS-16 §5 step 4 failure shape: status <c>failed</c> and the named reason.</summary>
@@ -249,15 +259,18 @@ public sealed class ExitCodeMappingTests
         status.GetProperty("status").GetString().ShouldBe(JobStatus.Failed);
         status.GetProperty(JobStatus.FailureProperty).GetString().ShouldBe(expected.Wire);
 
-        RecordedMetric counted = scenario.Metrics.Counts.ShouldHaveSingleItem();
-        counted.Dimension(WorkerMetrics.StatusDimension).ShouldBe(JobStatus.Failed);
+        // FS-16 §9 counts the REASON, not the bare `failed` the document carries: `done` plus the
+        // four §5 step 4 reasons plus `poison` are its six status values, and the four reasons are
+        // the document's own spellings, so the two cannot drift.
+        scenario.Metrics.On(PlaygroundMetricNames.ConversionsTotal).ShouldHaveSingleItem()
+            .Dimension(PlaygroundMetricLabels.Status).ShouldBe(expected.Wire);
     }
 
     /// <summary>The one alert's exit code and mode, so a row can assert both in one line.</summary>
     private static (string? ExitCode, string? Mode) RecordedAlertShape(WorkerScenario scenario)
     {
         RecordedAlert alert = scenario.Alerts.Alerts.ShouldHaveSingleItem();
-        alert.Context["jobId"].ShouldBe(JobMessages.JobId);
-        return (alert.Context["exitCode"], alert.Context[WorkerMetrics.ModeDimension]);
+        alert.Context[AlertContext.JobId].ShouldBe(JobMessages.JobId);
+        return (alert.Context[AlertContext.ExitCode], alert.Context[AlertContext.Mode]);
     }
 }

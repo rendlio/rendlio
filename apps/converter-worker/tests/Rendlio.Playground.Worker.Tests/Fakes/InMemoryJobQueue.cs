@@ -24,6 +24,12 @@ internal sealed class InMemoryJobQueue : IJobQueue
     /// <summary>Set to have <see cref="ReceiveAsync"/> throw once, then behave normally.</summary>
     internal Exception? FailNextReceive { get; set; }
 
+    /// <summary>
+    /// Set to have <see cref="ApproximateDepthAsync"/> throw once, then behave normally — the FS-16
+    /// §9 gauge's "the depth could not be read" path.
+    /// </summary>
+    internal Exception? FailNextDepth { get; set; }
+
     /// <summary>Enqueues a message.</summary>
     /// <param name="body">The (already base64-decoded) JSON body.</param>
     /// <param name="dequeueCount">FS-16 §4's <c>dequeueCount</c>; 1 on first delivery.</param>
@@ -62,5 +68,19 @@ internal sealed class InMemoryJobQueue : IJobQueue
         cancellationToken.ThrowIfCancellationRequested();
         _deleted.Add(lease);
         return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<long?> ApproximateDepthAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (FailNextDepth is { } failure)
+        {
+            FailNextDepth = null;
+            throw failure;
+        }
+
+        return Task.FromResult<long?>(_pending.Count);
     }
 }

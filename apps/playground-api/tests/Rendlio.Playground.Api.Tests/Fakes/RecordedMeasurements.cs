@@ -18,10 +18,10 @@ internal sealed record RecordedMeasurement(string Instrument, long Value, IReadO
 /// The FS-16 §9 counters, watched through a real <see cref="MeterListener"/>.
 /// </summary>
 /// <remarks>
-/// <para><b>The listener, not a fake <c>IUploadMetrics</c>.</b> §9's contract is the metric NAMES
-/// and the LABEL values that reach an exporter, and a fake in front of the interface would let both
-/// be wrong while every assertion passed. B2-14 subscribes to a meter by name and reads exactly what
-/// this reads.</para>
+/// <para><b>The listener, not a fake <c>IPlaygroundMetrics</c>.</b> §9's contract is the metric
+/// NAMES and the LABEL values that reach an exporter, and a fake in front of the port would let both
+/// be wrong while every assertion passed. The OTLP exporter subscribes to a meter by name and reads
+/// exactly what this reads — see <c>Rendlio.Playground.Api.Metrics.PlaygroundApiTelemetry</c>.</para>
 /// <para><b>Scoped to one server, and to this lane's meter.</b> A <see cref="Meter"/> is published
 /// process-wide and these test classes run in parallel, so the listener enables only instruments
 /// whose meter carries the given <see cref="IMeterFactory"/> as its scope — the identity the host's
@@ -45,7 +45,7 @@ internal sealed class RecordedMeasurements : IDisposable
         _listener.InstrumentPublished = (instrument, listener) =>
         {
             if (ReferenceEquals(instrument.Meter.Scope, scope)
-                && instrument.Meter.Name == Rendlio.Playground.Api.Metrics.UploadMetricNames.MeterName)
+                && instrument.Meter.Name == Rendlio.Playground.Telemetry.PlaygroundMetricNames.MeterName)
             {
                 listener.EnableMeasurementEvents(instrument);
             }

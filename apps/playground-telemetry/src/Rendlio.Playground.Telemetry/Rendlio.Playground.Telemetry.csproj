@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-telemetry/src/Rendlio.Playground.Telemetry — the FS-16 §9 metric contract, in
+    one place, for the whole playground service family: the API (uploads), the converter worker
+    (conversions, durations, exit codes, report aggregates, queue depth) and the jobs (emails,
+    cleanup). Ten metric names, their label names and every label value §9 enumerates.
+
+    WHY THIS IS A SIBLING LANE DIRECTORY AND NOT apps/playground-api/src/… OR
+    apps/converter-worker/src/…, which is where a shared library would obviously go.
+
+    tools/licence-gate.Tests/RealRepositoryTests
+      .Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
+    reads the lane roots out of each apps/ ItemGroup Label in the root Directory.Packages.props,
+    takes every directory under them that holds a committed packages.lock.json, and requires EVERY
+    pin in that group to name EVERY one of those directories in its spec/dependency-policy.json
+    `projects` list. A new project directory under apps/playground-api/ or apps/converter-worker/
+    therefore reddens that assertion — in the ENGINE's own suite, on every PR — until all 44 of
+    ADR-010's rows name it. spec/ is M1-owned and this lane may not edit it (apps/README.md rule 1),
+    so that is an M1-queue item, and filing the lane PR first "just makes the engine's CI red for
+    everyone". A sibling lane root is outside that assertion's reach, and this project resolves no
+    NuGet package at all, so DEP008 has nothing to fire on either.
+
+    ZERO NuGet packages, and that is what makes the paragraph above true rather than merely hoped.
+    Everything here is the shared framework: System.Diagnostics.Metrics for the instruments (a
+    Meter is what an OpenTelemetry exporter subscribes to BY NAME, so the exporter needs no type
+    from here), and the DI / configuration / logging abstractions for the registration helpers. The
+    FrameworkReference is the same mechanism apps/converter-worker/src uses and for the same reason.
+
+    THE ONE THING THAT IS NOT HERE, and where it is instead. The OTLP exporter pipeline —
+    OpenTelemetry, OpenTelemetry.Extensions.Hosting, OpenTelemetry.Exporter.OpenTelemetryProtocol —
+    is a PackageReference, and those three rows name the four apps/playground-api and
+    apps/converter-worker project directories and not this one. So each host wires its own exporter
+    (Rendlio.Playground.Api.Metrics.PlaygroundApiTelemetry,
+    Rendlio.Playground.Worker.Diagnostics.WorkerTelemetry), out of the meter name, the histogram
+    boundaries and the PLAY_OTEL_* settings this project publishes. The duplication is twelve lines
+    per host and it is the containment mechanism working, not a workaround for it.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full
+    (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
+    files, the Platform=AnyCPU pin); src/Directory.Build.props does not reach here, so the
+    RENDLIO001-005 engine analyzers are absent — but no clock, no network and no randomness is still
+    how this code is written, and a metric that carried content would be a defect in every one of
+    them.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Telemetry</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Telemetry</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+</Project>

@@ -27,7 +27,7 @@ public sealed class EmailMessageTests
                 ExitCode: 2,
                 Pages: 12,
                 WarningCodes: ["W9001", "W3021", "W3022"],
-                Features: new FeatureCounts(Rendered: 41, Approximated: 2, Unsupported: 1, Skipped: 0))),
+                Features: Features(rendered: 41, approximated: 2, unsupported: 1))),
             Email);
 
         // Byte-exact, and the ids spelled out rather than interpolated: property ORDER is not
@@ -65,7 +65,7 @@ public sealed class EmailMessageTests
         // The same degradation one level down: a report that parsed but named no result.status.
         JsonDocument
             .Parse(EmailMessage.Compose(
-                Completion(new CompatReport(null, null, Pages: 0, WarningCodes: [], FeatureCounts.None)),
+                Completion(new CompatReport(null, null, Pages: 0, WarningCodes: [], Features: [])),
                 Email))
             .RootElement.GetProperty("context").GetProperty("resultStatus").ValueKind
             .ShouldBe(JsonValueKind.Null);
@@ -75,20 +75,22 @@ public sealed class EmailMessageTests
     public void Given_a_report_full_of_content_When_the_message_is_composed_Then_none_of_it_is_carried()
     {
         // ENG-12 and the FS-16 §7 wording this work item chose to implement: "counts per status only,
-        // never content". The report's own reader is what makes this hold — a warning's message and a
-        // feature's id, detail and locations never become CompatReport fields — so this row is the
-        // statement of the consequence at the boundary where a document leaves the process.
+        // never content". The report's own reader keeps a warning's message and a feature's detail and
+        // locations out of CompatReport entirely; the feature `id` it DOES keep, because FS-16 §9 makes
+        // it half a metric label pair — so the id is the one thing this boundary has to stop, and
+        // EmailMessage.Compose stops it by reducing to FeatureCounts before it writes.
         string body = EmailMessage.Compose(
             Completion(new CompatReport(
                 "warnings",
                 ExitCode: 1,
                 Pages: 4,
                 WarningCodes: ["W3021"],
-                Features: new FeatureCounts(1, 0, 0, 0))),
+                Features: [new FeatureAggregate("F-CHT-bar", "rendered")])),
             Email);
 
-        // Not the warning's code (its message would name a cell), not the blob path, not the local
-        // file name. The counts and the job id are the whole of what leaves.
+        // Not the feature's id, not the warning's code (its message would name a cell), not the blob
+        // path, not the local file name. The counts and the job id are the whole of what leaves.
+        body.ShouldNotContain("F-CHT-bar", Case.Insensitive);
         body.ShouldNotContain("W3021", Case.Insensitive);
         body.ShouldNotContain("uploads/", Case.Insensitive);
         body.ShouldNotContain(JobMessage.InputFileName, Case.Insensitive);
@@ -101,7 +103,7 @@ public sealed class EmailMessageTests
         // Nothing here reads a clock, a culture or a dictionary order — featureSummary's four keys are
         // written in the schema's enum order rather than enumerated from a map — so equal inputs must
         // give equal bytes.
-        var report = new CompatReport("warnings", 1, 3, ["W9001"], new FeatureCounts(2, 1, 0, 0));
+        var report = new CompatReport("warnings", 1, 3, ["W9001"], Features(rendered: 2, approximated: 1));
 
         EmailMessage.Compose(Completion(report), Email)
             .ShouldBe(EmailMessage.Compose(Completion(report), Email));
@@ -112,6 +114,30 @@ public sealed class EmailMessageTests
     {
         EmailMessage.Template.ShouldBe("playground-report");
     }
+
+    /// <summary>
+    /// <c>features[]</c> entries that reduce to the given per-status counts.
+    /// </summary>
+    /// <remarks>
+    /// Built rather than spelled out because the interesting number here is the total: the message
+    /// carries <see cref="FeatureCounts"/>, so what these rows have to supply is a count per status and
+    /// an id per row for the boundary to drop. The ids are distinct and registry-shaped so a writer
+    /// that leaked one would leak something recognisable.
+    /// </remarks>
+    private static IReadOnlyList<FeatureAggregate> Features(
+        int rendered = 0,
+        int approximated = 0,
+        int unsupported = 0,
+        int skipped = 0) =>
+    [
+        .. Entries("rendered", rendered),
+        .. Entries("approximated", approximated),
+        .. Entries("unsupported", unsupported),
+        .. Entries("skipped", skipped),
+    ];
+
+    private static IEnumerable<FeatureAggregate> Entries(string status, int count) =>
+        Enumerable.Range(1, count).Select(n => new FeatureAggregate($"F-TEST-{status}-{n}", status));
 
     private static JobCompletion Completion(CompatReport? report)
     {

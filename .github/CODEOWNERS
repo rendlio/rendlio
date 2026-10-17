@@ -62,5 +62,6 @@
 /apps/playground-api/    @Rendlio/team-playground
 /apps/converter-worker/  @Rendlio/team-playground
 /apps/playground-email/  @Rendlio/team-playground
+/apps/playground-telemetry/ @Rendlio/team-playground
 /apps/stub-cli/          @Rendlio/team-playground
 /apps/cli-conformance/   @Rendlio/team-playground

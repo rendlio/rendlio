@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Jobs;
@@ -23,6 +24,10 @@ namespace Rendlio.Playground.Worker;
 /// <para>The Microsoft.Extensions.Hosting types arrive through a <c>FrameworkReference</c> on the
 /// ASP.NET Core shared framework rather than a package — see the project file for why, and for the one
 /// consequence that reaches the Dockerfile.</para>
+/// <para>Two hosted services, not one: the FS-16 §4 consumer, and the §9 queue-depth poll. The
+/// second is registered by <see cref="Diagnostics.WorkerTelemetry"/> and is independent of the
+/// first — a worker whose queue cannot be read still reports every metric a finished job produces,
+/// and a worker with no OTLP endpoint still records all of them.</para>
 /// </remarks>
 internal static class WorkerHost
 {
@@ -64,11 +69,11 @@ internal static class WorkerHost
 
         // Read before Build, so a malformed value fails the revision rather than the first job.
         var settings = WorkerSettings.Read(builder.Configuration);
+        var telemetry = PlaygroundTelemetrySettings.Read(builder.Configuration);
 
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(TimeProvider.System);
 
-        builder.Services.AddSingleton<IMetrics, LoggingMetrics>();
         builder.Services.AddSingleton<IOpsAlerter, LoggingOpsAlerter>();
 
         // The hard kill is a settings value rather than a constructor default, so a revision that
@@ -87,6 +92,10 @@ internal static class WorkerHost
             services.GetRequiredService<ILogger<JobOutputs>>()));
 
         AddStorage(builder.Services, settings);
+
+        // The FS-16 §9 recorder, the queue-depth poll and — when PLAY_OTEL_ENDPOINT is set — the
+        // OTLP exporter. After the storage ports, because the depth poll resolves IJobQueue.
+        WorkerTelemetry.Add(builder.Services, telemetry);
 
         builder.Services.AddSingleton<JobRunner>();
         builder.Services.AddHostedService(services => new ConversionWorker(

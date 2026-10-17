@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Outputs;
@@ -15,8 +16,9 @@ namespace Rendlio.Playground.Worker.Jobs;
 /// child process), 4 (the exit-code mapping), the terminal half of 6 (the <c>status.json</c> write)
 /// and 9 (delete the message, delete the working directory) are implemented. Step 5 (thumbnails), the
 /// artefact half of 6, step 8 (the <c>emails</c> enqueue) and the §3.1 corpus copy go through
-/// <see cref="IJobOutputs"/> — two calls, either side of the status write, in the order §5 numbers
-/// them; step 7's report-aggregate metrics go through <see cref="IMetrics"/> and are B2-14's.</para>
+/// <see cref="IJobOutputs"/> and are B2-05's — two calls, either side of the status write, in the
+/// order §5 numbers them. Step 7 — "emit metrics from report.json aggregates (§9) — counts only,
+/// never content" — is here as of B2-14, through <see cref="IPlaygroundMetrics"/>.</para>
 /// <para><b>What deletes the message, and what does not.</b> A job that reached a terminal outcome —
 /// any exit code, the hard kill, an unusable message, poison — has its message deleted, because
 /// re-running it would produce the same outcome three more times. A job that failed for a reason
@@ -35,7 +37,7 @@ internal sealed partial class JobRunner
     private readonly IJobBlobStore _blobs;
     private readonly ICliRunner _cli;
     private readonly IJobOutputs _outputs;
-    private readonly IMetrics _metrics;
+    private readonly IPlaygroundMetrics _metrics;
     private readonly IOpsAlerter _alerter;
     private readonly TimeProvider _time;
     private readonly ILogger<JobRunner> _logger;
@@ -46,7 +48,7 @@ internal sealed partial class JobRunner
     /// <param name="blobs">Input download and status publication.</param>
     /// <param name="cli">The child-process seam.</param>
     /// <param name="outputs">Steps 5, 6's artefacts, 8 and the §3.1 corpus copy.</param>
-    /// <param name="metrics">The B2-14 seam.</param>
+    /// <param name="metrics">The FS-16 §9 recorder.</param>
     /// <param name="alerter">Where FS-16 §5 step 4 ops alerts go.</param>
     /// <param name="time">
     /// The clock the <c>startedUtc</c> and <c>finishedUtc</c> fields come from. Injected rather than
@@ -67,7 +69,7 @@ internal sealed partial class JobRunner
         IJobBlobStore blobs,
         ICliRunner cli,
         IJobOutputs outputs,
-        IMetrics metrics,
+        IPlaygroundMetrics metrics,
         IOpsAlerter alerter,
         TimeProvider time,
         ILogger<JobRunner> logger)
@@ -171,9 +173,9 @@ internal sealed partial class JobRunner
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            // Read once and kept: the exit-4 discriminator needs it now and the FS-16 §7 e-mail context
-            // needs it after the status write, and reading the file twice would let a job that was
-            // mapped from one report be described by another.
+            // Read once and kept: the exit-4 discriminator needs it now, and the step 7 metrics and
+            // the FS-16 §7 e-mail context both need it after the status write. Reading the file twice
+            // would let a job that was mapped from one report be described by another.
             var report = CompatReport.ReadOrNull(reportPath);
             var outcome = JobOutcome.FromCli(result, report);
 
@@ -200,8 +202,9 @@ internal sealed partial class JobRunner
 
             await WriteStatusAsync(message.JobId, status, cancellationToken).ConfigureAwait(false);
 
-            // Step 7's own half — the outcome counters. §5 step 7's report-aggregate metrics are B2-14's.
-            Record(message, outcome, finishedUtc - startedUtc);
+            // Step 7, whole: the outcome counter, the duration histogram, the engine's exit code and
+            // the report's feature and warning aggregates.
+            Record(outcome, result, report, finishedUtc - startedUtc);
             JobFinished(
                 _logger,
                 message.JobId,
@@ -265,15 +268,11 @@ internal sealed partial class JobRunner
                 .ConfigureAwait(false);
         }
 
-        // Counted as `failed` and not as `poison`: FS-16 §4 defines poison as the dequeueCount
-        // threshold, and folding a producer bug into that counter would make the poison rate mean two
-        // things at once. WorkerMetrics.PoisonStatus says the same in the other direction.
-        _metrics.Count(
-            WorkerMetrics.ConversionsTotal,
-            dimensions: new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [WorkerMetrics.StatusDimension] = JobStatus.Failed,
-            });
+        // Counted as `internal_error` and not as `poison`: FS-16 §4 defines poison as the
+        // dequeueCount threshold, and folding a producer bug into that counter would make the poison
+        // rate mean two things at once. `internal_error` is also what the status document above says,
+        // so the metric and the document a submitter polls agree.
+        _metrics.ConversionCompleted(ConversionStatuses.InternalError);
 
         await _queue.DeleteAsync(lease, cancellationToken).ConfigureAwait(false);
     }
@@ -296,13 +295,11 @@ internal sealed partial class JobRunner
         // The FS-16 §4 counter, spelled as the FS spells it. No ops alert alongside it: §5 step 4
         // pairs an alert with exit 5 and the hard kill, and this counter is what §4 gives the poison
         // path instead. Raising one here would be adding to the contract rather than implementing it.
-        _metrics.Count(
-            WorkerMetrics.ConversionsTotal,
-            dimensions: new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [WorkerMetrics.StatusDimension] = WorkerMetrics.PoisonStatus,
-                [WorkerMetrics.ModeDimension] = mode,
-            });
+        //
+        // No `mode` dimension, and that is FS-16 §9 rather than an omission: §9 fixes this counter's
+        // label set at `status` alone, and the mode this job would have run in is in the log line
+        // above. See the lane README, W-OPEN-3.
+        _metrics.ConversionCompleted(ConversionStatuses.Poison);
 
         await _queue.DeleteAsync(lease, cancellationToken).ConfigureAwait(false);
     }
@@ -317,16 +314,48 @@ internal sealed partial class JobRunner
     private string Executable(JobMode mode) =>
         mode == JobMode.Convert ? _settings.ConvertCli : _settings.DiagnoseCli;
 
-    private void Record(JobMessage message, JobOutcome outcome, TimeSpan elapsed)
+    /// <summary>
+    /// The FS-16 §9 metrics for one finished job, including step 7's report aggregates.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The status is the outcome's own reason, not a second mapping.</b> The four
+    /// <see cref="JobFailureReason"/> wire spellings ARE four of §9's six <c>status</c> values, so
+    /// this counter and the <c>status.json</c> a submitter polls cannot disagree —
+    /// <c>MetricContractTests</c> holds the two rosters against each other so that stays true.</para>
+    /// <para><b>Counts only, and never content.</b> A feature's id and status and a warning's code;
+    /// never a <c>location</c>, a <c>detail</c>, a <c>message</c> or an entry's <c>count</c>. The
+    /// recorder refuses anything that is not registry-shaped or is not a W-code, so a malformed
+    /// report costs a log line rather than a label.</para>
+    /// </remarks>
+    private void Record(JobOutcome outcome, CliResult result, CompatReport? report, TimeSpan elapsed)
     {
-        Dictionary<string, string> dimensions = new(StringComparer.Ordinal)
-        {
-            [WorkerMetrics.StatusDimension] = outcome.Status,
-            [WorkerMetrics.ModeDimension] = Mode(message.Mode),
-        };
+        _metrics.ConversionCompleted(outcome.Reason?.Wire ?? ConversionStatuses.Done);
+        _metrics.ConversionDuration(elapsed);
 
-        _metrics.Count(WorkerMetrics.ConversionsTotal, dimensions: dimensions);
-        _metrics.Measure(WorkerMetrics.JobDurationMilliseconds, elapsed.TotalMilliseconds, dimensions);
+        // Not on the hard-kill path: FS-16 §5 step 3 terminates the child, so what CliResult carries
+        // is the OS's number and not the CLI's — the record says so — and §9 fixes this label at the
+        // six FS-10 §4 defines. The job itself is already counted as internal_error above.
+        if (!result.HardKilled)
+        {
+            _metrics.EngineExited(result.ExitCode);
+        }
+
+        if (report is null)
+        {
+            return;
+        }
+
+        // Step 7. One increment per aggregate, whatever the aggregate's own count says: the
+        // dashboard question is "in how many conversions was this feature approximated".
+        foreach (FeatureAggregate feature in report.Features)
+        {
+            _metrics.ReportFeature(feature.Id, feature.Status);
+        }
+
+        foreach (string code in report.WarningCodes)
+        {
+            _metrics.ReportWarning(code);
+        }
     }
 
     private Task AlertAsync(
@@ -340,9 +369,9 @@ internal sealed partial class JobRunner
                 : "the CLI reported an internal error",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["jobId"] = message.JobId,
-                [WorkerMetrics.ModeDimension] = Mode(message.Mode),
-                ["exitCode"] = outcome.ExitCode.ToString(CultureInfo.InvariantCulture),
+                [AlertContext.JobId] = message.JobId,
+                [AlertContext.Mode] = Mode(message.Mode),
+                [AlertContext.ExitCode] = outcome.ExitCode.ToString(CultureInfo.InvariantCulture),
             },
             cancellationToken);
 

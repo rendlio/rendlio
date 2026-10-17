@@ -78,7 +78,11 @@ internal static class EmailMessage
         ArgumentNullException.ThrowIfNull(email);
 
         CompatReport? report = completion.Report;
-        FeatureCounts features = report?.Features ?? FeatureCounts.None;
+
+        // Reduced here rather than carried: the report keeps each entry's registry id for the FS-16 §9
+        // metric, and the §7 message is counts only — so the ids stop at this line.
+        FeatureCounts features =
+            report is null ? FeatureCounts.None : FeatureCounts.From(report.Features);
 
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false }))

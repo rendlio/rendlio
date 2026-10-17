@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-telemetry/tests/Rendlio.Playground.Telemetry.Tests — the FS-16 §9 metric
+    contract's own suite: the ten names, every label set, the histogram boundaries, the privacy
+    rules, and the two repository-wide scans (spec/features.yaml against the id pattern, and the
+    lane's logging calls against content).
+
+    Nested under the lane directory, not under the repo's tests/ tree: that tree is M1-exclusive
+    (apps/README.md rule 1), and apps/.editorconfig grants Given_When_Then method names to exactly
+    this layout — its [*/tests/**.cs] section covers apps/playground-telemetry/tests/ without an
+    edit. NOT a member of rendlio.sln either: the engine's test-gate floors come from
+    spec/test-assemblies.json, so a Lane B assembly joining it would redden the engine's own suite
+    with TRN007. The lane runs under apps/apps.sln in .github/workflows/apps-ci.yml.
+
+    Every package below is already pinned in the root Directory.Packages.props and recorded in
+    spec/dependency-policy.json with restriction not-in-src; a new one would be an M1-queue item
+    first (apps/README.md, "Dependencies"). The project under test takes ZERO packages, deliberately
+    — see its project file for the licence-gate assertion that depends on it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Telemetry.Tests</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Telemetry.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Playground.Telemetry\Rendlio.Playground.Telemetry.csproj" />
+  </ItemGroup>
+
+</Project>

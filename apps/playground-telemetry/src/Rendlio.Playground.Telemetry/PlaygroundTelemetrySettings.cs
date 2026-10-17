@@ -1,0 +1,103 @@
+using Microsoft.Extensions.Configuration;
+
+namespace Rendlio.Playground.Telemetry;
+
+/// <summary>
+/// Where the FS-16 §9 metrics are exported to, read from configuration at startup and validated
+/// there.
+/// </summary>
+/// <remarks>
+/// <para><b>OTLP, and not the Application Insights exporter.</b> §9 names the destination —
+/// "OpenTelemetry → Azure Monitor <em>managed Prometheus</em>" — and managed Prometheus ingests from
+/// the platform's OpenTelemetry agent, which speaks OTLP. <c>Azure.Monitor.OpenTelemetry.Exporter</c>
+/// writes to Application Insights instead: a different store, queried a different way, and not the
+/// one the §9 dashboards are built on. ADR-010 pinned both sinks precisely so this choice could be
+/// made inside a Lane B PR, and records that the pin not chosen should be dropped once the choice
+/// has stood a milestone — so the follow-up is filed, not forgotten.</para>
+/// <para><b>Both names are in the <c>PLAY_*</c> family</b> rather than the OpenTelemetry SDK's own
+/// <c>OTEL_*</c> environment variables. Those are read by the SDK before any of this code runs, which
+/// would make the exported endpoint depend on which of two spellings a revision happened to set;
+/// naming them here means one place decides and one place is documented (apps/README.md, "The
+/// <c>PLAY_*</c> environment namespace"). Neither is a secret and neither may become one: an OTLP
+/// endpoint is an address, and an exporter that needed a key would take it from the platform's
+/// managed identity, never from a service flag.</para>
+/// <para><b>No endpoint means no exporter, and that is the local loop's normal state.</b> The
+/// instruments are still created and still recorded — a <see cref="System.Diagnostics.Metrics.Meter"/>
+/// with no listener costs almost nothing — so a developer can attach <c>dotnet-counters</c> and see
+/// every §9 metric without an endpoint anywhere.</para>
+/// </remarks>
+/// <param name="Endpoint">
+/// The OTLP collector to export to, or <see langword="null"/> when none is configured.
+/// </param>
+/// <param name="Protocol">
+/// <see cref="ProtocolGrpc"/> or <see cref="ProtocolHttpProtobuf"/> — which OTLP transport to use.
+/// </param>
+public sealed record PlaygroundTelemetrySettings(Uri? Endpoint, string Protocol)
+{
+    /// <summary>The OTLP endpoint the §9 metrics are exported to.</summary>
+    public const string EndpointKey = "PLAY_OTEL_ENDPOINT";
+
+    /// <summary>Which OTLP transport to use — <c>grpc</c> or <c>http/protobuf</c>.</summary>
+    public const string ProtocolKey = "PLAY_OTEL_PROTOCOL";
+
+    /// <summary>OTLP over gRPC, the default. Port 4317 by convention.</summary>
+    public const string ProtocolGrpc = "grpc";
+
+    /// <summary>OTLP over HTTP with a protobuf body. Port 4318 by convention.</summary>
+    public const string ProtocolHttpProtobuf = "http/protobuf";
+
+    /// <summary>
+    /// Both spellings, exactly as the OpenTelemetry specification writes them, so a value copied
+    /// from a collector's own documentation is accepted verbatim.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Protocols = [ProtocolGrpc, ProtocolHttpProtobuf];
+
+    /// <summary>Whether an exporter should be wired at all.</summary>
+    public bool HasEndpoint => Endpoint is not null;
+
+    /// <summary>Reads and validates the settings.</summary>
+    /// <param name="configuration">The host's configuration.</param>
+    /// <returns>The settings.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configuration"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The endpoint is not an absolute URI, or the protocol is neither of the two spellings.
+    /// </exception>
+    /// <remarks>
+    /// A malformed value fails the boot rather than the first export, which is this lane's standing
+    /// rule for anything fixed for the lifetime of a revision: a revision whose telemetry silently
+    /// went nowhere is one nobody notices until an incident.
+    /// </remarks>
+    public static PlaygroundTelemetrySettings Read(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        string? raw = configuration[EndpointKey]?.Trim();
+        Uri? endpoint = null;
+
+        if (!string.IsNullOrEmpty(raw))
+        {
+            // UriKind.Absolute, not TryCreate with RelativeOrAbsolute: on Unix "/collector" parses
+            // as an absolute file URI and on Windows it does not, and a setting whose validity
+            // depends on the host OS is the platform-sensitivity class this repo has been bitten by.
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out endpoint)
+                || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException(
+                    $"{EndpointKey} must be an absolute http or https URI; '{raw}' is not");
+            }
+        }
+
+        string protocol = configuration[ProtocolKey]?.Trim() ?? string.Empty;
+        if (protocol.Length == 0)
+        {
+            protocol = ProtocolGrpc;
+        }
+        else if (!Protocols.Contains(protocol, StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{ProtocolKey} must be '{ProtocolGrpc}' or '{ProtocolHttpProtobuf}'; '{protocol}' is neither");
+        }
+
+        return new PlaygroundTelemetrySettings(endpoint, protocol);
+    }
+}

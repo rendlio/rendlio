@@ -2,8 +2,10 @@ using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
 using Rendlio.Playground.Api.Jobs;
+using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
+using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api;
 
@@ -84,6 +86,10 @@ internal static class PlaygroundApiHost
 
         var settings = PlaygroundSettings.Read(builder.Configuration);
 
+        // Read beside the rest, so a malformed PLAY_OTEL_* value fails the revision rather than
+        // silently sending the FS-16 §9 metrics nowhere.
+        var telemetry = PlaygroundTelemetrySettings.Read(builder.Configuration);
+
         // Only when nothing else asked: an explicit ASPNETCORE_URLS on the revision, or the test
         // suite's loopback port, both arrive as this configuration key and both must win.
         if (string.IsNullOrEmpty(builder.Configuration[WebHostDefaults.ServerUrlsKey]))
@@ -147,11 +153,16 @@ internal static class PlaygroundApiHost
         // ladder whose step 3 could be absent would be a ladder with an optional step.
         RateLimitingServices.Add(builder.Services, settings);
 
-        // FS-16 §3.1's rungs 5 and 10 to 12, and the §9 counters. Also all TryAdd, and also
-        // registered whatever the storage settings say: what is absent without a storage account is
-        // the upload port and the queue port, and the conversion ladder answers 501 rather than
-        // pretending — see Endpoints.UploadLadder.
+        // FS-16 §3.1's rungs 5 and 10 to 12. Also all TryAdd, and also registered whatever the
+        // storage settings say: what is absent without a storage account is the upload port and the
+        // queue port, and the conversion ladder answers 501 rather than pretending — see
+        // Endpoints.UploadLadder.
         ConversionServices.Add(builder.Services, settings, builder.Configuration);
+
+        // The FS-16 §9 recorder, and the OTLP pipeline that publishes it when an endpoint is
+        // configured. Registered whatever the setting says, for the reason above it: the ladder
+        // counts every rung it decides, and a revision with no collector must still count.
+        PlaygroundApiTelemetry.Add(builder.Services, telemetry);
 
         SampleGalleryResponse gallery = SampleGallery.Load(settings.SamplesBaseUrl);
 
