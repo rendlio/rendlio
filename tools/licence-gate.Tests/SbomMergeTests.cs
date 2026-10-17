@@ -102,6 +102,56 @@ public sealed class SbomMergeTests
     }
 
     [Fact]
+    public void The_merged_document_is_utf8_with_no_bom_lf_endings_and_one_final_newline()
+    {
+        // Two_merges_produce_the_same_bytes cannot see any of this: both of its runs are on the
+        // same machine, so a writer emitting CRLF here and LF on the runner still agrees with
+        // itself. And the newline is not the writer's choice to make by default — WriteIndented
+        // takes it from Environment.NewLine — so without the normalisation in SbomMerge the same
+        // policy and the same manifest produce two different files on the two platforms this
+        // project builds on. That matters more here than for a source file: release.yml
+        // sha256sums this artifact and cosign signs the result, so its bytes ARE the attestation.
+        // A leading UTF-8 BOM is the same class of drift, and it also puts three bytes in front of
+        // the `{` that some jq builds refuse to parse — which would fail the SBOM step's own
+        // assertion for a reason no message would explain.
+        using TestRepo repo = Tree();
+
+        repo.Run("sbom-merge", "--sbom", Bom).ExitCode.ShouldBe(0);
+
+        byte[] written = File.ReadAllBytes(repo.Absolute(Bom));
+
+        written.Length.ShouldBeGreaterThan(3);
+        written[0].ShouldBe((byte)'{', "the document starts with a UTF-8 BOM rather than with JSON");
+        written.ShouldNotContain((byte)'\r', "the merged BOM carries CRLF, so the Linux runner and this box disagree");
+        written[^1].ShouldBe((byte)'\n', "no final newline");
+        written[^2].ShouldNotBe((byte)'\n', "more than one final newline");
+
+        // Not vacuous: a single-line document would satisfy "no CR" by having no line breaks at
+        // all, and the artifact a human diffs across two builds is the indented one.
+        written.Count(character => character == (byte)'\n').ShouldBeGreaterThan(10);
+    }
+
+    [Fact]
+    public void A_non_ascii_manifest_field_survives_the_round_trip()
+    {
+        // Carlito's originator in the committed manifest is "Łukasz Dziedzic", so this is the real
+        // shape of the real data, not a contrived one: the merge reads a UTF-8 manifest and writes
+        // a UTF-8 bill of materials, and an encoding mistake anywhere along that path turns an
+        // attribution — the thing OFL §1 requires the artifact to carry — into mojibake in the
+        // file a consumer audits.
+        using TestRepo repo = Tree();
+        repo.Write(Manifest, ManifestJson.Replace("A Designer", "Łukasz Dziedzic", StringComparison.Ordinal));
+
+        repo.Run("sbom-merge", "--sbom", Bom).ExitCode.ShouldBe(0);
+
+        // Counted first: ShouldAllBe over an empty array is a pass, and a merge that wrote nothing
+        // is exactly what this test would otherwise not notice.
+        JsonElement[] merged = Vendored(repo);
+        merged.Length.ShouldBe(2);
+        merged.ShouldAllBe(component => component.GetProperty("author").GetString() == "Łukasz Dziedzic");
+    }
+
+    [Fact]
     public void A_component_the_policy_no_longer_declares_is_dropped_on_the_next_merge()
     {
         using TestRepo repo = Tree();
