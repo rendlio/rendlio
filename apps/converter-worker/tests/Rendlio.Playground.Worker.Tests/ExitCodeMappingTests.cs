@@ -158,6 +158,36 @@ public sealed class ExitCodeMappingTests
         status.GetProperty("pages").GetInt32().ShouldBe(0);
     }
 
+    [Theory]
+    [InlineData("convert")]
+    [InlineData("diagnose")]
+    public async Task Given_either_pipeline_When_the_job_finishes_Then_the_done_record_names_the_one_that_ran(
+        string mode)
+    {
+        // The seam between the MESSAGE's mode and the RECORD's, one layer above JobStatus. That
+        // `DoneDocument` writes the mode it is handed is a document-shape row (StatusAndReportTests);
+        // it says nothing about JobRunner handing it the right one. A runner passing a literal
+        // JobMode.Convert — or reading the CLI setting, or the report — writes a perfectly
+        // well-formed record naming the wrong pipeline, every document-shape row stays green, and
+        // every finished diagnosis is answered as a conversion again with a read SAS on an out.pdf
+        // nobody wrote. That is RE-424's defect exactly, reintroduced where nothing was looking.
+        //
+        // Both values, because a runner that hardcoded either one would keep half these rows.
+        using var scenario = WorkerScenario.Create(
+            $"{nameof(Given_either_pipeline_When_the_job_finishes_Then_the_done_record_names_the_one_that_ran)}-{mode}");
+        scenario.PutInput(JobMessages.JobId);
+
+        await scenario.RunAsync(JobMessages.Body(mode: mode));
+
+        JsonElement status = scenario.Status();
+        status.GetProperty("status").GetString().ShouldBe(JobStatus.Done);
+
+        // The literal from the message, spelled the same in the record: the API matches this value
+        // case-sensitively and refuses an unrecognised one, so a re-spelling here is a 500 rather
+        // than a near-miss (StatusAndReportTests holds the two lanes to the pair).
+        status.GetProperty(JobStatus.ModeProperty).GetString().ShouldBe(mode);
+    }
+
     [Fact]
     public async Task Given_a_terminal_outcome_When_the_job_ends_Then_the_message_is_deleted()
     {

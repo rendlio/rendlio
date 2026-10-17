@@ -102,6 +102,20 @@ public sealed partial class StatusAndReportTests
     }
 
     [Fact]
+    public void Given_a_mode_outside_the_two_When_a_done_document_is_asked_for_Then_it_throws()
+    {
+        // The failure direction is the point, and it is the same row the producing lane already has
+        // for the queue message (ConvertJobMessageTests'
+        // A_mode_outside_the_two_throws_rather_than_being_written_as_convert). A `_ => ConvertMode`
+        // fallback here would publish a rendering's URLs for a job whose owner asked only for a
+        // diagnosis — the one thing FS-16 §3.4 forbids — so a writer that cannot spell the pipeline
+        // must not write the record. Unreachable through the contract today, which is exactly why it
+        // needs a row: a third JobMode member has to arrive here as a decision, not an inheritance.
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => JobStatus.DoneDocument((JobMode)42, exitCode: 0, pages: 0, thumbnails: 0, Instant));
+    }
+
+    [Fact]
     public void Given_a_failure_When_the_document_is_written_Then_it_names_the_reason()
     {
         JsonElement document = Parse(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant));
