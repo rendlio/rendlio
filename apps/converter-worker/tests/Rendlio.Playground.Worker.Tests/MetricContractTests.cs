@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Cli;
@@ -177,6 +178,47 @@ public sealed class MetricContractTests
         // And the hosted service survived it: a telemetry poll that faulted would stop the whole
         // host, taking the FS-16 §4 consumer down with the gauge.
         metrics.QueueDepths.ShouldBe([null]);
+        monitor.ExecuteTask.ShouldNotBeNull().IsFaulted.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Given_a_reading_still_in_flight_When_the_host_shuts_down_Then_the_gauge_is_left_alone_and_nothing_is_reported()
+    {
+        // The OTHER way a poll can end without an answer, and the one the row above does not reach: a
+        // scale-in cancels the request rather than failing it. The monitor separates the two — the
+        // fault path withdraws the gauge and writes a warning, this one does neither — and the
+        // difference is worth a row, because getting it wrong is not visible in a test that only ever
+        // faults. A withdrawal here would take the gauge to "unknown" on every graceful shutdown, and
+        // a warning here would put a line in the operator's log on every scale-in event, saying the
+        // queue could not be read when nothing was wrong with it.
+        var queue = new InMemoryJobQueue { HangDepthUntilCancelled = true };
+        queue.Enqueue(JobMessages.Body());
+        var metrics = new RecordingMetrics();
+        using var logs = new RecordingLoggerProvider();
+
+        using ILoggerFactory loggerFactory = LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Trace);
+            builder.AddProvider(logs);
+        });
+
+        using var monitor = new QueueDepthMonitor(
+            queue,
+            metrics,
+            loggerFactory.CreateLogger<QueueDepthMonitor>(),
+            TimeSpan.FromMinutes(5));
+
+        await monitor.StartAsync(CancellationToken.None);
+
+        // The poll has to have STARTED before the stop, or this row would be green because no reading
+        // was ever attempted — the same trap WaitForFirstReadingAsync exists for, from the other end.
+        // The bound turns a monitor that never polls into a failure instead of a hung run.
+        await queue.DepthEntered.WaitAsync(TimeSpan.FromSeconds(30));
+
+        await monitor.StopAsync(CancellationToken.None);
+
+        metrics.QueueDepths.ShouldBeEmpty("a cancelled reading is not a reading of `unknown`");
+        logs.Lines.ShouldBeEmpty("the process is going away; there is nothing for an operator to do");
         monitor.ExecuteTask.ShouldNotBeNull().IsFaulted.ShouldBeFalse();
     }
 
