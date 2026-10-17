@@ -136,22 +136,61 @@ internal static class Racing
     /// <summary>How many threads to race — enough to contend on any machine the suite runs on.</summary>
     internal const int Threads = 8;
 
+    /// <summary>
+    /// How long one raced body may take before the row fails rather than hangs.
+    /// </summary>
+    /// <remarks>
+    /// Generous by orders of magnitude — the bodies here are a few hundred contended calls and finish
+    /// in milliseconds — so it can only be reached by a thread that is not coming back.
+    /// </remarks>
+    private static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>Runs <paramref name="body"/> on <see cref="Threads"/> threads and waits for them.</summary>
     /// <param name="body">What each thread does, given its own index.</param>
+    /// <exception cref="AggregateException">One or more threads threw.</exception>
+    /// <exception cref="TimeoutException">A thread did not finish within <see cref="JoinTimeout"/>.</exception>
+    /// <remarks>
+    /// <para><b>Every body runs inside a catch, and that is the whole point of this helper.</b> An
+    /// exception leaving a <see cref="Thread"/> delegate does not fail the test — it terminates the
+    /// test host. Measured, with the probe reverted: <c>The active test run was aborted. Reason: Test
+    /// host process crashed</c>, and no verdict for any row in the assembly. The faults these rows
+    /// exist to catch are precisely the ones that throw: a <see cref="HashSet{T}"/> torn by a
+    /// concurrent add surfaces as an <see cref="IndexOutOfRangeException"/> or a
+    /// <see cref="NullReferenceException"/> as readily as it surfaces as a wrong count. Worse than
+    /// losing the verdict, an aborted host is the presentation this repo's runbook attributes to a
+    /// known test-platform flake and re-runs (root <c>CONTRIBUTING.md</c>, <c>TRN003</c>/<c>TRN004</c>/
+    /// <c>TRN005</c>) — so the one red these rows exist to produce is the one red that would be
+    /// dismissed. Captured and rethrown, it is an ordinary failing test with a stack.</para>
+    /// <para><b>And the join is bounded</b>, because the other way a torn <see cref="HashSet{T}"/>
+    /// presents is a thread that never returns — it can loop inside its own resize. An unbounded
+    /// <see cref="Thread.Join()"/> would hang the run, which carries no verdict either.</para>
+    /// </remarks>
     internal static void OnManyThreads(Action<int> body)
     {
         ArgumentNullException.ThrowIfNull(body);
 
         using var start = new ManualResetEventSlim(initialState: false);
         var workers = new Thread[Threads];
+        var failures = new List<Exception>();
+        var failureGate = new Lock();
 
         for (int index = 0; index < Threads; index++)
         {
             int thread = index;
             workers[index] = new Thread(() =>
             {
-                start.Wait();
-                body(thread);
+                try
+                {
+                    start.Wait();
+                    body(thread);
+                }
+                catch (Exception failure) when (failure is not OutOfMemoryException)
+                {
+                    lock (failureGate)
+                    {
+                        failures.Add(failure);
+                    }
+                }
             })
             {
                 IsBackground = true,
@@ -162,9 +201,34 @@ internal static class Racing
 
         start.Set();
 
+        int stuck = 0;
         foreach (Thread worker in workers)
         {
-            worker.Join();
+            if (!worker.Join(JoinTimeout))
+            {
+                stuck++;
+            }
+        }
+
+        // A throw is reported ahead of a stuck thread even when both happened, because it carries a
+        // stack and the stuck one does not. The threads are background threads, so any still running
+        // cannot hold the host open past the failure.
+        lock (failureGate)
+        {
+            if (failures.Count > 0)
+            {
+                throw new AggregateException(
+                    FormattableString.Invariant(
+                        $"{failures.Count} of {Threads} raced threads threw; the first is below."),
+                    failures);
+            }
+        }
+
+        if (stuck > 0)
+        {
+            throw new TimeoutException(
+                FormattableString.Invariant(
+                    $"{stuck} of {Threads} raced threads did not finish within {JoinTimeout}."));
         }
     }
 }
