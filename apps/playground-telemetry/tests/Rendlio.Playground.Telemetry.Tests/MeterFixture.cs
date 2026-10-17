@@ -116,6 +116,59 @@ internal sealed class MeterFixture : IDisposable
     }
 }
 
+/// <summary>Runs one body on several threads that all start at the same instant.</summary>
+/// <remarks>
+/// <para><b>Real threads and a gate, not <see cref="Parallel.For(int, int, Action{int})"/>.</b> The
+/// recorder and its guards are the shared state of a singleton, and the faults they are written
+/// against — a torn <see cref="HashSet{T}"/>, a check-then-act that admits past its ceiling — are
+/// reachable only while two threads are genuinely inside the same method. <c>Parallel.For</c> is free
+/// to run the iterations one after another on one thread, which is the shape that makes a concurrency
+/// row look green for the same reason a single-threaded one would; and a barrier inside it can
+/// deadlock for exactly the same reason. Explicit threads that wait on one gate cost a millisecond
+/// and race on purpose.</para>
+/// <para><b>The rows built on this are guards, not repros.</b> A missing lock makes them red SOME of
+/// the time, which is the most any test of a data race can offer. What they never do is the other
+/// thing: their assertions are exact equalities that correct code satisfies on every run, so a red
+/// one is a finding rather than a flake.</para>
+/// </remarks>
+internal static class Racing
+{
+    /// <summary>How many threads to race — enough to contend on any machine the suite runs on.</summary>
+    internal const int Threads = 8;
+
+    /// <summary>Runs <paramref name="body"/> on <see cref="Threads"/> threads and waits for them.</summary>
+    /// <param name="body">What each thread does, given its own index.</param>
+    internal static void OnManyThreads(Action<int> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        using var start = new ManualResetEventSlim(initialState: false);
+        var workers = new Thread[Threads];
+
+        for (int index = 0; index < Threads; index++)
+        {
+            int thread = index;
+            workers[index] = new Thread(() =>
+            {
+                start.Wait();
+                body(thread);
+            })
+            {
+                IsBackground = true,
+            };
+
+            workers[index].Start();
+        }
+
+        start.Set();
+
+        foreach (Thread worker in workers)
+        {
+            worker.Join();
+        }
+    }
+}
+
 /// <summary>An <see cref="IMeterFactory"/> that keeps its meters apart from every other case's.</summary>
 internal sealed class DummyMeterFactory : IMeterFactory
 {

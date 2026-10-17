@@ -89,6 +89,118 @@ public sealed partial class FeatureRegistryShapeTests
         Should.Throw<ArgumentNullException>(() => new CardinalityGuard(1).Admit(null!));
     }
 
+    [Fact]
+    public void A_cardinality_guard_admits_exactly_its_ceiling_when_many_threads_race_for_it()
+    {
+        // The type says it is thread-safe and gives the reason — "a HashSet torn by a concurrent add
+        // would be a corruption bug in the telemetry path, the last place anyone looks" — and until
+        // now nothing put two threads inside it. The recorder is a singleton: on the API this runs on
+        // the request path, and on the worker the dequeue loop and the queue-depth poll are two
+        // threads by construction.
+        //
+        // The assertion is deterministic in the direction that counts: however the races fall, a
+        // guard that holds its ceiling admits EXACTLY that many. Over-admitting is the leak §9's
+        // "cardinality is bounded" forbids, and under-admitting drops a series that had room.
+        const int Ceiling = 64;
+
+        // Rounds, each on a FRESH guard, because the race is at the boundary between "unseen" and
+        // "seen" and a guard only crosses each of those once. One round is a handful of contended
+        // microseconds; twenty are still under a tenth of a second and are twenty times the chance
+        // of landing on one.
+        const int Rounds = 20;
+
+        for (int round = 0; round < Rounds; round++)
+        {
+            var guard = new CardinalityGuard(Ceiling);
+            int admitted = 0;
+
+            Racing.OnManyThreads(_ =>
+            {
+                int local = 0;
+                for (int i = 0; i < Ceiling * 2; i++)
+                {
+                    // Every thread offers the same values, in the same order and starting together,
+                    // so they collide on purpose — the interesting race is two threads asking for the
+                    // same unseen value at once, and the sharpest one is at the ceiling boundary.
+                    if (guard.Admit(FormattableString.Invariant($"F-PARSE-a{i}")))
+                    {
+                        local++;
+                    }
+                }
+
+                Interlocked.Add(ref admitted, local);
+            });
+
+            guard.Admitted.ShouldBe(Ceiling);
+            guard.IsFull.ShouldBeTrue();
+
+            // And every thread saw the same answer for the values that were admitted: the ceiling
+            // once per thread, and not one more, because "already known" is a true answer on every
+            // thread.
+            admitted.ShouldBe(Ceiling * Racing.Threads);
+        }
+    }
+
+    [Fact]
+    public void Given_more_distinct_ids_than_the_ceiling_When_they_are_recorded_Then_the_ones_past_it_are_dropped_and_reported()
+    {
+        // The ceiling through the port that actually publishes, rather than through the guard alone.
+        // This is FS-16 §9's "cardinality is bounded" as an observable fact about the instrument: a
+        // CLI that appended something per-conversion to a registry id passes the pattern on every job,
+        // and what stops the series count climbing for the life of the process is this.
+        var logger = new RecordingLogger();
+        using var fixture = new MeterFixture(logger);
+
+        for (int i = 0; i <= PlaygroundLabelValues.MaxDistinctFeatureIds; i++)
+        {
+            fixture.Meter.ReportFeature(
+                FormattableString.Invariant($"F-PARSE-a{i}"), FeatureStatuses.Approximated);
+        }
+
+        // First-come, and deliberately not an eviction policy: the ids already being published keep
+        // being published, and the one past the ceiling is the one that never appears.
+        IReadOnlyList<RecordedMeasurement> published =
+            fixture.On(PlaygroundMetricNames.ReportFeatureStatusTotal);
+
+        published.Count.ShouldBe(PlaygroundLabelValues.MaxDistinctFeatureIds);
+        published[0].Tag(PlaygroundMetricLabels.FeatureId).ShouldBe("F-PARSE-a0");
+        published
+            .Select(measurement => measurement.Tag(PlaygroundMetricLabels.FeatureId))
+            .ShouldNotContain(
+                FormattableString.Invariant($"F-PARSE-a{PlaygroundLabelValues.MaxDistinctFeatureIds}"));
+
+        // Reported once, naming the metric and the label and the reason — and never the value, which
+        // on this label is the one thing that might have turned out to be content.
+        string line = logger.Lines.ShouldHaveSingleItem();
+        line.ShouldContain(PlaygroundMetricNames.ReportFeatureStatusTotal);
+        line.ShouldContain(PlaygroundMetricLabels.FeatureId);
+        line.ShouldContain("ceiling");
+    }
+
+    [Fact]
+    public void Given_more_distinct_templates_than_the_ceiling_When_they_are_recorded_Then_the_ones_past_it_are_dropped_and_reported()
+    {
+        // The other bounded-by-a-cap label, and the one with no roster behind it at all: §9 enumerates
+        // every other label's values and gives `template` none, so this cap and the identifier shape
+        // are the whole of its bound. That makes it the label most worth measuring rather than
+        // assuming.
+        var logger = new RecordingLogger();
+        using var fixture = new MeterFixture(logger);
+
+        for (int i = 0; i <= PlaygroundLabelValues.MaxDistinctEmailTemplates; i++)
+        {
+            fixture.Meter.EmailSent(FormattableString.Invariant($"conversion-done-{i}"));
+        }
+
+        fixture.On(PlaygroundMetricNames.EmailsSentTotal).Count
+            .ShouldBe(PlaygroundLabelValues.MaxDistinctEmailTemplates);
+
+        string line = logger.Lines.ShouldHaveSingleItem();
+        line.ShouldContain(PlaygroundMetricNames.EmailsSentTotal);
+        line.ShouldContain(PlaygroundMetricLabels.Template);
+        line.ShouldContain("ceiling");
+    }
+
     [Theory]
     [InlineData("F-PARSE-workbook")]
     [InlineData("F-CF-databar")]
