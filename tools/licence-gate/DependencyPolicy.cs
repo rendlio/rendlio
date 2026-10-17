@@ -50,13 +50,15 @@ internal sealed record CiOnlyTool(
 
 /// <summary>
 /// <c>spec/dependency-policy.json</c>, parsed. Encodes FS-00 §5 (allowed licences, banned
-/// licences, banned package ids) and the two documented FS-12 §15.6 exceptions.
+/// licences, banned package ids), the two documented FS-12 §15.6 exceptions, and the vendored
+/// non-NuGet components of <c>docs/DEVELOPMENT.md</c> §5.
 /// </summary>
 internal sealed record DependencyPolicy(
     IReadOnlyList<string> AllowedLicences,
     IReadOnlyList<string> BannedLicencePatterns,
     IReadOnlyList<string> BannedPackagePatterns,
     IReadOnlyList<CiOnlyTool> CiOnlyTools,
+    IReadOnlyList<VendoredAsset> VendoredAssets,
     IReadOnlyList<PolicyPackage> Packages)
 {
     /// <summary>The allowed licences as they appear in a DEP004 message.</summary>

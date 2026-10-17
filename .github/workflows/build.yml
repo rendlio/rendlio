@@ -291,6 +291,13 @@ jobs:
       # repo's 35 packages — a 14-component SBOM is not a bill of materials. The routine build
       # SBOM is the whole restored graph, which is also exactly the set the licence gate above
       # polices, so the two artifacts can be read against each other.
+      # The vendored non-NuGet components (docs/DEVELOPMENT.md §5, FS-06 §2, ADR-011) reach the
+      # BOM through the step below rather than through the generator: CycloneDX enumerates the
+      # NuGet graph, so the eight OFL font faces and their two licence texts — EmbeddedResources,
+      # not packages — appear in nothing it writes. `sbom-merge` splices them in from the
+      # provenance manifest the licence gate above already polices, so the SHA-256 a consumer
+      # verifies has one source in the repo. It refuses to write a BOM the gate would reject, so a
+      # component that cannot be described fails the step instead of going missing from it.
       - name: Generate CycloneDX SBOM
         run: |
           dotnet tool install --global CycloneDX --version 6.2.0
@@ -298,9 +305,14 @@ jobs:
             --output artifacts/sbom \
             --filename rendlio.sbom.json \
             --output-format Json
+          dotnet run --project tools/licence-gate -c Release --no-build -- \
+            sbom-merge --sbom artifacts/sbom/rendlio.sbom.json
           # An SBOM with no components is not evidence — fail rather than upload a shell.
           jq -e '.components | length > 0' artifacts/sbom/rendlio.sbom.json > /dev/null
-          jq -r '"SBOM: spec \(.specVersion), \(.components | length) components"' artifacts/sbom/rendlio.sbom.json
+          # ...and neither is one that lost its vendored half to a silently dropped merge step.
+          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
+            artifacts/sbom/rendlio.sbom.json > /dev/null
+          jq -r '"SBOM: spec \(.specVersion), \(.components | length) components (\([.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length) vendored)"' artifacts/sbom/rendlio.sbom.json
 
       - name: Upload SBOM
         uses: actions/upload-artifact@v4

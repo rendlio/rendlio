@@ -30,6 +30,13 @@ dotnet run --project tools/licence-gate -c Release -- check --require-nuspec
 dotnet run --project tools/licence-gate -c Release -- self-test
 ```
 
+A third invocation joined the SBOM step later, when FS-06 §2 vendored the first non-NuGet
+third-party files into the tree:
+
+```
+dotnet run --project tools/licence-gate -c Release --no-build --   sbom-merge --sbom artifacts/sbom/rendlio.sbom.json
+```
+
 The full contract — every DEP code, the policy schema, the exit codes — is
 `tools/licence-gate/README.md`. This ADR records only *why* it is a tool we wrote rather than a
 package we took.
@@ -105,10 +112,21 @@ permissively licensed and would have worked, and both were rejected:
   The `projects-only` restriction is exact for PdfPig only because nothing project-references
   `tests/Rendlio.Harness` — if that changes, the referencing project must be added to the
   entry's `projects` list.
+- **The remit is "third-party code this repo ships", not "NuGet packages".** That distinction only
+  became visible when FS-06 §2 vendored eight OFL font faces as `EmbeddedResource`s: they are in no
+  lock file, no pin and no CycloneDX run, so the mechanism this ADR built could not see them at all
+  (ADR-011 records that gap; `tools/licence-gate/README.md` §9 records closing it). The
+  `vendoredAssets` section is the same shape as everything else here — a declared SPDX licence, a
+  mandatory `evidence` attestation, fail-closed in both directions — and it keeps the gate's central
+  property: **the section cannot rot**, because an undeclared font binary under `src/` is a finding
+  (DEP015) exactly as an unrecorded package is (DEP003). What it deliberately does not do is hash
+  anything; whether the bytes match the record belongs to the owning project's tests, so the claim
+  has one source.
 - **`self-test` is part of the gate, not the test suite.** `tools/licence-gate.Tests` covers the
   same rules, but a unit test proves the code works; `self-test` proves the *committed policy*
-  rejects a GPL package, an iText package, a PdfPig outside the harness and a veraPDF
-  dependency, using the real policy and the real graph, in the CI log, on every build.
+  rejects a GPL package, an iText package, a PdfPig outside the harness, a veraPDF dependency and
+  an undeclared vendored font, using the real policy, the real graph and the real tree, in the CI
+  log, on every build.
 
 ## What the first run found
 

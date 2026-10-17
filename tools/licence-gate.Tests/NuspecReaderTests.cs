@@ -299,10 +299,12 @@ public sealed class NuspecReaderTests
                 ["AGPL-*", "GPL-*", "LGPL-*", "Proprietary", "SSPL-*"],
                 ["*GPL*", "HyperFormula*", "iText*"],
                 [new CiOnlyTool("veraPDF", ["*verapdf*"], "GPL-3.0-or-later", "FS-00 §5: CI-only", null)],
+                [],
                 [new PolicyPackage("Contoso.Thing", "MIT", "test fixture evidence", Restriction.None, [], null)]),
             new DependencyGraph([use], []),
             new Dictionary<string, NuspecLicence>(StringComparer.Ordinal) { [use.CacheKey] = observed },
-            requireNuspec: true);
+            requireNuspec: true,
+            VendoredInventory.Empty);
     }
 
     private static string[] Codes(IEnumerable<Finding> findings) => [.. findings.Select(finding => finding.Code)];

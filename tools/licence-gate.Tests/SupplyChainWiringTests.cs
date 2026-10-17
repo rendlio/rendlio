@@ -7,10 +7,10 @@ namespace LicenceGate.Tests;
 /// <summary>
 /// The wiring around the gate (FS-12 §15.3, §15.6). A gate nothing invokes, or one whose inputs
 /// quietly stop covering the repo, reports clean forever — and nothing in the suite would notice.
-/// These tests pin the three things that keep it honest: the CI steps that run it and produce the
-/// SBOM, the pinned version of the SBOM tool, and the two repo-wide preconditions that make its
-/// inputs complete (every project has a committed lock file; every pin uses the attribute the
-/// reader looks at).
+/// These tests pin the four things that keep it honest: the CI steps that run it and produce the
+/// SBOM, the pinned version of the SBOM tool, the step that merges in the components the generator
+/// cannot see, and the two repo-wide preconditions that make its inputs complete (every project has
+/// a committed lock file; every pin uses the attribute the reader looks at).
 /// <para>
 /// The workflow files are read as text on purpose. A YAML parser would be a new package reference
 /// in the very project that polices package references, and would need its own ADR under
@@ -120,6 +120,35 @@ public sealed class SupplyChainWiringTests
             "if-no-files-found: error",
             customMessage: "a silently empty artifact is worse than a failed step — it reads as "
                 + "evidence that an SBOM was produced");
+    }
+
+    [Theory]
+    [InlineData(BuildWorkflow)]
+    [InlineData(ReleaseWorkflow)]
+    public void Both_sbom_steps_merge_the_vendored_components_and_assert_they_landed(string path)
+    {
+        // The generator enumerates the NuGet graph, so a font embedded as an EmbeddedResource
+        // appears in nothing it writes — ~3 MB of shipped third-party binary in no bill of
+        // materials at all (ADR-011). Two things have to be true of each step and neither is
+        // visible to the gate itself: that it runs the merge, and that it FAILS when the merge
+        // produced nothing. A dropped merge step otherwise uploads a BOM that reads as complete.
+        //
+        // release.yml gets it as well as build.yml, and there --exclude-dev is the reason it
+        // matters most: a release BOM describes what ships, and these ten files do.
+        string step = StepBody(Read(path), "Generate CycloneDX SBOM");
+
+        int generate = step.IndexOf("dotnet-CycloneDX rendlio.sln", StringComparison.Ordinal);
+        int merge = step.IndexOf("sbom-merge --sbom", StringComparison.Ordinal);
+        generate.ShouldBeGreaterThan(-1);
+        merge.ShouldBeGreaterThan(
+            generate,
+            "the merge has to run AFTER the generator, or it splices into a file that is about to "
+            + "be overwritten");
+
+        step.ShouldContain(
+            "jq -e '[.components[] | select((.\"bom-ref\" // \"\") | startswith(\"vendored-asset:\"))] | length > 0'",
+            customMessage: "without this assertion a merge step that silently stopped adding "
+                + "components would upload a BOM missing the half no other tool can see");
     }
 
     [Fact]

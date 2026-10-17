@@ -10,14 +10,15 @@ namespace Rendlio.Text.Tests;
 /// <summary>
 /// FS-06 §2's bundled set, held to the record that describes it.
 /// <para>
-/// These are the first vendored binaries in the tree, and they arrive through none of the three
-/// things that look at Rendlio's dependencies: <c>dotnet-CycloneDX</c> enumerates the NuGet graph,
-/// <c>tools/licence-gate</c> reads <c>packages.lock.json</c>, and <c>spec/dependency-policy.json</c>
-/// has no non-NuGet section. Until the sibling work item that teaches those three about vendored
-/// components lands, <c>src/Rendlio.Text/Assets/manifest.json</c> and
-/// <c>docs/adr/011-bundled-fonts-carlito-caladea.md</c> are the whole bill of materials for
-/// ~3 MB of shipped third-party binary — so what this file has to make impossible is a manifest
-/// that is merely *plausible*.
+/// These are the first vendored binaries in the tree, and they arrive through none of the things
+/// that look at Rendlio's NuGet dependencies: <c>dotnet-CycloneDX</c> enumerates the package graph
+/// and the dependency-policy gate reads <c>packages.lock.json</c>, neither of which can see an
+/// <c>EmbeddedResource</c>. <c>spec/dependency-policy.json</c> declares them in its
+/// <c>vendoredAssets</c> section instead, and the SBOM step merges that declaration's rows into the
+/// build's bill of materials — reading the SHA-256 out of
+/// <c>src/Rendlio.Text/Assets/manifest.json</c> rather than recomputing it. This file is what makes
+/// that hash worth reading: it is the only place the record is checked against the bytes, so what it
+/// has to make impossible is a manifest that is merely *plausible*.
 /// </para>
 /// <para>
 /// It does that in both directions, the way <c>FuzzSeedProvenanceTests</c> does for the fuzz

@@ -10,8 +10,13 @@ internal static class RepoScanner
 {
     private const string LockFileName = "packages.lock.json";
 
-    /// <summary>Directories that never hold a tracked lock file — build output and VCS metadata.</summary>
-    private static readonly string[] SkippedDirectories = ["bin", "obj", ".git", ".vs", "artifacts", "node_modules"];
+    /// <summary>
+    /// Directories that hold no tracked input — build output and VCS metadata. Shared with
+    /// <see cref="VendoredAssetScanner"/> so the two walks cannot come to disagree about what is
+    /// part of the repo.
+    /// </summary>
+    internal static readonly string[] SkippedDirectories =
+        ["bin", "obj", ".git", ".vs", "artifacts", "node_modules"];
 
     /// <summary>What one scan produced.</summary>
     /// <param name="Graph">Resolved packages plus pins.</param>

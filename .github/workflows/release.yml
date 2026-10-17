@@ -121,6 +121,12 @@ jobs:
       # `--exclude-dev` stays here, unlike build.yml: a release SBOM describes what ships. Note
       # that dev-dependency exclusion is transitive, so until src/ actually references its
       # shipping packages this produces a very short BOM.
+      # The vendored non-NuGet components get merged in here too, and `--exclude-dev` is the reason
+      # they matter most in this BOM: the eight OFL font faces and their two licence texts are
+      # embedded in Rendlio.Text, so they are exactly the kind of thing "a release SBOM describes
+      # what ships" means — and CycloneDX, which enumerates the NuGet graph, cannot see one of them
+      # (docs/DEVELOPMENT.md §5, FS-06 §2, ADR-011). This runs before the Checksums step, so the
+      # signed SHA256SUMS.txt covers the merged file rather than the generator's intermediate.
       - name: Generate CycloneDX SBOM
         run: |
           dotnet tool install --global CycloneDX --version 6.2.0
@@ -129,6 +135,10 @@ jobs:
             --filename "rendlio-$VERSION.sbom.json" \
             --output-format Json \
             --exclude-dev
+          dotnet run --project tools/licence-gate -c Release -- \
+            sbom-merge --sbom "artifacts/dist/rendlio-$VERSION.sbom.json"
+          jq -e '[.components[] | select((."bom-ref" // "") | startswith("vendored-asset:"))] | length > 0' \
+            "artifacts/dist/rendlio-$VERSION.sbom.json" > /dev/null
 
       # PDF/A conformance gate: the harness converts the PDF/A fixture set with the
       # linux-x64 CLI built above (deterministic mode) and writes the PDFs to

@@ -101,31 +101,39 @@ deliberately — those are the fields a CycloneDX component needs.
 matches a request against, and only the second is read by code. A future vendored component whose
 package name differs from the family it ships would separate them; these two do not.
 
-The reason is a gap this ADR is honest about rather than closing:
+The reason was a gap this ADR was written to state rather than to hide:
 
 - `dotnet-CycloneDX rendlio.sln` (`.github/workflows/build.yml`) enumerates the **NuGet** graph.
-- `tools/licence-gate` reads **`packages.lock.json`** (`LockFileReader`).
-- `spec/dependency-policy.json` has `packages` and `ciOnlyTools` and no non-NuGet section at all.
+- `tools/licence-gate` read **`packages.lock.json`** only (`LockFileReader`).
+- `spec/dependency-policy.json` had `packages` and `ciOnlyTools` and no non-NuGet section at all.
 
 Eight OFL binaries arriving through none of those three would ship in no bill of materials and be
 checked by no gate — in the area this project calls its licensing moat, and as the first vendored
 binaries in the tree. Capturing provenance at vendoring time costs one JSON file; retrieving it
 once the bytes are three months deep in git history costs an archaeology session. So the *record*
-lands here, with the fonts.
+landed here, with the fonts.
 
-**The gate does not exist yet, and nothing here pretends otherwise.** Teaching
-`spec/dependency-policy.json` and `tools/licence-gate` about non-NuGet vendored components, and
-merging them into the CycloneDX output, is a separate work item that depends on this one. Until it
-lands, these fonts are represented by this ADR and by `Assets/manifest.json` — a visible gap, not
-an assumed-closed one.
+**That gap is now closed, and this manifest is what closed it.** `spec/dependency-policy.json` has
+a `vendoredAssets` section declaring these ten files under `Carlito` and `Caladea`;
+`tools/licence-gate` checks both — the declared licence against FS-00 §5, the declaration against
+this manifest in both directions, and, in the direction that matters most, **any `*.ttf` / `*.otf` /
+`*.ttc` under `src/` that no entry declares is a DEP015 failure**, so vendoring a face without
+recording it is a red build. `licence-gate sbom-merge` then splices the manifest's rows into
+`artifacts/sbom/rendlio.sbom.json` as CycloneDX `file` components — name, version, supplier,
+originator, copyright, SPDX licence id, upstream coordinates and the SHA-256 from the row, never
+recomputed — on every build, and into the release BOM on every tag. The full contract is
+`tools/licence-gate/README.md` §9–§10; ADR-006 records the SBOM side and ADR-007 the gate's remit.
+`docs/DEVELOPMENT.md` §5's "record it in an ADR + SBOM" is therefore satisfied by both halves,
+and each half is executed rather than described.
 
-What *is* enforced today is that the record matches the bytes.
+The other thing enforced is that the record matches the bytes.
 `tests/Rendlio.Text.Tests/BundledAssetsTests.cs` reads the embedded manifest, hashes every embedded
 resource it names, and compares the assembly's resource set against the manifest's row set in both
 directions. Re-vendoring a face without updating its row is a red build; adding a row without the
 file is the same; so is a stray `.ttf` that no row claims. This is the arrangement
 `spec/fuzz-seeds/README.md` and `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs` already use
-for the fuzz corpora.
+for the fuzz corpora. The gate deliberately does **not** duplicate it: whether the bytes match the
+record has one source, and it is this test.
 
 `.gitattributes` marks `src/Rendlio.Text/Assets/Licenses/**` as `-text` for the same reason the
 fuzz seeds are: their bytes are hash-pinned, so no checkout may be allowed to rewrite their line

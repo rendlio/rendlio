@@ -241,12 +241,14 @@ public sealed class PolicyEvaluatorTests
         DependencyPolicy policy,
         DependencyGraph graph,
         Dictionary<string, NuspecLicence>? observed = null,
-        bool requireNuspec = false) =>
+        bool requireNuspec = false,
+        VendoredInventory? vendored = null) =>
         PolicyEvaluator.Evaluate(
             policy,
             graph,
             observed ?? new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
-            requireNuspec);
+            requireNuspec,
+            vendored ?? VendoredInventory.Empty);
 
     private static string[] Codes(IEnumerable<Finding> findings) => [.. findings.Select(finding => finding.Code)];
 
@@ -256,6 +258,7 @@ public sealed class PolicyEvaluatorTests
             ["AGPL-*", "GPL-*", "LGPL-*", "Proprietary", "SSPL-*"],
             ["*GPL*", "HyperFormula*", "iText*"],
             [new CiOnlyTool("veraPDF", ["*verapdf*"], "GPL-3.0-or-later", "FS-00 §5: CI-only", null)],
+            [],
             packages);
 
     private static PolicyPackage Entry(

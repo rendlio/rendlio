@@ -18,11 +18,17 @@ internal static class PolicyEvaluator
     /// When true, a resolved package with no cache entry is DEP013 — the flag CI passes so a
     /// vacuous cross-check cannot pass for a real one.
     /// </param>
+    /// <param name="vendored">
+    /// What <see cref="VendoredAssetScanner"/> observed about the vendored non-NuGet components.
+    /// <see cref="VendoredInventory.Empty"/> makes the vendored rules vacuous, which is right for a
+    /// synthetic graph and wrong for a real run — <see cref="Program"/> always passes a real scan.
+    /// </param>
     internal static IReadOnlyList<Finding> Evaluate(
         DependencyPolicy policy,
         DependencyGraph graph,
         IReadOnlyDictionary<string, NuspecLicence> observed,
-        bool requireNuspec)
+        bool requireNuspec,
+        VendoredInventory vendored)
     {
         var findings = new List<Finding>();
 
@@ -32,6 +38,7 @@ internal static class PolicyEvaluator
         CheckRestrictions(policy, graph, findings);
         CheckPins(policy, graph, findings);
         CheckStaleEntries(policy, graph, findings);
+        CheckVendoredAssets(policy, vendored, findings);
 
         return [.. findings.Order(FindingComparer.Instance)];
     }
@@ -47,6 +54,19 @@ internal static class PolicyEvaluator
     /// <summary>Number of distinct projects contributing to the graph.</summary>
     internal static int ProjectCount(DependencyGraph graph) =>
         graph.Uses.Select(static use => use.ProjectDirectory).Distinct(StringComparer.Ordinal).Count();
+
+    /// <summary>
+    /// The vendored-asset rules on their own. <see cref="SbomMerge"/> runs them before it writes,
+    /// so the SBOM step cannot emit a bill of materials that <c>check</c> would reject — a
+    /// component the gate calls undeclared, undescribed or wrongly licensed is reported rather than
+    /// quietly left out of the artifact a consumer audits.
+    /// </summary>
+    internal static IReadOnlyList<Finding> EvaluateVendored(DependencyPolicy policy, VendoredInventory vendored)
+    {
+        var findings = new List<Finding>();
+        CheckVendoredAssets(policy, vendored, findings);
+        return [.. findings.Order(FindingComparer.Instance)];
+    }
 
     private static void CheckAllowedLicences(DependencyPolicy policy, List<Finding> findings)
     {
@@ -274,6 +294,111 @@ internal static class PolicyEvaluator
             findings.Add(Finding.At(Message.PolicyRelativePath, Message.Dep010(entry.Id)));
         }
     }
+
+    /// <summary>
+    /// The vendored non-NuGet components (<c>docs/DEVELOPMENT.md</c> §5). Four rules, and the
+    /// fourth is the one that keeps the other three alive:
+    /// <list type="number">
+    /// <item>the declared licence passes the same FS-00 §5 rules a package's does (DEP005/DEP004);</item>
+    /// <item>the declared licence agrees with the manifest row the SBOM will carry (DEP011);</item>
+    /// <item>every declared path is in the tree and every manifest row is declared (DEP014/DEP016);</item>
+    /// <item>every vendorable binary under <c>src/</c> is declared by SOME entry (DEP015).</item>
+    /// </list>
+    /// Without the last one the section is a place to write things down, which rots in one commit;
+    /// with it, vendoring a font without declaring it is a red build.
+    /// </summary>
+    private static void CheckVendoredAssets(
+        DependencyPolicy policy,
+        VendoredInventory vendored,
+        List<Finding> findings)
+    {
+        var present = new HashSet<string>(vendored.Files, StringComparer.Ordinal);
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (VendoredAsset asset in policy.VendoredAssets.OrderBy(static asset => asset.Id, StringComparer.Ordinal))
+        {
+            if (FirstMatch(policy.BannedLicencePatterns, asset.Licence) is { } banned)
+            {
+                findings.Add(Finding.At(
+                    Message.PolicyRelativePath,
+                    Message.Dep005Vendored(asset.Id, asset.Licence, banned)));
+            }
+            else if (!policy.AllowedLicences.Contains(asset.Licence, StringComparer.Ordinal))
+            {
+                findings.Add(Finding.At(
+                    Message.PolicyRelativePath,
+                    Message.Dep004Vendored(asset.Id, asset.Licence, policy.AllowedLicenceList)));
+            }
+
+            var rows = new Dictionary<string, VendoredFile>(StringComparer.Ordinal);
+            foreach (VendoredFile row in vendored.ManifestRows.Where(row => Describes(asset, row)))
+            {
+                rows[row.Path] = row;
+            }
+
+            foreach (string path in asset.Paths.Order(StringComparer.Ordinal))
+            {
+                declared.Add(path);
+
+                if (!present.Contains(path))
+                {
+                    findings.Add(Finding.At(Message.PolicyRelativePath, Message.Dep014(asset.Id, path)));
+                }
+
+                if (!rows.TryGetValue(path, out VendoredFile? row))
+                {
+                    findings.Add(Finding.At(
+                        Message.PolicyRelativePath,
+                        Message.Dep016NoRow(asset.Id, path, asset.Manifest)));
+                    continue;
+                }
+
+                if (!string.Equals(row.Licence, asset.Licence, StringComparison.Ordinal))
+                {
+                    findings.Add(Finding.At(
+                        asset.Manifest,
+                        Message.Dep011Vendored(asset.Manifest, asset.Id, path, asset.Licence, row.Licence)));
+                }
+            }
+
+            foreach (string path in rows.Keys
+                .Where(path => !asset.Paths.Contains(path, StringComparer.Ordinal))
+                .Order(StringComparer.Ordinal))
+            {
+                findings.Add(Finding.At(
+                    asset.Manifest,
+                    Message.Dep016NoPath(asset.Manifest, asset.Id, path)));
+            }
+        }
+
+        // A row no entry claims at all — a component the policy has never heard of, or one whose
+        // entry names a different manifest. The loop above cannot see it, and SbomMerge builds
+        // components from policy × rows, so it would be dropped from the BOM in silence.
+        foreach (VendoredFile row in vendored.ManifestRows
+            .Where(row => !policy.VendoredAssets.Any(asset => Describes(asset, row)))
+            .OrderBy(static row => row.Manifest, StringComparer.Ordinal)
+            .ThenBy(static row => row.Path, StringComparer.Ordinal))
+        {
+            findings.Add(Finding.At(row.Manifest, Message.Dep016NoPath(row.Manifest, row.Component, row.Path)));
+        }
+
+        string extensions = string.Join(" / ", VendoredAssetScanner.VendorableExtensions);
+        foreach (string binary in vendored.VendorableBinaries
+            .Where(binary => !declared.Contains(binary))
+            .Order(StringComparer.Ordinal))
+        {
+            findings.Add(Finding.At(binary, Message.Dep015(binary, extensions)));
+        }
+    }
+
+    /// <summary>
+    /// Whether one manifest row is part of one entry's record. Both halves matter: the row's
+    /// <c>name</c> column is the entry id (one manifest describes two components today), and the
+    /// file it was read from is the manifest the entry points the SBOM at.
+    /// </summary>
+    private static bool Describes(VendoredAsset asset, VendoredFile row) =>
+        string.Equals(row.Component, asset.Id, StringComparison.Ordinal)
+        && string.Equals(row.Manifest, asset.Manifest, StringComparison.Ordinal);
 
     private static bool IsCiOnly(DependencyPolicy policy, string id) =>
         policy.CiOnlyTools.Any(tool => Matches(tool.Patterns, id));

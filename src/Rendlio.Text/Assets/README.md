@@ -52,11 +52,21 @@ Then update the row's `upstreamCommit`, `upstreamBlobSha1`, `retrieved`, `sizeBy
 — if upstream bumped it — `version`, which is the font's own `name` ID 5. Run
 `dotnet test tests/Rendlio.Text.Tests` and add a note to ADR-011 saying what moved and why.
 
-## What this directory is *not* in yet
+## Where these files show up outside this directory
 
-`dotnet-CycloneDX` enumerates the NuGet graph, `tools/licence-gate` reads `packages.lock.json`, and
-`spec/dependency-policy.json` has no non-NuGet section — so as of this commit these ten files
-appear in no generated bill of materials and are checked by no supply-chain gate. `manifest.json`
-carries the CycloneDX-shaped fields (`name`, `version`, `supplier`, `originator`, `licence`,
-`upstreamUrl`, `hashes`) precisely so that the work item which teaches those three about vendored
-components has something to read. Until it lands, this file and ADR-011 are the whole record.
+`manifest.json` carries CycloneDX-shaped fields (`name`, `version`, `supplier`, `originator`,
+`licence`, `upstreamUrl`, `sha256`) because two things outside this directory read them:
+
+- **`spec/dependency-policy.json`** declares all ten paths in its `vendoredAssets` section, under
+  `Carlito` and `Caladea`. `tools/licence-gate check` compares that declaration against this
+  manifest in both directions and against the tree, and fails the build on a `*.ttf` / `*.otf` /
+  `*.ttc` under `src/` that no entry declares — so adding a face here without declaring it there is
+  a red build, and the reverse is too.
+- **`licence-gate sbom-merge`** splices the rows into `artifacts/sbom/rendlio.sbom.json` on every
+  build, and into the release BOM on every tag, as CycloneDX `file` components carrying the SHA-256
+  from the row rather than one recomputed at merge time.
+
+So a row's fields are load-bearing in three places now: this directory's tests (the bytes), the
+licence gate (the declaration), and the SBOM (the artifact a consumer audits). Contract:
+`tools/licence-gate/README.md` §9–§10. Decision: ADR-011, with ADR-006 for the SBOM and ADR-007 for
+the gate.
