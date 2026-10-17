@@ -3,7 +3,7 @@ using Rendlio.Tools.LicenceGate;
 
 namespace LicenceGate.Tests;
 
-/// <summary>Usage errors and the self-test matrix — the tool's CLI contract (README §4, §7).</summary>
+/// <summary>Usage errors, the self-test matrix and the code table — the tool's CLI contract (README §4, §5, §7).</summary>
 public sealed class UsageTests
 {
     [Fact]
@@ -82,17 +82,7 @@ public sealed class UsageTests
         // DEP001/DEP002 are excluded by design: they report an unreadable or malformed *input*
         // rather than a bad dependency, so they need a broken file, not a broken graph.
         // PolicyLoaderTests and ReaderTests cover them.
-        string[] emittable =
-        [
-            .. typeof(Message)
-                .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                .Select(method => method.Name)
-                .Where(name => name.StartsWith("Dep", StringComparison.Ordinal) && name.Length >= 6)
-                .Select(name => "DEP" + name[3..6])
-                .Where(code => code is not "DEP001" and not "DEP002")
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal),
-        ];
+        string[] emittable = [.. EmittableCodes().Where(code => code is not "DEP001" and not "DEP002")];
 
         DependencyPolicy policy = PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
         RepoScanner.Result scanned = RepoScanner.Scan(RepoRoot.Path);
@@ -123,6 +113,60 @@ public sealed class UsageTests
 
         Codes(itext).ShouldContain("DEP006");
         Codes(itext with { Policy = policy with { BannedPackagePatterns = [] } }).ShouldNotContain("DEP006");
+    }
+
+    [Fact]
+    public void Every_failure_code_the_gate_can_emit_has_a_row_in_the_README_code_table()
+    {
+        // The sibling of the matrix test above, one level up: that one pins scenario coverage, this
+        // one pins documentation. README §5 is the table FS-12 §15.6 points at BY CODE RANGE, so a
+        // code with no row turns that reference into a dead end for whoever meets the code in a CI
+        // log first. That is not hypothetical — §5 stopped at DEP013 for the whole commit in which
+        // the gate began emitting DEP014, DEP015 and DEP016.
+        //
+        // DEP001/DEP002 are included where the matrix excludes them. The reason to exclude them
+        // there is that they need a broken file rather than a broken graph, which says nothing
+        // about whether they are documented — and both have had a row since the table's first
+        // version.
+        string[] emittable = EmittableCodes();
+        string section = Section(
+            File.ReadAllText(Path.Combine(RepoRoot.Path, "tools", "licence-gate", "README.md")),
+            "## 5. Failure codes");
+
+        emittable.ShouldNotBeEmpty("reflection over Message found no DEP codes — the derivation broke");
+        foreach (string code in emittable)
+        {
+            section.ShouldContain(
+                $"| {code} |",
+                customMessage:
+                $"{code} is emittable but has no row in tools/licence-gate/README.md §5 — the message "
+                + "table is a contract, and a code the operator cannot look up is half a contract");
+        }
+    }
+
+    /// <summary>
+    /// Every DEPnnn the tool can emit, derived from <c>Message</c>'s own members rather than
+    /// listed — a hardcoded list is the thing both callers exist to stop rotting.
+    /// </summary>
+    private static string[] EmittableCodes() =>
+    [
+        .. typeof(Message)
+            .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Select(method => method.Name)
+            .Where(name => name.StartsWith("Dep", StringComparison.Ordinal) && name.Length >= 6)
+            .Select(name => "DEP" + name[3..6])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>The markdown under <paramref name="heading"/>, up to the next same-level heading.</summary>
+    private static string Section(string markdown, string heading)
+    {
+        int start = markdown.IndexOf(heading, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, $"'{heading}' is not in the README");
+
+        int next = markdown.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+        return next < 0 ? markdown[start..] : markdown[start..next];
     }
 
     private static string[] Codes(SelfTest.Scenario scenario) =>

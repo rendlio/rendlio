@@ -159,6 +159,41 @@ public sealed class SbomMergeTests
     }
 
     [Fact]
+    public void A_bomFormat_that_is_not_a_string_is_DEP001_rather_than_a_crash()
+    {
+        // Every other shape error in this verb is a deliberate DEP001 naming the offending path, and
+        // a key of the wrong JSON type is a malformed document like any other. Asking for it with
+        // GetValue<string>() would instead throw past the verb into Program.Run's catch-all, so a bad
+        // input file would come back as exit 4 and a stack trace.
+        using TestRepo repo = Tree();
+        repo.Write(Bom, """{ "bomFormat": 7, "components": [] }""");
+
+        ToolRun run = repo.Run("sbom-merge", "--sbom", Bom);
+
+        run.ExitCode.ShouldBe(2);
+        run.Findings.ShouldHaveSingleItem().ShouldBe(
+            $"DEP001: {Bom}: not a CycloneDX document: no \"bomFormat\": \"CycloneDX\" at the document root");
+    }
+
+    [Fact]
+    public void A_component_whose_bom_ref_is_not_a_string_is_left_where_it_stands()
+    {
+        // The idempotency sweep asks every existing component whether its bom-ref is one this verb
+        // wrote. One carrying a number there is not — it belongs to whoever put it in the BOM, and
+        // the answer has to be "no", not an exception thrown while looking.
+        using TestRepo repo = Tree();
+        repo.Write(Bom, BomJson("""
+            ,
+            { "type": "library", "bom-ref": 7, "name": "Odd" }
+            """));
+
+        ToolRun run = repo.Run("sbom-merge", "--sbom", Bom);
+
+        run.ExitCode.ShouldBe(0, run.Stderr);
+        Read(repo).GetProperty("components").EnumerateArray().Select(Name).ShouldBe(["SkiaSharp", "Odd", Otf, Ttf]);
+    }
+
+    [Fact]
     public void Malformed_json_is_DEP001_and_exit_2()
     {
         using TestRepo repo = Tree();

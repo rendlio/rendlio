@@ -90,7 +90,7 @@ internal static class SbomMerge
             return Fatal(displayPath, Message.Dep001SbomShape(displayPath, "the document root is not an object"));
         }
 
-        if (bom["bomFormat"]?.GetValue<string>() is not "CycloneDX")
+        if (StringValue(bom, "bomFormat") is not "CycloneDX")
         {
             return Fatal(
                 displayPath,
@@ -101,7 +101,7 @@ internal static class SbomMerge
         for (int i = components.Count - 1; i >= 0; i--)
         {
             if (components[i] is JsonObject existing
-                && existing["bom-ref"]?.GetValue<string>() is { } reference
+                && StringValue(existing, "bom-ref") is { } reference
                 && reference.StartsWith(RefPrefix, StringComparison.Ordinal))
             {
                 components.RemoveAt(i);
@@ -128,7 +128,7 @@ internal static class SbomMerge
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Fatal(displayPath, Message.Dep001CannotRead(displayPath, ex.Message));
+            return Fatal(displayPath, Message.Dep001CannotWrite(displayPath, ex.Message));
         }
 
         return new Result(written, [], Unreadable: false);
@@ -228,6 +228,16 @@ internal static class SbomMerge
 
         return component;
     }
+
+    /// <summary>
+    /// The value of <paramref name="name"/> if it is a JSON string, otherwise null. Every other
+    /// shape error in this file is a deliberate DEP001, and <c>GetValue&lt;string&gt;()</c> would
+    /// break that: on a node holding a number, an object or an array it throws
+    /// <see cref="InvalidOperationException"/>, which reaches the catch-all as exit 4 and a stack
+    /// trace. A key of the wrong type is a malformed document, not a crash.
+    /// </summary>
+    private static string? StringValue(JsonObject owner, string name) =>
+        owner[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
 
     /// <summary>The BOM's <c>components</c> array, added when the generator wrote none.</summary>
     private static JsonArray Components(JsonObject bom)
