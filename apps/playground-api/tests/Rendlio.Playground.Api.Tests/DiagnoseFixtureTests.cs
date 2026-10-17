@@ -13,29 +13,28 @@ namespace Rendlio.Playground.Api.Tests;
 /// report is structure-only (ENG-12)".
 /// </summary>
 /// <remarks>
-/// <para><b>⚠️ THIS ROW DOES NOT HOLD END TO END TODAY, AND THAT IS ASSERTED BELOW.</b> The
-/// converter worker's <c>done</c> record carries no <c>mode</c> (<c>JobStatus.DoneDocument</c>,
-/// "Step 6"), an absent <c>mode</c> is read as <c>convert</c> (<c>[OPEN]</c> 3), and a finished
-/// diagnosis therefore answers with <c>resultUrl</c> and <c>thumbnails</c> — exactly what §3.4
-/// forbids. The producer fix is its own work item in the worker's lane. Until it lands, the two
-/// halves of this suite are: what this API does when the record says <c>diagnose</c>, and what the
-/// deployed pipeline actually returns. <b>Do not read the first as the §13 row passing.</b></para>
+/// <para><b>The API half of this row holds, and it did not until RE-424.</b> The converter worker's
+/// <c>done</c> record used to carry no <c>mode</c> (<c>JobStatus.DoneDocument</c>, "Step 6"), an
+/// absent <c>mode</c> is read as <c>convert</c> (<c>[OPEN]</c> 3), and a finished diagnosis therefore
+/// answered with <c>resultUrl</c> and <c>thumbnails</c> — exactly what §3.4 forbids. The producer now
+/// names the pipeline, and the row below that used to assert the breakage now asserts the contract,
+/// against a literal copied from that writer rather than invented here.</para>
 /// <para><b>What this suite can answer, and what it cannot.</b> "The report is structure-only" is a
 /// claim about the WORKER, and the end-to-end row against a real <c>rendlio diagnose</c> is B2-18's.
 /// What is decidable here is this API's own half: the POST writes one blob and enqueues one
-/// <c>mode: "diagnose"</c> message, and — <i>given a record that says which pipeline ran</i> — the
-/// poll answers <c>reportUrl</c> and nothing else, never having asked for a grant on <c>out.pdf</c>
-/// or on a thumbnail at all. That conditional is the whole of what the round-1 review found: the
-/// resolver is right and the document it needs is written by nothing.</para>
+/// <c>mode: "diagnose"</c> message, and the poll answers <c>reportUrl</c> and nothing else, never
+/// having asked for a grant on <c>out.pdf</c> or on a thumbnail at all — both for the record the
+/// worker emits and for the minimal one <c>[OPEN]</c> 3 describes.</para>
 /// <para><b>Driven as the visitor drives it</b>, over real HTTP, through the deployed pipeline: POST,
 /// poll while it is queued, poll again once a record exists. The job identifier is never typed here
 /// — it is the one the 202 answered with, which is what makes the two halves one row rather than two
 /// tests that happen to use the same string.</para>
-/// <para><b>Where each seeded record comes from.</b> The <c>mode: "diagnose"</c> one is the shape
-/// <c>[OPEN]</c> 3 asks the worker for and is hand-written here; the five-member one is copied from
-/// the worker's writer and is what a real job has today. The first one's thumbnail count is
-/// deliberately non-zero: a record that said <c>0</c> would let a resolver that had lost the §3.4
-/// branch pass by arithmetic instead of by rule.</para>
+/// <para><b>Where each seeded record comes from.</b> The three-member one is the minimal shape
+/// <c>[OPEN]</c> 3 asks the worker for and is hand-written here; the six-member one is copied from
+/// the worker's writer and is what a real job has. The first one's thumbnail count is deliberately
+/// non-zero: a record that said <c>0</c> would let a resolver that had lost the §3.4 branch pass by
+/// arithmetic instead of by rule. Keep both — a shape no component emits is what let RE-246's defect
+/// sit green through a round of review.</para>
 /// </remarks>
 public sealed class DiagnoseFixtureTests
 {
@@ -62,29 +61,26 @@ public sealed class DiagnoseFixtureTests
     }
 
     [Fact]
-    public async Task Play_diagnose_privacy_does_NOT_hold_yet_because_the_worker_writes_no_mode()
+    public async Task Play_diagnose_privacy_holds_with_the_record_the_worker_actually_writes()
     {
-        // The §13 row this work item's acceptance names, driven the way the deployed system runs it:
-        // this API enqueues the job as `mode: "diagnose"`, and then the record that comes back is the
-        // one the worker actually writes — five members, no `mode`
-        // (apps/converter-worker/src/Rendlio.Playground.Worker/Jobs/JobStatus.cs, "Step 6"; its mode
-        // branch in JobRunner only decides whether the CLI gets `-o`).
+        // The §13 row, driven the way the deployed system runs it: this API enqueues the job as
+        // `mode: "diagnose"`, and the record that comes back is the one the worker actually writes —
+        // six members, `mode` second
+        // (apps/converter-worker/src/Rendlio.Playground.Worker/Jobs/JobStatus.cs, "Step 6").
         //
-        // The result is the row FAILING: resultUrl, thumbnails, and a read SAS minted on an out.pdf
-        // the diagnose pipeline never produced. Nothing is disclosed — the blob does not exist — but
-        // §3.4's one privacy property is not kept, and B1's result route will render a download
-        // button for a 404.
+        // Until RE-424 this row asserted the opposite, and said so in its name: the worker wrote §5
+        // step 6's five members for BOTH pipelines, an absent `mode` reads as convert ([OPEN] 3), and
+        // a finished diagnosis therefore answered with resultUrl, thumbnails and a read SAS on an
+        // out.pdf nobody wrote. Nothing was disclosed — the blob does not exist — but §3.4's one
+        // privacy property was not kept, and B1's result route would have rendered a download button
+        // for a 404.
         //
-        // ASSERTED RATHER THAN LEFT UNTESTED, on purpose. The sibling row below shows the resolver is
-        // correct GIVEN a record that says which pipeline ran; on its own it reads as the §13 row
-        // passing, which is what a hand-seeded `mode: "diagnose"` bought us in round 1. This is the
-        // other half, and it is the honest one.
-        //
-        // The producer fix is `[discovered:RE-246] the worker's status.json omits mode`, in the
-        // worker's lane. WHEN IT LANDS, THIS TEST GOES RED AND SHOULD BE DELETED — the sibling below
-        // becomes the whole row, and JobStatusModeSeamTests'
-        // A_done_record_in_the_shape_the_worker_actually_writes_is_answered_as_a_convert flips with
-        // it. Do not "fix" this by seeding a `mode` here; that is precisely the mistake it records.
+        // WHAT MAKES THIS ROW DIFFERENT FROM THE SIBLING BELOW, and why both exist: the sibling seeds
+        // the MINIMAL record [OPEN] 3 describes and proves the resolver. This one seeds the record
+        // the PRODUCER emits, verbatim, and proves the pipeline. A hand-seeded shape no component
+        // writes is what let the defect sit green through round 1 — so do not simplify this literal
+        // to match the sibling's. The two lanes are held to the same spelling by the worker's own
+        // suite (StatusAndReportTests reads this lane's ParseMode off disk).
         var jobs = new InMemoryJobStore();
         var minter = new RecordingSasMinter();
 
@@ -105,7 +101,7 @@ public sealed class DiagnoseFixtureTests
             jobId = accepted.RootElement.GetProperty("jobId").GetString().ShouldNotBeNull();
         }
 
-        // The enqueued message DID say diagnose — the loss is entirely on the far side.
+        // The enqueued message says diagnose, and now so does the record that comes back.
         using (var message = JsonDocument.Parse(harness.Queue.Messages.ShouldHaveSingleItem()))
         {
             message.RootElement.GetProperty("mode").GetString().ShouldBe("diagnose");
@@ -113,29 +109,35 @@ public sealed class DiagnoseFixtureTests
 
         jobs.WithRecord(
             jobId,
-            """{"status":"done","exitCode":0,"pages":0,"thumbnails":0,"finishedUtc":"2026-08-25T09:16:00Z"}""");
+            """
+            {"status":"done","mode":"diagnose","exitCode":0,"pages":0,"thumbnails":0,"finishedUtc":"2026-08-25T09:16:00Z"}
+            """);
 
         using HttpResponseMessage done = await PollAsync(harness, jobId);
+        string json = await done.Content.ReadAsStringAsync();
 
-        using JsonDocument body = await PlaygroundServer.BodyAsync(done);
+        using var body = JsonDocument.Parse(json);
         body.RootElement.EnumerateObject().Select(property => property.Name)
             .ShouldBe(
-                ["status", "resultUrl", "reportUrl", "thumbnails"],
-                "§3.4 asks for [status, reportUrl]; this is what the deployed pipeline returns today");
+                ["status", "reportUrl"],
+                "§3.4: reportUrl only — never resultUrl, never thumbnails");
+
+        json.ShouldNotContain("out.pdf", Case.Insensitive);
+        json.ShouldNotContain("thumb-", Case.Insensitive);
 
         minter.Grants.Select(grant => grant.BlobName)
             .ShouldBe(
-                [JobBlobs.Report(jobId), JobBlobs.Result(jobId)],
-                "a grant on out.pdf, for a job that produced no document");
+                [JobBlobs.Report(jobId)],
+                "the report, and no grant on a document the diagnose pipeline never produced");
     }
 
     [Fact]
     public async Task Play_diagnose_privacy_a_done_diagnosis_carries_report_url_only_given_a_record_that_says_so()
     {
-        // The resolver's half, and it is correct: GIVEN a record carrying `mode: "diagnose"` — the
-        // shape [OPEN] 3 asks the worker for — the answer is reportUrl and nothing else. What no
-        // longer rides on this test is the claim that the §13 row passes end to end; the row above
-        // owns that, and says it does not.
+        // The resolver's half: GIVEN a record carrying `mode: "diagnose"` — the minimal shape
+        // [OPEN] 3 asks the worker for — the answer is reportUrl and nothing else. It also walks the
+        // `queued` rung, which the producer-shaped row above does not. What does NOT ride on this
+        // test is the claim that the pipeline agrees on the record; the row above owns that.
         var jobs = new InMemoryJobStore();
         var minter = new RecordingSasMinter();
 
@@ -174,8 +176,9 @@ public sealed class DiagnoseFixtureTests
         minter.Grants.ShouldBeEmpty("nothing is minted for a job that is not done");
 
         // ── The worker finishes — writing the record `[OPEN]` 3 asks it for. ──────────────────
-        // Hand-written, and NOT the shape the worker emits today (see the row above). So what this
-        // proves is the resolver, against the contract the resolver was built to.
+        // Hand-written, and deliberately narrower than what the worker emits (see the row above,
+        // which uses that). So what this proves is the resolver, against the contract it was built
+        // to: the three members it reads, and no help from the three it ignores.
         jobs.WithRecord(jobId, """{"status":"done","mode":"diagnose","thumbnails":3}""");
 
         using HttpResponseMessage done = await PollAsync(harness, jobId);

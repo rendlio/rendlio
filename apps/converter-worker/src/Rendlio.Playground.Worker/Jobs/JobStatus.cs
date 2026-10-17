@@ -102,6 +102,37 @@ internal static class JobStatus
     internal const string FailureProperty = "errorCode";
 
     /// <summary>
+    /// The property naming which pipeline ran, on a <see cref="Done"/> document.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>[W-OPEN-8] — the second field name FS-16 does not quote, and the reason it has to
+    /// exist.</b> §5 step 6 lists the <c>done</c> record's fields for the convert pipeline only, and
+    /// §3.4 requires <c>GET /v1/conversions/{jobId}</c> to answer a diagnose job with
+    /// <c>reportUrl</c> alone — never <c>resultUrl</c>, never <c>thumbnails</c>. The API cannot do
+    /// that unless the record says which pipeline ran, so the discriminator is the two lanes' to
+    /// agree on. It is agreed as <c>mode</c>, carrying §4's own two values, which is what
+    /// <c>apps/playground-api/README.md</c>'s <c>[OPEN]</c> 3 already asked the worker for.</para>
+    /// <para><b>Written on <see cref="Done"/> and on nothing else</b> — see
+    /// <see cref="DoneDocument"/> for why, and note that a widening here would not be free: the
+    /// <see cref="Running"/> document is one FS-16 §5 quotes as literal JSON with two members, and
+    /// the <see cref="Failed"/> one is written on a path that has no mode to name.</para>
+    /// <para>What keeps the two lanes from drifting is <c>StatusAndReportTests</c>, which reads the
+    /// API's reader off disk: it holds this name against the API's member and these values against
+    /// the API's <c>ParseMode</c> arms. Both halves are needed — the reader matches member names
+    /// case-INsensitively and values EXACTLY, so a respelled value is a <c>500</c> rather than a
+    /// near-miss, and a respelled property is a diagnosis answered as a conversion. That is the
+    /// defect this field was added to fix (RE-246's review), and it is the same shape as
+    /// <see cref="FailureProperty"/>'s (RE-407): two lanes free to guess, and both guessing.</para>
+    /// </remarks>
+    internal const string ModeProperty = "mode";
+
+    /// <summary><see cref="JobMode.Convert"/> as it appears in <see cref="ModeProperty"/>.</summary>
+    internal const string ConvertMode = "convert";
+
+    /// <summary><see cref="JobMode.Diagnose"/> as it appears in <see cref="ModeProperty"/>.</summary>
+    internal const string DiagnoseMode = "diagnose";
+
+    /// <summary>
     /// The instant format the two quoted documents use: <c>2026-08-19T09:15:00Z</c>.
     /// </summary>
     /// <remarks>
@@ -149,8 +180,30 @@ internal static class JobStatus
         });
 
     /// <summary>
-    /// Step 6: <c>{ "status": "done", "exitCode": 1, "pages": 12, "thumbnails": 3, "finishedUtc": ... }</c>.
+    /// Step 6:
+    /// <c>{ "status": "done", "mode": "convert", "exitCode": 1, "pages": 12, "thumbnails": 3, "finishedUtc": ... }</c>.
     /// </summary>
+    /// <remarks>
+    /// <para><b><see cref="ModeProperty"/> is on this document and on no other, and that is a
+    /// decision rather than an omission.</b> Three arguments, and the last one settles it:</para>
+    /// <para>1. It is the only record a consumer reads it from. FS-16 §3.4's rule is about the
+    /// <c>done</c> response, and the API's resolver reads <c>mode</c> on the <c>done</c> branch
+    /// alone — a <c>running</c> body is <c>{ "status": "running" }</c> and a <c>failed</c> one is a
+    /// code and a sentence, neither of which carries an artefact URL to withhold.</para>
+    /// <para>2. <see cref="RunningDocument"/> is a shape FS-16 §5 quotes as literal JSON with
+    /// exactly two members. Widening a quoted document for no consumer is a deviation from the FS
+    /// bought with nothing; widening THIS one is what §3.4 requires, which is the difference.</para>
+    /// <para>3. A <c>failed</c> record often has no mode to name. <c>JobRunner</c>'s unusable-message
+    /// path writes one for a body that never parsed — where the invalid field may be <c>mode</c>
+    /// itself — so the field would have to be optional there, or fabricated. Optional is the disease
+    /// this field was added to cure: an absent discriminator the reader has to guess at.</para>
+    /// <para>An operator wanting the mode of a failed job has the job log, which names it on every
+    /// line (<c>JobRunner.JobFinished</c>) and is not read by a browser.</para>
+    /// </remarks>
+    /// <param name="mode">
+    /// Which pipeline ran. Written as <see cref="ConvertMode"/> or <see cref="DiagnoseMode"/> — the
+    /// API matches the value case-sensitively, so this is not a spelling anything may improvise.
+    /// </param>
     /// <param name="exitCode">The CLI's exit code — 0, 1 or 2 (FS-16 §5 step 4).</param>
     /// <param name="pages">
     /// <c>pages.count</c> from the report. Zero for a diagnose job, which writes no document
@@ -164,15 +217,46 @@ internal static class JobStatus
     /// </param>
     /// <param name="finishedUtc">When the worker finished.</param>
     /// <returns>The UTF-8 document.</returns>
-    internal static byte[] DoneDocument(int exitCode, int pages, int thumbnails, DateTimeOffset finishedUtc) =>
-        Write(writer =>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not one of the two.</exception>
+    internal static byte[] DoneDocument(
+        JobMode mode,
+        int exitCode,
+        int pages,
+        int thumbnails,
+        DateTimeOffset finishedUtc)
+    {
+        string wire = Wire(mode);
+
+        return Write(writer =>
         {
             writer.WriteString("status", Done);
+
+            // Second, beside the status: the two together are what the record MEANS, and the three
+            // numbers below are detail about it. Nothing depends on the order — the API deserialises
+            // — but a reader holding this against FS-16 §5 step 6 should meet the deviation first.
+            writer.WriteString(ModeProperty, wire);
             writer.WriteNumber("exitCode", exitCode);
             writer.WriteNumber("pages", pages);
             writer.WriteNumber("thumbnails", thumbnails);
             writer.WriteString("finishedUtc", Instant(finishedUtc));
         });
+    }
+
+    /// <summary>How a pipeline is spelled in <see cref="ModeProperty"/> — two values and no third.</summary>
+    /// <remarks>
+    /// Throws rather than falling back to <see cref="ConvertMode"/>, which is the same call the API's
+    /// producer table makes (<c>ConvertJobMessage.Wire</c>) and for the same reason: defaulting is
+    /// the one direction that leaks, because it would publish a rendering's URLs for a workbook whose
+    /// owner asked only for a diagnosis. Unreachable through the contract — <see cref="JobMode"/> has
+    /// two members and <see cref="JobMessageParser"/> refuses a third spelling — so a third pipeline
+    /// arrives here as a decision to make and not as an inheritance.
+    /// </remarks>
+    private static string Wire(JobMode mode) => mode switch
+    {
+        JobMode.Convert => ConvertMode,
+        JobMode.Diagnose => DiagnoseMode,
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "not an FS-16 §4 pipeline"),
+    };
 
     /// <summary>
     /// Step 4 / §4 poison: <c>{ "status": "failed", "errorCode": "...", "finishedUtc": ... }</c>.

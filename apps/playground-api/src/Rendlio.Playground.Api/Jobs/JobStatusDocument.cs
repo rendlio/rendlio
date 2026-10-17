@@ -14,16 +14,21 @@ namespace Rendlio.Playground.Api.Jobs;
 /// which pipeline ran. <see cref="Mode"/> is the minimal discriminator that closes that gap and the
 /// README records the whole contract, so neither side guessed it silently.
 /// </para>
-/// <para><b>The worker does not write it yet, and that is a live gap rather than a caveat.</b> Its
-/// <c>done</c> record is §5 step 6's list for BOTH modes, so <see cref="JobRunState.Done"/> plus an
-/// absent <see cref="Mode"/> — which <see cref="Parse"/> reads as <see cref="JobMode.Convert"/>,
-/// per the README's <c>[OPEN]</c> 3 — is what a finished DIAGNOSIS looks like today. The consequence
-/// is one layer out, in <see cref="JobStatusResolver"/>: <c>resultUrl</c> and <c>thumbnails</c> for a
-/// job that rendered nothing. The fix is the producer's (a filed work item against
-/// <c>apps/converter-worker/</c>) and this reader is deliberately NOT changed to guess around it —
-/// defaulting the absent case to diagnose would withhold a real conversion's PDF from the visitor who
-/// asked for it. Two tests in this lane pin the current answer so the producer's fix turns them red:
-/// see <c>JobStatusModeSeamTests</c> and <c>DiagnoseFixtureTests</c>.</para>
+/// <para><b>The worker writes it on the <c>done</c> record, and only there (RE-246).</b> It did not
+/// until then: its <c>done</c> record was §5 step 6's list for BOTH modes, so
+/// <see cref="JobRunState.Done"/> plus an absent <see cref="Mode"/> was what a finished DIAGNOSIS
+/// looked like, and the consequence was one layer out in <see cref="JobStatusResolver"/> —
+/// <c>resultUrl</c> and <c>thumbnails</c> for a job that rendered nothing. The producer closed it
+/// (<c>JobStatus.DoneDocument</c> in <c>apps/converter-worker/</c>), which is why the reader below is
+/// unchanged: the fix never belonged here.</para>
+/// <para><b>An absent <see cref="Mode"/> still reads as <see cref="JobMode.Convert"/>, and that is
+/// now the deliberate rest of the contract rather than the gap.</b> Two reasons it must not be
+/// reversed. §5 step 6's list already describes a convert record, so a document written to it exactly
+/// <i>is</i> one — and during a rolling deployment an old worker replica is still writing exactly
+/// that. Reading it as diagnose would withhold a real conversion's PDF from the visitor who asked for
+/// it, for the whole length of every swap. The <c>running</c> and <c>failed</c> records carry no
+/// <see cref="Mode"/> either, by the same producer's decision, and nothing here reads one from
+/// them.</para>
 /// <para><b>Unread fields are ignored, never rejected.</b> <c>exitCode</c>, <c>pages</c> and the two
 /// timestamps are the worker's and the operator's; FS-16 §3.2's response carries none of them, so
 /// this API neither needs them nor may echo them. A document carrying more than this type names is
@@ -137,7 +142,8 @@ internal sealed record JobStatusDocument
     private static JobMode ParseMode(string? mode) => mode switch
     {
         // Absent means convert: FS-16 §5 step 6 describes the convert pipeline's record and lists no
-        // discriminator, so a document written to that list exactly is a convert job.
+        // discriminator, so a document written to that list exactly is a convert job — and a worker
+        // replica mid-swap is still writing exactly that. See the remarks on this type.
         null => JobMode.Convert,
         "convert" => JobMode.Convert,
         "diagnose" => JobMode.Diagnose,

@@ -28,7 +28,7 @@ landed the Azure adapters underneath the status route, so that route now serves 
 | `GET /v1/samples` | **complete** | FS-16 §3.3. Static JSON. No Turnstile, no rate limit beyond Cloudflare's, no queue. Answers with the kill switch on. |
 | `GET /v1/conversions/{jobId}` | **complete** | FS-16 §3.2 and §3.4. The whole resolution, the whole body and the whole SAS policy, reading the §6 containers with the app's managed identity. Answers `501 not_implemented` only on a revision with no storage configured. See below. |
 | `POST /v1/conversions` | **complete** | FS-16 §3.1, all twelve steps in §3.1's order. `501 not_implemented` on a revision with no storage account — see "The upload ladder". |
-| `POST /v1/diagnose` | **complete; the pipeline behind it is not** | FS-16 §3.4 — the *same* twelve steps, in the same order, with the same codes. Two differences and no others: `mode: "diagnose"` on the queue message, and `options.pdfa` refused. **The `done` response is still a convert's** because the worker writes no `mode` — see "The diagnose ladder" and `[OPEN]` 3. |
+| `POST /v1/diagnose` | **complete** | FS-16 §3.4 — the *same* twelve steps, in the same order, with the same codes. Two differences and no others: `mode: "diagnose"` on the queue message, and `options.pdfa` refused. The `done` response carries `reportUrl` only, which needs the worker's `mode` on the record — see "The diagnose ladder" and `[OPEN]` 3. |
 | `GET /health` | **complete** | Container probe. Not FS-16; not public API; deliberately outside `/v1/*`. |
 
 Not here yet, and not by omission: the artefact-download side of storage. That is a follow-up, and it
@@ -707,25 +707,26 @@ is minted for either. The `mode` discriminator in `status.json` is what the reso
 see "`status.json` — the contract with the worker" below, and `[OPEN]` 3 for why that field had to
 exist at all.
 
-> **⚠️ Not true end to end yet, and the gap is on the worker's side.** The resolver does exactly
-> the above — given a record that says `mode: "diagnose"`. The converter worker's `done` record
-> carries no `mode` at all (`JobStatus.DoneDocument`, "Step 6": `status`, `exitCode`, `pages`,
+> **This was broken end to end until RE-424, and the fix was the producer's.** The resolver always
+> did the above — *given* a record saying `mode: "diagnose"`. The converter worker's `done` record
+> carried no `mode` at all (`JobStatus.DoneDocument`, "Step 6": `status`, `exitCode`, `pages`,
 > `thumbnails`, `finishedUtc`), an absent `mode` is read as `convert` (`[OPEN]` 3), and a finished
-> diagnosis therefore answers **with** `resultUrl` and `thumbnails` and mints a read SAS on an
-> `out.pdf` that was never written. Nothing is disclosed — the blob does not exist — but §3.4's
-> contract is broken and B1's result route would render a download button for a 404. The producer
-> fix is a filed work item against `apps/converter-worker/`; until it lands, both states are
-> asserted in this lane's suite — `DiagnoseFixtureTests`'
-> `Play_diagnose_privacy_does_NOT_hold_yet_because_the_worker_writes_no_mode` and
+> diagnosis therefore answered **with** `resultUrl` and `thumbnails` and minted a read SAS on an
+> `out.pdf` that was never written. Nothing was disclosed — the blob does not exist — but §3.4's
+> contract was broken and B1's result route would have rendered a download button for a 404. The
+> worker now writes `mode` on its `done` record, and this lane's suite drives the row with that
+> record verbatim: `DiagnoseFixtureTests`'
+> `Play_diagnose_privacy_holds_with_the_record_the_worker_actually_writes` and
 > `JobStatusModeSeamTests`'
-> `A_done_record_in_the_shape_the_worker_actually_writes_is_answered_as_a_convert`. **Do not mock a
-> `reportUrl`-only diagnose response from this section without reading those two first.**
+> `A_done_record_in_the_shape_the_worker_actually_writes_carries_its_own_mode`. **A record with no
+> `mode` is still answered as a convert** — see `[OPEN]` 3 for why that has to stay true.
 
 The end-to-end row (`play-diagnose-privacy`) against a real `rendlio diagnose` is B2-18's. This
 lane's suite answers the API's own half of it, and says out loud where that half stops: the POST
-writes one blob and queues one `mode: "diagnose"` message, and a poll for a job whose record says
-`diagnose` answers `reportUrl` alone having asked for exactly one grant — while a poll for a job
-whose record is the one the worker actually writes does not, which is the paragraph above.
+writes one blob and queues one `mode: "diagnose"` message, and a poll for a job whose record is the
+one the worker actually writes answers `reportUrl` alone having asked for exactly one grant. What is
+still B2-18's is the other clause of the row — that the report itself is structure-only, which is a
+claim about the engine and not about this service.
 
 ---
 
@@ -839,7 +840,7 @@ record outside this contract is a `500`, not a `404` — see the `[OPEN]` below.
 | Field | Required | Values |
 |---|---|---|
 | `status` | yes | `queued` \| `running` \| `done` \| `failed` |
-| `mode` | **required on a diagnose record**; optional on a convert one, where absent means `convert` | `convert` \| `diagnose` |
+| `mode` | **required on a diagnose record**; optional on a convert one, where absent means `convert`. The worker writes it on every `done` record and on no other | `convert` \| `diagnose` |
 | `thumbnails` | no — absent means `0` | a page count, `0`..`512`; the API mints `thumb-1.png` … `thumb-N.png` |
 | `errorCode` | on `failed` | one of the four §3.2 codes; anything else, or nothing, is answered as `internal_error` **and logged** |
 
@@ -859,14 +860,16 @@ Two of the four values are refused rather than guessed. A `status` outside the f
 either invented on the wire or silently folded into one of them, and both tell a caller something
 untrue about its job. A `mode` that is present but is neither value is refused for a sharper reason:
 defaulting the unknown case to `convert` is the one direction that leaks, because it would publish
-`resultUrl` and `thumbnails` for a job that may be a diagnose. **An ABSENT `mode` is the same leak by
-the same argument, and it is the one this reader still defaults** — which is why the row above types
-the field required on a diagnose record and why `[OPEN]` 3 now carries the consequence: the worker
-writes no `mode` today, so every finished diagnosis is answered as a conversion. Reading absent as
-`diagnose` instead is not the fix, because §5 step 6's list already describes a convert record; the
-fix is the producer writing the member. `errorCode` is the single exception
-and is *projected* rather than refused — the record is self-consistent, the job did fail, and that is
-the fact the caller needs; a worker writing a code we do not publish is itself an internal fault.
+`resultUrl` and `thumbnails` for a job that may be a diagnose. **An ABSENT `mode` is still defaulted
+to `convert`, and until RE-424 that was the same leak** — the worker wrote no `mode`, so every
+finished diagnosis was answered as a conversion. The fix was the producer's, not this reader's:
+reading absent as `diagnose` would have withheld a real conversion's PDF from the visitor who asked
+for it, and §5 step 6's list already describes a convert record. Now that the worker names the
+pipeline, the records reaching that default are the ones it correctly describes — §5 step 6's list
+itself, and an un-swapped replica's output for the length of a deployment. `errorCode` is the single
+exception and is *projected* rather than refused — the record is self-consistent, the job did fail,
+and that is the fact the caller needs; a worker writing a code we do not publish is itself an
+internal fault.
 
 **And because it is a fault, the projection is not silent.** The service writes a warning naming what
 it rewrote, so a worker that starts emitting a fifth code reaches an operator rather than only a
@@ -969,27 +972,31 @@ is still owed. The other fifteen stand as written.
    a record outside the contract answered as `500 error` — not `404`, which would say the job does
    not exist, and not a guessed field, which would put something untrue on the wire.
 
-   **The absent-`mode` half of that fallback is currently WRONG in production, and it is the only
-   place in this document where a fallback leaks rather than fails closed.** "A record written to §5
-   step 6's list exactly *is* a convert job" was true while `POST /v1/diagnose` answered `501`. B2-10
-   made diagnose jobs real, and the worker writes §5 step 6's list for **both** modes — so every
-   finished diagnosis now matches the convert branch and is answered with `resultUrl` and
-   `thumbnails`. Note the asymmetry this table gives the two unknown cases: an *unrecognised* `mode`
-   is refused for exactly the reason the `status.json` section above gives — "defaulting the unknown
-   case to `convert` is the one direction that leaks, because it would publish `resultUrl` and
-   `thumbnails` for a job that may be a diagnose" — while the *absent* case is handed that very
-   default. The absent case is the one the deployed system produces.
+   **The absent-`mode` half of that fallback was WRONG in production between B2-10 and RE-424, and
+   the producer is what closed it.** "A record written to §5 step 6's list exactly *is* a convert
+   job" was true while `POST /v1/diagnose` answered `501`. B2-10 made diagnose jobs real while the
+   worker was still writing §5 step 6's list for **both** modes — so every finished diagnosis matched
+   the convert branch and was answered with `resultUrl` and `thumbnails`, which is the one direction
+   this document says everywhere else must not be guessed. Note the asymmetry the table gave the two
+   unknown cases: an *unrecognised* `mode` refused, the *absent* one handed the very default the
+   refusal exists to avoid — and the absent case was the only one the deployed system produced.
 
-   **The fix is on the producer** (a filed work item against `apps/converter-worker/`: give
-   `DoneDocument` the mode and write the member), which is why the table above now types `mode`
-   **required on a diagnose record**. This lane's part is done and is two pinned tests, named so they
-   go red when the producer is fixed: `DiagnoseFixtureTests`'
-   `Play_diagnose_privacy_does_NOT_hold_yet_because_the_worker_writes_no_mode` and
-   `JobStatusModeSeamTests`'
-   `A_done_record_in_the_shape_the_worker_actually_writes_is_answered_as_a_convert`. Reversing the
-   default here instead — absent meaning *diagnose* — was rejected: it would fail closed for a
-   diagnosis but withhold a real conversion's own PDF from the visitor who asked for it, and it would
-   put a guess where §5 step 6's list already says what a convert record looks like.
+   **The fix was on the producer** (`apps/converter-worker/`: `JobStatus.DoneDocument` now takes the
+   job's mode and writes the member), which is why the table above types `mode` **required on a
+   diagnose record**. The worker writes it on the `done` record and on no other: it is the only
+   record §3.4 reaches, `running` is a shape §5 quotes as literal JSON with two members, and a
+   `failed` record is written on a path — an unparseable message — that may have no mode to name.
+   Nothing here reads `mode` off `running` or `failed`, so the two agree.
+
+   **The absent case still means `convert`, and that is now load-bearing rather than residual.**
+   Reversing it — absent meaning *diagnose* — was rejected twice and for the same reason both times:
+   it would fail closed for a diagnosis but withhold a real conversion's own PDF from the visitor who
+   asked for it, and it would put a guess where §5 step 6's list already says what a convert record
+   looks like. It is also what makes a rolling deployment safe, since an un-swapped replica keeps
+   writing the old five-member record until it goes. Two tests pin the pair: `DiagnoseFixtureTests`'
+   `Play_diagnose_privacy_holds_with_the_record_the_worker_actually_writes` drives the row with the
+   producer's record verbatim, and `JobStatusModeSeamTests`'
+   `A_done_record_with_no_mode_at_all_is_still_answered_as_a_convert` holds the fallback.
 4. **The kill switch and the status route.** §3.1 step 1 is the first rung of the two *POST*
    ladders; §3.2's resolution is stated as three cases and has no gate among them. Fallback: no
    gate. Gating a poll would strand every job the service had already accepted — the caller holds an

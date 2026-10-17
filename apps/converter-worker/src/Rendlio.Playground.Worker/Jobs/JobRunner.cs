@@ -196,7 +196,7 @@ internal sealed partial class JobRunner
             DateTimeOffset finishedUtc = _time.GetUtcNow();
             byte[] status = outcome.Reason is { } reason
                 ? JobStatus.FailedDocument(reason, finishedUtc)
-                : JobStatus.DoneDocument(outcome.ExitCode, outcome.Pages, thumbnails, finishedUtc);
+                : JobStatus.DoneDocument(message.Mode, outcome.ExitCode, outcome.Pages, thumbnails, finishedUtc);
 
             await WriteStatusAsync(message.JobId, status, cancellationToken).ConfigureAwait(false);
 
