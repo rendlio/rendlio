@@ -78,6 +78,31 @@ stale, which is exactly how a wrong number looks right.
 - `release.yml` keeps it: a release SBOM describes what ships. Once `src/` references SkiaSharp,
   HarfBuzzSharp and PDFsharp, that BOM stops being nearly empty.
 
+## What CycloneDX cannot see, and what fills it in
+
+`dotnet-CycloneDX` reads `project.assets.json`, so its components are the **NuGet graph**. A
+third-party file vendored into the tree and shipped as an `EmbeddedResource` is not a package and
+appears in nothing it writes — which is exactly what FS-06 §2 did with eight Carlito/Caladea faces
+and their two SIL OFL 1.1 texts (ADR-011). ~3 MB of shipped third-party binary, in no bill of
+materials, while `docs/DEVELOPMENT.md` §5 requires vendored OSS to be recorded "in an ADR +
+SBOM".
+
+Both workflows therefore run one more step after the generator:
+
+```
+dotnet run --project tools/licence-gate -c Release -- sbom-merge --sbom <the BOM just written>
+```
+
+It splices in one `type: file` component per declared file, reading every field — including the
+SHA-256 — from the provenance manifest `spec/dependency-policy.json` names, so the hash a consumer
+verifies has one source in the repo. It refuses to write a BOM the licence gate would reject, and
+each step follows it with a `jq -e` assertion that at least one vendored component is present: a
+merge step that silently stopped adding them would otherwise upload a BOM that reads as complete.
+Contract and rules: `tools/licence-gate/README.md` §9–§10.
+
+`release.yml` gets the same treatment, and there `--exclude-dev` is the reason it matters most: a
+release SBOM describes what ships, and these ten files do.
+
 ## Consequences
 
 - **The SBOM is not byte-reproducible.** CycloneDX stamps `metadata.timestamp` and a random
@@ -88,6 +113,10 @@ stale, which is exactly how a wrong number looks right.
   `Microsoft.NETCore.Platforms` 1.1.0 it emits `"name": "Unknown - See URL"`, because that
   package predates SPDX expressions. That is precisely why `spec/dependency-policy.json` carries
   a written `evidence` attestation per package rather than relying on a scan — see ADR-007.
+- **The vendored components are added, not generated.** They come from a manifest a human wrote at
+  vendoring time and a gate keeps honest, not from a scan — because there is nothing to scan: a
+  `.ttf` carries no licence metadata. The merge is idempotent by `bom-ref` and orders its components
+  deterministically, so the step is re-runnable and its output diffable.
 - Dependabot's `github-actions` ecosystem does not see a `dotnet tool install --version`, so the
   pin is bumped by hand. It is one line in each of two workflows, and the licence check above is
   re-done at that point.

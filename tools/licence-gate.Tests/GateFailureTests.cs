@@ -229,6 +229,7 @@ public sealed class GateFailureTests
               "evidence": "acceptance fixture mirroring spec/dependency-policy.json"
             }
           ],
+          "vendoredAssets": [],
           "packages": [{{packages}}]
         }
         """;

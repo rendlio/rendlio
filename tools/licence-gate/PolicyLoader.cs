@@ -18,12 +18,15 @@ internal static class PolicyLoader
         "bannedLicencePatterns",
         "bannedPackagePatterns",
         "ciOnlyTools",
+        "vendoredAssets",
         "packages",
     ];
 
     private static readonly string[] PackageFields = ["id", "licence", "evidence", "restriction", "projects", "why"];
 
     private static readonly string[] ToolFields = ["id", "patterns", "licence", "evidence", "why"];
+
+    private static readonly string[] VendoredFields = ["id", "licence", "manifest", "paths", "evidence", "why"];
 
     /// <summary>What one load produced: a policy, or the findings that stopped it.</summary>
     /// <param name="Policy">The parsed policy, or <see langword="null"/> when anything was wrong.</param>
@@ -87,12 +90,13 @@ internal static class PolicyLoader
             IReadOnlyList<string> bannedLicences = ReadStrings(root, "bannedLicencePatterns", findings, required: true);
             IReadOnlyList<string> bannedPackages = ReadStrings(root, "bannedPackagePatterns", findings, required: true);
             IReadOnlyList<CiOnlyTool> tools = ReadTools(root, findings);
+            IReadOnlyList<VendoredAsset> vendored = ReadVendoredAssets(root, findings);
             IReadOnlyList<PolicyPackage> packages = ReadPackages(root, findings);
 
             return findings.Count > 0
                 ? new Result(null, findings, Unreadable: false)
                 : new Result(
-                    new DependencyPolicy(allowed, bannedLicences, bannedPackages, tools, packages),
+                    new DependencyPolicy(allowed, bannedLicences, bannedPackages, tools, vendored, packages),
                     findings,
                     Unreadable: false);
         }
@@ -128,6 +132,61 @@ internal static class PolicyLoader
 
         CheckOrderAndDuplicates("ciOnlyTools", [.. tools.Select(static tool => tool.Id)], findings);
         return tools;
+    }
+
+    /// <summary>
+    /// The <c>vendoredAssets</c> section. Required, and allowed to be empty: a repo that vendors
+    /// nothing says so, and a section deleted along with the components it described is a DEP002
+    /// rather than a silent return to no coverage at all.
+    /// </summary>
+    private static List<VendoredAsset> ReadVendoredAssets(JsonElement root, List<Finding> findings)
+    {
+        var assets = new List<VendoredAsset>();
+        if (!root.TryGetProperty(Message.VendoredSection, out JsonElement array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            findings.Add(Policy(Message.Dep002MissingField(Message.VendoredSection)));
+            return assets;
+        }
+
+        foreach (JsonElement element in array.EnumerateArray())
+        {
+            string? id = ReadString(element, "id");
+            string label = id ?? "(unnamed)";
+            RejectUnknownFields(element, VendoredFields, findings, field => Message.Dep002EntryUnknownField(
+                Message.VendoredSection, label, field, string.Join(", ", VendoredFields)));
+
+            string? licence = ReadString(element, "licence");
+            string? manifest = ReadString(element, "manifest");
+            string? evidence = ReadString(element, "evidence");
+            List<string> paths = ReadStrings(element, "paths", findings, required: false);
+            ReportMissing(
+                Message.VendoredSection,
+                label,
+                findings,
+                ("id", id),
+                ("licence", licence),
+                ("manifest", manifest),
+                ("evidence", evidence));
+            if (paths.Count == 0)
+            {
+                findings.Add(Policy(Message.Dep002EntryMissingField(Message.VendoredSection, label, "paths")));
+            }
+
+            assets.Add(new VendoredAsset(
+                label,
+                licence ?? "",
+                manifest ?? "",
+                paths,
+                evidence ?? "",
+                ReadString(element, "why")));
+        }
+
+        CheckOrderAndDuplicates(
+            Message.VendoredSection,
+            [.. assets.Select(static asset => asset.Id)],
+            findings);
+        return assets;
     }
 
     private static List<PolicyPackage> ReadPackages(JsonElement root, List<Finding> findings)

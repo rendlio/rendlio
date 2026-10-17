@@ -9,6 +9,8 @@ package: [`docs/adr/007-licence-policy-gate.md`](../../docs/adr/007-licence-poli
 
 **Status: implemented.** `check` and `self-test` run in CI on every build
 (`.github/workflows/build.yml`), before the build, so a banned dependency fails in seconds.
+`sbom-merge` runs later in the same job, next to the CycloneDX step, and is the vendored half of
+`docs/DEVELOPMENT.md` §5's "record it in an ADR + SBOM" (§9, §10).
 
 ---
 
@@ -39,8 +41,10 @@ Three inputs, all already in the repo:
 |---|---|
 | every `packages.lock.json` (one per project, 37 today) | the resolved graph per project per framework — `Direct`, `Transitive` and `CentralTransitive` entries all count; `Project` entries are project references and are skipped |
 | `Directory.Packages.props` | every `PackageVersion` pin, including pins nothing references yet |
-| `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, and one recorded licence attestation per package |
+| `spec/dependency-policy.json` | the policy: allowed licences, banned licences, banned ids, CI-only tools, vendored non-NuGet components, and one recorded licence attestation per package |
 | the local NuGet cache (`$NUGET_PACKAGES` or `~/.nuget/packages`) | each restored package's own nuspec, for the licence cross-check |
+| each `vendoredAssets` entry's provenance manifest | one row per vendored file: its SPDX licence, upstream coordinates and SHA-256 (§9) |
+| every `*.ttf` / `*.otf` / `*.ttc` under `src/` | the inverse check — a vendored binary no entry declares (§9) |
 
 Pins are policed as well as resolved packages — for the banned-id check, the missing-entry check
 **and the licence checks** — because central package management makes the pin the point where a
@@ -63,6 +67,10 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
   "ciOnlyTools": [                         // invoked by the pipeline, never referenced
     { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "…", "evidence": "…", "why": "…" }
   ],
+  "vendoredAssets": [                      // third-party FILES in this tree, not packages (§9)
+    { "id": "Carlito", "licence": "OFL-1.1", "manifest": "src/…/Assets/manifest.json",
+      "paths": ["src/…/Assets/Fonts/Carlito-Regular.ttf", …], "evidence": "…", "why": "…" }
+  ],
   "packages": [
     { "id": "PdfPig", "licence": "Apache-2.0", "evidence": "…",
       "restriction": "projects-only", "projects": ["tests/Rendlio.Harness"], "why": "…" }
@@ -78,20 +86,26 @@ with **no** lock file anywhere is a DEP001 failure rather than a vacuous pass.
   - `projects-only` — may appear only in the graphs of the listed `projects` (repo-relative
     project directories). Requires a non-empty `projects` list.
 - `licence`, `evidence` and `restriction` are **mandatory** on every package entry; `id`,
-  `patterns`, `licence` and `evidence` on every CI-only tool. `evidence` is the FS-00 §5
-  "licence check recorded" requirement in machine form — it must say where the licence was read
-  from, because seven of the repo's packages declare no SPDX expression at all and can be
-  admitted no other way.
+  `patterns`, `licence` and `evidence` on every CI-only tool; `id`, `licence`, `manifest`, `paths`
+  and `evidence` on every vendored asset. `evidence` is the FS-00 §5 "licence check recorded"
+  requirement in machine form — it must say where the licence was read from, because seven of the
+  repo's packages declare no SPDX expression at all, and a font file carries none anywhere in its
+  bytes, so neither can be admitted any other way.
 - Unknown fields are rejected. Entries are listed in **ordinal order by id** with no duplicates,
   so adding a dependency is a one-line diff.
-- The policy is a **mirror of pins ∪ graph**: an entry matching neither is stale and fails.
+- All three lists are **required and may be empty**: a repo that vendors nothing says so with `[]`.
+  A section deleted along with the components it described is a DEP002, not a silent return to no
+  coverage.
+- The policy is a **mirror of pins ∪ graph**: an entry matching neither is stale and fails. The
+  vendored section mirrors the tree instead, in both directions (§9).
 
 ## 4. CLI contract
 
 ```
 usage:
-  licence-gate [check]   [--repo-root <path>] [--require-nuspec | --no-nuspec-check]
-  licence-gate self-test [--repo-root <path>]
+  licence-gate [check]     [--repo-root <path>] [--require-nuspec | --no-nuspec-check]
+  licence-gate self-test   [--repo-root <path>]
+  licence-gate sbom-merge  --sbom <path> [--repo-root <path>]
 ```
 
 - Default verb: `check`.
@@ -104,16 +118,21 @@ usage:
   cross-checks nothing and still passes, and a gate that verified nothing must not report green.
 - `--no-nuspec-check` skips the cross-check entirely (offline use). Mutually exclusive with
   `--require-nuspec`.
+- `--sbom` is **required by `sbom-merge` and rejected on the other verbs** — `check --sbom …` reads
+  as "this run also produced the artifact" when it did not. A relative value is resolved against the
+  **repo root**, not the current directory (CI runs from the root, so the two agree there), and
+  every message quotes it exactly as given so no absolute path reaches a CI log.
 - Findings → stderr, one per line, sorted by (file, code, text). Summary → stdout. All paths in
   output are repo-relative with forward slashes on every OS. No timestamps, durations or
   machine/user details in any output.
 - Exact summary lines (stdout):
-  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, 0 errors`
+  - clean: `licence-gate: dependency policy clean — {p} packages across {j} projects, {n} nuspec licences cross-checked, {v} vendored files declared, 0 errors`
   - violated (after the findings): `licence-gate: {e} error(s) — dependency policy violated`
   - unreadable input (after the findings): `licence-gate: {e} error(s) — an input could not be read, so no verdict was reached`
   - self-test, per scenario: `  ok    {name} -> {codes}` / `  FAIL  {name} -> expected {codes}, got {codes}`
   - self-test, pass: `licence-gate: self-test passed — {n} scenarios, every deliberate violation was caught`
   - self-test, fail: `licence-gate: self-test FAILED — {f} of {n} scenarios did not produce the expected findings`
+  - sbom-merge: `licence-gate: merged {c} vendored component(s), {f} file(s), into {path}`
 - Exit codes: `0` clean · `1` findings · `2` an input was unreadable · `3` usage error · `4`
   unexpected exception (prints the stack trace).
 - **Exit 2 means no verdict was reached, and it beats exit 1.** Any DEP001 — an unparseable policy,
@@ -178,9 +197,20 @@ a prefix pattern would ban it.
   emit (**derived by reflection over `Message`**, so a new `Dep014…` with no scenario fails the
   test), and that its detections come from the policy rather than a hardcoded expectation (strip
   `bannedPackagePatterns` and the iText scenario must stop reporting DEP006).
+- `VendoredAssetTests` — DEP004/DEP005/DEP011/DEP014/DEP015/DEP016 on a synthetic policy, the
+  `vendoredAssets` schema rules, and the scanner against a real temp tree: that it resolves a
+  manifest row's `file` against the manifest's own directory, that a case-only mismatch is **not**
+  found (§9), that the binary sweep skips build output, and that a malformed or absent manifest is
+  DEP001 rather than a verdict. Plus three end-to-end runs: an undeclared font fails the gate with
+  exit 1, a declared one passes, and a GPL attestation on a vendored component fails.
+- `SbomMergeTests` — the merge: one component per declared file carrying the manifest's own hash,
+  the upstream coordinates in `externalReferences`/`properties`, the generator's own components left
+  alone, idempotency by `bom-ref` (two runs, identical bytes), a stale component dropped, a BOM with
+  no `components` array, deterministic order, the three exit-2 input failures, the CLI usage errors,
+  and one run of the real committed policy over a generator-shaped BOM.
 - `RealRepositoryTests` — runs the exact CI invocations against this repo, asserts the
   cross-check is non-vacuous, asserts the walk sees every lock file, and asserts the committed
-  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans. Three of its
+  policy still encodes the two FS-00 §5 exceptions and bans what FS-00 §5 bans. Five of its
   assertions cover what the gate itself cannot: that every `apps/` pin is `projects-only` rather
   than the weaker `not-in-src` (ADR-009, ADR-010); that none of those rows names a project
   directory outside `apps/` — DEP008 fires only *outside* `projects`, so a Lane B row naming an
@@ -188,7 +218,10 @@ a prefix pattern would ban it.
   structural `src/**` floor `not-in-src` gave for free; and that every `projects` entry in the
   policy names a directory with a committed `packages.lock.json` — a `projects` path matching
   nothing is never *outside* the list, so DEP008 cannot see it, and the row silently scopes its
-  package to nothing at all.
+  package to nothing at all; that every vendorable binary in the tree is declared, each family with
+  its own OFL text; and that every `vendoredAssets` entry's `manifest` and cited `docs/adr/`
+  document actually exist — `evidence` is an opaque attestation to the gate, so a pointer at a
+  deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory.
 
 ## 8. `self-test` — why a verb and not just tests
 
@@ -197,14 +230,22 @@ detect one. `self-test` takes the **real** policy and the **real** graph, inject
 violation per scenario, and asserts the exact DEP codes come out — through the same
 `PolicyEvaluator.Evaluate` that `check` uses. Nothing is mocked.
 
-The matrix (22 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
+The matrix (29 scenarios) covers: a clean graph; an unrecorded package; a GPL licence recorded in
 the policy, both on a resolved package **and on a pin nothing references**; a licence outside the
 allow list, likewise on both surfaces; the allow list itself widened to a copyleft family;
 `iText7`; a `HyperFormula` pin; an id with `GPL` in the name; a test-only package reaching `src/`;
 PdfPig in `src/`, in another test project, and (clean) in the harness; veraPDF as a `src/`
 dependency, as a test dependency, and CycloneDX as a tool dependency; a CI-only tool listed under
-`packages`; a relicensed package; a package declaring no licence; an un-restored package; and a
-stale entry.
+`packages`; a relicensed package; a package declaring no licence; an un-restored package; a stale
+entry; and seven on the vendored section — a licence outside the allow list, a licence in a banned
+family, a component relicensed in its own manifest, a declared file that is not in the tree, a file
+in the tree its manifest does not record, a manifest row the policy does not declare, and an
+undeclared font binary under `src/`.
+
+The vendored scenarios take the real policy's first entry, and **synthesise one when the policy
+declares none**, the way `Entry()` synthesises a package. A matrix whose scenarios quietly drop out
+on a repo that has not vendored anything yet is the same failure this verb exists to prevent, one
+level up.
 
 The pin-licence scenarios exist because round-1 review proved that case passed: the pin path
 checked the id and the entry's existence but not its licence, and a pin appears in no lock file so
@@ -217,3 +258,90 @@ collateral. That is why `build.yml` runs `check` first: under `bash -e` the step
 
 Because it runs in `build.yml`, the evidence that a GPL package fails the gate is produced on
 every build and lives in the CI log — not asserted once in a PR description.
+
+## 9. `vendoredAssets` — the components no package graph can see
+
+`docs/DEVELOPMENT.md` §5 allows permissively-licensed OSS to be used "*as dependencies* or with
+attribution-compliant vendoring — record it in an ADR + SBOM". Everything above this section is
+about the first half of that sentence. FS-06 §2 exercised the second: eight Carlito/Caladea faces
+and their two SIL OFL 1.1 texts are vendored into `src/Rendlio.Text/Assets/` and embedded in the
+assembly (ADR-011) — and **all three of this project's supply-chain mechanisms were blind to them.**
+`dotnet-CycloneDX rendlio.sln` enumerates the NuGet graph; `LockFileReader` reads
+`packages.lock.json`; the policy file had `packages` and `ciOnlyTools` and nothing that could hold a
+non-package component. ~3 MB of shipped third-party binary, in the area this project calls its
+licensing moat, appearing in no bill of materials and checked by no gate. ADR-011 states that gap
+rather than assuming it closed; this section and §10 are what closes it.
+
+One entry per component:
+
+| field | what it is |
+|---|---|
+| `id` | the component's name in a bill of materials, **and** the value its manifest rows carry in their `name` column — that equality is what lets the two records be compared |
+| `licence` | SPDX id, checked against `allowedLicences` and `bannedLicencePatterns` exactly as a package's is |
+| `manifest` | the provenance record that enumerates the component's files with their hashes and upstream coordinates |
+| `paths` | every repo-relative file the entry covers, spelled out — so a reviewer reading the policy sees the components, not a pointer |
+| `evidence` | where the licence was read from. A font carries no SPDX expression anywhere in its bytes, so this is the only attestation there can be |
+
+Four rules, and the fourth is what keeps the other three alive:
+
+1. **The licence passes the FS-00 §5 rules** (DEP005 then DEP004). A font is as capable of arriving
+   under a copyleft licence as a package is — Caladea has an Apache-2.0 ChromeOS release still
+   widely mirrored, which is why ADR-011 verified rather than assumed.
+2. **The licence agrees with the manifest row the SBOM will carry** (DEP011). The merged component
+   quotes the row, so a policy saying `OFL-1.1` over a manifest saying something else would put an
+   attestation in the artifact that nothing had checked.
+3. **Policy and manifest describe the same files** (DEP014, DEP016). A declared path must be in the
+   tree; a declared path must have a row; a row must be declared. Without the last two the gate and
+   the SBOM could describe different sets and neither would say so.
+4. **Every `*.ttf` / `*.otf` / `*.ttc` under `src/` is declared by some entry** (DEP015). A section
+   nobody is forced to update stops describing the tree in one commit; this is what makes vendoring
+   a font without declaring it a red build.
+
+Three boundaries, stated because each is a deliberate choice rather than an omission:
+
+- **The gate never hashes anything.** Whether the bytes match the record is the owning project's
+  test — `tests/Rendlio.Text.Tests/BundledAssetsTests.cs` hashes every embedded resource against its
+  manifest row and compares the two sets in both directions. Re-deriving a hash here would give one
+  claim two sources.
+- **The binary sweep covers `src/` only**, because DEP015 is about what *ships*. A vendored binary
+  elsewhere is covered by the arrangement its own directory uses — `spec/fuzz-seeds/README.md` and
+  `tests/Rendlio.Fuzz.Tests/FuzzSeedProvenanceTests.cs` are the precedent — and widening the
+  extension list is a deliberate edit, since each one added turns a class of file into a DEP015
+  until it is declared.
+- **Existence is decided by listing the directory, never by `File.Exists`.** This is the one gate
+  that reads a path out of a committed file and looks for it on disk, and `File.Exists` answers
+  "yes" to a differently-cased name on Windows and "no" on the ubuntu runner. A face declared as
+  `fonts/carlito-regular.ttf` but committed as `Fonts/Carlito-Regular.ttf` would pass every local
+  gate and red `main` after the merge — `docs/DEVELOPMENT.md` §6, row 2, in the exact shape that
+  document warns about. Comparing leaf names ordinally makes both platforms give the same answer, so
+  the divergence becomes a DEP014 on a developer's machine instead of a CI surprise.
+
+## 10. `sbom-merge` — putting them in the artifact
+
+```
+licence-gate sbom-merge --sbom artifacts/sbom/rendlio.sbom.json
+```
+
+Reads the CycloneDX json the generator just wrote and splices in one `type: file` component per
+declared file, taking every field from the provenance manifest: `name` (the repo-relative path),
+`version`, `author` (the manifest's `originator`), `supplier`, `copyright`, `licenses[].license.id`,
+`hashes[{alg: "SHA-256", content}]`, an `externalReferences` `vcs` entry for the upstream repository,
+and `properties` carrying the component name, upstream commit and upstream path. There is no `purl`:
+these are files inside an assembly, not resolvable packages.
+
+- **It refuses to write a BOM `check` would reject.** The §9 rules run first, and any finding stops
+  the merge with the file untouched. FS-06's hard rule pointed at the artifact: a component that
+  cannot be represented is reported, never dropped.
+- **Idempotent by `bom-ref`.** Every component it writes is prefixed `vendored-asset:`; a merge
+  removes that whole set before appending the current one, so re-running the step, or running it
+  over a BOM that already carries an older declaration, converges instead of doubling. The prefix is
+  also what CI counts.
+- **Deterministic.** Components are appended in (component id, path) ordinal order and the file is
+  rewritten with LF endings, so two runs over one tree produce identical bytes. The BOM as a whole
+  is still not byte-reproducible — CycloneDX stamps `metadata.timestamp` and a random
+  `serialNumber` (ADR-006) — and re-serialising escapes non-ASCII as `\uXXXX`, which is the same
+  string to every parser.
+- **Both workflows run it**, `build.yml` and `release.yml`, each followed by a `jq -e` assertion
+  that at least one vendored component is present. A merge step that silently stopped adding
+  components would otherwise upload a BOM that reads as complete;
+  `SupplyChainWiringTests` asserts both halves of that wiring, in both files.

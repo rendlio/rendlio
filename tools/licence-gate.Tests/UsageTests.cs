@@ -12,7 +12,7 @@ public sealed class UsageTests
         ToolRun run = TestRepo.RunRaw(["validate", "--repo-root", RepoRoot.Path]);
 
         run.ExitCode.ShouldBe(3);
-        run.Stderr.ShouldBe("usage: unknown verb 'validate' (expected check or self-test)\n");
+        run.Stderr.ShouldBe("usage: unknown verb 'validate' (expected check, self-test or sbom-merge)\n");
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class UsageTests
 
         string[] covered =
         [
-            .. SelfTest.Build(policy, scanned.Graph)
+            .. SelfTest.Build(policy, scanned.Graph, Vendored(policy))
                 .SelectMany(scenario => scenario.ExpectedCodes)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
@@ -118,7 +118,7 @@ public sealed class UsageTests
         // and the iText scenario must stop finding DEP006.
         DependencyPolicy policy = PolicyLoader.Load(RepoRoot.Path).Policy.ShouldNotBeNull();
         RepoScanner.Result scanned = RepoScanner.Scan(RepoRoot.Path);
-        SelfTest.Scenario itext = SelfTest.Build(policy, scanned.Graph)
+        SelfTest.Scenario itext = SelfTest.Build(policy, scanned.Graph, Vendored(policy))
             .First(scenario => scenario.Name == "banned-id-itext");
 
         Codes(itext).ShouldContain("DEP006");
@@ -128,7 +128,10 @@ public sealed class UsageTests
     private static string[] Codes(SelfTest.Scenario scenario) =>
     [
         .. PolicyEvaluator
-            .Evaluate(scenario.Policy, scenario.Graph, scenario.Observed, scenario.RequireNuspec)
+            .Evaluate(scenario.Policy, scenario.Graph, scenario.Observed, scenario.RequireNuspec, scenario.Vendored)
             .Select(finding => finding.Code),
     ];
+
+    private static VendoredInventory Vendored(DependencyPolicy policy) =>
+        VendoredAssetScanner.Scan(RepoRoot.Path, policy).Inventory;
 }

@@ -149,7 +149,8 @@ public sealed class PolicyLoaderTests
         string restriction = "none",
         string extraPackageFields = "",
         string extraPackages = "",
-        string? tools = null) => $$"""
+        string? tools = null,
+        string vendored = "") => $$"""
         {
           "version": {{version}},
           "allowedLicences": ["MIT"],
@@ -158,6 +159,7 @@ public sealed class PolicyLoaderTests
           "ciOnlyTools": [{{tools ?? """
             { "id": "veraPDF", "patterns": ["*verapdf*"], "licence": "GPL-3.0-or-later", "evidence": "FS-00 §5: CI-only" }
             """}}],
+          "vendoredAssets": [{{vendored}}],
           "packages": [
             {
               "id": "Contoso.One",

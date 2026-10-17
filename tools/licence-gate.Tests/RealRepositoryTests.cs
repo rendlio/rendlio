@@ -125,6 +125,74 @@ public sealed class RealRepositoryTests
 
         policy.Packages.ShouldAllBe(entry => entry.Evidence.Length > 10);
         policy.CiOnlyTools.ShouldAllBe(tool => tool.Evidence.Length > 10);
+        policy.VendoredAssets.ShouldAllBe(asset => asset.Evidence.Length > 10);
+    }
+
+    [Fact]
+    public void The_committed_policy_declares_the_vendored_font_set_the_gate_cannot_infer()
+    {
+        // docs/DEVELOPMENT.md §5 requires vendored permissively-licensed OSS to be recorded "in
+        // an ADR + SBOM". The gate enforces the second half once the components are declared; that
+        // they ARE declared is what this asserts, from the tree rather than from a list: every
+        // vendorable binary the scanner can see must be covered, and so must the licence text that
+        // travels with each family (OFL §1's first obligation, ADR-011).
+        DependencyPolicy policy = LoadPolicy();
+
+        policy.VendoredAssets.ShouldNotBeEmpty(
+            "the repo vendors font binaries under src/, so the policy has to declare them");
+        policy.VendoredAssets.ShouldAllBe(asset => asset.Licence == "OFL-1.1");
+
+        var declared = new HashSet<string>(
+            policy.VendoredAssets.SelectMany(asset => asset.Paths),
+            StringComparer.Ordinal);
+
+        string[] undeclared =
+        [
+            .. VendoredAssetScanner
+                .FindVendorableBinaries(RepoRoot.Path)
+                .Where(binary => !declared.Contains(binary))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        undeclared.ShouldBeEmpty("these font binaries ship and no vendoredAssets entry declares them");
+
+        declared
+            .Where(path => path.EndsWith("-OFL.txt", StringComparison.Ordinal))
+            .Count()
+            .ShouldBe(
+                policy.VendoredAssets.Count,
+                "each vendored family ships its own full OFL 1.1 text (FS-06 §2), so each entry "
+                + "declares one alongside its faces");
+    }
+
+    [Fact]
+    public void Every_vendored_entry_points_at_documents_that_exist()
+    {
+        // The gate reads `evidence` as an opaque attestation and `manifest` only to parse it, so
+        // neither notices a pointer into `docs/` that no longer resolves — and an evidence string
+        // naming a deleted ADR is the FS-00 §5 licence check reduced back to a reviewer's memory.
+        DependencyPolicy policy = LoadPolicy();
+
+        string[] missing =
+        [
+            .. policy.VendoredAssets
+                .SelectMany(asset => new[] { asset.Manifest, DocumentIn(asset.Evidence) })
+                .Where(path => path.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .Where(path => !File.Exists(Path.Combine(RepoRoot.Path, path.Replace('/', Path.DirectorySeparatorChar))))
+                .Order(StringComparer.Ordinal),
+        ];
+
+        missing.ShouldBeEmpty("a vendoredAssets entry names these files and the repo does not have them");
+        policy.VendoredAssets.ShouldAllBe(asset => DocumentIn(asset.Evidence).StartsWith("docs/adr/", StringComparison.Ordinal));
+    }
+
+    /// <summary>The leading <c>docs/…</c> path an evidence string cites, or the empty string.</summary>
+    private static string DocumentIn(string evidence)
+    {
+        int end = evidence.IndexOfAny([' ', ':', ',']);
+        string head = end < 0 ? evidence : evidence[..end];
+        return head.StartsWith("docs/", StringComparison.Ordinal) ? head : string.Empty;
     }
 
     [Fact]

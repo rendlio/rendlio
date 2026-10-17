@@ -69,6 +69,25 @@ internal static class Program
             return loaded.Unreadable ? ExitCode.Unreadable : ExitCode.Findings;
         }
 
+        // The vendored non-NuGet components (docs/DEVELOPMENT.md §5). Scanned for both verbs
+        // that evaluate, and for sbom-merge, which describes exactly what was scanned.
+        VendoredAssetScanner.Result assets = VendoredAssetScanner.Scan(repoRoot, loaded.Policy);
+        if (assets.Unreadable)
+        {
+            Report(assets.Findings, stderr);
+            stdout.WriteLine(Message.Unreadable(assets.Findings.Count));
+            return ExitCode.Unreadable;
+        }
+
+        // sbom-merge reads the policy and the manifests it names, and nothing else. It is not
+        // routed through the lock-file walk below: a malformed lock file has no bearing on whether
+        // ten vendored files can be described, and making the SBOM step depend on it would give the
+        // artifact a second way to go missing.
+        if (command.Verb == Verb.SbomMerge)
+        {
+            return MergeSbom(command, repoRoot, loaded.Policy, assets.Inventory, stdout, stderr);
+        }
+
         // Every finding RepoScanner produces is a DEP001 — an input it could not read. Stop here
         // rather than evaluating a partial graph: a verdict computed from lock files the gate only
         // half-read is worse than no verdict, and BOTH verbs would otherwise report clean off it.
@@ -83,8 +102,8 @@ internal static class Program
 
         return command.Verb switch
         {
-            Verb.SelfTest => RunSelfTest(loaded.Policy, scanned.Graph, stdout, stderr),
-            _ => Check(command, loaded.Policy, scanned, stdout, stderr),
+            Verb.SelfTest => RunSelfTest(loaded.Policy, scanned.Graph, assets.Inventory, stdout, stderr),
+            _ => Check(command, loaded.Policy, scanned, assets.Inventory, stdout, stderr),
         };
     }
 
@@ -92,6 +111,7 @@ internal static class Program
         CommandLine command,
         DependencyPolicy policy,
         RepoScanner.Result scanned,
+        VendoredInventory vendored,
         TextWriter stdout,
         TextWriter stderr)
     {
@@ -104,14 +124,16 @@ internal static class Program
             policy,
             scanned.Graph,
             observed,
-            command.RequireNuspec);
+            command.RequireNuspec,
+            vendored);
 
         if (findings.Count == 0)
         {
             stdout.WriteLine(Message.Clean(
                 distinct.Count,
                 PolicyEvaluator.ProjectCount(scanned.Graph),
-                observed.Count));
+                observed.Count,
+                policy.VendoredAssets.Sum(static asset => asset.Paths.Count)));
             return ExitCode.Success;
         }
 
@@ -120,12 +142,47 @@ internal static class Program
         return ExitCode.Findings;
     }
 
+    private static int MergeSbom(
+        CommandLine command,
+        string repoRoot,
+        DependencyPolicy policy,
+        VendoredInventory vendored,
+        TextWriter stdout,
+        TextWriter stderr)
+    {
+        // Relative to the REPO ROOT, not to the current directory. CI runs from the root so the two
+        // agree there, and resolving it the same way every other path in this tool is resolved is
+        // what lets the messages quote the argument as given instead of an absolute path that would
+        // put a machine and user name in a CI log.
+        string display = command.Sbom!.Replace('\\', '/');
+        SbomMerge.Result merged = SbomMerge.Merge(
+            policy,
+            vendored,
+            Path.IsPathRooted(command.Sbom)
+                ? Path.GetFullPath(command.Sbom)
+                : RepoLocator.Absolute(repoRoot, display),
+            display);
+
+        if (merged.Findings.Count == 0)
+        {
+            stdout.WriteLine(Message.SbomMerged(policy.VendoredAssets.Count, merged.Components, display));
+            return ExitCode.Success;
+        }
+
+        Report(merged.Findings, stderr);
+        stdout.WriteLine(merged.Unreadable
+            ? Message.Unreadable(merged.Findings.Count)
+            : Message.Violated(merged.Findings.Count));
+        return merged.Unreadable ? ExitCode.Unreadable : ExitCode.Findings;
+    }
+
     private static int RunSelfTest(
         DependencyPolicy policy,
         DependencyGraph graph,
+        VendoredInventory vendored,
         TextWriter stdout,
         TextWriter stderr) =>
-        SelfTest.Run(policy, graph, stdout, stderr) == 0 ? ExitCode.Success : ExitCode.Findings;
+        SelfTest.Run(policy, graph, vendored, stdout, stderr) == 0 ? ExitCode.Success : ExitCode.Findings;
 
     private static void Report(IEnumerable<Finding> findings, TextWriter stderr)
     {
@@ -150,21 +207,29 @@ internal enum Verb
 {
     Check,
     SelfTest,
+    SbomMerge,
 }
 
 /// <summary>
 /// Parsed command line:
-/// <c>licence-gate [check|self-test] [--repo-root path] [--require-nuspec] [--no-nuspec-check]</c>.
+/// <c>licence-gate [check|self-test] [--repo-root path] [--require-nuspec] [--no-nuspec-check]</c>
+/// or <c>licence-gate sbom-merge --sbom path [--repo-root path]</c>.
 /// </summary>
-internal sealed record CommandLine(Verb Verb, string? RepoRoot, bool RequireNuspec, bool NoNuspecCheck)
+internal sealed record CommandLine(
+    Verb Verb,
+    string? RepoRoot,
+    bool RequireNuspec,
+    bool NoNuspecCheck,
+    string? Sbom)
 {
     internal static bool TryParse(string[] args, out CommandLine command, out string? usageError)
     {
-        command = new CommandLine(Verb.Check, null, RequireNuspec: false, NoNuspecCheck: false);
+        command = new CommandLine(Verb.Check, null, RequireNuspec: false, NoNuspecCheck: false, Sbom: null);
         usageError = null;
 
         Verb verb = Verb.Check;
         string? repoRoot = null;
+        string? sbom = null;
         bool requireNuspec = false;
         bool noNuspecCheck = false;
         bool verbSeen = false;
@@ -182,6 +247,16 @@ internal sealed record CommandLine(Verb Verb, string? RepoRoot, bool RequireNusp
                     }
 
                     repoRoot = args[i];
+                    break;
+
+                case "--sbom":
+                    if (++i >= args.Length)
+                    {
+                        usageError = Message.UsageMissingValue("--sbom");
+                        return false;
+                    }
+
+                    sbom = args[i];
                     break;
 
                 case "--require-nuspec":
@@ -210,9 +285,30 @@ internal sealed record CommandLine(Verb Verb, string? RepoRoot, bool RequireNusp
             return false;
         }
 
-        command = new CommandLine(verb, repoRoot, requireNuspec, noNuspecCheck);
+        // A merge with no target would have nothing to write to, and a --sbom passed to `check`
+        // reads as "this run also produced the artifact" when it did not.
+        if (verb == Verb.SbomMerge && sbom is null)
+        {
+            usageError = Message.UsageSbomRequired();
+            return false;
+        }
+
+        if (verb != Verb.SbomMerge && sbom is not null)
+        {
+            usageError = Message.UsageSbomUnexpected(VerbToken(verb));
+            return false;
+        }
+
+        command = new CommandLine(verb, repoRoot, requireNuspec, noNuspecCheck, sbom);
         return true;
     }
+
+    private static string VerbToken(Verb verb) => verb switch
+    {
+        Verb.SelfTest => "self-test",
+        Verb.SbomMerge => "sbom-merge",
+        _ => "check",
+    };
 
     private static bool TryParseVerb(string token, out Verb verb)
     {
@@ -223,6 +319,9 @@ internal sealed record CommandLine(Verb Verb, string? RepoRoot, bool RequireNusp
                 return true;
             case "self-test":
                 verb = Verb.SelfTest;
+                return true;
+            case "sbom-merge":
+                verb = Verb.SbomMerge;
                 return true;
             default:
                 verb = Verb.Check;

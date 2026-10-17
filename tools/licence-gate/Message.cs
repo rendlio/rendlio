@@ -12,6 +12,9 @@ internal static class Message
     internal const string PolicyRelativePath = "spec/dependency-policy.json";
     internal const string PinsRelativePath = "Directory.Packages.props";
 
+    /// <summary>The policy section every vendored-asset message names, spelled once.</summary>
+    internal const string VendoredSection = "vendoredAssets";
+
     private const string AdrHint =
         "add the package to " + PolicyRelativePath
         + " with its licence and evidence, and record the licence check in docs/adr/ (FS-00 §5)";
@@ -36,6 +39,12 @@ internal static class Message
     internal static string Dep001NoLockFiles() =>
         "DEP001: no packages.lock.json found anywhere in the repo — "
         + "RestorePackagesWithLockFile is repo-wide (Directory.Build.props), so the gate would be vacuous";
+
+    internal static string Dep001ManifestShape(string path, string detail) =>
+        $"DEP001: {path}: not a vendored-asset manifest: {detail}";
+
+    internal static string Dep001SbomShape(string path, string detail) =>
+        $"DEP001: {path}: not a CycloneDX document: {detail}";
 
     // ---- Malformed policy (DEP002) ----
 
@@ -92,9 +101,17 @@ internal static class Message
         $"DEP004: {file}: '{id}' {version}: licence '{licence}' is not in the allowed list ({allowed}) — "
         + "FS-00 §5 permits MIT / Apache-2.0 / BSD / OFL only";
 
+    internal static string Dep004Vendored(string id, string licence, string allowed) =>
+        $"DEP004: {PolicyRelativePath}: {VendoredSection} '{id}': licence '{licence}' is not in the allowed "
+        + $"list ({allowed}) — FS-00 §5 permits MIT / Apache-2.0 / BSD / OFL only";
+
     internal static string Dep005Package(string file, string id, string version, string licence, string pattern) =>
         $"DEP005: {file}: '{id}' {version}: licence '{licence}' matches banned family '{pattern}' — "
         + "FS-00 §5 bans GPL/AGPL/LGPL and closed-source licences outright";
+
+    internal static string Dep005Vendored(string id, string licence, string pattern) =>
+        $"DEP005: {PolicyRelativePath}: {VendoredSection} '{id}': licence '{licence}' matches banned family "
+        + $"'{pattern}' — FS-00 §5 bans GPL/AGPL/LGPL and closed-source licences outright";
 
     internal static string Dep005AllowList(string licence, string pattern) =>
         $"DEP005: {PolicyRelativePath}: allowedLicences contains '{licence}', which matches banned family "
@@ -131,6 +148,11 @@ internal static class Message
         $"DEP011: {file}: '{id}' {version}: {PolicyRelativePath} records licence '{recorded}' but the restored "
         + $"package declares '{observed}' — the package was relicensed, or the entry is wrong";
 
+    internal static string Dep011Vendored(string manifest, string id, string path, string recorded, string observed) =>
+        $"DEP011: {manifest}: '{path}': {PolicyRelativePath} records licence '{recorded}' for {VendoredSection} "
+        + $"'{id}' but the manifest row declares '{observed}' — the SBOM carries the row's licence, so the two "
+        + "records may not disagree";
+
     internal static string Dep012(string file, string id, string version) =>
         $"DEP012: {file}: '{id}' {version}: the restored package declares no licence at all (no SPDX expression, "
         + "no licence file, no licence URL) — it cannot satisfy FS-00 §5 and must not be a dependency";
@@ -139,11 +161,33 @@ internal static class Message
         $"DEP013: {file}: '{id}' {version} is not in the local NuGet cache, so its licence could not be "
         + "cross-checked against the policy (--require-nuspec) — run a full restore first";
 
+    // ---- Vendored non-NuGet components (DEP014-DEP016) ----
+
+    internal static string Dep014(string id, string path) =>
+        $"DEP014: {PolicyRelativePath}: {VendoredSection} '{id}': declared path '{path}' is not in the tree — "
+        + "paths are compared byte-for-byte, so a difference of case counts (the CI runner's filesystem is "
+        + "case-sensitive and this one is not)";
+
+    internal static string Dep015(string path, string extensions) =>
+        $"DEP015: {path}: no {VendoredSection} entry in {PolicyRelativePath} declares this file — a vendored "
+        + $"{extensions} under src/ is a third-party component that ships, so it needs its licence, its "
+        + "evidence and the ADR that recorded it (docs/DEVELOPMENT.md §5)";
+
+    internal static string Dep016NoRow(string id, string path, string manifest) =>
+        $"DEP016: {PolicyRelativePath}: {VendoredSection} '{id}': declared path '{path}' has no row in "
+        + $"{manifest} — the manifest is where the SBOM reads the hash and the provenance, so a path it does "
+        + "not carry reaches no bill of materials";
+
+    internal static string Dep016NoPath(string manifest, string id, string path) =>
+        $"DEP016: {manifest}: '{id}' records '{path}', which its {PolicyRelativePath} entry does not declare — "
+        + "the policy and the manifest must describe the same files or the gate and the SBOM disagree about "
+        + "what is vendored";
+
     // ---- Summaries (stdout) ----
 
-    internal static string Clean(int packages, int projects, int crossChecked) =>
+    internal static string Clean(int packages, int projects, int crossChecked, int vendored) =>
         $"licence-gate: dependency policy clean — {N(packages)} packages across {N(projects)} projects, "
-        + $"{N(crossChecked)} nuspec licences cross-checked, 0 errors";
+        + $"{N(crossChecked)} nuspec licences cross-checked, {N(vendored)} vendored files declared, 0 errors";
 
     internal static string Violated(int errors) =>
         $"licence-gate: {N(errors)} error(s) — dependency policy violated";
@@ -163,10 +207,19 @@ internal static class Message
         $"licence-gate: self-test FAILED — {N(failed)} of {N(scenarios)} scenarios did not produce the "
         + "expected findings";
 
+    internal static string SbomMerged(int components, int files, string sbom) =>
+        $"licence-gate: merged {N(components)} vendored component(s), {N(files)} file(s), into {sbom}";
+
     // ---- Usage errors (exit 3) ----
 
     internal static string UsageUnknownVerb(string verb) =>
-        $"usage: unknown verb '{verb}' (expected check or self-test)";
+        $"usage: unknown verb '{verb}' (expected check, self-test or sbom-merge)";
+
+    internal static string UsageSbomRequired() =>
+        "usage: sbom-merge requires --sbom <path to the CycloneDX json the vendored components are merged into>";
+
+    internal static string UsageSbomUnexpected(string verb) =>
+        $"usage: --sbom is only meaningful with the sbom-merge verb (this run is {verb})";
 
     internal static string UsageMissingValue(string option) => $"usage: {option} requires a value";
 

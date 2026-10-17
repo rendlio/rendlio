@@ -65,6 +65,36 @@
       "why": "PDF/A-2b conformance validator, run as a container by release.yml. GPL — it must never become a NuGet dependency of anything, least of all a src/Rendlio.* project."
     }
   ],
+  "vendoredAssets": [
+    {
+      "id": "Caladea",
+      "licence": "OFL-1.1",
+      "manifest": "src/Rendlio.Text/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Text/Assets/Fonts/Caladea-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Caladea-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Caladea-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Caladea-Regular.ttf",
+        "src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt"
+      ],
+      "evidence": "docs/adr/011-bundled-fonts-carlito-caladea.md §Licence check: Assets/Licenses/Caladea-OFL.txt carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' and google/fonts ofl/caladea/METADATA.pb reads license: \"OFL\". Read from the text actually fetched: Caladea also exists as an Apache-2.0 ChromeOS crosextra release, and the ADR records that the copy vendored here is the huertatipografica one Google Fonts serves from ofl/caladea/.",
+      "why": "FS-06 §3 metric substitute for Cambria and the §3 target for Times New Roman — four faces plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-011). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
+      "id": "Carlito",
+      "licence": "OFL-1.1",
+      "manifest": "src/Rendlio.Text/Assets/manifest.json",
+      "paths": [
+        "src/Rendlio.Text/Assets/Fonts/Carlito-Bold.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Carlito-BoldItalic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Carlito-Italic.ttf",
+        "src/Rendlio.Text/Assets/Fonts/Carlito-Regular.ttf",
+        "src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt"
+      ],
+      "evidence": "docs/adr/011-bundled-fonts-carlito-caladea.md §Licence check: Assets/Licenses/Carlito-OFL.txt carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' and google/fonts ofl/carlito/METADATA.pb reads license: \"OFL\". The Reserved Font Name clause is discharged in the same section: Rendlio never renames a bundled face.",
+      "why": "FS-06 §3 metric substitute for Calibri, the §3 target for Aptos / Arial / Helvetica and the §1 step 6 last resort — four faces plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-011). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    }
+  ],
   "packages": [
     {
       "id": "Azure.Core",
