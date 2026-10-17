@@ -49,18 +49,56 @@ public sealed partial class StatusAndReportTests
     }
 
     [Fact]
-    public void Given_step_6_When_the_done_document_is_written_Then_it_is_the_shape_FS16_quotes()
+    public void Given_step_6_When_the_done_document_is_written_Then_it_is_the_shape_FS16_quotes_plus_the_mode()
     {
-        // `{ "status": "done", "exitCode": 1, "pages": 12, "thumbnails": 3, "finishedUtc": ... }`
-        JsonElement document = Parse(JobStatus.DoneDocument(exitCode: 1, pages: 12, thumbnails: 3, Instant));
+        // `{ "status": "done", "exitCode": 1, "pages": 12, "thumbnails": 3, "finishedUtc": ... }` —
+        // §5 step 6's list — plus `mode`, which the FS does not quote and §3.4 cannot be kept
+        // without. See JobStatus.ModeProperty for why the deviation is the required one.
+        JsonElement document = Parse(
+            JobStatus.DoneDocument(JobMode.Convert, exitCode: 1, pages: 12, thumbnails: 3, Instant));
 
         document.EnumerateObject().Select(property => property.Name)
-            .ShouldBe(["status", "exitCode", "pages", "thumbnails", "finishedUtc"]);
+            .ShouldBe(["status", "mode", "exitCode", "pages", "thumbnails", "finishedUtc"]);
         document.GetProperty("status").GetString().ShouldBe("done");
+        document.GetProperty("mode").GetString().ShouldBe("convert");
         document.GetProperty("exitCode").GetInt32().ShouldBe(1);
         document.GetProperty("pages").GetInt32().ShouldBe(12);
         document.GetProperty("thumbnails").GetInt32().ShouldBe(3);
         document.GetProperty("finishedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
+    }
+
+    [Fact]
+    public void Given_a_diagnose_job_When_the_done_document_is_written_Then_it_names_the_diagnose_pipeline()
+    {
+        // The row RE-246's review is about. Before it, `DoneDocument` took no mode and wrote §5 step
+        // 6's list for BOTH pipelines — so a finished diagnosis reached the API as a record with no
+        // discriminator, was read as a convert ([OPEN] 3's fallback), and was answered with
+        // `resultUrl` plus `thumbnails` and a read SAS on an out.pdf nobody wrote.
+        //
+        // The literal is spelled out rather than read off JobStatus.DiagnoseMode, for the reason the
+        // `errorCode` row below gives: an expectation built from the constant is satisfied by
+        // whatever the constant says. And the case matters — the API matches VALUES exactly, so
+        // `Diagnose` here would be a 500 rather than a near-miss.
+        JsonElement document = Parse(
+            JobStatus.DoneDocument(JobMode.Diagnose, exitCode: 0, pages: 0, thumbnails: 0, Instant));
+
+        document.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["status", "mode", "exitCode", "pages", "thumbnails", "finishedUtc"]);
+        document.GetProperty("mode").GetString().ShouldBe("diagnose");
+    }
+
+    [Fact]
+    public void Given_the_other_two_documents_When_they_are_written_Then_neither_carries_a_mode()
+    {
+        // The decision stated as an assertion. `mode` is on the `done` record and on no other: it is
+        // the only one FS-16 §3.4 reaches (the API reads it on the `done` branch alone), `running` is
+        // a shape §5 quotes as literal JSON with two members, and a `failed` record is written on a
+        // path — JobRunner's unusable-message path — where the body never parsed and there may be no
+        // mode to name. Widening either would make the field optional again, which is the disease.
+        Parse(JobStatus.RunningDocument(Instant)).TryGetProperty(JobStatus.ModeProperty, out _)
+            .ShouldBeFalse();
+        Parse(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant))
+            .TryGetProperty(JobStatus.ModeProperty, out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -140,6 +178,66 @@ public sealed partial class StatusAndReportTests
             "the API publishes a different set of failure codes than this worker writes, so a "
             + "failure carrying one of the differences would be answered as internal_error. A "
             + "fifth code on either side is an FS-16 §3.2 amendment, not a one-lane edit.");
+    }
+
+    [Fact]
+    public void Given_the_APIs_own_reader_When_it_is_compared_Then_it_understands_the_modes_this_worker_writes()
+    {
+        // W-OPEN-8, and the same two-lane guess W-OPEN-1 was: FS-16 §5 step 6 lists the `done`
+        // record's fields for the convert pipeline only, so the diagnose discriminator is the two
+        // lanes' to agree on — and until RE-246's review nothing compared them, because this worker
+        // wrote no discriminator at all.
+        //
+        // The values and not just the name, because the reader's two halves fail in opposite
+        // directions. It matches member NAMES case-insensitively, so `mode` vs `Mode` is survivable;
+        // it matches VALUES exactly and refuses an unrecognised one, so a respelled `Diagnose` here
+        // would be a 500 on every finished diagnosis. Both halves reach a caller, and neither is
+        // visible from either lane alone.
+        //
+        // Read off disk for the reason the two rows above are: two independently deployed services,
+        // and a ProjectReference between their lanes to assert two strings would be a
+        // dependency-graph change (ADR-010).
+        string reader = FindApiLaneFile(ApiStatusDocumentPath);
+        string text = File.ReadAllText(reader);
+
+        // The member first. Its NAME is the JSON member the reader binds, because that record is
+        // deserialised with JsonSerializerDefaults.Web and carries no JsonPropertyName on it — so a
+        // member renamed there is a `mode` this worker writes and nothing reads.
+        Match member = ApiModeMember().Match(text);
+        member.Success.ShouldBeTrue(
+            $"no `ParseMode(record.…)` call found in '{reader}'. If the API's reader has been "
+            + "reshaped, this test is the thing that has to be taught the new shape — the two lanes "
+            + "agreeing on the discriminator is what it exists to check.");
+
+        // Case-insensitively, because that is the rule the reader actually applies to member names —
+        // asserting an exact match here would fail a `Mode` property that binds this worker's `mode`
+        // perfectly well, and the seam is what the reader does rather than how the API spells C#.
+        string bound = member.Groups["member"].Value;
+        string.Equals(bound, JobStatus.ModeProperty, StringComparison.OrdinalIgnoreCase).ShouldBeTrue(
+            $"the API reads its pipeline discriminator from a member named '{bound}', and this "
+            + $"worker writes '{JobStatus.ModeProperty}'. Nothing would bind, every finished "
+            + "diagnosis would fall to the absent-mode fallback, and it would be answered as a "
+            + "conversion. Change both, or neither.");
+
+        // Then the vocabulary that travels in it. Anchored on the switch, so a `status` or
+        // `errorCode` arm elsewhere in the file cannot be counted in ParseMode's place.
+        Match arms = ApiModeSwitch().Match(text);
+        arms.Success.ShouldBeTrue(
+            $"no ParseMode switch found in '{reader}' — see the message above; the same applies.");
+
+        IReadOnlyList<string> understood = ApiModeValue()
+            .Matches(arms.Groups["arms"].Value)
+            .Select(match => match.Groups["wire"].Value)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        understood.ShouldBe(
+            [JobStatus.ConvertMode, JobStatus.DiagnoseMode],
+            Case.Sensitive,
+            "the API understands a different set of `mode` values than this worker writes. A value "
+            + "it does not recognise is refused as a 500, and one it recognises as the OTHER "
+            + "pipeline publishes a rendering's URLs for a job that produced no document — which is "
+            + "the one thing FS-16 §3.4 forbids. Change both, or neither.");
     }
 
     [Fact]
@@ -367,7 +465,8 @@ public sealed partial class StatusAndReportTests
         // no dictionary ordering reaches the writer — so equal inputs must give equal bytes, and a
         // regression that reached for DateTimeOffset.UtcNow would land here first.
         JobStatus.RunningDocument(Instant).ShouldBe(JobStatus.RunningDocument(Instant));
-        JobStatus.DoneDocument(1, 12, 3, Instant).ShouldBe(JobStatus.DoneDocument(1, 12, 3, Instant));
+        JobStatus.DoneDocument(JobMode.Convert, 1, 12, 3, Instant)
+            .ShouldBe(JobStatus.DoneDocument(JobMode.Convert, 1, 12, 3, Instant));
         JobStatus.FailedDocument(JobFailureReason.Timeout, Instant)
             .ShouldBe(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant));
     }
@@ -447,6 +546,39 @@ public sealed partial class StatusAndReportTests
         """\[property:\s*JsonPropertyName\("(?<name>[^"]*)"\)\]\s*string\?\s+ErrorCode""",
         RegexOptions.CultureInvariant)]
     private static partial Regex ApiFailurePropertyAttribute();
+
+    /// <summary>
+    /// The member the API's status record reads the pipeline discriminator from.
+    /// </summary>
+    /// <returns>The matcher; group <c>member</c> is the record property, which is the JSON member.</returns>
+    [GeneratedRegex(
+        """ParseMode\(record\.(?<member>\w+)\)""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ApiModeMember();
+
+    /// <summary>
+    /// The body of the API's <c>ParseMode</c> switch. Its arms have no braces of their own, which
+    /// is what lets the closing one be found by exclusion.
+    /// </summary>
+    /// <returns>The matcher; group <c>arms</c> is the switch body.</returns>
+    [GeneratedRegex(
+        """JobMode\s+ParseMode\s*\([^)]*\)\s*=>\s*\w+\s+switch\s*\{(?<arms>[^}]*)\}""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ApiModeSwitch();
+
+    /// <summary>
+    /// One <c>mode</c> value the API's reader maps rather than refuses.
+    /// </summary>
+    /// <returns>The matcher; group <c>wire</c> is the value as it appears in the document.</returns>
+    /// <remarks>
+    /// Only arms whose pattern is a string literal. The <c>null</c> arm is the documented
+    /// absent-means-convert fallback and is not a value anything writes; the discard arm is the
+    /// refusal. Neither is part of the vocabulary the two lanes have to agree on.
+    /// </remarks>
+    [GeneratedRegex(
+        """\"(?<wire>[^\"]*)\"\s*=>""",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ApiModeValue();
 
     /// <summary>
     /// One published failure code in the API's <c>JobErrorCodes</c>.

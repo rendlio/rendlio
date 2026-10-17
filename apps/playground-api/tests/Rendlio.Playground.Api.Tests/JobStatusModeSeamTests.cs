@@ -24,10 +24,13 @@ namespace Rendlio.Playground.Api.Tests;
 /// than defaulted. This class is what would notice either of them changing: turning off
 /// case-insensitive names would silently drop a <c>"Mode"</c> member and publish a diagnose job's
 /// rendering.</para>
-/// <para><b>And one input that fails UNSAFE — the only one the deployed system actually
-/// produces.</b> Both rules above are about a <c>mode</c> that arrived. The worker writes none, so
-/// the case that matters most in production is the ABSENT one, and <c>[OPEN]</c> 3's fallback reads
-/// it as <c>convert</c>. <see cref="A_done_record_in_the_shape_the_worker_actually_writes_is_answered_as_a_convert"/>
+/// <para><b>And the ABSENT case, which used to be the only one the deployed system produced.</b>
+/// Both rules above are about a <c>mode</c> that arrived; until RE-424 the worker sent none, so
+/// every finished diagnosis fell to <c>[OPEN]</c> 3's absent-means-convert fallback and was answered
+/// with a rendering's URLs. The producer now names the pipeline
+/// (<see cref="A_done_record_in_the_shape_the_worker_actually_writes_carries_its_own_mode"/>), and
+/// the fallback stays for the records that legitimately still reach it — an old replica mid-swap, and
+/// §5 step 6's list itself. <see cref="A_done_record_with_no_mode_at_all_is_still_answered_as_a_convert"/>
 /// is that case, pinned rather than approved; read its comment before touching it.</para>
 /// </remarks>
 public sealed class JobStatusModeSeamTests
@@ -70,30 +73,60 @@ public sealed class JobStatusModeSeamTests
     }
 
     [Fact]
-    public async Task A_done_record_in_the_shape_the_worker_actually_writes_is_answered_as_a_convert()
+    public async Task A_done_record_in_the_shape_the_worker_actually_writes_carries_its_own_mode()
     {
-        // ⚠️ THIS IS THE FALLBACK PINNED, NOT THE FALLBACK APPROVED. Read the whole comment before
-        // changing anything about it.
+        // The row RE-246's review asked for, now flipped by the producer (RE-424). It used to assert
+        // ["status", "resultUrl", "reportUrl", "thumbnails"] — because `JobStatus.DoneDocument` in
+        // the converter worker wrote §5 step 6's five members for BOTH pipelines, so a finished
+        // DIAGNOSIS reached this reader with no discriminator, fell to [OPEN] 3's absent-means-convert
+        // fallback, and was answered with a resultUrl and a read SAS on an out.pdf nobody wrote.
         //
-        // Every other row in this class SUPPLIES a `mode`. The one input the deployed system
-        // actually produces does not: `JobStatus.DoneDocument` in the converter worker
-        // (apps/converter-worker/src/Rendlio.Playground.Worker/Jobs/JobStatus.cs, "Step 6") writes
-        // exactly the five members below for BOTH modes — its own mode branch, in JobRunner, only
-        // decides whether the CLI gets `-o`. So the literal here is not a hypothetical: it is the
-        // record a real diagnose job has today, copied from that writer.
+        // The literal below is still copied from that writer rather than invented here, which is the
+        // whole point of the row: six members now, `mode` second
+        // (apps/converter-worker/src/Rendlio.Playground.Worker/Jobs/JobStatus.cs, "Step 6"). What
+        // holds the two lanes to it is the worker's own suite, which reads THIS file's ParseMode off
+        // disk and fails when either lane respells the member or a value alone
+        // (StatusAndReportTests.Given_the_APIs_own_reader_When_it_is_compared_Then_it_understands_the_modes_this_worker_writes).
+        var minter = new RecordingSasMinter();
+        await using PlaygroundServer server = await StartAsync(
+            """
+            {"status":"done","mode":"diagnose","exitCode":0,"pages":0,"thumbnails":0,"finishedUtc":"2026-08-24T12:00:00Z"}
+            """,
+            minter);
+
+        using HttpResponseMessage response = await GetAsync(server);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(response);
+        body.RootElement.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(
+                ["status", "reportUrl"],
+                "§3.4: the done response carries reportUrl only — never resultUrl, never thumbnails");
+
+        body.RootElement.GetProperty("status").GetString().ShouldBe("done");
+
+        // Never minted, not merely dropped from the body. The grant IS the authorisation, so a link
+        // that was signed and then omitted would still have been signed.
+        minter.Grants.Select(grant => grant.BlobName).ShouldBe([JobBlobs.Report(JobIdentifier)]);
+    }
+
+    [Fact]
+    public async Task A_done_record_with_no_mode_at_all_is_still_answered_as_a_convert()
+    {
+        // ⚠️ THIS IS THE FALLBACK PINNED, NOT THE FALLBACK APPROVED — but it is no longer a defect,
+        // and the difference is worth reading before touching it.
         //
-        // What it answers is [OPEN] 3's documented fallback ("absent means convert") meeting a job
-        // that was, in fact, a diagnosis — so a visitor who asked us only to LOOK at their workbook
-        // gets a resultUrl and a read SAS on an out.pdf nobody wrote. Nothing is disclosed (the blob
-        // does not exist), and FS-16 §3.4's contract is broken anyway, which is why RE-246's review
-        // graded it High.
+        // Until RE-424 this was the shape the worker wrote for BOTH pipelines, which made the
+        // fallback a live leak of the convert branch onto diagnose jobs. The producer now names the
+        // pipeline, so the only records reaching this arm are ones written to §5 step 6's list
+        // exactly — which that list defines as convert — and, for the length of a rolling
+        // deployment, ones from a replica that has not been swapped yet.
         //
-        // The producer fix is its own work item — `[discovered:RE-246] the worker's status.json
-        // omits mode` — and it belongs to the worker's lane, not this one. THIS TEST IS THE ONE IT
-        // FLIPS: when `mode` lands in that document, this assertion goes red, and the row that
-        // replaces it asserts ["status", "reportUrl"]-only for the same record. Until then the
-        // absent-`mode` path had no assertion of any kind at the response layer, which is how a
-        // green suite came to mean less than it looked like.
+        // That is why the answer stays convert and must not be reversed: a swap that read every
+        // old-shape record as a diagnosis would withhold real conversions' PDFs from the visitors
+        // who asked for them, for as long as the swap took. The unrecognised case is refused instead
+        // (the row below) because there the record is not §5 step 6's list and nothing defines it.
         var minter = new RecordingSasMinter();
         await using PlaygroundServer server = await StartAsync(
             """{"status":"done","exitCode":0,"pages":0,"thumbnails":0,"finishedUtc":"2026-08-24T12:00:00Z"}""",
@@ -105,18 +138,11 @@ public sealed class JobStatusModeSeamTests
 
         using JsonDocument body = await PlaygroundServer.BodyAsync(response);
         body.RootElement.EnumerateObject().Select(property => property.Name)
-            .ShouldBe(
-                ["status", "resultUrl", "reportUrl", "thumbnails"],
-                "the fallback in force today — NOT what §3.4 asks for a diagnose job");
+            .ShouldBe(["status", "resultUrl", "reportUrl", "thumbnails"]);
 
-        body.RootElement.GetProperty("status").GetString().ShouldBe("done");
-
-        // `thumbnails: 0` in the record, so the array is present and empty — the count is not what
-        // makes this wrong, the resultUrl is.
+        // `thumbnails: 0` in the record, so the array is present and empty.
         body.RootElement.GetProperty("thumbnails").GetArrayLength().ShouldBe(0);
 
-        // And a grant WAS asked for on a document the diagnose pipeline never produces. The
-        // container and blob are named so the producer WI's flipped row can assert their absence.
         minter.Grants.Select(grant => grant.BlobName)
             .ShouldBe([JobBlobs.Report(JobIdentifier), JobBlobs.Result(JobIdentifier)]);
     }

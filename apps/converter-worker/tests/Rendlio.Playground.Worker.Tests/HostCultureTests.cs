@@ -43,7 +43,7 @@ public sealed class HostCultureTests
 
         Parse(JobStatus.RunningDocument(Instant)).GetProperty("startedUtc").GetString()
             .ShouldBe("2026-08-19T09:15:00Z");
-        Parse(JobStatus.DoneDocument(exitCode: 1, pages: 12, thumbnails: 3, Instant))
+        Parse(JobStatus.DoneDocument(JobMode.Convert, exitCode: 1, pages: 12, thumbnails: 3, Instant))
             .GetProperty("finishedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
         Parse(JobStatus.FailedDocument(JobFailureReason.Timeout, Instant))
             .GetProperty("finishedUtc").GetString().ShouldBe("2026-08-19T09:15:00Z");
