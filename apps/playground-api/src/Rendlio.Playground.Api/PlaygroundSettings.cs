@@ -217,12 +217,18 @@ internal sealed class PlaygroundSettings
     /// identity. Null when the developer loop's emulator is configured instead, or when neither is.
     /// </summary>
     /// <remarks>
-    /// An account NAME and never a connection string, so no storage key exists to leak or to be
-    /// pasted into a service flag. FS-16 §8.2 does not name this setting — it says the counters are
-    /// in an Azure Table and leaves how the service reaches one unstated — so it is recorded as an
-    /// FS-16 [OPEN] alongside the emulator shape. Named generically rather than after the rate
-    /// limiter because B2-09's uploads and B2-10's job records live in the same account — and they
-    /// do: <see cref="BlobServiceUri"/> is a projection of this name and nothing else.
+    /// <para>An account NAME and never a connection string, so no storage key exists to leak or to
+    /// be pasted into a service flag. Named generically rather than after the rate limiter because
+    /// B2-09's uploads and B2-10's job records live in the same account — and they do:
+    /// <see cref="BlobServiceUri"/> is a projection of this name and nothing else.</para>
+    /// <para><b>The FS-16 [OPEN] here is settled, and this is what it settled to.</b> §8.2 says the
+    /// counters are in an Azure Table and leaves how the service reaches one unstated, so the
+    /// spelling was this lane's to choose; the choice is decided rather than proposed, and it is
+    /// TWO storage settings and no third — this one and <see cref="StorageEmulator"/>, with both
+    /// features reading the same pair and the §6 endpoint composed rather than configured. Settling
+    /// it does not amend §8.2: writing these two names into FS-16's own table is the ops repo's edit
+    /// and is still owed. The lane README's <c>[OPEN]</c> 6 is the record, and
+    /// <c>LaneDocumentationTests</c> is what stops a third spelling arriving quietly.</para>
     /// </remarks>
     internal string? StorageAccount { get; }
 
