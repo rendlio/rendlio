@@ -152,6 +152,38 @@ public sealed class SupplyChainWiringTests
     }
 
     [Fact]
+    public void The_release_sbom_is_merged_before_it_is_checksummed_and_signed()
+    {
+        // The step above pins that release.yml merges; this pins WHERE. Checksums runs
+        // `sha256sum *` over artifacts/dist — the SBOM included — and cosign then signs every file
+        // in that directory, SHA256SUMS.txt among them. So a merge that happened after either one
+        // would publish a signed digest of the generator's intermediate next to the merged
+        // document it no longer describes: a signature that does not match its artifact, on the
+        // one file a consumer reads to learn what shipped. Nothing downstream would say so —
+        // `jq -e` in the SBOM step passes either way, because the merge did run — and the step
+        // comment claims this ordering without anything checking it. Reading the order is the only
+        // way to catch it, so that is what this does.
+        string[] steps = StepNames(Read(ReleaseWorkflow));
+
+        int sbom = Array.IndexOf(steps, "Generate CycloneDX SBOM");
+        int checksums = Array.IndexOf(steps, "Checksums");
+        int sign = Array.IndexOf(steps, "Sign artifacts (cosign, keyless OIDC)");
+
+        sbom.ShouldBeGreaterThan(-1, "release.yml has no SBOM step, so the release ships no bill of materials");
+        checksums.ShouldBeGreaterThan(-1, $"no Checksums step in release.yml — steps are: {string.Join(", ", steps)}");
+        sign.ShouldBeGreaterThan(-1, $"no cosign step in release.yml — steps are: {string.Join(", ", steps)}");
+
+        sbom.ShouldBeLessThan(
+            checksums,
+            "the SBOM (and the vendored components merged into it) must exist in final form before "
+            + "SHA256SUMS.txt is computed, or the published checksum is of a file nobody ships");
+        checksums.ShouldBeLessThan(
+            sign,
+            "SHA256SUMS.txt has to exist before cosign walks artifacts/dist, or the checksum file "
+            + "is the one artifact in the release that carries no signature");
+    }
+
+    [Fact]
     public void Every_cyclonedx_install_is_pinned_and_the_two_workflows_agree_on_the_version()
     {
         string[] versions =
@@ -338,6 +370,16 @@ public sealed class SupplyChainWiringTests
         second.Stdout.ShouldBe(first.Stdout);
         second.Stderr.ShouldBe(first.Stderr);
     }
+
+    /// <summary>The workflow's step names, in file order.</summary>
+    private static string[] StepNames(string workflow) =>
+    [
+        .. workflow
+            .Split('\n')
+            .Select(static line => line.TrimStart())
+            .Where(static line => line.StartsWith("- name: ", StringComparison.Ordinal))
+            .Select(static line => line["- name: ".Length..].Trim()),
+    ];
 
     /// <summary>The body of one named workflow step, up to the next step at the same indent.</summary>
     private static string StepBody(string workflow, string stepName)
