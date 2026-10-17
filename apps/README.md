@@ -14,19 +14,20 @@ holds the playground service; it holds no engine code and never will.
 | `apps/playground-api/` | B2 (playground) | permanent | the FS-16 HTTP surface: upload, job status, artefact download |
 | `apps/converter-worker/` | B2 (playground) | permanent | the queue worker that runs the `rendlio` CLI as a child process (FS-00 §4, FS-16 §1) |
 | `apps/playground-email/` | B2 (playground) | permanent | the FS-16 §1 `playground-email` ACA Job: drains the §7 `emails` queue and sends the `playground-report` message through Postmark |
+| `apps/playground-telemetry/` | B2 (playground) | permanent | the FS-16 §9 metric contract — names, labels and recorder — shared by the API and the worker above and by the jobs |
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
 
-All six exist today. `apps/playground-api/` is the FS-16
+All seven exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 landed the §3.1 ladder in full
 and B2-10 the §3.4 one, which is the same ladder under a second route.
-`apps/converter-worker/` is the FS-16 §4 queue consumer and the whole of §5 bar step 7 as of B2-05 —
+`apps/converter-worker/` is the FS-16 §4 queue consumer and the whole of §5 as of B2-05 and B2-14 —
 B2-04 landed the status documents, the child-process invocation, the exit-code mapping, the hard
-kill, the poison path and the tmpfs lifecycle (steps 1–4 and 9), and B2-05 adds the row C3 thumbnail
-run, the step 6 artefact uploads, the step 8 `emails` enqueue and the §3.1 corpus opt-in copy. Step
-7's report-aggregate metrics are B2-14. All of it runs against four ports —
+kill, the poison path and the tmpfs lifecycle (steps 1–4 and 9), B2-05 adds the row C3 thumbnail
+run, the step 6 artefact uploads, the step 8 `emails` enqueue and the §3.1 corpus opt-in copy, and
+B2-14 adds step 7's report-aggregate metrics. All of it runs against four ports —
 `IJobQueue`/`IJobBlobStore`/`IEmailQueue`/`ICorpusInbox`. The first two have their
 `Azure.Storage.Queues`/`Azure.Storage.Blobs` adapters as of B2-04b, exercised against a real Azurite;
 the `emails` and corpus adapters are still ahead of us. The ports stayed either way: every §5 branch
@@ -38,7 +39,16 @@ behind one port, `IEmailQueue`, whose Azure adapter is the `emails` one named ju
 on the dependency paragraph below. It is a lane root of its own and **not** a subdirectory of
 `apps/converter-worker/`, which is where the B2 plan put it; the reason is measured rather than
 preferred and is in that lane's own README under "Why this is its own lane root".
-Review routing for all six is the block at
+`apps/playground-telemetry/` is the FS-16 §9 table as of B2-14: ten metric names, their label sets,
+the `System.Diagnostics.Metrics` recorder behind them and the `PLAY_OTEL_*` settings. **It is a
+sibling lane directory rather than a project under one of the two services, and that is a
+supply-chain constraint rather than a preference** — a new project directory under
+`apps/playground-api/` or `apps/converter-worker/` reddens
+`tools/licence-gate.Tests`'s `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+until all 44 of ADR-010's `spec/` rows name it, which is an M1-queue item. It resolves **zero** NuGet
+packages, so `DEP008` has nothing to fire on either; each host wires its own OTLP exporter. That
+project's README has the whole argument.
+Review routing for all seven is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
 slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file
@@ -82,6 +92,7 @@ Tests and jobs live **inside** their lane directory, not in a top-level `tests/`
 apps/cli-conformance/Rendlio.CliConformance.Tests/
 apps/converter-worker/tests/
 apps/playground-api/tests/
+apps/playground-telemetry/tests/
 ```
 
 Two reasons. The repo's `tests/` tree is M1-exclusive under rule 1, so a Lane B suite could not go
@@ -135,7 +146,9 @@ rows now name
 project resolving one is no longer `DEP008`. **`apps/converter-worker/`'s two project directories are
 in those lists too, as of RE-358** — and B2-04b is the item that spent the widening: the worker takes
 `Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
-`Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. The rule
+`Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. B2-14
+takes three more ids from the same widened tree — the OpenTelemetry ones the FS-16 §9 exporter needs —
+and is clean through the same gate. The rule
 the widening was needed for still stands for the next id: widen the `projects` lists in the **same
 change** that adds the reference, never after it, because `build.yml` runs the gate on every PR and
 a `DEP008` filed on its own makes the **engine's** CI red for everyone. **`apps/playground-email/`
@@ -150,6 +163,17 @@ storage-only. Both are gate-clean (the id is `projects-only` and deliberately un
 `Directory.Packages.props` note on `NU1004`) and both carry `DefaultAzureCredential`, so nothing is
 broken — but the credential's behaviour is a shared assumption resolving to two versions, which is
 worth pinning the day either lane needs it to be.
+
+**What is still true, and is the trap a new shared library falls into:** `projects` lists are per
+project DIRECTORY, and
+`tools/licence-gate.Tests`'s `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+requires every `apps/` pin to name every directory under its lane roots that holds a committed
+`packages.lock.json` — whether or not that project references anything.
+`RestorePackagesWithLockFile` is repo-wide, so a NEW project under `apps/playground-api/` or
+`apps/converter-worker/` reddens the **engine's** CI on the day it is created, with 44 unwidened
+pairs per directory and no `PackageReference` anywhere in the diff. B2-14 put
+`apps/playground-telemetry/` at lane-root level for exactly that reason. A new project under an
+existing lane root needs the M1-queue item **in the same merge batch**; a new lane root does not.
 And one thing needs no item at all, only knowing: a project wanting `DefaultAzureCredential` must
 **not** reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
 `Azure.Identity.DefaultAzureCredential` itself and arrives with `Azure.Data.Tables`, so

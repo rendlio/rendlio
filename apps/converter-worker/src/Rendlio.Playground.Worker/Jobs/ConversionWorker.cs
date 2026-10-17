@@ -152,7 +152,7 @@ internal sealed partial class ConversionWorker : BackgroundService
                     "a conversion job failed outside the CLI; the message was left for redelivery",
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["failure"] = failure.GetType().Name,
+                        [AlertContext.Failure] = failure.GetType().Name,
                     },
                     stoppingToken)
                 .ConfigureAwait(false);

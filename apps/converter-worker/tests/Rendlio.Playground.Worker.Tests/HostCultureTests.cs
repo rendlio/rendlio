@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using Microsoft.Extensions.Logging;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Jobs;
 using Rendlio.Playground.Worker.Tests.Fakes;
@@ -91,27 +90,28 @@ public sealed class HostCultureTests
     }
 
     [Fact]
-    public void Given_a_host_culture_with_another_decimal_separator_When_a_measurement_is_logged_Then_it_is_invariant()
+    public async Task Given_a_host_culture_with_other_separators_When_a_job_alerts_Then_the_context_is_invariant()
     {
-        // LoggingMetrics is the IMetrics in force until B2-14, so this is shipped code and not a stand-in.
-        // A duration written `1234,5` on one node and `1234.5` on another is a metric no query can sum.
+        // The one number this worker still FORMATS rather than hands over as a double. B2-14 moved
+        // the metrics onto System.Diagnostics.Metrics, where a duration travels as a double and a
+        // label value is a constant, so there is no decimal separator left in that path to get
+        // wrong — the culture assertion that used to live here is now on the shared meter, in
+        // Rendlio.Playground.Telemetry.Tests, where the instruments are.
+        //
+        // What remains is the FS-16 section 5 step 4 ops alert, whose exitCode is composed with
+        // ToString. An alert reading `exit ٥` on one node and `exit 5` on another is one an operator
+        // cannot grep for, and PLAY_STUB_EXIT=5 is the row that produces one.
         using var culture = new TemporaryCulture();
 
-        (1234.5).ToString("R").ShouldBe("1234,5");
+        using var scenario = WorkerScenario.Create(
+            nameof(Given_a_host_culture_with_other_separators_When_a_job_alerts_Then_the_context_is_invariant),
+            environment: StubCli.WithHooks((StubCli.ExitHook, "5")));
+        scenario.PutInput(JobMessages.JobId);
 
-        using var logs = new RecordingLoggerProvider();
-        using ILoggerFactory factory = LoggerFactory.Create(builder =>
-        {
-            builder.SetMinimumLevel(LogLevel.Trace);
-            builder.AddProvider(logs);
-        });
+        await scenario.RunAsync(JobMessages.Body());
 
-        new LoggingMetrics(factory.CreateLogger<LoggingMetrics>())
-            .Measure(WorkerMetrics.JobDurationMilliseconds, 1234.5);
-
-        string line = logs.Lines.ShouldHaveSingleItem();
-        line.ShouldContain("1234.5");
-        line.ShouldNotContain("1234,5");
+        RecordedAlert alert = scenario.Alerts.Alerts.ShouldHaveSingleItem();
+        alert.Context[AlertContext.ExitCode].ShouldBe("5");
     }
 
     [Fact]

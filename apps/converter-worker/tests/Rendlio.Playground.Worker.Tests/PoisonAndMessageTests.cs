@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Rendlio.Playground.Worker.Diagnostics;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Jobs;
 using Rendlio.Playground.Worker.Tests.Fakes;
 
@@ -30,8 +30,8 @@ public sealed class PoisonAndMessageTests
         await scenario.RunAsync(JobMessages.Body(), dequeueCount);
 
         scenario.Status().GetProperty("status").GetString().ShouldBe(JobStatus.Done);
-        scenario.Metrics.Counts.ShouldHaveSingleItem()
-            .Dimension(WorkerMetrics.StatusDimension).ShouldBe(JobStatus.Done);
+        scenario.Metrics.On(PlaygroundMetricNames.ConversionsTotal).ShouldHaveSingleItem()
+            .Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.Done);
     }
 
     [Fact]
@@ -53,8 +53,8 @@ public sealed class PoisonAndMessageTests
 
         // 3 — the counter, spelled as FS-16 §4 spells it.
         RecordedMetric counted = scenario.Metrics.Counts.ShouldHaveSingleItem();
-        counted.Name.ShouldBe(WorkerMetrics.ConversionsTotal);
-        counted.Dimension(WorkerMetrics.StatusDimension).ShouldBe(WorkerMetrics.PoisonStatus);
+        counted.Name.ShouldBe(PlaygroundMetricNames.ConversionsTotal);
+        counted.Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.Poison);
 
         // And the CLI was never run: a message on its fourth delivery is retired, not attempted again.
         scenario.Blobs.Downloads.ShouldBeEmpty();
@@ -96,8 +96,10 @@ public sealed class PoisonAndMessageTests
         scenario.Queue.Deleted.ShouldHaveSingleItem();
         scenario.Blobs.Downloads.ShouldBeEmpty();
 
+        // `internal_error` and not the document's bare `failed`: FS-16 §9's status values are the
+        // reasons, and a producer bug is the same reason the document already records.
         scenario.Metrics.Counts.ShouldHaveSingleItem()
-            .Dimension(WorkerMetrics.StatusDimension).ShouldBe(JobStatus.Failed);
+            .Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.InternalError);
     }
 
     [Fact]
@@ -127,7 +129,7 @@ public sealed class PoisonAndMessageTests
         scenario.Blobs.Writes.ShouldBeEmpty();
         scenario.Queue.Deleted.ShouldHaveSingleItem();
         scenario.Metrics.Counts.ShouldHaveSingleItem()
-            .Dimension(WorkerMetrics.StatusDimension).ShouldBe(JobStatus.Failed);
+            .Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.InternalError);
     }
 
     [Theory]
@@ -327,19 +329,24 @@ public sealed class PoisonAndMessageTests
     }
 
     [Fact]
-    public async Task Given_a_poisoned_diagnose_message_When_it_is_counted_Then_the_counter_carries_its_mode()
+    public async Task Given_a_poisoned_diagnose_message_When_it_is_counted_Then_only_its_status_is_a_label()
     {
-        // The poison counter carries `mode` as well as `status`, and the existing row reads only the
-        // status. Without the mode a poison rate cannot be attributed, and convert and diagnose fail for
-        // different reasons — one runs a renderer, the other does not.
+        // This row used to assert the opposite — that the poison counter carried `mode` alongside
+        // `status` — and W-OPEN-3 said why: a poison rate that cannot be attributed to convert or
+        // diagnose is harder to read, and the two fail for different reasons. FS-16 §9 answered that
+        // open question the other way, fixing this counter's label set at `status` alone, so the row
+        // now guards the answer instead of the guess. What is NOT lost is the attribution: the mode
+        // is in the poison log line, which is where an operator reading a spike goes next.
         using var scenario = WorkerScenario.Create(
-            nameof(Given_a_poisoned_diagnose_message_When_it_is_counted_Then_the_counter_carries_its_mode));
+            nameof(Given_a_poisoned_diagnose_message_When_it_is_counted_Then_only_its_status_is_a_label));
         scenario.PutInput(JobMessages.JobId);
 
         await scenario.RunAsync(JobMessages.Body(mode: "diagnose"), dequeueCount: 4);
 
         RecordedMetric counted = scenario.Metrics.Counts.ShouldHaveSingleItem();
-        counted.Dimension(WorkerMetrics.StatusDimension).ShouldBe(WorkerMetrics.PoisonStatus);
-        counted.Dimension(WorkerMetrics.ModeDimension).ShouldBe("diagnose");
+        counted.Dimension(PlaygroundMetricLabels.Status).ShouldBe(ConversionStatuses.Poison);
+        counted.Dimensions.Keys.ShouldBe([PlaygroundMetricLabels.Status]);
+
+        scenario.Logs.Lines.ShouldContain(line => line.Contains("diagnose", StringComparison.Ordinal));
     }
 }

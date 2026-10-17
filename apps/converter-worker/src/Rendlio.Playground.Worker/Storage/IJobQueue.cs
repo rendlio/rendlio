@@ -38,7 +38,10 @@ internal sealed record QueueMessageLease(string MessageId, string PopReceipt, st
 /// first reason did not go away.</para>
 /// <para>There is deliberately no <c>Abandon</c>. FS-16 gives the worker two dispositions — delete the
 /// message (step 9) or leave it alone and let the 120-second visibility timeout redeliver it — and a
-/// third verb would invite a redelivery path the FS does not describe.</para>
+/// third verb would invite a redelivery path the FS does not describe. <see cref="ApproximateDepthAsync"/>
+/// is not a third disposition: it decides nothing about a message and is here because FS-16 §9's
+/// <c>rendlio_play_queue_depth</c> gauge has to come from somewhere, and this port is the only thing
+/// in the worker that can see the queue.</para>
 /// </remarks>
 internal interface IJobQueue
 {
@@ -67,4 +70,23 @@ internal interface IJobQueue
     /// <param name="cancellationToken">Cancels the delete.</param>
     /// <returns>A task that completes when the message is gone.</returns>
     public Task DeleteAsync(QueueMessageLease lease, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many messages are waiting, as nearly as the queue can say — the source of FS-16 §9's
+    /// <c>rendlio_play_queue_depth</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Approximate is the honest word and not a hedge.</b> Azure Storage reports a queue's
+    /// message count from cached metadata, it includes messages that are currently invisible, and it
+    /// is stale by the time it is read. A gauge is exactly the right instrument for that kind of
+    /// number and a counter would not be.</para>
+    /// <para><b><see langword="null"/> means "could not be read", which is not zero.</b> Zero says
+    /// the queue is empty, which is what an autoscaling decision is made on; a storage fault that
+    /// answered zero would make an outage look like an idle service at the moment the backlog is
+    /// growing. <see cref="Diagnostics.QueueDepthMonitor"/> withdraws the gauge for the null and
+    /// reports the number for everything else.</para>
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The approximate message count, or <see langword="null"/> when it is unknown.</returns>
+    public Task<long?> ApproximateDepthAsync(CancellationToken cancellationToken);
 }

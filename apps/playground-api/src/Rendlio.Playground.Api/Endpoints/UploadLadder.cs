@@ -2,9 +2,9 @@ using System.Globalization;
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Errors;
 using Rendlio.Playground.Api.Jobs;
-using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Turnstile;
+using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api.Endpoints;
 
@@ -83,7 +83,7 @@ internal static partial class UploadLadder
         string clientIpHeader,
         CancellationToken cancellationToken)
     {
-        IUploadMetrics metrics = context.RequestServices.GetRequiredService<IUploadMetrics>();
+        IPlaygroundMetrics metrics = context.RequestServices.GetRequiredService<IPlaygroundMetrics>();
 
         // ── Step 1. Kill switch ───────────────────────────────────────────────────────────────
         // First and staying first, on both routes. §8.3 makes it an incident-response lever, and a

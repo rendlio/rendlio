@@ -11,10 +11,11 @@ using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
 using Rendlio.Playground.Api.Errors;
 using Rendlio.Playground.Api.Jobs;
-using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Samples;
+using Rendlio.Playground.Api.Tests.Fakes;
 using Rendlio.Playground.Api.Turnstile;
+using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -247,9 +248,13 @@ public sealed class ArgumentContractTests
     }
 
     [Fact]
-    public void The_upload_meter_refuses_a_null_factory()
+    public void The_playground_meter_refuses_a_null_factory_and_a_null_logger()
     {
-        Should.Throw<ArgumentNullException>(() => { _ = new UploadMeter(null!); });
+        Should.Throw<ArgumentNullException>(
+            () => { _ = new PlaygroundMeter(null!, NullLogger<PlaygroundMeter>.Instance); });
+
+        using var factory = new DummyMeterFactory();
+        Should.Throw<ArgumentNullException>(() => { _ = new PlaygroundMeter(factory, null!); });
     }
 
     [Fact]

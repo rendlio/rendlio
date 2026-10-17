@@ -1,35 +1,40 @@
 using System.Diagnostics.Metrics;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
-using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Api.RateLimiting;
 using Rendlio.Playground.Api.Tests.Fakes;
+using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api.Tests;
 
 /// <summary>
-/// FS-16 §9's two upload counters, read the way B2-14's exporter will read them.
+/// FS-16 §9's two upload counters, read the way the OTLP exporter reads them.
 /// </summary>
 /// <remarks>
 /// <para>§9 fixes the metric names and the label values exactly:
 /// <c>rendlio_play_upload_rejected_total{reason=size|rate|turnstile|extension|magic|encrypted|options|disabled}</c>
 /// and <c>rendlio_play_uploads_total{outcome=accepted|rejected}</c>. A dashboard, an alert rule and
 /// the ops runbook are written against those strings, so they are asserted as strings.</para>
-/// <para>Through a real <see cref="MeterListener"/> rather than a fake <c>IUploadMetrics</c>: a fake
-/// in front of the interface would let both the names and the labels be wrong while every assertion
-/// passed.</para>
+/// <para>Through a real <see cref="MeterListener"/> rather than a fake
+/// <see cref="IPlaygroundMetrics"/>: a fake in front of the port would let both the names and the
+/// labels be wrong while every assertion passed.</para>
+/// <para>The rest of the §9 table — the conversion, report, email and cleanup metrics, and the
+/// whole ten-name snapshot — is pinned in <c>Rendlio.Playground.Telemetry.Tests</c>, next to the
+/// recorder. What stays here is this service's own two, asserted end to end through the running
+/// ladder rather than through a direct call.</para>
 /// </remarks>
 public sealed class UploadMetricsTests
 {
     [Fact]
     public void The_names_are_the_ones_FS_16_section_9_spells()
     {
-        UploadMetricNames.UploadsTotal.ShouldBe("rendlio_play_uploads_total");
-        UploadMetricNames.UploadRejectedTotal.ShouldBe("rendlio_play_upload_rejected_total");
-        UploadMetricNames.OutcomeLabel.ShouldBe("outcome");
-        UploadMetricNames.ReasonLabel.ShouldBe("reason");
+        PlaygroundMetricNames.UploadsTotal.ShouldBe("rendlio_play_uploads_total");
+        PlaygroundMetricNames.UploadRejectedTotal.ShouldBe("rendlio_play_upload_rejected_total");
+        PlaygroundMetricLabels.Outcome.ShouldBe("outcome");
+        PlaygroundMetricLabels.Reason.ShouldBe("reason");
     }
 
     [Fact]
@@ -48,7 +53,7 @@ public sealed class UploadMetricsTests
         // The guard is what stops something derived from the request becoming a metric dimension —
         // a label is as public as a log line and is retained longer.
         using var factory = new DummyMeterFactory();
-        using var meter = new UploadMeter(factory);
+        using var meter = new PlaygroundMeter(factory, NullLogger<PlaygroundMeter>.Instance);
 
         Should.Throw<ArgumentException>(() => meter.UploadRejected("missing_field"));
         Should.Throw<ArgumentException>(() => meter.UploadRejected("book.xlsx"));
@@ -64,11 +69,11 @@ public sealed class UploadMetricsTests
         using HttpResponseMessage response = await harness.PostValidAsync();
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
-        RecordedMeasurement counted = metrics.On(UploadMetricNames.UploadsTotal).ShouldHaveSingleItem();
+        RecordedMeasurement counted = metrics.On(PlaygroundMetricNames.UploadsTotal).ShouldHaveSingleItem();
         counted.Value.ShouldBe(1);
-        counted.Tag(UploadMetricNames.OutcomeLabel).ShouldBe("accepted");
+        counted.Tag(PlaygroundMetricLabels.Outcome).ShouldBe("accepted");
 
-        metrics.On(UploadMetricNames.UploadRejectedTotal).ShouldBeEmpty();
+        metrics.On(PlaygroundMetricNames.UploadRejectedTotal).ShouldBeEmpty();
     }
 
     [Fact]
@@ -148,8 +153,8 @@ public sealed class UploadMetricsTests
             ((int)encrypted.StatusCode).ShouldBe(422);
         }
 
-        metrics.On(UploadMetricNames.UploadRejectedTotal)
-            .Select(measurement => measurement.Tag(UploadMetricNames.ReasonLabel))
+        metrics.On(PlaygroundMetricNames.UploadRejectedTotal)
+            .Select(measurement => measurement.Tag(PlaygroundMetricLabels.Reason))
             .ShouldBe([UploadRejectionReasons.Magic, UploadRejectionReasons.Encrypted]);
     }
 
@@ -204,10 +209,10 @@ public sealed class UploadMetricsTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        RecordedMeasurement counted = metrics.On(UploadMetricNames.UploadsTotal).ShouldHaveSingleItem();
-        counted.Tag(UploadMetricNames.OutcomeLabel).ShouldBe("rejected");
+        RecordedMeasurement counted = metrics.On(PlaygroundMetricNames.UploadsTotal).ShouldHaveSingleItem();
+        counted.Tag(PlaygroundMetricLabels.Outcome).ShouldBe("rejected");
 
-        metrics.On(UploadMetricNames.UploadRejectedTotal).ShouldBeEmpty();
+        metrics.On(PlaygroundMetricNames.UploadRejectedTotal).ShouldBeEmpty();
     }
 
     [Fact]
@@ -236,7 +241,7 @@ public sealed class UploadMetricsTests
         {
             foreach (KeyValuePair<string, string> tag in measurement.Tags)
             {
-                tag.Key.ShouldBeOneOf(UploadMetricNames.OutcomeLabel, UploadMetricNames.ReasonLabel);
+                tag.Key.ShouldBeOneOf(PlaygroundMetricLabels.Outcome, PlaygroundMetricLabels.Reason);
                 tag.Value.ShouldBeOneOf([.. UploadOutcomes.All, .. UploadRejectionReasons.All]);
             }
         }
@@ -247,7 +252,7 @@ public sealed class UploadMetricsTests
     {
         // §3.4 adds nothing to §9: the same two counters, the same label values, and no `mode`
         // dimension — so one accepted job on either route is one `outcome=accepted`. Splitting the
-        // series, or adding a ninth label, would be inventing part of the contract B2-14's exporter
+        // series, or adding a ninth label, would be inventing part of the contract the OTLP exporter
         // and the ops dashboards read (an FS-16 §9 [OPEN] in the lane README).
         await using ConversionHarness harness = await ConversionHarness.StartAsync();
         using RecordedMeasurements metrics = Watch(harness);
@@ -256,11 +261,11 @@ public sealed class UploadMetricsTests
             path: PlaygroundEndpoints.DiagnosePath);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
 
-        RecordedMeasurement counted = metrics.On(UploadMetricNames.UploadsTotal).ShouldHaveSingleItem();
+        RecordedMeasurement counted = metrics.On(PlaygroundMetricNames.UploadsTotal).ShouldHaveSingleItem();
         counted.Value.ShouldBe(1);
-        counted.Tag(UploadMetricNames.OutcomeLabel).ShouldBe("accepted");
+        counted.Tag(PlaygroundMetricLabels.Outcome).ShouldBe("accepted");
 
-        metrics.On(UploadMetricNames.UploadRejectedTotal).ShouldBeEmpty();
+        metrics.On(PlaygroundMetricNames.UploadRejectedTotal).ShouldBeEmpty();
     }
 
     [Fact]
@@ -302,38 +307,13 @@ public sealed class UploadMetricsTests
 
     private static void ShouldHaveCounted(RecordedMeasurements metrics, string reason)
     {
-        RecordedMeasurement total = metrics.On(UploadMetricNames.UploadsTotal).ShouldHaveSingleItem();
+        RecordedMeasurement total = metrics.On(PlaygroundMetricNames.UploadsTotal).ShouldHaveSingleItem();
         total.Value.ShouldBe(1);
-        total.Tag(UploadMetricNames.OutcomeLabel).ShouldBe("rejected");
+        total.Tag(PlaygroundMetricLabels.Outcome).ShouldBe("rejected");
 
         RecordedMeasurement rejected =
-            metrics.On(UploadMetricNames.UploadRejectedTotal).ShouldHaveSingleItem();
+            metrics.On(PlaygroundMetricNames.UploadRejectedTotal).ShouldHaveSingleItem();
         rejected.Value.ShouldBe(1);
-        rejected.Tag(UploadMetricNames.ReasonLabel).ShouldBe(reason);
-    }
-
-    /// <summary>A meter factory for the unit cases, which need no server.</summary>
-    private sealed class DummyMeterFactory : IMeterFactory
-    {
-        private readonly List<Meter> _meters = [];
-
-        public Meter Create(MeterOptions options)
-        {
-            ArgumentNullException.ThrowIfNull(options);
-
-            var meter = new Meter(options.Name, options.Version, options.Tags, scope: this);
-            _meters.Add(meter);
-            return meter;
-        }
-
-        public void Dispose()
-        {
-            foreach (Meter meter in _meters)
-            {
-                meter.Dispose();
-            }
-
-            _meters.Clear();
-        }
+        rejected.Tag(PlaygroundMetricLabels.Reason).ShouldBe(reason);
     }
 }

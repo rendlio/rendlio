@@ -41,6 +41,22 @@ internal sealed class UnconfiguredStorage : IJobQueue, IJobBlobStore, IEmailQueu
     /// <inheritdoc />
     public Task<QueueMessageLease?> ReceiveAsync(CancellationToken cancellationToken) => throw NotYet();
 
+    /// <summary>
+    /// The one member that answers instead of throwing: an unknown depth, which is what
+    /// <see cref="IJobQueue.ApproximateDepthAsync"/> defines <see langword="null"/> to mean.
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not <see cref="NotYet"/>. The FS-16 §9 gauge is polled on a timer by a hosted
+    /// service, so a throw here would be a warning every fifteen seconds on a revision whose only
+    /// fault is the one this whole type exists to state once. "No adapter" and "the read failed" are
+    /// the same fact to the gauge — nobody can say how deep the queue is — and the gauge reports
+    /// nothing for both.
+    /// </remarks>
+    /// <param name="cancellationToken">Ignored; there is nothing to cancel.</param>
+    /// <returns><see langword="null"/>, always.</returns>
+    public Task<long?> ApproximateDepthAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<long?>(null);
+
     /// <inheritdoc />
     public Task DeleteAsync(QueueMessageLease lease, CancellationToken cancellationToken) => throw NotYet();
 

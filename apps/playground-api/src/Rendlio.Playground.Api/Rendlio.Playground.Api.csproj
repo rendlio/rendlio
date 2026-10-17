@@ -8,25 +8,34 @@
     B2-09a the Azure adapters behind those; the real conversion and diagnose ladders arrive with
     B2-08 and B2-10.
 
-    Three NuGet packages, and only three: Azure.Data.Tables for the FS-16 §8.2 rate-limit
-    counters, and Azure.Storage.Blobs + Azure.Storage.Queues for §3.1 steps 10 and 11 — the
-    upload container and the §4 convert-job queue. Blobs also serves the §3.2 status route's
-    reads and the user-delegation SAS its `done` body carries (B2-09a). Everything else is
-    the ASP.NET Core shared framework, which the Web SDK adds implicitly: CORS, the
-    status-code-pages middleware, the hosted-service base, System.Text.Json, MultipartReader
-    (Microsoft.AspNetCore.WebUtilities), IHttpClientFactory (Microsoft.Extensions.Http) and
-    the metrics API (System.Diagnostics.DiagnosticSource) all come from there, and adding a
-    package for any of them would be an M1-queue item for nothing.
+    Six NuGet packages: Azure.Data.Tables for the FS-16 §8.2 rate-limit counters,
+    Azure.Storage.Blobs + Azure.Storage.Queues for §3.1 steps 10 and 11 — the upload container and
+    the §4 convert-job queue — and the three OpenTelemetry ids that publish the FS-16 §9 metrics
+    (B2-14). Blobs also serves the §3.2 status route's reads and the user-delegation SAS its `done`
+    body carries (B2-09a). Everything else is the ASP.NET Core shared framework, which the Web SDK
+    adds implicitly: CORS, the status-code-pages middleware, the hosted-service base,
+    System.Text.Json, MultipartReader (Microsoft.AspNetCore.WebUtilities), IHttpClientFactory
+    (Microsoft.Extensions.Http) and the metrics API (System.Diagnostics.DiagnosticSource) all come
+    from there, and adding a package for any of them would be an M1-queue item for nothing.
 
     A package here is normally an M1-queue item first, because the pins in the root
     Directory.Packages.props and the rows in spec/dependency-policy.json are engine-lane files
-    (apps/README.md, "Dependencies"). All three are already both: ADR-010 pinned them (12.12.0,
-    12.29.1, 12.27.1) and their policy rows already name this project and its test project among
-    the five directories allowed to resolve them — as do the rows for the two transitives the
-    storage pair brings, Azure.Storage.Common and System.IO.Hashing. So this is the lane-local PR
+    (apps/README.md, "Dependencies"). All six are already both: ADR-010 pinned them (12.12.0,
+    12.29.1, 12.27.1, and the OpenTelemetry family at 1.18.0) and their policy rows already name
+    this project and its test project — as do the rows for the two transitives the storage pair
+    brings, Azure.Storage.Common and System.IO.Hashing, and the two the OpenTelemetry trio brings,
+    OpenTelemetry.Api and OpenTelemetry.Api.ProviderBuilderExtensions. So this is the lane-local PR
     that apps/README anticipated, not a new admission. B2-11's Azure.Data.Tables reference is what
-    first made build.yml's `dotnet restore apps/apps.sln` line live rather than inert; these two
-    add the ids DEP011 cross-checks next.
+    first made build.yml's `dotnet restore apps/apps.sln` line live rather than inert.
+
+    ADR-010 pinned BOTH OpenTelemetry sinks because the choice was Lane B's and had not been made.
+    It is made here, and it is OTLP: FS-16 §9 names the destination as Azure Monitor managed
+    Prometheus, which ingests over OTLP through the platform's OpenTelemetry agent, while
+    Azure.Monitor.OpenTelemetry.Exporter writes to Application Insights — a different store, and not
+    the one the §9 dashboards read. That pin is therefore now the unused one ADR-010 says to drop.
+
+    NOT OpenTelemetry.Instrumentation.AspNetCore, deliberately: §9 lists ten metrics and
+    http.server.* is not among them. See Metrics/PlaygroundApiTelemetry.cs.
 
     NOT Azure.Identity, deliberately and permanently: Azure.Core arrives with both packages and
     ships Azure.Identity.DefaultAzureCredential itself, so referencing the package as well makes
@@ -63,6 +72,19 @@
     <PackageReference Include="Azure.Storage.Blobs" />
     <!-- FS-16 §3.1 step 11 / §4: the convert-job queue. -->
     <PackageReference Include="Azure.Storage.Queues" />
+    <!-- FS-16 §9: the OTLP pipeline that publishes the metrics Rendlio.Playground.Telemetry
+         records. The exporter subscribes to a meter by NAME, so none of these three appears in a
+         signature anywhere outside Metrics/PlaygroundApiTelemetry.cs. -->
+    <PackageReference Include="OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The FS-16 §9 metric contract, shared with apps/converter-worker and the jobs. Zero NuGet
+         packages of its own, which is what keeps it outside the OpenTelemetry policy rows'
+         `projects` lists — its project file has the whole argument. -->
+    <ProjectReference Include="..\..\..\playground-telemetry\src\Rendlio.Playground.Telemetry\Rendlio.Playground.Telemetry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

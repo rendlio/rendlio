@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Api.Samples;
+using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -30,6 +31,13 @@ public sealed partial class LaneDocumentationTests
         PlaygroundSettings.ClientIpHeaderKey,
         PlaygroundSettings.StorageAccountKey,
         PlaygroundSettings.StorageEmulatorKey,
+
+        // Not PlaygroundSettings members: the FS-16 §9 exporter's two settings are read by the
+        // shared Rendlio.Playground.Telemetry, because the converter worker and the jobs read the
+        // same two. They are still PLAY_* names this service reads, so they belong on this roster —
+        // which is what the README-completeness rows below check in both directions.
+        PlaygroundTelemetrySettings.EndpointKey,
+        PlaygroundTelemetrySettings.ProtocolKey,
     ];
 
     [Fact]
@@ -134,19 +142,19 @@ public sealed partial class LaneDocumentationTests
     [Fact]
     public void The_readme_carries_the_FS_16_section_9_metric_names_and_every_reason_label()
     {
-        // The names and the labels are the contract B2-14's exporter and the ops dashboards are
+        // The names and the labels are the contract the OTLP exporter and the ops dashboards are
         // written against, and this README is where an operator reads them.
         string readme = LaneFiles.ReadText(LaneFiles.ReadmeRelativePath);
 
-        readme.ShouldContain(Metrics.UploadMetricNames.UploadsTotal, Case.Sensitive);
-        readme.ShouldContain(Metrics.UploadMetricNames.UploadRejectedTotal, Case.Sensitive);
+        readme.ShouldContain(PlaygroundMetricNames.UploadsTotal, Case.Sensitive);
+        readme.ShouldContain(PlaygroundMetricNames.UploadRejectedTotal, Case.Sensitive);
 
-        foreach (string reason in Metrics.UploadRejectionReasons.All)
+        foreach (string reason in UploadRejectionReasons.All)
         {
             readme.ShouldContain(reason, Case.Sensitive);
         }
 
-        foreach (string outcome in Metrics.UploadOutcomes.All)
+        foreach (string outcome in UploadOutcomes.All)
         {
             readme.ShouldContain(outcome, Case.Sensitive);
         }

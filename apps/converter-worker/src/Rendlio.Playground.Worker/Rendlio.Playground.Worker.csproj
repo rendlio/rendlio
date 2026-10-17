@@ -6,12 +6,22 @@
     process boundary (FS-00 §4, FS-16 §1), which is what lets swap day replace one binary in the
     image (B2-06/B2-20) instead of rebuilding this service.
 
-    TWO NuGet packages, and no third without an M1-queue item first. B2-04 shipped this project
+    FIVE NuGet packages, and no sixth without an M1-queue item first. B2-04 shipped this project
     with ZERO, because the root Directory.Packages.props and spec/dependency-policy.json are
     engine-lane files (apps/README.md, "Dependencies") and this directory was named in NO policy
     row's `projects` list — so the first PackageReference from here was DEP008 and reddened the
-    ENGINE's build.yml for everyone. RE-358 widened those rows; B2-04b (this) is the item that
-    consumes the widening, and Azure.Storage.Blobs / Azure.Storage.Queues are what it spends it on.
+    ENGINE's build.yml for everyone. RE-358 widened those rows; B2-04b spent the widening on
+    Azure.Storage.Blobs / Azure.Storage.Queues, and B2-14 spends it again on the three OpenTelemetry
+    ids below. Both are the lane-local PR apps/README.md anticipated rather than a new admission.
+
+    The FS-16 §9 exporter's own closure is exactly five ids — measured, not assumed: those three
+    plus OpenTelemetry.Api and OpenTelemetry.Api.ProviderBuilderExtensions, because everything else
+    the OpenTelemetry packages want is already in the shared framework below.
+
+    OTLP and NOT Azure.Monitor.OpenTelemetry.Exporter, which ADR-010 pinned as the other candidate:
+    FS-16 §9's destination is Azure Monitor managed Prometheus, which ingests over OTLP through the
+    platform's OpenTelemetry agent, while the Azure Monitor exporter writes to Application Insights.
+    See Diagnostics/WorkerTelemetry.cs.
 
     Azure.Core is NOT referenced and must not be: it arrives transitively under both, and it is also
     the home of DefaultAzureCredential. Azure.Identity is likewise not referenced — both assemblies
@@ -28,10 +38,10 @@
 
     The generic host still arrives as a FrameworkReference rather than a package.
     Microsoft.AspNetCore.App 10.0.11 carries Microsoft.Extensions.Hosting, .Hosting.Abstractions,
-    .DependencyInjection, .Configuration.*, .Logging.* and .Options — the whole of what
-    Host.CreateApplicationBuilder and BackgroundService need — so `Microsoft.Extensions.Hosting` as
-    a package would add nothing but a policy problem. Same mechanism the API's own test project
-    already uses.
+    .DependencyInjection, .Configuration.*, .Logging.*, .Options and
+    System.Diagnostics.DiagnosticSource — the whole of what Host.CreateApplicationBuilder,
+    BackgroundService and the metrics API need — so `Microsoft.Extensions.Hosting` as a package
+    would add nothing but a policy problem. Same mechanism the API's own test project already uses.
 
     ONE DEPLOYMENT CONSEQUENCE, stated here so the Dockerfile (B2-06) cannot get it wrong: the image
     base must be the ASP.NET runtime (mcr.microsoft.com/dotnet/aspnet:10.0), not
@@ -62,6 +72,22 @@
   <ItemGroup>
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="Azure.Storage.Queues" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- FS-16 §9: the OTLP pipeline that publishes the metrics Rendlio.Playground.Telemetry
+         records. The exporter subscribes to a meter by NAME, so none of these three appears in a
+         signature anywhere outside Diagnostics/WorkerTelemetry.cs. -->
+    <PackageReference Include="OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The FS-16 §9 metric contract, shared with apps/playground-api and the jobs. Zero NuGet
+         packages of its own, which is what keeps it outside the OpenTelemetry policy rows'
+         `projects` lists — its project file has the whole argument. -->
+    <ProjectReference Include="..\..\..\playground-telemetry\src\Rendlio.Playground.Telemetry\Rendlio.Playground.Telemetry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

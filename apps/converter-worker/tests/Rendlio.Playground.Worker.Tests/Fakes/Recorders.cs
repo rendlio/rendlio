@@ -1,53 +1,152 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Telemetry;
 using Rendlio.Playground.Worker.Cli;
 using Rendlio.Playground.Worker.Diagnostics;
 using Rendlio.Playground.Worker.Outputs;
 
 namespace Rendlio.Playground.Worker.Tests.Fakes;
 
-/// <summary>One <see cref="IMetrics.Count"/> or <see cref="IMetrics.Measure"/> call.</summary>
+/// <summary>One FS-16 §9 metric call, as a call site made it.</summary>
 /// <param name="Name">The metric name.</param>
-/// <param name="Value">The count or the measurement.</param>
-/// <param name="Dimensions">The dimensions, or an empty map.</param>
+/// <param name="Value">The count, or the measurement.</param>
+/// <param name="Dimensions">The labels, or an empty map.</param>
 internal sealed record RecordedMetric(string Name, double Value, IReadOnlyDictionary<string, string> Dimensions)
 {
-    /// <summary>The value of one dimension, or <see langword="null"/>.</summary>
-    /// <param name="name">The dimension name.</param>
+    /// <summary>The value of one label, or <see langword="null"/>.</summary>
+    /// <param name="name">The label name.</param>
     /// <returns>The value.</returns>
     internal string? Dimension(string name) =>
         Dimensions.TryGetValue(name, out string? value) ? value : null;
 }
 
-/// <summary>An <see cref="IMetrics"/> that keeps every call.</summary>
-internal sealed class RecordingMetrics : IMetrics
+/// <summary>An <see cref="IPlaygroundMetrics"/> that keeps every call.</summary>
+/// <remarks>
+/// <para><b>It records what the CALL SITE passed, before any of the recorder's own filtering.</b>
+/// That is deliberate and it is what makes <see cref="PrivacyTests"/> mean something: the real
+/// <c>PlaygroundMeter</c> drops a label value that is not registry-shaped, so a job runner that
+/// handed it a sheet name would leak nothing in production and would still be a bug. Here the value
+/// arrives unfiltered and the assertion sees it.</para>
+/// <para><b>The closed-set arguments are checked exactly as the real recorder checks them</b>, so a
+/// call site passing a status FS-16 §9 does not list fails here rather than passing against a fake
+/// and throwing in production. The values that come from outside — ids, codes, templates, exit
+/// codes — are not checked, for the reason above.</para>
+/// </remarks>
+internal sealed class RecordingMetrics : IPlaygroundMetrics
 {
     private static readonly IReadOnlyDictionary<string, string> NoDimensions =
         new Dictionary<string, string>(StringComparer.Ordinal);
 
     private readonly List<RecordedMetric> _counts = [];
     private readonly List<RecordedMetric> _measurements = [];
+    private readonly List<long?> _queueDepths = [];
 
-    /// <summary>Every <see cref="Count"/> call, in order.</summary>
+    /// <summary>Every counter increment, in order.</summary>
     internal IReadOnlyList<RecordedMetric> Counts => _counts;
 
-    /// <summary>Every <see cref="Measure"/> call, in order.</summary>
+    /// <summary>Every histogram record, in order.</summary>
     internal IReadOnlyList<RecordedMetric> Measurements => _measurements;
 
-    /// <inheritdoc />
-    public void Count(string name, long value = 1, IReadOnlyDictionary<string, string>? dimensions = null)
+    /// <summary>Every queue-depth observation, in order. <see langword="null"/> is a withdrawal.</summary>
+    /// <remarks>
+    /// A snapshot taken under the same lock the writer holds, for the reason
+    /// <see cref="RecordingLoggerProvider.Lines"/> does the same: this one list is written from a
+    /// BACKGROUND thread — <see cref="Diagnostics.QueueDepthMonitor"/> polls on its own cadence —
+    /// while the row that started the monitor reads it. The other collections here are written only
+    /// by the job runner, on the row's own thread.
+    /// </remarks>
+    internal IReadOnlyList<long?> QueueDepths
     {
-        ArgumentNullException.ThrowIfNull(name);
-        _counts.Add(new RecordedMetric(name, value, dimensions ?? NoDimensions));
+        get
+        {
+            lock (_queueDepths)
+            {
+                return [.. _queueDepths];
+            }
+        }
+    }
+
+    /// <summary>Every call on one metric, counters and histograms alike.</summary>
+    /// <param name="name">The metric name, e.g. <see cref="PlaygroundMetricNames.ConversionsTotal"/>.</param>
+    /// <returns>The calls, in order.</returns>
+    internal IReadOnlyList<RecordedMetric> On(string name) =>
+        [.. _counts.Concat(_measurements).Where(metric => metric.Name == name)];
+
+    /// <inheritdoc />
+    public void UploadAccepted() =>
+        Count(PlaygroundMetricNames.UploadsTotal, PlaygroundMetricLabels.Outcome, UploadOutcomes.Accepted);
+
+    /// <inheritdoc />
+    public void UploadRejected(string? reason)
+    {
+        Count(PlaygroundMetricNames.UploadsTotal, PlaygroundMetricLabels.Outcome, UploadOutcomes.Rejected);
+
+        if (reason is not null)
+        {
+            Count(PlaygroundMetricNames.UploadRejectedTotal, PlaygroundMetricLabels.Reason, reason);
+        }
     }
 
     /// <inheritdoc />
-    public void Measure(string name, double value, IReadOnlyDictionary<string, string>? dimensions = null)
+    public void ConversionCompleted(string status)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        _measurements.Add(new RecordedMetric(name, value, dimensions ?? NoDimensions));
+        ArgumentNullException.ThrowIfNull(status);
+        ConversionStatuses.All.ShouldContain(status, "FS-16 §9 fixes this counter's status values");
+
+        Count(PlaygroundMetricNames.ConversionsTotal, PlaygroundMetricLabels.Status, status);
     }
+
+    /// <inheritdoc />
+    public void ConversionDuration(TimeSpan elapsed) =>
+        _measurements.Add(new RecordedMetric(
+            PlaygroundMetricNames.ConversionDurationSeconds, elapsed.TotalSeconds, NoDimensions));
+
+    /// <inheritdoc />
+    public void EngineExited(int exitCode) =>
+        Count(
+            PlaygroundMetricNames.EngineExitCodeTotal,
+            PlaygroundMetricLabels.Code,
+            exitCode.ToString(CultureInfo.InvariantCulture));
+
+    /// <inheritdoc />
+    public void ReportFeature(string? featureId, string? status) =>
+        _counts.Add(new RecordedMetric(
+            PlaygroundMetricNames.ReportFeatureStatusTotal,
+            1,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [PlaygroundMetricLabels.FeatureId] = featureId ?? string.Empty,
+                [PlaygroundMetricLabels.Status] = status ?? string.Empty,
+            }));
+
+    /// <inheritdoc />
+    public void ReportWarning(string? code) =>
+        Count(PlaygroundMetricNames.ReportWarningTotal, PlaygroundMetricLabels.WarningCode, code ?? string.Empty);
+
+    /// <inheritdoc />
+    public void EmailSent(string? templateName) =>
+        Count(PlaygroundMetricNames.EmailsSentTotal, PlaygroundMetricLabels.Template, templateName ?? string.Empty);
+
+    /// <inheritdoc />
+    public void CleanupDeletedBlobs(long count) =>
+        _counts.Add(new RecordedMetric(
+            PlaygroundMetricNames.CleanupDeletedBlobsTotal, count, NoDimensions));
+
+    /// <inheritdoc />
+    public void ObserveQueueDepth(long? depth)
+    {
+        lock (_queueDepths)
+        {
+            _queueDepths.Add(depth);
+        }
+    }
+
+    private void Count(string name, string label, string value) =>
+        _counts.Add(new RecordedMetric(
+            name,
+            1,
+            new Dictionary<string, string>(StringComparer.Ordinal) { [label] = value }));
 }
 
 /// <summary>One <see cref="IOpsAlerter.AlertAsync"/> call.</summary>

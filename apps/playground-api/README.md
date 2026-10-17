@@ -199,6 +199,8 @@ become one** — a credential belongs in Key Vault, never in a service flag.
 | `PLAY_RATE_PER_HOUR` | `10` | Requests per wall-clock hour per caller, conversions and diagnoses combined. |
 | `PLAY_RATE_PER_DAY` | `30` | Requests per UTC day per caller, likewise. |
 | `PLAY_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header the caller's address is read from. Blank means "the socket address alone". |
+| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | The OTLP collector the FS-16 §9 metrics are exported to. Absolute `http`/`https`. |
+| `PLAY_OTEL_PROTOCOL` | `grpc` | Which OTLP transport: `grpc` or `http/protobuf`. |
 
 **One account, one emulator string, and two features reading the pair.** There is deliberately no
 third storage variable: the account name is validated once and the blob endpoint is *composed* from
@@ -216,7 +218,16 @@ number (`+10`, ` 10`, `10.0`, `0`), a `PLAY_RATELIMITS_TABLE` that is not a lega
 `PLAY_JOBS_QUEUE` that is not a legal Azure queue name, a
 `PLAY_CLIENT_IP_HEADER` that is not an RFC 9110 token, a `PLAY_STORAGE_ACCOUNT` that is not a bare
 account name, and **both** storage settings being set at once — which of the two would win is
-otherwise an accident of provider order rather than a decision.
+otherwise an accident of provider order rather than a decision. It covers the two telemetry
+settings too: an endpoint that is not an absolute `http`/`https` URI, and a protocol that is
+neither of the two spellings. A revision that meant `http/protobuf` and typed `http` would
+otherwise export over gRPC to a port nothing is listening on, and the failure would be an empty
+dashboard rather than a message.
+
+The last two are read by `Rendlio.Playground.Telemetry` rather than by `PlaygroundSettings`,
+because the converter worker and the jobs read the same two names. They are still `PLAY_*`
+settings this service reads, so they are on this table and on the roster
+`LaneDocumentationTests` checks it against, in both directions.
 
 **None of those refusals echoes the value it is refusing.** The one thing an operator plausibly
 pastes into either storage setting by mistake is a connection string carrying an `AccountKey`, and a
@@ -646,7 +657,8 @@ a missing feature, and the strictness is what keeps it out.
 
 ### Metrics — FS-16 §9
 
-Two counters, on the `Rendlio.Playground.Api` meter, by §9's exact names and label values:
+Two of the ten §9 metrics are this service's, on the shared `Rendlio.Playground` meter, by §9's
+exact names and label values:
 
 - `rendlio_play_uploads_total{outcome=accepted|rejected}`
 - `rendlio_play_upload_rejected_total{reason=size|rate|turnstile|extension|magic|encrypted|options|disabled}`
@@ -654,13 +666,27 @@ Two counters, on the `Rendlio.Playground.Api` meter, by §9's exact names and la
 **One pair for both POST routes, with no `mode` dimension** — a diagnose rejection counts in the same
 series a conversion's does, and §3.4's own refusal counts under `options` because it *is* step 8
 (`[OPEN]` 16). **No label value is ever derived from the request** — only those constants reach an
-instrument, and
-the meter refuses anything else rather than publishing it. A metric dimension is as public as a log
-line and is retained longer. The exporter that publishes them is B2-14; it subscribes to the meter
-by name and changes nothing here, which is why the counters exist before it does — a counter added
-at the same time as its exporter is a counter nobody has ever seen fire. §9 gives no `reason` for
-step 4, so a `missing_field` rejection counts in `rendlio_play_uploads_total` and is silent in the
-breakdown (`[OPEN]` 12).
+instrument, and the recorder refuses anything else rather than publishing it. A metric dimension is
+as public as a log line and is retained longer. §9 gives no `reason` for step 4, so a `missing_field`
+rejection counts in `rendlio_play_uploads_total` and is silent in the breakdown (`[OPEN]` 12).
+
+The names, the labels and the recorder are `apps/playground-telemetry/` — one component for the API,
+the converter worker and the jobs, so the whole §9 table is pinned by one snapshot test rather than
+one per lane. What is here is the wiring: `Metrics/PlaygroundApiTelemetry.cs` registers the recorder
+and, when `PLAY_OTEL_ENDPOINT` is set, an OTLP exporter that subscribes to the meter by name. With
+no endpoint the instruments are still created and still recorded, so `dotnet-counters` shows both
+counters in the local loop with no collector anywhere.
+
+**OTLP, and not `Azure.Monitor.OpenTelemetry.Exporter`.** §9's destination is Azure Monitor *managed
+Prometheus*, which ingests over OTLP through the platform's OpenTelemetry agent; the Azure Monitor
+exporter writes to Application Insights instead — a different store, queried a different way, and
+not the one the §9 dashboards read. ADR-010 pinned both sinks precisely so this choice could be made
+inside a Lane B PR, and says to drop the unused pin once the choice has stood; that follow-up is
+filed.
+
+**No `OpenTelemetry.Instrumentation.AspNetCore`.** §9 lists ten metrics and `http.server.*` is not
+among them. Publishing metrics the FS does not name is the same gold-plating as adding a label it
+does not name, and the expensive kind — request metrics carry a route dimension.
 
 ### With no storage account, the route answers 501
 
