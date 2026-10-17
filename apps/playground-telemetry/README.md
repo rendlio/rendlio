@@ -120,9 +120,10 @@ refused there — a revision that boots clean, records every instrument, and lea
 empty with nothing said. gRPC carries the signal in the method name rather than the path and is
 unaffected, which is why the default transport hides it. `PlaygroundTelemetrySettings.ExporterEndpoint`
 is what a host passes on, so one value works under either protocol and switching `PLAY_OTEL_PROTOCOL`
-alone moves a revision between transports; an address already ending in `/v1/metrics` is left as
-written. Both hosts' `OtlpExporterWiringTests` assert the URL the exporter is actually given, which is
-the only place it is observable — the SDK's `AppendSignalPathToEndpoint` is internal to it.
+alone moves a revision between transports; an address already ending in `/v1/metrics` is not given a
+second one, and either spelling of it — with or without a trailing slash — derives the same URL. Both
+hosts' `OtlpExporterWiringTests` assert the URL the exporter is actually given, which is the only
+place it is observable — the SDK's `AppendSignalPathToEndpoint` is internal to it.
 
 Both are in the `PLAY_*` family and **not** the OpenTelemetry SDK's own `OTEL_*` variables: those
 are read by the SDK before any of this code runs, which would make the exported endpoint depend on

@@ -1,9 +1,11 @@
 using System.Net;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
+using Rendlio.Playground.Api.Metrics;
 using Rendlio.Playground.Telemetry;
 
 namespace Rendlio.Playground.Api.Tests;
@@ -69,10 +71,34 @@ public sealed class OtlpExporterWiringTests
         var exported = new ExportedRequests();
 
         using WebApplication app = BuildWithExporter("http://collector.internal:4317", "grpc", exported);
+        MeterProvider provider = app.Services.GetRequiredService<MeterProvider>();
 
-        app.Services.GetRequiredService<MeterProvider>().ShouldNotBeNull();
+        provider.ShouldNotBeNull();
         app.Services.GetRequiredService<PlaygroundTelemetrySettings>().Protocol
             .ShouldBe(PlaygroundTelemetrySettings.ProtocolGrpc);
+
+        // ROUND 2 [Low]: and this row now checks the attributes its own comment is about. The
+        // service name was the one part of the published identity nothing held — the ten metric
+        // names, the meter name and the meter version are literals in MetricNameSnapshotTests for
+        // the reason its remark gives, that a rename breaks every series grouped on it, and
+        // `service.name` carries the identical remark and was pinned by nothing at all.
+        //
+        // Asserted on the wire rather than as a constant echo, because the two ways of losing it are
+        // different: a rename changes the literal, and deleting ConfigureResource leaves the literal
+        // untouched and publishes an SDK-generated `unknown_service:*` instead. The protobuf encodes
+        // attribute values as raw UTF-8, so the bytes are the observation; the literal below is the
+        // snapshot half.
+        PlaygroundApiTelemetry.ServiceName.ShouldBe("playground-api");
+
+        app.Services.GetRequiredService<IPlaygroundMetrics>().UploadAccepted();
+        provider.ForceFlush(FlushTimeoutMilliseconds);
+
+        exported.Bodies.ShouldNotBeEmpty("nothing was exported, so this row asserts nothing");
+        exported.Bodies.ShouldContain(
+            body => Encoding.UTF8.GetString(body).Contains(
+                PlaygroundApiTelemetry.ServiceName,
+                StringComparison.Ordinal),
+            "no exported payload carried the service.name resource attribute");
     }
 
     [Fact]
@@ -107,10 +133,11 @@ public sealed class OtlpExporterWiringTests
             configureServices: services => services.Configure<OtlpExporterOptions>(
                 options => options.HttpClientFactory = () => new HttpClient(new CapturingHandler(exported))));
 
-    /// <summary>Every URL the exporter posted to, in order.</summary>
+    /// <summary>Every URL the exporter posted to, and every payload it sent, in order.</summary>
     private sealed class ExportedRequests
     {
         private readonly List<Uri> _urls = [];
+        private readonly List<byte[]> _bodies = [];
 
         internal IReadOnlyList<Uri> Urls
         {
@@ -124,11 +151,24 @@ public sealed class OtlpExporterWiringTests
             }
         }
 
-        internal void Add(Uri url)
+        /// <summary>The serialized OTLP requests — resource attributes included.</summary>
+        internal IReadOnlyList<byte[]> Bodies
+        {
+            get
+            {
+                lock (_urls)
+                {
+                    return [.. _bodies];
+                }
+            }
+        }
+
+        internal void Add(Uri url, byte[] body)
         {
             lock (_urls)
             {
                 _urls.Add(url);
+                _bodies.Add(body);
             }
         }
     }
@@ -140,8 +180,8 @@ public sealed class OtlpExporterWiringTests
     /// handler that overrode only the async half would throw <see cref="NotSupportedException"/>
     /// inside the exporter, be swallowed as "failed to reach collector", and leave the
     /// <c>http/protobuf</c> row asserting nothing.</para>
-    /// <para><c>200 OK</c> with an empty body: this suite asks where the request went, not what came
-    /// back.</para>
+    /// <para><c>200 OK</c> with an empty body: this suite asks where the request went and what it
+    /// carried, not what came back.</para>
     /// </remarks>
     private sealed class CapturingHandler : HttpMessageHandler
     {
@@ -157,7 +197,16 @@ public sealed class OtlpExporterWiringTests
             CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
-            _exported.Add(request.RequestUri!);
+
+            // Read synchronously, on the exporter's own thread: the OTLP payload is a buffer the
+            // exporter has already serialized, so this completes without ever yielding, and the
+            // alternative — recording the content and reading it after ForceFlush — would read a
+            // stream the exporter has since disposed.
+            byte[] body = request.Content is { } content
+                ? content.ReadAsByteArrayAsync(cancellationToken).GetAwaiter().GetResult()
+                : [];
+
+            _exported.Add(request.RequestUri!, body);
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
 

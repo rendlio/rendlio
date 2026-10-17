@@ -457,6 +457,12 @@ What is here is `Diagnostics/WorkerTelemetry.cs`: one `AddMeter` and, when `PLAY
 set, an OTLP exporter. With no endpoint the instruments still record, so `dotnet-counters` shows
 every one of the six in the local loop.
 
+Every series this service publishes carries `service.name=converter-worker`, which is how a dashboard
+tells its metrics from `playground-api`'s under the same ten names. It is fixed in code rather than
+configurable — a service that could be renamed per revision would break every query grouped on it —
+and `OtlpExporterWiringTests` reads it back out of an exported payload, not out of the constant, so
+deleting the `ConfigureResource` call fails there too.
+
 ## Building and testing
 
 ```bash
@@ -509,7 +515,11 @@ injected), puts FS-16 §4's message on a real queue base64-encoded exactly as `p
 and asserts that `results/{jobId}/status.json` lands with the right content type in a private
 container and that the message is gone. The rest pin what only exists at the boundary: the base64
 decode, the pop-receipt delete, the visibility lease, that `dequeueCount` is the *service's* count,
-and the `QueueNotFound` of W-OPEN-6.
+the `QueueNotFound` of W-OPEN-6, and — for the third verb, the one behind FS-16 §9's
+`rendlio_play_queue_depth` — that the depth is the service's own count, that a message being
+converted right now is still in it, and that a queue which was never created **faults** rather than
+answering zero. That last one is load-bearing in the other direction: zero is the number an
+autoscaler acts on, so `QueueDepthMonitor` withdraws the gauge instead (see `IJobQueue`).
 
 **They are never skipped when storage is missing** — they hard-fail with the command that fixes it.
 `AzureJobQueue` and `AzureJobBlobStore` have no other coverage, so a suite that went green without

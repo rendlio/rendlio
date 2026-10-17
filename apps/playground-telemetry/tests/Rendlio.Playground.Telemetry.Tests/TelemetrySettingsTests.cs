@@ -65,6 +65,11 @@ public sealed class TelemetrySettingsTests
     // second copy of it.
     [InlineData("https://collector.internal:4318/v1/metrics", "http/protobuf", "https://collector.internal:4318/v1/metrics")]
     [InlineData("https://collector.internal:4318/V1/Metrics", "http/protobuf", "https://collector.internal:4318/V1/Metrics")]
+    // ROUND 2 [Low]: the same trailing slash the base-address row two up has trimmed all along. The
+    // full form used to keep it, so the two spellings of one collector produced two URLs — and this
+    // is the branch nothing exercised, in a derivation that exists precisely so no endpoint shape
+    // silently goes nowhere.
+    [InlineData("https://collector.internal:4318/v1/metrics/", "http/protobuf", "https://collector.internal:4318/v1/metrics")]
     public void Given_an_endpoint_When_the_exporter_url_is_derived_Then_the_signal_path_is_the_protocol_s(
         string endpoint,
         string protocol,

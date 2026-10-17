@@ -180,6 +180,56 @@ public sealed class AzureStorageRoundTripTests
     }
 
     [Fact]
+    public async Task Given_a_queue_holding_messages_When_the_depth_is_asked_Then_it_is_the_services_own_count()
+    {
+        // ROUND 2 [Medium]: the third verb, and the one behind FS-16 §9's rendlio_play_queue_depth.
+        // Everything else in the lane sees it through InMemoryJobQueue, which cannot be wrong about a
+        // count it keeps itself — so what went unchecked without this row is the claim the adapter
+        // makes: that QueueProperties.ApproximateMessagesCountLong is the number an operator's
+        // dashboard and KEDA's queueLength both act on.
+        string queue = _azurite.QueueName(nameof(Given_a_queue_holding_messages_When_the_depth_is_asked_Then_it_is_the_services_own_count));
+        QueueClient producer = _azurite.Queues().GetQueueClient(queue);
+        await producer.CreateIfNotExistsAsync();
+
+        var consumer = new AzureJobQueue(_azurite.Queues(), queue, WorkerSettings.VisibilityTimeout);
+
+        (await consumer.ApproximateDepthAsync(CancellationToken.None)).ShouldBe(0L);
+
+        for (int message = 0; message < 3; message++)
+        {
+            await producer.SendMessageAsync(BinaryData.FromString(JobMessages.Body()), null, null);
+        }
+
+        (await consumer.ApproximateDepthAsync(CancellationToken.None)).ShouldBe(3L);
+
+        // And a message being converted right now still counts. The gauge is what an autoscaler acts
+        // on, so a depth that dropped as each replica took its message would read as an idle service
+        // at the moment it is busiest. The lease row below measures the same property from the
+        // producer's side; this asks it through the port that feeds the gauge.
+        (await consumer.ReceiveAsync(CancellationToken.None)).ShouldNotBeNull();
+        (await consumer.ApproximateDepthAsync(CancellationToken.None)).ShouldBe(3L);
+    }
+
+    [Fact]
+    public async Task Given_a_queue_that_was_never_created_When_the_depth_is_asked_Then_it_faults_rather_than_reporting_it_empty()
+    {
+        // The same decision as the receive above, and the reason the adapter's remark spells it out:
+        // QueueDepthMonitor is the one place that decides what an unreadable depth does to the gauge,
+        // and it withdraws the gauge and logs. An adapter that answered 0 for a queue it could not
+        // reach would make a storage outage indistinguishable from an idle service — and 0 is the
+        // number that scales the service to nothing.
+        var consumer = new AzureJobQueue(
+            _azurite.Queues(),
+            _azurite.QueueName(nameof(Given_a_queue_that_was_never_created_When_the_depth_is_asked_Then_it_faults_rather_than_reporting_it_empty)),
+            WorkerSettings.VisibilityTimeout);
+
+        RequestFailedException failure = await Should.ThrowAsync<RequestFailedException>(
+            async () => await consumer.ApproximateDepthAsync(CancellationToken.None));
+
+        failure.Status.ShouldBe(404);
+    }
+
+    [Fact]
     public async Task Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible()
     {
         // The visibility timeout is not decoration: FS-16 §4 pins it above the 90 s hard kill so a

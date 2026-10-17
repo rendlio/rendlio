@@ -185,6 +185,40 @@ public sealed partial class NoContentInTelemetryTests
         ]).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void A_brace_inside_a_call_s_arguments_does_not_split_the_call_at_it()
+    {
+        // ROUND 2 [Low], and the shape that made it worth fixing rather than only documenting:
+        // BeginScope with a dictionary is the standard way to attach fields to every line in a
+        // block, and the fields it would attach are the ones this list forbids. The brace rule used
+        // to end the statement at the initializer, leaving `_logger` in one half and `FileName` in
+        // the other — a leak reported by neither filter, written the way the framework's own
+        // documentation writes it.
+        ScanFor(
+        [
+            "        using IDisposable? scope = _logger.BeginScope(new Dictionary<string, object>",
+            "        {",
+            "            [\"file\"] = request.FileName,",
+            "        });",
+        ]).ShouldBe([(1, "FileName")]);
+    }
+
+    [Fact]
+    public void A_parenthesis_inside_a_string_literal_does_not_hold_the_statement_open()
+    {
+        // The cost of counting parentheses at all, and why the count skips literals: an unbalanced
+        // one inside a string would otherwise wedge the count open and no terminator would end the
+        // block — the whole snippet would fold into one statement. The line number is the assertion:
+        // the offence is the call on line 3, not a block joined onto the `if` on line 1.
+        ScanFor(
+        [
+            "        if (Contains(line, \"(\"))",
+            "        {",
+            "            Rejected(_logger, request.ClientIp);",
+            "        }",
+        ]).ShouldBe([(3, "ClientIp")]);
+    }
+
     /// <summary>Runs both filters over one snippet, the way the scan runs them over a file.</summary>
     /// <param name="lines">The snippet.</param>
     /// <returns>The 1-based statement start line and the identifier, per offence.</returns>
@@ -204,16 +238,30 @@ public sealed partial class NoContentInTelemetryTests
     /// <param name="lines">A source file's lines.</param>
     /// <returns>Each statement, with the 1-based line it starts on.</returns>
     /// <remarks>
-    /// A statement ends at a line whose last character is <c>;</c>, <c>{</c> or <c>}</c>, or at a
-    /// blank line. That is a boundary rule rather than a parse — counting parentheses would need to
-    /// know which of them are inside a string literal — and it errs the safe way: the only thing a
-    /// wrong boundary can do is join or split two statements, and both filters have to match the
-    /// same text for anything to be reported.
+    /// <para>A statement ends at a line whose last character is <c>;</c>, <c>{</c> or <c>}</c> and
+    /// that leaves no parenthesis open, or at a blank line. That is a boundary rule rather than a
+    /// parse.</para>
+    /// <para><b>ROUND 2 [Low]: which direction it errs in, because the two are not equally safe.</b>
+    /// Joining two statements can only over-report — both filters still have to match the joined
+    /// text, and a false offender is loud. SPLITTING one statement is the direction that loses a
+    /// leak, because it puts the logger token in one half and the forbidden identifier in the other,
+    /// which is exactly the failure the line filter had. Terminating on a bare <c>{</c> did that to
+    /// every call whose arguments contain a brace: <c>_logger.BeginScope(new Dictionary&lt;string,
+    /// object&gt; { … })</c> — the standard idiom for precisely the fields this list forbids — was
+    /// cut at its initializer and passed silently. So a terminator that sits inside an unclosed
+    /// parenthesis is not a boundary.</para>
+    /// <para><b>Measured over the three scanned trees rather than predicted.</b> The fold goes from
+    /// 3215 statements to 3183; the longest is 16 lines either way; and the count that matters — how
+    /// many folded statements end while a parenthesis is still open, which is the split this exists
+    /// to stop — goes from 17 to 6. The six that remain are blank-line flushes, and that floor is
+    /// deliberate: a blank line ends a statement whatever the count says, so a parenthesis
+    /// <see cref="OpenParentheses"/> gets wrong can never swallow more than one block.</para>
     /// </remarks>
     private static IEnumerable<(int Line, string Text)> LogicalStatements(string[] lines)
     {
         var statement = new StringBuilder();
         int start = 0;
+        int open = 0;
 
         for (int i = 0; i < lines.Length; i++)
         {
@@ -229,6 +277,7 @@ public sealed partial class NoContentInTelemetryTests
                 {
                     yield return (start + 1, statement.ToString());
                     statement.Clear();
+                    open = 0;
                 }
 
                 continue;
@@ -244,11 +293,13 @@ public sealed partial class NoContentInTelemetryTests
             }
 
             statement.Append(trimmed);
+            open += OpenParentheses(trimmed);
 
-            if (trimmed[^1] is ';' or '{' or '}')
+            if (open <= 0 && trimmed[^1] is ';' or '{' or '}')
             {
                 yield return (start + 1, statement.ToString());
                 statement.Clear();
+                open = 0;
             }
         }
 
@@ -256,6 +307,82 @@ public sealed partial class NoContentInTelemetryTests
         {
             yield return (start + 1, statement.ToString());
         }
+    }
+
+    /// <summary>
+    /// How many parentheses a line leaves open, counting neither those inside a string or character
+    /// literal nor those in a trailing comment.
+    /// </summary>
+    /// <remarks>
+    /// Enough of a lexer for the boundary rule and deliberately no more: quoted and character
+    /// literals with their backslash escapes, the doubled quote of a verbatim string, and <c>//</c>.
+    /// A literal that does not close on its own line — a multi-line verbatim or raw string, of which
+    /// the scanned trees contain none — is read as closing at the end of it. That mistake goes in
+    /// the joining direction, which over-reports rather than passing a leak, and the blank line
+    /// <see cref="LogicalStatements"/> flushes on is its floor.
+    /// </remarks>
+    /// <param name="line">One trimmed source line.</param>
+    /// <returns>The net count, negative when the line closes more than it opens.</returns>
+    private static int OpenParentheses(string line)
+    {
+        int open = 0;
+
+        for (int i = 0; i < line.Length; i++)
+        {
+            switch (line[i])
+            {
+                case '(':
+                    open++;
+                    break;
+                case ')':
+                    open--;
+                    break;
+                case '"':
+                case '\'':
+                    i = EndOfLiteral(line, i);
+                    break;
+                case '/' when i + 1 < line.Length && line[i + 1] == '/':
+                    return open;
+                default:
+                    break;
+            }
+        }
+
+        return open;
+    }
+
+    /// <summary>The index of the quote that closes a literal, or the line's last index.</summary>
+    /// <param name="line">The line.</param>
+    /// <param name="start">The index of the opening quote.</param>
+    /// <returns>The index to continue scanning from.</returns>
+    private static int EndOfLiteral(string line, int start)
+    {
+        char quote = line[start];
+        bool verbatim = quote == '"' && start > 0 && line[start - 1] == '@';
+
+        for (int i = start + 1; i < line.Length; i++)
+        {
+            if (!verbatim && line[i] == '\\')
+            {
+                i++;
+                continue;
+            }
+
+            if (line[i] != quote)
+            {
+                continue;
+            }
+
+            if (verbatim && i + 1 < line.Length && line[i + 1] == quote)
+            {
+                i++;
+                continue;
+            }
+
+            return i;
+        }
+
+        return line.Length - 1;
     }
 
     private static bool Mentions(string statement, string identifier) => Regex.IsMatch(
