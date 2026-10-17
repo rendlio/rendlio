@@ -75,7 +75,11 @@ internal static class WorkerTelemetry
                 .AddMeter(PlaygroundMetricNames.MeterName)
                 .AddOtlpExporter((exporter, _) =>
                 {
-                    exporter.Endpoint = telemetry.Endpoint!;
+                    // ExporterEndpoint and not Endpoint: setting this property in code turns the
+                    // SDK's own signal-path append off, so over http/protobuf the exporter has to be
+                    // given the /v1/metrics URL itself or it posts to the collector's root and every
+                    // export is refused. See PlaygroundTelemetrySettings.ExporterEndpoint.
+                    exporter.Endpoint = telemetry.ExporterEndpoint!;
                     exporter.Protocol = telemetry.Protocol == PlaygroundTelemetrySettings.ProtocolHttpProtobuf
                         ? OtlpExportProtocol.HttpProtobuf
                         : OtlpExportProtocol.Grpc;

@@ -199,7 +199,7 @@ become one** — a credential belongs in Key Vault, never in a service flag.
 | `PLAY_RATE_PER_HOUR` | `10` | Requests per wall-clock hour per caller, conversions and diagnoses combined. |
 | `PLAY_RATE_PER_DAY` | `30` | Requests per UTC day per caller, likewise. |
 | `PLAY_CLIENT_IP_HEADER` | `CF-Connecting-IP` | Header the caller's address is read from. Blank means "the socket address alone". |
-| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | The OTLP collector the FS-16 §9 metrics are exported to. Absolute `http`/`https`. |
+| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | The OTLP collector the FS-16 §9 metrics are exported to — its **base** address, absolute `http`/`https`. Over `http/protobuf` the `/v1/metrics` signal path is appended for you. |
 | `PLAY_OTEL_PROTOCOL` | `grpc` | Which OTLP transport: `grpc` or `http/protobuf`. |
 
 **One account, one emulator string, and two features reading the pair.** There is deliberately no

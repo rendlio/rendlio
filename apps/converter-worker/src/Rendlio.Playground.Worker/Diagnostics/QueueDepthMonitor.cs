@@ -106,9 +106,12 @@ internal sealed partial class QueueDepthMonitor : BackgroundService
     }
 
     /// <summary>
-    /// A depth that could not be read. Logged with the exception object rather than its message: a
-    /// storage client's message can carry an account name or a queue URL, and this log is held to
-    /// the same rule as the job log.
+    /// A depth that could not be read. The exception travels as the <c>LoggerMessage</c> exception
+    /// argument, which is the WIDER of the two ways to log it — the message and the stack trace,
+    /// where interpolating the message alone would be the narrower — and that is the intent: what a
+    /// storage client puts in there is an account name, a queue URL and a status code, which is
+    /// infrastructure an operator needs rather than the submitter content PLAY-30 forbids. The
+    /// message template itself carries nothing, so the line is legible with the exception stripped.
     /// </summary>
     [LoggerMessage(
         EventId = 1,

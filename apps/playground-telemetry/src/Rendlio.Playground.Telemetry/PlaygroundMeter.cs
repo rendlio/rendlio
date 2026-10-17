@@ -169,7 +169,7 @@ public sealed partial class PlaygroundMeter : IPlaygroundMetrics, IDisposable
     {
         if (elapsed < TimeSpan.Zero)
         {
-            Refused(PlaygroundMetricNames.ConversionDurationSeconds, "(none)", "measured against a clock that moved backwards");
+            Refused(PlaygroundMetricNames.ConversionDurationSeconds, "came from a clock that moved backwards");
             return;
         }
 
@@ -300,7 +300,8 @@ public sealed partial class PlaygroundMeter : IPlaygroundMetrics, IDisposable
     }
 
     /// <summary>
-    /// Reports a label value that was refused — once per metric and reason, whatever produced it.
+    /// Reports a label value that was refused — once per metric, label and reason, whatever produced
+    /// it.
     /// </summary>
     /// <remarks>
     /// Once, because the input can be a hostile or simply broken <c>report.json</c> and a line per
@@ -309,17 +310,38 @@ public sealed partial class PlaygroundMeter : IPlaygroundMetrics, IDisposable
     /// </remarks>
     private void Refused(string metric, string label, string reason)
     {
-        string key = string.Concat(metric, "|", label, "|", reason);
+        if (FirstRefusal(string.Concat(metric, "|", label, "|", reason)))
+        {
+            LabelRefused(_logger, metric, label, reason);
+        }
+    }
 
+    /// <summary>
+    /// Reports a measurement that was refused on a metric that has no label — the duration
+    /// histogram, whose whole point is that it carries none.
+    /// </summary>
+    /// <remarks>
+    /// Its own sentence rather than the one above with a placeholder label: "its (none) label was
+    /// measured against a clock that moved backwards" is not something an operator can act on, and
+    /// the FS-16 §9 table has two more label-free metrics that may one day need to say the same.
+    /// </remarks>
+    private void Refused(string metric, string reason)
+    {
+        if (FirstRefusal(string.Concat(metric, "||", reason)))
+        {
+            MeasurementRefused(_logger, metric, reason);
+        }
+    }
+
+    /// <summary>Whether this exact refusal has not been reported before.</summary>
+    /// <param name="key">The metric, label and reason, joined.</param>
+    /// <returns><see langword="true"/> the first time, and never again.</returns>
+    private bool FirstRefusal(string key)
+    {
         lock (_refusalGate)
         {
-            if (!_refusalsAlreadyLogged.Add(key))
-            {
-                return;
-            }
+            return _refusalsAlreadyLogged.Add(key);
         }
-
-        LabelRefused(_logger, metric, label, reason);
     }
 
     [LoggerMessage(
@@ -327,4 +349,10 @@ public sealed partial class PlaygroundMeter : IPlaygroundMetrics, IDisposable
         Level = LogLevel.Warning,
         Message = "metric {Metric} not recorded: its {Label} label was {Reason} (further occurrences are silent)")]
     private static partial void LabelRefused(ILogger logger, string metric, string label, string reason);
+
+    [LoggerMessage(
+        EventId = 2,
+        Level = LogLevel.Warning,
+        Message = "metric {Metric} not recorded: the measurement {Reason} (further occurrences are silent)")]
+    private static partial void MeasurementRefused(ILogger logger, string metric, string reason);
 }

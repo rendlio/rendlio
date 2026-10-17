@@ -2,7 +2,7 @@
 
 The FS-16 §9 metric contract, in one place, for the whole playground service family: the API
 (uploads), the converter worker (conversions, durations, exit codes, report aggregates, queue depth)
-and the jobs (emails, cleanup).
+and — once that service exists — the jobs (emails, cleanup).
 
 **Contract of record:** FS-16 §9 (private — ops repo), plus §5 step 7 ("Emit metrics from
 report.json aggregates (§9) — counts only, never content") and URS §9.5, whose fidelity dashboard is
@@ -30,6 +30,15 @@ apps/playground-telemetry/
 | `rendlio_play_report_warning_total` | counter | `code` (a W-code) |
 | `rendlio_play_emails_sent_total` | counter | `template` |
 | `rendlio_play_cleanup_deleted_blobs_total` | counter | — |
+
+**Eight of the ten have a producer today; two do not.** `rendlio_play_emails_sent_total` and
+`rendlio_play_cleanup_deleted_blobs_total` are called from nowhere outside the suites, because the
+jobs service that would call them does not exist yet: FS-16 §5 step 8 *enqueues* a mail rather than
+sending one (§9 counts mails **sent**, which is the sender's count to take), and there is no cleanup
+host at all. Both are on the port, instrumented and tested, so the whole §9 table is pinned by one
+snapshot rather than one per lane — but a dashboard panel built on either one today would never
+fill. The converter worker's `rendlio_play_queue_depth` is a third of the same kind and its README
+says so: reported, and empty until B2-04b gives the worker a queue it can read.
 
 **Those labels and no others.** A missing label makes a dashboard empty and somebody notices within
 the hour; an extra label silently re-scopes every series under that metric and nobody notices until
@@ -69,9 +78,18 @@ recorder from a schema-shaped report whose every optional field carries a sentin
 cell reference, a user's file name, an address, a hash, a warning message that names a chart.
 
 `NoContentInTelemetryTests` is the grep-style half: it scans every `.cs` file under the three
-services' `src/` trees and fails on a logging or metric call line that also mentions
-`StandardError`, `FileName`, `InputBlob`, `BlobPath`, `Sha256`, `Email`, `ClientIp`,
-`RemoteIpAddress` or `UserAgent`. That proves it for the paths nobody has written yet.
+services' `src/` trees and fails on a logging or metric call that also mentions `StandardError`,
+`FileName`, `InputBlob`, `BlobPath`, `Sha256`, `Email`, `ClientIp`, `RemoteIpAddress` or
+`UserAgent`. That proves it for the paths nobody has written yet.
+
+**A call, not a line** — and that is the difference between a scan and a green tick. Every logging
+call in this lane with more than three arguments is wrapped one argument per line, so a line filter
+would need the logger token and the forbidden identifier on the same line and would never see them
+together: `_logger,` sits alone on one line and `message.InputBlob,` on another, and neither is an
+offender by itself. So the lines are folded back into logical statements first — comments dropped
+rather than treated as boundaries, so one placed above the offending argument cannot hide it — and
+both filters run over the joined text. The fixture-bites row uses the wrapped shape for the same
+reason.
 
 ### Cardinality is bounded, and something enforces it
 
@@ -92,8 +110,19 @@ outgrows the label-length bound, or if the registry grows past the distinct-id c
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | The OTLP collector the metrics are exported to. Absolute `http`/`https`. |
+| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | The OTLP collector the metrics are exported to — its **base** address, absolute `http`/`https`. |
 | `PLAY_OTEL_PROTOCOL` | `grpc` | Which OTLP transport: `grpc` or `http/protobuf`. |
+
+**A base address, and `http/protobuf` gets `/v1/metrics` appended to it.** Not a detail: assigning
+`OtlpExporterOptions.Endpoint` in code turns the SDK's own signal-path append **off**, so a host that
+handed the exporter the bare collector address would POST every export to the collector's root and be
+refused there — a revision that boots clean, records every instrument, and leaves the §9 dashboards
+empty with nothing said. gRPC carries the signal in the method name rather than the path and is
+unaffected, which is why the default transport hides it. `PlaygroundTelemetrySettings.ExporterEndpoint`
+is what a host passes on, so one value works under either protocol and switching `PLAY_OTEL_PROTOCOL`
+alone moves a revision between transports; an address already ending in `/v1/metrics` is left as
+written. Both hosts' `OtlpExporterWiringTests` assert the URL the exporter is actually given, which is
+the only place it is observable — the SDK's `AppendSignalPathToEndpoint` is internal to it.
 
 Both are in the `PLAY_*` family and **not** the OpenTelemetry SDK's own `OTEL_*` variables: those
 are read by the SDK before any of this code runs, which would make the exported endpoint depend on

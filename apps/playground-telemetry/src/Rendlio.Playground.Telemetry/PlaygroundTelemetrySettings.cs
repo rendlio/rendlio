@@ -27,7 +27,9 @@ namespace Rendlio.Playground.Telemetry;
 /// every §9 metric without an endpoint anywhere.</para>
 /// </remarks>
 /// <param name="Endpoint">
-/// The OTLP collector to export to, or <see langword="null"/> when none is configured.
+/// The OTLP collector's base address as the operator wrote it, or <see langword="null"/> when none
+/// is configured. What a host gives the exporter is <see cref="ExporterEndpoint"/>, which is this
+/// plus the signal path over <c>http/protobuf</c>.
 /// </param>
 /// <param name="Protocol">
 /// <see cref="ProtocolGrpc"/> or <see cref="ProtocolHttpProtobuf"/> — which OTLP transport to use.
@@ -47,6 +49,12 @@ public sealed record PlaygroundTelemetrySettings(Uri? Endpoint, string Protocol)
     public const string ProtocolHttpProtobuf = "http/protobuf";
 
     /// <summary>
+    /// The path an OTLP/HTTP exporter posts metrics to, appended to the endpoint by
+    /// <see cref="ExporterEndpoint"/>.
+    /// </summary>
+    public const string MetricsSignalPath = "/v1/metrics";
+
+    /// <summary>
     /// Both spellings, exactly as the OpenTelemetry specification writes them, so a value copied
     /// from a collector's own documentation is accepted verbatim.
     /// </summary>
@@ -54,6 +62,42 @@ public sealed record PlaygroundTelemetrySettings(Uri? Endpoint, string Protocol)
 
     /// <summary>Whether an exporter should be wired at all.</summary>
     public bool HasEndpoint => Endpoint is not null;
+
+    /// <summary>
+    /// The URL a host hands the OTLP exporter: <see cref="Endpoint"/> itself over gRPC, and
+    /// <see cref="Endpoint"/> with <see cref="MetricsSignalPath"/> on the end over
+    /// <c>http/protobuf</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Why a host may not pass <see cref="Endpoint"/> straight through.</b> Assigning
+    /// <c>OtlpExporterOptions.Endpoint</c> in code turns the SDK's own signal-path append OFF — its
+    /// documentation is explicit that an endpoint supplied that way "MUST be provided, including the
+    /// signal-specific path v1/{signal}" — so a host that gave the exporter the operator's bare
+    /// collector address would POST every export to the collector's root and be refused there. The
+    /// revision would boot clean, record every instrument, and leave the §9 dashboards empty; gRPC,
+    /// which carries the signal in the method name rather than the path, is unaffected, which is why
+    /// the default transport hides it.</para>
+    /// <para><b>So <see cref="EndpointKey"/> is a BASE address in both spellings</b> — the same
+    /// semantics the SDK's own <c>OTEL_EXPORTER_OTLP_ENDPOINT</c> has, so a value copied from a
+    /// collector's documentation works under either protocol and switching
+    /// <see cref="ProtocolKey"/> alone moves a revision between transports. A value that already
+    /// ends in the signal path is left exactly as written rather than given a second one.</para>
+    /// </remarks>
+    public Uri? ExporterEndpoint
+    {
+        get
+        {
+            if (Endpoint is null || !string.Equals(Protocol, ProtocolHttpProtobuf, StringComparison.Ordinal))
+            {
+                return Endpoint;
+            }
+
+            string path = Endpoint.AbsolutePath.TrimEnd('/');
+            return path.EndsWith(MetricsSignalPath, StringComparison.OrdinalIgnoreCase)
+                ? Endpoint
+                : new UriBuilder(Endpoint) { Path = string.Concat(path, MetricsSignalPath) }.Uri;
+        }
+    }
 
     /// <summary>Reads and validates the settings.</summary>
     /// <param name="configuration">The host's configuration.</param>

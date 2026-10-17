@@ -48,6 +48,43 @@ public sealed class TelemetrySettingsTests
         settings.Protocol.ShouldBe(protocol);
     }
 
+    [Theory]
+    // gRPC carries the signal in the method name rather than the path, so the collector's own
+    // address is what the exporter gets — appending anything here would be a 404 on the wire.
+    [InlineData("http://localhost:4317", "grpc", "http://localhost:4317/")]
+    // http/protobuf is the half that bites. Assigning OtlpExporterOptions.Endpoint in code turns
+    // the SDK's signal-path append OFF, so /v1/metrics has to be on the URL the exporter receives
+    // or every export posts to the collector's root, is refused there, and the §9 dashboards stay
+    // empty on a revision that booted clean.
+    [InlineData("http://collector.internal:4318", "http/protobuf", "http://collector.internal:4318/v1/metrics")]
+    [InlineData("https://collector.internal:4318/", "http/protobuf", "https://collector.internal:4318/v1/metrics")]
+    // A gateway that fronts the collector under a prefix keeps it: base address plus signal path,
+    // which is what OTEL_EXPORTER_OTLP_ENDPOINT means everywhere else.
+    [InlineData("https://gateway.internal/otlp", "http/protobuf", "https://gateway.internal/otlp/v1/metrics")]
+    // Written out in full by an operator who read the exporter's own documentation, and not given a
+    // second copy of it.
+    [InlineData("https://collector.internal:4318/v1/metrics", "http/protobuf", "https://collector.internal:4318/v1/metrics")]
+    [InlineData("https://collector.internal:4318/V1/Metrics", "http/protobuf", "https://collector.internal:4318/V1/Metrics")]
+    public void Given_an_endpoint_When_the_exporter_url_is_derived_Then_the_signal_path_is_the_protocol_s(
+        string endpoint,
+        string protocol,
+        string expected)
+    {
+        PlaygroundTelemetrySettings settings = Read(
+            (PlaygroundTelemetrySettings.EndpointKey, endpoint),
+            (PlaygroundTelemetrySettings.ProtocolKey, protocol));
+
+        settings.ExporterEndpoint!.ToString().ShouldBe(expected);
+
+        // And the operator's own value is still readable as they wrote it: the derived URL is what
+        // the exporter is given, not what the setting means.
+        settings.Endpoint!.ToString().ShouldBe(new Uri(endpoint).ToString());
+    }
+
+    [Fact]
+    public void Given_no_endpoint_When_the_exporter_url_is_derived_Then_there_is_none() =>
+        Read().ExporterEndpoint.ShouldBeNull();
+
     [Fact]
     public void Given_an_endpoint_with_surrounding_space_When_it_is_read_Then_it_is_trimmed()
     {
@@ -118,6 +155,26 @@ public sealed class TelemetrySettingsTests
         services.AddSingleton<IPlaygroundMetrics>(substitute);
 
         services.AddPlaygroundMetrics();
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IPlaygroundMetrics>().ShouldBeSameAs(substitute);
+    }
+
+    [Fact]
+    public void Given_a_recorder_registered_afterwards_When_the_port_resolves_Then_that_one_wins()
+    {
+        // The other order, and it is the worker's: WorkerHost registers the queue-depth poll — and
+        // therefore this — BEFORE its service hook, because the poll resolves the queue the hook
+        // substitutes. TryAdd cannot decline here, so what makes a substitute win is that
+        // GetRequiredService resolves the LAST registration of a service type. Both hosts end up with
+        // the test's recorder, for two different reasons, and the next person to reorder either one
+        // should find that written down and measured rather than only asserted from one side.
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddPlaygroundMetrics();
+        var substitute = new CountingMetrics();
+
+        services.AddSingleton<IPlaygroundMetrics>(substitute);
 
         using ServiceProvider provider = services.BuildServiceProvider();
         provider.GetRequiredService<IPlaygroundMetrics>().ShouldBeSameAs(substitute);
