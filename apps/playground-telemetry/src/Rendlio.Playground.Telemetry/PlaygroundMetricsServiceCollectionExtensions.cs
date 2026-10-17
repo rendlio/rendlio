@@ -15,8 +15,14 @@ public static class PlaygroundMetricsServiceCollectionExtensions
     /// <returns><paramref name="services"/>, for chaining.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     /// <remarks>
-    /// <para><b><c>TryAdd</c>, so a test's own recorder wins.</b> Both hosts apply their service hook
-    /// before this runs, which is the seam the fixture suites already use for the storage ports.</para>
+    /// <para><b><c>TryAdd</c>, so a test's own recorder wins from either side of this call.</b> That
+    /// matters because the two hosts are not the same: the API applies its service hook BEFORE this
+    /// runs (<c>PlaygroundApiHost</c>) and the worker AFTER it (<c>WorkerHost</c>, whose queue-depth
+    /// poll has to be registered before the hook can displace the queue it reads). Registered first,
+    /// a substitute survives because <c>TryAdd</c> declines; registered second, it wins because
+    /// <c>GetRequiredService</c> resolves the LAST registration of a service type. The one thing
+    /// neither order gives is a single registration — <c>GetServices</c> returns both — which no
+    /// caller of this port does.</para>
     /// <para><b>The concrete type is registered as well as the interface, and resolves to the same
     /// instance.</b> The meter owns instrument state — the cardinality guards, the last queue depth,
     /// which refusals have been logged — so two instances would publish two of every series under

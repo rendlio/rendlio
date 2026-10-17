@@ -142,8 +142,15 @@ public sealed class MetricLabelSetTests
         fixture.Meter.ConversionDuration(TimeSpan.FromSeconds(-1));
 
         fixture.All.ShouldBeEmpty();
-        logger.Lines.ShouldHaveSingleItem()
-            .ShouldContain(PlaygroundMetricNames.ConversionDurationSeconds);
+
+        // And it reads as a sentence. This metric has no label — that is the point of the row above —
+        // so the refusal gets its own message rather than the label one with a placeholder pushed
+        // through it: "its (none) label was measured against a clock that moved backwards" is not
+        // something an operator can act on.
+        string line = logger.Lines.ShouldHaveSingleItem();
+        line.ShouldContain(PlaygroundMetricNames.ConversionDurationSeconds);
+        line.ShouldContain("the measurement came from a clock that moved backwards");
+        line.ShouldNotContain("label", Case.Insensitive);
     }
 
     [Theory]

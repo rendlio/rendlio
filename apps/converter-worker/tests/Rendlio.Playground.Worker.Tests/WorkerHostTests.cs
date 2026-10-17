@@ -40,6 +40,9 @@ public sealed class WorkerHostTests
 
         // Two, and the FS-16 §9 queue-depth poll is the second: it is independent of the consumer,
         // so a worker whose queue cannot be read still records every metric a finished job produces.
+        // Two is the NO-ENDPOINT shape, which is this row's "no configuration" and not a revision's:
+        // with PLAY_OTEL_ENDPOINT set the OpenTelemetry publisher makes three, and
+        // OtlpExporterWiringTests is where that shape is held.
         host.Services.GetServices<IHostedService>().Select(service => service.GetType())
             .ShouldBe([typeof(ConversionWorker), typeof(QueueDepthMonitor)], ignoreOrder: true);
     }

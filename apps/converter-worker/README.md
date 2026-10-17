@@ -149,7 +149,7 @@ once at boot and validated there, so a malformed value fails the revision rather
 | `PLAY_CORPUS_COPY_FAILED` | `false` | whether it also runs for a *failed* conversion (**B2-OPEN-1**'s open half) |
 | `PLAY_STORAGE_ACCOUNT` | *(unset)* | the storage account NAME holding the §4 queue and the §6 containers. Managed identity is the credential — there is no key to set |
 | `PLAY_STORAGE_EMULATOR` | *(unset)* | the local loop only: an Azurite connection string. **Refused unless it names `devstoreaccount1`** |
-| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | the OTLP collector the FS-16 §9 metrics go to. Absolute `http`/`https` |
+| `PLAY_OTEL_ENDPOINT` | *(unset — no exporter)* | the OTLP collector the FS-16 §9 metrics go to — its **base** address, absolute `http`/`https`. Over `http/protobuf` the `/v1/metrics` signal path is appended for you |
 | `PLAY_OTEL_PROTOCOL` | `grpc` | which OTLP transport: `grpc` or `http/protobuf` |
 
 `PLAY_STORAGE_ACCOUNT` and `PLAY_STORAGE_EMULATOR` are mutually exclusive and both may be unset. Both
