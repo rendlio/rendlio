@@ -583,6 +583,152 @@ public sealed class SfntFontTests
         SfntFont.DescribeTag(0x0001_0000).ShouldBe("....");
     }
 
+    [Fact]
+    public void A_format_12_subtable_wins_even_when_the_format_4_one_is_the_Windows_record()
+    {
+        // The preference rule FS-06 §4 states is ordered — format first, platform only as its
+        // tie-break — and this is the pairing that tells the two ranks apart. The other format 12
+        // test gives both subtables platform 3, so a reader that ranked platform above format would
+        // pass it and still measure this font through the format 4 subtable. Here the format 4 one
+        // is the Windows record, which that reader would prefer; the FS says the format 12 one wins.
+        byte[] cmap = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 1))),
+            (SyntheticSfnt.UnicodePlatform, 4, SyntheticSfnt.CoverageSubtable((0x30, 0x39, 20))));
+
+        var characterMap = SfntCharacterMap.Read(SfntFont.Read(Font(cmap, 40)));
+
+        characterMap.Format.ShouldBe(12);
+        characterMap.GlyphId('0').ShouldBe(
+            (ushort)20,
+            customMessage:
+                "The format 4 Windows record won over the format 12 Unicode one, so the preference "
+                + "ranks platform above format. FS-06 §4 ranks format first.");
+    }
+
+    [Fact]
+    public void The_earlier_of_two_equally_ranked_encoding_records_wins()
+    {
+        // The third and last clause of FS-06 §4's preference rule, and the one with no observable
+        // consequence until a font ships two records of the same platform and format — which is
+        // exactly the font a re-vendoring can produce. A `>=` where the reader has `>` would take
+        // the later record, and the same bytes would then measure differently depending on the
+        // order a font tool happened to emit two equivalent subtables in (FS-00 §3 R4).
+        byte[] twoFormat4 = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 11))),
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 31))));
+
+        SfntCharacterMap.Read(SfntFont.Read(Font(twoFormat4, 64))).GlyphId('0').ShouldBe(
+            (ushort)11,
+            customMessage: "The second of two identically ranked format 4 records displaced the first.");
+
+        byte[] twoFormat12 = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                SyntheticSfnt.CoverageSubtable((0x30, 0x39, 11))),
+            (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                SyntheticSfnt.CoverageSubtable((0x30, 0x39, 31))));
+
+        SfntCharacterMap.Read(SfntFont.Read(Font(twoFormat12, 64))).GlyphId('0').ShouldBe(
+            (ushort)11,
+            customMessage: "The second of two identically ranked format 12 records displaced the first.");
+    }
+
+    [Fact]
+    public void The_last_glyph_a_font_defines_has_an_advance_and_the_one_past_it_does_not()
+    {
+        // The `>= GlyphCount` boundary itself. The other refusal test asks for glyph 900 of a
+        // 16-glyph font, which a `>` would also reject; only numGlyphs exactly distinguishes them,
+        // and a reader that admitted it would answer with the trailing run's last advance — a
+        // plausible number for a glyph the font does not have.
+        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(Font(DigitCmap(1), 16)));
+
+        metrics.AdvanceWidth(15).ShouldBe((ushort)500, "the last glyph maxp.numGlyphs = 16 defines");
+
+        Should.Throw<SfntFormatException>(() => metrics.AdvanceWidth(16))
+            .Message.ShouldContain("maxp.numGlyphs is 16");
+    }
+
+    [Fact]
+    public void A_cmap_declaring_more_encoding_records_than_it_holds_is_refused()
+    {
+        // numTables of the cmap is sixteen bits out of the font, and the encoding records are walked
+        // before anything has been chosen. Refusing is what keeps the walk inside the table: the
+        // alternative is reading platform ids out of whatever follows the cmap.
+        byte[] valid = Font(DigitCmap(1), 16);
+        int recordCountField = SyntheticSfnt.TableOffset(valid, "cmap") + 2;
+
+        Should.Throw<SfntFormatException>(
+                () => SfntCharacterMap.Read(SfntFont.Read(SyntheticSfnt.PatchUInt16(valid, recordCountField, 500))))
+            .Message.ShouldContain("'cmap' table is");
+    }
+
+    [Fact]
+    public void A_format_4_idRangeOffset_reaching_outside_the_cmap_is_refused()
+    {
+        // The glyph array is the one part of a format 4 subtable whose extent the subtable does not
+        // declare, so choosing it cannot validate it and the lookup has to be bounds-checked in its
+        // own right. idRangeOffset is added to the address it was read from, so a large one walks
+        // the read straight off the end of the table — the read this reader most needs to refuse,
+        // because a font is untrusted input.
+        byte[] valid = Font(
+            SyntheticSfnt.Cmap(
+                (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsBmpEncoding,
+                    SyntheticSfnt.IndexedSubtable('0', 5, 7, 0, 9))),
+            32);
+
+        // idRangeOffset[0] of a two-segment subtable: header 16, then endCode, startCode and
+        // idDelta arrays of segCountX2 = 4 bytes each.
+        int idRangeOffsetField = SyntheticSfnt.TableOffset(valid, "cmap")
+            + SyntheticSfnt.CmapSubtableOffset(1)
+            + 16 + (3 * 4);
+
+        var characterMap = SfntCharacterMap.Read(
+            SfntFont.Read(SyntheticSfnt.PatchUInt16(valid, idRangeOffsetField, 0xFFF0)));
+
+        Should.Throw<SfntFormatException>(() => characterMap.GlyphId('0'))
+            .Message.ShouldContain("lies outside it");
+    }
+
+    [Fact]
+    public void A_format_12_subtable_declaring_more_groups_than_the_cmap_holds_is_refused()
+    {
+        // numGroups is thirty-two bits out of the font and bounds the group binary search. Refused
+        // when the subtable is chosen, so the search never runs against a count the table cannot
+        // back — and so that a count too large for an int cannot become a negative one.
+        byte[] valid = Font(
+            SyntheticSfnt.Cmap(
+                (SyntheticSfnt.WindowsPlatform, SyntheticSfnt.WindowsFullEncoding,
+                    SyntheticSfnt.CoverageSubtable((0x30, 0x39, 1)))),
+            16);
+
+        int groupCountField = SyntheticSfnt.TableOffset(valid, "cmap")
+            + SyntheticSfnt.CmapSubtableOffset(1)
+            + 12;
+
+        Should.Throw<SfntFormatException>(
+                () => SfntCharacterMap.Read(
+                    SfntFont.Read(SyntheticSfnt.PatchUInt32(valid, groupCountField, 0x1000_0000))))
+            .Message.ShouldContain("268435456 groups");
+    }
+
+    [Fact]
+    public void A_format_4_subtable_with_an_odd_segCountX2_is_refused()
+    {
+        // segCountX2 is twice a segment count by its own definition, so an odd one describes half a
+        // segment. Halving it would give the four parallel arrays a length the subtable does not
+        // have, and the binary search a last segment that is one byte of the next array.
+        byte[] valid = Font(DigitCmap(1), 16);
+        int segmentCountField = SyntheticSfnt.TableOffset(valid, "cmap")
+            + SyntheticSfnt.CmapSubtableOffset(1)
+            + 6;
+
+        Should.Throw<SfntFormatException>(
+                () => SfntCharacterMap.Read(SfntFont.Read(SyntheticSfnt.PatchUInt16(valid, segmentCountField, 5))))
+            .Message.ShouldContain("segCountX2 = 5");
+    }
+
     /// <summary>Reads every table FS-06 §4's formula needs, so one call exercises all five.</summary>
     /// <param name="font">The font file.</param>
     private static void ReadEverything(ReadOnlyMemory<byte> font)

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Rendlio.Text.Tests;
 
 /// <summary>
@@ -249,6 +251,95 @@ public sealed class MaxDigitWidthTests
 
         Should.Throw<FormatException>(() => FontMeasurement.MeasureMaxDigitWidthPx(Synthetic(noCmap), 11.0))
             .Message.ShouldContain("no 'cmap' table");
+    }
+
+    [Fact]
+    public void A_font_offering_no_Unicode_cmap_subtable_still_has_an_MDW()
+    {
+        // FS-06 §4: "as does a font offering no eligible subtable at all. So every font that can be
+        // read has an MDW." Reachable only through the public method — the reader half of it is
+        // pinned in SfntFontTests, but the sentence is about what MeasureMaxDigitWidthPx returns.
+        // Both shapes: a cmap holding only a Macintosh format 6 subtable, and a cmap holding none.
+        // Glyph 0 is 901 design units against 100 for every other glyph, so measuring .notdef and
+        // measuring a mapped glyph are four pixels apart.
+        ushort[] advances = [901, 100, 100, 100];
+
+        byte[] macintoshOnly = SyntheticSfnt.Cmap(
+            (SyntheticSfnt.MacintoshPlatform, 0, SyntheticSfnt.TrimmedSubtable('0', 1, 2, 3)));
+
+        FontMeasurement.MeasureMaxDigitWidthPx(
+                Synthetic(SyntheticSfnt.Font(SyntheticUnitsPerEm, 4, advances, macintoshOnly)), 10.0)
+            .ShouldBe(13, "901 / 1000 × 10 × 96 / 72 = 12.0133…, the .notdef advance");
+
+        FontMeasurement.MeasureMaxDigitWidthPx(
+                Synthetic(SyntheticSfnt.Font(SyntheticUnitsPerEm, 4, advances, SyntheticSfnt.Cmap())), 10.0)
+            .ShouldBe(13, "a cmap with no encoding records at all");
+    }
+
+    [Fact]
+    public void The_MDW_does_not_move_with_the_ambient_culture()
+    {
+        // A library primitive never gets to choose the culture it runs under, and FS-00 §3 R4 makes
+        // the output a function of the input bytes and the options — not of the host. The formula is
+        // double arithmetic with no parse and no format, so this is a guard on the whole chain
+        // rather than a trap any one line springs today: the shape a later `sizePt.ToString()` or a
+        // culture-sensitive comparison would break. Same technique as
+        // Rendlio.Engine.Tests.OutputCultureInvarianceTests — the repo builds with
+        // InvariantGlobalization, so a hostile clone of the invariant culture stands in for de-DE.
+        foreach ((string file, _) in Pinned)
+        {
+            int invariant = FontMeasurement.MeasureMaxDigitWidthPx(Resolved(file), 11.0);
+            int hostile = InCommaDecimalCulture(
+                () => FontMeasurement.MeasureMaxDigitWidthPx(Resolved(file), 11.0));
+
+            hostile.ShouldBe(invariant, $"'{file}' measured differently under a comma-decimal culture.");
+        }
+    }
+
+    [Fact]
+    public void Measuring_does_not_modify_the_bytes_it_was_given()
+    {
+        // SfntFont holds a window onto the caller's array rather than a copy — that is what makes
+        // the reader allocation-conscious — so nothing in it may write. ResolvedFont.FontBytes is
+        // the workbook's resolved face, measured once per column-width derivation and then handed
+        // to FS-06 §11's subsetter and FS-10's embedder; a reader that normalised a table in place
+        // would corrupt the font that gets embedded, far from here.
+        byte[] bytes = Resolved("Caladea-Bold.ttf").FontBytes;
+        byte[] before = [.. bytes];
+
+        FontMeasurement.MeasureMaxDigitWidthPx(Synthetic(bytes), 30.0).ShouldBe(23);
+
+        bytes.ShouldBe(before, "measuring rewrote the font it was given.");
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it.
+    /// <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution context only, so a
+    /// concurrently running test collection is unaffected.
+    /// </summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="body">The work to run under the hostile culture.</param>
+    /// <returns>The body's result.</returns>
+    private static T InCommaDecimalCulture<T>(Func<T> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ",";
+            culture.NumberFormat.NumberGroupSeparator = ".";
+            culture.NumberFormat.NegativeSign = "!";
+            CultureInfo.CurrentCulture = culture;
+
+            // Self-check: if the culture ever stops being hostile this test becomes a no-op.
+            0.75.ToString(CultureInfo.CurrentCulture).ShouldBe("0,75");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     /// <summary>FS-06 §4's formula for one advance, for the readings a test means to reject.</summary>
