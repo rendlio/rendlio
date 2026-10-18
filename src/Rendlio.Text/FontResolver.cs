@@ -153,21 +153,27 @@ public sealed class FontResolver
     /// <paramref name="key"/> or <paramref name="location"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// <paramref name="key"/> carries no family. <c>FontKey</c> validates none of its members, and
-    /// this is the public boundary that owns the check: an empty family can match nothing, so a
-    /// request carrying one is the producer's defect rather than a workbook that needs a fallback.
+    /// <paramref name="key"/> carries no family, or none but whitespace. <c>FontKey</c> validates
+    /// none of its members, and this is the public boundary that owns the check: FS-06 §1 matches
+    /// families trimmed, so a request padded down to nothing can match nothing, and one carrying it
+    /// is the producer's defect rather than a workbook that needs a fallback.
     /// </exception>
     /// <exception cref="FormatException">
     /// A bundled face could not be read, which means the assembly's embedded assets and
     /// <c>Assets/manifest.json</c> disagree. Faces from the scanned sources never reach the caller
     /// this way — an unreadable one is W5007 and a skip (FS-06 §1 step 1).
     /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A bundled face's embedded resource is missing, or the bundled set carries no Carlito Regular
+    /// for step 6 to end at. The same broken build as the <see cref="FormatException"/> above, seen
+    /// one layer earlier — nothing a caller can pass produces either.
+    /// </exception>
     public ResolvedFont Resolve(FontKey key, ReportLocation location)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(location);
 
-        if (string.IsNullOrEmpty(key.Family))
+        if (string.IsNullOrWhiteSpace(key.Family))
         {
             throw new ArgumentException("A font request carries no family name.", nameof(key));
         }
@@ -179,7 +185,14 @@ public sealed class FontResolver
                 return memoised;
             }
 
-            ResolvedFont resolved = ResolveUncached(key, location);
+            // Trimmed once, here, and every step below sees only the trimmed spelling. FS-06 §1
+            // matches trimmed, so the padding is not part of the family the workbook named: leaving
+            // it on would put it in IR fonts[].family, which FS-08 §3 defines as "resolved family
+            // actually used" — the one thing the matcher has just decided the family is not. Case
+            // is left exactly as asked, because §1's reporting contract turns on
+            // `UsedFamily != Requested.Family` and echoing the font's own spelling would make a
+            // case difference read as a substitution.
+            ResolvedFont resolved = ResolveUncached(key with { Family = key.Family.Trim() }, location);
             _memo.Add(key, resolved);
             return resolved;
         }
@@ -262,32 +275,38 @@ public sealed class FontResolver
         // rather than from the options: RENDLIO_FONTS_DIR arrives from the environment, so an
         // option-level check alone would leave a route to a non-bundled font open (FS-12 §16.1).
         if (_options.Sandbox.AllowsUserFontDirectories
-            && Select(UserDirectoryFaces(), key, location, gateEmbedding: true) is { } fromUserDirectory)
+            && Select(UserDirectoryFaces(), key, location, StepRules.UserDirectory) is { } fromUserDirectory)
         {
-            return Honoured(key, fromUserDirectory, FontSource.UserDir);
+            return Honoured(key, fromUserDirectory, FontSource.UserDir, location);
         }
 
         // Step 2 — the platform's fonts, only behind the opt-in flag and only outside the sandbox.
         if (_options.UseSystemFonts
             && _options.Sandbox.AllowsSystemFonts
-            && Select(SystemFaces(), key, location, gateEmbedding: true) is { } fromSystem)
+            && Select(SystemFaces(), key, location, StepRules.SystemFonts) is { } fromSystem)
         {
-            return Honoured(key, fromSystem, FontSource.System);
+            return Honoured(key, fromSystem, FontSource.System, location);
         }
 
         // Step 3 — the bundled set. No fsType gate: FS-06 §1 scopes it to steps 1–2, and §2's eight
         // faces are OFL and installable.
-        if (Select(BundledFaces(), key, location, gateEmbedding: false) is { } fromBundled)
+        if (Select(BundledFaces(), key, location, StepRules.Bundled) is { } fromBundled)
         {
-            return Honoured(key, fromBundled, FontSource.Bundled);
+            return Honoured(key, fromBundled, FontSource.Bundled, location);
         }
 
         // Step 4 — the FS-06 §3 table, whose substitute is then matched through the bundled set by
-        // the same family and style rules as any other request.
+        // the same family and style rules as any other request. "The same rules" includes the
+        // style-preference order, so a substitute family missing the requested style would report
+        // its W5009 and its F-TXT-synthetic-style entry against the substitute's name and not the
+        // requested one — "Style bold of 'Carlito' not available", with the Calibri → Carlito row
+        // in fonts.substitutions[] beside it. Unreachable while §2's eight faces cover all four
+        // styles of both bundled families; the §3 table is what could make it reachable, and this
+        // is the decision that change inherits rather than discovers.
         if (_options.MetricSubstitutions.Map(key.Family) is { } substitution)
         {
             var substituteKey = new FontKey(substitution.UsedFamily, key.Bold, key.Italic);
-            if (Select(BundledFaces(), substituteKey, location, gateEmbedding: false) is { } substitute)
+            if (Select(BundledFaces(), substituteKey, location, StepRules.Bundled) is { } substitute)
             {
                 ReportSubstitution(key, substitution.UsedFamily, substitution.Reason, location, missing: false);
                 return Create(
@@ -307,7 +326,7 @@ public sealed class FontResolver
     private ResolvedFont LastResort(FontKey key, ReportLocation location)
     {
         var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
-        FontCandidate face = Select(BundledFaces(), carlitoRegular, location, gateEmbedding: false)
+        FontCandidate face = Select(BundledFaces(), carlitoRegular, location, StepRules.Bundled)
             ?? throw new InvalidOperationException(
                 $"The bundled set carries no '{LastResortFamily}' Regular face, so FS-06 §1 step 6 "
                 + "has nothing to end at. Assets/manifest.json and the embedded resources disagree.");
@@ -323,13 +342,14 @@ public sealed class FontResolver
 
     /// <summary>
     /// FS-06 §1's family and style matching over one step's faces, with the fsType gate and the
-    /// style-preference order applied and reported where they fire.
+    /// style-preference order applied and reported where they fire, and the chosen face's bytes
+    /// read.
     /// </summary>
     private FontCandidate? Select(
         IReadOnlyList<FontCandidate> faces,
         FontKey key,
         ReportLocation location,
-        bool gateEmbedding)
+        StepRules rules)
     {
         List<FontCandidate> matched = [];
         bool anyRestricted = false;
@@ -341,7 +361,7 @@ public sealed class FontResolver
                 continue;
             }
 
-            if (gateEmbedding && face.Flags.EmbeddingRestricted)
+            if (rules.GateEmbedding && face.Flags.EmbeddingRestricted)
             {
                 // Reported here rather than during the scan: FS-06 §1 puts the gate inside
                 // resolution, and a restricted font nobody asked for was not rejected for anything.
@@ -357,34 +377,90 @@ public sealed class FontResolver
             _report.Warn(TextWarnings.EmbeddingRestricted, WarningSeverity.Warn, [key.Family], location);
         }
 
-        if (matched.Count == 0)
+        while (matched.Count > 0)
         {
-            return null;
+            FontCandidate chosen = ChooseStyle(matched, key, out bool downgraded);
+
+            if (!Materialise(chosen, rules))
+            {
+                // The scan read this file and it cannot be read now: it went away, or stopped being
+                // an sfnt, since. FS-06 §1 step 1's rule for a file it cannot read applies wherever
+                // the failure lands — W5007 and skip — and whatever else the family offers is still
+                // in `matched`, so the style order gets another answer rather than the step losing
+                // a family it does carry.
+                matched.Remove(chosen);
+                continue;
+            }
+
+            if (downgraded)
+            {
+                ReportStyleDowngrade(key, chosen, location);
+            }
+
+            return chosen;
         }
 
-        FontCandidate? exact = FirstWithStyle(matched, key.Bold, key.Italic);
-        if (exact is not null)
+        return null;
+    }
+
+    /// <summary>
+    /// FS-06 §1's style matching over the faces of one matched family: the exact face, or the
+    /// preference order's first available.
+    /// </summary>
+    /// <param name="matched">The family's faces, in the step's own order. Never empty.</param>
+    /// <param name="key">The request.</param>
+    /// <param name="downgraded">Whether the answer is the preference order's rather than exact.</param>
+    /// <returns>The face.</returns>
+    private static FontCandidate ChooseStyle(List<FontCandidate> matched, FontKey key, out bool downgraded)
+    {
+        downgraded = false;
+        if (FirstWithStyle(matched, key.Bold, key.Italic) is { } exact)
         {
             return exact;
         }
 
+        downgraded = true;
         foreach ((bool bold, bool italic) in StylePreference)
         {
-            FontCandidate? preferred = FirstWithStyle(matched, bold, italic);
-            if (preferred is null)
+            if (FirstWithStyle(matched, bold, italic) is { } preferred)
             {
-                continue;
+                return preferred;
             }
-
-            ReportStyleDowngrade(key, preferred, location);
-            return preferred;
         }
 
         // Unreachable while a face's style is two booleans: the four preferences exhaust them and
         // `matched` is non-empty. Stated rather than left to fall off the end, so a third style bit
         // would resolve to a reported downgrade instead of silently to nothing.
-        ReportStyleDowngrade(key, matched[0], location);
         return matched[0];
+    }
+
+    /// <summary>
+    /// Reads the bytes of the face a step just chose, and answers whether they are usable.
+    /// </summary>
+    /// <remarks>
+    /// This is where a scanned file is read for the second and last time — the scan itself keeps no
+    /// bytes (<see cref="FontCandidate"/>), so a fonts directory or a platform font set costs one
+    /// file's bytes at a time rather than all of them at once.
+    /// </remarks>
+    /// <param name="face">The chosen face.</param>
+    /// <param name="rules">The step's rules, which say what an unreadable face is worth reporting.</param>
+    /// <returns>Whether the face can be used.</returns>
+    private bool Materialise(FontCandidate face, StepRules rules)
+    {
+        try
+        {
+            face.Materialise();
+            return true;
+        }
+        catch (Exception failure) when (rules.SkipUnreadable
+            && failure is IOException
+                or UnauthorizedAccessException
+                or NotSupportedException
+                or SfntFormatException)
+        {
+            ReportUnreadable(face.Name, rules.ReportUnreadable);
+            return false;
+        }
     }
 
     private static FontCandidate? FirstWithStyle(List<FontCandidate> faces, bool bold, bool italic)
@@ -466,11 +542,51 @@ public sealed class FontResolver
     private static WarningSeverity SeverityFor(FontSubstitutionReason reason) =>
         reason == FontSubstitutionReason.MetricSubstitute ? WarningSeverity.Info : WarningSeverity.Warn;
 
-    private ResolvedFont Honoured(FontKey key, FontCandidate face, FontSource source) =>
-        // The family was honoured, so UsedFamily is the requested spelling verbatim: FS-06 §1's
-        // reporting contract turns on `UsedFamily != Requested.Family`, and echoing the font's own
-        // name-table spelling would make a case difference read as a substitution.
-        Create(key, face, source, key.Family, substitutionReason: null);
+    /// <summary>
+    /// The faithful path: the requested family was found, in the step that found it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It records, rather than staying silent. FS-09 §6 and <c>docs/FEATURE-REGISTRY-TOOLING.md</c>
+    /// §6 step 6 make <c>rendered</c> the entry a decision that went the FS's way owes, and
+    /// <c>--diagnose</c> is where an operator reads whether their <c>--fonts-dir</c> or
+    /// <c>--use-system-fonts</c> was the source of a face — the whole visible surface of both
+    /// features. FS-09 §3's convert-mode filter drops <c>rendered</c>, so a conversion report is
+    /// unchanged by this, and the memo bounds it to one occurrence per distinct
+    /// <see cref="FontKey"/>.
+    /// </para>
+    /// <para>
+    /// <c>F-TXT-resolution</c> is <c>rendered</c> here even when the style-preference order fired:
+    /// FS-06 §1 says the family was honoured and the reason stays null, so nothing was substituted,
+    /// and the deviation the downgrade does carry is <c>F-TXT-synthetic-style</c>'s entry in
+    /// <see cref="ReportStyleDowngrade"/>. <c>F-TXT-bundled</c> is deliberately not recorded for a
+    /// step-3 hit: that id belongs to FS-06 §2's own change, which owns its registry line and its
+    /// fixture.
+    /// </para>
+    /// </remarks>
+    private ResolvedFont Honoured(
+        FontKey key,
+        FontCandidate face,
+        FontSource source,
+        ReportLocation location)
+    {
+        _report.Add(Features.F_TXT_Resolution, FeatureStatus.Rendered, location);
+
+        if (source == FontSource.UserDir)
+        {
+            _report.Add(Features.F_TXT_FontsDir, FeatureStatus.Rendered, location);
+        }
+        else if (source == FontSource.System)
+        {
+            _report.Add(Features.F_TXT_SystemFonts, FeatureStatus.Rendered, location);
+        }
+
+        // The family was honoured, so UsedFamily is the requested spelling: FS-06 §1's reporting
+        // contract turns on `UsedFamily != Requested.Family`, and echoing the font's own name-table
+        // spelling would make a case difference read as a substitution. Trimmed, because `Resolve`
+        // trimmed the request before any of this ran.
+        return Create(key, face, source, key.Family, substitutionReason: null);
+    }
 
     private ResolvedFont Create(
         FontKey key,
@@ -484,10 +600,11 @@ public sealed class FontResolver
         // and two spellings of one requested family do not, because the IR records the family that
         // will be drawn.
         //
-        // Every ResolvedFont from one face shares that face's byte array, because the scan that
-        // produced it read the file once. Within a conversion that is what the memo means anyway;
-        // across conversions nothing is shared, because a resolver holds its own scans and
-        // BundledFontFace.ReadBytes hands out a fresh array per call.
+        // Every ResolvedFont from one face shares that face's byte array, because the candidate
+        // read its file once — at the moment the first resolution chose it — and held what it read.
+        // Within a conversion that is what the memo means anyway; across conversions nothing is
+        // shared, because a resolver holds its own scans and BundledFontFace.ReadBytes hands out a
+        // fresh array per call.
         var identity = new FaceIdentity(usedFamily, face.Flags.Bold, face.Flags.Italic, face.Sha256);
 
         if (_fontIds.TryGetValue(identity, out int existing))
@@ -539,9 +656,10 @@ public sealed class FontResolver
         List<FontCandidate> faces = [];
         foreach (BundledFontFace face in BundledFonts.Faces)
         {
-            // No catch: a bundled face that cannot be read is a broken build, not a user's file, and
-            // W5007 would tell the user about a fonts directory they never named.
-            faces.Add(FontCandidate.Read(face.ResourceName, face.ReadBytes()));
+            // No catch, here or in StepRules.Bundled: a bundled face that cannot be read is a
+            // broken build, not a user's file, and W5007 would tell the user about a fonts
+            // directory they never named.
+            faces.Add(FontCandidate.Read(face.ResourceName, face.ReadBytes));
         }
 
         _bundledFaces = faces;
@@ -645,37 +763,37 @@ public sealed class FontResolver
             .OrderBy(static handle => handle.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static handle => handle.Name, StringComparer.Ordinal);
 
+    /// <summary>
+    /// Reads one source's files far enough to know what each one is (FS-06 §1 step 1).
+    /// </summary>
+    /// <remarks>
+    /// None of their bytes survive this — see <see cref="FontCandidate"/> for why, and
+    /// <see cref="Materialise"/> for where the chosen face's are read.
+    /// </remarks>
+    /// <param name="handles">The source's files, already in the step's order.</param>
+    /// <param name="reportUnreadable">Whether a file this source cannot offer is worth a W5007.</param>
+    /// <returns>The candidates, in the same order.</returns>
     private List<FontCandidate> Scan(IEnumerable<FontFileHandle> handles, bool reportUnreadable)
     {
         List<FontCandidate> faces = [];
 
         foreach (FontFileHandle handle in handles)
         {
-            byte[] bytes;
             try
             {
-                bytes = handle.Read();
+                faces.Add(FontCandidate.Read(handle.Name, handle.Read));
             }
             catch (Exception failure) when (failure is IOException
                 or UnauthorizedAccessException
-                or NotSupportedException)
+                or NotSupportedException
+                or SfntFormatException)
             {
-                ReportUnreadable(handle, reportUnreadable);
-                continue;
-            }
-
-            try
-            {
-                faces.Add(FontCandidate.Read(handle.Name, bytes));
-            }
-            catch (SfntFormatException)
-            {
-                // Includes a `.ttc` collection: FS-06 OPEN-7 has to settle which face of a
-                // collection resolution uses before one can be read, and until it does the reader
-                // refuses the header rather than defaulting to face 0. So a collection in a fonts
-                // directory is reported as unreadable and skipped — the documented fallback, not a
-                // guess about which face was meant.
-                ReportUnreadable(handle, reportUnreadable);
+                // The format half includes a `.ttc` collection: FS-06 OPEN-7 has to settle which
+                // face of a collection resolution uses before one can be read, and until it does
+                // the reader refuses the header rather than defaulting to face 0. So a collection
+                // in a fonts directory is reported as unreadable and skipped — the documented
+                // fallback, not a guess about which face was meant.
+                ReportUnreadable(handle.Name, reportUnreadable);
             }
         }
 
@@ -688,15 +806,17 @@ public sealed class FontResolver
     /// <remarks>
     /// FS-06 §1 gives step 1 the code and step 2 none, and W5007's message says "in fonts
     /// directory" in so many words — so reporting a platform face through it would tell the user
-    /// about a directory they did not name. The scan is memoised, so each file is visited once and
-    /// warns at most once. No location: the file is a fact about the run, not about the cell whose
-    /// resolution happened to trigger the scan.
+    /// about a directory they did not name. Deduplicated on the file name through the same ledger
+    /// as every other repeatable FS-06 §1 warning, because a file is read twice — once by the scan
+    /// and once by the resolution that chose it — and one file that cannot be read is one fact
+    /// however many of those reads found it. No location: the file is a fact about the run, not
+    /// about the cell whose resolution happened to reach it.
     /// </remarks>
-    private void ReportUnreadable(FontFileHandle handle, bool reportUnreadable)
+    private void ReportUnreadable(string name, bool reportUnreadable)
     {
-        if (reportUnreadable)
+        if (reportUnreadable && _ledger.ShouldEmit(TextWarnings.FontFileUnreadable, name))
         {
-            _report.Warn(TextWarnings.FontFileUnreadable, WarningSeverity.Warn, [handle.Name]);
+            _report.Warn(TextWarnings.FontFileUnreadable, WarningSeverity.Warn, [name]);
         }
     }
 
@@ -705,4 +825,30 @@ public sealed class FontResolver
     /// the tuple <c>IrFont</c> carries beside its id (FS-08 §3).
     /// </summary>
     private readonly record struct FaceIdentity(string Family, bool Bold, bool Italic, string Sha256);
+
+    /// <summary>
+    /// The two things FS-06 §1 decides per step rather than per request: whether the fsType gate
+    /// applies, and what a face the step cannot read is worth.
+    /// </summary>
+    /// <param name="GateEmbedding">
+    /// Whether <c>OS/2.fsType</c> is read. FS-06 §1 scopes the gate to steps 1–2; §2's bundled
+    /// faces are OFL and always eligible.
+    /// </param>
+    /// <param name="SkipUnreadable">
+    /// Whether a face that cannot be read is skipped. False for the bundled set, where it means the
+    /// assembly's assets and <c>Assets/manifest.json</c> disagree and the exception is the honest
+    /// answer.
+    /// </param>
+    /// <param name="ReportUnreadable">Whether skipping it is a W5007.</param>
+    private readonly record struct StepRules(bool GateEmbedding, bool SkipUnreadable, bool ReportUnreadable)
+    {
+        /// <summary>Step 1: gated, and a file it cannot read is W5007 and a skip.</summary>
+        internal static StepRules UserDirectory { get; } = new(true, SkipUnreadable: true, ReportUnreadable: true);
+
+        /// <summary>Step 2: gated, and a face the platform will not open is skipped in silence.</summary>
+        internal static StepRules SystemFonts { get; } = new(true, SkipUnreadable: true, ReportUnreadable: false);
+
+        /// <summary>Step 3: no gate, and nothing to skip — a bundled face that will not read throws.</summary>
+        internal static StepRules Bundled { get; } = new(false, SkipUnreadable: false, ReportUnreadable: false);
+    }
 }

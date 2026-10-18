@@ -8,11 +8,20 @@ namespace Rendlio.Text;
 /// read the bytes.
 /// </summary>
 /// <remarks>
-/// The bytes are read on demand rather than handed over up front, because a platform font set runs
-/// to hundreds of files and FS-06 §1 needs only the ones a workbook asks for. The handle itself is
-/// cheap, so a source can enumerate its whole set before anything is opened, which is what lets the
-/// resolver apply FS-06 §1 step 1's ordinal-case-insensitive sort across the set rather than
-/// resolving in whatever order the platform reported.
+/// <para>
+/// The bytes are read on demand rather than handed over up front. The handle itself is cheap, so a
+/// source can enumerate its whole set before anything is opened, which is what lets the resolver
+/// apply FS-06 §1 step 1's ordinal-case-insensitive sort across the set rather than resolving in
+/// whatever order the platform reported.
+/// </para>
+/// <para>
+/// <b>A handle is read twice, not once.</b> FS-06 §1 matches on a face's own <c>name</c>, <c>OS/2</c>
+/// and <c>head</c> tables, so the scan has to open every file a source offers to learn what it is;
+/// it keeps none of their bytes (<see cref="FontCandidate"/>), and reads again the ones a
+/// resolution actually chooses. Peak retention is one file at a time rather than the whole set,
+/// which is what keeps a platform font set out of FS-12 §5's memory cap; the reads themselves
+/// remain one per file per pass.
+/// </para>
 /// </remarks>
 public sealed class FontFileHandle
 {
@@ -25,8 +34,9 @@ public sealed class FontFileHandle
     /// not vary between two runs over the same set.
     /// </param>
     /// <param name="read">
-    /// Reads the complete font file. Called at most once per handle per conversion, and may throw:
-    /// FS-06 §1 step 1 turns a failure into W5007 and skips the file.
+    /// Reads the complete font file. Called once by the scan and once more if a resolution chooses
+    /// this face, and may throw either time: FS-06 §1 step 1 turns a failure into W5007 and skips
+    /// the file.
     /// </param>
     /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>

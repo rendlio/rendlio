@@ -20,7 +20,7 @@ public sealed class ResolveFontsDirFixtureTests
         TextRepoPaths.FixtureFile(TextFixtures.ResolveFontsDir, TextFixtures.FontsDirectory);
 
     [Fact]
-    public void The_fixture_face_answers_the_request_and_nothing_is_reported()
+    public void The_fixture_face_answers_the_request_and_no_deviation_is_reported()
     {
         var run = new ResolverRun(TestOptions.WithFontsDirectory(FontsDirectory));
 
@@ -42,7 +42,12 @@ public sealed class ResolveFontsDirFixtureTests
         report.Warnings.ShouldBeEmpty();
         report.Fonts.Substitutions.ShouldBeEmpty();
         report.Fonts.Missing.ShouldBeEmpty();
-        report.Features.ShouldBeEmpty();
+
+        // What backs this fixture's F-TXT-fonts-dir claim in spec/features.yaml: the faithful path
+        // records `rendered` at the decision point, which is the whole of that feature's visible
+        // surface. FS-09 §3's convert filter drops it from a conversion report; this run is
+        // Diagnose, so the entry is the pipeline's and not the filter's.
+        run.FeatureEntries.ShouldBe(FaithfulEntries.UserDirectory);
     }
 
     [Fact]
@@ -69,6 +74,7 @@ public sealed class ResolveFontsDirFixtureTests
         resolved.SubstitutionReason.ShouldBeNull();
         run.Report.Warnings.ShouldBeEmpty();
         run.Report.Fonts.Substitutions.ShouldBeEmpty();
+        run.FeatureEntries.ShouldBe(FaithfulEntries.Bundled);
     }
 
     [Fact]
@@ -120,6 +126,11 @@ public sealed class ResolveFontsDirFixtureTests
                 UseSystemFonts = true,
             });
         on.Resolve(face.Family).Source.ShouldBe(FontSource.System);
+
+        // The flag's own entry, which is what this fixture's F-TXT-system-fonts claim rests on: off
+        // it records the fall-through's approximation, on it records the platform set as the source.
+        off.FeatureEntries.ShouldBe([(Features.F_TXT_Resolution, FeatureStatus.Approximated)]);
+        on.FeatureEntries.ShouldBe(FaithfulEntries.SystemFonts);
     }
 
     [Fact]
@@ -186,9 +197,8 @@ public sealed class ResolveFsTypeRestrictedFixtureTests
     {
         // The premise of every assertion below, read off the bytes rather than assumed: fsType has
         // the restricted bit and no editable one.
-        var face = FontCandidate.Read(
-            TextFixtures.RestrictedRegular.FileName,
-            File.ReadAllBytes(Path.Combine(FontsDirectory, TextFixtures.RestrictedRegular.FileName)));
+        string path = Path.Combine(FontsDirectory, TextFixtures.RestrictedRegular.FileName);
+        var face = FontCandidate.Read(TextFixtures.RestrictedRegular.FileName, () => File.ReadAllBytes(path));
 
         face.Flags.EmbeddingRestricted.ShouldBeTrue();
         face.MatchesFamily(TextFixtures.RestrictedFamily).ShouldBeTrue();

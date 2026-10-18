@@ -18,7 +18,9 @@ namespace Rendlio.Text;
 /// warning" means differs by code and each of those is a decision FS-06 makes: W5001, W5002 and
 /// W5003 dedupe on (family, reason) as the FS states; W5009 dedupes on (family, requested style),
 /// because its message names the style and two styles of one family are two different sentences;
-/// W5008 dedupes on the family alone, which is all its message carries.
+/// W5008 dedupes on the family alone, which is all its message carries; W5007 dedupes on the file
+/// name, because a file is read twice — once to learn what it is, once by the resolution that chose
+/// it — and one file that cannot be read is one fact however many of those reads found it.
 /// </para>
 /// </remarks>
 internal sealed class FontWarningLedger

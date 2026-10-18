@@ -9,6 +9,8 @@ preference order for a style it does not ship.
 
 **Warning codes** — `W5009` (info).
 
+The two `rendered` entries the faithful cases assert are visible under `--diagnose` only: FS-09 §3's convert-mode filter drops `rendered` from a conversion report, so these suites build theirs in Diagnose mode and assert the pipeline rather than the filter.
+
 ## What is in here
 
 | file | what it is |
@@ -66,11 +68,11 @@ part of.
 
 | case | what it pins |
 |---|---|
-| the face answers the request | `Source = UserDir`, `SourceSha256` = the committed face's digest, `SubstitutionReason` null, `IrFontId` 0, and an empty report — no warnings, no `fonts.substitutions[]`, no `fonts.missing[]`, no features |
+| the face answers the request | `Source = UserDir`, `SourceSha256` = the committed face's digest, `SubstitutionReason` null, `IrFontId` 0, and no deviation reported — no warnings, no `fonts.substitutions[]`, no `fonts.missing[]`; `features[]` carries exactly the two `rendered` entries the faithful path owes, `F-TXT-resolution` and `F-TXT-fonts-dir`, which is what backs this fixture's claim on the second id |
 | its control | the same key with **no** fonts directory ends at step 6, so the first case is step 1 answering and not the family being resolvable anyway |
-| a bundled family beside it | requesting `Carlito` with the directory present still resolves `Source = Bundled`, silently |
+| a bundled family beside it | requesting `Carlito` with the directory present still resolves `Source = Bundled`, silently — `features[]` is `F-TXT-resolution` `rendered` and nothing else, the fonts directory having answered nothing |
 | Bold is not shipped | `Source = UserDir` with the family honoured, `UsedBold` false, reason **null** and `fonts.substitutions[]` empty — plus `W5009` (info) and an `F-TXT-synthetic-style` occurrence, which is the honest flag for a feature that is OUT forever |
-| system fonts default OFF | a family only the injected step-2 source knows does **not** resolve without `--use-system-fonts`, and does with it — through the seam, never the host's real font set, because FS-06 §1 turns step 2 off precisely so machine state cannot reach the output |
+| system fonts default OFF | a family only the injected step-2 source knows does **not** resolve without `--use-system-fonts`, and does with it — through the seam, never the host's real font set, because FS-06 §1 turns step 2 off precisely so machine state cannot reach the output. Off, the run reports the fall-through's `F-TXT-resolution` `approximated`; on, it reports `F-TXT-system-fonts` `rendered`, which is what backs this fixture's claim on that id |
 | determinism | two scans of this directory produce the same faces, the same ids and a byte-identical compat report |
 
 ## No golden IR yet
