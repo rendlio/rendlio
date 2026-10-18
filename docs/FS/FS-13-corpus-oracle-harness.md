@@ -11,7 +11,7 @@ This module specifies the test corpus (taxonomy, metadata, intake, target counts
 | Fixture layout under `spec/fixtures/<AREA>/` (per FS-00 testing conventions) | Referenced, not redefined | M1 |
 | Corpus taxonomy: blob containers `corpus-public` / `corpus-confidential`, sidecar `meta.yaml` | Yes | M1 |
 | Corpus target ≥100 files, per-feature coverage ≥3 files per M1 feature ID | Yes | M1 |
-| Excel oracle rig (licensed Windows VMs, `ExportAsFixedFormat` runner, build-versioned baselines, re-baseline policy) | Yes | M1 |
+| Excel oracle rig (licensed local Windows machine, `ExportAsFixedFormat` runner, build-versioned baselines, re-baseline policy) | Yes | M1 |
 | Dual candidate font profiles (ms-fonts, ofl-only) captured and published (URS ENG-22) | Yes | M1 |
 | Differential pipeline (rasterise, SSIM, region analysis, text-layer diff, `score.json`) | Yes | M1 |
 | Nightly corpus CI run gating merges; PR-time fixture + smoke gate | Yes | M1 |
@@ -146,12 +146,15 @@ Validation rules (run by `harness validate`, all violations are errors):
 
 ## 2. Excel oracle rig
 
-### 2.1 Machines and licensing
+### 2.1 Machine and licensing
 
-- Dedicated Azure Windows 11 VMs (`oracle-01`, `oracle-02`), each signed in with its own Microsoft 365 Apps for business licence (named account, licence assignment recorded in `docs/ops/oracle-rig.md`).
-- Excel COM automation is only supported by Microsoft in interactive user sessions. The VMs therefore run a permanently logged-in interactive desktop session (auto-logon, screen lock disabled, no RDP disconnect-logoff policy). The runner executes inside that session via a per-user scheduled task.
-- The VMs are isolated: no inbound network, outbound restricted to Microsoft update/licensing endpoints and the artefact storage account. Corpus files are the only user data on the machine.
-- Excel update channel is pinned (OPEN-2); automatic updates are applied only through the re-baseline procedure (§2.4).
+**Amended 2026-10-07 (operator decision, RE-493).** Until that date this section specified two dedicated Azure Windows 11 VMs (`oracle-01`, `oracle-02`) on per-VM named-account licences. That provisioning is **superseded**: the rig runs on the operator's own dedicated local Windows machine, which already carries a licensed Office install with COM available — there is nothing to provision and nothing to buy. The operating runbook is ops `docs/ORACLE-RIG-TASKLIST.md`; where it and this section disagree on **where the rig runs**, the runbook wins, because it carries the operator decision. The rest of §2 is unchanged and binding — the pinned COM export settings (§2.2), per-build versioning (§2.3), the manual re-baseline procedure (§2.4) and the font profiles (§2.5).
+
+- **One dedicated local Windows machine** runs the rig — at minimum a dedicated Windows profile that nobody touches while a run executes. Microsoft Office is installed on it and COM is available; no machine is provisioned for this purpose.
+- The licence is the operator's existing Microsoft 365 / Office licence on that machine. There are no per-VM named accounts and no licence assignment to record. What is registered is the machine — name, Windows build, Excel build + channel (§2.3), font-list hash (§2.5), operator, date — in `docs/ops/oracle-rig.md`, which the `oracle.json` sidecars (§2.2) cross-check against.
+- Excel COM automation is only supported by Microsoft in interactive user sessions. The run profile therefore holds a permanently logged-in interactive desktop session with screen lock and sleep disabled, and nothing may steal focus while a run executes — Excel COM dies on lock, on sleep, and on focus-stealing.
+- Isolation is a property of the profile rather than of a network boundary: the profile's only jobs are Excel, the runner and the artefact uploads, nothing else is installed in it, and the machine is not used for anything else while a run executes. Corpus files are the only user data the rig handles. The disk carries BitLocker and no cloud-sync client may see the corpus or oracle working directories, because the confidential corpus (§1.6) touches this disk.
+- Excel update channel is pinned (OPEN-2) and updates are disabled in the run profile; a build move is deliberate, never silent, and is applied only through the re-baseline procedure (§2.4).
 
 ### 2.2 Export runner
 
@@ -318,7 +321,7 @@ FS-13 is test infrastructure: it contributes **no** `F-*` entries to `spec/featu
 |---|---|---|
 | H-HARN-corpus-taxonomy | Corpus tiers, `meta.yaml` sidecars, intake + validation | M1 |
 | H-HARN-corpus-100 | ≥100 corpus files, every M1 feature ID tagged in ≥3 files | M1 |
-| H-HARN-oracle-rig | Licensed interactive Excel VMs + pinned `ExportAsFixedFormat` runner | M1 |
+| H-HARN-oracle-rig | Licensed interactive Excel rig + pinned `ExportAsFixedFormat` runner | M1 |
 | H-HARN-oracle-versioning | Build+channel-keyed baselines, re-baseline diff/review flow | M1 |
 | H-HARN-font-profiles | Dual candidate profiles (ms-fonts, ofl-only), locked font sets | M1 |
 | H-HARN-diff-pipeline | Rasterise/SSIM/region/text-diff pipeline emitting `score.json` | M1 |
