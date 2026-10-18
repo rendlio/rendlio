@@ -21,9 +21,9 @@ namespace Rendlio.Playground.Email.Tests;
 /// that helper's conclusion, applied to this job's five settings.</para>
 /// <para><b>It names all five, not just the two that decide a port.</b> A row that passes its own
 /// dictionary loses the shadowing the default one used to provide, so an ambient
-/// <c>PLAY_POISON_DEQUEUES</c> or <c>PLAY_FROM</c> that does not parse fails the boot in a row whose
-/// subject is storage. The exposure is the same shape whichever key carries it, so the floor is the
-/// whole set of keys <see cref="EmailJobSettings.Read"/> looks at.</para>
+/// <c>PLAY_EMAIL_POISON_DEQUEUES</c> or <c>PLAY_EMAIL_FROM</c> that does not parse fails the boot
+/// in a row whose subject is storage. The exposure is the same shape whichever key carries it, so
+/// the floor is the whole set of keys <see cref="EmailJobSettings.Read"/> looks at.</para>
 /// <para><b>Both storage keys, even when a caller names one of them.</b> Naming the emulator is not
 /// saying the account is absent, and the pair is a boot failure ("which of the two the job would use
 /// is an accident of provider order") — so a row that configured only the emulator would fail on a
