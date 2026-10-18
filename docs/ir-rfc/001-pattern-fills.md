@@ -30,7 +30,7 @@ Three things in it have effect beyond the question asked:
 |---|---|---|
 | §2 | The written composition attempt, with **measured** op counts and canonical byte sizes | The next lane that wants a pattern-like op inherits the measurements instead of re-taking them |
 | §4.1 | **Resolution of IR-CHANGE-CONTROL §9 finding 3** — which version arithmetic governs a new *op* | Binding on every future op proposal, not just this one. It is the prerequisite the charter says must be settled first |
-| §2.7 / §7 | Four FS-01 silences that block `patternRect` from even being *specifiable* today | They are producer-side (charter §3.2) and belong to FS-01 OPEN-2, but they are why no op could be justified now on any version arithmetic |
+| §2.9 / §11 | Four FS-01 silences that block `patternRect` from even being *specifiable* today | They are producer-side (charter §3.2) and belong to FS-01 OPEN-2, but they are why no op could be justified now on any version arithmetic |
 
 It changes no code. No file under `src/`, no serializer behaviour, no fixture, no validator rule,
 no `irVersion`. The only edits in its change window are this file and the FS-08 OPEN-1 row it
@@ -298,10 +298,14 @@ decide, verified through the real writer, reader and validator. Hard rule 7 is t
 The same bytes-on-page can be produced today. The residual cost is document *size* on the
 pathological end of a synthetic input, and §2.8's four observations show that size is governed by
 producer choices (regions, merge strategy, encoding) and by two unresolved FS-01 constants — not by
-a missing op. Hard rule 2's bar for a genuine failure — *"a named concrete failure: fidelity loss,
-unrepresentable geometry, pathological output size with measurements"* — is not met: there is no
-fidelity loss, no unrepresentable geometry, and the pathological sizes require a tile no measurement
-has observed at a pitch no document has confirmed.
+a missing op. Hard rule 2's own words set the bar: the proposer must have "written down why each
+concrete alternative fails", and *"It would be inelegant"* is not a failure. This RFC reads that
+against the alternatives the rule names, and takes the failures actually available to a proposer
+here to be three — none of which is met: no fidelity loss and no unrepresentable geometry (§2.4 —
+exact, at every zoom, verified through the real writer, reader and validator), and an output size
+that turns pathological only for a tile no measurement has observed at a pitch no document has
+confirmed (§2.8 observation 4, §2.9 item 1). That three-part test is this RFC's gloss on hard rule
+2, not a quotation from it.
 
 ---
 
