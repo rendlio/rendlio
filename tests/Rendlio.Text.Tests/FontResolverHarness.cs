@@ -198,12 +198,45 @@ internal sealed class FakeSystemFontSource : ISystemFontSource
         return this;
     }
 
+    /// <summary>Adds one handle over bytes the test wrote, under a name the test chose.</summary>
+    /// <remarks>
+    /// For the assertions whose subject is the order the resolver reads a source in: the name is
+    /// what FS-06 §1 step 1's sort keys on, and here it is a string this suite wrote rather than
+    /// one a filesystem made of it.
+    /// </remarks>
+    /// <param name="name">The handle's name.</param>
+    /// <param name="bytes">The font file.</param>
+    /// <returns>This source, so faces can be chained.</returns>
+    internal FakeSystemFontSource WithBytes(string name, byte[] bytes)
+    {
+        _handles.Add(new FontFileHandle(name, () => bytes));
+        return this;
+    }
+
     /// <summary>Adds one handle whose read throws, as a platform face the host cannot open.</summary>
     /// <param name="name">The handle's name.</param>
     /// <returns>This source, so faces can be chained.</returns>
     internal FakeSystemFontSource WithUnreadable(string name)
     {
         _handles.Add(new FontFileHandle(name, static () => throw new IOException("unreadable")));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds one handle that opens to no bytes — what <see cref="SkiaSystemFontSource"/> answers for
+    /// a face the platform lists but will not open.
+    /// </summary>
+    /// <remarks>
+    /// The other shape of step 2's failure, and the one the real source actually produces:
+    /// <c>SkiaSystemFontSource.Read</c> returns an empty array rather than throwing when
+    /// <c>CreateTypeface</c> or <c>OpenStream</c> declines, so an empty file is the resolver's
+    /// side of that contract and not a hypothetical.
+    /// </remarks>
+    /// <param name="name">The handle's name.</param>
+    /// <returns>This source, so faces can be chained.</returns>
+    internal FakeSystemFontSource WithNoBytes(string name)
+    {
+        _handles.Add(new FontFileHandle(name, static () => []));
         return this;
     }
 

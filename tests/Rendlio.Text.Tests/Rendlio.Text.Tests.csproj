@@ -5,6 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- FontResolutionCultureTests forces de-DE and tr-TR to prove that FS-06 §1's family fold,
+         its scan order and its warning templates never read the current culture — the Turkish
+         dotted/dotless i is what makes the fold falsifiable, because it is the one pair a
+         culture-aware comparer folds differently from StringComparer.OrdinalIgnoreCase. Under
+         the repo-wide InvariantGlobalization every named culture collapses to the invariant one
+         (and in .NET 10 the constructor refuses outright), so the assertions could not run at
+         all. This test project opts out — the same reason and the same shape as
+         Rendlio.Ooxml.Tests and Rendlio.Report.Tests. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
