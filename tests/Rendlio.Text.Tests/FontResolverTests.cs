@@ -391,6 +391,38 @@ public sealed class FontResolverTests
     }
 
     [Fact]
+    public void A_platform_face_that_opens_to_no_bytes_is_skipped()
+    {
+        // The failure the real step-2 source actually produces. SkiaSystemFontSource.Read answers
+        // an empty array — not an exception — when CreateTypeface or OpenStream declines a face the
+        // platform listed, so an empty file is the shape the scan has to survive. It reaches
+        // SfntFont.Read as zero bytes, which is shorter than an offset table.
+        FakeSystemFontSource platform = new FakeSystemFontSource()
+            .WithNoBytes("aaa-empty#0")
+            .With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.System);
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_platform_set_of_nothing_but_unopenable_faces_falls_through_to_the_bundled_set()
+    {
+        // Both step-2 failure shapes at once, and nothing else in the set: the step contributes no
+        // candidate and resolution continues rather than ending on whichever one was read first.
+        FakeSystemFontSource platform = new FakeSystemFontSource()
+            .WithNoBytes("empty#0")
+            .WithUnreadable("broken#0");
+        var run = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+
+        run.Resolve(FontResolver.LastResortFamily).Source.ShouldBe(FontSource.Bundled);
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Each_source_is_scanned_once_however_many_keys_are_resolved()
     {
         FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
@@ -548,6 +580,58 @@ public sealed class FontResolverTests
         // FS-06 §1 puts the gate inside resolution: a font that matched no request was rejected
         // for nothing, so telling the user about it would be noise.
         run.Warnings(TextWarnings.EmbeddingRestricted).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_restricted_face_leaves_the_rest_of_its_family_to_the_style_order()
+    {
+        // The two rules of Select meeting: the gate takes the exact-style face out of the family's
+        // candidates, and the style-preference order then answers from what is left. The family is
+        // still honoured — the gate removed a face, not a family — so FS-06 §1's reason stays null
+        // and both warnings are about the same run rather than one replacing the other.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-Bold.ttf", StyledFamily, true, false, TextFixtures.FsTypeRestricted))
+            .With(new FixtureFace("Styled-Regular.ttf", StyledFamily, false, false, TextFixtures.FsTypeInstallable));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily, bold: true);
+
+        resolved.Source.ShouldBe(FontSource.UserDir);
+        resolved.UsedFamily.ShouldBe(StyledFamily);
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.SubstitutionReason.ShouldBeNull();
+
+        run.Warnings(TextWarnings.EmbeddingRestricted).ShouldHaveSingleItem()
+            .Message.ShouldBe($"Font '{StyledFamily}' forbids embedding (fsType); not used.");
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem()
+            .Message.ShouldBe($"Style bold of '{StyledFamily}' not available; used 'regular'.");
+
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void A_family_whose_every_face_is_restricted_is_not_a_family_the_step_carries()
+    {
+        // The gate emptying a family entirely is the case FS-06 §1 states outright — rejected, and
+        // resolution continues to the next step. No W5009 with it: the style order never ran,
+        // because there was nothing of that family left for it to choose from, and a downgrade
+        // reported against a family this step did not use would be a sentence about nothing.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("R-Bold.ttf", TextFixtures.RestrictedFamily, true, false, TextFixtures.FsTypeRestricted))
+            .With(TextFixtures.RestrictedRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(TextFixtures.RestrictedFamily, bold: true);
+
+        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.SubstitutionReason.ShouldBe(FontSubstitutionReason.Fallback.ToToken());
+
+        run.Warnings(TextWarnings.EmbeddingRestricted).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
+        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated).ShouldBeNull();
+        run.Report.Fonts.Missing.ShouldBe([TextFixtures.RestrictedFamily]);
     }
 
     [Fact]
@@ -926,6 +1010,22 @@ public sealed class FontResolverTests
     }
 
     [Fact]
+    public void The_face_list_is_a_snapshot_and_not_a_view()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        run.Resolve(FontResolver.LastResortFamily);
+
+        IReadOnlyList<ResolvedFont> taken = run.Resolver.Faces;
+        run.Resolve(FontResolver.LastResortFamily, bold: true);
+
+        // FS-08 §3's fonts[] is read once layout has finished naming fontIds, and a caller holding
+        // the live list while another sheet resolves a new family would be iterating a list being
+        // mutated. What Faces hands out is a copy, so the second resolution cannot reach it.
+        taken.ShouldHaveSingleItem();
+        run.Resolver.Faces.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public void ToIrFont_carries_the_used_family_weight_italic_and_digest()
     {
         var run = new ResolverRun(TestOptions.Default);
@@ -992,6 +1092,74 @@ public sealed class FontResolverTests
             .ShouldBe(CompatibilityReportSerializer.ToJson(FirstReport));
     }
 
+    [Fact]
+    public void Concurrent_resolutions_of_one_key_are_one_face_one_id_and_one_report_entry()
+    {
+        // The resolver synchronises because FS-09 OPEN-3 names FS-03's per-sheet layout as the
+        // likely first concurrent recorder, and ReportBuilder is thread-safe for the same reason.
+        // Without the lock the memo hands two threads two faces for one key — and, worse, Create
+        // reads and appends to _faces unsynchronised, so one face takes two IrFontIds and FS-08
+        // §3's fonts[] carries a duplicate row.
+        var run = new ResolverRun(TestOptions.Default);
+        var key = new FontKey(UnknownFamily, false, false);
+        var resolved = new ResolvedFont[Workers];
+
+        Parallel.For(0, resolved.Length, index =>
+            resolved[index] = run.Resolver.Resolve(key, TestLocations.Cell));
+
+        foreach (ResolvedFont face in resolved)
+        {
+            face.ShouldBeSameAs(resolved[0]);
+        }
+
+        run.Resolver.Faces.ShouldHaveSingleItem();
+        run.Resolver.ToIrFonts().ShouldHaveSingleItem().Id.ShouldBe(0);
+
+        // The once-per-conversion cadence is the ledger's, and the ledger is inside the same lock:
+        // one W5003, one substitutions[] row and one missing[] entry however many threads asked.
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
+        run.Report.Fonts.Missing.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void Concurrent_resolutions_of_distinct_keys_produce_a_dense_id_sequence()
+    {
+        // Every face of the bundled set, asked for from every worker at once. Which face takes
+        // which id is not asserted and cannot be: FS-06 §1 assigns ids in first-use order, and
+        // first use across threads is a race — a sequential caller is what makes the order a
+        // stated one. What must hold under contention is the shape FS-08 §3 defines: dense,
+        // 0-based, one id per distinct face and no id twice.
+        var run = new ResolverRun(TestOptions.Default);
+        FontKey[] keys =
+        [
+            .. BundledFonts.Faces.Select(face => new FontKey(face.Family, face.Bold, face.Italic)),
+        ];
+
+        Parallel.For(0, Workers, index =>
+        {
+            foreach (FontKey key in keys)
+            {
+                run.Resolver.Resolve(key, TestLocations.Cell);
+            }
+        });
+
+        IReadOnlyList<IrFont> fonts = run.Resolver.ToIrFonts();
+        fonts.Count.ShouldBe(keys.Length);
+        fonts.Select(static font => font.Id).ShouldBe(Enumerable.Range(0, keys.Length));
+        fonts.Select(static font => font.SourceSha256).Distinct(StringComparer.Ordinal)
+            .Count().ShouldBe(keys.Length);
+
+        // The accessor FS-07 §11 calls has to answer for every id the run assigned.
+        foreach (IrFont font in fonts)
+        {
+            run.Resolver.GetFace(font.Id).SourceSha256.ShouldBe(font.SourceSha256);
+        }
+    }
+
+    /// <summary>How many threads the concurrency cases resolve from.</summary>
+    private const int Workers = 32;
+
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
@@ -1023,6 +1191,18 @@ public sealed class FontResolverTests
             new FontResolver(null!, new ReportBuilder(TextWarnings.Messages)));
         Should.Throw<ArgumentNullException>(() => new FontResolver(TestOptions.Default, null!));
         Should.Throw<ArgumentNullException>(() => FontResolver.ToIrFont(null!));
+    }
+
+    [Fact]
+    public void A_font_file_handle_refuses_a_nameless_or_readerless_construction()
+    {
+        // Public and therefore forever: FontFileHandle is what a host implementing
+        // ISystemFontSource builds, and both members are load-bearing — the name is W5007's
+        // argument and the key FS-06 §1 step 1 sorts on, so a source offering an unnamed handle
+        // would make the scan order depend on nothing.
+        Should.Throw<ArgumentNullException>(() => new FontFileHandle(null!, static () => []));
+        Should.Throw<ArgumentException>(() => new FontFileHandle(string.Empty, static () => []));
+        Should.Throw<ArgumentNullException>(() => new FontFileHandle("face.ttf", null!));
     }
 
     private static (IReadOnlyList<ResolvedFont> Faces, CompatibilityReport Report) Run(
