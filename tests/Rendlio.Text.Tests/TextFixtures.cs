@@ -1,0 +1,499 @@
+using System.Globalization;
+using System.Text;
+using Rendlio.Harness;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// One face of a fixture's <c>fonts/</c> directory: what it is called, what it says it is, and
+/// what its <c>OS/2.fsType</c> permits.
+/// </summary>
+/// <param name="FileName">The file name inside the fixture's <c>fonts/</c> directory.</param>
+/// <param name="Family">The family the face declares in <c>name</c> ID 1 and ID 16.</param>
+/// <param name="Bold">Whether <c>OS/2.fsSelection</c> declares BOLD.</param>
+/// <param name="Italic">Whether <c>OS/2.fsSelection</c> declares ITALIC.</param>
+/// <param name="FsType">
+/// <c>OS/2.fsType</c>. <c>0</c> is installable embedding; <c>2</c> is the restricted-embedding bit
+/// FS-06 §1's gate rejects.
+/// </param>
+internal sealed record FixtureFace(string FileName, string Family, bool Bold, bool Italic, int FsType);
+
+/// <summary>
+/// The generator behind <c>spec/fixtures/TXT/*</c>: the workbooks, and the purpose-built faces
+/// their <c>fonts/</c> directories carry.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The faces are written byte by byte, not vendored.</b> A real font would have to come from
+/// somewhere, and the two things these fixtures are about — a family name nothing else in the tree
+/// claims, and an <c>OS/2.fsType</c> that forbids embedding — are exactly the things one would then
+/// have to edit into it. Patching a bundled face is the one thing that is not on the table: Carlito
+/// and Caladea ship under the SIL OFL with "Carlito" and "Caladea" as Reserved Font Names, and a
+/// modified copy of either sitting beside the pristine vendored ones would make
+/// <c>Assets/manifest.json</c>'s provenance a thing a reader has to check rather than read. Nothing
+/// here is derived from them; every table is written from the format.
+/// </para>
+/// <para>
+/// <b>Written here rather than in <c>Rendlio.Harness</c>.</b> The harness exists so a fixture's
+/// bytes cannot follow the code under test, and <see cref="SyntheticSfnt"/> already satisfies that
+/// on its own: it writes big-endian fields straight from the sfnt format and references nothing in
+/// <c>src/Rendlio.Text</c>. A second sfnt writer in the harness would be the drift that rule exists
+/// to prevent, one layer down. The workbook half does use the harness — <see cref="ZipBuilder"/>,
+/// compiled in by source — because a second raw ZIP writer would be that same drift.
+/// </para>
+/// <para>
+/// The committed bytes are what the tests read; this type exists so they can be rebuilt and
+/// inspected rather than excavated. <see cref="TextFixtureRegeneration"/> is the opt-in that
+/// rewrites them.
+/// </para>
+/// </remarks>
+internal static class TextFixtures
+{
+    /// <summary>FS-06 §1 step 1 — a fonts-directory face beats the bundled set and the last resort.</summary>
+    internal const string ResolveFontsDir = "TXT/resolve-fonts-dir";
+
+    /// <summary>FS-06 §1's fsType gate — a restricted face is skipped and W5008 is emitted.</summary>
+    internal const string ResolveFsTypeRestricted = "TXT/resolve-fstype-restricted";
+
+    /// <summary>The subdirectory each fixture puts its faces in.</summary>
+    internal const string FontsDirectory = "fonts";
+
+    /// <summary>
+    /// The family <see cref="ResolveFontsDir"/> ships and its workbook asks for. Two words and a
+    /// space, so the matcher's trim and its case-fold both have something to do, and a name no
+    /// vendor ships so a host's own font set can never satisfy the request by accident.
+    /// </summary>
+    internal const string SansFamily = "Rendlio Fixture Sans";
+
+    /// <summary>The family <see cref="ResolveFsTypeRestricted"/> ships, whose face forbids embedding.</summary>
+    internal const string RestrictedFamily = "Rendlio Fixture Restricted";
+
+    /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
+    internal const int FsTypeInstallable = 0x0000;
+
+    /// <summary>
+    /// <c>OS/2.fsType</c> for restricted licence embedding — bit 1, and no editable bit beside it.
+    /// The value FS-06 §1's gate names.
+    /// </summary>
+    internal const int FsTypeRestricted = 0x0002;
+
+    /// <summary>The em square every fixture face declares.</summary>
+    internal const ushort UnitsPerEm = 1000;
+
+    /// <summary>How many glyphs every fixture face declares: <c>.notdef</c> and the ten digits.</summary>
+    internal const ushort GlyphCount = 11;
+
+    /// <summary>The advance every glyph of every fixture face carries, in design units.</summary>
+    internal const ushort Advance = 500;
+
+    /// <summary><c>OS/2.fsSelection</c> bit 0 — ITALIC.</summary>
+    private const int FsSelectionItalic = 0x0001;
+
+    /// <summary><c>OS/2.fsSelection</c> bit 5 — BOLD.</summary>
+    private const int FsSelectionBold = 0x0020;
+
+    /// <summary><c>OS/2.fsSelection</c> bit 6 — REGULAR.</summary>
+    private const int FsSelectionRegular = 0x0040;
+
+    /// <summary><c>head.macStyle</c> bit 0 — Bold.</summary>
+    private const int MacStyleBold = 0x0001;
+
+    /// <summary><c>head.macStyle</c> bit 1 — Italic.</summary>
+    private const int MacStyleItalic = 0x0002;
+
+    /// <summary>Windows platform id, encoding 1 (BMP), language 0x0409 (en-US).</summary>
+    private const int WindowsPlatform = 3;
+
+    private const int WindowsBmpEncoding = 1;
+
+    private const int EnglishUnitedStates = 0x0409;
+
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    private const string DrawingMl = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    private const string ContentTypesNamespace = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    private const string WorkbookType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+
+    private const string WorksheetType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+
+    private const string StylesType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
+
+    private const string ThemeType = "application/vnd.openxmlformats-officedocument.theme+xml";
+
+    /// <summary>
+    /// How many entries each of <c>a:fmtScheme</c>'s four style lists carries.
+    /// </summary>
+    /// <remarks>
+    /// <c>CT_StyleMatrix</c> (ECMA-376 Part 1 §20.1.4.1.14) gives each a <c>minOccurs</c> of three
+    /// and desktop Excel enforces it — measured one omission at a time and recorded in
+    /// <c>spec/fixtures/README.md</c> §3, where a theme part short of it is one of the two shared
+    /// causes behind five refused fixtures. Same number, and the same reason, as
+    /// <c>StyleFixtures.StyleMatrixMinimum</c>.
+    /// </remarks>
+    private const int StyleMatrixMinimum = 3;
+
+    /// <summary>Every fixture this generator can produce.</summary>
+    internal static IReadOnlyList<string> All => [ResolveFontsDir, ResolveFsTypeRestricted];
+
+    /// <summary>
+    /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
+    /// </summary>
+    /// <remarks>
+    /// Regular alone, deliberately. The workbook asks for the family in both Regular and Bold, so
+    /// the one directory exercises both halves of FS-06 §1's style rule: an exact match that warns
+    /// about nothing, and a family match with no Bold face, which takes the Regular →&#160;Bold
+    /// →&#160;Italic →&#160;BoldItalic preference order and raises W5009.
+    /// </remarks>
+    internal static FixtureFace SansRegular { get; } =
+        new("RendlioFixtureSans-Regular.ttf", SansFamily, Bold: false, Italic: false, FsTypeInstallable);
+
+    /// <summary><see cref="ResolveFsTypeRestricted"/>'s one face: restricted embedding.</summary>
+    internal static FixtureFace RestrictedRegular { get; } =
+        new(
+            "RendlioFixtureRestricted-Regular.ttf",
+            RestrictedFamily,
+            Bold: false,
+            Italic: false,
+            FsTypeRestricted);
+
+    /// <summary>The faces one fixture's <c>fonts/</c> directory carries.</summary>
+    /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
+    /// <returns>The faces.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
+    internal static IReadOnlyList<FixtureFace> Faces(string fixture) => fixture switch
+    {
+        ResolveFontsDir => [SansRegular],
+        ResolveFsTypeRestricted => [RestrictedRegular],
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
+    };
+
+    /// <summary>The family one fixture's workbook asks for.</summary>
+    /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
+    /// <returns>The family.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
+    internal static string RequestedFamily(string fixture) => fixture switch
+    {
+        ResolveFontsDir => SansFamily,
+        ResolveFsTypeRestricted => RestrictedFamily,
+        _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
+    };
+
+    /// <summary>
+    /// Every committed file of one fixture, as repo-relative-within-the-fixture paths.
+    /// </summary>
+    /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
+    /// <returns>Forward-slashed relative path and bytes, in a fixed order.</returns>
+    internal static IReadOnlyList<(string Path, byte[] Bytes)> Files(string fixture)
+    {
+        List<(string Path, byte[] Bytes)> files = [("input.xlsx", Workbook(fixture))];
+        foreach (FixtureFace face in Faces(fixture))
+        {
+            files.Add((FontsDirectory + "/" + face.FileName, Font(face)));
+        }
+
+        return files;
+    }
+
+    /// <summary>
+    /// Writes one face byte by byte: the ten tables a complete TrueType file carries, in the
+    /// ascending tag order the format requires.
+    /// </summary>
+    /// <remarks>
+    /// Every glyph is empty — <c>loca</c> is all zeroes — because nothing about FS-06 §1 turns on
+    /// an outline. The tables that do carry something are the ones resolution reads: <c>name</c>
+    /// (IDs 16 and 1), <c>OS/2</c> (<c>fsType</c> and <c>fsSelection</c>) and <c>head</c>
+    /// (<c>macStyle</c>, agreeing with <c>fsSelection</c> as the format asks), plus the five FS-06
+    /// §4's MDW formula needs so that a face from these directories can be measured like any other.
+    /// </remarks>
+    /// <param name="face">The face to write.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] Font(FixtureFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+
+        // The two style sources agree, as the format asks a font tool to make them: fsSelection is
+        // what FS-06 §1's matcher reads here, and a face whose macStyle contradicted it would be
+        // pinning this reader's precedence rather than the rule the fixture is about.
+        int fsSelection = (face.Bold ? FsSelectionBold : 0)
+            | (face.Italic ? FsSelectionItalic : 0);
+        fsSelection = fsSelection == 0 ? FsSelectionRegular : fsSelection;
+        int macStyle = (face.Bold ? MacStyleBold : 0) | (face.Italic ? MacStyleItalic : 0);
+
+        ushort[] advances = new ushort[GlyphCount];
+        Array.Fill(advances, Advance);
+
+        byte[] family = SyntheticSfnt.Utf16(face.Family);
+        byte[] name = SyntheticSfnt.NameTable(
+            (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, 1, family),
+            (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, 2, SyntheticSfnt.Utf16(StyleName(face))),
+            (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, 16, family));
+
+        return Face(name, face.FsType, fsSelection, macStyle, face.Bold ? 700 : 400, advances);
+    }
+
+    /// <summary>
+    /// The same face over a <c>name</c> table the caller wrote — for the assertions whose subject
+    /// is which name records FS-06 §1 matches on.
+    /// </summary>
+    /// <param name="name">The <c>name</c> table, from <see cref="SyntheticSfnt.NameTable"/>.</param>
+    /// <param name="fsType"><c>OS/2.fsType</c>.</param>
+    /// <param name="fsSelection"><c>OS/2.fsSelection</c>.</param>
+    /// <param name="macStyle"><c>head.macStyle</c>.</param>
+    /// <param name="weightClass"><c>OS/2.usWeightClass</c>.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] FaceNamed(
+        byte[] name,
+        int fsType = FsTypeInstallable,
+        int fsSelection = FsSelectionRegular,
+        int macStyle = 0,
+        int weightClass = 400)
+    {
+        ushort[] advances = new ushort[GlyphCount];
+        Array.Fill(advances, Advance);
+        return Face(name, fsType, fsSelection, macStyle, weightClass, advances);
+    }
+
+    private static byte[] Face(
+        byte[] name,
+        int fsType,
+        int fsSelection,
+        int macStyle,
+        int weightClass,
+        ushort[] advances) =>
+        SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(fsType, fsSelection, weightClass)),
+            ("cmap", SyntheticSfnt.Cmap((
+                SyntheticSfnt.WindowsPlatform,
+                SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('0', '9', 1))))),
+            ("glyf", []),
+            ("head", SyntheticSfnt.Head(UnitsPerEm, macStyle)),
+            ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
+            ("hmtx", SyntheticSfnt.Hmtx(advances)),
+            ("loca", SyntheticSfnt.Loca(GlyphCount)),
+            ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
+            ("name", name),
+            ("post", SyntheticSfnt.Post()));
+
+    /// <summary>A UTF-16BE Windows BMP <c>name</c> record, in English (US).</summary>
+    /// <param name="nameId">The name id.</param>
+    /// <param name="text">The string.</param>
+    /// <returns>The record.</returns>
+    internal static (int Platform, int Encoding, int Language, int NameId, byte[] Text) WindowsName(
+        int nameId,
+        string text) =>
+        (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, nameId, SyntheticSfnt.Utf16(text));
+
+    /// <summary>A Mac OS Roman Macintosh <c>name</c> record, in English.</summary>
+    /// <param name="nameId">The name id.</param>
+    /// <param name="text">The string; ASCII only.</param>
+    /// <returns>The record.</returns>
+    internal static (int Platform, int Encoding, int Language, int NameId, byte[] Text) MacintoshName(
+        int nameId,
+        string text) =>
+        (SyntheticSfnt.MacintoshPlatform, 0, 0, nameId, SyntheticSfnt.MacRoman(text));
+
+    /// <summary><c>name</c> ID 2 — the subfamily, spelled as a font tool would.</summary>
+    /// <param name="face">The face.</param>
+    /// <returns>The subfamily name.</returns>
+    private static string StyleName(FixtureFace face) => (face.Bold, face.Italic) switch
+    {
+        (true, true) => "Bold Italic",
+        (true, false) => "Bold",
+        (false, true) => "Italic",
+        (false, false) => "Regular",
+    };
+
+    /// <summary>
+    /// The fixture's workbook: one sheet, two cells, whose styles name the fixture's family in
+    /// Regular and in Bold.
+    /// </summary>
+    /// <remarks>
+    /// Nothing reads it yet. FS-01 §6 turns a style record into the <see cref="FontKey"/> FS-06 §1
+    /// resolves and FS-03 places the result, and neither is merged, so this front's assertions
+    /// drive <see cref="FontResolver"/> directly and this workbook is the input the end-to-end
+    /// assertion will use when they are. Each fixture's <c>README.md</c> says so, and the ledger
+    /// row in <c>spec/excel-verdicts.json</c> pins what desktop Excel does with the bytes
+    /// meanwhile.
+    /// </remarks>
+    /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
+    /// <returns>The container bytes.</returns>
+    internal static byte[] Workbook(string fixture)
+    {
+        string family = RequestedFamily(fixture);
+
+        return ZipBuilder.Build(
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+            ZipEntrySpec.Text("_rels/.rels", PackageRels()),
+            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart()),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
+            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Worksheet()),
+            ZipEntrySpec.Text("xl/styles.xml", Styles(family)),
+            ZipEntrySpec.Text("xl/theme/theme1.xml", Theme()));
+    }
+
+    private static string ContentTypes()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Types xmlns="{ContentTypesNamespace}">""");
+        xml.Append(
+            """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
+        xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
+        foreach ((string part, string type) in (ReadOnlySpan<(string, string)>)[
+            ("/xl/workbook.xml", WorkbookType),
+            ("/xl/worksheets/sheet1.xml", WorksheetType),
+            ("/xl/styles.xml", StylesType),
+            ("/xl/theme/theme1.xml", ThemeType)])
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<Override PartName="{part}" ContentType="{type}"/>""");
+        }
+
+        xml.Append("</Types>");
+        return xml.ToString();
+    }
+
+    private static string PackageRels() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
+
+    private static string WorkbookRels()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{PackageRelationships}">""");
+        foreach ((string id, string type, string target) in (ReadOnlySpan<(string, string, string)>)[
+            ("rId1", "worksheet", "worksheets/sheet1.xml"),
+            ("rId2", "styles", "styles.xml"),
+            ("rId3", "theme", "theme/theme1.xml")])
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<Relationship Id="{id}" Type="{Relationships}/{type}" Target="{target}"/>""");
+        }
+
+        xml.Append("</Relationships>");
+        return xml.ToString();
+    }
+
+    private static string WorkbookPart() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{Relationships}"><sheets><sheet name="Fonts" sheetId="1" r:id="rId1"/></sheets></workbook>""";
+
+    private static string Worksheet() =>
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><sheetData><row r="1"><c r="A1" s="1" t="inlineStr"><is><t>Regular</t></is></c></row><row r="2"><c r="A2" s="2" t="inlineStr"><is><t>Bold</t></is></c></row></sheetData></worksheet>""";
+
+    private static string Styles(string family)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<styleSheet xmlns="{Main}">""");
+        xml.Append("""<fonts count="3">""");
+        xml.Append(
+            """<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<font><sz val="11"/><color theme="1"/><name val="{family}"/><family val="2"/></font>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<font><b/><sz val="11"/><color theme="1"/><name val="{family}"/><family val="2"/></font>""");
+        xml.Append("</fonts>");
+        xml.Append(
+            """<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>""");
+        xml.Append(
+            """<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>""");
+        xml.Append(
+            """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
+        xml.Append("""<cellXfs count="3">""");
+        xml.Append("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
+        xml.Append("""<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>""");
+        xml.Append("""<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>""");
+        xml.Append("</cellXfs>");
+        xml.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+        xml.Append("""<dxfs count="0"/>""");
+        xml.Append("</styleSheet>");
+        return xml.ToString();
+    }
+
+    /// <summary>
+    /// A schema-complete theme part: a full <c>a:clrScheme</c>, an <c>a:fontScheme</c> whose two
+    /// collections each carry <c>a:latin</c>, <c>a:ea</c> and <c>a:cs</c>, and an
+    /// <c>a:fmtScheme</c> whose four style lists each carry
+    /// <see cref="StyleMatrixMinimum"/> entries.
+    /// </summary>
+    /// <remarks>
+    /// Every omission of those is a refusal of its own in desktop Excel —
+    /// <c>spec/fixtures/README.md</c> §3 records the measurement, and five fixtures reached
+    /// <c>main</c> refused before it was made. Written complete for the reason
+    /// <c>STY/theme-sysclr-no-lastclr</c>'s is: so Excel has no reason to repair the package, and a
+    /// refusal would therefore mean something.
+    /// </remarks>
+    private static string Theme()
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(CultureInfo.InvariantCulture, $"""<a:theme xmlns:a="{DrawingMl}" name="RendlioTextFixture">""");
+        xml.Append("<a:themeElements>");
+
+        xml.Append("""<a:clrScheme name="RendlioTextFixture">""");
+        foreach ((string slot, string rgb) in (ReadOnlySpan<(string, string)>)[
+            ("dk1", "000000"),
+            ("lt1", "FFFFFF"),
+            ("dk2", "44546A"),
+            ("lt2", "E7E6E6"),
+            ("accent1", "4472C4"),
+            ("accent2", "ED7D31"),
+            ("accent3", "A5A5A5"),
+            ("accent4", "FFC000"),
+            ("accent5", "5B9BD5"),
+            ("accent6", "70AD47"),
+            ("hlink", "0563C1"),
+            ("folHlink", "954F72")])
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"""<a:{slot}><a:srgbClr val="{rgb}"/></a:{slot}>""");
+        }
+
+        xml.Append("</a:clrScheme>");
+
+        xml.Append("""<a:fontScheme name="RendlioTextFixture">""");
+        foreach (string collection in (ReadOnlySpan<string>)["majorFont", "minorFont"])
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<a:{collection}><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:{collection}>""");
+        }
+
+        xml.Append("</a:fontScheme>");
+
+        xml.Append("""<a:fmtScheme name="RendlioTextFixture">""");
+        const string Fill = """<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>""";
+        foreach ((string list, string entry) in (ReadOnlySpan<(string, string)>)[
+            ("fillStyleLst", Fill),
+            ("lnStyleLst", """<a:ln w="6350" cap="flat" cmpd="sng" algn="ctr">""" + Fill + """<a:prstDash val="solid"/></a:ln>"""),
+            ("effectStyleLst", "<a:effectStyle><a:effectLst/></a:effectStyle>"),
+            ("bgFillStyleLst", Fill)])
+        {
+            xml.Append(CultureInfo.InvariantCulture, $"<a:{list}>");
+            for (int index = 0; index < StyleMatrixMinimum; index++)
+            {
+                xml.Append(entry);
+            }
+
+            xml.Append(CultureInfo.InvariantCulture, $"</a:{list}>");
+        }
+
+        xml.Append("</a:fmtScheme>");
+        xml.Append("</a:themeElements>");
+        xml.Append("<a:objectDefaults/><a:extraClrSchemeLst/>");
+        xml.Append("</a:theme>");
+        return xml.ToString();
+    }
+}

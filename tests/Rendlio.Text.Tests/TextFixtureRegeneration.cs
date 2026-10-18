@@ -1,0 +1,89 @@
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// The regeneration entry point for <c>spec/fixtures/TXT/*</c>, and the check that keeps the
+/// committed bytes and <see cref="TextFixtures"/> in step.
+/// </summary>
+/// <remarks>
+/// It writes nothing unless <c>RENDLIO_WRITE_FIXTURES=1</c> is set, so an ordinary test run can
+/// never rewrite a fixture underneath the assertions that read it — a self-updating oracle proves
+/// nothing. Same switch, and the same reason, as
+/// <c>Rendlio.Ooxml.Tests.FixtureRegeneration</c>; one variable rebuilds every generated fixture in
+/// the tree.
+/// <code>RENDLIO_WRITE_FIXTURES=1 dotnet test tests/Rendlio.Text.Tests --filter FullyQualifiedName~TextFixtureRegeneration</code>
+/// then review the diff, re-probe <c>spec/excel-verdicts.json</c> and commit the bytes.
+/// </remarks>
+public sealed class TextFixtureRegeneration
+{
+    private const string OptIn = "RENDLIO_WRITE_FIXTURES";
+
+    [Fact]
+    public void Rewrites_the_TXT_fixtures_only_when_asked()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable(OptIn), "1", StringComparison.Ordinal))
+        {
+            foreach (string fixture in TextFixtures.All)
+            {
+                Directory.Exists(TextRepoPaths.Fixture(fixture)).ShouldBeTrue(fixture);
+            }
+
+            return;
+        }
+
+        foreach (string fixture in TextFixtures.All)
+        {
+            foreach ((string relative, byte[] bytes) in TextFixtures.Files(fixture))
+            {
+                string path = TextRepoPaths.FixtureFile(fixture, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, bytes);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The committed bytes are the generator's, byte for byte.
+    /// </summary>
+    /// <remarks>
+    /// Without this the generator is a comment: the assertions read the committed files, so a
+    /// change to <see cref="TextFixtures"/> that nobody regenerated would leave the two describing
+    /// different fixtures and every test still green. It is also what makes the
+    /// <c>spec/excel-verdicts.json</c> hash-pin reachable from here — that ledger says what desktop
+    /// Excel does with these exact bytes, and only these.
+    /// </remarks>
+    [Fact]
+    public void The_committed_bytes_are_what_the_generator_produces()
+    {
+        foreach (string fixture in TextFixtures.All)
+        {
+            foreach ((string relative, byte[] expected) in TextFixtures.Files(fixture))
+            {
+                string path = TextRepoPaths.FixtureFile(fixture, relative);
+                File.Exists(path).ShouldBeTrue($"{fixture}/{relative}");
+                File.ReadAllBytes(path).ShouldBe(expected, $"{fixture}/{relative}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every fixture directory carries the two files <c>gen-features</c> REG004 requires of a
+    /// workbook fixture, and the <c>fonts/</c> directory these two are about.
+    /// </summary>
+    [Fact]
+    public void Every_fixture_directory_is_complete()
+    {
+        foreach (string fixture in TextFixtures.All)
+        {
+            File.Exists(TextRepoPaths.FixtureFile(fixture, "input.xlsx")).ShouldBeTrue(fixture);
+            File.Exists(TextRepoPaths.FixtureFile(fixture, "README.md")).ShouldBeTrue(fixture);
+
+            IReadOnlyList<FixtureFace> faces = TextFixtures.Faces(fixture);
+            faces.ShouldNotBeEmpty(fixture);
+            foreach (FixtureFace face in faces)
+            {
+                File.Exists(TextRepoPaths.FixtureFile(fixture, TextFixtures.FontsDirectory + "/" + face.FileName))
+                    .ShouldBeTrue($"{fixture}/{face.FileName}");
+            }
+        }
+    }
+}

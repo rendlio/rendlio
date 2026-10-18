@@ -1,0 +1,231 @@
+using System.Text.Json.Nodes;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// One run of FS-06 §1's resolver, with the report it wrote — so an assertion can name a warning,
+/// a substitution row and a feature entry in the same place the FS states them.
+/// </summary>
+internal sealed class ResolverRun
+{
+    private readonly ReportBuilder _builder;
+
+    internal ResolverRun(FontResolverOptions options)
+    {
+        _builder = new ReportBuilder(TextWarnings.Messages);
+        Resolver = new FontResolver(options, _builder);
+    }
+
+    /// <summary>The resolver under test.</summary>
+    internal FontResolver Resolver { get; }
+
+    /// <summary>
+    /// The report as it stands now. Diagnose mode, so nothing is filtered out — the convert-mode
+    /// filter drops <c>rendered</c> entries (FS-09 §3) and a test that could not see one would be
+    /// asserting the filter rather than the pipeline.
+    /// </summary>
+    internal CompatibilityReport Report => _builder.Build(new ReportEnvelope(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(EmptySha256, 0, "input.xlsx"),
+        new JsonObject(),
+        ReportMode.Diagnose,
+        0,
+        FormulaReport.None,
+        Timings.Zero));
+
+    /// <summary>SHA-256 of the empty byte string — these runs read no workbook.</summary>
+    private const string EmptySha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    /// <summary>Resolves one request at <see cref="TestLocations.Cell"/>.</summary>
+    /// <param name="family">The family to ask for.</param>
+    /// <param name="bold">Whether to ask for bold.</param>
+    /// <param name="italic">Whether to ask for italic.</param>
+    /// <returns>The resolved font.</returns>
+    internal ResolvedFont Resolve(string family, bool bold = false, bool italic = false) =>
+        Resolver.Resolve(new FontKey(family, bold, italic), TestLocations.Cell);
+
+    /// <summary>Every warning of one code, in report order.</summary>
+    /// <param name="code">The warning code.</param>
+    /// <returns>The warnings.</returns>
+    internal IReadOnlyList<ReportWarning> Warnings(string code) =>
+        [.. Report.Warnings.Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))];
+
+    /// <summary>The one feature entry for an id and status, or null.</summary>
+    /// <param name="featureId">The feature id.</param>
+    /// <param name="status">The status.</param>
+    /// <returns>The entry, or <see langword="null"/>.</returns>
+    internal FeatureEntry? Feature(string featureId, FeatureStatus status) =>
+        Report.Features.SingleOrDefault(entry =>
+            string.Equals(entry.Id, featureId, StringComparison.Ordinal) && entry.Status == status);
+}
+
+/// <summary>The locations these suites hand the resolver, standing in for FS-03's per-cell ones.</summary>
+internal static class TestLocations
+{
+    /// <summary>The cell every resolution in these suites is attributed to.</summary>
+    internal static ReportLocation Cell { get; } = ReportLocation.ForCell("Fonts", "A1");
+
+    /// <summary>A second cell, for the assertions that count locations.</summary>
+    internal static ReportLocation OtherCell { get; } = ReportLocation.ForCell("Fonts", "A2");
+}
+
+/// <summary>
+/// A directory of font files that exists for the length of one test.
+/// </summary>
+/// <remarks>
+/// Under the process's temp directory with a fresh name per instance, because these suites run
+/// beside other runs' on the same machine and a predictable path is a path two runs can fight
+/// over. Deleted in <see cref="Dispose"/>, recursively, so a failing assertion does not leave the
+/// next run a directory of stale faces.
+/// </remarks>
+internal sealed class TempFontDirectory : IDisposable
+{
+    private TempFontDirectory(string path)
+    {
+        Path = path;
+    }
+
+    /// <summary>The directory's absolute path.</summary>
+    internal string Path { get; }
+
+    /// <summary>Creates an empty directory.</summary>
+    /// <returns>The directory.</returns>
+    internal static TempFontDirectory Create()
+    {
+        string path = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            "rendlio-fonts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return new TempFontDirectory(path);
+    }
+
+    /// <summary>Writes one file into the directory.</summary>
+    /// <param name="fileName">The file name.</param>
+    /// <param name="bytes">The bytes.</param>
+    /// <returns>This directory, so writes can be chained.</returns>
+    internal TempFontDirectory With(string fileName, byte[] bytes)
+    {
+        File.WriteAllBytes(System.IO.Path.Combine(Path, fileName), bytes);
+        return this;
+    }
+
+    /// <summary>Writes one synthetic face into the directory under its own file name.</summary>
+    /// <param name="face">The face.</param>
+    /// <returns>This directory, so writes can be chained.</returns>
+    internal TempFontDirectory With(FixtureFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        return With(face.FileName, TextFixtures.Font(face));
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(Path, recursive: true);
+        }
+        catch (IOException)
+        {
+            // A file handle another process holds is not this test's failure to report.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+}
+
+/// <summary>
+/// A platform font set that is whatever the test says it is — FS-06 §1 step 2's seam, standing in
+/// for <see cref="SkiaSystemFontSource"/>.
+/// </summary>
+/// <remarks>
+/// No suite in this project may reach the host's real font set: FS-06 §1 turns step 2 off by
+/// default precisely because that set is machine state, and a test that read it would assert
+/// against whatever fonts the machine running it happens to have.
+/// </remarks>
+internal sealed class FakeSystemFontSource : ISystemFontSource
+{
+    private readonly List<FontFileHandle> _handles = [];
+
+    /// <summary>How many times <see cref="Enumerate"/> has been called.</summary>
+    internal int Enumerations { get; private set; }
+
+    /// <summary>Adds one synthetic face to the set.</summary>
+    /// <param name="face">The face.</param>
+    /// <returns>This source, so faces can be chained.</returns>
+    internal FakeSystemFontSource With(FixtureFace face)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        byte[] bytes = TextFixtures.Font(face);
+        _handles.Add(new FontFileHandle(face.FileName, () => bytes));
+        return this;
+    }
+
+    /// <summary>Adds one handle whose read throws, as a platform face the host cannot open.</summary>
+    /// <param name="name">The handle's name.</param>
+    /// <returns>This source, so faces can be chained.</returns>
+    internal FakeSystemFontSource WithUnreadable(string name)
+    {
+        _handles.Add(new FontFileHandle(name, static () => throw new IOException("unreadable")));
+        return this;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<FontFileHandle> Enumerate()
+    {
+        Enumerations++;
+        return [.. _handles];
+    }
+}
+
+/// <summary>An FS-06 §3 table with rows a test supplies — the step-4 seam, filled.</summary>
+internal sealed class FakeMetricSubstitutionTable : IMetricSubstitutionTable
+{
+    private readonly Dictionary<string, MetricSubstitution> _rows = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Adds one row.</summary>
+    /// <param name="requested">The requested family.</param>
+    /// <param name="used">The family to use instead.</param>
+    /// <param name="reason">Why.</param>
+    /// <returns>This table, so rows can be chained.</returns>
+    internal FakeMetricSubstitutionTable With(string requested, string used, FontSubstitutionReason reason)
+    {
+        _rows[requested] = new MetricSubstitution(used, reason);
+        return this;
+    }
+
+    /// <inheritdoc/>
+    public MetricSubstitution? Map(string requestedFamily) =>
+        _rows.TryGetValue(requestedFamily, out MetricSubstitution? row) ? row : null;
+}
+
+/// <summary>The option shapes these suites start from.</summary>
+internal static class TestOptions
+{
+    /// <summary>
+    /// The default conversion: no fonts directory, no system fonts, no metric table, no sandbox.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="EmptySystemFontSource"/> rather than the default
+    /// <see cref="SkiaSystemFontSource"/>, so that a test which sets
+    /// <see cref="FontResolverOptions.UseSystemFonts"/> and forgets the seam reads an empty set
+    /// instead of the host's.
+    /// </remarks>
+    internal static FontResolverOptions Default { get; } = new()
+    {
+        SystemFonts = EmptySystemFontSource.Instance,
+    };
+
+    /// <summary>The default conversion with one fonts directory.</summary>
+    /// <param name="directory">The directory to scan.</param>
+    /// <returns>The options.</returns>
+    internal static FontResolverOptions WithFontsDirectory(string directory) =>
+        Default with { FontDirectories = [directory] };
+
+    /// <summary>The default conversion under <c>RENDLIO_SANDBOX=1</c>.</summary>
+    /// <returns>The options.</returns>
+    internal static FontResolverOptions Sandboxed() => Default with { Sandbox = SandboxPolicy.On };
+}

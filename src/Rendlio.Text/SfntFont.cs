@@ -79,6 +79,16 @@ internal readonly struct SfntTable
     /// <exception cref="SfntFormatException">The field lies outside the table.</exception>
     internal uint ReadUInt32(int offset) => BinaryPrimitives.ReadUInt32BigEndian(Window(offset, sizeof(uint)));
 
+    /// <summary>
+    /// Reads a byte range of the table — the variable-length fields, of which the <c>name</c>
+    /// table's strings are the first this project reads.
+    /// </summary>
+    /// <param name="offset">Byte offset from the start of the table.</param>
+    /// <param name="length">How many bytes to read.</param>
+    /// <returns>The bytes, as a window onto the font file.</returns>
+    /// <exception cref="SfntFormatException">The range lies outside the table.</exception>
+    internal ReadOnlySpan<byte> ReadBytes(int offset, int length) => Window(offset, length);
+
     private ReadOnlySpan<byte> Window(int offset, int size)
     {
         // One signed comparison chain rather than `offset + size > Length`, which overflows for an
@@ -138,6 +148,15 @@ internal sealed class SfntFont
 
     /// <summary><c>cmap</c> — character-to-glyph mapping.</summary>
     internal const uint CmapTag = ((uint)'c' << 24) | ((uint)'m' << 16) | ((uint)'a' << 8) | 'p';
+
+    /// <summary><c>name</c> — the naming table, source of FS-06 §1's family ids 16 and 1.</summary>
+    internal const uint NameTag = ((uint)'n' << 24) | ((uint)'a' << 16) | ((uint)'m' << 8) | 'e';
+
+    /// <summary>
+    /// <c>OS/2</c> — the OS/2 and Windows metrics, source of FS-06 §1's <c>fsType</c> gate and
+    /// <c>fsSelection</c> style bits.
+    /// </summary>
+    internal const uint Os2Tag = ((uint)'O' << 24) | ((uint)'S' << 16) | ((uint)'/' << 8) | '2';
 
     /// <summary>Bytes in the offset table that precede the first directory record.</summary>
     private const int OffsetTableLength = 12;

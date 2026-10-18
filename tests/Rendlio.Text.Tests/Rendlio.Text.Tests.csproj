@@ -31,6 +31,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The TXT fixture workbooks are raw OPC packages, and the raw ZIP writer that builds every
+         other generated fixture in the tree belongs to Rendlio.Harness — which deliberately
+         references no engine project, so a fixture's bytes cannot follow the code under test.
+         Compiled in by source rather than referenced because the harness is a test project of its
+         own: the same reason and the same pattern as tests/Rendlio.Ooxml.Tests and
+         tests/Rendlio.NumberFormats.Tests. The sfnt half of the same rule is SyntheticSfnt, which
+         is already here and already writes big-endian fields straight from the format. -->
+    <Compile Include="..\Rendlio.Harness\ZipBuilder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Text\Rendlio.Text.csproj" />
   </ItemGroup>
 
