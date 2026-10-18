@@ -1,0 +1,857 @@
+using Rendlio.Ir;
+using Rendlio.Report;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// FS-06 §1's resolution pipeline: the six steps in order, the family and style rules that pick a
+/// face inside a step, the fsType gate, the once-per-conversion warning cadence, and the dense
+/// <c>IrFontId</c> sequence FS-08 §3 consumes.
+/// </summary>
+/// <remarks>
+/// Every source these tests reach is one they built: a directory under the process's temp path, or
+/// the injected step-2 seam. None of them reads the host's font set, for the reason FS-06 §1 turns
+/// step 2 off by default — machine state must not reach the output, and a suite that let it reach
+/// an assertion would be asserting the machine.
+/// </remarks>
+public sealed class FontResolverTests
+{
+    /// <summary>A family no source in this repo carries, so it always falls through to step 6.</summary>
+    private const string UnknownFamily = "Rendlio Nowhere Sans";
+
+    /// <summary>The family the style-preference cases ship, one face combination at a time.</summary>
+    private const string StyledFamily = "Rendlio Styled";
+
+    [Fact]
+    public void A_bundled_family_resolves_from_the_bundled_set_and_reports_nothing()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolve(FontResolver.LastResortFamily);
+
+        resolved.Source.ShouldBe(FontSource.Bundled);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.SubstitutionReason.ShouldBeNull();
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeFalse();
+        resolved.FontBytes.Length.ShouldBeGreaterThan(0);
+
+        // The digest is the bytes', not the manifest's — but the manifest records the same bytes,
+        // so the two must agree and this is the one place both are in reach.
+        resolved.SourceSha256.ShouldBe(
+            BundledFonts.Faces.Single(face =>
+                face.Family == FontResolver.LastResortFamily && !face.Bold && !face.Italic).Sha256);
+
+        CompatibilityReport report = run.Report;
+        report.Warnings.ShouldBeEmpty();
+        report.Fonts.Substitutions.ShouldBeEmpty();
+        report.Fonts.Missing.ShouldBeEmpty();
+        report.Features.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_bundled_family_resolves_its_bold_and_italic_faces_exactly()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont boldItalic = run.Resolve(FontResolver.LastResortFamily, bold: true, italic: true);
+
+        boldItalic.Source.ShouldBe(FontSource.Bundled);
+        boldItalic.UsedBold.ShouldBeTrue();
+        boldItalic.UsedItalic.ShouldBeTrue();
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_family_no_source_carries_ends_at_the_bundled_last_resort()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont resolved = run.Resolve(UnknownFamily);
+
+        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeFalse();
+        resolved.SubstitutionReason.ShouldBe("fallback");
+        resolved.Requested.Family.ShouldBe(UnknownFamily);
+
+        CompatibilityReport report = run.Report;
+        report.Fonts.Substitutions.ShouldBe(
+            [new FontSubstitution(UnknownFamily, FontResolver.LastResortFamily, FontSubstitutionReason.Fallback)]);
+        report.Fonts.Missing.ShouldBe([UnknownFamily]);
+
+        ReportWarning warning = run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe($"Font '{UnknownFamily}' not available; fell back to 'Carlito'.");
+        warning.Location.ShouldBe(TestLocations.Cell);
+
+        FeatureEntry entry = run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([TestLocations.Cell]);
+        entry.Detail.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void The_last_resort_warns_once_per_requested_family_and_reason()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        // Two distinct keys of one family: memoisation cannot collapse them, so only the ledger can.
+        run.Resolve(UnknownFamily);
+        run.Resolve(UnknownFamily, bold: true);
+
+        run.Warnings(TextWarnings.FontNotAvailable).Count.ShouldBe(1);
+
+        // The substitution row is the same pair twice and collapses; the feature entry counts both
+        // occurrences, because FS-09 §6 aggregates rather than deduplicates.
+        run.Report.Fonts.Substitutions.Count.ShouldBe(1);
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Two_requested_families_each_warn_once()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(UnknownFamily);
+        run.Resolve("Rendlio Elsewhere Serif");
+
+        run.Warnings(TextWarnings.FontNotAvailable).Count.ShouldBe(2);
+        run.Report.Fonts.Missing.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void The_same_key_twice_is_the_same_instance_and_reports_once()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        var key = new FontKey(UnknownFamily, Bold: false, Italic: false);
+
+        ResolvedFont first = run.Resolver.Resolve(key, TestLocations.Cell);
+        ResolvedFont second = run.Resolver.Resolve(key, TestLocations.OtherCell);
+
+        second.ShouldBeSameAs(first);
+        run.Warnings(TextWarnings.FontNotAvailable).Count.ShouldBe(1);
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated).ShouldNotBeNull().Count.ShouldBe(1);
+
+        // The second location never reaches the report: the resolution it would have described did
+        // not happen.
+        run.Feature(Features.F_TXT_Resolution, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Locations.ShouldBe([TestLocations.Cell]);
+    }
+
+    [Fact]
+    public void A_fonts_directory_face_beats_the_bundled_set()
+    {
+        // The one shape that can pin step 1 above step 3 rather than merely above step 6: a face in
+        // the directory that declares a family the bundled set also carries. Written for this test
+        // and never committed — a file named Carlito that is not Carlito has no business sitting
+        // beside the vendored ones (SIL OFL Reserved Font Name).
+        byte[] shadow = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(
+                TextFixtures.WindowsName(1, FontResolver.LastResortFamily),
+                TextFixtures.WindowsName(16, FontResolver.LastResortFamily)));
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("shadow.ttf", shadow);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(FontResolver.LastResortFamily);
+
+        resolved.Source.ShouldBe(FontSource.UserDir);
+        resolved.SourceSha256.ShouldBe(Sha256(shadow));
+        resolved.FontBytes.ShouldBe(shadow);
+        resolved.SubstitutionReason.ShouldBeNull();
+        run.Report.Warnings.ShouldBeEmpty();
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_fonts_directory_scan_is_ordinal_case_insensitive_by_file_name()
+    {
+        // "B.ttf" and "a.ttf" is the pair where ordinal and ordinal-case-insensitive disagree:
+        // ordinal puts 'B' (0x42) first, the FS's comparer puts 'a' first. Both faces declare the
+        // same family and style, so the winner is the sort's answer and nothing else.
+        var face = new FixtureFace("unused", "Rendlio Sorted", Bold: false, Italic: false, 0);
+        byte[] bytes = TextFixtures.Font(face);
+        byte[] other = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(
+                TextFixtures.WindowsName(1, "Rendlio Sorted"),
+                TextFixtures.WindowsName(2, "Regular")));
+
+        bytes.ShouldNotBe(other, "the two faces must be distinguishable by digest");
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("B.ttf", bytes).With("a.ttf", other);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve("Rendlio Sorted").SourceSha256.ShouldBe(Sha256(other));
+    }
+
+    [Fact]
+    public void An_unparseable_file_in_the_fonts_directory_is_W5007_and_skipped()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With("broken.ttf", "this is not a font"u8.ToArray())
+            .With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.UserDir);
+
+        ReportWarning warning = run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe("Font file 'broken.ttf' in fonts directory could not be read; ignored.");
+
+        // Workbook-wide: the file is a fact about the run, not about the cell whose resolution
+        // happened to trigger the scan.
+        warning.Location.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_TrueType_collection_in_the_fonts_directory_is_W5007_and_skipped()
+    {
+        // FS-06 OPEN-7: §1 step 1 scans .ttc, but ResolvedFont carries no face index, so which face
+        // of a collection a resolution used is unstated. The documented fallback until it is
+        // settled — the sfnt reader refuses the 'ttcf' header rather than defaulting to face 0 — is
+        // what makes this W5007 rather than a guess.
+        byte[] collection = SyntheticSfnt.Assemble(
+            SyntheticSfnt.CollectionVersion,
+            ("head", SyntheticSfnt.Head(TextFixtures.UnitsPerEm)));
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("collection.ttc", collection);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem()
+            .Message.ShouldBe("Font file 'collection.ttc' in fonts directory could not be read; ignored.");
+    }
+
+    [Fact]
+    public void Only_the_three_stated_extensions_are_scanned()
+    {
+        byte[] bytes = TextFixtures.Font(TextFixtures.SansRegular);
+        using TempFontDirectory directory = TempFontDirectory.Create().With("face.dat", bytes).With("face.woff2", bytes);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+
+        // Not scanned, so not reported either: a file the scan never looked at cannot be one it
+        // could not read.
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("face.TTF")]
+    [InlineData("face.Otf")]
+    public void The_extension_match_is_case_insensitive(string fileName)
+    {
+        // A case-sensitive filesystem happily holds either spelling; a scan that matched only the
+        // lowercase one would find the user's font on Windows and not on the CI runner.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(fileName, TextFixtures.Font(TextFixtures.SansRegular));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.UserDir);
+    }
+
+    [Fact]
+    public void Directories_are_scanned_in_the_order_given()
+    {
+        byte[] first = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(TextFixtures.WindowsName(1, "Rendlio Twice")));
+        byte[] second = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(
+                TextFixtures.WindowsName(1, "Rendlio Twice"),
+                TextFixtures.WindowsName(2, "Regular")));
+
+        using TempFontDirectory earlier = TempFontDirectory.Create().With("z.ttf", first);
+        using TempFontDirectory later = TempFontDirectory.Create().With("a.ttf", second);
+
+        var run = new ResolverRun(
+            TestOptions.Default with { FontDirectories = [earlier.Path, later.Path] });
+
+        // 'a.ttf' sorts before 'z.ttf', but they are in different directories: the caller's order
+        // is the precedence between directories, and the FS's sort orders each one on its own.
+        run.Resolve("Rendlio Twice").SourceSha256.ShouldBe(Sha256(first));
+    }
+
+    [Fact]
+    public void A_fonts_directory_that_does_not_exist_contributes_nothing()
+    {
+        using var directory = TempFontDirectory.Create();
+        string absent = Path.Combine(directory.Path, "no-such-directory");
+
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(absent));
+
+        run.Resolve(UnknownFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Sandbox_mode_skips_the_fonts_directory()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Sandboxed() with { FontDirectories = [directory.Path] });
+
+        // FS-12 §12.4 admits no route to a non-bundled font under the sandbox, and the policy is
+        // read rather than inferred from the options — which is the whole point, because
+        // RENDLIO_FONTS_DIR arrives from the environment.
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+    }
+
+    [Fact]
+    public void System_fonts_are_not_read_unless_the_flag_is_passed()
+    {
+        FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
+
+        var off = new ResolverRun(TestOptions.Default with { SystemFonts = platform });
+        off.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        platform.Enumerations.ShouldBe(0);
+
+        var on = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+        ResolvedFont resolved = on.Resolve(TextFixtures.SansFamily);
+
+        resolved.Source.ShouldBe(FontSource.System);
+        resolved.SubstitutionReason.ShouldBeNull();
+        on.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Sandbox_mode_skips_the_system_fonts_even_behind_the_flag()
+    {
+        FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Sandboxed() with { SystemFonts = platform, UseSystemFonts = true });
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        platform.Enumerations.ShouldBe(0);
+    }
+
+    [Fact]
+    public void An_unreadable_platform_face_is_skipped_without_a_warning()
+    {
+        // FS-06 §1 gives step 1 W5007 and step 2 no code at all, and W5007's message names a fonts
+        // directory the user did not pass.
+        FakeSystemFontSource platform = new FakeSystemFontSource()
+            .WithUnreadable("broken#0")
+            .With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.System);
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Each_source_is_scanned_once_however_many_keys_are_resolved()
+    {
+        FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+
+        run.Resolve(TextFixtures.SansFamily);
+        run.Resolve(TextFixtures.SansFamily, bold: true);
+        run.Resolve(UnknownFamily);
+
+        platform.Enumerations.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_restricted_face_is_skipped_with_W5008_and_the_next_step_is_used()
+    {
+        byte[] restricted = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(TextFixtures.WindowsName(1, FontResolver.LastResortFamily)),
+            TextFixtures.FsTypeRestricted);
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("restricted.ttf", restricted);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(FontResolver.LastResortFamily);
+
+        // Rejected for resolution, and resolution continued: step 3 answered instead.
+        resolved.Source.ShouldBe(FontSource.Bundled);
+        resolved.SourceSha256.ShouldNotBe(Sha256(restricted));
+
+        ReportWarning warning = run.Warnings(TextWarnings.EmbeddingRestricted).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Warn);
+        warning.Message.ShouldBe("Font 'Carlito' forbids embedding (fsType); not used.");
+        warning.Location.ShouldBe(TestLocations.Cell);
+
+        // The family was still honoured, by another face — so nothing was substituted.
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_editable_embedding_face_is_not_rejected()
+    {
+        // FS-06 §1 rejects the restricted bit only when no installable or editable bit sits beside
+        // it, so 0x000A — restricted plus editable — is eligible.
+        byte[] editable = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(TextFixtures.WindowsName(1, TextFixtures.SansFamily)),
+            fsType: 0x000A);
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("editable.ttf", editable);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.UserDir);
+        run.Warnings(TextWarnings.EmbeddingRestricted).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void W5008_fires_once_per_requested_family()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.RestrictedRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.RestrictedFamily);
+        run.Resolve(TextFixtures.RestrictedFamily, bold: true);
+
+        run.Warnings(TextWarnings.EmbeddingRestricted).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_restricted_face_nobody_asked_for_is_not_reported()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.RestrictedRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(FontResolver.LastResortFamily);
+
+        // FS-06 §1 puts the gate inside resolution: a font that matched no request was rejected
+        // for nothing, so telling the user about it would be noise.
+        run.Warnings(TextWarnings.EmbeddingRestricted).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Every_bundled_face_is_eligible_for_embedding()
+    {
+        // FS-06 §1: "Bundled fonts are OFL (installable embedding) and always eligible." Read off
+        // the faces themselves rather than exempted in code, so the claim is falsifiable.
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            var candidate = FontCandidate.Read(face.ResourceName, face.ReadBytes());
+            candidate.Flags.EmbeddingRestricted.ShouldBeFalse(face.ResourceName);
+        }
+    }
+
+    [Fact]
+    public void A_missing_style_face_takes_the_preference_order_and_reports_it()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(TextFixtures.SansFamily, bold: true);
+
+        resolved.Source.ShouldBe(FontSource.UserDir);
+        resolved.UsedFamily.ShouldBe(TextFixtures.SansFamily);
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeFalse();
+
+        // The family was honoured, so nothing was substituted — FS-06 §1 says so in as many words.
+        resolved.SubstitutionReason.ShouldBeNull();
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+
+        ReportWarning warning = run.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe($"Style bold of '{TextFixtures.SansFamily}' not available; used 'regular'.");
+
+        FeatureEntry entry = run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
+            .ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([TestLocations.Cell]);
+        entry.Detail.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void W5009_distinguishes_two_missing_styles_of_one_family()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily, bold: true);
+        run.Resolve(TextFixtures.SansFamily, italic: true);
+        run.Resolve(TextFixtures.SansFamily, bold: true, italic: true);
+
+        // Three different sentences, so three warnings — the ledger's subject carries the style
+        // because the message does.
+        run.Warnings(TextWarnings.StyleFaceMissing).Select(static warning => warning.Message).ShouldBe(
+        [
+            $"Style bold italic of '{TextFixtures.SansFamily}' not available; used 'regular'.",
+            $"Style bold of '{TextFixtures.SansFamily}' not available; used 'regular'.",
+            $"Style italic of '{TextFixtures.SansFamily}' not available; used 'regular'.",
+        ], ignoreOrder: true);
+
+        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated)
+            .ShouldNotBeNull().Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void The_warning_ledger_keys_on_the_requested_spelling()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolver.Resolve(new FontKey(TextFixtures.SansFamily, true, false), TestLocations.Cell);
+        run.Resolver.Resolve(
+            new FontKey(TextFixtures.SansFamily.ToUpperInvariant(), true, false),
+            TestLocations.OtherCell);
+
+        // Two spellings are two sentences: the message names the family as the workbook wrote it,
+        // so folding them would show the user one spelling they used and hide another. Ordinal
+        // throughout, which is what ReportBuilder's own fonts.missing[] set and its substitution
+        // deduplication already are.
+        run.Warnings(TextWarnings.StyleFaceMissing).Select(static warning => warning.Message).ShouldBe(
+        [
+            $"Style bold of '{TextFixtures.SansFamily}' not available; used 'regular'.",
+            $"Style bold of '{TextFixtures.SansFamily.ToUpperInvariant()}' not available; used 'regular'.",
+        ], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Bold_answers_when_regular_is_absent()
+    {
+        // The family ships all three non-Regular faces, so a Regular request misses its exact face
+        // and the order has Bold, Italic and BoldItalic to choose from. Bold wins.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-Bold.ttf", StyledFamily, true, false, 0))
+            .With(new FixtureFace("Styled-Italic.ttf", StyledFamily, false, true, 0))
+            .With(new FixtureFace("Styled-BoldItalic.ttf", StyledFamily, true, true, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily);
+
+        resolved.Source.ShouldBe(FontSource.UserDir);
+        resolved.UsedBold.ShouldBeTrue();
+        resolved.UsedItalic.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void Italic_answers_when_regular_and_bold_are_both_absent(bool bold, bool italic)
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-Italic.ttf", StyledFamily, false, true, 0))
+            .With(new FixtureFace("Styled-BoldItalic.ttf", StyledFamily, true, true, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily, bold, italic);
+
+        resolved.UsedBold.ShouldBeFalse();
+        resolved.UsedItalic.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Bold_italic_answers_when_it_is_the_only_face(bool bold, bool italic)
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-BoldItalic.ttf", StyledFamily, true, true, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily, bold, italic);
+
+        resolved.UsedBold.ShouldBeTrue();
+        resolved.UsedItalic.ShouldBeTrue();
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void An_exact_style_match_reports_nothing()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-Regular.ttf", StyledFamily, false, false, 0))
+            .With(new FixtureFace("Styled-Bold.ttf", StyledFamily, true, false, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(StyledFamily, bold: true).UsedBold.ShouldBeTrue();
+        run.Report.Warnings.ShouldBeEmpty();
+        run.Report.Features.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("rendlio fixture sans")]
+    [InlineData("RENDLIO FIXTURE SANS")]
+    [InlineData("  Rendlio Fixture Sans  ")]
+    public void Family_matching_folds_case_and_trims(string requested)
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(requested);
+
+        resolved.Source.ShouldBe(FontSource.UserDir);
+
+        // The requested spelling reaches the IR verbatim, because the family was honoured and
+        // FS-06 §1's reporting contract turns on UsedFamily != Requested.Family.
+        resolved.UsedFamily.ShouldBe(requested);
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_family_named_only_in_name_id_16_matches()
+    {
+        byte[] face = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(
+                TextFixtures.WindowsName(1, "Rendlio Legacy Family"),
+                TextFixtures.WindowsName(16, "Rendlio Typographic Family")));
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("typographic.ttf", face);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve("Rendlio Typographic Family").Source.ShouldBe(FontSource.UserDir);
+        run.Resolve("Rendlio Legacy Family").Source.ShouldBe(FontSource.UserDir);
+    }
+
+    [Fact]
+    public void A_family_named_only_in_a_Macintosh_record_matches()
+    {
+        // Mac OS Roman agrees with ASCII below U+0080, so an all-ASCII Macintosh record is read.
+        byte[] face = TextFixtures.FaceNamed(
+            SyntheticSfnt.NameTable(TextFixtures.MacintoshName(1, "Rendlio Mac Only")));
+
+        using TempFontDirectory directory = TempFontDirectory.Create().With("mac.ttf", face);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve("Rendlio Mac Only").Source.ShouldBe(FontSource.UserDir);
+    }
+
+    [Fact]
+    public void Step_4_runs_before_step_6_and_reports_its_own_reason()
+    {
+        FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable()
+            .With("Calibri", FontResolver.LastResortFamily, FontSubstitutionReason.MetricSubstitute);
+        var run = new ResolverRun(TestOptions.Default with { MetricSubstitutions = table });
+
+        ResolvedFont resolved = run.Resolve("Calibri", bold: true);
+
+        resolved.Source.ShouldBe(FontSource.MetricSubstitute);
+        resolved.UsedFamily.ShouldBe(FontResolver.LastResortFamily);
+        resolved.UsedBold.ShouldBeTrue();
+        resolved.SubstitutionReason.ShouldBe("metric-substitute");
+
+        run.Report.Fonts.Substitutions.ShouldBe(
+            [new FontSubstitution("Calibri", FontResolver.LastResortFamily, FontSubstitutionReason.MetricSubstitute)]);
+
+        // Only step 5 and step 6 append to fonts.missing[] — a metric substitute was found.
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+
+        ReportWarning warning = run.Warnings(TextWarnings.MetricCompatibleSubstitution).ShouldHaveSingleItem();
+        warning.Severity.ShouldBe(WarningSeverity.Info);
+        warning.Message.ShouldBe("Font 'Calibri' substituted by metric-compatible 'Carlito'.");
+    }
+
+    [Theory]
+    [InlineData(FontSubstitutionReason.MissingDefault, TextWarnings.NoMetricCompatibleSubstitute, WarningSeverity.Warn)]
+    [InlineData(FontSubstitutionReason.Fallback, TextWarnings.FontNotAvailable, WarningSeverity.Warn)]
+    [InlineData(FontSubstitutionReason.MetricSubstitute, TextWarnings.MetricCompatibleSubstitution, WarningSeverity.Info)]
+    public void Each_substitution_reason_carries_the_code_and_severity_FS_06_pairs_with_it(
+        FontSubstitutionReason reason,
+        string code,
+        WarningSeverity severity)
+    {
+        FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable().With("Aptos", FontResolver.LastResortFamily, reason);
+        var run = new ResolverRun(TestOptions.Default with { MetricSubstitutions = table });
+
+        run.Resolve("Aptos");
+
+        run.Warnings(code).ShouldHaveSingleItem().Severity.ShouldBe(severity);
+    }
+
+    [Fact]
+    public void A_step_4_row_whose_family_no_source_carries_falls_through_to_step_6()
+    {
+        FakeMetricSubstitutionTable table = new FakeMetricSubstitutionTable()
+            .With("Calibri", "Rendlio Not Bundled", FontSubstitutionReason.MetricSubstitute);
+        var run = new ResolverRun(TestOptions.Default with { MetricSubstitutions = table });
+
+        ResolvedFont resolved = run.Resolve("Calibri");
+
+        resolved.Source.ShouldBe(FontSource.LastResort);
+        resolved.SubstitutionReason.ShouldBe("fallback");
+        run.Report.Fonts.Missing.ShouldBe(["Calibri"]);
+    }
+
+    [Fact]
+    public void The_default_step_4_table_declines_every_family()
+    {
+        NoMetricSubstitutions.Instance.Map("Calibri").ShouldBeNull();
+        TestOptions.Default.MetricSubstitutions.ShouldBeSameAs(NoMetricSubstitutions.Instance);
+    }
+
+    [Fact]
+    public void IrFontIds_are_dense_zero_based_and_in_first_use_order()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(FontResolver.LastResortFamily, bold: true).IrFontId.ShouldBe(0);
+        run.Resolve(FontResolver.LastResortFamily).IrFontId.ShouldBe(1);
+        run.Resolve("Caladea", italic: true).IrFontId.ShouldBe(2);
+
+        run.Resolver.Faces.Select(static face => face.IrFontId).ShouldBe([0, 1, 2]);
+        run.Resolver.ToIrFonts().Select(static font => font.Id).ShouldBe([0, 1, 2]);
+    }
+
+    [Fact]
+    public void Two_families_that_end_at_the_same_face_share_one_id()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        ResolvedFont first = run.Resolve(UnknownFamily);
+        ResolvedFont second = run.Resolve("Rendlio Elsewhere Serif");
+
+        // Both are Carlito Regular by step 6, and IrFont carries the used family — so one row.
+        second.IrFontId.ShouldBe(first.IrFontId);
+        run.Resolver.Faces.Count.ShouldBe(1);
+        run.Resolver.ToIrFonts().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Two_spellings_of_one_honoured_family_are_two_rows()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont exact = run.Resolve(TextFixtures.SansFamily);
+        ResolvedFont shouted = run.Resolve(TextFixtures.SansFamily.ToUpperInvariant());
+
+        // Same bytes, different IrFont.Family — and fonts[] describes what will be drawn, so the
+        // two rows are the honest answer rather than an accident of the memo key.
+        exact.SourceSha256.ShouldBe(shouted.SourceSha256);
+        shouted.IrFontId.ShouldNotBe(exact.IrFontId);
+        run.Resolver.ToIrFonts().Select(static font => font.Family)
+            .ShouldBe([TextFixtures.SansFamily, TextFixtures.SansFamily.ToUpperInvariant()]);
+    }
+
+    [Fact]
+    public void GetFace_returns_the_face_behind_an_id()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        ResolvedFont resolved = run.Resolve(FontResolver.LastResortFamily, bold: true);
+
+        // The accessor FS-07 §11 calls typefaceFromFontId: an IR TextRun's fontId back to bytes.
+        ResolvedFont face = run.Resolver.GetFace(resolved.IrFontId);
+        face.ShouldBeSameAs(resolved);
+        face.FontBytes.ShouldBeSameAs(resolved.FontBytes);
+    }
+
+    [Fact]
+    public void GetFace_refuses_an_id_resolution_has_not_assigned()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        run.Resolve(FontResolver.LastResortFamily);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => run.Resolver.GetFace(1));
+        Should.Throw<ArgumentOutOfRangeException>(() => run.Resolver.GetFace(-1));
+    }
+
+    [Fact]
+    public void ToIrFont_carries_the_used_family_weight_italic_and_digest()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        ResolvedFont regular = run.Resolve(FontResolver.LastResortFamily);
+        ResolvedFont boldItalic = run.Resolve(FontResolver.LastResortFamily, bold: true, italic: true);
+
+        FontResolver.ToIrFont(regular).ShouldBe(
+            new IrFont(regular.IrFontId, "Carlito", 400, Italic: false, regular.SourceSha256));
+        FontResolver.ToIrFont(boldItalic).ShouldBe(
+            new IrFont(boldItalic.IrFontId, "Carlito", 700, Italic: true, boldItalic.SourceSha256));
+    }
+
+    [Fact]
+    public void ToIrFont_of_a_substituted_face_names_the_used_family()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+        ResolvedFont resolved = run.Resolve(UnknownFamily);
+
+        // fonts[] describes what will be drawn and embedded; what was asked for is in the compat
+        // report's fonts.substitutions[].
+        FontResolver.ToIrFont(resolved).Family.ShouldBe(FontResolver.LastResortFamily);
+    }
+
+    [Fact]
+    public void Two_resolvers_over_the_same_directory_produce_identical_faces_and_ids()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(TextFixtures.SansRegular)
+            .With(new FixtureFace("Styled-Bold.ttf", StyledFamily, true, false, 0))
+            .With(new FixtureFace("Styled-Italic.ttf", StyledFamily, false, true, 0));
+
+        FontKey[] requests =
+        [
+            new(TextFixtures.SansFamily, false, false),
+            new(StyledFamily, false, false),
+            new(UnknownFamily, true, false),
+            new(TextFixtures.SansFamily, true, false),
+            new(StyledFamily, true, false),
+        ];
+
+        (IReadOnlyList<ResolvedFont> First, CompatibilityReport FirstReport) = Run(directory.Path, requests);
+        (IReadOnlyList<ResolvedFont> Second, CompatibilityReport SecondReport) = Run(directory.Path, requests);
+
+        for (int index = 0; index < requests.Length; index++)
+        {
+            ResolvedFont first = First[index];
+            ResolvedFont second = Second[index];
+
+            second.IrFontId.ShouldBe(first.IrFontId);
+            second.Requested.ShouldBe(first.Requested);
+            second.UsedFamily.ShouldBe(first.UsedFamily);
+            second.UsedBold.ShouldBe(first.UsedBold);
+            second.UsedItalic.ShouldBe(first.UsedItalic);
+            second.Source.ShouldBe(first.Source);
+            second.SubstitutionReason.ShouldBe(first.SubstitutionReason);
+            second.SourceSha256.ShouldBe(first.SourceSha256);
+            second.FontBytes.ShouldBe(first.FontBytes);
+        }
+
+        // The whole report, serialized: byte-identical is what FS-00 §3 R4 claims, and the canonical
+        // writer is the only thing that can check all of it at once — warnings, substitutions,
+        // missing families, feature counts and every ordering rule that applies to them.
+        CompatibilityReportSerializer.ToJson(SecondReport)
+            .ShouldBe(CompatibilityReportSerializer.ToJson(FirstReport));
+    }
+
+    [Fact]
+    public void A_request_with_no_family_is_refused()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        Should.Throw<ArgumentException>(() =>
+            run.Resolver.Resolve(new FontKey(string.Empty, false, false), TestLocations.Cell));
+    }
+
+    [Fact]
+    public void Resolve_refuses_a_null_key_or_location()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        Should.Throw<ArgumentNullException>(() => run.Resolver.Resolve(null!, TestLocations.Cell));
+        Should.Throw<ArgumentNullException>(() =>
+            run.Resolver.Resolve(new FontKey("Carlito", false, false), null!));
+    }
+
+    [Fact]
+    public void The_resolver_refuses_null_construction_arguments()
+    {
+        Should.Throw<ArgumentNullException>(() =>
+            new FontResolver(null!, new ReportBuilder(TextWarnings.Messages)));
+        Should.Throw<ArgumentNullException>(() => new FontResolver(TestOptions.Default, null!));
+        Should.Throw<ArgumentNullException>(() => FontResolver.ToIrFont(null!));
+    }
+
+    private static (IReadOnlyList<ResolvedFont> Faces, CompatibilityReport Report) Run(
+        string directory,
+        IReadOnlyList<FontKey> requests)
+    {
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory));
+        List<ResolvedFont> resolved = [.. requests.Select(key => run.Resolver.Resolve(key, TestLocations.Cell))];
+        return (resolved, run.Report);
+    }
+
+    private static string Sha256(byte[] bytes) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+}

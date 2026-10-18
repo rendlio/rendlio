@@ -42,6 +42,12 @@ internal static class SyntheticSfnt
     /// <summary>Bytes in one table directory record.</summary>
     internal const int DirectoryRecordLength = 16;
 
+    /// <summary>Bytes of <c>name</c> header before the first record.</summary>
+    internal const int NameHeaderLength = 6;
+
+    /// <summary>Bytes in one <c>NameRecord</c>.</summary>
+    internal const int NameRecordLength = 12;
+
     /// <summary>Windows platform id — the <c>cmap</c> subtable font tools maintain.</summary>
     internal const int WindowsPlatform = 3;
 
@@ -126,10 +132,19 @@ internal static class SyntheticSfnt
         return font.ToArray();
     }
 
-    /// <summary>A 54-byte <c>head</c> table.</summary>
+    /// <summary>A 54-byte <c>head</c> table with <c>macStyle</c> zero.</summary>
     /// <param name="unitsPerEm">The em square, at offset 18.</param>
     /// <returns>The table bytes.</returns>
-    internal static byte[] Head(ushort unitsPerEm)
+    internal static byte[] Head(ushort unitsPerEm) => Head(unitsPerEm, macStyle: 0);
+
+    /// <summary>A 54-byte <c>head</c> table.</summary>
+    /// <param name="unitsPerEm">The em square, at offset 18.</param>
+    /// <param name="macStyle">
+    /// <c>macStyle</c>, at offset 44 — bit 0 Bold, bit 1 Italic. FS-06 §1's style match reads it
+    /// when the font carries no <c>OS/2</c> table to read <c>fsSelection</c> from.
+    /// </param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Head(ushort unitsPerEm, int macStyle)
     {
         Writer head = new();
         head.UInt32(0x0001_0000);       // version 1.0
@@ -146,7 +161,7 @@ internal static class SyntheticSfnt
         head.Int16(0);                  // yMin
         head.Int16(unitsPerEm);         // xMax
         head.Int16(unitsPerEm);         // yMax
-        head.UInt16(0);                 // macStyle
+        head.UInt16(macStyle);
         head.UInt16(8);                 // lowestRecPPEM
         head.Int16(2);                  // fontDirectionHint
         head.Int16(0);                  // indexToLocFormat
@@ -376,6 +391,135 @@ internal static class SyntheticSfnt
         }
 
         return subtable.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>name</c> table holding the given records, in the order given.
+    /// </summary>
+    /// <remarks>
+    /// Version 0 — the format with no language-tag records — because FS-06 §1 reads name ids 16
+    /// and 1 and never a language-tagged localisation of one. Strings are written verbatim: the
+    /// encoding is the caller's to choose through the platform id, which is the axis the reader's
+    /// decoding rule turns on.
+    /// </remarks>
+    /// <param name="records">Platform id, encoding id, language id, name id, and the string bytes.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] NameTable(params (int Platform, int Encoding, int Language, int NameId, byte[] Text)[] records)
+    {
+        int storage = NameHeaderLength + (records.Length * NameRecordLength);
+
+        Writer name = new();
+        name.UInt16(0);                 // version 0
+        name.UInt16(records.Length);
+        name.UInt16(storage);
+
+        int cursor = 0;
+        foreach ((int platform, int encoding, int language, int nameId, byte[] text) in records)
+        {
+            name.UInt16(platform);
+            name.UInt16(encoding);
+            name.UInt16(language);
+            name.UInt16(nameId);
+            name.UInt16(text.Length);
+            name.UInt16(cursor);
+            cursor += text.Length;
+        }
+
+        foreach ((_, _, _, _, byte[] text) in records)
+        {
+            name.Bytes(text);
+        }
+
+        return name.ToArray();
+    }
+
+    /// <summary>A Windows-platform BMP <c>name</c> record's string bytes: UTF-16BE.</summary>
+    /// <param name="text">The string.</param>
+    /// <returns>The encoded bytes.</returns>
+    internal static byte[] Utf16(string text) => Encoding.BigEndianUnicode.GetBytes(text);
+
+    /// <summary>A Macintosh-platform Roman <c>name</c> record's string bytes: one byte per character.</summary>
+    /// <param name="text">The string; ASCII only, which is where Mac OS Roman and ASCII agree.</param>
+    /// <returns>The encoded bytes.</returns>
+    internal static byte[] MacRoman(string text) => Encoding.ASCII.GetBytes(text);
+
+    /// <summary>
+    /// A 96-byte version 4 <c>OS/2</c> table — the two fields FS-06 §1 reads set, the rest zero
+    /// except the few a font tool would always fill.
+    /// </summary>
+    /// <param name="fsType">
+    /// <c>fsType</c>, at offset 8. <c>0x0002</c> with no editable bit is the restricted-embedding
+    /// value FS-06 §1's gate rejects.
+    /// </param>
+    /// <param name="fsSelection">
+    /// <c>fsSelection</c>, at offset 62 — bit 0 ITALIC, bit 5 BOLD, bit 6 REGULAR.
+    /// </param>
+    /// <param name="weightClass"><c>usWeightClass</c>, at offset 4.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Os2(int fsType, int fsSelection, int weightClass = 400)
+    {
+        Writer os2 = new();
+        os2.UInt16(4);                  // version 4
+        os2.Int16(500);                 // xAvgCharWidth
+        os2.UInt16(weightClass);
+        os2.UInt16(5);                  // usWidthClass — medium
+        os2.UInt16(fsType);
+        os2.Pad(16);                    // the eight subscript/superscript metrics
+        os2.Int16(50);                  // yStrikeoutSize
+        os2.Int16(250);                 // yStrikeoutPosition
+        os2.Int16(0);                   // sFamilyClass
+        os2.Pad(10);                    // panose
+        os2.UInt32(1);                  // ulUnicodeRange1 — Basic Latin
+        os2.UInt32(0);                  // ulUnicodeRange2
+        os2.UInt32(0);                  // ulUnicodeRange3
+        os2.UInt32(0);                  // ulUnicodeRange4
+        os2.Tag("REND");                // achVendID
+        os2.UInt16(fsSelection);
+        os2.UInt16(0x0020);             // usFirstCharIndex
+        os2.UInt16(0x0039);             // usLastCharIndex
+        os2.Int16(800);                 // sTypoAscender
+        os2.Int16(-200);                // sTypoDescender
+        os2.Int16(0);                   // sTypoLineGap
+        os2.UInt16(800);                // usWinAscent
+        os2.UInt16(200);                // usWinDescent
+        os2.UInt32(1);                  // ulCodePageRange1 — Latin 1
+        os2.UInt32(0);                  // ulCodePageRange2
+        os2.Int16(500);                 // sxHeight
+        os2.Int16(700);                 // sCapHeight
+        os2.UInt16(0);                  // usDefaultChar
+        os2.UInt16(0x0020);             // usBreakChar
+        os2.UInt16(1);                  // usMaxContext
+        return os2.ToArray();
+    }
+
+    /// <summary>
+    /// A short-format <c>loca</c> table whose every offset is zero, so every glyph is empty.
+    /// </summary>
+    /// <param name="glyphCount"><c>maxp.numGlyphs</c>; the table holds one more entry than that.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Loca(ushort glyphCount)
+    {
+        Writer loca = new();
+        for (int index = 0; index <= glyphCount; index++)
+        {
+            loca.UInt16(0);
+        }
+
+        return loca.ToArray();
+    }
+
+    /// <summary>A 32-byte version 3.0 <c>post</c> table — no glyph names, which is FS-06 §11.2's form.</summary>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Post()
+    {
+        Writer post = new();
+        post.UInt32(0x0003_0000);       // version 3.0
+        post.UInt32(0);                 // italicAngle
+        post.Int16(-100);               // underlinePosition
+        post.Int16(50);                 // underlineThickness
+        post.UInt32(0);                 // isFixedPitch
+        post.Pad(16);                   // the four memory hints
+        return post.ToArray();
     }
 
     /// <summary>The file offset of one table's directory record.</summary>

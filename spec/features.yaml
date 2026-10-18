@@ -179,15 +179,15 @@ features:
   - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06 }
   - { id: F-TXT-cjk,              area: TXT, title: "CJK rendering (user fonts; hardened chain)",              milestone: M5,  fs: FS-06 }
   - { id: F-TXT-fallback-config,  area: TXT, title: "deterministic configurable fallback chain",               milestone: M5,  fs: FS-06 }
-  - { id: F-TXT-fonts-dir,        area: TXT, title: "user fonts via --fonts-dir / RENDLIO_FONTS_DIR",          milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-fonts-dir,        area: TXT, title: "user fonts via --fonts-dir / RENDLIO_FONTS_DIR",          milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
   - { id: F-TXT-metric-subst,     area: TXT, title: "metric substitution map (Calibri, Cambria, Aptos, Arial, Times)", milestone: M1, fs: FS-06 }
-  - { id: F-TXT-resolution,       area: TXT, title: "font resolution pipeline with honest substitution reporting", milestone: M1, fs: FS-06 }
+  - { id: F-TXT-resolution,       area: TXT, title: "font resolution pipeline with honest substitution reporting", milestone: M1, fs: FS-06, fixtures: [TXT/resolve-fonts-dir, TXT/resolve-fstype-restricted] }
   - { id: F-TXT-rtl,              area: TXT, title: "UAX#9 bidi + RTL alignment flip",                          milestone: M4,  fs: FS-06 }
   - { id: F-TXT-shaping,          area: TXT, title: "HarfBuzz shaping, kerning, standard ligatures",            milestone: M1,  fs: FS-06 }
   - { id: F-TXT-strike,           area: TXT, title: "strikethrough",                                            milestone: M1,  fs: FS-06 }
   - { id: F-TXT-subset,           area: TXT, title: "deterministic glyph subsetting for embedding",             milestone: M1,  fs: FS-06 }
-  - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: OUT, fs: FS-06 }
-  - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-synthetic-style,  area: TXT, title: "synthetic bold/oblique",                                   milestone: OUT, fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
+  - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
   - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06 }
   - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06 }
   - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06 }

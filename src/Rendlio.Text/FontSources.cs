@@ -1,0 +1,197 @@
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Text;
+
+/// <summary>
+/// One font file a source offers to FS-06 §1's matcher: a name for the diagnostics, and a way to
+/// read the bytes.
+/// </summary>
+/// <remarks>
+/// The bytes are read on demand rather than handed over up front, because a platform font set runs
+/// to hundreds of files and FS-06 §1 needs only the ones a workbook asks for. The handle itself is
+/// cheap, so a source can enumerate its whole set before anything is opened, which is what lets the
+/// resolver apply FS-06 §1 step 1's ordinal-case-insensitive sort across the set rather than
+/// resolving in whatever order the platform reported.
+/// </remarks>
+public sealed class FontFileHandle
+{
+    private readonly Func<byte[]> _read;
+
+    /// <summary>Creates a handle.</summary>
+    /// <param name="name">
+    /// How the file is named to a user — a file name for a fonts directory. It is W5007's argument,
+    /// and the key the resolver sorts on, so it must identify the file within its source and must
+    /// not vary between two runs over the same set.
+    /// </param>
+    /// <param name="read">
+    /// Reads the complete font file. Called at most once per handle per conversion, and may throw:
+    /// FS-06 §1 step 1 turns a failure into W5007 and skips the file.
+    /// </param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
+    public FontFileHandle(string name, Func<byte[]> read)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(read);
+        Name = name;
+        _read = read;
+    }
+
+    /// <summary>The file's name within its source.</summary>
+    public string Name { get; }
+
+    /// <summary>Reads the complete font file.</summary>
+    /// <returns>The bytes.</returns>
+    /// <exception cref="IOException">The file could not be read.</exception>
+    public byte[] Read() => _read();
+}
+
+/// <summary>
+/// FS-06 §1 step 2's platform font set, behind a seam.
+/// </summary>
+/// <remarks>
+/// <para>
+/// A seam rather than a direct call, for the reason step 2 is off by default at all: the host's
+/// font set is machine state, and FS-06 §1 makes determinism the product promise that keeps it out
+/// of the output unless the user asks. A test that reached the real set would be asserting against
+/// whatever fonts the machine running it happens to have — the same leak, one layer up.
+/// </para>
+/// <para>
+/// Enumeration is expected to be a pure function of the machine's font set: same set, same
+/// sequence. The resolver sorts what it gets anyway (FS-06 §1 step 1's rule, applied to both
+/// scanned steps), so a source that reports in an unstable order still resolves deterministically.
+/// </para>
+/// </remarks>
+public interface ISystemFontSource
+{
+    /// <summary>
+    /// Every face the platform offers, as handles.
+    /// </summary>
+    /// <returns>The handles. Empty when the platform offers none.</returns>
+    public IReadOnlyList<FontFileHandle> Enumerate();
+}
+
+/// <summary>
+/// A system font source that offers nothing — the shape a host uses when it has no platform font
+/// set to offer, and the value a sandboxed run may as well hold.
+/// </summary>
+/// <remarks>
+/// Not the default of <see cref="FontResolverOptions.SystemFonts"/>: an empty source and a real one
+/// behave identically until <c>--use-system-fonts</c> is passed, and defaulting to this would make
+/// the flag silently do nothing on a correctly-configured host.
+/// </remarks>
+public sealed class EmptySystemFontSource : ISystemFontSource
+{
+    /// <summary>The shared instance.</summary>
+    public static EmptySystemFontSource Instance { get; } = new();
+
+    private EmptySystemFontSource()
+    {
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<FontFileHandle> Enumerate() => [];
+}
+
+/// <summary>
+/// One row of FS-06 §3's metric-substitution table: the family to use instead, and why.
+/// </summary>
+/// <param name="UsedFamily">
+/// The family to resolve instead, matched through FS-06 §1 step 3's bundled set by the same family
+/// and style rules as any other request — so the table names a family and never a face.
+/// </param>
+/// <param name="Reason">
+/// <see cref="FontSubstitutionReason.MetricSubstitute"/> for the Calibri and Cambria rows,
+/// <see cref="FontSubstitutionReason.MissingDefault"/> for the Aptos rows, and
+/// <see cref="FontSubstitutionReason.Fallback"/> for the Arial and Times New Roman stop-gaps
+/// (FS-06 §3).
+/// </param>
+public sealed record MetricSubstitution(string UsedFamily, FontSubstitutionReason Reason);
+
+/// <summary>
+/// FS-06 §1 step 4 — the §3 metric-substitution table, behind a seam.
+/// </summary>
+/// <remarks>
+/// The six rows of that table, their case-insensitive exact-string comparison rule and their
+/// feature-registry entry are FS-06 §3's, which is a separate change; this front ships the step and
+/// its reporting so the pipeline has all six of its steps in the order the FS states them, and
+/// <see cref="NoMetricSubstitutions"/> until the table lands. Until then a requested family with no
+/// face in steps 1–3 falls through to step 6, which is honest — W5003, a
+/// <c>fonts.substitutions[]</c> row and a <c>fonts.missing[]</c> entry — but names the last-resort
+/// face rather than the metric-compatible one.
+/// </remarks>
+public interface IMetricSubstitutionTable
+{
+    /// <summary>
+    /// Maps a requested family onto a substitute family, or declines.
+    /// </summary>
+    /// <param name="requestedFamily">The family the workbook asked for, verbatim.</param>
+    /// <returns>The substitution, or <see langword="null"/> when the table has no row for it.</returns>
+    public MetricSubstitution? Map(string requestedFamily);
+}
+
+/// <summary>An empty FS-06 §3 table: every family declines, so step 4 is a pass-through.</summary>
+public sealed class NoMetricSubstitutions : IMetricSubstitutionTable
+{
+    /// <summary>The shared instance.</summary>
+    public static NoMetricSubstitutions Instance { get; } = new();
+
+    private NoMetricSubstitutions()
+    {
+    }
+
+    /// <inheritdoc/>
+    public MetricSubstitution? Map(string requestedFamily) => null;
+}
+
+/// <summary>
+/// What a <see cref="FontResolver"/> may reach, for one conversion (FS-06 §1).
+/// </summary>
+/// <remarks>
+/// <para>
+/// The flags that fill this in — <c>--fonts-dir</c>, <c>RENDLIO_FONTS_DIR</c> and
+/// <c>--use-system-fonts</c>, and which of the first two wins — are FS-10 §2's surface. This record
+/// is the resolved result of that, so FS-06 owns no flag parsing and FS-10 owns no resolution
+/// order.
+/// </para>
+/// <para>
+/// <see cref="Sandbox"/> is read rather than inferred from the other members, because
+/// <c>RENDLIO_FONTS_DIR</c> arrives from the environment and an option-level check alone would
+/// leave a route to a non-bundled font open under the sandbox (FS-06 §1, FS-12 §16.1–2, §12.4).
+/// Refusing the flags up front with W8112 and exit 3 is FS-10's and FS-12's side of the same rule;
+/// this side simply does not reach the sources.
+/// </para>
+/// </remarks>
+public sealed record FontResolverOptions
+{
+    /// <summary>
+    /// The fonts directories to scan for step 1, in the order they should be scanned.
+    /// </summary>
+    /// <remarks>
+    /// A list because the flag is repeatable (FS-10 §2, §3) and because <c>--fonts-dir</c> beating
+    /// <c>RENDLIO_FONTS_DIR</c> is a resolution the caller has already made. Each directory is
+    /// scanned once, non-recursively; a directory that does not exist contributes nothing, which is
+    /// FS-10's error to report if it wants one, not a font-resolution outcome.
+    /// </remarks>
+    public IReadOnlyList<string> FontDirectories { get; init; } = [];
+
+    /// <summary>Whether <c>--use-system-fonts</c> was passed. Default off (FS-06 §1 step 2).</summary>
+    public bool UseSystemFonts { get; init; }
+
+    /// <summary>
+    /// The platform font set step 2 reads when <see cref="UseSystemFonts"/> is set. Defaults to
+    /// <see cref="SkiaSystemFontSource.Instance"/>; nothing touches it while the flag is off.
+    /// </summary>
+    public ISystemFontSource SystemFonts { get; init; } = SkiaSystemFontSource.Instance;
+
+    /// <summary>FS-06 §3's table for step 4. Defaults to the empty one.</summary>
+    public IMetricSubstitutionTable MetricSubstitutions { get; init; } = NoMetricSubstitutions.Instance;
+
+    /// <summary>
+    /// The run's sandbox policy. Defaults to <see cref="SandboxPolicy.Off"/> rather than
+    /// <see cref="SandboxPolicy.Current"/>, so nothing here reads the process environment on a path
+    /// the caller did not choose.
+    /// </summary>
+    public SandboxPolicy Sandbox { get; init; } = SandboxPolicy.Off;
+}

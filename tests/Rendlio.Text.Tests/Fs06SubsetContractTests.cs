@@ -285,8 +285,7 @@ public sealed class Fs06SubsetContractTests
     /// <summary>Reads a repo document, the way the FS-contract suites already do.</summary>
     /// <param name="relative">Repo-relative path.</param>
     /// <returns>The file's text.</returns>
-    private static string Doc(string relative) =>
-        File.ReadAllText(Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
+    private static string Doc(string relative) => TextRepoPaths.Doc(relative);
 
     /// <summary>
     /// One <c>## </c> section of a Markdown document, matched on a heading prefix.
@@ -301,28 +300,5 @@ public sealed class Fs06SubsetContractTests
 
         int end = markdown.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
         return end < 0 ? markdown[start..] : markdown[start..end];
-    }
-
-    /// <summary>
-    /// The repo root, identified by <c>rendlio.sln</c>. Walked up from the test assembly rather
-    /// than taken from a compile-time source path, which CI's deterministic-path rewriting
-    /// erases — the same approach <c>Rendlio.Cli.Tests</c> and <c>Rendlio.Licensing.Tests</c> use.
-    /// </summary>
-    /// <returns>The absolute repo root.</returns>
-    /// <exception cref="InvalidOperationException">No <c>rendlio.sln</c> above the test assembly.</exception>
-    private static string RepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
     }
 }
