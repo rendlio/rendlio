@@ -295,16 +295,20 @@ public sealed class AzureEmailQueueRoundTripTests
     /// graph <c>Program.cs</c> builds — real settings, real client, real adapter. The one substitution
     /// is the provider's transport, which is what the acceptance criterion asks for and the only way to
     /// assert a send without one.
+    /// <para>The values go over <see cref="HostConfiguration.WithoutAmbientSettings"/>'s floor for the
+    /// reason that helper records: naming the emulator is not saying <c>PLAY_STORAGE_ACCOUNT</c> is
+    /// absent, and on a machine that exports one these rows fail at boot with "both are set" rather than
+    /// running against the emulator this fixture started.</para>
     /// </remarks>
     private IHost BuildHost(string queue, StubHttpMessageHandler provider) =>
         EmailJobHost.Build(
             [],
-            configuration => configuration.AddInMemoryCollection(
+            configuration => configuration.AddInMemoryCollection(HostConfiguration.WithoutAmbientSettings(
             [
                 new KeyValuePair<string, string?>(EmailJobSettings.PostmarkServerTokenKey, "not-a-real-token"),
                 new KeyValuePair<string, string?>(EmailJobSettings.StorageEmulatorKey, _azurite.ConnectionString),
                 new KeyValuePair<string, string?>(EmailJobSettings.EmailsQueueKey, queue),
-            ]),
+            ])),
             builder =>
             {
                 builder.Logging.ClearProviders();

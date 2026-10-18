@@ -81,10 +81,12 @@ internal static partial class EmailJobHost
         // Azure.Identity.DefaultAzureCredential and every use of the type becomes CS0433 (ADR-009,
         // See this project's file.
         //
-        // Registered lazily and resolved only by the account-name branch below, so an unconfigured job —
-        // and every hermetic row in the suite — never constructs one. Constructing it contacts nothing
-        // in any case (the chain is probed on the first token request), but resolving it does read the
-        // environment, and a job that has no storage has no reason to.
+        // Registered lazily, and handed on as a FACTORY rather than as a resolved instance — so it is
+        // constructed only where it is used, which is the account-name branch inside
+        // EmailStorageClients.Queues. An unconfigured job, an emulator boot and every row in the suite
+        // therefore construct none. Constructing it contacts nothing in any case (the chain is probed on
+        // the first token request), but it does read the AZURE_* environment, and a job that is talking
+        // to Azurite has no reason to.
         builder.Services.AddSingleton<TokenCredential>(static _ => new DefaultAzureCredential());
 
         if (settings.HasStorage)
@@ -92,7 +94,11 @@ internal static partial class EmailJobHost
             builder.Services.AddSingleton<IEmailQueue>(services => new AzureEmailQueue(
                 EmailStorageClients.Queues(
                     services.GetRequiredService<EmailJobSettings>(),
-                    services.GetRequiredService<TokenCredential>()),
+
+                    // A method group, so the resolution happens inside the branch that needs it rather
+                    // than here. HostCompositionTests pins both halves of that with a registration that
+                    // throws when it is resolved.
+                    services.GetRequiredService<TokenCredential>),
                 settings.EmailsQueue,
 
                 // Stated at the composition rather than reached for inside the adapter, so what the

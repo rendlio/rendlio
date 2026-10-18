@@ -100,6 +100,76 @@ public sealed class HostCompositionTests
     }
 
     [Fact]
+    public void An_ambient_storage_export_cannot_decide_a_row_because_the_suite_floors_both_keys()
+    {
+        // The row that pins HostConfiguration.WithoutAmbientSettings, because nothing else in the suite
+        // can see the floor working: on a clean machine every row passes with or without it, and the one
+        // that fails without it fails on whoever's machine exports PLAY_STORAGE_ACCOUNT.
+        //
+        // The developer's environment is modelled rather than mutated. Host.CreateApplicationBuilder has
+        // already added the environment-variable provider by the time `configure` runs, so a source
+        // added FIRST here sits in exactly the place that provider does — beneath everything the suite
+        // layers on top. Setting a real environment variable would be the other way to write this, and
+        // it would leak into every host this assembly's other classes build in parallel.
+        using IHost host = EmailJobHost.Build(
+            [],
+            configuration => configuration
+                .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    [EmailJobSettings.StorageAccountKey] = "placeholderstorage",
+                })
+                .AddInMemoryCollection(HostConfiguration.WithoutAmbientSettings(
+                    new Dictionary<string, string?>(StringComparer.Ordinal)
+                    {
+                        [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+                        [EmailJobSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
+                    })),
+            builder => builder.Logging.ClearProviders());
+
+        // Without the floor this row does not reach an assertion at all: Read refuses a boot that has
+        // both shapes set, so a row whose subject is the emulator dies on the account it never named.
+        EmailJobSettings settings = host.Services.GetRequiredService<EmailJobSettings>();
+        settings.StorageAccount.ShouldBeNull();
+        settings.StorageEmulator.ShouldBe("UseDevelopmentStorage=true");
+        host.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<AzureEmailQueue>();
+    }
+
+    [Fact]
+    public void The_emulator_branch_composes_the_adapter_without_resolving_the_managed_identity()
+    {
+        // What EmailStorageClients.Queues' remarks claim, made a row. The credential arrives as a
+        // factory, so the developer-loop branch never asks the container for one — and "never asked" is
+        // otherwise unobservable, so it is asserted from both sides with a registration that throws when
+        // it is resolved. The override lands after the host's own because configureServices runs last.
+        static void Unresolvable(HostApplicationBuilder builder) =>
+            builder.Services.AddSingleton<TokenCredential>(
+                static _ => throw new InvalidOperationException("no credential is resolvable in this row"));
+
+        using IHost emulator = Build(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+                [EmailJobSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
+            },
+            Unresolvable);
+
+        emulator.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<AzureEmailQueue>();
+
+        using IHost account = Build(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+                [EmailJobSettings.StorageAccountKey] = "placeholderstorage",
+            },
+            Unresolvable);
+
+        // And the other side: the deployed branch does resolve it, so the factory is lazy rather than
+        // dead. A row that only checked the emulator side would pass if the credential were never used.
+        Should.Throw<InvalidOperationException>(() => account.Services.GetRequiredService<IEmailQueue>())
+            .Message.ShouldBe("no credential is resolvable in this row");
+    }
+
+    [Fact]
     public void One_drain_instance_serves_the_whole_execution_so_its_dedupe_scope_is_the_job_run()
     {
         // FS-16 §7's one-email-per-job rule is enforced over a set held by the drain, so "within the job
@@ -118,7 +188,8 @@ public sealed class HostCompositionTests
             () =>
             {
                 using IHost unused = EmailJobHost.Build([], configuration => configuration.AddInMemoryCollection(
-                    new Dictionary<string, string?> { [EmailJobSettings.PostmarkServerTokenKey] = null }));
+                    HostConfiguration.WithoutAmbientSettings(
+                        new Dictionary<string, string?> { [EmailJobSettings.PostmarkServerTokenKey] = null })));
             });
 
         failure.Message.ShouldContain(EmailJobSettings.PostmarkServerTokenKey);
@@ -276,20 +347,22 @@ public sealed class HostCompositionTests
     /// <remarks>
     /// The in-memory source is applied by <c>configure</c>, which the host layers LAST — so a developer
     /// machine with <c>POSTMARK_SERVER_TOKEN</c> or a <c>PLAY_*</c> value exported cannot decide a row.
-    /// The missing-token row relies on the same mechanism from the other side: a provider that holds the
-    /// key with a null value shadows the environment provider beneath it.
+    /// That only holds for keys the source actually names, which is what
+    /// <see cref="HostConfiguration.WithoutAmbientSettings"/> is for: the caller's values go over a floor
+    /// that names all five <c>PLAY_*</c> settings, so a row that configures one of them is not silently
+    /// accepting the environment's answer for the other four. The missing-token row relies on the same
+    /// mechanism from the other side: a provider that holds the key with a null value shadows the
+    /// environment provider beneath it.
     /// </remarks>
     private static IHost Build(
         Dictionary<string, string?>? values = null,
         Action<HostApplicationBuilder>? services = null)
     {
-        Dictionary<string, string?> configured = values ?? new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
-            [EmailJobSettings.EmailsQueueKey] = null,
-            [EmailJobSettings.FromKey] = null,
-            [EmailJobSettings.PoisonDequeuesKey] = null,
-        };
+        Dictionary<string, string?> configured = HostConfiguration.WithoutAmbientSettings(
+            values ?? new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+            });
 
         return EmailJobHost.Build(
             [],
