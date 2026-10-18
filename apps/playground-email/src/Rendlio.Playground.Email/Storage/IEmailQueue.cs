@@ -34,14 +34,15 @@ internal sealed record QueueMessageLease(string MessageId, string PopReceipt, st
 /// The FS-16 §7 <c>emails</c> queue, as this job needs it: take one, then delete it.
 /// </summary>
 /// <remarks>
-/// <para>A port, not an <c>Azure.Storage.Queues</c> call, for two reasons. The first is testing: every
-/// disposition this job has — sent, duplicate, retired, left for redelivery — is a queue state, and a
-/// suite that needed a container to assert them would be run rarely and trusted less. The second is
-/// the lane's dependency rule: <c>apps/playground-email/</c> is named in no
+/// <para>A port, not an <c>Azure.Storage.Queues</c> call, and it stays one now that
+/// <see cref="AzureEmailQueue"/> exists. The reason is testing: every disposition this job has — sent,
+/// duplicate, retired, left for redelivery — is a queue state, and a suite that needed a container to
+/// assert them would be run rarely and trusted less. So the branch rows run against a fake and the
+/// boundary rows run against a real Azurite, which is the split the converter worker's suite settled
+/// on. (There was a second reason once: <c>apps/playground-email/</c> was named in no
 /// <c>spec/dependency-policy.json</c> <c>projects</c> list, so a <c>PackageReference</c> from this
-/// tree is <c>DEP008</c> and fails the <em>engine's</em> CI (apps/README.md, "Dependencies"). The
-/// Azure adapter lands behind the M1-queue item that widens those rows — the same shape the
-/// converter worker's own adapter (B2-04b) waited on.</para>
+/// tree was <c>DEP008</c> and failed the <em>engine's</em> CI. RE-442 widened those rows in the same
+/// change that added the reference, which is the rule apps/README.md states.)</para>
 /// <para>There is deliberately no <c>Abandon</c> and no <c>Send</c>. Leaving a message alone until its
 /// visibility timeout expires is how a failed send is redelivered, and a third verb would invite a
 /// redelivery path nothing describes; producing onto this queue is the converter worker's job and

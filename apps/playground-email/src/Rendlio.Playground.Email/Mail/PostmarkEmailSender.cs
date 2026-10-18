@@ -54,6 +54,23 @@ internal sealed class PostmarkEmailSender : IEmailSender, IDisposable
     /// </remarks>
     internal const string TransactionalStream = "outbound";
 
+    /// <summary>
+    /// How long one send may take before the attempt is abandoned: 30 seconds.
+    /// </summary>
+    /// <remarks>
+    /// <para>The whole request, and there is exactly one per delivery —
+    /// <see cref="Jobs.EmailDrain"/> does not retry inside a lease, because a retry is what the queue's
+    /// redelivery ladder is for. So this is the hard bound on how long a message can be held while its
+    /// e-mail is in flight, and that makes it the number <see cref="EmailJobSettings.VisibilityTimeout"/>
+    /// is derived from rather than a private detail of this adapter. Named rather than inline so the two
+    /// can be asserted against each other: a lease at or below this bound would redeliver a message
+    /// whose send has not yet returned, which is the duplicate FS-16 §7 rules out.</para>
+    /// <para>Stated rather than configurable, for the reason the stream id above is: FS-16 names no
+    /// setting for it, and a value an operator could raise past the lease would be a way to configure
+    /// that duplicate.</para>
+    /// </remarks>
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
     private const string TokenHeader = "X-Postmark-Server-Token";
 
     private static readonly JsonSerializerOptions WireOptions = new()
@@ -88,7 +105,7 @@ internal sealed class PostmarkEmailSender : IEmailSender, IDisposable
         };
         _http = new HttpClient(_ownedHandler, disposeHandler: false)
         {
-            Timeout = TimeSpan.FromSeconds(30),
+            Timeout = RequestTimeout,
         };
     }
 

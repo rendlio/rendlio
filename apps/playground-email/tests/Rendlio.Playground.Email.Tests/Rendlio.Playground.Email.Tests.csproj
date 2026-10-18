@@ -20,9 +20,25 @@
     Nothing in this suite reaches api.postmarkapp.com, and nothing in it holds a real token.
 
     Every package below is already pinned in the root Directory.Packages.props and recorded in
-    spec/dependency-policy.json with restriction not-in-src, so it is unrestricted outside src/**; a
-    new one would be an M1-queue item first (apps/README.md, "Dependencies"). The job project itself
-    takes ZERO packages, deliberately — see its project file.
+    spec/dependency-policy.json — the four test-framework ones with restriction not-in-src, so they
+    are unrestricted outside src/**, and the storage and Testcontainers ones projects-only with THIS
+    directory named. A new one would be an M1-queue item first (apps/README.md, "Dependencies").
+
+    Testcontainers.Azurite is what AzuriteFixture starts when no emulator is already running, and it
+    is here rather than in the job project for the obvious reason: it is a test dependency, and the
+    job must never be able to start a container. An earlier closure's SSH.NET 2024.2.0 carried
+    SSH.NET 2024.2.0 carried NU1903 — and ADR-010 re-measured it for Lane B at SSH.NET 2026.0.0,
+    which is the version pinned centrally and the reason this reference restores clean under
+    warnings-as-errors.
+
+    TWO LOCAL HAZARDS, stated where whoever runs this will meet them. tools/linux-gate mounts no
+    docker socket, so Testcontainers cannot start anything there and every Azurite-backed row FAILS
+    rather than skipping — take a Linux verdict on the rest by excluding the `Storage=azurite`
+    trait on the `dotnet test` filter, which is what AzuriteRows exists for. (The flag itself is not
+    spelled here: a double hyphen cannot appear in an XML comment, and MSBuild answers one with
+    MSB4025 rather than with anything that names the comment.) And Azurite's
+    default ports 10000-10002 are commonly held on a developer box; point AZURITE_CONNECTION at an
+    emulator that is already running when they are.
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -36,6 +52,11 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Queues" />
+    <PackageReference Include="Testcontainers.Azurite" />
   </ItemGroup>
 
   <ItemGroup>

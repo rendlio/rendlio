@@ -1,3 +1,5 @@
+using Azure.Core;
+using Azure.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -72,9 +74,38 @@ internal static partial class EmailJobHost
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton<IMetrics, LoggingMetrics>();
 
-        // The adapter the M1-queue dependency item unblocks. Until then every call fails with the
-        // reason, which is what keeps the state of this service legible from its own output.
-        builder.Services.AddSingleton<IEmailQueue, UnconfiguredEmailQueue>();
+        // The job's managed identity, and the ONE place it is constructed.
+        //
+        // DefaultAzureCredential comes from Azure.Core, which absorbed the credential types in 1.62.0 —
+        // Azure.Identity is deliberately NOT referenced, because both assemblies then ship
+        // Azure.Identity.DefaultAzureCredential and every use of the type becomes CS0433 (ADR-009,
+        // See this project's file.
+        //
+        // Registered lazily and resolved only by the account-name branch below, so an unconfigured job —
+        // and every hermetic row in the suite — never constructs one. Constructing it contacts nothing
+        // in any case (the chain is probed on the first token request), but resolving it does read the
+        // environment, and a job that has no storage has no reason to.
+        builder.Services.AddSingleton<TokenCredential>(static _ => new DefaultAzureCredential());
+
+        if (settings.HasStorage)
+        {
+            builder.Services.AddSingleton<IEmailQueue>(services => new AzureEmailQueue(
+                EmailStorageClients.Queues(
+                    services.GetRequiredService<EmailJobSettings>(),
+                    services.GetRequiredService<TokenCredential>()),
+                settings.EmailsQueue,
+
+                // Stated at the composition rather than reached for inside the adapter, so what the
+                // deployed job is actually held to is visible — and assertable — here. The derivation
+                // for the number is on the constant.
+                EmailJobSettings.VisibilityTimeout));
+        }
+        else
+        {
+            // No queue to reach. Every call fails with the reason, which is what keeps the state of this
+            // service legible from its own output rather than from the platform's diagnostics.
+            builder.Services.AddSingleton<IEmailQueue, UnconfiguredEmailQueue>();
+        }
 
         // Its own HttpClient, and it disposes it — see the adapter for why that is the pattern here
         // rather than IHttpClientFactory. Registered by its concrete type behind the port so the

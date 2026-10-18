@@ -1,3 +1,4 @@
+using Azure.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,11 +33,11 @@ public sealed class HostCompositionTests
     }
 
     [Fact]
-    public void The_queue_port_is_the_throwing_stub_until_its_Azure_adapter_lands()
+    public void The_queue_port_is_the_throwing_stub_when_no_storage_is_configured()
     {
         // Not a hole in the composition — a registration that says what is missing and why. An
         // unregistered dependency would fail as an InvalidOperationException naming an interface, which
-        // reads like a wiring bug rather than a work item.
+        // reads like a wiring bug rather than a configuration one.
         using IHost host = Build();
 
         IEmailQueue queue = host.Services.GetRequiredService<IEmailQueue>();
@@ -44,8 +45,58 @@ public sealed class HostCompositionTests
 
         NotSupportedException failure = Should.Throw<NotSupportedException>(
             () => { _ = queue.ReceiveAsync(CancellationToken.None); });
-        failure.Message.ShouldContain("DEP008");
-        failure.Message.ShouldContain("apps/playground-email/");
+
+        // The message names both settings and the grant, because those are the three things an operator
+        // reading one line of an execution log needs in order to fix it.
+        failure.Message.ShouldContain(EmailJobSettings.StorageAccountKey);
+        failure.Message.ShouldContain(EmailJobSettings.StorageEmulatorKey);
+        failure.Message.ShouldContain("Storage Queue Data Message Processor");
+    }
+
+    [Fact]
+    public void An_account_name_composes_the_Azure_adapter_over_the_managed_identity()
+    {
+        // The deployed shape, and the row that would have caught a widening that landed without a
+        // registration to consume it. No token is requested: DefaultAzureCredential probes its chain on
+        // the first REQUEST, not on construction, and nothing here sends one — so this reaches no
+        // network on whoever's machine runs the suite.
+        using IHost host = Build(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+            [EmailJobSettings.StorageAccountKey] = "placeholderstorage",
+        });
+
+        host.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<AzureEmailQueue>();
+
+        // Azure.Core's, not Azure.Identity's. Both assemblies ship the type since Azure.Core 1.62.0 and
+        // referencing both makes every use CS0433 (ADR-009), so this asserts on the full name rather
+        // than with typeof — which is what makes the row survive the day someone adds the package.
+        host.Services.GetRequiredService<TokenCredential>().GetType().FullName
+            .ShouldBe("Azure.Identity.DefaultAzureCredential");
+    }
+
+    [Fact]
+    public void The_deployed_adapter_is_held_to_the_visibility_timeout_and_the_queue_the_settings_name()
+    {
+        // What the composition passes the adapter is the point of stating it there rather than reaching
+        // into the static from inside it. A lease shorter than a send is the duplicate FS-16 §7 rules
+        // out, so the number is load-bearing and this is the only place it is chosen.
+        EmailJobSettings.VisibilityTimeout.ShouldBe(TimeSpan.FromSeconds(90));
+
+        // And it must clear the Postmark client timeout with room for the delete that follows. Asserted
+        // as an inequality against the sender's own bound rather than as a second literal: the two move
+        // together or the derivation on the constant stops being true.
+        EmailJobSettings.VisibilityTimeout.ShouldBeGreaterThan(PostmarkEmailSender.RequestTimeout);
+
+        using IHost host = Build(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [EmailJobSettings.PostmarkServerTokenKey] = "not-a-real-token",
+            [EmailJobSettings.StorageEmulatorKey] = "UseDevelopmentStorage=true",
+            [EmailJobSettings.EmailsQueueKey] = "a-different-queue",
+        });
+
+        host.Services.GetRequiredService<IEmailQueue>().ShouldBeOfType<AzureEmailQueue>();
+        host.Services.GetRequiredService<EmailJobSettings>().EmailsQueue.ShouldBe("a-different-queue");
     }
 
     [Fact]

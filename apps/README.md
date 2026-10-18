@@ -35,8 +35,8 @@ is a queue or blob state, and a suite that needed a container to assert them wou
 trusted less.
 `apps/playground-email/` is the FS-16 §7 consumer of that queue as of B2-13 — the message contract,
 the one-email-per-job rule, the `playground-report` template, the Postmark request and the image —
-behind one port, `IEmailQueue`, whose Azure adapter is the `emails` one named just above and waits
-on the dependency paragraph below. It is a lane root of its own and **not** a subdirectory of
+behind one port, `IEmailQueue`, whose `Azure.Storage.Queues` adapter landed at RE-442 with the
+policy widening the dependency paragraph below describes. It is a lane root of its own and **not** a subdirectory of
 `apps/converter-worker/`, which is where the B2 plan put it; the reason is measured rather than
 preferred and is in that lane's own README under "Why this is its own lane root".
 `apps/playground-telemetry/` is the FS-16 §9 table as of B2-14: ten metric names, their label sets,
@@ -151,15 +151,23 @@ takes three more ids from the same widened tree — the OpenTelemetry ones the F
 and is clean through the same gate. The rule
 the widening was needed for still stands for the next id: widen the `projects` lists in the **same
 change** that adds the reference, never after it, because `build.yml` runs the gate on every PR and
-a `DEP008` filed on its own makes the **engine's** CI red for everyone. **`apps/playground-email/`
-is now the directory in that state** — B2-13 landed it on zero Lane B pins, its host arriving on the
-same `FrameworkReference` and its queue sitting behind a port, so the item is open rather than
-already breached; the one it needs is what its `Azure.Storage.Queues` adapter consumes.
+a `DEP008` filed on its own makes the **engine's** CI red for everyone. **`apps/playground-email/` was the last directory in that
+state and no longer is** — B2-13 landed it on zero Lane B pins, its host arriving on the same
+`FrameworkReference` and its queue sitting behind a port, and RE-442 then widened 31 rows and added
+its `Azure.Storage.Queues` reference in one change. Two things that change is worth remembering for:
+the widening is bigger than the direct reference (`Testcontainers` alone brings `Docker.DotNet.Enhanced`
+and six satellites, `SSH.NET` and `SharpZipLib`), so compute it from the regenerated lock files rather
+than from a reading of the graph; and the tripwire in
+`tools/licence-gate.Tests` — `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+— does **not** cover a lane whose ids all come from another group's pins, because it derives its lane
+roots from the `apps/` `ItemGroup` `Label`s. Measured on that widening: removing one entry left the
+assertion green and `DEP008` caught it. For such a lane the gate is `DEP008`, which is the same
+`build.yml` run either way.
 
-One divergence inside the lane is worth knowing before it surprises someone: the two services
+One divergence inside the lane is worth knowing before it surprises someone: the lane's services
 resolve **different `Azure.Core` versions** — `1.62.0` in `apps/playground-api`, whose
-`Azure.Data.Tables` 12.12.0 floor lifts it, and `1.55.0` in `apps/converter-worker`, whose graph is
-storage-only. Both are gate-clean (the id is `projects-only` and deliberately unpinned; see the
+`Azure.Data.Tables` 12.12.0 floor lifts it, and `1.55.0` in `apps/converter-worker` and
+`apps/playground-email`, whose graphs are storage-only. Both are gate-clean (the id is `projects-only` and deliberately unpinned; see the
 `Directory.Packages.props` note on `NU1004`) and both carry `DefaultAzureCredential`, so nothing is
 broken — but the credential's behaviour is a shared assumption resolving to two versions, which is
 worth pinning the day either lane needs it to be.

@@ -105,9 +105,11 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables, whose 12.12.0 floor is what moved the resolved version from 1.49.0 to 1.62.0, and under Azure.Identity in the two projects that still take the App Insights chain."
+      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables, whose 12.12.0 floor is what moved the resolved version from 1.49.0 to 1.62.0, and under Azure.Identity in the two projects that still take the App Insights chain. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it (ADR-009)."
     },
     {
       "id": "Azure.Data.Tables",
@@ -157,9 +159,11 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in both Lane B lanes (see the Azure.Storage.Blobs row). In the licence service it follows Azure.Storage.Blobs into Rendlio.Commerce.Core and Azure.Storage.Queues into the Functions and Tests graphs (ADR-009 section Containment)."
+      "why": "Transitive via Azure.Storage.Blobs and Azure.Storage.Queues, in the Lane B lanes (see the Azure.Storage.Blobs row). It follows Azure.Storage.Queues alone into apps/playground-email, which opens a queue and no container (RE-442)."
     },
     {
       "id": "Azure.Storage.Queues",
@@ -170,9 +174,11 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker, and the FS-18 section 4 step 5 mint-jobs producer behind apps/licence-service/src/Rendlio.Commerce.Core, where it is the direct reference and the only code in that lane that writes a queue; the other two licence-service projects see it through that project reference. One row serves both lanes, as for Azure.Data.Tables: the projects list names every consumer in both, so a second row for the same id would only be a DEP002 duplicate."
+      "why": "Convert-job queue between the FS-16 API and the Lane B converter worker, and the FS-16 section 7 'emails' queue that apps/playground-email consumes and the converter worker produces onto (RE-442 — the only id that lane references directly, and the one whose base64 message encoding both halves pin)."
     },
     {
       "id": "BouncyCastle.Cryptography",
@@ -183,7 +189,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via SSH.NET, itself transitive via Testcontainers."
     },
@@ -203,7 +210,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Testcontainers — its maintained fork of the Docker daemon client."
     },
@@ -216,7 +224,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -229,7 +238,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -242,7 +252,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (Windows named-pipe daemon transport)."
     },
@@ -255,7 +266,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced."
     },
@@ -268,7 +280,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (Unix-socket daemon transport)."
     },
@@ -281,7 +294,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Docker.DotNet.Enhanced (TLS client certificates for a remote daemon)."
     },
@@ -329,7 +343,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Azure.Core and the App Insights worker package."
     },
@@ -403,7 +419,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive: IConfiguration, which every options class in the lane binds from."
     },
@@ -507,7 +524,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive: IServiceCollection, which the lane's options and ports are registered on."
     },
@@ -533,7 +551,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
@@ -546,7 +565,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Microsoft.Extensions.Hosting.Abstractions."
     },
@@ -598,7 +618,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "OptionsBuilder.ValidateOnStart, which is what turns a missing FS-18 app setting into a boot error rather than a mint-time surprise (§2 rule 5)."
     },
@@ -624,7 +645,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "ILogger for the fallback IOpsAlerter and IMetrics implementations, and the LoggerMessage source generator they use."
     },
@@ -702,7 +724,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive: IOptions/IValidateOptions, the typed-options model every FS-18 app setting is bound to."
     },
@@ -728,7 +751,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via the Microsoft.Extensions.* family."
     },
@@ -741,7 +765,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL, the token acquisition behind the app's managed identity."
     },
@@ -754,7 +780,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Azure.Identity: MSAL token-cache persistence."
     },
@@ -767,7 +795,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client."
     },
@@ -943,7 +973,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Testcontainers — reaching a remote Docker daemon over SSH."
     },
@@ -970,7 +1001,8 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via SSH.NET. MIT from 1.0 onward; the pre-1.0 GPL-with-exception licence is why the version is stated here."
     },
@@ -1025,7 +1057,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Azure.Core: the shared client model the Azure SDK pipeline is built on."
     },
@@ -1065,9 +1099,11 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in both Lane B lanes (see the Azure.Storage.Blobs row), and via Azure.Storage.Queues into the licence service's Functions and Tests graphs (ADR-009 section Containment)."
+      "why": "Transitive via Azure.Storage.Blobs (CRC-64 content validation), in the two Lane B lanes that open containers (see the Azure.Storage.Blobs row), and via Azure.Storage.Queues into apps/playground-email, which takes Queues alone (RE-442)."
     },
     {
       "id": "System.Management",
@@ -1092,7 +1128,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Azure.Core: BinaryData, the Azure SDK's payload type."
     },
@@ -1126,7 +1164,9 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/src/Rendlio.Playground.Email",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
       "why": "Transitive via Microsoft.Identity.Client.Extensions.Msal: DPAPI protection for the MSAL token cache."
     },
@@ -1153,9 +1193,10 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "Azurite-backed integration tests for the Lane B services; test-only."
+      "why": "Azurite-backed integration tests for the Lane B services; test-only. Named for all three lanes' project directories as of RE-442; its Docker.DotNet.Enhanced, SSH.NET and SharpZipLib closure is scoped the same way."
     },
     {
       "id": "Testcontainers.Azurite",
@@ -1166,9 +1207,10 @@
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
-        "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only."
+      "why": "The Azurite module for the Lane B Testcontainers integration tests; test-only. apps/playground-email joined at RE-442, where the FS-16 section 7 queue round trip is the only coverage its Azure adapter has."
     },
     {
       "id": "YamlDotNet",

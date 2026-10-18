@@ -24,12 +24,23 @@
     policy row's `projects` list at all, so the first Lane B pin resolved from this tree is DEP008.
     Measured, not assumed — see apps/playground-email/README.md, "Why this is its own lane root".
 
-    ZERO NuGet packages, the same rule apps/playground-api and apps/converter-worker state in their
-    own project files, and here it also has a second consequence: Postmark is reached over its
-    documented REST endpoint with a plain HttpClient rather than through its client package. The
-    licence service made the same call for the same provider (ADR-009, PostmarkEmailSender) — one
-    POST, one JSON body, one response object buys nothing a package would add, and the work item's
-    own instruction is that a Postmark NuGet client would need B2-03b registration first.
+    ONE NuGet package, and it is the transport the job exists to drain: Azure.Storage.Queues, added
+    by RE-442 together with the spec/dependency-policy.json widening that admits it. Until that
+    merge this project had zero, because apps/playground-email/ was in no policy row's `projects`
+    list and the first PackageReference from this tree was DEP008 on the ENGINE's build.yml
+    (apps/README.md, "Dependencies"). The rule the widening had to obey is that it lands in the same
+    change as the reference, never after it.
+
+    NOT Azure.Identity, deliberately and permanently. Azure.Core 1.62.0 arrives under
+    Azure.Storage.Queues and ships Azure.Identity.DefaultAzureCredential itself, so referencing the
+    package as well makes every use of that type CS0433 — measured, and stated the same way in
+    and stated the same way in apps/playground-api's and apps/converter-worker's project files.
+    Storage is reached with the job's managed identity and there is no storage key anywhere in this
+    service's configuration; see EmailJobSettings.
+
+    And still NO Postmark client package: the provider is reached over its documented REST endpoint
+    with a plain HttpClient — one POST, one JSON body, one response object buys nothing a package
+    would add, and a Postmark NuGet client would need its own policy registration first.
 
     So the generic host arrives as a FrameworkReference on Microsoft.AspNetCore.App, exactly as in
     the converter worker: the 10.0.11 shared framework carries Microsoft.Extensions.Hosting,
@@ -57,6 +68,14 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The FS-16 §7 `emails` queue. Its closure — Azure.Core, Azure.Storage.Common,
+         System.IO.Hashing and the System.ClientModel / System.Memory.Data pair beneath Azure.Core —
+         is resolved rather than pinned here, and every id in it names this directory in
+         spec/dependency-policy.json. -->
+    <PackageReference Include="Azure.Storage.Queues" />
   </ItemGroup>
 
   <ItemGroup>
