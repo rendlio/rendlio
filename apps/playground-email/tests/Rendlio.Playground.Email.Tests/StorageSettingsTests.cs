@@ -111,6 +111,7 @@ public sealed class StorageSettingsTests
     [InlineData("XUseDevelopmentStorage=true")]
     [InlineData("UseDevelopmentStorage=false")]
     [InlineData("AccountKey=Eby8vd==;")]
+    [InlineData("UseDevelopmentStorage=true;AccountKey=Eby8vd==;")]
     [InlineData("SharedAccessSignature=sv=2022-11-02&ss=q&sig=abc")]
     [InlineData("AccountName=devstoreaccount1;SharedAccessSignature=sv=2022-11-02&ss=q&sig=abc")]
     [InlineData("nonsense")]
@@ -122,6 +123,12 @@ public sealed class StorageSettingsTests
         // `devstoreaccount123` are legal registrable account names that CONTAIN
         // `AccountName=devstoreaccount1`, and `XUseDevelopmentStorage=true` contains
         // `UseDevelopmentStorage=true`. Each of them would carry a real account's key into this process.
+        //
+        // `UseDevelopmentStorage=true;AccountKey=…` is the one the guard's `!carriesKey ||
+        // namesEmulatorAccount` clause exists for, and the only shape whose refusal this file did not
+        // pin: the shorthand supplies the emulator's credential itself, so a key sitting beside it is
+        // either dead weight or a smuggled one — and which account it belongs to is exactly what the
+        // shorthand does not say. Naming the emulator account in full is what buys a key its place.
         Should.Throw<InvalidOperationException>(() => Read(new Dictionary<string, string?>
         {
             [EmailJobSettings.PostmarkServerTokenKey] = "token",

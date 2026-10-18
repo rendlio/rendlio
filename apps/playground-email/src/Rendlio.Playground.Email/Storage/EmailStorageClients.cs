@@ -17,9 +17,13 @@ namespace Rendlio.Playground.Email.Storage;
 /// loop. <see cref="EmailJobSettings.Read"/> has already refused a boot where both are set, and
 /// refused an emulator connection string that names anything but the emulator — so no branch here can
 /// reach a real account with a key.</para>
-/// <para><b>The credential is only touched on the account-name branch.</b> It arrives as an already
-/// resolved <see cref="TokenCredential"/> rather than being constructed here, so the emulator branch
-/// needs no Azure identity to be resolvable and a test needs none either.</para>
+/// <para><b>The credential is only touched on the account-name branch, and that is a property of the
+/// signature rather than of a comment.</b> It arrives as a FACTORY rather than as a resolved
+/// <see cref="TokenCredential"/>, so the emulator branch — the developer loop, and every row in the
+/// suite that starts an Azurite — never constructs a cloud identity, and a caller that has none can
+/// still build a client. Handing over an already resolved credential is what the converter worker's
+/// twin does, and there the same sentence is not true of the code: the argument is evaluated before
+/// the branch is chosen.</para>
 /// </remarks>
 internal static class EmailStorageClients
 {
@@ -67,11 +71,11 @@ internal static class EmailStorageClients
     /// which is exactly what the port promises.
     /// </remarks>
     /// <param name="settings">The validated startup settings.</param>
-    /// <param name="credential">The job's managed identity, used only by the account-name branch.</param>
+    /// <param name="credential">The job's managed identity, invoked only by the account-name branch.</param>
     /// <returns>The client.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">No storage connection is configured.</exception>
-    internal static QueueServiceClient Queues(EmailJobSettings settings, TokenCredential credential)
+    internal static QueueServiceClient Queues(EmailJobSettings settings, Func<TokenCredential> credential)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(credential);
@@ -85,7 +89,7 @@ internal static class EmailStorageClients
         {
             return new QueueServiceClient(
                 new Uri(string.Concat("https://", account, ".", PublicCloudQueueSuffix), UriKind.Absolute),
-                credential,
+                credential(),
                 options);
         }
 

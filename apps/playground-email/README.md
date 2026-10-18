@@ -145,8 +145,11 @@ labelled. Removing one widening entry and re-running proved it: that assertion s
 `licence-gate check` failed with `DEP008`. So for this lane the live gate is `DEP008` on the lane's
 own lock files, which runs in the engine's `build.yml` all the same. Adding this root to that
 group's `Label` would NOT fix it — it would require all 44 ids in the group to name these two
-directories, and 38 of them are packages this job never resolves, which is exactly the containment
-`projects-only` exists to keep.
+directories, and **29 of them appear in neither of this lane's two lock files** — the `src` directory
+alone would have to name **41** ids it never resolves, `Azure.Data.Tables` and the whole OpenTelemetry
+graph among them — which is exactly the containment `projects-only` exists to keep. (Counted from the
+group's `PackageVersion` ids against the two regenerated `packages.lock.json` files, like everything
+else in this section.)
 
 ## Configuration
 
@@ -404,6 +407,16 @@ reporting on nothing. Two consequences worth knowing before you run them:
 - **Azurite's default ports 10000-10002 are commonly already held** on a developer box. Map different
   ones and put the full connection string in `AZURITE_CONNECTION`; the fixture uses it as-is, and it
   still reaches the job through `PLAY_STORAGE_EMULATOR`, which refuses anything but an emulator.
+
+**Exporting a `PLAY_*` value for your own loop does not decide a test row.** The suite hands every
+host a configuration built by `HostConfiguration.WithoutAmbientSettings`, which names all five
+settings before the row's own values go over it — `Host.CreateApplicationBuilder` adds the
+environment-variable provider, so a key the in-memory source leaves unnamed falls through to your
+shell. That matters most for the two storage keys, and in **both** directions: a row that configures
+the emulator and says nothing about the account gets *"both are set"* — a boot failure — on a machine
+that exports `PLAY_STORAGE_ACCOUNT`. Measured on this lane before the floor existed: an export of
+either key reddened six rows. The fixture's own knob is called `AZURITE_CONNECTION` rather than
+`PLAY_STORAGE_EMULATOR` for the same reason.
 
 The hermetic rows reach no network and hold no real token. **The provider is mocked at the transport**
 where a row is about the request shape — `Fakes/StubHttpMessageHandler` answers from a script and
