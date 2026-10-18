@@ -1,0 +1,341 @@
+using System.Net;
+using Azure;
+using Azure.Storage.Queues;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Rendlio.Playground.Email.Jobs;
+using Rendlio.Playground.Email.Mail;
+using Rendlio.Playground.Email.Storage;
+using Rendlio.Playground.Email.Tests.Fakes;
+
+namespace Rendlio.Playground.Email.Tests;
+
+/// <summary>
+/// <c>play-email-flow</c> against REAL Azure Storage — the half the port-level suite cannot reach.
+/// </summary>
+/// <remarks>
+/// <para>Everything else in this suite runs against <see cref="InMemoryEmailQueue"/>, and that is the
+/// right shape for the FS-16 §7 branches: a suite that needed a container to assert the dedupe rule or
+/// the retirement threshold would be run rarely and trusted less. What it cannot check is the three
+/// things that only exist at the boundary — that the producer's base64 and this consumer's decode
+/// agree, that a pop receipt really is what authorises the delete, and that the
+/// <c>dequeueCount</c> the poison ladder counts is the service's own and not something this job
+/// increments. Those are what these rows are for.</para>
+/// <para><b>The headline row drives <see cref="EmailJobHost.Build"/>, not the adapter directly.</b>
+/// The point is that the DEPLOYED composition sends a notification for a message off a real queue:
+/// settings read from <c>PLAY_*</c>, connection branch chosen, client built with its pinned service
+/// version, adapter registered with the visibility timeout the composition states. Half of what could
+/// break here is in the wiring, and a row that new'd up the adapter itself would not touch any of
+/// it.</para>
+/// <para><b>The provider is mocked at the TRANSPORT, not at the port</b> — the real
+/// <see cref="PostmarkEmailSender"/> over a <see cref="StubHttpMessageHandler"/>, which is the rule
+/// this suite's project file states and what the acceptance criterion asks for ("Postmark mocked").
+/// So the request that would have gone to the provider is a real one, and nothing here reaches
+/// <c>api.postmarkapp.com</c>.</para>
+/// <para><b>The suite plays the converter worker's side by hand</b> — create the queue, send the §7
+/// body base64-encoded — rather than referencing <c>Rendlio.Playground.Worker</c>. Two container
+/// images, no project reference between them; what keeps the two halves honest is that
+/// <see cref="Messages.ProducerExample"/> is the producer's own published message, copied character
+/// for character.</para>
+/// </remarks>
+[Collection(AzuriteSuite.Name)]
+[Trait(AzuriteRows.Name, AzuriteRows.Trait)]
+public sealed class AzureEmailQueueRoundTripTests
+{
+    private readonly AzuriteFixture _azurite;
+
+    /// <summary>Creates the fixture-bound rows.</summary>
+    /// <param name="azurite">The collection's emulator.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="azurite"/> is null.</exception>
+    public AzureEmailQueueRoundTripTests(AzuriteFixture azurite)
+    {
+        ArgumentNullException.ThrowIfNull(azurite);
+        _azurite = azurite;
+    }
+
+    [Fact]
+    public async Task Given_a_section_7_message_on_a_real_queue_When_the_deployed_job_runs_Then_one_request_is_made_and_the_message_is_deleted()
+    {
+        // The whole point of RE-442, in one row and in the definition-of-done's own words: a message the
+        // producer's encoding put on a real queue becomes ONE Postmark request and a deleted message.
+        string queue = _azurite.QueueName(nameof(Given_a_section_7_message_on_a_real_queue_When_the_deployed_job_runs_Then_one_request_is_made_and_the_message_is_deleted));
+        QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
+
+        using StubHttpMessageHandler provider = new(HttpStatusCode.OK, Accepted);
+        using IHost host = BuildHost(queue, provider);
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        exitCode.ShouldBe(DrainOutcome.Success);
+
+        // ONE, and it carries the §7 recipient. Counted at the transport, which is what makes "exactly
+        // one transactional email" a fact about what left the process rather than about what a port was
+        // asked for.
+        CapturedRequest request = provider.Single();
+        request.Uri.ShouldBe(new Uri(PostmarkEmailSender.Endpoint, UriKind.Absolute));
+        request.Body.ShouldContain(Messages.Recipient);
+
+        // And asked from the service, which is the other reason this row exists: the in-memory queue
+        // cannot be wrong about a delete. That a 0 here means "deleted" and not merely "leased" is not
+        // assumed — the lease row below measures that a leased message still counts 1.
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Given_the_same_job_delivered_twice_When_one_execution_drains_both_Then_the_redelivery_is_deleted_unsent()
+    {
+        // The definition of done's second half: "a redelivery becomes no second request". Two copies of
+        // ONE job's notification — which is what a producer that retried, or a lease that expired
+        // between the send and the delete, actually puts on the queue.
+        //
+        // The scope being asserted is one execution, which is what FS-16 §7's rule is enforced over and
+        // all this job can promise; E-OPEN-5 in the lane README records the residual and why it is
+        // accepted. Both messages still leave the queue: the duplicate is terminal, not left to be
+        // redelivered forever.
+        string queue = _azurite.QueueName(nameof(Given_the_same_job_delivered_twice_When_one_execution_drains_both_Then_the_redelivery_is_deleted_unsent));
+        QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
+        await producer.SendMessageAsync(BinaryData.FromString(Messages.ProducerExample), null, null);
+
+        using StubHttpMessageHandler provider = new(HttpStatusCode.OK, Accepted);
+        using IHost host = BuildHost(queue, provider);
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        exitCode.ShouldBe(DrainOutcome.Success);
+        provider.Requests.Count.ShouldBe(1, "the redelivery must not reach the provider a second time");
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Given_a_body_that_is_not_base64_When_the_adapter_receives_Then_it_faults_instead_of_reporting_an_empty_queue()
+    {
+        // A producer that forgot the encoding both halves are pinned to. The adapter registers no
+        // MessageDecodingFailed handler, so this surfaces as a fault the drain logs — NOT as a null,
+        // which would hide the message behind an apparently empty queue and end the execution reporting
+        // success. The type is the SDK's; that it throws at all is the contract.
+        string queue = _azurite.QueueName(nameof(Given_a_body_that_is_not_base64_When_the_adapter_receives_Then_it_faults_instead_of_reporting_an_empty_queue));
+
+        QueueClient raw = _azurite.Queues(base64: false).GetQueueClient(queue);
+        await raw.CreateIfNotExistsAsync();
+        await raw.SendMessageAsync(BinaryData.FromString(Messages.ProducerExample), null, null);
+
+        var consumer = new AzureEmailQueue(_azurite.Queues(), queue, EmailJobSettings.VisibilityTimeout);
+
+        // The specific type, not Exception: `Exception` also passes for a 404, a connection reset or an
+        // NRE inside the adapter, so the row could go green on an unrelated failure while the property
+        // it names silently stopped holding. FormatException is what the SDK raises here, and the
+        // message is asserted too so a FormatException from elsewhere in the call chain cannot stand in
+        // for this one.
+        FormatException failure = await Should.ThrowAsync<FormatException>(
+            async () => await consumer.ReceiveAsync(CancellationToken.None));
+
+        failure.Message.ShouldContain("Base-64");
+    }
+
+    [Fact]
+    public async Task Given_a_queue_that_was_never_created_When_the_consumer_receives_Then_it_faults_rather_than_reporting_it_empty()
+    {
+        // The "this consumer does not create the queue" decision, made checkable. It matters because a
+        // producer and a consumer pointed at two different queue names would otherwise be an empty queue
+        // drained forever in silence, with every conversion notification piling up unread on the other
+        // one — a user never told their conversion finished, and a green execution log.
+        var consumer = new AzureEmailQueue(
+            _azurite.Queues(),
+            _azurite.QueueName(nameof(Given_a_queue_that_was_never_created_When_the_consumer_receives_Then_it_faults_rather_than_reporting_it_empty)),
+            EmailJobSettings.VisibilityTimeout);
+
+        RequestFailedException failure = await Should.ThrowAsync<RequestFailedException>(
+            async () => await consumer.ReceiveAsync(CancellationToken.None));
+
+        failure.Status.ShouldBe(404);
+    }
+
+    [Fact]
+    public async Task Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible()
+    {
+        // The visibility timeout is not decoration: it is derived to sit above the 30 s Postmark client
+        // timeout so a message cannot reappear while its own e-mail is in flight, and two executions
+        // cannot notify one job. This is the half of that which is assertable in milliseconds — the
+        // message does not come back at once.
+        string queue = _azurite.QueueName(nameof(Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible));
+        QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
+
+        var consumer = new AzureEmailQueue(_azurite.Queues(), queue, EmailJobSettings.VisibilityTimeout);
+
+        QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
+        first.ShouldNotBeNull();
+
+        // The port's promise: the body is the DECODED JSON, so EmailJobMessageParser never sees base64.
+        EmailJobMessage parsed = EmailJobMessageParser.Parse(first.Body);
+        parsed.JobId.ShouldBe(Messages.JobId);
+        parsed.Email.ShouldBe(Messages.Recipient);
+        first.DequeueCount.ShouldBe(1);
+
+        // The half that makes the headline row's delete assertion mean something. A LEASED message still
+        // counts as 1 — measured here rather than assumed from the service's documentation — so a 0 over
+        // there can only be a delete, never an invisible message. Without this row, an emulator that
+        // excluded leased messages from the count would make that assertion silently vacuous.
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(
+            1,
+            "a leased message must still be counted, or the delete assertions prove nothing");
+
+        (await consumer.ReceiveAsync(CancellationToken.None)).ShouldBeNull();
+
+        // And the lease really does authorise the delete, which is the other half of what the port claims
+        // about the pop receipt.
+        await consumer.DeleteAsync(first, CancellationToken.None);
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Given_a_lease_that_expired_When_it_is_handed_out_again_Then_the_dequeue_count_is_the_services_own()
+    {
+        // The FS-16 §4 poison ladder this job applies to `emails` counts redeliveries, and the count
+        // comes off the service — nothing in this job increments it. A short visibility timeout is the
+        // only way to see that in a second rather than in a minute and a half, and it is exactly why
+        // AzureEmailQueue takes the timeout as a constructor argument instead of reaching into
+        // EmailJobSettings.VisibilityTimeout itself.
+        string queue = _azurite.QueueName(nameof(Given_a_lease_that_expired_When_it_is_handed_out_again_Then_the_dequeue_count_is_the_services_own));
+        await _azurite.SendAsync(queue, Messages.ProducerExample);
+
+        var consumer = new AzureEmailQueue(_azurite.Queues(), queue, TimeSpan.FromSeconds(1));
+
+        QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
+        first.ShouldNotBeNull();
+        first.DequeueCount.ShouldBe(1);
+
+        QueueMessageLease? redelivered = await ReceiveWhenVisibleAsync(consumer);
+        redelivered.ShouldNotBeNull("the one-second lease never expired");
+        redelivered.DequeueCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Given_an_already_cancelled_token_When_the_queue_is_used_Then_neither_verb_reports_success()
+    {
+        // The drain passes its token to both verbs, and an ACA Job execution that reaches its replica
+        // timeout is sent SIGTERM mid-drain. Each verb has a way of failing that is silent rather than
+        // loud, and neither is checkable against InMemoryEmailQueue — a fake that cannot be wrong about
+        // a token:
+        //
+        //   ReceiveAsync returning null under cancellation would be indistinguishable from "the queue is
+        //   empty", which is the port's documented meaning for null — so a job being shut down would
+        //   report a clean, complete drain of a queue it had not finished.
+        //
+        //   DeleteAsync completing under cancellation would be a retirement it did not perform. The
+        //   message would be redelivered anyway and this job's own logs would say it was dealt with.
+        string queue = _azurite.QueueName(nameof(Given_an_already_cancelled_token_When_the_queue_is_used_Then_neither_verb_reports_success));
+        QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
+
+        var consumer = new AzureEmailQueue(_azurite.Queues(), queue, EmailJobSettings.VisibilityTimeout);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await consumer.ReceiveAsync(cancelled.Token));
+
+        // And the cancelled receive did not consume the message: a live one still finds it, which is what
+        // makes the redelivery the poison ladder relies on actually happen.
+        QueueMessageLease? lease = await consumer.ReceiveAsync(CancellationToken.None);
+        lease.ShouldNotBeNull("the cancelled receive took the message with it");
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            async () => await consumer.DeleteAsync(lease, cancelled.Token));
+
+        // Still on the queue. That this count means "not deleted" rather than "leased and therefore
+        // invisible" is the lease row above — it measures a leased message still counting 1.
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Given_a_provider_that_refuses_the_send_When_the_execution_ends_Then_the_message_is_still_on_the_queue()
+    {
+        // The redelivery ladder, measured against the service rather than against a recorder. A failed
+        // send deliberately leaves the message alone so the visibility timeout redelivers it and the
+        // dequeue threshold eventually retires it; a delete on this path would turn one provider outage
+        // into one notification silently lost forever.
+        //
+        // 500, not 422: the drain distinguishes a transient failure from a permanent refusal, and only
+        // the transient one is left for redelivery.
+        string queue = _azurite.QueueName(nameof(Given_a_provider_that_refuses_the_send_When_the_execution_ends_Then_the_message_is_still_on_the_queue));
+        QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
+
+        using StubHttpMessageHandler provider = new(
+            HttpStatusCode.InternalServerError,
+            """{ "ErrorCode": 500, "Message": "x" }""");
+        using IHost host = BuildHost(queue, provider);
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        // The exit code is the contract with the platform: non-zero means at least one message is still
+        // on the queue for a reason this execution could not resolve, so ACA records a failed execution —
+        // which is safe precisely because the message really is still there.
+        exitCode.ShouldBe(DrainOutcome.Failure);
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(1);
+    }
+
+    /// <summary>A Postmark acceptance, as the provider's documented response shape.</summary>
+    private const string Accepted =
+        """
+        {
+          "To": "a@b.example",
+          "SubmittedAt": "2026-08-25T09:15:00Z",
+          "MessageID": "11111111-2222-3333-4444-555555555555",
+          "ErrorCode": 0,
+          "Message": "OK"
+        }
+        """;
+
+    /// <summary>The deployed composition, pointed at the emulator and at a mocked transport.</summary>
+    /// <remarks>
+    /// Every storage and queue value here is a <c>PLAY_*</c> key the platform itself sets on an
+    /// execution, which is the point: the queue port is NOT substituted, so the graph under test is the
+    /// graph <c>Program.cs</c> builds — real settings, real client, real adapter. The one substitution
+    /// is the provider's transport, which is what the acceptance criterion asks for and the only way to
+    /// assert a send without one.
+    /// </remarks>
+    private IHost BuildHost(string queue, StubHttpMessageHandler provider) =>
+        EmailJobHost.Build(
+            [],
+            configuration => configuration.AddInMemoryCollection(
+            [
+                new KeyValuePair<string, string?>(EmailJobSettings.PostmarkServerTokenKey, "not-a-real-token"),
+                new KeyValuePair<string, string?>(EmailJobSettings.StorageEmulatorKey, _azurite.ConnectionString),
+                new KeyValuePair<string, string?>(EmailJobSettings.EmailsQueueKey, queue),
+            ]),
+            builder =>
+            {
+                builder.Logging.ClearProviders();
+
+                // The real adapter over a stub handler — the transport is mocked, the request is not.
+                // The HttpClient is left to the handler's own `using` at the call site rather than
+                // registered for disposal: PostmarkEmailSender's two-argument overload deliberately does
+                // not own a client it was handed.
+                builder.Services.AddSingleton<IEmailSender>(services => new PostmarkEmailSender(
+                    services.GetRequiredService<EmailJobSettings>(),
+                    new HttpClient(provider, disposeHandler: false)));
+            });
+
+    /// <summary>Receives once the lease this row shortened has expired, or gives up.</summary>
+    /// <remarks>
+    /// A loop rather than a <c>Task.Delay</c> of the timeout: Azurite makes a message visible on its own
+    /// schedule, so "one second plus a margin" is a guess and this is a measurement.
+    /// </remarks>
+    private static async Task<QueueMessageLease?> ReceiveWhenVisibleAsync(AzureEmailQueue consumer)
+    {
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            QueueMessageLease? lease = await consumer.ReceiveAsync(CancellationToken.None);
+            if (lease is not null)
+            {
+                return lease;
+            }
+
+            await Task.Delay(125);
+        }
+
+        return null;
+    }
+}

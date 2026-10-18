@@ -39,16 +39,21 @@ Dockerfile                             the image; build context is the REPOSITOR
 | `rendlio_play_emails_sent_total{template}` (§9) | **yes**, through `Diagnostics.IMetrics` |
 | poison after N deliveries, count-only logging | **yes** — `PLAY_EMAIL_POISON_DEQUEUES`, default 3 |
 
-**One thing is missing that is not a step: the queue adapter.** `Storage.IEmailQueue` is a port, and
-the only implementation registered today is `UnconfiguredEmailQueue`, which fails every call with an
-explanation. The reason is the lane's dependency rule rather than anything in this service:
-`apps/playground-email/` is named in no `spec/dependency-policy.json` `projects` list, so the first
-`PackageReference` from this tree is `DEP008` and fails the **engine's** `build.yml` for every open
-PR (apps/README.md, "Dependencies"). `spec/` is M1-owned and this lane may not edit it, so the
-widening is an M1-queue item and the `Azure.Storage.Queues` adapter is the work item that consumes
-it. The converter worker's own storage sat behind exactly this shape for exactly this reason. Until
-it merges this job composes, starts, and drains nothing — and the whole FS-16 §7 contract above runs,
-and is tested, against an injected port.
+**The queue adapter landed at RE-442, and with it the policy widening that admits it.**
+`Storage.IEmailQueue` is still a port — that is what keeps every disposition in the table above
+assertable without a container — but the implementation the deployed job composes is now
+`Storage.AzureEmailQueue` over `Azure.Storage.Queues`, and the FS-16 §7 contract is checked end to
+end against a real emulator as well as against the port. `UnconfiguredEmailQueue` survives for one
+narrower job: it is what a job with no storage setting registers, so an unconfigured revision says so
+in its own log instead of failing to boot. See [The `emails` queue adapter](#the-emails-queue-adapter)
+for the managed-identity shape, the base64 pinning, and the 90 s visibility timeout with its
+derivation.
+
+Until that change this job composed, started and drained nothing, and the reason was outside the
+service: `apps/playground-email/` was named in no `spec/dependency-policy.json` `projects` list, so
+the first `PackageReference` from this tree was `DEP008` and failed the **engine's** `build.yml` for
+every open PR (apps/README.md, "Dependencies"). The converter worker's own storage sat behind exactly
+that shape for exactly that reason.
 
 ## Why this is its own lane root
 
@@ -89,11 +94,24 @@ matched `apps/converter-worker/jobs/playground-email/tests/`, so the nested layo
 `.editorconfig` section; and `.github/CODEOWNERS` is last-match-wins, so a lane root gets a line of
 its own rather than inheriting the worker's.
 
-## Dependencies — why this project has zero NuGet packages
+## Dependencies — one package, and why it is only one
 
-The same rule and the same answer as the converter worker: `apps/README.md` §Dependencies is the
-rule, and this directory is named in no policy row, so the generic host arrives as a
-**`FrameworkReference` on `Microsoft.AspNetCore.App`** instead. The 10.0.11 shared framework carries
+`apps/README.md` §Dependencies is the rule. Until RE-442 this directory was named in no policy row,
+so the job had **zero** packages and the first `PackageReference` from this tree would have been
+`DEP008` on the *engine's* `build.yml` for every open PR. RE-442 widened
+`spec/dependency-policy.json` and added the reference in the same change, which is the order the rule
+requires — widen with the reference, never after it.
+
+**The one package is `Azure.Storage.Queues`**, the transport this job exists to drain (see
+[The `emails` queue adapter](#the-emails-queue-adapter)). Its closure — `Azure.Core`,
+`Azure.Storage.Common`, `System.IO.Hashing` and the `System.ClientModel` / `System.Memory.Data` /
+`Microsoft.Identity.*` graph beneath `Azure.Core` — is resolved rather than pinned, and every id in
+it names this directory in the policy. **`Azure.Identity` is NOT referenced and must not be:**
+`Azure.Core` ships `Azure.Identity.DefaultAzureCredential` itself, so referencing both makes every
+use of that type `CS0433` (measured).
+
+The generic host still arrives as a
+**`FrameworkReference` on `Microsoft.AspNetCore.App`** rather than as packages. The 10.0.11 shared framework carries
 `Microsoft.Extensions.Hosting`, `.Hosting.Abstractions`, `.DependencyInjection`, `.Configuration.*`,
 `.Logging.*` and `.Options`. Nothing here serves HTTP; the shared framework is the host library, not
 a web server.
@@ -108,12 +126,31 @@ would need B2-03b registration first.
 fails at startup with a missing framework. `apps-ci.yml`'s `playground-email-image` job runs the
 image and asserts it starts, so that is a failing check rather than a comment.
 
-The test project takes only `Microsoft.NET.Test.Sdk`, `xunit`, `xunit.runner.visualstudio` and
-`Shouldly`, all of which are recorded `not-in-src` and so are unrestricted outside `src/**`.
+The test project takes those four framework packages — `Microsoft.NET.Test.Sdk`, `xunit`,
+`xunit.runner.visualstudio`, `Shouldly`, all recorded `not-in-src` and so unrestricted outside
+`src/**` — plus `Azure.Storage.Queues` and `Testcontainers.Azurite`, which are `projects-only` with
+this directory named. The widening is **31 rows and 42 entries**, not the four ids the queue client
+needs: `Testcontainers` brings `Docker.DotNet.Enhanced` and its six satellites, `SSH.NET`,
+`SharpZipLib` and eight `Microsoft.Extensions.*` abstractions with it. Compute that set from the
+regenerated `packages.lock.json` files rather than from a reading of the graph — `licence-gate check`
+names every missing pair, and the list is longer than it looks.
+
+**Which gate actually catches a partial widening — measured, because the obvious answer is wrong.**
+`tools/licence-gate.Tests`' `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+is the tripwire for the two older lanes, and it is **blind to this one**: it derives the lane roots
+it checks from the `Label` of each `apps/` `ItemGroup` in the root `Directory.Packages.props`, and no
+group is labelled `apps/playground-email` — this lane resolves its ids from pins that already exist
+in the `apps/playground-api + apps/converter-worker` group, so it adds no pin of its own to be
+labelled. Removing one widening entry and re-running proved it: that assertion stayed **green** and
+`licence-gate check` failed with `DEP008`. So for this lane the live gate is `DEP008` on the lane's
+own lock files, which runs in the engine's `build.yml` all the same. Adding this root to that
+group's `Label` would NOT fix it — it would require all 44 ids in the group to name these two
+directories, and 38 of them are packages this job never resolves, which is exactly the containment
+`projects-only` exists to keep.
 
 ## Configuration
 
-Three `PLAY_*` values and one secret. Read once at boot and validated there, so a malformed value
+Five `PLAY_*` values and one secret. Read once at boot and validated there, so a malformed value
 fails the execution rather than the first message it touches — an ACA Job that started, drained the
 queue and failed every send would spend each message's delivery ladder on a configuration mistake.
 
@@ -121,6 +158,8 @@ queue and failed every send would spend each message's delivery ladder on a conf
 |---|---|---|
 | `PLAY_EMAILS_QUEUE` | `emails` | the FS-16 §7 queue this job drains. Same key and default the producer uses, because the two have to agree |
 | `PLAY_EMAIL_FROM` | `playground@mail.rendlio.com` | the envelope sender. **Must** be on `mail.rendlio.com` — the FAMILY-CONTRACTS family-shared sending domain, whose DKIM and Return-Path are verified — and must be one bare address, not the display-name form |
+| `PLAY_STORAGE_ACCOUNT` | *(unset)* | the storage account holding the `emails` queue, reached with the job's managed identity. An account **name**, never a connection string and never a key. Same spelling as the two sibling services, because it is the same account |
+| `PLAY_STORAGE_EMULATOR` | *(unset)* | the developer loop's Azurite connection string. Refused at boot unless it names **only** the emulator, which is what keeps a real account's key out of configuration entirely |
 | `PLAY_EMAIL_POISON_DEQUEUES` | `3` | deliveries a message gets before it is retired unsent. FS-16 §4's number for `conversions`, applied here; a setting because **FS-16 OPEN-5** has not settled between 3 and 5 |
 | `POSTMARK_SERVER_TOKEN` | *(required)* | the provider token. **Key Vault reference only** — the secret is `postmark-server-token`, resolved by the job's managed identity. Never a literal in this repo, in CI, or in a revision's configuration values |
 
@@ -142,6 +181,84 @@ The **result-page URL** is a constant: the public URL space is frozen family-wid
 **no sender-mode switch**: a revision of this job set to a no-op sender would drain the queue, delete
 every message and send nothing, with a counter nobody was watching as the only difference. The seam
 is a constructor parameter the suite substitutes, not a value an operator can set.
+
+## The `emails` queue adapter
+
+`Azure.Storage.Queues` behind one port, `Storage/IEmailQueue.cs`, with two verbs: take one, delete
+one. There is deliberately no `Abandon` and no `Send` — leaving a message alone until its lease
+expires is how a failed send is redelivered, and producing onto this queue is the converter worker's
+job and never this one's.
+
+**Managed identity, and no key anywhere.** `PLAY_STORAGE_ACCOUNT` is an account *name*; the endpoint
+is projected from it and the credential is `DefaultAzureCredential`. The job's identity needs
+**Storage Queue Data Message Processor** on the account — read and delete, not add. Exactly one of
+`PLAY_STORAGE_ACCOUNT` and `PLAY_STORAGE_EMULATOR` may be set: both set is a boot failure, because
+which one won would be an accident of provider order; and the emulator setting is refused unless the
+connection string names *only* the emulator, which is what makes "no storage key is ever a revision
+flag" a property of the code rather than a promise about it.
+
+**Neither set is not a boot failure.** The job composes, starts, and registers a queue whose every
+call fails with the reason — legible in the execution log, where refusing to boot inside ACA would
+bury it in the platform's own diagnostics. That is the opposite call from `POSTMARK_SERVER_TOKEN`,
+which *is* a boot failure, and the difference is what each mistake costs: no token means every
+message is dequeued and spends a delivery on it; no queue means nothing is consumed at all.
+
+**The base64 encoding is pinned on both sides.** `Azure.Storage.Queues` 12.x neither encodes nor
+decodes unless told to, so the client is built with
+`QueueClientOptions.MessageEncoding = QueueMessageEncoding.Base64` — the same option the producer
+sets. The port therefore hands the parser the decoded JSON FS-16 §7 quotes, and the encoding never
+reaches the message layer at all. The queue REST version is pinned to **2025-05-05** for the same
+reason the sibling services pin theirs: the SDK's own default is newer than any released Azurite
+answers, so an unpinned client `400`s against the emulator while working in Azure.
+
+**This consumer does not create the queue.** The producer does. A consumer that created its own would
+turn a producer and a consumer configured onto two different queue names into an empty queue drained
+forever in silence — every notification piling up unread on the other one, and a green execution log.
+Not creating it makes that a `QueueNotFound` on the first receive instead.
+
+### The visibility timeout is 90 seconds, and here is the derivation
+
+Not the converter worker's 120 s. That number is FS-16 §4's for `conversions` and its stated reason is
+the 90 s child-process hard kill it has to sit above; this job spawns nothing, so that argument says
+nothing about this queue and reusing the number would be borrowing a derivation rather than making
+one.
+
+What bounds a lease here is one Postmark request. The message is invisible from the receive until its
+terminal disposition, and the only step in between that can be slow is the provider call — bounded at
+**30 s** by `PostmarkEmailSender.RequestTimeout`, **once** per delivery, because the drain does not
+retry a send inside one lease (a retry is what the redelivery ladder is for). Parsing and rendering
+are in-process work on a four-field message; the delete is one queue round trip. So the window is 30 s
+plus a round trip, and 90 s is three times the only bound that moves.
+
+The margin goes long because the two failures are not symmetrical:
+
+- **A lease shorter than a send** redelivers a message whose e-mail is still in flight, and the next
+  execution's dedupe set is empty. That is a duplicate notification in a user's inbox — exactly
+  what FS-16 §7's "ONE transactional email" rules out — and nothing downstream can undo it.
+- **A lease longer than it needs to be** costs one thing: after an execution dies mid-message, that
+  message waits out the remainder before the next execution can take it. Bounded, invisible to the
+  recipient, and 90 s of it is a notification arriving a minute and a half late.
+
+It is not configurable, for the same reason the send timeout is not: the number only means anything
+beside the bound it is derived from, and a setting an operator could push below 30 s would be a way to
+configure the duplicate. `AzureEmailQueue` still takes it as a constructor argument, so what the
+deployed job is held to is visible at the composition — and so a row can shorten it to watch a
+redelivery happen in a second.
+
+**`Rendlio/ops` has to agree with two things here**, and they are the only two: the queue name
+(`PLAY_EMAILS_QUEUE`, default `emails`) that the KEDA queue scaler triggers on, and this lease, which
+bounds how long an execution may hold a message — so the ACA Job's replica timeout must not be shorter
+than one message's worst case. `job-email.bicep` is not in this repository.
+
+### The storage-settings parser is now the third copy of itself
+
+`EmailJobSettings.ReadStorage` and its `IsEmulatorConnection` are rule for rule the converter worker's
+and the API's. The duplication is the trade both siblings' own remarks record and it is made again
+here for the same reason: three ACA workloads, no shared library between them, and an invariant
+phrased as "no key for any account but the emulator's may start this process" has to hold in each
+process that opens a client rather than in a place all three happen to call. **The cost, stated so it
+is not discovered during a security review: a fix to that parser is three edits.** A fourth workload
+on this account should stop and reconsider.
 
 ## What happens to a message
 
@@ -264,7 +381,7 @@ indistinguishable from one that was never incremented.
 | E-OPEN-2 | **The delivery threshold for `emails`.** FS-16 §4 fixes 3 for `conversions` and says nothing about this queue. | The same number, so one runbook covers both queues — as `PLAY_EMAIL_POISON_DEQUEUES`, so FS-16 OPEN-5's answer is a revision setting and not a release. |
 | E-OPEN-3 | **No reply address.** FS-16 §7 names none for the playground, and inventing a mailbox would be inventing the contract. | No `Reply-To` header at all. Replies go to `PLAY_EMAIL_FROM`, which is a real address on the verified domain. If a routed alias is wanted it is one field on the request and one setting. |
 | E-OPEN-4 | **The metric vocabulary beyond §9's one name.** | The three above. If §9 names a different vocabulary for the other two it is those constants that change and not their call sites. |
-| E-OPEN-5 | **Cross-execution duplicates.** The dedupe scope is one job run, which is what the work item specifies; nothing closes the window between a successful send and its queue delete, because a mail provider and a queue are two systems with no shared transaction. | Accepted and written down. The residual is a second copy of a notification, never a wrong one. A durable dedupe store would need a table or blob client — a `PackageReference` this lane cannot make — so it is a decision for the same work item that lands the queue adapter. |
+| E-OPEN-5 | **Cross-execution duplicates.** The dedupe scope is one job run; nothing closes the window between a successful send and its queue delete, because a mail provider and a queue are two systems with no shared transaction. | **Settled at RE-442: the residual is accepted, and the scope stays one execution.** The adapter change was the one that could have bought a durable store — the widening it made would admit `Azure.Data.Tables` — and it deliberately did not. Reasons, in order. The residual is *a second copy of a correct notification, never a wrong one*, and it needs a crash or a lease expiry inside the sub-second gap between an accepted send and its delete to happen at all. A durable store does not close that gap either: writing "sent" to a table is a second non-transactional write, so the window moves rather than disappearing, and the honest fix is a provider-side idempotency key — Postmark's, not ours to invent. And it would cost a real table, an identity grant, a schema and a retention policy for a record whose only reader is this check. The 90 s lease is what actually keeps the window small; see the derivation above. Revisit if the provider gains an idempotency key, or if a duplicate is ever observed. |
 | E-OPEN-6 | **An unrecognised `resultStatus` is refused rather than rendered.** The six values are a closed schema enum today. | Refused, for the reason above: the alternative is an arbitrary string from a queue message rendered into a user's inbox. A seventh status in `schemas/compat-report.v1.schema.json` therefore needs one line here — `EmailJobMessage.ReportStatuses` — and one phrase in `PlaygroundReportCopy`, and the suite has a row that fails if the two sets ever differ in size. |
 
 ## Building and testing
@@ -275,7 +392,20 @@ dotnet test  apps/playground-email/tests/Rendlio.Playground.Email.Tests --no-bui
 dotnet format apps/apps.sln --verify-no-changes
 ```
 
-The suite reaches no network and holds no real token. **The provider is mocked at the transport**
+`Storage=azurite` splits the suite in two. Most rows are hermetic and run anywhere; the round-trip
+rows carry that trait and need a reachable emulator, which `AzuriteFixture` starts with
+Testcontainers or finds through `AZURITE_CONNECTION`. **They fail loudly rather than skipping** — the
+Azure adapter has no other coverage, so a suite that went green without asking the service would be
+reporting on nothing. Two consequences worth knowing before you run them:
+
+- **`tools/linux-gate` mounts no docker socket**, so every one of them FAILS there rather than
+  skipping. Take the Linux leg's verdict on the rest by excluding the trait:
+  `dotnet test ... --filter 'Storage!=azurite'`.
+- **Azurite's default ports 10000-10002 are commonly already held** on a developer box. Map different
+  ones and put the full connection string in `AZURITE_CONNECTION`; the fixture uses it as-is, and it
+  still reaches the job through `PLAY_STORAGE_EMULATOR`, which refuses anything but an emulator.
+
+The hermetic rows reach no network and hold no real token. **The provider is mocked at the transport**
 where a row is about the request shape — `Fakes/StubHttpMessageHandler` answers from a script and
 keeps what it was asked, so the endpoint, the token header, the content type and every body field are
 assertable. Rows about the drain rather than the provider substitute the port instead.
