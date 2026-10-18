@@ -135,6 +135,34 @@ public sealed class AzureEmailQueueRoundTripTests
     }
 
     [Fact]
+    public async Task Given_a_message_with_no_body_When_the_execution_drains_it_Then_it_is_dropped_and_leaves_the_queue()
+    {
+        // The one claim AzureEmailQueue's own remarks make that nothing else measures: a body that is
+        // empty rather than absent "goes down the same path as any other unusable body — the parser
+        // refuses it, the drain counts it dropped as malformed, and the message is deleted".
+        //
+        // The delete is the half that needs a real service. A message the parser cannot read must LEAVE
+        // the queue, or the drain takes it again on every execution forever and each one ends reporting
+        // success — a queue that looks drained, a job that looks healthy, and a notification behind it
+        // that is never sent. The port-level rows assert the disposition; only this one asserts that the
+        // pop receipt of a message nothing parsed still authorises removing it.
+        string queue = _azurite.QueueName(nameof(Given_a_message_with_no_body_When_the_execution_drains_it_Then_it_is_dropped_and_leaves_the_queue));
+        QueueClient producer = await _azurite.SendAsync(queue, string.Empty);
+
+        using StubHttpMessageHandler provider = new(HttpStatusCode.OK, Accepted);
+        using IHost host = BuildHost(queue, provider);
+
+        int exitCode = await EmailJobHost.RunAsync(host);
+
+        // Dropped is not failed: nothing about an unreadable message is retryable, so the execution is a
+        // success that sent nothing. A non-zero exit here would have ACA record a failed execution and
+        // retry a message that will be refused identically every time.
+        exitCode.ShouldBe(DrainOutcome.Success);
+        provider.Requests.ShouldBeEmpty("an unreadable message must not reach the provider");
+        (await AzuriteFixture.DepthAsync(producer)).ShouldBe(0, "a malformed message that stays on the queue is drained forever");
+    }
+
+    [Fact]
     public async Task Given_a_queue_that_was_never_created_When_the_consumer_receives_Then_it_faults_rather_than_reporting_it_empty()
     {
         // The "this consumer does not create the queue" decision, made checkable. It matters because a
