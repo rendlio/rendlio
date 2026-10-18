@@ -184,7 +184,7 @@ In order (all findings reported, not fail-fast):
 |---|---|---|
 | `M1` | `G1` | Faithful rendering (golden IR / targeted assertions) |
 | `M1S` | `G1` | Honest flagging until implemented, fidelity after — either way a fixture must exist |
-| `OUT` | `G1` | Detection + honest flagging (`unsupported`/`skipped` in the report) |
+| `OUT` | `G1` | Detection + honest flagging (`unsupported`/`skipped` in the report — or `approximated`, where the OUT behaviour's absence still leaves the content drawn with a documented deviation; the status is always FS-09 §3's definitions applied to what actually happened, and `F-TXT-synthetic-style` is the worked example) |
 | `M2` | `G2` | Per feature's FS module |
 | `M4` | `G4` | Per feature's FS module |
 | `M5` | `G5` | Per feature's FS module |

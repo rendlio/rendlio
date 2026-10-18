@@ -3,20 +3,42 @@ using System.Security.Cryptography;
 namespace Rendlio.Text;
 
 /// <summary>
-/// One face FS-06 §1 may resolve to: its bytes, their digest, and the two things §1 matches on.
+/// One face FS-06 §1 may resolve to: the two things §1 matches on, and — once a resolution has
+/// chosen it — the bytes and the digest that reach the IR.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Built once per file per conversion — the scans that produce them are memoised on the resolver —
-/// so the bytes are read once, hashed once and parsed once however many <see cref="FontKey"/>s the
-/// workbook asks for.
+/// so each file is parsed once however many <see cref="FontKey"/>s the workbook asks for.
+/// </para>
+/// <para>
+/// <b>A scan keeps no bytes.</b> Matching a family reads the <c>name</c> table and matching a style
+/// reads <c>OS/2</c> and <c>head</c>, so every file a source offers has to be opened once to learn
+/// what it is — but a fonts directory, and far more so a platform font set, runs to hundreds of
+/// megabytes, and holding all of it for the handful of faces a workbook asks for would count
+/// against FS-12 §5's memory cap for nothing. So <see cref="Read"/> parses and lets the bytes go,
+/// and <see cref="Materialise"/> reads them again at the moment a resolution has chosen the face.
+/// What a conversion holds is therefore one file's bytes at a time while scanning, plus the faces
+/// the IR will actually carry.
+/// </para>
+/// <para>
+/// The scan's answer about <em>which</em> family and style a file carries stands for the
+/// conversion: <see cref="Materialise"/> re-reads the file but does not re-match it. It does
+/// re-parse it, because bytes that are no longer an sfnt must not reach the IR as one, and that
+/// failure is the same W5007-and-skip FS-06 §1 step 1 states for a file it cannot read.
+/// </para>
 /// </remarks>
 internal sealed class FontCandidate
 {
-    private FontCandidate(string name, byte[] bytes, string sha256, SfntNames names, SfntFaceFlags flags)
+    private readonly Func<byte[]> _read;
+
+    private byte[]? _bytes;
+    private string? _sha256;
+
+    private FontCandidate(string name, Func<byte[]> read, SfntNames names, SfntFaceFlags flags)
     {
         Name = name;
-        Bytes = bytes;
-        Sha256 = sha256;
+        _read = read;
         Names = names;
         Flags = flags;
     }
@@ -27,44 +49,73 @@ internal sealed class FontCandidate
     /// </summary>
     internal string Name { get; }
 
-    /// <summary>The complete font file.</summary>
-    internal byte[] Bytes { get; }
-
-    /// <summary>Lowercase hex SHA-256 of <see cref="Bytes"/> — <c>ResolvedFont.SourceSha256</c>.</summary>
-    internal string Sha256 { get; }
-
     /// <summary>The family names FS-06 §1 matches against.</summary>
     internal SfntNames Names { get; }
 
     /// <summary>The style and embedding bits FS-06 §1 reads.</summary>
     internal SfntFaceFlags Flags { get; }
 
+    /// <summary>The complete font file, once <see cref="Materialise"/> has read it.</summary>
+    /// <exception cref="InvalidOperationException">The face has not been materialised.</exception>
+    internal byte[] Bytes => _bytes ?? throw NotMaterialised();
+
+    /// <summary>Lowercase hex SHA-256 of <see cref="Bytes"/> — <c>ResolvedFont.SourceSha256</c>.</summary>
+    /// <exception cref="InvalidOperationException">The face has not been materialised.</exception>
+    internal string Sha256 => _sha256 ?? throw NotMaterialised();
+
     /// <summary>
-    /// Reads one font file into a candidate.
+    /// Reads one font file far enough to know what it is, and keeps the way back to it.
+    /// </summary>
+    /// <param name="name">The face's name within its source.</param>
+    /// <param name="read">
+    /// Reads the complete font file. Called once here and once more if a resolution chooses this
+    /// face; may throw, and FS-06 §1 step 1 turns a failure into W5007 and skips the file.
+    /// </param>
+    /// <returns>The candidate, not yet materialised.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="read"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SfntFormatException">
+    /// The bytes cannot be read as an sfnt, carry no <c>name</c> or <c>head</c> table, or are a
+    /// <c>ttcf</c> collection (FS-06 OPEN-7). FS-06 §1 step 1 turns this into W5007 and skips the
+    /// file.
+    /// </exception>
+    internal static FontCandidate Read(string name, Func<byte[]> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var font = SfntFont.Read(read());
+        return new FontCandidate(name, read, SfntNames.Read(font), SfntFaceFlags.Read(font));
+    }
+
+    /// <summary>
+    /// Reads the face's bytes and their digest, once per candidate per conversion.
     /// </summary>
     /// <remarks>
     /// The digest is computed from the bytes rather than taken from anywhere that records it —
     /// <c>Assets/manifest.json</c> carries one for each bundled face, and using it here would put a
     /// second answer to "what do these bytes hash to" on the path that reaches the IR. That value
     /// is provenance, and <c>BundledAssetsTests</c> pins it to the bytes from the other side.
+    /// Idempotent, so two resolutions onto one face share the array rather than reading twice.
     /// </remarks>
-    /// <param name="name">The face's name within its source.</param>
-    /// <param name="bytes">The complete font file.</param>
-    /// <returns>The candidate.</returns>
     /// <exception cref="SfntFormatException">
-    /// The bytes cannot be read as an sfnt, carry no <c>name</c> or <c>head</c> table, or are a
-    /// <c>ttcf</c> collection (FS-06 OPEN-7). FS-06 §1 step 1 turns this into W5007 and skips the
-    /// file.
+    /// What the file holds now is not an sfnt — it changed between the scan and this read.
     /// </exception>
-    internal static FontCandidate Read(string name, byte[] bytes)
+    /// <exception cref="IOException">The file could not be read.</exception>
+    internal void Materialise()
     {
-        var font = SfntFont.Read(bytes);
-        return new FontCandidate(
-            name,
-            bytes,
-            Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-            SfntNames.Read(font),
-            SfntFaceFlags.Read(font));
+        if (_bytes is not null)
+        {
+            return;
+        }
+
+        byte[] bytes = _read();
+
+        // Re-parsed, and the result thrown away: what the scan learned about this file's family and
+        // style stands for the conversion, but bytes that are no longer an sfnt must not reach the
+        // IR as one. Fields are assigned after both, so a failure leaves the candidate exactly as
+        // it was and the caller free to skip it.
+        SfntFont.Read(bytes);
+
+        _sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        _bytes = bytes;
     }
 
     /// <summary>
@@ -109,4 +160,7 @@ internal sealed class FontCandidate
 
         return false;
     }
+
+    private static InvalidOperationException NotMaterialised() =>
+        new("A font candidate's bytes are read only once a resolution has chosen it; call Materialise first.");
 }

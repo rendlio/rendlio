@@ -23,7 +23,7 @@ public sealed class FontResolverTests
     private const string StyledFamily = "Rendlio Styled";
 
     [Fact]
-    public void A_bundled_family_resolves_from_the_bundled_set_and_reports_nothing()
+    public void A_bundled_family_resolves_from_the_bundled_set_and_reports_no_deviation()
     {
         var run = new ResolverRun(TestOptions.Default);
 
@@ -46,7 +46,11 @@ public sealed class FontResolverTests
         report.Warnings.ShouldBeEmpty();
         report.Fonts.Substitutions.ShouldBeEmpty();
         report.Fonts.Missing.ShouldBeEmpty();
-        report.Features.ShouldBeEmpty();
+
+        // Not silence: the faithful path records `rendered` like every other decision point in the
+        // engine (FS-09 §6). FS-09 §3's convert-mode filter is what keeps it out of a conversion
+        // report, and this run is in Diagnose mode so the filter is not what is being asserted.
+        run.FeatureEntries.ShouldBe(FaithfulEntries.Bundled);
     }
 
     [Fact]
@@ -163,6 +167,50 @@ public sealed class FontResolverTests
         resolved.SubstitutionReason.ShouldBeNull();
         run.Report.Warnings.ShouldBeEmpty();
         run.Report.Fonts.Substitutions.ShouldBeEmpty();
+        run.FeatureEntries.ShouldBe(FaithfulEntries.UserDirectory);
+    }
+
+    [Fact]
+    public void The_step_that_answered_is_what_the_faithful_path_records()
+    {
+        // F-TXT-fonts-dir and F-TXT-system-fonts have no other visible surface: neither emits a
+        // warning, neither substitutes anything, and --diagnose is where an operator reads whether
+        // the directory or the platform set they opened was the source of a face
+        // (docs/FEATURE-REGISTRY-TOOLING.md §6 step 6). One entry per distinct FontKey, because the
+        // memo answers the rest.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(TextFixtures.SansRegular)
+            .With(new FixtureFace("Styled-Regular.ttf", StyledFamily, false, false, 0));
+        var fromDirectory = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+        fromDirectory.Resolve(TextFixtures.SansFamily);
+        fromDirectory.Resolve(StyledFamily);
+        fromDirectory.FeatureEntries.ShouldBe(FaithfulEntries.UserDirectory);
+        fromDirectory.Feature(Features.F_TXT_FontsDir, FeatureStatus.Rendered)
+            .ShouldNotBeNull().Count.ShouldBe(2);
+
+        FakeSystemFontSource platform = new FakeSystemFontSource().With(TextFixtures.SansRegular);
+        var fromPlatform = new ResolverRun(
+            TestOptions.Default with { SystemFonts = platform, UseSystemFonts = true });
+        fromPlatform.Resolve(TextFixtures.SansFamily);
+        fromPlatform.FeatureEntries.ShouldBe(FaithfulEntries.SystemFonts);
+
+        // Step 3 records the pipeline and nothing else: F-TXT-bundled is FS-06 §2's own change's id.
+        var fromBundled = new ResolverRun(TestOptions.Default);
+        fromBundled.Resolve(FontResolver.LastResortFamily);
+        fromBundled.FeatureEntries.ShouldBe(FaithfulEntries.Bundled);
+        fromBundled.FeatureEntries.ShouldNotContain((Features.F_TXT_Bundled, FeatureStatus.Rendered));
+    }
+
+    [Fact]
+    public void A_substituted_resolution_records_the_approximation_and_not_a_rendered_one()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        run.Resolve(UnknownFamily);
+
+        // Step 6 honoured no family, so nothing here is `rendered` — the one entry is the
+        // approximation FS-06 §1's reporting contract already pins from the other side.
+        run.FeatureEntries.ShouldBe([(Features.F_TXT_Resolution, FeatureStatus.Approximated)]);
     }
 
     [Fact]
@@ -357,6 +405,86 @@ public sealed class FontResolverTests
     }
 
     [Fact]
+    public void The_scan_keeps_no_face_the_workbook_did_not_ask_for()
+    {
+        // The scan opens every file to learn its family and keeps none of their bytes; the face a
+        // resolution chooses is read again at that moment. Deleting a file the first resolution did
+        // not need is what tells the two designs apart — a scan that had retained it would answer
+        // from memory and the second request would resolve from the directory.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(TextFixtures.SansRegular)
+            .With(new FixtureFace("Styled-Regular.ttf", StyledFamily, false, false, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.UserDir);
+        File.Delete(Path.Combine(directory.Path, "Styled-Regular.ttf"));
+
+        run.Resolve(StyledFamily).Source.ShouldBe(FontSource.LastResort);
+
+        // And the file that went missing is FS-06 §1 step 1's own outcome, reported where the read
+        // failed rather than swallowed by the fall-through.
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem().Message
+            .ShouldBe("Font file 'Styled-Regular.ttf' in fonts directory could not be read; ignored.");
+    }
+
+    [Fact]
+    public void A_face_a_resolution_chose_is_read_once_and_then_held()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont first = run.Resolve(TextFixtures.SansFamily);
+        File.Delete(Path.Combine(directory.Path, TextFixtures.SansRegular.FileName));
+
+        // A second key onto the same face, with the file gone: anything but the array the first
+        // resolution read would have meant a second read.
+        ResolvedFont again = run.Resolve(TextFixtures.SansFamily, bold: true);
+
+        again.Source.ShouldBe(FontSource.UserDir);
+        again.FontBytes.ShouldBeSameAs(first.FontBytes);
+        again.SourceSha256.ShouldBe(first.SourceSha256);
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_file_that_stops_being_a_font_between_the_scan_and_the_read_is_W5007_and_skipped()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+        string path = Path.Combine(directory.Path, TextFixtures.SansRegular.FileName);
+
+        // The scan has not run yet; it runs on the first resolve, and the overwrite happens in
+        // between only in the sense that matters — what the second read finds is not an sfnt.
+        run.Resolve(FontResolver.LastResortFamily).Source.ShouldBe(FontSource.Bundled);
+        File.WriteAllBytes(path, "this is no longer a font"u8.ToArray());
+
+        run.Resolve(TextFixtures.SansFamily).Source.ShouldBe(FontSource.LastResort);
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void One_unreadable_file_is_one_W5007_however_many_reads_found_it()
+    {
+        // The family has two faces; the Bold one is deleted after the scan, so both the Bold and
+        // the BoldItalic request reach it and both fail to read it. FS-06 §1's cadence is one
+        // warning per fact, and the fact is the file.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Styled-Regular.ttf", StyledFamily, false, false, 0))
+            .With(new FixtureFace("Styled-Bold.ttf", StyledFamily, true, false, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        run.Resolve(StyledFamily).Source.ShouldBe(FontSource.UserDir);
+        File.Delete(Path.Combine(directory.Path, "Styled-Bold.ttf"));
+
+        // Both fall back to the Regular face of the same family, which is the preference order's
+        // answer once Bold cannot be read — so W5009 fires too, and W5007 exactly once.
+        run.Resolve(StyledFamily, bold: true).UsedBold.ShouldBeFalse();
+        run.Resolve(StyledFamily, bold: true, italic: true).UsedBold.ShouldBeFalse();
+
+        run.Warnings(TextWarnings.FontFileUnreadable).ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void A_restricted_face_is_skipped_with_W5008_and_the_next_step_is_used()
     {
         byte[] restricted = TextFixtures.FaceNamed(
@@ -429,7 +557,7 @@ public sealed class FontResolverTests
         // the faces themselves rather than exempted in code, so the claim is falsifiable.
         foreach (BundledFontFace face in BundledFonts.Faces)
         {
-            var candidate = FontCandidate.Read(face.ResourceName, face.ReadBytes());
+            var candidate = FontCandidate.Read(face.ResourceName, face.ReadBytes);
             candidate.Flags.EmbeddingRestricted.ShouldBeFalse(face.ResourceName);
         }
     }
@@ -461,6 +589,16 @@ public sealed class FontResolverTests
         entry.Count.ShouldBe(1);
         entry.Locations.ShouldBe([TestLocations.Cell]);
         entry.Detail.ShouldNotBeNull();
+
+        // The resolution itself stays `rendered`: FS-06 §1 says the family was honoured and the
+        // reason is null, so nothing was substituted, and the deviation the downgrade does carry is
+        // the entry just asserted.
+        run.FeatureEntries.ShouldBe(
+        [
+            (Features.F_TXT_FontsDir, FeatureStatus.Rendered),
+            (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+            (Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated),
+        ]);
     }
 
     [Fact]
@@ -569,7 +707,25 @@ public sealed class FontResolverTests
 
         run.Resolve(StyledFamily, bold: true).UsedBold.ShouldBeTrue();
         run.Report.Warnings.ShouldBeEmpty();
-        run.Report.Features.ShouldBeEmpty();
+        run.FeatureEntries.ShouldBe(FaithfulEntries.UserDirectory);
+    }
+
+    [Fact]
+    public void An_exact_style_face_wins_even_when_it_sorts_after_another_face_of_its_family()
+    {
+        // The case above cannot tell the exact-style pass from "first family match wins": its Bold
+        // face is also first in scan order. Here the two answers differ — "Alpha-Regular.ttf" sorts
+        // first and "Zulu-Bold.ttf" is the exact match — so only one of them can produce this.
+        using TempFontDirectory directory = TempFontDirectory.Create()
+            .With(new FixtureFace("Alpha-Regular.ttf", StyledFamily, false, false, 0))
+            .With(new FixtureFace("Zulu-Bold.ttf", StyledFamily, true, false, 0));
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont resolved = run.Resolve(StyledFamily, bold: true);
+
+        resolved.UsedBold.ShouldBeTrue();
+        run.Warnings(TextWarnings.StyleFaceMissing).ShouldBeEmpty();
+        run.Feature(Features.F_TXT_SyntheticStyle, FeatureStatus.Approximated).ShouldBeNull();
     }
 
     [Theory]
@@ -585,10 +741,31 @@ public sealed class FontResolverTests
 
         resolved.Source.ShouldBe(FontSource.UserDir);
 
-        // The requested spelling reaches the IR verbatim, because the family was honoured and
-        // FS-06 §1's reporting contract turns on UsedFamily != Requested.Family.
-        resolved.UsedFamily.ShouldBe(requested);
+        // The requested spelling reaches the IR with its case intact and its padding gone: FS-06
+        // §1 matches trimmed, so the padding was never part of the family, and FS-08 §3 calls
+        // fonts[].family "resolved family actually used". Case is untouched, because §1's reporting
+        // contract turns on UsedFamily != Requested.Family and the font's own spelling would make a
+        // case difference read as a substitution.
+        resolved.UsedFamily.ShouldBe(requested.Trim());
+        resolved.Requested.Family.ShouldBe(requested.Trim());
+        FontResolver.ToIrFont(resolved).Family.ShouldBe(requested.Trim());
         run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_padded_spelling_and_a_bare_one_are_one_row()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        var run = new ResolverRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ResolvedFont bare = run.Resolve(TextFixtures.SansFamily);
+        ResolvedFont padded = run.Resolve("  " + TextFixtures.SansFamily + " ");
+
+        // Two FontKeys, so two memo entries — but one family, so one fonts[] row and one id. The
+        // padding is the only thing separating the two requests, and §1 already decided it does not
+        // separate families.
+        padded.IrFontId.ShouldBe(bare.IrFontId);
+        run.Resolver.ToIrFonts().ShouldHaveSingleItem().Family.ShouldBe(TextFixtures.SansFamily);
     }
 
     [Fact]
@@ -815,13 +992,18 @@ public sealed class FontResolverTests
             .ShouldBe(CompatibilityReportSerializer.ToJson(FirstReport));
     }
 
-    [Fact]
-    public void A_request_with_no_family_is_refused()
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("	  ")]
+    public void A_request_with_no_family_is_refused(string family)
     {
+        // Whitespace counts as none: FS-06 §1 matches trimmed, so a family padded down to nothing can
+        // match nothing, and the producer that built the key is where that is a defect.
         var run = new ResolverRun(TestOptions.Default);
 
         Should.Throw<ArgumentException>(() =>
-            run.Resolver.Resolve(new FontKey(string.Empty, false, false), TestLocations.Cell));
+            run.Resolver.Resolve(new FontKey(family, false, false), TestLocations.Cell));
     }
 
     [Fact]

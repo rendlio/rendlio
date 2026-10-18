@@ -59,6 +59,40 @@ internal sealed class ResolverRun
     internal FeatureEntry? Feature(string featureId, FeatureStatus status) =>
         Report.Features.SingleOrDefault(entry =>
             string.Equals(entry.Id, featureId, StringComparison.Ordinal) && entry.Status == status);
+
+    /// <summary>
+    /// Every feature entry as an (id, status) pair, in report order — so a test can say what the
+    /// whole <c>features[]</c> block is rather than only what is in it.
+    /// </summary>
+    internal IReadOnlyList<(string Id, FeatureStatus Status)> FeatureEntries =>
+        [.. Report.Features.Select(entry => (entry.Id, entry.Status))];
+}
+
+/// <summary>The <c>features[]</c> shapes the faithful paths of FS-06 §1 produce.</summary>
+internal static class FaithfulEntries
+{
+    /// <summary>What a step-1 hit records: the pipeline ran, and the fonts directory answered.</summary>
+    internal static IReadOnlyList<(string Id, FeatureStatus Status)> UserDirectory { get; } =
+    [
+        (Features.F_TXT_FontsDir, FeatureStatus.Rendered),
+        (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+    ];
+
+    /// <summary>What a step-2 hit records.</summary>
+    internal static IReadOnlyList<(string Id, FeatureStatus Status)> SystemFonts { get; } =
+    [
+        (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+        (Features.F_TXT_SystemFonts, FeatureStatus.Rendered),
+    ];
+
+    /// <summary>
+    /// What a step-3 hit records — the pipeline and nothing else. <c>F-TXT-bundled</c> belongs to
+    /// FS-06 §2's own change, which owns that registry line and its fixture.
+    /// </summary>
+    internal static IReadOnlyList<(string Id, FeatureStatus Status)> Bundled { get; } =
+    [
+        (Features.F_TXT_Resolution, FeatureStatus.Rendered),
+    ];
 }
 
 /// <summary>The locations these suites hand the resolver, standing in for FS-03's per-cell ones.</summary>
