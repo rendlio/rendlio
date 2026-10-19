@@ -305,6 +305,12 @@ public sealed partial class MetricSubstitutionTableTests
     [InlineData("Courier New")]
     [InlineData("Carlito")]
     [InlineData("Caladea")]
+
+    // Empty and blank are families with no row rather than a caller's defect: Map documents
+    // ArgumentNullException and nothing else, and a workbook can carry <font name=""/>. A later
+    // ThrowIfNullOrWhiteSpace here would turn that workbook into a crash instead of a step-6 hit.
+    [InlineData("")]
+    [InlineData("   ")]
     public void A_family_with_no_row_declines(string requested) =>
         MetricSubstitutionTable.Instance.Map(requested).ShouldBeNull(requested);
 
