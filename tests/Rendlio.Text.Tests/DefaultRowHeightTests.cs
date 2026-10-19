@@ -45,6 +45,14 @@ public sealed class DefaultRowHeightTests
     /// </summary>
     private const string Fixture = "TXT/metrics-default-row-height";
 
+    /// <summary>
+    /// FS-03, the module on the other side of this derivation: its §3.1 sends the fixture's case
+    /// (no <c>sheetFormatPr</c>) to its §3.2 step 4, whose padding has to be the same physical
+    /// padding as <c>ROW_PADDING_PX</c> or one workbook has two normative row heights (FS-06
+    /// OPEN-13).
+    /// </summary>
+    private const string Fs03Document = "docs/FS/FS-03-layout-print.md";
+
     /// <summary>The Normal-style face the fixture workbook declares.</summary>
     private const string NormalFontFile = "Carlito-Regular.ttf";
 
@@ -591,6 +599,69 @@ public sealed class DefaultRowHeightTests
     }
 
     [Fact]
+    public void FS03_states_the_same_physical_row_padding_this_module_derives()
+    {
+        // FS-06 OPEN-13's resolution rests on a claim about ANOTHER module's normative text: that
+        // FS-03 §3.2 step 4's "1 px padding top + bottom" is the same physical padding as
+        // ROW_PADDING_PX. Four sites state it — FS-06 §5, this file's remarks, the probe doc and the
+        // fixture README — and until this test nothing read FS-03. That is the shape of the defect
+        // OPEN-13 itself was: one constant agreed across prose and checked by nothing. It is also a
+        // text expected to move, because FS-03 §3.2 step 4 is marked provisional under FS-03's own
+        // OPEN-3.
+        //
+        // Matched against ROW_PADDING_PX × 0.75 rather than against the literal 1.5, so that a
+        // padding refitted on either side without the other moving in lockstep reds here instead of
+        // quietly re-opening the disagreement.
+        string text = Normalised(Document(Fs03Document));
+
+        string step4 = FormattableString.Invariant(
+            $"need = RoundUpToMultipleOf((contentH + {FontMeasurement.RowPaddingPx * 0.75}), 0.75)");
+
+        text.ShouldContain(
+            step4,
+            customMessage:
+                $"{Fs03Document} no longer states the row padding FS-06 §5 is reconciled with "
+                + $"('{step4}' — ROW_PADDING_PX × 0.75 pt). FS-06 OPEN-13 was closed by making the "
+                + "two modules one formula; if either padding moves alone, one workbook has two "
+                + "normative row heights again — the exact defect OPEN-13 closed. When OPEN-2's "
+                + "sweep (RE-479) refits ROW_PADDING_PX, FS-03 §3.2 step 4 moves with it.");
+    }
+
+    [Fact]
+    public void FS03_step_4_and_FS06_5_derive_one_row_height_at_every_size()
+    {
+        // The claim above, executed rather than argued. FS-03 §3.1 sends a workbook that states no
+        // sheetFormatPr — this fixture's case — to "§3.2 step 4 with lines=1", so one workbook is
+        // governed by both modules at once and they had better agree:
+        //
+        //   FS-03 §3.2 step 4:  need = RoundUpToMultipleOf((contentH + 1.5), 0.75), contentH = lineHeightPt
+        //   FS-06 §5:           (ceil(lineHeightPt × 96/72) + ROW_PADDING_PX) × 0.75
+        //
+        // They are the same function of the line height, for every font and every size, because
+        // 1.5 / 0.75 = 2 = ROW_PADDING_PX exactly and ceil(y + n) = ceil(y) + n for integer n. Not
+        // two formulas that happen to meet at Carlito 11 pt: with the padding at 5 they differed by
+        // 2.25 pt at every size, and the anchor was merely where that was visible.
+        //
+        // Held across both em squares and all eight OPEN-2 sizes so it cannot pass by coincidence at
+        // the one size either module states an expectation for.
+        foreach (string file in BothFamilies)
+        {
+            FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(file));
+
+            foreach (double sizePt in Open2SizesPt)
+            {
+                double contentH = metrics.LineHeightPt(sizePt);
+                double need = RoundUpToMultipleOf(contentH + (FontMeasurement.RowPaddingPx * 0.75), 0.75);
+
+                need.ShouldBe(
+                    FontMeasurement.DefaultRowHeightPt(metrics, sizePt),
+                    $"{file} at {sizePt} pt: FS-03 §3.2 step 4 and FS-06 §5 must derive one row "
+                    + $"height from one line height ({contentH} pt), not two.");
+            }
+        }
+    }
+
+    [Fact]
     public void The_out_of_range_message_spells_its_numbers_the_same_under_any_culture()
     {
         // FS-00 §3 R4, on the one string in this front a consumer reads rather than computes.
@@ -675,6 +746,17 @@ public sealed class DefaultRowHeightTests
             CultureInfo.CurrentCulture = original;
         }
     }
+
+    /// <summary>
+    /// FS-03 §3.2's <c>RoundUpToMultipleOf</c>, spelled the way FS-03 spells it so that
+    /// <see cref="FS03_step_4_and_FS06_5_derive_one_row_height_at_every_size"/> compares FS-06 §5
+    /// against that module's own formula rather than against a rearrangement of it.
+    /// </summary>
+    /// <param name="value">The value to round up.</param>
+    /// <param name="multiple">The multiple to round up to.</param>
+    /// <returns>The smallest multiple of <paramref name="multiple"/> that is not less than <paramref name="value"/>.</returns>
+    private static double RoundUpToMultipleOf(double value, double multiple) =>
+        Math.Ceiling(value / multiple) * multiple;
 
     /// <summary>One repo document's text.</summary>
     /// <param name="relative">Repo-relative path, forward-slashed.</param>
