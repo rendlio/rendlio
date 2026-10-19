@@ -312,15 +312,149 @@ public sealed class DefaultRowHeightTests
     [InlineData(-11.0)]
     public void A_normal_font_size_that_is_not_a_positive_finite_number_is_refused(double sizePt)
     {
-        // The guard is FontMetrics.LineHeightPt's — stated once, on the member FS-06 §5 states it
-        // on — and it has to survive being called through two layers of derivation. NaN is the one
-        // that matters: ceil(NaN) cast to int is 0 on this runtime, which would make every un-sized
-        // row 5 px tall and report nothing.
+        // NaN is the one that matters: it is neither negative nor zero, so a positivity check alone
+        // lets it through, and ceil(NaN) cast to int is 0 on this runtime — every un-sized row
+        // 5 px tall, with nothing reported.
+        //
+        // ParamName is this method's own parameter, not FontMetrics.LineHeightPt's `sizePt`. The
+        // guard used to be delegated, which read tidier and gave a public consumer of
+        // DefaultRowHeightPt an exception naming a parameter that method does not declare — so
+        // `when (e.ParamName == "normalFontSizePt")`, the name their call site and the IntelliSense
+        // both show, silently did not match.
         FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
 
         Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.DefaultRowHeightPt(metrics, sizePt))
+            .ParamName.ShouldBe("normalFontSizePt");
+
+        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.LineHeightPx(metrics, sizePt))
+            .ParamName.ShouldBe("normalFontSizePt");
+
+        // FontMetrics.LineHeightPt still reports its own name when called directly, which is right:
+        // it is that method's parameter. The two names are not in conflict — each member reports
+        // the one it declares.
+        Should.Throw<ArgumentOutOfRangeException>(() => metrics.LineHeightPt(sizePt))
             .ParamName.ShouldBe("sizePt");
     }
+
+    [Fact]
+    public void A_line_height_the_derivation_cannot_carry_is_refused_rather_than_narrowed()
+    {
+        // The failure this forecloses is a *silent wrong answer*, not a large one. Casting a double
+        // above int.MaxValue saturates on this runtime, the padding then wraps in the default
+        // unchecked context, and the derivation returns a large NEGATIVE row height — which
+        // FS-03 §3.1's [0, 409.5] clamp would absorb into a zero-height row, with nothing reported
+        // anywhere. CONTRIBUTING.md's "no silent approximation" is what rules that out.
+        //
+        // Neither argument is out of range on its own, which is why the product is what gets judged:
+        // a workbook whose Normal font states sz="1e30" is admitted by FS-01 §6.4 (OPEN-32 (b)) —
+        // that row drops only a `sz` that is not a positive finite xsd:double — and nothing on the
+        // path clamps it.
+        FontMetrics carlito = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.DefaultRowHeightPt(carlito, 1e30))
+            .ParamName.ShouldBe("normalFontSizePt");
+
+        // The arithmetic the guard replaces, computed here rather than asserted as prose — the shape
+        // Fs06SubsetContractTests uses for FS-06 §11.5's foreclosed operands. Every step is what the
+        // unguarded line did, and the last number is what a consumer would have received.
+        double unguardedPx = Math.Ceiling(carlito.LineHeightPt(1e30) * 96.0 / 72.0);
+        unguardedPx.ShouldBe(1.6276041666666667E+30);
+
+        int saturated = (int)unguardedPx;
+        saturated.ShouldBe(int.MaxValue, "the double -> int conversion saturates rather than throwing");
+
+        int wrapped = saturated + FontMeasurement.RowPaddingPx;
+        wrapped.ShouldBe(-2147483644, "adding the padding then wraps in the default unchecked context");
+
+        (wrapped * 0.75).ShouldBe(-1610612733.0, "which is the row height DefaultRowHeightPt used to return");
+    }
+
+    [Fact]
+    public void Metrics_that_derive_no_usable_line_height_are_refused_rather_than_narrowed()
+    {
+        // FontMetrics is public and its own remarks say it "validates nothing and normalises
+        // nothing", so a caller — FS-03 included — can hand in ratios no font could produce. Each
+        // of these reaches the same narrowing cast by a different route, and each used to come back
+        // as a plausible-looking number:
+        //
+        //   NaN      -> ceil(NaN) is NaN, (int)NaN is 0    -> a 5 px row, silently
+        //   negative -> a negative pixel count survives     -> a negative row height, silently
+        //   huge     -> saturate then wrap                  -> a large negative row height
+        //
+        // The guard is written as a negated range for the first of the three: NaN compares false to
+        // everything, so an upper-bound test alone would wave it through.
+        foreach ((string label, FontMetrics metrics) in UnusableMetrics())
+        {
+            Should.Throw<ArgumentOutOfRangeException>(
+                    () => FontMeasurement.DefaultRowHeightPt(metrics, NormalFontSizePt),
+                    customMessage: label)
+                .ParamName.ShouldBe("normalFontSizePt", label);
+        }
+
+        // And the readings each of them used to produce, so "silently wrong" is a measurement here
+        // rather than a claim.
+        ((int)Math.Ceiling(double.NaN)).ShouldBe(0, "a NaN line height narrowed to a zero-height row");
+        ((int)Math.Ceiling(-100.0 * 11.0 * 96.0 / 72.0) + FontMeasurement.RowPaddingPx).ShouldBe(-1461);
+    }
+
+    [Fact]
+    public void The_largest_line_height_the_derivation_can_carry_is_accepted()
+    {
+        // The boundary, from both sides, one pixel apart — so the guard is pinned as a range and not
+        // merely as "big things throw". Metrics summing to exactly 1.0 em make the arithmetic
+        // legible: lineHeightPx is ceil(sizePt × 96 / 72), so 1 610 612 731 pt lands exactly on
+        // int.MaxValue − ROW_PADDING_PX and the next whole point is one pixel past it.
+        FontMetrics oneEm = new(
+            Ascent: 1.0,
+            Descent: 0.0,
+            LineGap: 0.0,
+            CapHeight: 0.7,
+            XHeight: 0.5,
+            UnderlinePos: -0.1,
+            UnderlineThickness: 0.05,
+            StrikePos: 0.25,
+            StrikeThickness: 0.05);
+
+        FontMeasurement.LineHeightPx(oneEm, 1610612731.0).ShouldBe(
+            int.MaxValue - FontMeasurement.RowPaddingPx,
+            "ceil(1610612731 × 96 / 72) = ceil(2147483641.333…)");
+
+        // The whole derivation still completes on it: the addition lands exactly on int.MaxValue,
+        // which is the bound MaxLineHeightPx was chosen to make unreachable-by-one.
+        FontMeasurement.DefaultRowHeightPx(oneEm, 1610612731.0).ShouldBe(int.MaxValue);
+        FontMeasurement.DefaultRowHeightPt(oneEm, 1610612731.0).ShouldBe(1610612735.25);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.LineHeightPx(oneEm, 1610612732.0))
+            .ParamName.ShouldBe("normalFontSizePt", "one whole point further is one pixel too many");
+    }
+
+    /// <summary>
+    /// Metrics no font can produce but any caller can construct, each deriving a line height the
+    /// narrowing cast would have turned into a plausible-looking wrong answer.
+    /// </summary>
+    /// <returns>A label for the failure message and the metrics.</returns>
+    private static IEnumerable<(string Label, FontMetrics Metrics)> UnusableMetrics()
+    {
+        yield return ("a NaN ascent", Extent(double.NaN));
+        yield return ("an infinite ascent", Extent(double.PositiveInfinity));
+        yield return ("a negative ascent", Extent(-100.0));
+        yield return ("an ascent past what the derivation can carry", Extent(1e308));
+    }
+
+    /// <summary>Metrics whose whole vertical extent is one value, the rest ordinary.</summary>
+    /// <param name="ascent">The ascent in ems.</param>
+    /// <returns>The metrics.</returns>
+    private static FontMetrics Extent(double ascent) =>
+        new(
+            Ascent: ascent,
+            Descent: 0.0,
+            LineGap: 0.0,
+            CapHeight: 0.7,
+            XHeight: 0.5,
+            UnderlinePos: -0.1,
+            UnderlineThickness: 0.05,
+            StrikePos: 0.25,
+            StrikeThickness: 0.05);
 
     [Fact]
     public void The_provisional_padding_is_five_pixels()
