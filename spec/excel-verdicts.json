@@ -681,6 +681,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/resolve-aptos/input.xlsx",
+      "sha256": "a3163a4b48de0146c8ea7d16bf644343e1300796701823dca893edc59956ed42",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/resolve-aptos/README.md §Excel — \"Desktop Excel opens this workbook\": the hand-authored package shape its sibling TXT/resolve-metric-subst uses, with five font records naming Aptos and Aptos Narrow, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; the fixture's subject is which face FS-06 §3 substitutes for those two families, which happens in the engine and not in the file. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/resolve-fonts-dir/input.xlsx",
       "sha256": "6aa61decdbb3c90c0e4662eaa164e5ac4a923a11f4250adaf4527f42676ed5c6",
       "verdict": "opens",
@@ -694,6 +702,14 @@
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/TXT/resolve-fstype-restricted/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored package shape as its sibling, differing only in the family its style table names. The restricted-embedding permission this fixture is about lives in the font file under fonts/, not in the workbook, so there is nothing here for Excel to refuse. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/resolve-metric-subst/input.xlsx",
+      "sha256": "92652629f65e05ebdcf4a14d51c8c567fa1850ee2e50887bb2e4e9b1bbe0d25e",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/resolve-metric-subst/README.md §Excel — \"Desktop Excel opens this workbook\": an ordinary hand-authored package — content types, package and workbook relationships, one worksheet, a style table of nine font records naming Calibri and Cambria in four styles apiece, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three). Nothing in it is meant to be refused; both families are ones a Windows Excel is likely to have installed, and the substitution this fixture is about happens in the engine because the engine does not read the machine's font set. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
       "excelBuild": "16.0.20326"
     },
     {

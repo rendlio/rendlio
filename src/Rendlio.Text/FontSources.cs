@@ -123,13 +123,12 @@ public sealed record MetricSubstitution(string UsedFamily, FontSubstitutionReaso
 /// FS-06 §1 step 4 — the §3 metric-substitution table, behind a seam.
 /// </summary>
 /// <remarks>
-/// The six rows of that table, their case-insensitive exact-string comparison rule and their
-/// feature-registry entry are FS-06 §3's, which is a separate change; this front ships the step and
-/// its reporting so the pipeline has all six of its steps in the order the FS states them, and
-/// <see cref="NoMetricSubstitutions"/> until the table lands. Until then a requested family with no
-/// face in steps 1–3 falls through to step 6, which is honest — W5003, a
-/// <c>fonts.substitutions[]</c> row and a <c>fonts.missing[]</c> entry — but names the last-resort
-/// face rather than the metric-compatible one.
+/// The table itself is <see cref="MetricSubstitutionTable"/>, which is what
+/// <see cref="FontResolverOptions.MetricSubstitutions"/> defaults to. The seam remains because a
+/// suite asserting step 4's mechanism — its reporting, its dedup, its place in the order — should
+/// not have to assert it through the six families the FS happens to publish, and because
+/// <see cref="NoMetricSubstitutions"/> is the only way to ask what the pipeline does with step 4
+/// removed.
 /// </remarks>
 public interface IMetricSubstitutionTable
 {
@@ -142,6 +141,13 @@ public interface IMetricSubstitutionTable
 }
 
 /// <summary>An empty FS-06 §3 table: every family declines, so step 4 is a pass-through.</summary>
+/// <remarks>
+/// Not the default of <see cref="FontResolverOptions.MetricSubstitutions"/> — FS-06 §1 lists step 4
+/// as a step of the pipeline, not as an option — so a conversion that holds this one resolves
+/// Calibri through step 6 instead, which is honest (W5003, a <c>fonts.substitutions[]</c> row and a
+/// <c>fonts.missing[]</c> entry) but names the last-resort face rather than the metric-compatible
+/// one. It exists so that a suite can ask what the other five steps do on their own.
+/// </remarks>
 public sealed class NoMetricSubstitutions : IMetricSubstitutionTable
 {
     /// <summary>The shared instance.</summary>
@@ -195,8 +201,13 @@ public sealed record FontResolverOptions
     /// </summary>
     public ISystemFontSource SystemFonts { get; init; } = SkiaSystemFontSource.Instance;
 
-    /// <summary>FS-06 §3's table for step 4. Defaults to the empty one.</summary>
-    public IMetricSubstitutionTable MetricSubstitutions { get; init; } = NoMetricSubstitutions.Instance;
+    /// <summary>
+    /// FS-06 §3's table for step 4. Defaults to <see cref="MetricSubstitutionTable.Instance"/> —
+    /// the six published rows — because §1 lists step 4 as a step of the pipeline rather than as an
+    /// option a host may decline, and a host that forgot to wire it would silently resolve Calibri
+    /// through the last resort.
+    /// </summary>
+    public IMetricSubstitutionTable MetricSubstitutions { get; init; } = MetricSubstitutionTable.Instance;
 
     /// <summary>
     /// The run's sandbox policy. Defaults to <see cref="SandboxPolicy.Off"/> rather than

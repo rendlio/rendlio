@@ -67,8 +67,13 @@ public sealed class TextFixtureRegeneration
 
     /// <summary>
     /// Every fixture directory carries the two files <c>gen-features</c> REG004 requires of a
-    /// workbook fixture, and the <c>fonts/</c> directory these two are about.
+    /// workbook fixture, and exactly the faces its generator declares — no more.
     /// </summary>
+    /// <remarks>
+    /// The "no more" half is what makes an empty <see cref="TextFixtures.Faces"/> a claim rather
+    /// than an omission: the FS-06 §3 fixtures reach step 4 only because steps 1–3 all decline, so a
+    /// stray face under <c>fonts/</c> would quietly change what they exercise.
+    /// </remarks>
     [Fact]
     public void Every_fixture_directory_is_complete()
     {
@@ -78,12 +83,17 @@ public sealed class TextFixtureRegeneration
             File.Exists(TextRepoPaths.FixtureFile(fixture, "README.md")).ShouldBeTrue(fixture);
 
             IReadOnlyList<FixtureFace> faces = TextFixtures.Faces(fixture);
-            faces.ShouldNotBeEmpty(fixture);
             foreach (FixtureFace face in faces)
             {
                 File.Exists(TextRepoPaths.FixtureFile(fixture, TextFixtures.FontsDirectory + "/" + face.FileName))
                     .ShouldBeTrue($"{fixture}/{face.FileName}");
             }
+
+            string directory = TextRepoPaths.FixtureFile(fixture, TextFixtures.FontsDirectory);
+            string[] committed = Directory.Exists(directory) ? Directory.GetFiles(directory) : [];
+            committed.Select(Path.GetFileName)
+                .Order(StringComparer.Ordinal)
+                .ShouldBe(faces.Select(static face => face.FileName).Order(StringComparer.Ordinal), fixture);
         }
     }
 }
