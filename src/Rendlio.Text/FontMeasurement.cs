@@ -51,7 +51,7 @@ public static class FontMeasurement
     /// <b>It must never be tuned to make a derived number come out nicer.</b> A constant fitted to
     /// one case is a constant that is wrong everywhere else and says nothing about why — and this one
     /// seeds every row of every sheet that does not state its own height, so a change here is a change
-    /// to every page break in the corpus. FS-06 OPEN-8 records that the value does not currently
+    /// to every page break in the corpus. FS-06 OPEN-13 records that the value does not currently
     /// reproduce §5's own acceptance anchor; the fix for that is OPEN-2's rig, not an edit here.
     /// </para>
     /// <para>
@@ -325,7 +325,7 @@ public static class FontMeasurement
     /// </summary>
     /// <remarks>
     /// The padding is <see cref="RowPaddingPx"/>, which is provisional under FS-06 OPEN-2 and must
-    /// not be tuned. See that constant's own remarks, and FS-06 OPEN-8 for the anchor it does not
+    /// not be tuned. See that constant's own remarks, and FS-06 OPEN-13 for the anchor it does not
     /// currently reproduce.
     /// </remarks>
     /// <param name="metrics">The Normal-style font's metrics.</param>
