@@ -64,7 +64,7 @@ defaultRowHeightPt = 23 × 0.75 = 17.25 pt
 Every number in the assertions is that arithmetic, over those four design units. Two numbers per
 row is all it takes, so any of them can be checked by hand.
 
-### FS-06 §5's acceptance anchor is **not** met, and that is FS-06 OPEN-8
+### FS-06 §5's acceptance anchor is **not** met, and that is FS-06 OPEN-13
 
 §5 states: *"Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."* The
 derivation above yields **23 px = 17.25 pt** — 3 px and 2.25 pt out; one gap in two units,
@@ -81,7 +81,7 @@ exists to settle.
 `ROW_PADDING_PX` has **not** been tuned to close the gap. A constant fitted to one size is wrong at
 every other one, and this one seeds every row of every sheet that states no height of its own. The
 constant moves when OPEN-2's oracle rig fits the padding rule across 8/9/10/11/12/14/18/24 pt, and
-FS-06 OPEN-8 records the contradiction until it runs. The full working is in
+FS-06 OPEN-13 records the contradiction until it runs. The full working is in
 [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
 
 One detail worth keeping: at **9 pt** the current rule yields exactly 20 px = 15.0 pt — the anchor's
@@ -184,7 +184,7 @@ What FS-06 §5 owes and this package does **not** yet get:
 - FS-03 §3.1 calling `FontMeasurement.DefaultRowHeightPt` for a sheet with no stored default, and the
   three rows above coming out at the derived height.
 - FS-03 §3.2's auto-height growth over the same metrics, whose own padding (§3.2 step 4) is the
-  2 px this fixture's OPEN-8 note is about.
+  2 px this fixture's OPEN-13 note is about.
 
 No W-code. FS-06 §5 registers none: a derived default is not an approximation of something the file
 stated, so there is nothing to report at the moment of decision (FS-09 §6). If OPEN-2's rig shows

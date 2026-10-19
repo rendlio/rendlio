@@ -27,9 +27,9 @@ namespace Rendlio.Text.Tests;
 /// is not met by the rule as written, and this file is where that is pinned.</b> The vendored
 /// Carlito's own <c>hhea</c> yields 18 px of line height at 11 pt, so the provisional
 /// <c>ROW_PADDING_PX = 5</c> reaches 23 px = 17.25 pt.
-/// <see cref="The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8"/> computes both
+/// <see cref="The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13"/> computes both
 /// and states which one the code produces. The constant is <b>not</b> tuned to close the gap:
-/// FS-06 OPEN-2's oracle rig is what fits the padding rule, and FS-06 OPEN-8 records the
+/// FS-06 OPEN-2's oracle rig is what fits the padding rule, and FS-06 OPEN-13 records the
 /// contradiction until it runs.
 /// </para>
 /// </remarks>
@@ -98,12 +98,12 @@ public sealed class DefaultRowHeightTests
     };
 
     /// <summary>
-    /// The three documents that state FS-06 OPEN-8's measurement in prose. The FS row is the
+    /// The three documents that state FS-06 OPEN-13's measurement in prose. The FS row is the
     /// normative one; the other two are what a reader following its pointers opens next, and all
     /// three quote the same three numbers.
     /// </summary>
     /// <returns>One repo-relative path per document.</returns>
-    public static TheoryData<string> Open8Documents() => new()
+    public static TheoryData<string> Open13Documents() => new()
     {
         "docs/FS/FS-06-fonts-text.md",
         "docs/internal/oracle-probes/FS-06-open-2-row-padding.md",
@@ -186,14 +186,14 @@ public sealed class DefaultRowHeightTests
     }
 
     [Fact]
-    public void The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8()
+    public void The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13()
     {
         // FS-06 §5: "Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."
         // It does not, and this test exists to say so in arithmetic rather than in prose — so that
         // the day OPEN-2's rig fits the padding, the test that has to change is the one that names
         // the discrepancy, not a row of numbers somebody has to notice.
         //
-        // Recorded as FS-06 OPEN-8. ROW_PADDING_PX is NOT tuned to close this: a constant fitted to
+        // Recorded as FS-06 OPEN-13. ROW_PADDING_PX is NOT tuned to close this: a constant fitted to
         // one size is wrong at every other one, and this one seeds every row of every sheet that
         // states no height of its own.
         FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
@@ -533,10 +533,10 @@ public sealed class DefaultRowHeightTests
     }
 
     [Theory]
-    [MemberData(nameof(Open8Documents))]
+    [MemberData(nameof(Open13Documents))]
     public void The_miss_each_document_records_is_the_miss_the_derivation_produces(string path)
     {
-        // OPEN-8 is a measurement handed to a human who will not run this suite: whoever builds
+        // OPEN-13 is a measurement handed to a human who will not run this suite: whoever builds
         // OPEN-2's oracle rig reads these three documents and fits a padding rule to what they say.
         // A number that is wrong in the prose is therefore not a typo, it is a wrong instruction —
         // and it is wrong in a place the compiler, the format gate and every other test are blind
@@ -565,14 +565,14 @@ public sealed class DefaultRowHeightTests
             " pt out",
             customMessage:
                 $"{path} no longer states the gap between the two at all. If the sentence moved, "
-                + "move this pin with it — OPEN-8's whole value is that the three documents agree "
+                + "move this pin with it — OPEN-13's whole value is that the three documents agree "
                 + "on one measurement.");
         text.ShouldContain(
             miss,
             customMessage:
                 $"{path} states a gap other than the one the derivation produces. {derived} against "
                 + $"the anchor's {anchor} is {miss}, which is what this file computes at "
-                + $"{nameof(The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8)}.");
+                + $"{nameof(The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13)}.");
     }
 
     [Fact]
