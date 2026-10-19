@@ -273,7 +273,7 @@ internal sealed class FakeMetricSubstitutionTable : IMetricSubstitutionTable
 internal static class TestOptions
 {
     /// <summary>
-    /// The default conversion: no fonts directory, no system fonts, no metric table, no sandbox.
+    /// The default conversion: no fonts directory, no system fonts, FS-06 §3's table, no sandbox.
     /// </summary>
     /// <remarks>
     /// <see cref="EmptySystemFontSource"/> rather than the default

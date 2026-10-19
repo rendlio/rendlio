@@ -116,6 +116,191 @@ public sealed class FontResolutionCultureTests
         WithCulture(culture, () => Describe().ShouldBe(invariant));
     }
 
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void Section_3s_table_maps_the_same_families_under_every_culture(string culture)
+    {
+        // FS-06 §3's comparison rule is a case-insensitive fold, and five of its seven spellings
+        // carry an i — Calibri, Cambria, Arial, Helvetica, Times New Roman. Turkish is where a
+        // culture-aware fold stops agreeing with an ordinal one: it pairs 'I' with the dotless 'ı'
+        // rather than with 'i', so "CALIBRI" and "Calibri" are one family on an en-US box and two on
+        // a tr-TR one. §3's row would then answer on the machine that authored a workbook and
+        // decline on the machine that converts it, which FS-00 §3 R4 rules out.
+        //
+        // The expected substitute and reason come from the row record rather than from a second
+        // Map() call, so nothing here is compared against another fold's answer; and the spellings
+        // are cased invariantly, because what is under test is the comparer the table folds with and
+        // not one the test brought with it.
+        var cases = MetricSubstitutionTable.Rows
+            .SelectMany(row => row.RequestedFamilies
+                .SelectMany(static family =>
+                    new[] { family, family.ToUpperInvariant(), family.ToLowerInvariant() })
+                .Select(spelling => (Spelling: spelling, row.UsedFamily, row.Reason)))
+            .ToList();
+
+        cases.Count.ShouldBe(21, "seven spellings in three casings");
+
+        WithCulture(culture, () =>
+        {
+            foreach ((string spelling, string used, FontSubstitutionReason reason) in cases)
+            {
+                MetricSubstitution mapped = MetricSubstitutionTable.Instance.Map(spelling)
+                    .ShouldNotBeNull($"{spelling} under {culture}");
+
+                mapped.UsedFamily.ShouldBe(used, spelling);
+                mapped.Reason.ShouldBe(reason, spelling);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void A_turkish_i_spelling_is_not_a_section_3_family_under_any_culture(string culture)
+    {
+        // The other direction, and the one with teeth. §3's rule is "exact string (no prefix
+        // matching)", and U+0130 is not the ASCII I — but a tr-TR culture-aware fold pairs them, so
+        // under one this spelling would BECOME §3's Calibri row: a workbook naming a family the FS
+        // never mapped would silently render in Carlito, which is a mapping added in code rather
+        // than in the FS and is exactly what FS-06's hard rule forbids.
+        WithCulture(culture, () =>
+            MetricSubstitutionTable.Instance.Map(TurkishCalibri).ShouldBeNull(TurkishCalibri));
+    }
+
+    [Fact]
+    public void The_turkish_fold_is_what_section_3s_ordinal_one_rules_out()
+    {
+        // The premise the two cases above rest on, stated so neither can quietly stop being sharp:
+        // under tr-TR a linguistic fold disagrees with an ordinal one in BOTH directions, and §3
+        // folds ordinally. If the framework ever stopped disagreeing here those tests would be
+        // asserting nothing, and this is the one that reddens instead.
+        //
+        // The linguistic side goes through CompareInfo rather than
+        // StringComparison.CurrentCultureIgnoreCase because CA1309 bans the latter tree-wide — and
+        // that ban is the very rule this test demonstrates, so suppressing it here would be arguing
+        // with the analyzer about its own point.
+        WithCulture("tr-TR", () =>
+        {
+            // Forward: the ASCII uppercase of a §3 family is that family ordinally and is not under
+            // tr-TR, so a linguistic table would decline a row the FS publishes.
+            Ordinal("CALIBRI", TextFixtures.CalibriFamily).ShouldBeTrue();
+            Linguistic("CALIBRI", TextFixtures.CalibriFamily).ShouldBeFalse();
+
+            // Reverse: U+0130 is never the ASCII I ordinally and is under tr-TR, so a linguistic
+            // table would accept a family the FS does not list.
+            Ordinal(TurkishCalibri, TextFixtures.CalibriFamily).ShouldBeFalse();
+            Linguistic(TurkishCalibri, TextFixtures.CalibriFamily).ShouldBeTrue();
+        });
+    }
+
+    /// <summary>
+    /// FS-06 §3's "Calibri" with a soft hyphen (U+00AD) inside it: one string under every linguistic
+    /// fold, because the character carries no collation weight, and never one under an ordinal fold.
+    /// </summary>
+    /// <remarks>
+    /// Built from its code point rather than written as a character or an escape, because this
+    /// constant's whole content is which code point sits in the middle of it and a concatenation
+    /// cannot be re-encoded, normalised or unescaped by anything between here and the compiler.
+    /// </remarks>
+    private static readonly string SoftHyphenCalibri = "Cali" + (char)0x00AD + "bri";
+
+    [Fact]
+    public void Section_3s_fold_is_ordinal_and_not_a_linguistic_one_pinned_to_a_culture()
+    {
+        // The assertion the culture-scoped cases above cannot make, and the reason this one exists.
+        // MetricSubstitutionTable's lookup is a static FrozenDictionary, so whichever comparer built
+        // it captured its culture once, at type load — before any test could set one. A linguistic
+        // comparer smuggled in there answers every culture-scoped case above exactly as an ordinal
+        // one does, so the suite would stay green while the table's answer quietly depended on the
+        // culture the PROCESS started in: on a tr-TR box "CALIBRI" would stop being Calibri, and
+        // FS-00 §3 R4 makes the output a function of the input and the options alone.
+        //
+        // An ignorable character is what separates the two without reference to any culture. §3 says
+        // "exact string (no prefix matching)", so the table must decline this spelling.
+        MetricSubstitutionTable.Instance.Map(SoftHyphenCalibri).ShouldBeNull(SoftHyphenCalibri);
+
+        // The premise, pinned under the invariant culture so it holds whatever the runner's is: an
+        // ordinal fold separates these two and every linguistic fold joins them.
+        WithCulture(CultureInfo.InvariantCulture.Name, () =>
+        {
+            Ordinal(SoftHyphenCalibri, TextFixtures.CalibriFamily).ShouldBeFalse();
+            Linguistic(SoftHyphenCalibri, TextFixtures.CalibriFamily).ShouldBeTrue();
+        });
+    }
+
+    /// <summary>Whether two spellings are one family under the fold FS-06 §3 states.</summary>
+    /// <param name="left">One spelling.</param>
+    /// <param name="right">The other.</param>
+    /// <returns>Whether they match.</returns>
+    private static bool Ordinal(string left, string right) =>
+        string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether two spellings are one family under the ambient culture's linguistic fold — the
+    /// comparison FS-06 §3 must not use, and the one CA1309 keeps out of the tree.
+    /// </summary>
+    /// <param name="left">One spelling.</param>
+    /// <param name="right">The other.</param>
+    /// <returns>Whether they match.</returns>
+    private static bool Linguistic(string left, string right) =>
+        CultureInfo.CurrentCulture.CompareInfo.Compare(left, right, CompareOptions.IgnoreCase) == 0;
+
+    [Theory]
+    [InlineData("de-DE")]
+    [InlineData("tr-TR")]
+    public void The_whole_section_3_report_is_the_same_under_every_culture(string culture)
+    {
+        // The strongest form for §3: every spelling it publishes, two more casings of one of them,
+        // and three families it declines, through one conversion and out via the canonical writer.
+        // That covers the table's fold, the once-per-(family, reason) dedup's own comparison, all
+        // three of W5001/W5002/W5003's templates, and the ordering of both fonts.substitutions[] and
+        // fonts.missing[] — the last of which the declining families make non-trivial, since "Zapf"
+        // sorts before "Ärial" ordinally and after it under every linguistic collation.
+        string invariant = WithCulture(CultureInfo.InvariantCulture.Name, DescribeSection3);
+
+        WithCulture(culture, () => DescribeSection3().ShouldBe(invariant));
+    }
+
+    /// <summary>
+    /// FS-06 §3's "Calibri" spelled with the Turkish dotted capital I (U+0130): not a §3 family
+    /// under an ordinal fold, and one under a <c>tr-TR</c> culture-aware fold.
+    /// </summary>
+    /// <remarks>
+    /// Written as an escape rather than as the character, because this constant's whole point is
+    /// which code point it carries and an escape survives every tool between here and the compiler.
+    /// </remarks>
+    private const string TurkishCalibri = "CAL\u0130BR\u0130";
+
+    /// <summary>
+    /// The requests <see cref="DescribeSection3"/> makes: every §3 spelling, two further casings of
+    /// one of them, and three families §3 declines — one of which carries a non-ASCII letter, so
+    /// <c>fonts.missing[]</c> has a pair whose ordinal and linguistic orders differ.
+    /// </summary>
+    private static readonly string[] Section3Requests =
+    [
+        .. MetricSubstitutionTable.Rows.SelectMany(static row => row.RequestedFamilies),
+        "CALIBRI",
+        "calibri",
+        TurkishCalibri,
+        "Zapf",
+        "Ärial",
+    ];
+
+    /// <summary>One conversion over <see cref="Section3Requests"/>, as canonical report JSON.</summary>
+    /// <returns>The report, serialized.</returns>
+    private static string DescribeSection3()
+    {
+        var run = new ResolverRun(TestOptions.Default);
+
+        foreach (string requested in Section3Requests)
+        {
+            run.Resolver.Resolve(new FontKey(requested, false, false), TestLocations.Cell);
+        }
+
+        return CompatibilityReportSerializer.ToJson(run.Report);
+    }
+
     /// <summary>The family the sort cases ship twice.</summary>
     private const string SortedFamily = "Rendlio Sorted";
 
