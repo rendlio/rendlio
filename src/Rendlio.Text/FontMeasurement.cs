@@ -64,6 +64,32 @@ public static class FontMeasurement
     internal const int RowPaddingPx = 5;
 
     /// <summary>
+    /// The largest line height, in whole pixels, that FS-06 §5's derivation can carry to the end:
+    /// <see cref="int.MaxValue"/> less <see cref="RowPaddingPx"/>, so the second line's addition
+    /// cannot wrap.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Not a statement about how tall a row may be.</b> FS-03 §3.1 owns that and clamps stored
+    /// heights to [0, 409.5] pt; this is only what the derivation's own integer arithmetic can
+    /// represent. The two must not be confused: importing FS-03's clamp here would be FS-06
+    /// deciding a layout question it does not own, and a row height rejected for being tall is a
+    /// different event from one rejected for being unrepresentable.
+    /// </para>
+    /// <para>
+    /// It exists because the alternative is a silent wrong answer rather than a large one. A
+    /// <see langword="double"/> that exceeds <see cref="int"/> saturates to
+    /// <see cref="int.MaxValue"/> when cast on this runtime, the padding then wraps in the default
+    /// unchecked context, and <see cref="DefaultRowHeightPt"/> returns a large <b>negative</b>
+    /// height — which FS-03 §3.1's clamp would absorb into a zero-height row, with nothing reported
+    /// anywhere. CONTRIBUTING.md's "no silent approximation" rule is what forecloses that, and
+    /// <see cref="SfntTable"/>'s bounds arithmetic and <see cref="SfntFont.Read"/>'s 64-bit
+    /// directory check are the same discipline one layer down.
+    /// </para>
+    /// </remarks>
+    private const int MaxLineHeightPx = int.MaxValue - RowPaddingPx;
+
+    /// <summary>
     /// The maximum advance of U+0030..U+0039 in physical pixels at 96 dpi, ceiled to an integer —
     /// the MDW of FS-06 §4.
     /// </summary>
@@ -218,26 +244,79 @@ public static class FontMeasurement
     /// <c>lineHeightPx = ceil(lineHeightPt(normalFontSizePt) × 96 / 72)</c>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Whole 96-dpi pixels, ceiled — the same rounding discipline as FS-06 §4's MDW, and the only
     /// rounding in the line. Internal because FS-03 consumes the point-valued
     /// <see cref="DefaultRowHeightPt"/> and nothing outside this assembly has a use for the
     /// intermediate; FS-03 §3.2's own per-cell line height is <see cref="FontMetrics.LineHeightPt"/>,
     /// in points, and never this.
+    /// </para>
+    /// <para>
+    /// <b>This is where the whole derivation's arguments are checked</b>, including the size, and
+    /// the size is checked against <em>this method's</em> parameter name rather than being left to
+    /// <see cref="FontMetrics.LineHeightPt"/>'s. Delegating read tidier and was wrong on the one
+    /// point a caller can act on: the <see cref="ArgumentOutOfRangeException"/> reaching a consumer
+    /// of <see cref="DefaultRowHeightPt"/> carried <c>ParamName</c> <c>sizePt</c>, which is not a
+    /// parameter of the method they called, so <c>when (e.ParamName == "normalFontSizePt")</c> —
+    /// the name their call site and the IntelliSense both show — silently did not match. The
+    /// sibling <see cref="MeasureMaxDigitWidthPx"/> validates its own <c>sizePt</c> inline for the
+    /// same reason; this now matches it.
+    /// </para>
+    /// <para>
+    /// The result is then checked before it is narrowed. Neither argument is out of range on its
+    /// own in the case that matters — a plausible font size over metrics a caller built by hand,
+    /// or a workbook whose Normal font states <c>sz="1e30"</c>, which FS-01 §6.4 (OPEN-32 (b))
+    /// admits because it is a positive finite <c>xsd:double</c> and nothing on the path clamps —
+    /// so it is the product that has to be judged. See <see cref="MaxLineHeightPx"/> for what
+    /// casting it unchecked would have returned instead.
+    /// </para>
     /// </remarks>
     /// <param name="metrics">The Normal-style font's metrics.</param>
     /// <param name="normalFontSizePt">The Normal style's font size in points.</param>
     /// <returns>The line height in whole physical pixels at 96 dpi.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="metrics"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero.
+    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero, or the line
+    /// height it derives over <paramref name="metrics"/> is not a whole number of pixels between
+    /// zero and <see cref="MaxLineHeightPx"/>. Both carry <c>ParamName</c>
+    /// <c>normalFontSizePt</c>; the message names both operands, because in the second case either
+    /// one can be the extreme half.
     /// </exception>
     internal static int LineHeightPx(FontMetrics metrics, double normalFontSizePt)
     {
         ArgumentNullException.ThrowIfNull(metrics);
 
-        // LineHeightPt validates the size, so the guard is stated once, on the member FS-06 §5
-        // states it on.
-        return (int)Math.Ceiling(metrics.LineHeightPt(normalFontSizePt) * PixelsPerInch / PointsPerInch);
+        // IsFinite first, for the reason MeasureMaxDigitWidthPx states: NaN is neither negative nor
+        // zero, so ThrowIfNegativeOrZero waves it through.
+        if (!double.IsFinite(normalFontSizePt))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(normalFontSizePt), normalFontSizePt, "The font size must be a finite number.");
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(normalFontSizePt);
+
+        double lineHeightPx = Math.Ceiling(metrics.LineHeightPt(normalFontSizePt) * PixelsPerInch / PointsPerInch);
+
+        // Written as a negated range rather than as two rejections, because NaN compares false to
+        // everything: `lineHeightPx > MaxLineHeightPx` alone would wave a NaN through, and casting
+        // one to int yields 0 on this runtime — a zero-height row for every row in the sheet, with
+        // nothing reported. FontMetrics validates and normalises nothing by design, so a NaN or a
+        // negative ratio reaches here from any caller that builds one.
+        if (!(lineHeightPx >= 0.0 && lineHeightPx <= MaxLineHeightPx))
+        {
+            // Invariant, because the message carries three doubles and an exception a consumer
+            // reads must not spell them differently on a comma-decimal host (FS-00 §3 R4).
+            double summedExtentEm = metrics.Ascent + metrics.Descent + metrics.LineGap;
+
+            throw new ArgumentOutOfRangeException(
+                nameof(normalFontSizePt),
+                normalFontSizePt,
+                FormattableString.Invariant(
+                    $"A Normal-style font size of {normalFontSizePt} pt over metrics summing to {summedExtentEm} em derives a line height of {lineHeightPx} px; FS-06 §5's derivation carries a whole number of pixels from 0 to {MaxLineHeightPx}."));
+        }
+
+        return (int)lineHeightPx;
     }
 
     /// <summary>
@@ -254,9 +333,13 @@ public static class FontMeasurement
     /// <returns>The default row height in whole physical pixels at 96 dpi.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="metrics"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero.
+    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero, or the line
+    /// height it derives over <paramref name="metrics"/> is outside the range
+    /// <see cref="LineHeightPx"/> accepts.
     /// </exception>
     internal static int DefaultRowHeightPx(FontMetrics metrics, double normalFontSizePt) =>
+        // Cannot overflow: LineHeightPx refuses anything above MaxLineHeightPx, which is
+        // int.MaxValue less exactly this addend.
         LineHeightPx(metrics, normalFontSizePt) + RowPaddingPx;
 
     /// <summary>
@@ -293,7 +376,12 @@ public static class FontMeasurement
     /// <returns>The default row height in points.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="metrics"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero.
+    /// <paramref name="normalFontSizePt"/> is not a finite number greater than zero, or the line
+    /// height it derives over <paramref name="metrics"/> is too large for the derivation to carry.
+    /// The exception carries <c>ParamName</c> <c>normalFontSizePt</c> — the name this method
+    /// declares — so <c>catch (ArgumentOutOfRangeException e) when (e.ParamName ==
+    /// nameof(normalFontSizePt))</c> matches. <see cref="FontMetrics"/> validates nothing, so
+    /// extreme ratios reach the second case with an ordinary size; the message names both operands.
     /// </exception>
     public static double DefaultRowHeightPt(FontMetrics metrics, double normalFontSizePt) =>
         DefaultRowHeightPx(metrics, normalFontSizePt) * PointsPerPixel;
