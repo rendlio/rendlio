@@ -176,7 +176,7 @@ features:
   - { id: F-IMG-transcode,  area: IMG, title: "Non-JPEG/PNG rasters (bmp/gif/tiff) transcoded to PNG at model stage",        milestone: M1S, fs: FS-01, fixtures: [IMG/raster-transcode] }
 
   # --- TXT (FS-06) ---
-  - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-bundled,          area: TXT, title: "bundled Carlito/Caladea OFL faces",                       milestone: M1,  fs: FS-06, fixtures: [TXT/metrics-default-row-height] }
   - { id: F-TXT-cjk,              area: TXT, title: "CJK rendering (user fonts; hardened chain)",              milestone: M5,  fs: FS-06 }
   - { id: F-TXT-fallback-config,  area: TXT, title: "deterministic configurable fallback chain",               milestone: M5,  fs: FS-06 }
   - { id: F-TXT-fonts-dir,        area: TXT, title: "user fonts via --fonts-dir / RENDLIO_FONTS_DIR",          milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
