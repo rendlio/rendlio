@@ -15,14 +15,12 @@ namespace Rendlio.Text;
 /// instance would leak one workbook's ids and warnings into the next.
 /// </para>
 /// <para>
-/// <b>The six steps, first hit wins.</b> Steps 1 (fonts directory), 2 (system fonts), 3 (bundled)
-/// and 6 (last resort) are here in full. Step 4 is the FS-06 §3 metric-substitution table behind
-/// <see cref="IMetricSubstitutionTable"/>, which is empty until that table lands — so today a
-/// family with no face in steps 1–3 falls through to step 6, which reports honestly (W5003,
-/// a <c>fonts.substitutions[]</c> row and a <c>fonts.missing[]</c> entry) but names the last-resort
-/// face rather than the metric-compatible one. Step 5, the per-script fallback chain, is reached
-/// only from the shaping pipeline's re-resolution path (FS-06 §6 step 4) and belongs to that
-/// change; nothing here can produce <see cref="FontSource.ScriptFallback"/>.
+/// <b>The six steps, first hit wins.</b> Steps 1 (fonts directory), 2 (system fonts), 3 (bundled),
+/// 4 (the FS-06 §3 metric-substitution table, behind <see cref="IMetricSubstitutionTable"/> and
+/// defaulting to <see cref="MetricSubstitutionTable"/>'s six rows) and 6 (last resort) are here in
+/// full. Step 5, the per-script fallback chain, is reached only from the shaping pipeline's
+/// re-resolution path (FS-06 §6 step 4) and belongs to that change; nothing here can produce
+/// <see cref="FontSource.ScriptFallback"/>.
 /// </para>
 /// <para>
 /// <b>Determinism.</b> Every source is walked in a stated order — FS-06 §1 step 1's
@@ -58,6 +56,16 @@ public sealed class FontResolver
     private const string SubstitutionDetail =
         "A requested font family was not available and resolution substituted another; "
         + "fonts.substitutions[] names each requested/used pair and its reason (FS-06 §1).";
+
+    /// <summary>
+    /// The detail carried by every <c>F-TXT-metric-subst</c> occurrence. Static for the same
+    /// reason <see cref="SubstitutionDetail"/> is: FS-09 §6 makes <c>detail</c> describe the rule
+    /// that fired, and the two families are in <c>fonts.substitutions[]</c>.
+    /// </summary>
+    private const string MetricSubstitutionDetail =
+        "FS-06 §3's metric-substitution table mapped a requested family onto a bundled one; "
+        + "fonts.substitutions[] names each requested/used pair, and its reason says whether the "
+        + "substitute preserves the requested family's metrics (FS-06 §3).";
 
     /// <summary>The detail carried by every <c>F-TXT-synthetic-style</c> occurrence.</summary>
     private const string SyntheticStyleDetail =
@@ -301,14 +309,27 @@ public sealed class FontResolver
         // its W5009 and its F-TXT-synthetic-style entry against the substitute's name and not the
         // requested one — "Style bold of 'Carlito' not available", with the Calibri → Carlito row
         // in fonts.substitutions[] beside it. Unreachable while §2's eight faces cover all four
-        // styles of both bundled families; the §3 table is what could make it reachable, and this
-        // is the decision that change inherits rather than discovers.
+        // styles of both bundled families, which is every family §3's six rows point at.
         if (_options.MetricSubstitutions.Map(key.Family) is { } substitution)
         {
             var substituteKey = new FontKey(substitution.UsedFamily, key.Bold, key.Italic);
             if (Select(BundledFaces(), substituteKey, location, StepRules.Bundled) is { } substitute)
             {
                 ReportSubstitution(key, substitution.UsedFamily, substitution.Reason, location, missing: false);
+
+                // FS-06 §3's own registry id, beside §1's. `approximated` for all six rows,
+                // including the two metric-compatible ones, because that is what §3's "Compat
+                // status of affected text" column says for every row — and it agrees with FS-09
+                // §3's definition, since the text IS rendered and the deviation (a different set
+                // of outlines from the family the workbook named) is documented. Recorded here
+                // rather than inside ReportSubstitution because that method also serves step 6,
+                // where §3's table decided nothing.
+                _report.Add(
+                    Features.F_TXT_MetricSubst,
+                    FeatureStatus.Approximated,
+                    location,
+                    MetricSubstitutionDetail);
+
                 return Create(
                     key,
                     substitute,

@@ -937,10 +937,17 @@ public sealed class FontResolverTests
     }
 
     [Fact]
-    public void The_default_step_4_table_declines_every_family()
+    public void The_empty_step_4_table_declines_every_family()
     {
+        // The opt-out, not the default: FS-06 §1 lists step 4 as a step of the pipeline, so
+        // FontResolverOptions defaults to the §3 table (MetricSubstitutionTableTests) and this one
+        // is how a suite asks what the other five steps do on their own.
         NoMetricSubstitutions.Instance.Map("Calibri").ShouldBeNull();
-        TestOptions.Default.MetricSubstitutions.ShouldBeSameAs(NoMetricSubstitutions.Instance);
+
+        var run = new ResolverRun(
+            TestOptions.Default with { MetricSubstitutions = NoMetricSubstitutions.Instance });
+
+        run.Resolve("Calibri").Source.ShouldBe(FontSource.LastResort);
     }
 
     [Fact]
