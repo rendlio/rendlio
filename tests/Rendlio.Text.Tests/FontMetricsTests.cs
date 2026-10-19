@@ -362,6 +362,67 @@ public sealed class FontMetricsTests
     }
 
     [Fact]
+    public void A_table_too_short_to_hold_a_field_FS06_reads_is_refused()
+    {
+        // SfntDesignMetrics.Read documents this exception and only the OS/2 half of it is exercised
+        // above, by the table that lies about its version. The other two matter more, not less:
+        // ReadMetrics is public and its bytes come from --fonts-dir, so every field offset in §5 is
+        // an offset into a file this engine did not write. SfntTable.Window is what turns a short
+        // table into a refusal instead of a read past its end — the checked half of the boundary,
+        // which is untested until something truncates a table.
+        //
+        // Truncated rather than omitted: a font missing a table entirely takes the different path
+        // A_font_missing_a_table_FS06_reads_is_refused_as_a_format_error pins.
+        foreach ((string table, int keep, byte[] font) in TruncatedTables())
+        {
+            FormatException failure = Should.Throw<FormatException>(
+                () => FontMeasurement.ReadMetrics(Synthetic(font)),
+                customMessage: $"a '{table}' table of {keep} bytes");
+
+            // The message names the table and its length, which is what makes a malformed user font
+            // diagnosable from FS-06 §1 step 1's W5007 rather than merely refused.
+            failure.Message.ShouldContain($"'{table}' table is {keep} bytes", customMessage: table);
+        }
+    }
+
+    [Fact]
+    public void An_OS2_window_of_zero_is_read_as_no_extent_rather_than_refused()
+    {
+        // FS-06 §5 rule 2 is "otherwise OS/2.usWinAscent/usWinDescent", with no floor under it, so a
+        // font that takes the fallback and states zero for both has no vertical extent at all and
+        // this reader says so rather than inventing one — inventing one is the "as Excel does"
+        // CONTRIBUTING.md bans. Pinned because the consequence is quiet and lands two modules away:
+        // lineHeightPt is 0 at every size, and FS-06 §5's derivation then yields ROW_PADDING_PX
+        // alone (DefaultRowHeightTests.Metrics_with_no_vertical_extent_derive_the_padding_alone).
+        //
+        // Rule 1 is unreachable here by construction — the ascender is zero — so the zeros are the
+        // OS/2 window's and not hhea's.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(
+            Synthetic(
+                SyntheticSfnt.MetricsFont(
+                    SyntheticUnitsPerEm,
+                    SyntheticSfnt.Hhea(1, 0, -200, 400),
+                    SyntheticSfnt.Os2(
+                        SyntheticSfnt.Os2VersionWithHeights,
+                        windowsAscent: 0,
+                        windowsDescent: 0,
+                        strikeoutSize: 60,
+                        strikeoutPosition: 260,
+                        xHeight: 470,
+                        capHeight: 660),
+                    SyntheticSfnt.Post(-90, 70))));
+
+        metrics.Ascent.ShouldBe(0.0);
+        metrics.Descent.ShouldBe(0.0);
+        metrics.LineGap.ShouldBe(0.0, "rule 2 states no line gap, so hhea's 400 is not carried across");
+        metrics.LineHeightPt(11.0).ShouldBe(0.0);
+
+        // Rule 3's six values are unaffected — the extent is gone, the geometry is not.
+        metrics.CapHeight.ShouldBe(0.66);
+        metrics.UnderlinePos.ShouldBe(-0.09);
+    }
+
+    [Fact]
     public void A_font_declaring_a_zero_em_square_is_refused()
     {
         // The one value FS-06 §5's ratios cannot divide by. Shared with FS-06 §4's MDW, which is why
@@ -556,6 +617,35 @@ public sealed class FontMetricsTests
             strikeoutPosition: 260,
             xHeight: 470,
             capHeight: 660);
+
+    /// <summary>
+    /// The default synthetic face with one of its tables cut short of a field FS-06 §5 reads:
+    /// <c>hhea</c> before <c>ascender</c> at offset 4, <c>OS/2</c> before <c>usWinAscent</c> at
+    /// offset 74, and <c>post</c> before <c>underlinePosition</c> at offset 8. Each length is one
+    /// byte-range short of the first §5 field in that table, so the refusal is the reader's bound
+    /// check and not an incidental effect of a shorter file.
+    /// </summary>
+    /// <returns>The table's tag, the length it was cut to, and the font file.</returns>
+    private static IEnumerable<(string Table, int Keep, byte[] Font)> TruncatedTables()
+    {
+        yield return ("hhea", 4, SyntheticSfnt.MetricsFont(
+            SyntheticUnitsPerEm,
+            SyntheticSfnt.Hhea(1, 800, -200, 0)[..4],
+            DefaultOs2(),
+            SyntheticSfnt.Post(-90, 70)));
+
+        yield return ("OS/2", 74, SyntheticSfnt.MetricsFont(
+            SyntheticUnitsPerEm,
+            SyntheticSfnt.Hhea(1, 800, -200, 0),
+            DefaultOs2()[..74],
+            SyntheticSfnt.Post(-90, 70)));
+
+        yield return ("post", 8, SyntheticSfnt.MetricsFont(
+            SyntheticUnitsPerEm,
+            SyntheticSfnt.Hhea(1, 800, -200, 0),
+            DefaultOs2(),
+            SyntheticSfnt.Post(-90, 70)[..8]));
+    }
 
     /// <summary>The six tables of the default synthetic face, so one can be dropped.</summary>
     /// <returns>Tag and bytes, in the directory order the format asks for.</returns>
