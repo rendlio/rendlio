@@ -6,7 +6,7 @@ set:
 
 ```
 lineHeightPx       = ceil(lineHeightPt(normalFontSizePt) * 96 / 72)
-defaultRowHeightPx = lineHeightPx + ROW_PADDING_PX      // ROW_PADDING_PX = 5 (provisional, OPEN-2)
+defaultRowHeightPx = lineHeightPx + ROW_PADDING_PX      // ROW_PADDING_PX = 2 (provisional, OPEN-2)
 defaultRowHeightPt = defaultRowHeightPx * 0.75
 ```
 
@@ -57,36 +57,34 @@ derivation runs:
 Ascent + Descent + LineGap = (1950 + 550 + 0) / 2048 = 2500/2048 = 1.220703125 em
 lineHeightPt(11)   = 13.427734375 pt
 lineHeightPx       = ceil(13.427734375 × 96 / 72) = ceil(17.903645833…) = 18
-defaultRowHeightPx = 18 + 5 = 23
-defaultRowHeightPt = 23 × 0.75 = 17.25 pt
+defaultRowHeightPx = 18 + 2 = 20
+defaultRowHeightPt = 20 × 0.75 = 15.00 pt
 ```
 
 Every number in the assertions is that arithmetic, over those four design units. Two numbers per
 row is all it takes, so any of them can be checked by hand.
 
-### FS-06 §5's acceptance anchor is **not** met, and that is FS-06 OPEN-13
+### FS-06 §5's acceptance anchor is met, and FS-06 OPEN-13 is how
 
 §5 states: *"Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."* The
-derivation above yields **23 px = 17.25 pt** — 3 px and 2.25 pt out; one gap in two units,
-`3 × 0.75 = 2.25`, not two. It is not close, and no rounding reading of the three lines rescues it.
+derivation above yields exactly that — `18 + 2 = 20 px`, `20 × 0.75 = 15.0 pt`, with nothing rounded
+on the way except the single `ceil`.
 
-The padding that does reach the anchor from this line height is **2**: `18 + 2 = 20 px = 15.0 pt`.
-And 2 px is what **FS-03 §3.2 step 4 independently states** — `need =
-RoundUpToMultipleOf((contentH + 1.5), 0.75)`, described there as "1 px padding top + bottom", whose
-own sanity anchor reads *"Calibri 11 … with lineHeight ≈ 13.4 pt → need ≈ 14.9 → 15 pt = Excel's
-default"*. That 13.4 is the 13.427734375 above. **So the two FS modules agree on the line height and
-on the 15 pt answer, and disagree only on the padding** — which is precisely what FS-06 OPEN-2
-exists to settle.
+It reaches it because the padding is **2**. FS-06 §5 carried **5** until RE-392, which yielded
+23 px = 17.25 pt for this same input: a contradiction with §5's own anchor, and with **FS-03 §3.2
+step 4, which independently states 2** — `need = RoundUpToMultipleOf((contentH + 1.5), 0.75)`,
+described there as "1 px padding top + bottom", whose own sanity anchor reads *"Calibri 11 … with
+lineHeight ≈ 13.4 pt → need ≈ 14.9 → 15 pt = Excel's default"*. That 13.4 is the 13.427734375 above.
+The two FS modules already agreed on the line height, on the 15 pt answer and on Excel's behaviour,
+and disagreed only on one provisional constant; 2 reconciles them everywhere, on arithmetic alone
+and with no Excel probe. FS-06 OPEN-13 records the contradiction and the ruling that closed it.
 
-`ROW_PADDING_PX` has **not** been tuned to close the gap. A constant fitted to one size is wrong at
-every other one, and this one seeds every row of every sheet that states no height of its own. The
-constant moves when OPEN-2's oracle rig fits the padding rule across 8/9/10/11/12/14/18/24 pt, and
-FS-06 OPEN-13 records the contradiction until it runs. The full working is in
+`ROW_PADDING_PX` was **not** tuned, and must not be. A constant fitted to one size is wrong at every
+other one, and this one seeds every row of every sheet that states no height of its own — which is
+also why **2 is still provisional**: it is fitted at this one anchor, and whether the padding is a
+constant across sizes at all is what OPEN-2's oracle rig settles by sweeping
+8/9/10/11/12/14/18/24 pt. The full working is in
 [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
-
-One detail worth keeping: at **9 pt** the current rule yields exactly 20 px = 15.0 pt — the anchor's
-own numbers, at the wrong size. That the answer is reachable at all makes the 11 pt miss a
-statement about the padding rather than about the arithmetic.
 
 ### Carlito cannot tell FS-06 §5's two rules apart, and Caladea can
 
@@ -136,30 +134,32 @@ with, and the workbook references no part it does not supply.
    font states Carlito at 11; the `worksheet` element has no `sheetFormatPr` child; no `row` carries
    `@ht` or `@customHeight`; and there are rows, so their silence means something.
 2. The three lines of the derivation at 11 pt, one at a time, so a failure names which moved:
-   `13.427734375` pt → `18` px → `23` px → `17.25` pt.
-3. **The anchor is not reached**, with both readings computed: what the rule yields, what the anchor
-   asks for, and the padding 2 that would deliver it. The test that has to change when OPEN-2 lands
-   is the one that names the discrepancy.
+   `13.427734375` pt → `18` px → `20` px → `15.0` pt.
+3. **The anchor is reached**, computed rather than restated: the padding is derived as the distance
+   from the line height to the anchor (`20 − 18`) and compared against the constant, so a padding
+   that stopped reaching the anchor reds with both numbers named. The test that has to change when
+   OPEN-2's sweep lands is the one that names the anchor.
 4. The derivation at all eight sizes OPEN-2's discovery task names — the left-hand column of the
-   comparison that rig will make.
+   comparison that rig will make. Only the 11 pt row is corroborated by an FS module; the other
+   seven are predictions.
 5. `ROW_PADDING_PX` is the only thing separating the two pixel counts, across both families and all
    eight sizes.
 6. `defaultRowHeightPt` is always a whole number of 96-dpi pixels, across all eight faces and sizes
    — a property of the formula, not a rounding applied to it. FS-03 §3.1 stores row heights in
    points, and a default off the pixel grid would put every un-sized row half a pixel off it.
-7. The derivation reads the **resolved** face, so Carlito and Caladea differ: 23 px against 22 at
+7. The derivation reads the **resolved** face, so Carlito and Caladea differ: 20 px against 19 at
    11 pt.
 8. `null` metrics and a size that is not a positive finite number are refused, with the
    `ArgumentOutOfRangeException` carrying `normalFontSizePt` — the name the derivation's own
    signature declares, not the delegated-to parameter a consumer never sees. `ROW_PADDING_PX` is
-   pinned at 5, so moving it is a deliberate act with a failing test attached.
+   pinned at 2, so moving it is a deliberate act with a failing test attached.
 9. **A line height the derivation cannot carry is refused rather than narrowed**, from four
    directions — a NaN, an infinite, a negative and an over-large vertical extent — plus the boundary
    pair one pixel apart. `FontMetrics` validates nothing by design, and a workbook stating
    `sz="1e30"` is admitted by FS-01 §6.4 (OPEN-32 (b)) with nothing on the path clamping it, so
    neither argument has to be out of range on its own for the product to be. Each case is asserted
-   *beside the number the unguarded cast used to return* — `−1610612733` pt for the over-large one,
-   a 5 px row for the NaN — because the defect being foreclosed is a silent wrong answer, not a
+   *beside the number the unguarded cast would return* — `−1610612735.25` pt for the over-large one,
+   a 2 px row for the NaN — because the defect being foreclosed is a silent wrong answer, not a
    large one, and FS-03 §3.1's [0, 409.5] clamp would have absorbed it into a zero-height row.
 
 `tests/Rendlio.Text.Tests/FontMetricsTests.cs` — the metrics the derivation reads, against the same
@@ -184,7 +184,8 @@ What FS-06 §5 owes and this package does **not** yet get:
 - FS-03 §3.1 calling `FontMeasurement.DefaultRowHeightPt` for a sheet with no stored default, and the
   three rows above coming out at the derived height.
 - FS-03 §3.2's auto-height growth over the same metrics, whose own padding (§3.2 step 4) is the
-  2 px this fixture's OPEN-13 note is about.
+  same 2 px this fixture's OPEN-13 note is about — the two modules now state one padding, and a row
+  height derived two ways would be two row heights.
 
 No W-code. FS-06 §5 registers none: a derived default is not an approximation of something the file
 stated, so there is nothing to report at the moment of decision (FS-09 §6). If OPEN-2's rig shows

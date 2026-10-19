@@ -24,13 +24,17 @@ namespace Rendlio.Text.Tests;
 /// </para>
 /// <para>
 /// <b>FS-06 §5's acceptance anchor for OPEN-2 — "Calibri/Carlito 11pt must yield 20 px = 15 pt" —
-/// is not met by the rule as written, and this file is where that is pinned.</b> The vendored
-/// Carlito's own <c>hhea</c> yields 18 px of line height at 11 pt, so the provisional
-/// <c>ROW_PADDING_PX = 5</c> reaches 23 px = 17.25 pt.
-/// <see cref="The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13"/> computes both
-/// and states which one the code produces. The constant is <b>not</b> tuned to close the gap:
-/// FS-06 OPEN-2's oracle rig is what fits the padding rule, and FS-06 OPEN-13 records the
-/// contradiction until it runs.
+/// is met, and this file is where that is pinned.</b> The vendored Carlito's own <c>hhea</c> yields
+/// 18 px of line height at 11 pt, and the provisional <c>ROW_PADDING_PX = 2</c> reaches
+/// 20 px = 15.0 pt exactly.
+/// <see cref="The_derivation_reaches_FS06_5s_acceptance_anchor_FS06_OPEN13"/> computes it.
+/// </para>
+/// <para>
+/// The padding was <c>5</c> until RE-392, which reached 17.25 pt for the same input — a
+/// contradiction with §5's own anchor and with FS-03 §3.2 step 4's "1 px padding top + bottom",
+/// recorded and closed as FS-06 OPEN-13. It did <b>not</b> move by tuning, and it must not move that
+/// way again: 2 is fitted at a single size, and whether the padding is a constant across sizes at
+/// all is FS-06 OPEN-2's eight-size sweep (RE-479).
 /// </para>
 /// </remarks>
 public sealed class DefaultRowHeightTests
@@ -51,12 +55,18 @@ public sealed class DefaultRowHeightTests
     private const int FixtureLineHeightPx = 18;
 
     /// <summary>The row height FS-06 §5's second line yields for the fixture, in whole pixels.</summary>
-    private const int FixtureRowHeightPx = 23;
+    private const int FixtureRowHeightPx = 20;
 
     /// <summary>The row height FS-06 §5's third line yields for the fixture, in points.</summary>
-    private const double FixtureRowHeightPt = 17.25;
+    private const double FixtureRowHeightPt = 15.0;
 
-    /// <summary>FS-06 §5's acceptance anchor for OPEN-2, in pixels.</summary>
+    /// <summary>
+    /// FS-06 §5's acceptance anchor for OPEN-2, in pixels. Equal to <see cref="FixtureRowHeightPx"/>
+    /// and kept separate from it on purpose: one is what the rule produces, the other what §5
+    /// demands of it, and
+    /// <see cref="The_derivation_reaches_FS06_5s_acceptance_anchor_FS06_OPEN13"/> is where the two
+    /// are asserted to be the same number rather than assumed to be.
+    /// </summary>
     private const int AnchorRowHeightPx = 20;
 
     /// <summary>FS-06 §5's acceptance anchor for OPEN-2, in points.</summary>
@@ -81,26 +91,26 @@ public sealed class DefaultRowHeightTests
 
     /// <summary>
     /// Carlito's derivation at the eight sizes FS-06 OPEN-2's discovery task names. Every row is
-    /// <c>ceil(2500/2048 × pt × 96/72)</c> then <c>+ 5</c> then <c>× 0.75</c>, so any of them can be
+    /// <c>ceil(2500/2048 × pt × 96/72)</c> then <c>+ 2</c> then <c>× 0.75</c>, so any of them can be
     /// checked by hand from two numbers: the em square 2048 and the summed extent 2500.
     /// </summary>
     /// <returns>Size in points, line height in pixels, row height in pixels, row height in points.</returns>
     public static TheoryData<double, int, int, double> CarlitoDerivation() => new()
     {
-        { 8.0, 14, 19, 14.25 },
-        { 9.0, 15, 20, 15.00 },
-        { 10.0, 17, 22, 16.50 },
-        { 11.0, 18, 23, 17.25 },
-        { 12.0, 20, 25, 18.75 },
-        { 14.0, 23, 28, 21.00 },
-        { 18.0, 30, 35, 26.25 },
-        { 24.0, 40, 45, 33.75 },
+        { 8.0, 14, 16, 12.00 },
+        { 9.0, 15, 17, 12.75 },
+        { 10.0, 17, 19, 14.25 },
+        { 11.0, 18, 20, 15.00 },
+        { 12.0, 20, 22, 16.50 },
+        { 14.0, 23, 25, 18.75 },
+        { 18.0, 30, 32, 24.00 },
+        { 24.0, 40, 42, 31.50 },
     };
 
     /// <summary>
-    /// The three documents that state FS-06 OPEN-13's measurement in prose. The FS row is the
+    /// The three documents that state FS-06 §5's anchor and its padding in prose. The FS is the
     /// normative one; the other two are what a reader following its pointers opens next, and all
-    /// three quote the same three numbers.
+    /// three have to quote the same two numbers the code uses.
     /// </summary>
     /// <returns>One repo-relative path per document.</returns>
     public static TheoryData<string> Open13Documents() => new()
@@ -182,45 +192,49 @@ public sealed class DefaultRowHeightTests
 
         FontMeasurement.DefaultRowHeightPt(metrics, NormalFontSizePt).ShouldBe(
             FixtureRowHeightPt,
-            "23 × 0.75");
+            "20 × 0.75");
     }
 
     [Fact]
-    public void The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13()
+    public void The_derivation_reaches_FS06_5s_acceptance_anchor_FS06_OPEN13()
     {
         // FS-06 §5: "Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."
-        // It does not, and this test exists to say so in arithmetic rather than in prose — so that
-        // the day OPEN-2's rig fits the padding, the test that has to change is the one that names
-        // the discrepancy, not a row of numbers somebody has to notice.
+        // It does, and this test exists to say so in arithmetic rather than in prose — so that the
+        // day OPEN-2's eight-size sweep (RE-479) refits the padding, the test that reds is the one
+        // that names the anchor and not a row of numbers somebody has to notice.
         //
-        // Recorded as FS-06 OPEN-13. ROW_PADDING_PX is NOT tuned to close this: a constant fitted to
-        // one size is wrong at every other one, and this one seeds every row of every sheet that
-        // states no height of its own.
+        // It reaches it because the padding is 2. It was 5 until RE-392, which reached 17.25 pt for
+        // the same input; FS-06 OPEN-13 records that contradiction and the ruling that closed it.
+        // ROW_PADDING_PX did NOT move by tuning and must not move that way again — a constant fitted
+        // to one size is wrong at every other one, and this one seeds every row of every sheet that
+        // states no height of its own. What settles whether it is a constant at all is the sweep.
         FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
 
         int lineHeightPx = FontMeasurement.LineHeightPx(metrics, NormalFontSizePt);
         lineHeightPx.ShouldBe(FixtureLineHeightPx);
 
-        FontMeasurement.DefaultRowHeightPx(metrics, NormalFontSizePt).ShouldNotBe(
-            AnchorRowHeightPx,
-            customMessage:
-                "FS-06 §5's anchor is now met. That is good news and this test is the one to delete "
-                + "— but check first that ROW_PADDING_PX moved because OPEN-2's oracle rig fitted "
-                + "the padding rule, and not because somebody tuned it to make this pass.");
+        // The padding is the whole of the distance from the line height to the anchor, computed from
+        // the anchor rather than read off the constant — so a padding that stopped reaching the
+        // anchor would red here with both numbers named. Two is also what FS-03 §3.2 step 4
+        // independently states — "1 px padding top + bottom", whose own sanity anchor reads
+        // "lineHeight ≈ 13.4 pt → need ≈ 14.9 → 15 pt = Excel's default" — so the two FS modules
+        // agree on the line height, on the padding and on the 15 pt answer.
+        (AnchorRowHeightPx - lineHeightPx).ShouldBe(
+            FontMeasurement.RowPaddingPx,
+            $"the padding that carries {lineHeightPx} px to FS-06 §5's anchor of {AnchorRowHeightPx} px");
 
-        // What the anchor asks for, and the only padding that delivers it from this line height.
-        // Two, which is also what FS-03 §3.2 step 4 independently states — "1 px padding top +
-        // bottom", whose own sanity anchor reads "lineHeight ≈ 13.4 pt → need ≈ 14.9 → 15 pt =
-        // Excel's default". So the two FS modules agree on the line height and on the 15 pt answer
-        // and disagree only on the padding, which is precisely what OPEN-2 exists to settle.
-        int paddingThatMeetsTheAnchor = AnchorRowHeightPx - lineHeightPx;
-        paddingThatMeetsTheAnchor.ShouldBe(2);
+        FontMeasurement.DefaultRowHeightPx(metrics, NormalFontSizePt).ShouldBe(
+            AnchorRowHeightPx, "FS-06 §5's anchor in pixels");
+        FontMeasurement.DefaultRowHeightPt(metrics, NormalFontSizePt).ShouldBe(
+            AnchorRowHeightPt, "FS-06 §5's anchor in points, exactly");
+
         (AnchorRowHeightPx * 0.75).ShouldBe(AnchorRowHeightPt, "the anchor's two halves agree with each other");
 
-        // The gap, stated once so a reader does not have to subtract: 3 px and 2.25 pt — one
-        // gap in two units, 3 × 0.75 = 2.25, not two.
-        (FixtureRowHeightPx - AnchorRowHeightPx).ShouldBe(3);
-        (FixtureRowHeightPt - AnchorRowHeightPt).ShouldBe(2.25);
+        // The rule's numbers and the anchor's are the same numbers. Held as an assertion rather than
+        // by collapsing the two pairs of constants into one, because they are two different claims:
+        // what §5's three lines produce, and what §5 demands of them.
+        FixtureRowHeightPx.ShouldBe(AnchorRowHeightPx, "what the rule yields is what the anchor asks for");
+        FixtureRowHeightPt.ShouldBe(AnchorRowHeightPt, "in points too");
     }
 
     [Theory]
@@ -236,9 +250,9 @@ public sealed class DefaultRowHeightTests
         // produces — the left-hand column of that comparison, computed rather than observed, so that
         // when the rig runs there is something concrete to hold its readings against.
         //
-        // Note the 9 pt row: 20 px = 15.0 pt, the anchor's numbers, at the wrong size. That the
-        // answer is reachable at all makes the 11 pt miss a statement about the padding rather than
-        // about the arithmetic.
+        // Only the 11 pt row is corroborated: it is the one size either FS module states an
+        // expectation for, and the padding is fitted there. The other seven are predictions, and any
+        // of them the sweep contradicts is a finding about the rule rather than about this table.
         FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
 
         FontMeasurement.LineHeightPx(metrics, sizePt).ShouldBe(lineHeightPx, $"{sizePt} pt: lineHeightPx");
@@ -296,16 +310,16 @@ public sealed class DefaultRowHeightTests
     public void The_derivation_is_read_from_the_resolved_face_so_two_families_differ()
     {
         // FS-03 takes the Normal style's *resolved* font, so a workbook asking for Calibri and a
-        // workbook asking for Cambria get different default row heights — 23 px against 22 at 11 pt,
+        // workbook asking for Cambria get different default row heights — 20 px against 19 at 11 pt,
         // because Caladea's summed extent is 1.15 em against Carlito's 1.220703125. A derivation
         // keyed on anything but the face's own tables would collapse the two.
         FontMetrics carlito = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
         FontMetrics caladea = FontMeasurement.ReadMetrics(Resolved("Caladea-Regular.ttf"));
 
-        FontMeasurement.DefaultRowHeightPx(carlito, NormalFontSizePt).ShouldBe(23);
-        FontMeasurement.DefaultRowHeightPx(caladea, NormalFontSizePt).ShouldBe(22);
+        FontMeasurement.DefaultRowHeightPx(carlito, NormalFontSizePt).ShouldBe(20);
+        FontMeasurement.DefaultRowHeightPx(caladea, NormalFontSizePt).ShouldBe(19);
 
-        FontMeasurement.DefaultRowHeightPt(caladea, NormalFontSizePt).ShouldBe(16.5, "22 × 0.75");
+        FontMeasurement.DefaultRowHeightPt(caladea, NormalFontSizePt).ShouldBe(14.25, "19 × 0.75");
     }
 
     [Fact]
@@ -328,7 +342,7 @@ public sealed class DefaultRowHeightTests
     {
         // NaN is the one that matters: it is neither negative nor zero, so a positivity check alone
         // lets it through, and ceil(NaN) cast to int is 0 on this runtime — every un-sized row
-        // 5 px tall, with nothing reported.
+        // ROW_PADDING_PX tall, with nothing reported.
         //
         // ParamName is this method's own parameter, not FontMetrics.LineHeightPt's `sizePt`. The
         // guard used to be delegated, which read tidier and gave a public consumer of
@@ -378,9 +392,10 @@ public sealed class DefaultRowHeightTests
         saturated.ShouldBe(int.MaxValue, "the double -> int conversion saturates rather than throwing");
 
         int wrapped = saturated + FontMeasurement.RowPaddingPx;
-        wrapped.ShouldBe(-2147483644, "adding the padding then wraps in the default unchecked context");
+        wrapped.ShouldBe(-2147483647, "adding the padding then wraps in the default unchecked context");
 
-        (wrapped * 0.75).ShouldBe(-1610612733.0, "which is the row height DefaultRowHeightPt used to return");
+        (wrapped * 0.75).ShouldBe(
+            -1610612735.25, "which is the row height DefaultRowHeightPt would return without the guard");
     }
 
     [Fact]
@@ -391,7 +406,7 @@ public sealed class DefaultRowHeightTests
         // of these reaches the same narrowing cast by a different route, and each used to come back
         // as a plausible-looking number:
         //
-        //   NaN      -> ceil(NaN) is NaN, (int)NaN is 0    -> a 5 px row, silently
+        //   NaN      -> ceil(NaN) is NaN, (int)NaN is 0    -> a 2 px row, silently
         //   negative -> a negative pixel count survives     -> a negative row height, silently
         //   huge     -> saturate then wrap                  -> a large negative row height
         //
@@ -408,7 +423,7 @@ public sealed class DefaultRowHeightTests
         // And the readings each of them used to produce, so "silently wrong" is a measurement here
         // rather than a claim.
         ((int)Math.Ceiling(double.NaN)).ShouldBe(0, "a NaN line height narrowed to a zero-height row");
-        ((int)Math.Ceiling(-100.0 * 11.0 * 96.0 / 72.0) + FontMeasurement.RowPaddingPx).ShouldBe(-1461);
+        ((int)Math.Ceiling(-100.0 * 11.0 * 96.0 / 72.0) + FontMeasurement.RowPaddingPx).ShouldBe(-1464);
     }
 
     [Fact]
@@ -465,8 +480,10 @@ public sealed class DefaultRowHeightTests
     {
         // The boundary, from both sides, one pixel apart — so the guard is pinned as a range and not
         // merely as "big things throw". Metrics summing to exactly 1.0 em make the arithmetic
-        // legible: lineHeightPx is ceil(sizePt × 96 / 72), so 1 610 612 731 pt lands exactly on
-        // int.MaxValue − ROW_PADDING_PX and the next whole point is one pixel past it.
+        // legible: lineHeightPx is ceil(sizePt × 96 / 72), so the size that lands exactly on
+        // int.MaxValue − ROW_PADDING_PX is (int.MaxValue − 2) × 0.75 = 1 610 612 733.75 pt, and the
+        // next whole point is one pixel past it. Both operands are exact in binary — 0.75 and a
+        // 31-bit integer — so neither side of the boundary depends on a rounding.
         FontMetrics oneEm = new(
             Ascent: 1.0,
             Descent: 0.0,
@@ -478,16 +495,16 @@ public sealed class DefaultRowHeightTests
             StrikePos: 0.25,
             StrikeThickness: 0.05);
 
-        FontMeasurement.LineHeightPx(oneEm, 1610612731.0).ShouldBe(
+        FontMeasurement.LineHeightPx(oneEm, 1610612733.75).ShouldBe(
             int.MaxValue - FontMeasurement.RowPaddingPx,
-            "ceil(1610612731 × 96 / 72) = ceil(2147483641.333…)");
+            "ceil(1610612733.75 × 96 / 72) = ceil(2147483645) = 2147483645");
 
         // The whole derivation still completes on it: the addition lands exactly on int.MaxValue,
         // which is the bound MaxLineHeightPx was chosen to make unreachable-by-one.
-        FontMeasurement.DefaultRowHeightPx(oneEm, 1610612731.0).ShouldBe(int.MaxValue);
-        FontMeasurement.DefaultRowHeightPt(oneEm, 1610612731.0).ShouldBe(1610612735.25);
+        FontMeasurement.DefaultRowHeightPx(oneEm, 1610612733.75).ShouldBe(int.MaxValue);
+        FontMeasurement.DefaultRowHeightPt(oneEm, 1610612733.75).ShouldBe(1610612735.25);
 
-        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.LineHeightPx(oneEm, 1610612732.0))
+        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.LineHeightPx(oneEm, 1610612734.0))
             .ParamName.ShouldBe("normalFontSizePt", "one whole point further is one pixel too many");
     }
 
@@ -524,55 +541,53 @@ public sealed class DefaultRowHeightTests
             StrikeThickness: 0.05);
 
     [Fact]
-    public void The_provisional_padding_is_five_pixels()
+    public void The_provisional_padding_is_two_pixels()
     {
         // Pinned so that moving it is a deliberate act with a failing test attached, and so the
-        // number FS-06 §5 writes and the number the code uses cannot drift apart silently. When
-        // OPEN-2's rig fits the padding rule, this line and FS-06 §5 move together.
-        FontMeasurement.RowPaddingPx.ShouldBe(5);
+        // number FS-06 §5 writes and the number the code uses cannot drift apart silently. It moved
+        // 5 -> 2 under RE-392 (FS-06 OPEN-13); when OPEN-2's eight-size sweep refits the padding
+        // rule, this line and FS-06 §5 move together again.
+        FontMeasurement.RowPaddingPx.ShouldBe(2);
     }
 
     [Theory]
     [MemberData(nameof(Open13Documents))]
-    public void The_miss_each_document_records_is_the_miss_the_derivation_produces(string path)
+    public void The_anchor_each_document_records_is_the_one_the_derivation_reaches(string path)
     {
-        // OPEN-13 is a measurement handed to a human who will not run this suite: whoever builds
-        // OPEN-2's oracle rig reads these three documents and fits a padding rule to what they say.
-        // A number that is wrong in the prose is therefore not a typo, it is a wrong instruction —
-        // and it is wrong in a place the compiler, the format gate and every other test are blind
-        // to. Three documents state the same measurement; this holds all three to the arithmetic
-        // the rest of this file computes.
+        // FS-06 OPEN-2 is a measurement handed to a human who will not run this suite: whoever
+        // builds its oracle rig reads these three documents and fits a padding rule to what they
+        // say. A number that is wrong in the prose is therefore not a typo, it is a wrong
+        // instruction — and it is wrong in a place the compiler, the format gate and every other
+        // test are blind to. This holds all three documents to the two numbers the code uses.
         //
-        // Whitespace-normalised because the probe document wraps the sentence across a line, and
-        // the claim is the words, not the line breaks.
+        // Whitespace-normalised because the documents wrap these sentences across lines, and the
+        // claim is the words, not the line breaks.
         string text = Normalised(Document(path));
 
-        string derived = FormattableString.Invariant($"{FixtureRowHeightPx} px = {FixtureRowHeightPt} pt");
         string anchor = FormattableString.Invariant($"{AnchorRowHeightPx} px = {AnchorRowHeightPt} pt");
-        string miss = FormattableString.Invariant(
-            $"{FixtureRowHeightPx - AnchorRowHeightPx} px and {FixtureRowHeightPt - AnchorRowHeightPt} pt out");
+        string padding = FormattableString.Invariant($"ROW_PADDING_PX = {FontMeasurement.RowPaddingPx}");
 
-        text.ShouldContain(
-            derived,
-            customMessage: $"{path} no longer states what the derivation yields ('{derived}').");
         text.ShouldContain(
             anchor,
             customMessage: $"{path} no longer states what FS-06 §5's anchor asks for ('{anchor}').");
-
-        // Split from the assertion below so a failure says which of the two happened: the sentence
-        // was reworded away, or it is still there and states a gap the arithmetic does not produce.
         text.ShouldContain(
+            padding,
+            customMessage:
+                $"{path} no longer states the padding the code uses ('{padding}'). The three "
+                + "documents are the rig's instructions; a stale constant in them sends it after a "
+                + "number this derivation does not produce.");
+
+        // Stated as an absence, because that is the failure mode this front actually produced: the
+        // prose kept a measurement the arithmetic had moved past, in four places at once, and the
+        // compiler could not see any of them. OPEN-13's whole content was a gap between the rule
+        // and the anchor; there is none now, so a document still stating one is out of date.
+        text.ShouldNotContain(
             " pt out",
             customMessage:
-                $"{path} no longer states the gap between the two at all. If the sentence moved, "
-                + "move this pin with it — OPEN-13's whole value is that the three documents agree "
-                + "on one measurement.");
-        text.ShouldContain(
-            miss,
-            customMessage:
-                $"{path} states a gap other than the one the derivation produces. {derived} against "
-                + $"the anchor's {anchor} is {miss}, which is what this file computes at "
-                + $"{nameof(The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN13)}.");
+                $"{path} still states a gap between the derivation and FS-06 §5's anchor. There is "
+                + $"none — {nameof(The_derivation_reaches_FS06_5s_acceptance_anchor_FS06_OPEN13)} "
+                + "computes the anchor exactly. If the sentence is a historical note about the "
+                + "padding that used to be 5, word it without \"pt out\".");
     }
 
     [Fact]
@@ -607,7 +622,7 @@ public sealed class DefaultRowHeightTests
     {
         // The guard's lower bound is `>= 0`, not `> 0`, and this is that boundary stated rather
         // than left to be inferred from the tests either side of it: a face whose three vertical
-        // ratios are all zero derives a row height of ROW_PADDING_PX alone — 5 px, 3.75 pt — and is
+        // ratios are all zero derives a row height of ROW_PADDING_PX alone — 2 px, 1.5 pt — and is
         // accepted. FS-06 §5 states no floor, so refusing here would be this reader's rule; the
         // reachable route to it is pinned in FontMetricsTests
         // (An_OS2_window_of_zero_is_read_as_no_extent_rather_than_refused), where a rule-2 font
@@ -626,7 +641,7 @@ public sealed class DefaultRowHeightTests
         flat.LineHeightPt(NormalFontSizePt).ShouldBe(0.0);
         FontMeasurement.LineHeightPx(flat, NormalFontSizePt).ShouldBe(0);
         FontMeasurement.DefaultRowHeightPx(flat, NormalFontSizePt).ShouldBe(FontMeasurement.RowPaddingPx);
-        FontMeasurement.DefaultRowHeightPt(flat, NormalFontSizePt).ShouldBe(3.75, "5 × 0.75");
+        FontMeasurement.DefaultRowHeightPt(flat, NormalFontSizePt).ShouldBe(1.5, "2 × 0.75");
     }
 
     /// <summary>

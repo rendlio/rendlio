@@ -41,18 +41,24 @@ public static class FontMeasurement
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Provisional — FS-06 OPEN-2.</b> The value is a placeholder written into the FS, not a
-    /// measurement: OPEN-2's discovery task is to build workbooks in Excel whose Normal font is set
-    /// at 8/9/10/11/12/14/18/24 pt, read the <c>defaultRowHeight</c> Excel stores in each, fit the
-    /// padding rule to those eight readings, and encode the result here. Nothing short of that
-    /// oracle rig can move it, and no automated run can drive one.
+    /// <b>Provisional — FS-06 OPEN-2.</b> Two pixels is fitted at one point: FS-06 §5's acceptance
+    /// anchor, Carlito 11 pt, where the bundled face's own <c>hhea</c> gives 18 px of line height
+    /// and <c>18 + 2 = 20 px = 15.0 pt</c> exactly. Whether the padding is a <i>constant</i> at all
+    /// — as opposed to a fraction of the line height, or a value that steps at some size — is what
+    /// remains open, and OPEN-2's discovery task settles it: build workbooks in Excel whose Normal
+    /// font is set at 8/9/10/11/12/14/18/24 pt, read the <c>defaultRowHeight</c> Excel stores in
+    /// each, fit the padding rule to those eight readings, and encode the result here. That sweep is
+    /// RE-479; no automated run can drive it.
     /// </para>
     /// <para>
     /// <b>It must never be tuned to make a derived number come out nicer.</b> A constant fitted to
     /// one case is a constant that is wrong everywhere else and says nothing about why — and this one
     /// seeds every row of every sheet that does not state its own height, so a change here is a change
-    /// to every page break in the corpus. FS-06 OPEN-13 records that the value does not currently
-    /// reproduce §5's own acceptance anchor; the fix for that is OPEN-2's rig, not an edit here.
+    /// to every page break in the corpus. It reached 2 by a reconciliation of two normative texts
+    /// rather than by fitting a diff: FS-03 §3.2 step 4 states the same physical padding as "1 px
+    /// top + bottom" (1.5 pt = 2 px) and reproduces the 15.0 pt answer from this same line height,
+    /// where FS-06 §5's earlier 5 yielded 17.25 pt for the same input. FS-06 OPEN-13 records that
+    /// contradiction and the ruling under RE-392 that closed it.
     /// </para>
     /// <para>
     /// Internal, and deliberately: FS-06 §5 gives the derivation to FS-06 and the result to FS-03,
@@ -61,7 +67,7 @@ public static class FontMeasurement
     /// moment OPEN-2 moved it.
     /// </para>
     /// </remarks>
-    internal const int RowPaddingPx = 5;
+    internal const int RowPaddingPx = 2;
 
     /// <summary>
     /// The largest line height, in whole pixels, that FS-06 §5's derivation can carry to the end:
@@ -325,8 +331,8 @@ public static class FontMeasurement
     /// </summary>
     /// <remarks>
     /// The padding is <see cref="RowPaddingPx"/>, which is provisional under FS-06 OPEN-2 and must
-    /// not be tuned. See that constant's own remarks, and FS-06 OPEN-13 for the anchor it does not
-    /// currently reproduce.
+    /// not be tuned. See that constant's own remarks, and FS-06 OPEN-13 for how it reached the value
+    /// that reproduces §5's acceptance anchor.
     /// </remarks>
     /// <param name="metrics">The Normal-style font's metrics.</param>
     /// <param name="normalFontSizePt">The Normal style's font size in points.</param>
