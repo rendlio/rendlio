@@ -97,6 +97,19 @@ public sealed class DefaultRowHeightTests
         { 24.0, 40, 45, 33.75 },
     };
 
+    /// <summary>
+    /// The three documents that state FS-06 OPEN-8's measurement in prose. The FS row is the
+    /// normative one; the other two are what a reader following its pointers opens next, and all
+    /// three quote the same three numbers.
+    /// </summary>
+    /// <returns>One repo-relative path per document.</returns>
+    public static TheoryData<string> Open8Documents() => new()
+    {
+        "docs/FS/FS-06-fonts-text.md",
+        "docs/internal/oracle-probes/FS-06-open-2-row-padding.md",
+        $"spec/fixtures/{Fixture}/README.md",
+    };
+
     [Fact]
     public void The_fixture_workbook_states_the_inputs_the_derivation_assumes()
     {
@@ -464,6 +477,150 @@ public sealed class DefaultRowHeightTests
         // OPEN-2's rig fits the padding rule, this line and FS-06 §5 move together.
         FontMeasurement.RowPaddingPx.ShouldBe(5);
     }
+
+    [Theory]
+    [MemberData(nameof(Open8Documents))]
+    public void The_miss_each_document_records_is_the_miss_the_derivation_produces(string path)
+    {
+        // OPEN-8 is a measurement handed to a human who will not run this suite: whoever builds
+        // OPEN-2's oracle rig reads these three documents and fits a padding rule to what they say.
+        // A number that is wrong in the prose is therefore not a typo, it is a wrong instruction —
+        // and it is wrong in a place the compiler, the format gate and every other test are blind
+        // to. Three documents state the same measurement; this holds all three to the arithmetic
+        // the rest of this file computes.
+        //
+        // Whitespace-normalised because the probe document wraps the sentence across a line, and
+        // the claim is the words, not the line breaks.
+        string text = Normalised(Document(path));
+
+        string derived = FormattableString.Invariant($"{FixtureRowHeightPx} px = {FixtureRowHeightPt} pt");
+        string anchor = FormattableString.Invariant($"{AnchorRowHeightPx} px = {AnchorRowHeightPt} pt");
+        string miss = FormattableString.Invariant(
+            $"{FixtureRowHeightPx - AnchorRowHeightPx} px and {FixtureRowHeightPt - AnchorRowHeightPt} pt out");
+
+        text.ShouldContain(
+            derived,
+            customMessage: $"{path} no longer states what the derivation yields ('{derived}').");
+        text.ShouldContain(
+            anchor,
+            customMessage: $"{path} no longer states what FS-06 §5's anchor asks for ('{anchor}').");
+
+        // Split from the assertion below so a failure says which of the two happened: the sentence
+        // was reworded away, or it is still there and states a gap the arithmetic does not produce.
+        text.ShouldContain(
+            " pt out",
+            customMessage:
+                $"{path} no longer states the gap between the two at all. If the sentence moved, "
+                + "move this pin with it — OPEN-8's whole value is that the three documents agree "
+                + "on one measurement.");
+        text.ShouldContain(
+            miss,
+            customMessage:
+                $"{path} states a gap other than the one the derivation produces. {derived} against "
+                + $"the anchor's {anchor} is {miss}, which is what this file computes at "
+                + $"{nameof(The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8)}.");
+    }
+
+    [Fact]
+    public void The_out_of_range_message_spells_its_numbers_the_same_under_any_culture()
+    {
+        // FS-00 §3 R4, on the one string in this front a consumer reads rather than computes.
+        // LineHeightPx builds its message with FormattableString.Invariant on purpose — the three
+        // numbers in it are a font's em sum, a derived pixel count and the bound they broke, and an
+        // exception that spelled them "1,220703125" on a comma-decimal host would make the same
+        // defect two bug reports. Nothing else asserts that choice, so removing the Invariant is a
+        // change no gate would have caught.
+        FontMetrics carlito = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        string message = InCommaDecimalCulture(
+            () => Should.Throw<ArgumentOutOfRangeException>(
+                () => FontMeasurement.DefaultRowHeightPt(carlito, 1e30)).Message);
+
+        // Carlito's summed extent, 2500/2048, and the line height 1e30 pt derives from it.
+        message.ShouldContain("1.220703125");
+        message.ShouldContain("1.6276041666666667E+30");
+
+        message.ShouldNotContain(
+            "1,220703125",
+            customMessage: "the summed extent was formatted with the host's culture.");
+        message.ShouldNotContain(
+            "1,6276041666666667E+30",
+            customMessage: "the line height was formatted with the host's culture.");
+    }
+
+    [Fact]
+    public void Metrics_with_no_vertical_extent_derive_the_padding_alone()
+    {
+        // The guard's lower bound is `>= 0`, not `> 0`, and this is that boundary stated rather
+        // than left to be inferred from the tests either side of it: a face whose three vertical
+        // ratios are all zero derives a row height of ROW_PADDING_PX alone — 5 px, 3.75 pt — and is
+        // accepted. FS-06 §5 states no floor, so refusing here would be this reader's rule; the
+        // reachable route to it is pinned in FontMetricsTests
+        // (An_OS2_window_of_zero_is_read_as_no_extent_rather_than_refused), where a rule-2 font
+        // whose OS/2 window is 0/0 produces exactly these metrics from committed bytes.
+        FontMetrics flat = new(
+            Ascent: 0.0,
+            Descent: 0.0,
+            LineGap: 0.0,
+            CapHeight: 0.7,
+            XHeight: 0.5,
+            UnderlinePos: -0.1,
+            UnderlineThickness: 0.05,
+            StrikePos: 0.25,
+            StrikeThickness: 0.05);
+
+        flat.LineHeightPt(NormalFontSizePt).ShouldBe(0.0);
+        FontMeasurement.LineHeightPx(flat, NormalFontSizePt).ShouldBe(0);
+        FontMeasurement.DefaultRowHeightPx(flat, NormalFontSizePt).ShouldBe(FontMeasurement.RowPaddingPx);
+        FontMeasurement.DefaultRowHeightPt(flat, NormalFontSizePt).ShouldBe(3.75, "5 × 0.75");
+    }
+
+    /// <summary>
+    /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it. Same
+    /// technique and same reason as <c>FontMetricsTests</c> and <c>MaxDigitWidthTests</c>: the repo
+    /// builds with <c>InvariantGlobalization</c>, so a hostile clone of the invariant culture
+    /// stands in for de-DE. <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution
+    /// context only, so a concurrently running test collection is unaffected.
+    /// </summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="body">The work to run under the hostile culture.</param>
+    /// <returns>The body's result.</returns>
+    private static T InCommaDecimalCulture<T>(Func<T> body)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ",";
+            culture.NumberFormat.NumberGroupSeparator = ".";
+            culture.NumberFormat.NegativeSign = "!";
+            CultureInfo.CurrentCulture = culture;
+
+            // Self-check: if the culture ever stops being hostile this test becomes a no-op.
+            0.75.ToString(CultureInfo.CurrentCulture).ShouldBe("0,75");
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    /// <summary>One repo document's text.</summary>
+    /// <param name="relative">Repo-relative path, forward-slashed.</param>
+    /// <returns>The file's text.</returns>
+    private static string Document(string relative) =>
+        File.ReadAllText(Path.Combine(RepoRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>
+    /// A document with every run of whitespace collapsed to one space, so a claim can be matched as
+    /// the words it is made of rather than as the line breaks a Markdown wrap happened to put in it.
+    /// </summary>
+    /// <param name="text">The document text.</param>
+    /// <returns>The normalised text.</returns>
+    private static string Normalised(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>One part of a package, as its root element.</summary>
     /// <param name="package">The opened package.</param>
