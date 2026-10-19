@@ -1,0 +1,65 @@
+# apps/converter-worker/Dockerfile.conformance — the CLI seam, run against the shipped image
+#
+# CONFORMANCE.md's header states the standing obligation this file discharges: CI runs the suite
+# "always at least against the binary baked into the current worker image". This is that run. It
+# takes /opt/rendlio VERBATIM out of the image apps-publish.yml just built — same bytes, same path,
+# same PATH entry — and executes apps/cli-conformance against it with CLI_UNDER_TEST pointing at
+# the in-image path. A green run here means the binary that ships answers the whole FS-10 contract,
+# and that PATH resolution and the file's identity are facts rather than assumptions.
+#
+#     docker build -f apps/converter-worker/Dockerfile.conformance \
+#       --build-arg WORKER_IMAGE=ghcr.io/rendlio/converter-worker:dev -t rendlio-conformance:dev .
+#     docker run --rm rendlio-conformance:dev
+#
+# WHY A SECOND IMAGE RATHER THAN A STAGE IN THE WORKER DOCKERFILE. BuildKit refuses a
+# `COPY --from=` naming a stage defined later in the file ("it needs to be defined before current
+# stage"), so a conformance stage that copies from the worker stage must come after it — and then
+# a bare `docker build` of that Dockerfile builds the TEST image rather than the product. The
+# product image being the default output of its own Dockerfile is worth more than one fewer file.
+#
+# WHY NOT RUN THE SUITE IN THE WORKER IMAGE ITSELF. The suite is xunit v2 on VSTest, so it needs
+# `dotnet test` and therefore the SDK. Layering an SDK into the worker image would mean the thing
+# under test is no longer the thing that ships. Everything a runtime image CAN answer is asked of
+# the real image instead, by apps-publish.yml's smoke step: the uid, PATH resolution, the version
+# line, and that the host boots on this base at all.
+
+# No default, deliberately. BuildKit lints that as InvalidDefaultArgInFrom and builds anyway; a
+# default would be worse than the warning, because it would let a forgotten --build-arg silently
+# test whatever image happened to carry that tag locally.
+ARG WORKER_IMAGE
+FROM ${WORKER_IMAGE} AS worker-image
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:e1ffd2a92ae84c1291bc1b6887501f8af98e6331e7af6d4c8d37168c5e87a64c AS conformance
+
+# The image's own CLI directory, unmodified. apps-publish.yml compares the SHA-256 of
+# /opt/rendlio/rendlio here against the same path in the worker image, so "same bytes" is measured
+# rather than inferred from the fact that both COPYs name the same source.
+COPY --from=worker-image /opt/rendlio/ /opt/rendlio/
+ENV PATH="/opt/rendlio:${PATH}"
+
+# The seam, set here so `docker run` needs no arguments and so a human reproducing a CI failure
+# cannot accidentally point the suite at a different binary. Deliberately NOT in the RENDLIO_*
+# family — that namespace is the engine's (FS-00 §2, CONFORMANCE.md §3).
+ENV CLI_UNDER_TEST=/opt/rendlio/rendlio
+ENV CLI_UNDER_TEST_KIND=stub
+
+# The whole repo, because the suite reads more of it than the fixtures: RepoPaths walks up for
+# rendlio.sln, then reads schemas/compat-report.v1.schema.json, apps/cli-conformance/CONFORMANCE.md
+# and .github/workflows/apps-ci.yml. Copying it whole rather than file-by-file means a row that
+# starts reading something new does not fail here for a reason that has nothing to do with the CLI.
+WORKDIR /repo
+COPY . .
+
+# Only the conformance project, never apps/apps.sln: the sibling suites in that solution test the
+# worker host and the HTTP API, neither of which is what this image exists to ask about, and one of
+# them starts Kestrel servers that flake under load on a busy runner.
+#
+# -warnaserror is deliberately absent: apps-ci.yml is the gate for how this code compiles, and
+# repeating it here would only give the publish a second way to fail for a non-image reason.
+RUN dotnet build apps/cli-conformance/Rendlio.CliConformance.Tests -c Release -p:RestoreLockedMode=true
+
+# The WHOLE suite, no --filter. CLI_UNDER_TEST_KIND=stub, so RealLegRosterTests requires that
+# nothing skips; a row this run does not execute is a row nothing executes.
+ENTRYPOINT ["dotnet", "test", "apps/cli-conformance/Rendlio.CliConformance.Tests", \
+            "-c", "Release", "--no-build", \
+            "--logger", "trx", "--results-directory", "/repo/artifacts/apps-test-results"]

@@ -1,0 +1,278 @@
+# apps-publish.yml — builds, gates and publishes the FS-16 worker image
+#
+# Separate from apps-ci.yml on purpose. That workflow is the PR gate for the apps/ tree and runs on
+# every pull request; this one runs only after something has landed on main (or when an operator
+# dispatches it), because it is the workflow that pushes an artefact to a registry. Keeping the two
+# apart means a PR can never publish, and the publish can never be the thing that makes a PR red.
+#
+# NO SECRET IS USED OR NEEDED. GHCR authenticates with the built-in GITHUB_TOKEN and the
+# `packages: write` permission below (SECRETS-INVENTORY §2). There is no Azure login here and there
+# must never be one: deploys run from Rendlio/ops through its own identities, and a PR that adds a
+# cloud credential to this file is rejected — the same rule apps-ci.yml states.
+#
+# GHCR IS THE REGISTRY OF RECORD (FS-00 §2). The image is named after the app, not the product
+# (FS-16 §1): the product image stays `rendlio/rendlio`. Docker Hub is a name-hold, not a
+# publication target, and nothing here may push to it.
+#
+# THE ORDER OF THE STEPS IS THE POINT. Everything that can say "this image is wrong" runs before
+# the push: the in-image smoke, the licence-free scan, the binary-identity check and the whole CLI
+# conformance suite executed against the image's own /opt/rendlio. A red gate leaves the registry
+# untouched.
+
+name: apps-publish
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - '.github/workflows/apps-publish.yml'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+  workflow_dispatch:
+
+# Least privilege. `packages: write` is the only addition to apps-ci.yml's permissions, and it is
+# what the GHCR push authenticates with — no secret, nothing to provision.
+permissions:
+  contents: read
+  packages: write
+
+# Never cancel a publish in flight: a half-pushed manifest is worse than a queued run.
+concurrency:
+  group: apps-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The published name. `converter-worker` is deliberate: internal images are named after the app
+  # (FS-16 §1, FS-00 §2). Product-scoped names were considered and rejected as gold-plating.
+  IMAGE: ghcr.io/rendlio/converter-worker
+  # The local tags the gates run against. Nothing is pushed under these.
+  WORKER_TAG: rendlio-converter-worker:ci
+  CONFORMANCE_TAG: rendlio-converter-worker-conformance:ci
+
+jobs:
+  worker-image:
+    name: converter-worker image
+    # ubuntu-latest for the reason build.yml and apps-ci.yml both give: the org runs on the free
+    # Actions pool and a Windows leg bills at 2x. The image is a Linux image; there is no second
+    # platform for a second leg to find.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The base images are digest-pinned inside the Dockerfile, and the build context is the repo
+      # root because the Dockerfile copies the root MSBuild files (see its header). The publish
+      # itself passes ContinuousIntegrationBuild and RestoreLockedMode, neither of which the
+      # container can infer from GITHUB_ACTIONS — that variable does not cross into a build stage.
+      - name: Build the worker image
+        run: docker build -f apps/converter-worker/Dockerfile -t "$WORKER_TAG" .
+
+      # Everything a runtime image can be asked directly, asked of the real image. This is the half
+      # of "runs inside the image" that needs no test host: PATH resolution, the uid, the writable
+      # set, and that the host process actually composes on this base.
+      - name: Smoke the image — uid 10001, PATH, the version line, the writable set
+        run: |
+          uid=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'id -u')
+          if [ "$uid" != "10001" ]; then
+            echo "::error::the image runs as uid $uid, not 10001 (B2-OPEN-2 fallback: non-root is enforced in-image)"
+            exit 1
+          fi
+
+          declared=$(docker inspect --format '{{.Config.User}}' "$WORKER_TAG")
+          if [ "$declared" != "10001" ]; then
+            echo "::error::the image config declares USER '$declared', not 10001"
+            exit 1
+          fi
+
+          # PATH resolution, not a path literal: FS-16 §5 step 3 invokes the CLI by NAME
+          # (WorkerSettings defaults PLAY_CLI_CONVERT/PLAY_CLI_DIAGNOSE to `rendlio`), so what has
+          # to hold is that the name resolves — and that it resolves to the path swap day replaces.
+          resolved=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'command -v rendlio')
+          if [ "$resolved" != "/opt/rendlio/rendlio" ]; then
+            echo "::error::\`rendlio\` on PATH resolves to '$resolved', not /opt/rendlio/rendlio"
+            exit 1
+          fi
+
+          # --entrypoint rendlio makes docker itself do the PATH lookup, so this line proves the
+          # same thing the worker's child-process invocation depends on. FS-10 §1 puts human text
+          # on stderr, which is why it is redirected.
+          version=$(docker run --rm --entrypoint rendlio "$WORKER_TAG" version 2>&1)
+          echo "version line: $version"
+          case "$version" in
+            rendlio\ *) ;;
+            *) echo "::error::\`rendlio version\` did not print an FS-10 §5 version line"; exit 1 ;;
+          esac
+
+          # /tmp is the only path the worker writes (PLAY_WORK_ROOT, FS-16 §5 step 2), and uid
+          # 10001 owns nothing else in the image. Both halves are asserted: the one that must work,
+          # and one that must not — the latter is what readOnlyRootFilesystem would have given us.
+          docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /tmp/probe && [ -s /tmp/probe ]'
+          if docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /opt/rendlio/probe' 2>/dev/null; then
+            echo "::error::uid 10001 can write to /opt/rendlio — the image is not the read-mostly one B2-OPEN-2 documents"
+            exit 1
+          fi
+
+      # The one check that catches a base-image "simplification". The worker host takes its generic
+      # host from a FrameworkReference on Microsoft.AspNetCore.App, so on
+      # mcr.microsoft.com/dotnet/runtime:10.0 this step fails with a missing framework and nothing
+      # else in this workflow would notice. It runs the real entrypoint in the real image.
+      - name: Smoke the image — the worker host boots on this base
+        run: |
+          mkdir -p artifacts
+          docker run --rm --entrypoint sh "$WORKER_TAG" \
+            -c 'timeout 25 dotnet /opt/worker/Rendlio.Playground.Worker.dll 2>&1 | head -25' > artifacts/boot.log || true
+          cat artifacts/boot.log
+          grep -q 'Application started' artifacts/boot.log \
+            || { echo "::error::the worker host did not start inside the image"; exit 1; }
+          grep -q 'conversion consumer started' artifacts/boot.log \
+            || { echo "::error::the FS-16 §4 queue consumer did not compose inside the image"; exit 1; }
+
+      # FS-16 §1: "No licence file is present in the image or environment by design — every
+      # playground conversion runs in evaluation watermark mode (FS-15 §9)."
+      #
+      # Two scans, because they answer different questions. `docker export` flattens the image and
+      # is the truth about what a running container can see. `docker save` walks every LAYER, which
+      # is where a file added in one step and deleted in a later one still lives — deleted from the
+      # filesystem, still shipped, still extractable by anyone who pulls the image.
+      #
+      # Fixed strings (-F), never a regex: `Rendlio.license` as a pattern would match any
+      # "rendlio?license" text and turn an honest mention into a failed publish.
+      - name: No licence material in the filesystem, any layer, or the config
+        run: |
+          mkdir -p artifacts/licence-scan
+          cid=$(docker create "$WORKER_TAG")
+          docker export "$cid" -o artifacts/licence-scan/fs.tar
+          docker rm "$cid" > /dev/null
+
+          fail=0
+
+          if grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE' artifacts/licence-scan/fs.tar; then
+            echo "::error::licence material found in the image filesystem"
+            fail=1
+          fi
+
+          # Any *.license / *.licence file at all, whatever it is named before the extension. The
+          # OS's own /usr/share/common-licenses/* are licence TEXTS, not licence FILES in the FS-15
+          # sense, and carry no such extension — so this pattern says what it means.
+          if tar -tf artifacts/licence-scan/fs.tar | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
+            echo "::error::a .license/.licence file is present in the image filesystem"
+            tar -tf artifacts/licence-scan/fs.tar | grep -i -E '(^|/)[^/]*\.licen[sc]e$'
+            fail=1
+          fi
+
+          docker save "$WORKER_TAG" -o artifacts/licence-scan/img.tar
+          mkdir -p artifacts/licence-scan/layers
+          tar -xf artifacts/licence-scan/img.tar -C artifacts/licence-scan/layers
+
+          # Self-check before the loop, not after it. `docker save`'s on-disk layout is docker's to
+          # change, and a layout this loop does not recognise would make it iterate nothing — which
+          # reads exactly like a clean scan. A scan that found no layers found nothing at all.
+          blobs=$(find artifacts/licence-scan/layers -type f | wc -l)
+          echo "layer scan: $blobs blobs"
+          if [ "$blobs" -lt 2 ]; then
+            echo "::error::docker save produced $blobs files — the layer scan has nothing to read"
+            exit 1
+          fi
+
+          for blob in $(find artifacts/licence-scan/layers -type f); do
+            # docker save writes an OCI layout whose layer blobs are gzip and whose manifests are
+            # JSON, in one directory and with no extension to tell them apart. The magic number is.
+            if [ "$(head -c 2 "$blob" | od -An -tx1 | tr -d ' \n')" = "1f8b" ]; then
+              reader="gzip -dc"
+            else
+              reader="cat"
+            fi
+            if $reader "$blob" 2>/dev/null | grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE'; then
+              echo "::error::licence material found in layer blob $blob"
+              fail=1
+            fi
+            if $reader "$blob" 2>/dev/null | tar -tf - 2>/dev/null | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
+              echo "::error::a .license/.licence file is present in layer blob $blob"
+              fail=1
+            fi
+          done
+
+          # The environment half of the FS-16 §1 sentence. A licence does not have to be a file to
+          # reach the engine — RENDLIO_LICENSE baked into the image config would do it, and the
+          # worker's own scrubbing (Cli/CliRunner.cs) would then be the only thing standing in the
+          # way of a silently mis-represented product.
+          config=$(docker inspect --format '{{json .Config}}' "$WORKER_TAG")
+          if printf '%s' "$config" | grep -q -i -F 'RENDLIO_LICENSE'; then
+            echo "::error::the image config names RENDLIO_LICENSE"
+            printf '%s\n' "$config"
+            fail=1
+          fi
+
+          rm -rf artifacts/licence-scan
+          exit "$fail"
+
+      # apps/cli-conformance, run against the CLI directory lifted verbatim out of the image just
+      # gated, at the path it occupies there. See the Dockerfile.conformance header for why the
+      # suite needs an SDK beside it rather than inside the shipped image.
+      - name: Build the conformance image
+        run: |
+          docker build -f apps/converter-worker/Dockerfile.conformance \
+            --build-arg WORKER_IMAGE="$WORKER_TAG" -t "$CONFORMANCE_TAG" .
+
+      # "Verbatim" is a claim, so it is measured. Both sides hash the same in-image path; if the
+      # COPY ever picks up a rebuilt binary instead of the shipped one, the suite below would be
+      # green about a file nobody ships.
+      - name: The suite's binary is the image's binary
+        run: |
+          shipped=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'sha256sum /opt/rendlio/rendlio' | cut -d' ' -f1)
+          undertest=$(docker run --rm --entrypoint sh "$CONFORMANCE_TAG" -c 'sha256sum /opt/rendlio/rendlio' | cut -d' ' -f1)
+          echo "shipped   /opt/rendlio/rendlio sha256=$shipped"
+          echo "undertest /opt/rendlio/rendlio sha256=$undertest"
+          if [ "$shipped" != "$undertest" ]; then
+            echo "::error::the conformance image's CLI is not the shipped image's CLI"
+            exit 1
+          fi
+
+      # The WHOLE suite, no --filter: CLI_UNDER_TEST_KIND=stub, and RealLegRosterTests requires
+      # that nothing skips on the stub leg, so a green count here is a complete one. The container
+      # is named rather than --rm so the results survive a red run.
+      - name: CLI conformance suite (CLI_UNDER_TEST=/opt/rendlio/rendlio, kind=stub)
+        run: docker run --name conformance "$CONFORMANCE_TAG"
+
+      - name: Collect the conformance results
+        if: always()
+        run: |
+          mkdir -p artifacts/apps-test-results
+          docker cp conformance:/repo/artifacts/apps-test-results/. artifacts/apps-test-results/ || true
+          docker rm conformance > /dev/null 2>&1 || true
+
+      - name: Upload the conformance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-test-results-worker-image
+          path: artifacts/apps-test-results
+          retention-days: 30
+
+      # Only now, and only with the built-in token. `--password-stdin` so the token never appears
+      # in a process listing; `github.actor` is the identity the token already belongs to.
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # The commit sha is the immutable handle a revision pins; `latest` is a convenience that only
+      # main is allowed to move, so a workflow_dispatch from a branch can produce a pullable image
+      # without redefining what `latest` means.
+      - name: Push
+        run: |
+          docker tag "$WORKER_TAG" "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
+          echo "pushed $IMAGE:$GITHUB_SHA"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            docker tag "$WORKER_TAG" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+            echo "pushed $IMAGE:latest"
+          else
+            echo "not on main — :latest left where it is"
+          fi
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io

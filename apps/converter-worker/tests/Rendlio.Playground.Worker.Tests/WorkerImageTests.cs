@@ -1,0 +1,367 @@
+namespace Rendlio.Playground.Worker.Tests;
+
+/// <summary>
+/// The image contract of <c>ghcr.io/rendlio/converter-worker</c>, held to the code it carries.
+/// </summary>
+/// <remarks>
+/// <para>The image's own behaviour is asserted where it can only be asserted — inside a running
+/// container, by <c>.github/workflows/apps-publish.yml</c>: the uid, PATH resolution, the version
+/// line, the writable set and the whole CLI conformance suite against the
+/// shipped <c>/opt/rendlio/rendlio</c>. None of that can run here; a unit-test host has no daemon,
+/// and a suite that silently skipped when Docker was absent would read as a kept contract.</para>
+/// <para>What CAN run here is everything the Dockerfile promises <em>about this project</em>, and
+/// those promises are the ones that break quietly. The base image has to match the
+/// <c>FrameworkReference</c> in the .csproj; the CLI has to land where <see cref="WorkerSettings"/>
+/// looks for it; the swap-day edit (B2-20) has to stay confined to the build stage. Each of those
+/// is a two-file agreement, and nothing but a test compares the two files.</para>
+/// <para>Same practice as the sibling conformance suite, which reads
+/// <c>.github/workflows/apps-ci.yml</c> to hold the real leg's row filter to the traits the suite
+/// carries: a hand-kept claim in a file nothing compares against the code it describes is a claim
+/// that drifts.</para>
+/// </remarks>
+public sealed class WorkerImageTests
+{
+    /// <summary>The published image name. FS-16 §1: internal images are named after the app.</summary>
+    private const string ImageName = "ghcr.io/rendlio/converter-worker";
+
+    /// <summary>Where the CLI lives in the image, and the one directory swap day replaces.</summary>
+    private const string CliDirectory = "/opt/rendlio";
+
+    /// <summary>The base image family the <c>FrameworkReference</c> below forces.</summary>
+    private const string AspNetBase = "mcr.microsoft.com/dotnet/aspnet:";
+
+    /// <summary>The framework the worker host takes instead of a NuGet package.</summary>
+    private const string SharedFramework = "Microsoft.AspNetCore.App";
+
+    private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
+
+    [Fact]
+    public void Given_the_worker_Dockerfile_When_its_stages_are_read_Then_every_base_is_pinned_by_digest()
+    {
+        // "Image rebuilds reproducibly" is a promise about a tag that MOVES. mcr republishes 10.0
+        // whenever a servicing release lands, so the same commit built a week apart would carry a
+        // different runtime — and the difference would show up as a behaviour change nobody could
+        // attribute to a diff. The digest is what makes the base an input rather than a variable.
+        string[] froms = FromLines(Dockerfile);
+
+        // Self-check: a Dockerfile this test could not parse would make the loop below vacuous.
+        froms.Length.ShouldBe(2, string.Join(" | ", froms));
+
+        foreach (string from in froms)
+        {
+            from.ShouldContain(
+                "@sha256:",
+                Case.Sensitive,
+                $"'{from}' names a floating tag. Pin it: `docker pull <tag>` then "
+                + "`docker inspect --format '{{index .RepoDigests 0}}' <tag>`, and record the tag "
+                + "beside the digest so the channel being tracked stays readable.");
+        }
+    }
+
+    [Fact]
+    public void Given_the_host_takes_a_FrameworkReference_When_the_final_stage_is_read_Then_its_base_is_the_aspnet_runtime()
+    {
+        // The two-file agreement that fails at RUN TIME and nowhere earlier. The worker host takes
+        // its generic-host libraries from the ASP.NET Core shared framework because Lane B may not
+        // add NuGet pins (DEP008, apps/README.md "Dependencies"), so on
+        // mcr.microsoft.com/dotnet/runtime:10.0 the image builds clean and every container then
+        // dies with "No frameworks were found". Measured, not predicted: swapping the base is what
+        // apps-publish.yml's boot smoke exists to catch, and this is the same claim held statically.
+        //
+        // Keyed off the .csproj rather than asserted flat, so the day the FrameworkReference goes
+        // away — the adapters of B2-04b could bring Microsoft.Extensions.Hosting as a package once
+        // the policy rows are widened — this test stops demanding a base that is no longer needed.
+        string project = File.ReadAllText(
+            Path.Combine(
+                LaneRoot,
+                "src",
+                "Rendlio.Playground.Worker",
+                "Rendlio.Playground.Worker.csproj"));
+
+        if (!project.Contains(SharedFramework, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string final = FromLines(Dockerfile)[^1];
+
+        final.ShouldContain(
+            AspNetBase,
+            Case.Sensitive,
+            $"Rendlio.Playground.Worker.csproj still carries a FrameworkReference on "
+            + $"{SharedFramework}, so the image's final stage must be the ASP.NET Core runtime. "
+            + $"'{final}' is not. Nothing here serves HTTP — the shared framework is the host "
+            + "library, not a web server.");
+    }
+
+    [Fact]
+    public void Given_the_worker_invokes_the_CLI_by_name_When_the_image_is_read_Then_that_name_resolves_to_the_CLI_directory()
+    {
+        // FS-16 §5 step 3 runs `rendlio`, not a path: WorkerSettings defaults both CLI settings to
+        // the bare name. Three lines have to agree for that to work in the image, and they live in
+        // two files — the default here, the COPY destination and the PATH entry there.
+        WorkerSettings.DefaultCli.ShouldBe("rendlio");
+
+        string dockerfile = Dockerfile;
+
+        dockerfile.ShouldContain(
+            $"COPY --from=build /out/cli/ {CliDirectory}/",
+            Case.Sensitive,
+            $"the CLI no longer lands in {CliDirectory}/. That path is the swap-day contract: the "
+            + "real binary occupies it unchanged, which is what makes the worker's invocation line "
+            + "byte-identical against stub and real CLI.");
+
+        dockerfile.ShouldContain(
+            $"ENV PATH=\"{CliDirectory}:${{PATH}}\"",
+            Case.Sensitive,
+            $"{CliDirectory} is no longer on PATH, so `{WorkerSettings.DefaultCli}` would not "
+            + "resolve and every job would fail at FS-16 §5 step 3.");
+    }
+
+    [Fact]
+    public void Given_the_playground_runs_licence_less_When_the_image_definition_is_read_Then_nothing_in_it_names_licence_material()
+    {
+        // FS-16 §1: "No licence file is present in the image or environment by design — every
+        // playground conversion runs in evaluation watermark mode (FS-15 §9)." apps-publish.yml
+        // greps the built filesystem AND every layer, which is the real gate; this one fails on the
+        // PR that WRITES the line rather than on the publish that ships it.
+        //
+        // Comments are dropped, and only they: the header has to be free to say what is absent and
+        // why, while a COPY or an ENV naming the same thing is the defect. The same line the engine
+        // suite's own workflow assertions draw (FamilyContractSpineTests).
+        foreach ((string what, string text) in new[]
+        {
+            ("the worker Dockerfile", Dockerfile),
+            ("the conformance Dockerfile", ConformanceDockerfile),
+        })
+        {
+            string executable = Executable(text);
+
+            executable.ShouldNotContain(
+                "RENDLIO_LICENSE",
+                Case.Insensitive,
+                $"{what} wires RENDLIO_LICENSE. The playground is licence-less by design, and a "
+                + "licence reaching the engine would make every playground conversion silently "
+                + "misrepresent the product.");
+
+            executable.ShouldNotContain(
+                ".license",
+                Case.Insensitive,
+                $"{what} names a licence file.");
+        }
+    }
+
+    [Fact]
+    public void Given_swap_day_replaces_one_binary_When_the_stages_are_read_Then_only_the_build_stage_knows_about_the_stub()
+    {
+        // B2-20's whole promise, from the bootstrap README §3: "Change the worker Dockerfile's build
+        // stage to copy the real CLI publish output instead of building apps/stub-cli. Nothing else
+        // in the image or the worker host changes." A final stage that referred to the stub — by
+        // name, by path, or by a tag — would make that a two-place edit, and the second place is
+        // the one that gets forgotten.
+        string dockerfile = Dockerfile;
+        string[] froms = FromLines(dockerfile);
+        int finalStage = dockerfile.IndexOf(froms[^1], StringComparison.Ordinal);
+
+        // Self-check: a final stage this test could not locate would make the assertion vacuous.
+        finalStage.ShouldBeGreaterThan(0);
+
+        string buildStage = Executable(dockerfile[..finalStage]);
+        string finalStageText = Executable(dockerfile[finalStage..]);
+
+        buildStage.ShouldContain(
+            "apps/stub-cli",
+            Case.Sensitive,
+            "the build stage no longer builds the stub. If this is swap day, delete this assertion "
+            + "in the same commit that points the stage at the real CLI.");
+
+        finalStageText.ShouldNotContain(
+            "stub",
+            Case.Insensitive,
+            "the image's final stage names the stub. Swap day is meant to be a one-stage diff.");
+    }
+
+    [Fact]
+    public void Given_the_conformance_image_When_it_is_read_Then_it_points_the_suite_at_the_shipped_binary()
+    {
+        // CONFORMANCE.md's header: CI runs the suite "always at least against the binary baked into
+        // the current worker image". The value is what makes that literal — an absolute in-image
+        // path, not a rebuild of the same sources, so a COPY that started picking up something else
+        // would be caught by apps-publish.yml's SHA-256 comparison rather than hidden by a green run.
+        string conformance = ConformanceDockerfile;
+
+        conformance.ShouldContain(
+            $"COPY --from=worker-image {CliDirectory}/ {CliDirectory}/",
+            Case.Sensitive,
+            "the conformance image no longer lifts the worker image's own CLI directory.");
+
+        conformance.ShouldContain(
+            $"ENV CLI_UNDER_TEST={CliDirectory}/{WorkerSettings.DefaultCli}",
+            Case.Sensitive,
+            "the suite is no longer pointed at the in-image path.");
+
+        conformance.ShouldContain(
+            "ENV CLI_UNDER_TEST_KIND=stub",
+            Case.Sensitive,
+            "CLI_UNDER_TEST_KIND no longer says `stub`, so the stub-only rows would skip and "
+            + "RealLegGaps would report a contract nothing checked. At swap day this becomes "
+            + "`real` in the same commit that changes the build stage.");
+    }
+
+    [Fact]
+    public void Given_the_publish_workflow_When_it_is_read_Then_it_pushes_to_GHCR_with_no_credential_of_its_own()
+    {
+        // SECRETS-INVENTORY §2: the built-in GITHUB_TOKEN and nothing else. The failure this
+        // prevents is not a broken build — it is a workflow that quietly acquires a cloud identity
+        // in the engine repo, where deploys are Rendlio/ops' job and its own identities'.
+        string workflow = Executable(PublishWorkflow);
+
+        workflow.ShouldContain(
+            ImageName,
+            Case.Sensitive,
+            $"the publish workflow no longer names {ImageName}. Internal images are named after "
+            + "the app (FS-16 §1); the product image stays rendlio/rendlio.");
+
+        workflow.ShouldContain(
+            "packages: write",
+            Case.Sensitive,
+            "the GHCR push has no permission to write packages, so it would fail with a 403 that "
+            + "reads like a missing secret.");
+
+        foreach (string forbidden in new[] { "azure/login", "AZURE_", "client-secret" })
+        {
+            workflow.ShouldNotContain(
+                forbidden,
+                Case.Insensitive,
+                $"the publish workflow wires '{forbidden}'. No Azure login belongs in the engine "
+                + "repo's CI — deploys run from Rendlio/ops through its own identities.");
+        }
+    }
+
+    [Fact]
+    public void Given_the_publish_workflow_When_it_is_read_Then_the_conformance_run_and_the_licence_scan_both_gate_the_push()
+    {
+        // The acceptance criteria of this image, as an ordering: a push that happened before the
+        // gates would publish an artefact nothing had checked. Line order is the assertion because
+        // GitHub runs steps in file order and there is no other declaration of the sequence.
+        string workflow = PublishWorkflow;
+
+        int conformance = workflow.IndexOf("docker run --name conformance", StringComparison.Ordinal);
+        int scan = workflow.IndexOf("docker save \"$WORKER_TAG\"", StringComparison.Ordinal);
+        int push = workflow.IndexOf("docker push \"$IMAGE:$GITHUB_SHA\"", StringComparison.Ordinal);
+
+        conformance.ShouldBeGreaterThan(0, "the workflow no longer runs the conformance suite.");
+        scan.ShouldBeGreaterThan(0, "the workflow no longer scans the image's layers.");
+        push.ShouldBeGreaterThan(0, "the workflow no longer pushes the image.");
+
+        push.ShouldBeGreaterThan(
+            conformance,
+            "the push now happens before the conformance suite runs, so a red suite would ship.");
+
+        push.ShouldBeGreaterThan(
+            scan,
+            "the push now happens before the licence scan, so a licence-bearing layer would ship.");
+
+        // Both spellings, because they fail differently: a file in a layer, and a variable in the
+        // config. FS-16 §1 forbids each, and the acceptance criterion names both by name.
+        foreach (string spelling in new[] { "Rendlio.license", "RENDLIO_LICENSE" })
+        {
+            workflow.ShouldContain(
+                spelling,
+                Case.Sensitive,
+                $"the licence scan no longer looks for '{spelling}'.");
+        }
+    }
+
+    [Fact]
+    public void Given_ACA_exposes_no_securityContext_When_the_lane_README_is_read_Then_the_B2_OPEN_2_deviation_is_written_down()
+    {
+        // FS-16 §5 asks for readOnlyRootFilesystem and Azure Container Apps offers no way to set
+        // it, so the image enforces a non-root uid instead. A deviation from an FS is only a
+        // deviation while it is written down; undocumented, it is indistinguishable from an
+        // oversight, and the next person to read §5 has no way to tell which one they found.
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+
+        readme.ShouldContain("B2-OPEN-2", Case.Sensitive);
+        readme.ShouldContain("readOnlyRootFilesystem", Case.Sensitive);
+
+        Executable(Dockerfile).ShouldContain(
+            "USER 10001",
+            Case.Sensitive,
+            "the image no longer declares a non-root uid, which is the whole of the B2-OPEN-2 "
+            + "fallback the README documents.");
+    }
+
+    /// <summary><c>apps/converter-worker/</c>.</summary>
+    private static string LaneRoot => LazyLaneRoot.Value;
+
+    private static string Dockerfile => Read(Path.Combine(LaneRoot, "Dockerfile"));
+
+    private static string ConformanceDockerfile =>
+        Read(Path.Combine(LaneRoot, "Dockerfile.conformance"));
+
+    private static string PublishWorkflow =>
+        Read(Path.GetFullPath(
+            Path.Combine(LaneRoot, "..", "..", ".github", "workflows", "apps-publish.yml")));
+
+    /// <summary>Reads a file the image contract is spread across.</summary>
+    /// <param name="path">Its absolute path.</param>
+    /// <returns>The text, with line endings left alone.</returns>
+    /// <exception cref="FileNotFoundException">The file is not committed.</exception>
+    private static string Read(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException(
+                $"'{path}' is missing. The image contract is spread across the Dockerfiles, the "
+                + "publish workflow and this project's own settings; a missing half is a contract "
+                + "with nothing on the other side of it.",
+                path);
+        }
+
+        return File.ReadAllText(path);
+    }
+
+    /// <summary>Every <c>FROM</c> line, in file order.</summary>
+    /// <param name="dockerfile">The Dockerfile's text.</param>
+    /// <returns>The lines, trimmed.</returns>
+    private static string[] FromLines(string dockerfile) =>
+        [
+            .. dockerfile
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("FROM ", StringComparison.Ordinal)),
+        ];
+
+    /// <summary>
+    /// The text with whole-line comments removed, so a header may name what it forbids.
+    /// </summary>
+    /// <param name="text">A Dockerfile or a workflow.</param>
+    /// <returns>The executable lines, newline-joined.</returns>
+    private static string Executable(string text) =>
+        string.Join(
+            '\n',
+            text.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+
+    /// <summary>
+    /// <c>apps/converter-worker/</c>, walked up from the test assembly rather than taken from a
+    /// compile-time source path, so the suite works from any working directory.
+    /// </summary>
+    /// <returns>The absolute path.</returns>
+    private static string ResolveLaneRoot()
+    {
+        // bin/<Configuration>/<TFM>/ is pinned repo-wide by Directory.Build.props (FS-00 §5), so
+        // the layout above this assembly is known: .../converter-worker/tests/<project>/bin/<c>/<tfm>.
+        DirectoryInfo directory = new(AppContext.BaseDirectory);
+        for (int up = 0; up < 5 && directory.Parent is not null; up++)
+        {
+            directory = directory.Parent;
+        }
+
+        directory.Name.ShouldBe(
+            "converter-worker",
+            $"Unexpected output layout under '{AppContext.BaseDirectory}'.");
+
+        return directory.FullName;
+    }
+}

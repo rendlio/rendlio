@@ -1,0 +1,28 @@
+# Build-context exclusions for apps/converter-worker/Dockerfile.
+#
+# BuildKit reads `<dockerfile>.dockerignore` in preference to the context root's `.dockerignore`,
+# which is what keeps this file inside the lane directory instead of claiming a repo-root file for
+# a build only this lane does.
+#
+# The context is the repo root (the Dockerfile copies the root MSBuild files and apps/stub-cli),
+# and the exclusions below are not cosmetic. A developer machine has bin/ and obj/ trees full of
+# Windows-absolute paths; copied into the build stage they make `dotnet publish` read someone
+# else's project.assets.json, so the image would depend on which host built it — the opposite of
+# what the digest pins above are for.
+
+**/bin/
+**/obj/
+.git/
+.github/
+.scratch/
+artifacts/
+corpus/
+docs/
+spec/
+src/
+tests/
+tools/
+schemas/
+apps/cli-conformance/
+apps/playground-api/
+apps/converter-worker/tests/

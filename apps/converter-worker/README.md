@@ -13,6 +13,8 @@ and an FS disagree, the FS governs.
 ```
 src/Rendlio.Playground.Worker/          the host — zero NuGet packages, by design (see below)
 tests/Rendlio.Playground.Worker.Tests/  the FS-16 §4/§5 contract suite
+Dockerfile                              ghcr.io/rendlio/converter-worker — see "The image"
+Dockerfile.conformance                  the CLI seam, run against the binary that image ships
 ```
 
 ## What is implemented, and what is not
@@ -415,6 +417,7 @@ called, so nothing here can leak a name it never had.
 | W-OPEN-7 | **`status.json`'s content type.** FS-16 §6 has the browser fetching the document over a per-job read-only SAS and never says what type it is stored as. | `application/json` (`AzureJobBlobStore.StatusContentType`). It is the consequential choice, not a cosmetic one: a blob stored as `application/octet-stream` is offered as a download rather than parsed. Stated once as a property of the port — which writes status documents and nothing else — rather than guessed from a path extension. |
 | W-OPEN-8 | **Which pipeline a `done` record ran.** §5 step 6 lists the record's fields for the convert pipeline only, and §3.4 requires the API to answer a diagnose job with `reportUrl` alone — never `resultUrl`, never `thumbnails`. It cannot, unless the record says. The discriminator is therefore not in the FS at all. | **`"mode"`, carrying §4's own two values** (`JobStatus.ModeProperty` / `ConvertMode` / `DiagnoseMode`) — the field `apps/playground-api/README.md`'s `[OPEN]` 3 had already asked this worker for. **On the `done` record and on no other:** it is the only one §3.4 reaches (the API reads it on the `done` branch alone), `running` is a shape §5 quotes as literal JSON with exactly two members, and a `failed` record is written on a path — an unparseable message, where `mode` may be the invalid field — that has no mode to name. Held to the API by `StatusAndReportTests`, which reads that lane's `ParseMode` off disk and fails when either side respells the member **or a value**: names are matched case-insensitively there and values exactly, so a stray `"Diagnose"` is a `500` on every diagnosis rather than a near-miss. It was not held before (RE-424): this worker wrote no `mode`, an absent one reads as `convert`, and every finished diagnosis was answered with a `resultUrl` and a read SAS on an `out.pdf` nobody wrote. |
 | FS-16 OPEN-5 | poison threshold 3 vs 5 | The FS text says 3, so 3 ships — as `PLAY_POISON_DEQUEUES`, so the answer is a revision setting and not a release. |
+| B2-OPEN-2 | **`readOnlyRootFilesystem`.** §5 requires it; ACA exposes no `securityContext` today, so no revision setting turns it on. | The open decision's own fallback: enforce non-root uid 10001 in the image, document the deviation, revisit at ACA Sandboxes (PLAY-12, M5). Written up under "The image" below, and `WorkerImageTests` fails the PR if either half goes missing. |
 | B2-OPEN-3 | KEDA's 10 s polling vs ACA's fixed 30 s | Infrastructure (B2-15). The consumer makes **no** assumption about dequeue latency: it asks for a message, and waits a second when there is none. |
 
 `[B2-OPEN-4]` (the T7/VBA exit-2 question, RFC-0001) does not touch this service: 0, 1 and 2 all map
@@ -462,6 +465,99 @@ tells its metrics from `playground-api`'s under the same ten names. It is fixed 
 configurable — a service that could be renamed per revision would break every query grouped on it —
 and `OtlpExporterWiringTests` reads it back out of an exported payload, not out of the constant, so
 deleting the `ConfigureResource` call fails there too.
+
+## The image — `ghcr.io/rendlio/converter-worker`
+
+Built by `.github/workflows/apps-publish.yml` on every push to `main` that touches `apps/**`, and on
+`workflow_dispatch`. Tagged `:<commit sha>` always, `:latest` only from `main`. GHCR is the registry
+of record (FS-00 §2); internal images are named after the app (FS-16 §1), so this is
+`converter-worker` and the product image stays `rendlio/rendlio`. **No secret is involved** — the
+push authenticates with the built-in `GITHUB_TOKEN` and `permissions: packages: write`, and no
+Azure login belongs in this repo's CI.
+
+```
+/opt/rendlio/rendlio    the CLI, and the only directory on PATH
+/opt/worker/            the FS-16 host — ENTRYPOINT ["dotnet", "/opt/worker/Rendlio.Playground.Worker.dll"]
+/tmp                    the only path the process writes (PLAY_WORK_ROOT); ACA mounts it as a 512 MiB tmpfs
+uid 10001               no /etc/passwd entry, no home, no shell
+```
+
+**No licence file is present in the image or its environment, by design.** The publish workflow proves it
+rather than asserting it: it greps the flattened filesystem (`docker export`), **every layer**
+(`docker save`, so a file added in one step and deleted in a later one is still caught) and the
+image config, for the fixed strings `Rendlio.license` and `RENDLIO_LICENSE` plus any `*.license` /
+`*.licence` path. All three negative controls were run against a deliberately poisoned image — the
+present case, the added-then-deleted case, and a `RENDLIO_LICENSE` in the config — and each one
+reds the gate.
+
+### Rebuilding it
+
+```bash
+# From the repo ROOT — the build context is the repo, not this directory: the Dockerfile copies
+# the root MSBuild files, which is what makes the build deterministic (see its header).
+docker build -f apps/converter-worker/Dockerfile -t ghcr.io/rendlio/converter-worker:dev .
+
+# What CI then asks of it, in order, before anything is pushed:
+docker run --rm --entrypoint sh    ghcr.io/rendlio/converter-worker:dev -c 'id -u; command -v rendlio'
+docker run --rm --entrypoint rendlio ghcr.io/rendlio/converter-worker:dev version
+
+# The CLI seam, against the binary the image ships, at the path it ships it at.
+docker build -f apps/converter-worker/Dockerfile.conformance \
+  --build-arg WORKER_IMAGE=ghcr.io/rendlio/converter-worker:dev -t rendlio-conformance:dev .
+docker run --rm rendlio-conformance:dev
+```
+
+Both base images are **pinned by digest** with the tag they were pulled by kept beside them. Refresh
+a pin deliberately, never by editing the digest by hand:
+
+```bash
+docker pull mcr.microsoft.com/dotnet/aspnet:10.0
+docker inspect --format '{{index .RepoDigests 0}}' mcr.microsoft.com/dotnet/aspnet:10.0
+```
+
+`WorkerImageTests` fails the PR if either `FROM` loses its digest.
+
+### What "reproducibly" does and does not mean here — measured
+
+Both publishes pass `-p:ContinuousIntegrationBuild=true` explicitly, because the root
+`Directory.Build.props` turns it on only when `GITHUB_ACTIONS=true` and that variable does not cross
+into a build stage. `Deterministic` is on repo-wide. Source paths inside the image are `/src/...`
+whatever host built it. With that, across three independent `docker build --no-cache` runs of the
+same commit:
+
+| Artefact | Across rebuilds |
+|---|---|
+| `/opt/rendlio/rendlio`, `rendlio.dll`, `rendlio.pdb` | **byte-identical**, all three |
+| `/opt/worker/Rendlio.Playground.Worker.dll` | differs in **72 bytes**: the PE deterministic timestamp, the MVID, and the two copies of the PDB signature. IL and metadata are byte-identical |
+| `/opt/worker/Rendlio.Playground.Worker.pdb` | differs, and its **length** differs by a few bytes |
+
+So the binary that matters most for this lane — the CLI, the one swap day replaces and the one the
+conformance suite pins — is reproducible to the byte. The worker host assembly is not, and the
+difference is confined to its identity fields, which follow from the PDB.
+
+The PDB is the cause and it is **not** this image's doing: the build container has no `.git`, so
+SourceLink has no repository to attribute sources to and the root props' `EmbedUntrackedSources`
+embeds all twenty source files into the PDB. That embedded region is where the bytes move.
+Measured rather than assumed: `-p:EmbedUntrackedSources=false` does **not** remove it (the PDB stays
+~35 KB and still varies), so the embedding is not gated on that property alone, and the stub CLI —
+one source file — is stable across every build. Chasing it further would mean changing a repo-wide
+determinism setting from a Lane B PR, which rule 1 forbids and which this image is the wrong place
+to decide. It is filed as its own work item.
+
+### `[B2-OPEN-2]` — `readOnlyRootFilesystem`, and what ships instead
+
+FS-16 §5 requires `readOnlyRootFilesystem: true`. **Azure Container Apps exposes no
+`securityContext` today**, so there is no revision setting that turns it on, and the fallback the
+open decision names is what ships: *enforce non-root uid 10001 in-image, document the deviation,
+revisit at ACA Sandboxes (PLAY-12, M5).*
+
+What that buys, and what it does not. `USER 10001` is baked into the image, so it holds whatever a
+revision forgets to say, and uid 10001 owns nothing in the image — every path except `/tmp` is
+read-only to the process *in practice*, which the publish workflow asserts both ways (a write to
+`/tmp` must succeed, a write to `/opt/rendlio` must fail). What is missing is the kernel-enforced
+guarantee: a future `RUN chmod` or a mount that grants the uid write access somewhere would not be
+refused by the platform, only by review. That is the whole of the deviation, and it closes when ACA
+Sandboxes land.
 
 ## Building and testing
 

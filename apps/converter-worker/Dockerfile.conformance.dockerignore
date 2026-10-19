@@ -1,0 +1,16 @@
+# Build-context exclusions for apps/converter-worker/Dockerfile.conformance.
+#
+# Deliberately much shorter than the worker image's list: that build copies four named paths, this
+# one copies the repo whole because the suite reads several corners of it (RepoPaths). Excluding a
+# directory here to save a megabyte would only be discovered as a red row months later.
+#
+# What is left out is what a developer machine adds and a build must not inherit: bin/ and obj/
+# carry host-absolute paths, and .git would be the largest thing in the context by far while
+# nothing in the suite reads it.
+
+**/bin/
+**/obj/
+.git/
+.scratch/
+artifacts/
+corpus/
