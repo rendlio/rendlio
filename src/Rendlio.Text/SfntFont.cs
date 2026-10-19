@@ -153,13 +153,24 @@ internal sealed class SfntFont
     internal const uint NameTag = ((uint)'n' << 24) | ((uint)'a' << 16) | ((uint)'m' << 8) | 'e';
 
     /// <summary>
-    /// <c>OS/2</c> — the OS/2 and Windows metrics, source of FS-06 §1's <c>fsType</c> gate and
-    /// <c>fsSelection</c> style bits.
+    /// <c>OS/2</c> — the OS/2 and Windows metrics table, source of FS-06 §1's <c>fsType</c> gate
+    /// and <c>fsSelection</c> style bits, and of FS-06 §5's strikeout geometry, cap and x heights,
+    /// and <c>usWinAscent</c>/<c>usWinDescent</c> fallback.
     /// </summary>
+    /// <remarks>
+    /// The tag's third byte is <c>'/'</c>, not a letter — the one four-character tag in the format
+    /// that is not an identifier. Spelled the same way as its siblings so the packing is uniform.
+    /// </remarks>
     internal const uint Os2Tag = ((uint)'O' << 24) | ((uint)'S' << 16) | ((uint)'/' << 8) | '2';
+
+    /// <summary><c>post</c> — the PostScript table, source of FS-06 §5's underline geometry.</summary>
+    internal const uint PostTag = ((uint)'p' << 24) | ((uint)'o' << 16) | ((uint)'s' << 8) | 't';
 
     /// <summary>Bytes in the offset table that precede the first directory record.</summary>
     private const int OffsetTableLength = 12;
+
+    /// <summary>Offset of <c>unitsPerEm</c> within <c>head</c>.</summary>
+    private const int HeadUnitsPerEmOffset = 18;
 
     /// <summary>Bytes in one table directory record: tag, checksum, offset, length.</summary>
     private const int DirectoryRecordLength = 16;
@@ -299,6 +310,36 @@ internal sealed class SfntFont
         TryGetTable(tag, out SfntTable table)
             ? table
             : throw new SfntFormatException($"The font carries no '{DescribeTag(tag)}' table.");
+
+    /// <summary>
+    /// Reads <c>head.unitsPerEm</c> — the em square in design units.
+    /// </summary>
+    /// <remarks>
+    /// The denominator of every ratio this front computes: FS-06 §4's MDW formula divides by it, and
+    /// FS-06 §5's <see cref="FontMetrics"/> are em ratios by definition. It lives on the directory
+    /// rather than in either reader because both need it and neither owns it — and because a second
+    /// spelling of "offset 18 of <c>head</c>" is a second thing to get wrong.
+    /// <para>
+    /// Only zero is refused. The format asks for 16 to 16384, but a value outside that range still
+    /// yields an em ratio, and rejecting a font over a number that changes no arithmetic would be
+    /// this reader's rule rather than the format's.
+    /// </para>
+    /// </remarks>
+    /// <returns>The em square in design units, never zero.</returns>
+    /// <exception cref="SfntFormatException">
+    /// The font carries no <c>head</c> table, the table is too short to hold the field, or it
+    /// declares <c>unitsPerEm</c> as zero.
+    /// </exception>
+    internal ushort ReadUnitsPerEm()
+    {
+        ushort unitsPerEm = GetTable(HeadTag).ReadUInt16(HeadUnitsPerEmOffset);
+        if (unitsPerEm == 0)
+        {
+            throw new SfntFormatException("The font declares head.unitsPerEm = 0.");
+        }
+
+        return unitsPerEm;
+    }
 
     /// <summary>
     /// Renders a packed tag as its four characters, for a diagnostic message.

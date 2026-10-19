@@ -21,9 +21,6 @@ namespace Rendlio.Text;
 /// </remarks>
 internal readonly struct SfntHorizontalMetrics
 {
-    /// <summary>Offset of <c>unitsPerEm</c> within <c>head</c>.</summary>
-    private const int HeadUnitsPerEmOffset = 18;
-
     /// <summary>Offset of <c>numGlyphs</c> within <c>maxp</c>.</summary>
     private const int MaxpNumGlyphsOffset = 4;
 
@@ -77,15 +74,10 @@ internal readonly struct SfntHorizontalMetrics
     {
         ArgumentNullException.ThrowIfNull(font);
 
-        ushort unitsPerEm = font.GetTable(SfntFont.HeadTag).ReadUInt16(HeadUnitsPerEmOffset);
-        if (unitsPerEm == 0)
-        {
-            // The one value the FS-06 §4 formula cannot divide by. Only zero is refused: the format
-            // asks for 16 to 16384, but a value outside that range still yields an em ratio, and
-            // rejecting a font over a number that changes no arithmetic would be this reader's rule
-            // rather than the format's.
-            throw new SfntFormatException("The font declares head.unitsPerEm = 0.");
-        }
+        // The one value the FS-06 §4 formula cannot divide by is zero, which SfntFont.ReadUnitsPerEm
+        // refuses; FS-06 §5's ratios divide by the same field, which is why it reads from there and
+        // not from a second copy of the offset here.
+        ushort unitsPerEm = font.ReadUnitsPerEm();
 
         ushort glyphCount = font.GetTable(SfntFont.MaxpTag).ReadUInt16(MaxpNumGlyphsOffset);
         ushort metricCount = font.GetTable(SfntFont.HheaTag).ReadUInt16(HheaNumberOfHMetricsOffset);

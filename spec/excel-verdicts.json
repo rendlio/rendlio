@@ -681,6 +681,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/metrics-default-row-height/input.xlsx",
+      "sha256": "417ab8e849a1564e8d02874ebeb04665aa3729118995823dc93643dd938b59da",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/metrics-default-row-height/README.md §Provenance — an ordinary six-part workbook, hand-authored by TextFixtures.Build in tests/Rendlio.Ooxml.Tests/TextFixtures.cs and expected to open: nothing in it is out of contract. The sheet carries one sheetView and a sheetData (an empty sheetViews or a missing sheetData is on its own enough for Excel to refuse a package — RE-141), the style part is the minimal shape spec/fixtures/CF/data-bar-classic-defaults/input.xlsx already opens with, there is no theme part to be schema-incomplete (spec/fixtures/README.md §3), and the workbook references no part it does not supply. The one construct that looks like an omission — no sheetFormatPr element at all — is optional in CT_Worksheet and is the fixture's whole subject (FS-06 §5, FS-03 §3.1). Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/resolve-aptos/input.xlsx",
       "sha256": "a3163a4b48de0146c8ea7d16bf644343e1300796701823dca893edc59956ed42",
       "verdict": "opens",

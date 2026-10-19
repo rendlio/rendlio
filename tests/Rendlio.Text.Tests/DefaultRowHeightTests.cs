@@ -1,0 +1,426 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Xml.Linq;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// FS-06 §5's default-row-height derivation — the three lines FS-03 §3.1 consumes when
+/// <c>sheetFormatPr/@defaultRowHeight</c> is absent and <c>@customHeight</c> is not set:
+/// <code>
+/// lineHeightPx       = ceil(lineHeightPt(normalFontSizePt) * 96 / 72)
+/// defaultRowHeightPx = lineHeightPx + ROW_PADDING_PX
+/// defaultRowHeightPt = defaultRowHeightPx * 0.75
+/// </code>
+/// </summary>
+/// <remarks>
+/// <para>
+/// The fixture is <c>spec/fixtures/TXT/metrics-default-row-height/</c>: a workbook whose Normal
+/// font is Carlito 11 pt, which states no <c>sheetFormatPr</c> at all and no <c>@customHeight</c> on
+/// any row, so every input of the derivation is fixed by committed bytes rather than by a number in
+/// this file. <see cref="The_fixture_workbook_states_the_inputs_the_derivation_assumes"/> holds the
+/// two together. The end-to-end golden <c>expected.ir.json</c> waits on FS-01 and FS-03; until then
+/// these targeted assertions are the fixture's expectations.
+/// </para>
+/// <para>
+/// <b>FS-06 §5's acceptance anchor for OPEN-2 — "Calibri/Carlito 11pt must yield 20 px = 15 pt" —
+/// is not met by the rule as written, and this file is where that is pinned.</b> The vendored
+/// Carlito's own <c>hhea</c> yields 18 px of line height at 11 pt, so the provisional
+/// <c>ROW_PADDING_PX = 5</c> reaches 23 px = 17.25 pt.
+/// <see cref="The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8"/> computes both
+/// and states which one the code produces. The constant is <b>not</b> tuned to close the gap:
+/// FS-06 OPEN-2's oracle rig is what fits the padding rule, and FS-06 OPEN-8 records the
+/// contradiction until it runs.
+/// </para>
+/// </remarks>
+public sealed class DefaultRowHeightTests
+{
+    /// <summary>
+    /// The fixture this file is the expectation half of. Named as a constant so the string that
+    /// credits it appears once (<c>FEATURE-REGISTRY-TOOLING.md</c> §6.5, REG005).
+    /// </summary>
+    private const string Fixture = "TXT/metrics-default-row-height";
+
+    /// <summary>The Normal-style face the fixture workbook declares.</summary>
+    private const string NormalFontFile = "Carlito-Regular.ttf";
+
+    /// <summary>The Normal-style size the fixture workbook declares, in points.</summary>
+    private const double NormalFontSizePt = 11.0;
+
+    /// <summary>The line height FS-06 §5's first line yields for the fixture, in whole pixels.</summary>
+    private const int FixtureLineHeightPx = 18;
+
+    /// <summary>The row height FS-06 §5's second line yields for the fixture, in whole pixels.</summary>
+    private const int FixtureRowHeightPx = 23;
+
+    /// <summary>The row height FS-06 §5's third line yields for the fixture, in points.</summary>
+    private const double FixtureRowHeightPt = 17.25;
+
+    /// <summary>FS-06 §5's acceptance anchor for OPEN-2, in pixels.</summary>
+    private const int AnchorRowHeightPx = 20;
+
+    /// <summary>FS-06 §5's acceptance anchor for OPEN-2, in points.</summary>
+    private const double AnchorRowHeightPt = 15.0;
+
+    private const string FontResourcePrefix = "Rendlio.Text.Assets.Fonts.";
+
+    /// <summary>The SpreadsheetML main namespace the fixture's parts are written in.</summary>
+    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    /// <summary>
+    /// The eight Normal-font sizes FS-06 OPEN-2's discovery task names — the sizes its oracle rig
+    /// has to build a workbook at, and so the sizes the current rule is stated at here.
+    /// </summary>
+    private static readonly double[] Open2SizesPt = [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 18.0, 24.0];
+
+    /// <summary>
+    /// The two families whose derivations differ, for the assertions that must not be able to hold
+    /// by coincidence on one em square.
+    /// </summary>
+    private static readonly string[] BothFamilies = ["Carlito-Regular.ttf", "Caladea-Regular.ttf"];
+
+    /// <summary>
+    /// Carlito's derivation at the eight sizes FS-06 OPEN-2's discovery task names. Every row is
+    /// <c>ceil(2500/2048 × pt × 96/72)</c> then <c>+ 5</c> then <c>× 0.75</c>, so any of them can be
+    /// checked by hand from two numbers: the em square 2048 and the summed extent 2500.
+    /// </summary>
+    /// <returns>Size in points, line height in pixels, row height in pixels, row height in points.</returns>
+    public static TheoryData<double, int, int, double> CarlitoDerivation() => new()
+    {
+        { 8.0, 14, 19, 14.25 },
+        { 9.0, 15, 20, 15.00 },
+        { 10.0, 17, 22, 16.50 },
+        { 11.0, 18, 23, 17.25 },
+        { 12.0, 20, 25, 18.75 },
+        { 14.0, 23, 28, 21.00 },
+        { 18.0, 30, 35, 26.25 },
+        { 24.0, 40, 45, 33.75 },
+    };
+
+    [Fact]
+    public void The_fixture_workbook_states_the_inputs_the_derivation_assumes()
+    {
+        // The bytes and the arithmetic, held together. Every pinned number in this file is a
+        // function of three things the committed workbook has to actually say: the Normal font is
+        // Carlito, its size is 11 pt, and the sheet states neither a default row height nor a custom
+        // one. A fixture that drifted from any of the three would leave the assertions below
+        // measuring a font the workbook no longer asks for.
+        //
+        // Read as package parts rather than through the FS-01 reader on purpose: FS-01's Normal-style
+        // resolution and FS-03's row model are the fronts this fixture is waiting on, so a test that
+        // went through them would be asserting their behaviour, not this workbook's contents.
+        using ZipArchive package = ZipFile.OpenRead(Path.Combine(FixtureDirectory(), "input.xlsx"));
+
+        // Walked as markup, not searched as text. A substring check would be satisfied by a cell
+        // whose *contents* happened to spell an element name — which is exactly how the first
+        // version of this test passed for the wrong reason, against a workbook whose own prose
+        // described the markup it omits.
+        XElement styles = ReadPart(package, "xl/styles.xml");
+        XElement font = NormalStyleFont(styles);
+
+        Attribute(font.Element(Main + "name"), "val").ShouldBe(
+            "Carlito",
+            $"{Fixture}: the typeface of the font the Normal cell style resolves to (FS-01 §6.1).");
+        Attribute(font.Element(Main + "sz"), "val").ShouldBe(
+            "11",
+            $"{Fixture}: the size of the font the Normal cell style resolves to.");
+
+        XElement sheet = ReadPart(package, "xl/worksheets/sheet1.xml");
+
+        sheet.Elements(Main + "sheetFormatPr").ShouldBeEmpty(
+            $"{Fixture}: the element must be absent entirely. The schema makes @defaultRowHeight "
+            + "required once it exists, so an empty element cannot express \"this workbook states "
+            + "no default\" — only omitting it can (FS-03 §3.1).");
+
+        foreach (XElement row in sheet.Descendants(Main + "row"))
+        {
+            string reference = Attribute(row, "r") ?? "?";
+
+            Attribute(row, "ht").ShouldBeNull(
+                $"{Fixture}: row {reference} states a height of its own, so FS-03 §3.1 would use it "
+                + "rather than the derived default and the fixture would be inert.");
+            Attribute(row, "customHeight").ShouldBeNull(
+                $"{Fixture}: row {reference} fixes its height, which switches auto-height off entirely.");
+        }
+
+        sheet.Descendants(Main + "row").ShouldNotBeEmpty(
+            $"{Fixture}: the sheet has to have rows for the absence of a height on them to mean anything.");
+    }
+
+    [Fact]
+    public void The_fixtures_derivation_is_what_the_vendored_Carlito_yields_at_eleven_points()
+    {
+        // The fixture's own row, spelled out one line at a time so a failure names which of the
+        // three moved. Ground truth is Carlito Regular's own tables: unitsPerEm 2048, hhea.ascender
+        // 1950, hhea.descender -550, hhea.lineGap 0 — pinned independently in FontMetricsTests.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        metrics.LineHeightPt(NormalFontSizePt).ShouldBe(
+            13.427734375,
+            "(1950 + 550 + 0) / 2048 × 11");
+
+        FontMeasurement.LineHeightPx(metrics, NormalFontSizePt).ShouldBe(
+            FixtureLineHeightPx,
+            "ceil(13.427734375 × 96 / 72) = ceil(17.903645833…)");
+
+        FontMeasurement.DefaultRowHeightPx(metrics, NormalFontSizePt).ShouldBe(
+            FixtureRowHeightPx,
+            $"18 + ROW_PADDING_PX ({FontMeasurement.RowPaddingPx})");
+
+        FontMeasurement.DefaultRowHeightPt(metrics, NormalFontSizePt).ShouldBe(
+            FixtureRowHeightPt,
+            "23 × 0.75");
+    }
+
+    [Fact]
+    public void The_derivation_does_not_reach_FS06_5s_acceptance_anchor_FS06_OPEN8()
+    {
+        // FS-06 §5: "Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."
+        // It does not, and this test exists to say so in arithmetic rather than in prose — so that
+        // the day OPEN-2's rig fits the padding, the test that has to change is the one that names
+        // the discrepancy, not a row of numbers somebody has to notice.
+        //
+        // Recorded as FS-06 OPEN-8. ROW_PADDING_PX is NOT tuned to close this: a constant fitted to
+        // one size is wrong at every other one, and this one seeds every row of every sheet that
+        // states no height of its own.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        int lineHeightPx = FontMeasurement.LineHeightPx(metrics, NormalFontSizePt);
+        lineHeightPx.ShouldBe(FixtureLineHeightPx);
+
+        FontMeasurement.DefaultRowHeightPx(metrics, NormalFontSizePt).ShouldNotBe(
+            AnchorRowHeightPx,
+            customMessage:
+                "FS-06 §5's anchor is now met. That is good news and this test is the one to delete "
+                + "— but check first that ROW_PADDING_PX moved because OPEN-2's oracle rig fitted "
+                + "the padding rule, and not because somebody tuned it to make this pass.");
+
+        // What the anchor asks for, and the only padding that delivers it from this line height.
+        // Two, which is also what FS-03 §3.2 step 4 independently states — "1 px padding top +
+        // bottom", whose own sanity anchor reads "lineHeight ≈ 13.4 pt → need ≈ 14.9 → 15 pt =
+        // Excel's default". So the two FS modules agree on the line height and on the 15 pt answer
+        // and disagree only on the padding, which is precisely what OPEN-2 exists to settle.
+        int paddingThatMeetsTheAnchor = AnchorRowHeightPx - lineHeightPx;
+        paddingThatMeetsTheAnchor.ShouldBe(2);
+        (AnchorRowHeightPx * 0.75).ShouldBe(AnchorRowHeightPt, "the anchor's two halves agree with each other");
+
+        // The gap, stated once so a reader does not have to subtract: 3 px and 5.25 pt.
+        (FixtureRowHeightPx - AnchorRowHeightPx).ShouldBe(3);
+        (FixtureRowHeightPt - AnchorRowHeightPt).ShouldBe(2.25);
+    }
+
+    [Theory]
+    [MemberData(nameof(CarlitoDerivation))]
+    public void The_derivation_holds_at_every_size_OPEN2s_discovery_task_names(
+        double sizePt,
+        int lineHeightPx,
+        int rowHeightPx,
+        double rowHeightPt)
+    {
+        // OPEN-2's discovery task reads Excel's stored defaultRowHeight at 8/9/10/11/12/14/18/24 pt
+        // and fits the padding rule to the eight readings. These are the eight the current rule
+        // produces — the left-hand column of that comparison, computed rather than observed, so that
+        // when the rig runs there is something concrete to hold its readings against.
+        //
+        // Note the 9 pt row: 20 px = 15.0 pt, the anchor's numbers, at the wrong size. That the
+        // answer is reachable at all makes the 11 pt miss a statement about the padding rather than
+        // about the arithmetic.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        FontMeasurement.LineHeightPx(metrics, sizePt).ShouldBe(lineHeightPx, $"{sizePt} pt: lineHeightPx");
+        FontMeasurement.DefaultRowHeightPx(metrics, sizePt).ShouldBe(rowHeightPx, $"{sizePt} pt: defaultRowHeightPx");
+        FontMeasurement.DefaultRowHeightPt(metrics, sizePt).ShouldBe(rowHeightPt, $"{sizePt} pt: defaultRowHeightPt");
+    }
+
+    [Fact]
+    public void The_padding_is_the_one_named_constant_and_nothing_else_separates_the_two_pixel_counts()
+    {
+        // FS-06 §5's second line, isolated: whatever the line height turns out to be, the row height
+        // is that plus ROW_PADDING_PX and nothing more. Asserted across the eight sizes and both
+        // families so it cannot hold by coincidence at one of them, and so that a second padding
+        // term added anywhere in the chain would show up here rather than as a quietly different
+        // page break.
+        foreach (string file in BothFamilies)
+        {
+            FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(file));
+
+            foreach (double sizePt in Open2SizesPt)
+            {
+                int lineHeightPx = FontMeasurement.LineHeightPx(metrics, sizePt);
+                int rowHeightPx = FontMeasurement.DefaultRowHeightPx(metrics, sizePt);
+
+                (rowHeightPx - lineHeightPx).ShouldBe(
+                    FontMeasurement.RowPaddingPx,
+                    $"'{file}' at {sizePt} pt");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_row_height_in_points_is_always_a_whole_number_of_96_dpi_pixels()
+    {
+        // A property of the formula rather than a rounding applied to it: the third line scales a
+        // whole pixel count by 0.75, so the result is an exact multiple of 0.75 pt. FS-03 §3.1
+        // stores row heights in points and clamps them to [0, 409.5], and a default that was not on
+        // the pixel grid would put every un-sized row half a pixel off it.
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(face.ResourceName[FontResourcePrefix.Length..]));
+
+            foreach (double sizePt in Open2SizesPt)
+            {
+                double pt = FontMeasurement.DefaultRowHeightPt(metrics, sizePt);
+
+                (pt / 0.75).ShouldBe(
+                    Math.Round(pt / 0.75),
+                    $"'{face.ResourceName}' at {sizePt} pt derived {pt} pt, which is not a whole pixel.");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_derivation_is_read_from_the_resolved_face_so_two_families_differ()
+    {
+        // FS-03 takes the Normal style's *resolved* font, so a workbook asking for Calibri and a
+        // workbook asking for Cambria get different default row heights — 23 px against 22 at 11 pt,
+        // because Caladea's summed extent is 1.15 em against Carlito's 1.220703125. A derivation
+        // keyed on anything but the face's own tables would collapse the two.
+        FontMetrics carlito = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+        FontMetrics caladea = FontMeasurement.ReadMetrics(Resolved("Caladea-Regular.ttf"));
+
+        FontMeasurement.DefaultRowHeightPx(carlito, NormalFontSizePt).ShouldBe(23);
+        FontMeasurement.DefaultRowHeightPx(caladea, NormalFontSizePt).ShouldBe(22);
+
+        FontMeasurement.DefaultRowHeightPt(caladea, NormalFontSizePt).ShouldBe(16.5, "22 × 0.75");
+    }
+
+    [Fact]
+    public void A_null_metrics_record_is_refused()
+    {
+        Should.Throw<ArgumentNullException>(() => FontMeasurement.DefaultRowHeightPt(null!, NormalFontSizePt))
+            .ParamName.ShouldBe("metrics");
+
+        Should.Throw<ArgumentNullException>(() => FontMeasurement.LineHeightPx(null!, NormalFontSizePt))
+            .ParamName.ShouldBe("metrics");
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(0.0)]
+    [InlineData(-11.0)]
+    public void A_normal_font_size_that_is_not_a_positive_finite_number_is_refused(double sizePt)
+    {
+        // The guard is FontMetrics.LineHeightPt's — stated once, on the member FS-06 §5 states it
+        // on — and it has to survive being called through two layers of derivation. NaN is the one
+        // that matters: ceil(NaN) cast to int is 0 on this runtime, which would make every un-sized
+        // row 5 px tall and report nothing.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(Resolved(NormalFontFile));
+
+        Should.Throw<ArgumentOutOfRangeException>(() => FontMeasurement.DefaultRowHeightPt(metrics, sizePt))
+            .ParamName.ShouldBe("sizePt");
+    }
+
+    [Fact]
+    public void The_provisional_padding_is_five_pixels()
+    {
+        // Pinned so that moving it is a deliberate act with a failing test attached, and so the
+        // number FS-06 §5 writes and the number the code uses cannot drift apart silently. When
+        // OPEN-2's rig fits the padding rule, this line and FS-06 §5 move together.
+        FontMeasurement.RowPaddingPx.ShouldBe(5);
+    }
+
+    /// <summary>One part of a package, as its root element.</summary>
+    /// <param name="package">The opened package.</param>
+    /// <param name="partName">The part's name inside it.</param>
+    /// <returns>The part's root element.</returns>
+    /// <exception cref="InvalidOperationException">The package carries no such part.</exception>
+    private static XElement ReadPart(ZipArchive package, string partName)
+    {
+        ZipArchiveEntry entry = package.GetEntry(partName)
+            ?? throw new InvalidOperationException($"{Fixture}: the package carries no '{partName}' part.");
+
+        using Stream content = entry.Open();
+        return XElement.Load(content);
+    }
+
+    /// <summary>
+    /// The <c>font</c> record the <c>Normal</c> cell style resolves to, walked the way FS-01 §6.1
+    /// resolves it: <c>cellStyles/cellStyle[@name='Normal']/@xfId</c> indexes <c>cellStyleXfs</c>,
+    /// whose <c>@fontId</c> indexes <c>fonts</c>.
+    /// </summary>
+    /// <remarks>
+    /// Three hops rather than "the first font", because the first font being the Normal one is a
+    /// property of how this fixture happens to be written and not of what the derivation is keyed
+    /// to. A fixture that grew a second font would still satisfy a first-font check while measuring
+    /// the wrong face.
+    /// </remarks>
+    /// <param name="styles">The style part's root element.</param>
+    /// <returns>The Normal style's font record.</returns>
+    private static XElement NormalStyleFont(XElement styles)
+    {
+        XElement normal = styles.Element(Main + "cellStyles")!
+            .Elements(Main + "cellStyle")
+            .Single(style => Attribute(style, "name") == "Normal");
+
+        int styleXfIndex = int.Parse(Attribute(normal, "xfId")!, CultureInfo.InvariantCulture);
+        XElement styleXf = styles.Element(Main + "cellStyleXfs")!.Elements(Main + "xf").ElementAt(styleXfIndex);
+
+        int fontIndex = int.Parse(Attribute(styleXf, "fontId")!, CultureInfo.InvariantCulture);
+        return styles.Element(Main + "fonts")!.Elements(Main + "font").ElementAt(fontIndex);
+    }
+
+    /// <summary>One attribute's value, or <see langword="null"/> when the element does not state it.</summary>
+    /// <param name="element">The element, or <see langword="null"/> when it is absent.</param>
+    /// <param name="name">The attribute's local name — none of these are namespaced.</param>
+    /// <returns>The value, or <see langword="null"/>.</returns>
+    private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
+
+    /// <summary>The fixture's directory under <c>spec/fixtures/</c>.</summary>
+    /// <returns>The absolute path.</returns>
+    private static string FixtureDirectory() =>
+        Path.Combine(RepoRoot(), "spec", "fixtures", Fixture.Replace('/', Path.DirectorySeparatorChar));
+
+    /// <summary>
+    /// The repo root, identified by <c>rendlio.sln</c>. Walked up from the test assembly rather than
+    /// taken from a compile-time source path, which CI's deterministic-path rewriting would break.
+    /// </summary>
+    /// <returns>The absolute path of the repo root.</returns>
+    /// <exception cref="InvalidOperationException">No <c>rendlio.sln</c> above the test assembly.</exception>
+    private static string RepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException($"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
+
+    /// <summary>One of the eight bundled faces, as FS-06 §1 would have resolved it.</summary>
+    /// <param name="file">The face's file name under <c>Assets/Fonts</c>.</param>
+    /// <returns>The resolved font.</returns>
+    private static ResolvedFont Resolved(string file)
+    {
+        BundledFontFace face = BundledFonts.Faces.Single(
+            candidate => candidate.ResourceName == FontResourcePrefix + file);
+
+        return new ResolvedFont(
+            IrFontId: 0,
+            Requested: new FontKey(face.Family, face.Bold, face.Italic),
+            UsedFamily: face.Family,
+            UsedBold: face.Bold,
+            UsedItalic: face.Italic,
+            Source: FontSource.Bundled,
+            SubstitutionReason: null,
+            FontBytes: face.ReadBytes(),
+            SourceSha256: face.Sha256);
+    }
+}

@@ -66,6 +66,24 @@ internal static class SyntheticSfnt
     /// <summary>Windows encoding 0 — Symbol, which maps the U+F000 private-use block.</summary>
     internal const int WindowsSymbolEncoding = 0;
 
+    /// <summary>The <c>hhea.ascender</c> the one-argument <see cref="Hhea(ushort)"/> writes.</summary>
+    internal const int DefaultAscender = 800;
+
+    /// <summary>The <c>hhea.descender</c> the one-argument <see cref="Hhea(ushort)"/> writes.</summary>
+    internal const int DefaultDescender = -200;
+
+    /// <summary>
+    /// The last <c>OS/2</c> version that predates <c>sxHeight</c> and <c>sCapHeight</c>: version 1,
+    /// whose table is 86 bytes and stops after the two code-page ranges.
+    /// </summary>
+    internal const int Os2VersionWithoutHeights = 1;
+
+    /// <summary>
+    /// The <c>OS/2</c> version the vendored faces carry and the first that declares the two heights:
+    /// version 2 onwards, whose table is 96 bytes.
+    /// </summary>
+    internal const int Os2VersionWithHeights = 4;
+
     /// <summary>
     /// A complete, valid font: <c>head</c>, <c>maxp</c>, <c>hhea</c>, <c>hmtx</c>, <c>cmap</c>, in
     /// the tag order the format asks for.
@@ -181,16 +199,35 @@ internal static class SyntheticSfnt
         return maxp.ToArray();
     }
 
-    /// <summary>A 36-byte <c>hhea</c> table.</summary>
+    /// <summary>
+    /// A 36-byte <c>hhea</c> table with FS-06 §5's three vertical fields at their conventional
+    /// values — ascender 800, descender −200, lineGap 0.
+    /// </summary>
     /// <param name="horizontalMetricCount"><c>numberOfHMetrics</c>, its last field at offset 34.</param>
     /// <returns>The table bytes.</returns>
-    internal static byte[] Hhea(ushort horizontalMetricCount)
+    internal static byte[] Hhea(ushort horizontalMetricCount) =>
+        Hhea(horizontalMetricCount, DefaultAscender, DefaultDescender, 0);
+
+    /// <summary>
+    /// A 36-byte <c>hhea</c> table stating FS-06 §5's three vertical fields.
+    /// </summary>
+    /// <remarks>
+    /// The three are parameters because FS-06 §5's precedence turns on their <em>signs</em>, and no
+    /// bundled face can take the other branch: all eight state a positive ascender and a negative
+    /// descender, so rule 2's <c>OS/2</c> fallback is only reachable from a font written here.
+    /// </remarks>
+    /// <param name="horizontalMetricCount"><c>numberOfHMetrics</c>, its last field at offset 34.</param>
+    /// <param name="ascender"><c>ascender</c>, at offset 4.</param>
+    /// <param name="descender"><c>descender</c>, at offset 6 — negative in a sane font.</param>
+    /// <param name="lineGap"><c>lineGap</c>, at offset 8.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Hhea(ushort horizontalMetricCount, int ascender, int descender, int lineGap)
     {
         Writer hhea = new();
         hhea.UInt32(0x0001_0000);       // version 1.0
-        hhea.Int16(800);                // ascender
-        hhea.Int16(-200);               // descender
-        hhea.Int16(0);                  // lineGap
+        hhea.Int16(ascender);
+        hhea.Int16(descender);
+        hhea.Int16(lineGap);
         hhea.UInt16(1000);              // advanceWidthMax
         hhea.Int16(0);                  // minLeftSideBearing
         hhea.Int16(0);                  // minRightSideBearing
@@ -203,6 +240,133 @@ internal static class SyntheticSfnt
         hhea.UInt16(horizontalMetricCount);
         return hhea.ToArray();
     }
+
+    /// <summary>
+    /// An <c>OS/2</c> table carrying the five fields FS-06 §5 reads from it, at the version given.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Length follows the version, as the format requires: 86 bytes through version 1, and 96 from
+    /// version 2, where <c>sxHeight</c> and <c>sCapHeight</c> were added. A caller asking for
+    /// version 1 therefore gets a table that <em>cannot</em> hold the two heights, which is the
+    /// shape FS-06 §5's zero-fallback has to survive — and passing heights with that version is
+    /// refused rather than silently dropped, so a test cannot state an expectation the bytes do not
+    /// carry.
+    /// </para>
+    /// <para>
+    /// Every other field is written to an unremarkable value. <c>sTypoAscender</c>,
+    /// <c>sTypoDescender</c> and <c>sTypoLineGap</c> in particular are written to values that
+    /// disagree with both the <c>hhea</c> and the <c>usWin</c> pairs, because FS-06 §5's precedence
+    /// names neither of them: a reader that reached for the typographic trio would produce a
+    /// different number here rather than the same one by luck.
+    /// </para>
+    /// </remarks>
+    /// <param name="version">The <c>version</c> field, and the table length it implies.</param>
+    /// <param name="windowsAscent"><c>usWinAscent</c>, at offset 74.</param>
+    /// <param name="windowsDescent"><c>usWinDescent</c>, at offset 76.</param>
+    /// <param name="strikeoutSize"><c>yStrikeoutSize</c>, at offset 26.</param>
+    /// <param name="strikeoutPosition"><c>yStrikeoutPosition</c>, at offset 28.</param>
+    /// <param name="xHeight"><c>sxHeight</c>, at offset 86. Version 2 or above only.</param>
+    /// <param name="capHeight"><c>sCapHeight</c>, at offset 88. Version 2 or above only.</param>
+    /// <returns>The table bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A non-zero height was asked for at a version whose table has no field to put it in.
+    /// </exception>
+    internal static byte[] Os2(
+        int version,
+        int windowsAscent,
+        int windowsDescent,
+        int strikeoutSize,
+        int strikeoutPosition,
+        int xHeight = 0,
+        int capHeight = 0)
+    {
+        bool hasHeights = version >= 2;
+        if (!hasHeights && (xHeight != 0 || capHeight != 0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(version),
+                version,
+                "sxHeight and sCapHeight were added in OS/2 version 2; a lower version cannot state them.");
+        }
+
+        Writer os2 = new();
+        os2.UInt16(version);
+        os2.Int16(500);                 // xAvgCharWidth
+        os2.UInt16(400);                // usWeightClass — Regular
+        os2.UInt16(5);                  // usWidthClass — Medium
+        os2.UInt16(0);                  // fsType — installable embedding (FS-06 §1's fsType gate)
+        os2.Pad(16);                    // the eight sub/superscript size and offset fields
+        os2.Int16(strikeoutSize);
+        os2.Int16(strikeoutPosition);
+        os2.Int16(0);                   // sFamilyClass
+        os2.Pad(10);                    // panose
+        os2.Pad(16);                    // ulUnicodeRange1..4
+        os2.Tag("REND");                // achVendID
+        os2.UInt16(0x0040);             // fsSelection — REGULAR
+        os2.UInt16(0x0020);             // usFirstCharIndex
+        os2.UInt16(0xFFFF);             // usLastCharIndex
+
+        // Deliberately unlike either pair FS-06 §5 does name — see the remarks.
+        os2.Int16(1);                   // sTypoAscender
+        os2.Int16(-1);                  // sTypoDescender
+        os2.Int16(1);                   // sTypoLineGap
+
+        os2.UInt16(windowsAscent);
+        os2.UInt16(windowsDescent);
+
+        if (version >= 1)
+        {
+            os2.Pad(8);                 // ulCodePageRange1..2
+        }
+
+        if (hasHeights)
+        {
+            os2.Int16(xHeight);
+            os2.Int16(capHeight);
+            os2.UInt16(0);              // usDefaultChar
+            os2.UInt16(0x0020);         // usBreakChar
+            os2.UInt16(1);              // usMaxContext
+        }
+
+        return os2.ToArray();
+    }
+
+    /// <summary>A 32-byte version 3.0 <c>post</c> table — the version the vendored Carlito carries.</summary>
+    /// <param name="underlinePosition"><c>underlinePosition</c>, at offset 8 — negative is below the baseline.</param>
+    /// <param name="underlineThickness"><c>underlineThickness</c>, at offset 10.</param>
+    /// <returns>The table bytes.</returns>
+    internal static byte[] Post(int underlinePosition, int underlineThickness)
+    {
+        Writer post = new();
+        post.UInt32(0x0003_0000);       // version 3.0 — no glyph names
+        post.UInt32(0);                 // italicAngle
+        post.Int16(underlinePosition);
+        post.Int16(underlineThickness);
+        post.UInt32(0);                 // isFixedPitch
+        post.Pad(16);                   // the four memory-usage fields
+        return post.ToArray();
+    }
+
+    /// <summary>
+    /// A font carrying every table FS-06 §5 reads — <c>head</c>, <c>hhea</c>, <c>OS/2</c>,
+    /// <c>post</c> — in the tag order the format asks for, plus the <c>maxp</c> and <c>hmtx</c> the
+    /// directory's other readers expect so that one synthetic face serves both §4 and §5.
+    /// </summary>
+    /// <param name="unitsPerEm">The em square, the denominator of every §5 ratio.</param>
+    /// <param name="hhea">The <c>hhea</c> table, from <see cref="Hhea(ushort, int, int, int)"/>.</param>
+    /// <param name="os2">The <c>OS/2</c> table, from <see cref="Os2(int, int, int, int, int, int, int)"/>.</param>
+    /// <param name="post">The <c>post</c> table, from <see cref="Post(int, int)"/>.</param>
+    /// <returns>The font file.</returns>
+    internal static byte[] MetricsFont(ushort unitsPerEm, byte[] hhea, byte[] os2, byte[] post) =>
+        Assemble(
+            TrueTypeVersion,
+            ("OS/2", os2),
+            ("head", Head(unitsPerEm)),
+            ("hhea", hhea),
+            ("hmtx", Hmtx(500)),
+            ("maxp", Maxp(1)),
+            ("post", post));
 
     /// <summary>An <c>hmtx</c> table of <c>longHorMetric</c> entries, left side bearings zero.</summary>
     /// <param name="advances">One advance width per entry.</param>
