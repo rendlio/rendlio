@@ -67,8 +67,8 @@ row is all it takes, so any of them can be checked by hand.
 ### FS-06 §5's acceptance anchor is **not** met, and that is FS-06 OPEN-8
 
 §5 states: *"Acceptance anchor for OPEN-2: Calibri/Carlito 11pt must yield 20 px = 15 pt."* The
-derivation above yields **23 px = 17.25 pt** — 3 px and 5.25 pt out. It is not close, and no
-rounding reading of the three lines rescues it.
+derivation above yields **23 px = 17.25 pt** — 3 px and 2.25 pt out; one gap in two units,
+`3 × 0.75 = 2.25`, not two. It is not close, and no rounding reading of the three lines rescues it.
 
 The padding that does reach the anchor from this line height is **2**: `18 + 2 = 20 px = 15.0 pt`.
 And 2 px is what **FS-03 §3.2 step 4 independently states** — `need =
