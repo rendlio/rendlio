@@ -217,7 +217,8 @@ public sealed class DefaultRowHeightTests
         paddingThatMeetsTheAnchor.ShouldBe(2);
         (AnchorRowHeightPx * 0.75).ShouldBe(AnchorRowHeightPt, "the anchor's two halves agree with each other");
 
-        // The gap, stated once so a reader does not have to subtract: 3 px and 5.25 pt.
+        // The gap, stated once so a reader does not have to subtract: 3 px and 2.25 pt — one
+        // gap in two units, 3 × 0.75 = 2.25, not two.
         (FixtureRowHeightPx - AnchorRowHeightPx).ShouldBe(3);
         (FixtureRowHeightPt - AnchorRowHeightPt).ShouldBe(2.25);
     }
@@ -451,7 +452,11 @@ public sealed class DefaultRowHeightTests
         yield return ("a NaN ascent", Extent(double.NaN));
         yield return ("an infinite ascent", Extent(double.PositiveInfinity));
         yield return ("a negative ascent", Extent(-100.0));
-        yield return ("an ascent past what the derivation can carry", Extent(1e308));
+        // 1e29, not 1e308: the sum times 11 pt has to stay finite for this to be the fourth
+        // direction rather than the second one twice. 1e308 × 11 overflows to +Infinity and
+        // re-runs the line above; 1e29 × 11 × 96/72 is 1.4666666666666666E+30 — finite, and
+        // far above MaxLineHeightPx, which is the route this label names.
+        yield return ("an ascent past what the derivation can carry", Extent(1e29));
     }
 
     /// <summary>Metrics whose whole vertical extent is one value, the rest ordinary.</summary>
