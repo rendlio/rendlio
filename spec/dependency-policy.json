@@ -109,7 +109,7 @@
         "apps/playground-email/src/Rendlio.Playground.Email",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
       ],
-      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables, whose 12.12.0 floor is what moved the resolved version from 1.49.0 to 1.62.0, and under Azure.Identity in the two projects that still take the App Insights chain. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it (ADR-009)."
+      "why": "The Azure SDK pipeline (retries, auth policies, HTTP) that every Azure client is built on, and since 1.62.0 the home of the Azure.Identity credential types as well. Transitive under Azure.Data.Tables and Azure.Storage.Blobs — the 12.12.0 floor of the former is the binding one and is what moved the resolved version from 1.49.0 to 1.62.0, above the 1.55.0 the latter's 12.29.1 asks for — and under Azure.Identity in the two projects that still take the App Insights chain. It also arrives under Azure.Storage.Queues alone, at that package's own 1.55.0 floor, in apps/converter-worker and in apps/playground-email — where it is the source of DefaultAzureCredential and the reason Azure.Identity must not be referenced beside it (ADR-009)."
     },
     {
       "id": "Azure.Data.Tables",
@@ -148,7 +148,7 @@
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
-      "why": "Upload and artefact storage for the FS-16 playground API (Lane B), and the private FS-18 section 6 'licences' container behind apps/licence-service/src/Rendlio.Commerce.Core, whose BlobLicenceFileStore is the only code in that lane that opens a container; the other two licence-service projects see it through that project reference. One row serves both lanes, for the same reason the Azure.Data.Tables row records: the projects list names every consumer in both, so a second row for the same id would only be a DEP002 duplicate. ADR-009 records the licence-service consumer."
+      "why": "Upload and artefact storage for the FS-16 playground API (Lane B), and the containers the converter worker and the playground-cleanup job read and write."
     },
     {
       "id": "Azure.Storage.Common",

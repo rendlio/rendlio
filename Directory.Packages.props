@@ -203,6 +203,13 @@
          System.ClientModel, twenty-odd packages, alongside the 2.x collector it does not
          replace. -->
     <PackageVersion Include="Microsoft.ApplicationInsights.WorkerService" Version="2.23.0" />
+    <!-- MIT. The FS-18 §7 blocklist blobs (the `blocklists` container): the sign-up gate reads the
+         published copy and the weekly blocklist-refresh timer writes it under an ETag condition.
+         The only storage pin this lane needs for blobs — Azure.Storage.Common and Azure.Core come
+         with it, and Azure.Core carries the credential types the identity-based connection
+         (AzureWebJobsStorage__accountName, no key, no connection string) needs, so Azure.Identity
+         is not taken as a second reference. -->
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.1" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" Version="2.51.0" />
     <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
@@ -268,23 +275,17 @@
          MIT. Nothing in this group appears in any engine lock file, so
          CentralPackageTransitivePinningEnabled cannot pull it into an engine graph. -->
     <!-- Storage + table data planes and the Azure client factory (FS-16 §1: upload, job status,
-         artefact download). Azure.Storage.Common and System.IO.Hashing are transitive. -->
-    <!-- Azure.Data.Tables is the one id in this group that already has a live consumer, so the
-         "pinned before any project references them" reasoning above does not apply to it, and
-         neither does "carries no nuspec cross-check":
-         apps/licence-service/src/Rendlio.Commerce.Core takes it for the five FS-18 §6 tables, it
-         is named in that lane's three lock files, and DEP011 therefore already compares its
-         restored nuspec against the policy row. One pin, two lanes.
-
-         It is also deliberately the ONLY pin the FS-18 storage layer needs. 12.12.0 requires
-         Azure.Core >= 1.62.0, and Azure.Core has since absorbed the Azure.Identity credential
-         types, so DefaultAzureCredential — which the identity-based connection
-         (AzureWebJobsStorage__accountName, no key, no connection string) needs — arrives with it.
-         Referencing Azure.Identity as well is not an addition but an ambiguity: both assemblies
-         then define Azure.Identity.DefaultAzureCredential and every use of it is CS0433.
-         Measured, not assumed. -->
+         artefact download). Azure.Storage.Common and System.IO.Hashing are transitive.
+         A pin is repo-wide whatever group it sits in — these labels are documentation — and
+         every id here stays inside AppsOnlyPins() because tools/licence-gate.Tests reads every
+         ItemGroup labelled "apps/". -->
+    <!-- No Azure.Identity pin. Azure.Data.Tables 12.12.0 requires Azure.Core >= 1.62.0, and
+         Azure.Core has since absorbed the Azure.Identity credential types, so
+         DefaultAzureCredential arrives with it. Referencing Azure.Identity as well is not an
+         addition but an ambiguity: both assemblies then define
+         Azure.Identity.DefaultAzureCredential and every use of it is CS0433. Measured, not
+         assumed. -->
     <PackageVersion Include="Azure.Data.Tables" Version="12.12.0" />
-    <PackageVersion Include="Azure.Storage.Blobs" Version="12.29.1" />
     <PackageVersion Include="Azure.Storage.Common" Version="12.28.0" />
     <PackageVersion Include="Azure.Storage.Queues" Version="12.27.1" />
     <PackageVersion Include="Microsoft.Extensions.Azure" Version="1.14.1" />
