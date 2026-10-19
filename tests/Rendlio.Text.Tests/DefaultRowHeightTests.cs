@@ -412,6 +412,55 @@ public sealed class DefaultRowHeightTests
     }
 
     [Fact]
+    public void The_four_unusable_metrics_are_refused_for_four_different_readings()
+    {
+        // Every row of UnusableMetrics() reaches the same negated-range guard, so "it threw with
+        // that ParamName" is one observation made four times and says nothing about which reading
+        // provoked it. The set's whole value is that the four readings differ — and one of them
+        // silently stopped differing: Extent(1e308) derives +Infinity at 11 pt, which is the
+        // infinite row a second time rather than the finite-but-too-large row its label names, so
+        // the upper bound went untested while the suite stayed green. The call site records the
+        // reason for 1e29 in a comment; a comment is not run, and the test above passes either way.
+        // This is the assertion a change back to 1e308 has to answer for.
+        double bound = int.MaxValue - FontMeasurement.RowPaddingPx;
+
+        var derived = UnusableMetrics().ToDictionary(
+            row => row.Label,
+            row => Math.Ceiling(row.Metrics.LineHeightPt(NormalFontSizePt) * 96.0 / 72.0));
+
+        derived.Count.ShouldBe(4, "four rows, four readings");
+        foreach (string label in new[]
+        {
+            "a NaN ascent",
+            "an infinite ascent",
+            "a negative ascent",
+            "an ascent past what the derivation can carry",
+        })
+        {
+            derived.ShouldContainKey(
+                label,
+                customMessage:
+                    $"UnusableMetrics() no longer has a row labelled '{label}'. If a row was "
+                    + "renamed, rename it here too — this test is what keeps the four routes four.");
+        }
+
+        double.IsNaN(derived["a NaN ascent"])
+            .ShouldBeTrue("refused for deriving no number at all");
+        double.IsPositiveInfinity(derived["an infinite ascent"])
+            .ShouldBeTrue("refused for deriving an unbounded line height");
+        derived["a negative ascent"]
+            .ShouldBeLessThan(0.0, "refused by the guard's lower bound");
+
+        // The fourth, stated as the two facts that distinguish it from the second.
+        double tooLarge = derived["an ascent past what the derivation can carry"];
+        double.IsFinite(tooLarge).ShouldBeTrue(
+            "the fourth row must derive a FINITE line height, or it is the infinite row twice and "
+            + "the finite-but-too-large route — the one the upper bound exists for — is untested");
+        tooLarge.ShouldBeGreaterThan(
+            bound, "and it must still land past what the derivation can carry, or it would not throw");
+    }
+
+    [Fact]
     public void The_largest_line_height_the_derivation_can_carry_is_accepted()
     {
         // The boundary, from both sides, one pixel apart — so the guard is pinned as a range and not
