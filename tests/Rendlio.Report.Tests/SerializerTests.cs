@@ -28,7 +28,12 @@ public sealed class SerializerTests
         json.ShouldNotContain("\r");
         json.ShouldEndWith("\n");
         json.ShouldContain("\n  \"engine\": {");
-        json.ShouldContain("\n    \"name\": \"Rendlio\"");
+
+        // The engine name comes from the const rather than a literal: this test is about the
+        // indentation of a nested member, and pinning the product name here too would make a
+        // rename fail a test that says nothing about naming. EngineInfo.Name is guarded against
+        // the schema's `const` by the report's own validator tests.
+        json.ShouldContain($"\n    \"name\": \"{EngineInfo.Name}\"");
     }
 
     [Fact]

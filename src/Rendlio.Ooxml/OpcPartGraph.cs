@@ -437,7 +437,7 @@ public sealed class OpcPartGraph
             Features.F_PARSE_StrictOoxml,
             FeatureStatus.Unsupported,
             ReportLocation.ForObject(null, partName),
-            "Workbook is in the strict ECMA-376 namespace; Rendlio parses transitional "
+            "Workbook is in the strict ECMA-376 namespace; Rendlio Sheets parses transitional "
                 + "SpreadsheetML until M5.");
     }
 

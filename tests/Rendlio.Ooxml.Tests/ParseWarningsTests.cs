@@ -256,7 +256,7 @@ public sealed partial class ParseWarningsTests
         // refusal no longer has one: §1.1 gave it its own code, so its whole sentence is a
         // template and lives in the table above.
         ParseWarnings.EncryptedDetail.ShouldBe(
-            "password-protected workbook; Rendlio cannot open encrypted files — remove the password in Excel and retry");
+            "password-protected workbook; Rendlio Sheets cannot open encrypted files — remove the password in Excel and retry");
         ParseWarnings.LegacyWorkbookDetail.ShouldBe("legacy binary .xls workbook; save as .xlsx and retry");
     }
 

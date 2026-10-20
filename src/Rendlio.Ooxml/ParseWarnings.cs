@@ -148,7 +148,7 @@ public static class ParseWarnings
 
     /// <summary>FS-01 §1.1 detail for a container holding an <c>EncryptedPackage</c> stream.</summary>
     public const string EncryptedDetail =
-        "password-protected workbook; Rendlio cannot open encrypted files — remove the password in Excel and retry";
+        "password-protected workbook; Rendlio Sheets cannot open encrypted files — remove the password in Excel and retry";
 
     /// <summary>FS-01 §1.1 detail for a container holding a <c>Workbook</c> or <c>Book</c> stream.</summary>
     public const string LegacyWorkbookDetail = "legacy binary .xls workbook; save as .xlsx and retry";
@@ -159,7 +159,7 @@ public static class ParseWarnings
     /// wording is the honest third branch of the same rule, not a third rule.
     /// </summary>
     public const string UnknownCompoundFileDetail =
-        "not a recognised Excel compound file; Rendlio reads .xlsx and .xlsm only";
+        "not a recognised Excel compound file; Rendlio Sheets reads .xlsx and .xlsm only";
 
     /// <summary>
     /// <see cref="PhoneticGuidePresent"/> detail when the guide text is displayed in the

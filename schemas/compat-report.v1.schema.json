@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://rendlio.com/schemas/compat-report/v1.json",
   "$comment": "Family scope: the envelope core (schemaVersion, engine, input, options, mode, result, warnings, timings) is shared by every Rendlio engine; the remaining sections are grid-engine payload. This schema is never extended to carry another format.",
-  "title": "Rendlio Compatibility Report",
+  "title": "Rendlio Sheets Compatibility Report",
   "type": "object",
   "required": ["schemaVersion", "engine", "input", "options", "mode", "result", "pages", "sheets", "features", "fonts", "formulas", "warnings", "timings"],
   "additionalProperties": false,
@@ -13,7 +13,7 @@
       "required": ["name", "version", "releaseDate"],
       "additionalProperties": false,
       "properties": {
-        "name": { "const": "Rendlio" },
+        "name": { "const": "Rendlio Sheets" },
         "version": { "type": "string" },
         "releaseDate": { "type": "string", "format": "date" }
       }
