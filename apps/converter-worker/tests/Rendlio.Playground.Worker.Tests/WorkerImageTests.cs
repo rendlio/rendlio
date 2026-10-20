@@ -379,8 +379,201 @@ public sealed class WorkerImageTests
             + "fallback the README documents.");
     }
 
+    [Fact]
+    public void Given_the_build_stage_copies_repo_root_files_When_the_publish_filter_is_read_Then_each_of_them_triggers_a_rebuild()
+    {
+        // apps-publish.yml runs on `push` to main behind a `paths:` filter whose only wildcard is
+        // `apps/**` — and the build stage copies four files from the repo ROOT, outside it. A build
+        // input the filter does not name is an input whose change ships nothing: main moves, the
+        // workflow never runs, and the registry keeps serving an image built from the previous
+        // Directory.Build.props. Nothing else compares the two lists, and there is no red anywhere
+        // to notice it by; the image is simply older than the commit that should have rebuilt it.
+        string[] sources = CopySources(Dockerfile);
+
+        // Self-check, deliberately a LOWER bound: an added COPY is the case this test exists to
+        // catch, so an exact count would fail first and with the wrong message.
+        sources.Length.ShouldBeGreaterThan(3, string.Join(" | ", sources));
+
+        string[] filter = PathFilter();
+        filter.Length.ShouldBeGreaterThan(2, string.Join(" | ", filter));
+
+        foreach (string source in sources)
+        {
+            filter.Any(entry => Covers(entry, source)).ShouldBeTrue(
+                $"the build stage copies '{source}', which no `paths:` entry of apps-publish.yml "
+                + "selects — changing that file would move main without rebuilding the image. "
+                + $"The filter is: {string.Join(" | ", filter)}");
+        }
+    }
+
+    [Fact]
+    public void Given_the_build_context_is_the_repo_root_When_the_ignore_file_is_read_Then_it_excludes_nothing_the_Dockerfile_copies()
+    {
+        // Dockerfile.dockerignore is what keeps a developer's bin/ and obj/ trees — full of
+        // host-absolute paths — out of the build stage, and it is a repo-root exclusion list living
+        // beside a Dockerfile that copies repo-root paths. The two are edited for different reasons
+        // and nothing compares them.
+        //
+        // The break is loud when it happens (the build stops at the COPY) but it happens in
+        // apps-publish.yml, which runs ON PUSH TO MAIN: a red main and no published image,
+        // discovered after the merge that caused it. The plausible edit is a tidy-up — `src/` and
+        // `tests/` are anchored at the context root today, and turning either into `**/src/` would
+        // take apps/converter-worker/src/ with it.
+        string[] patterns = IgnorePatterns(IgnoreFile);
+        patterns.Length.ShouldBeGreaterThan(4, string.Join(" | ", patterns));
+
+        foreach (string source in CopySources(Dockerfile))
+        {
+            string? excluded = patterns.FirstOrDefault(pattern => Excludes(pattern, source));
+
+            excluded.ShouldBeNull(
+                $"'{excluded}' keeps '{source}' out of the build context, and the Dockerfile "
+                + "copies it — `docker build` stops there. Mind the anchoring: a pattern without "
+                + "`**` is relative to the context root, so `src/` excludes the repo's own src/ "
+                + "only, while `**/src/` would also exclude this lane's.");
+        }
+    }
+
+    [Fact]
+    public void Given_both_Dockerfiles_pin_a_base_When_their_stages_are_read_Then_the_pins_are_digests_and_the_shared_one_agrees()
+    {
+        // The worker image's own pins are asserted above; this is the conformance image's — the SDK
+        // that compiles the suite gating the push — plus the agreement between the two files, which
+        // is the half neither can state alone. Both name mcr.microsoft.com/dotnet/sdk:10.0, and
+        // refreshing one digest without the other leaves the gate on a toolchain nobody chose while
+        // both files still look pinned. README.md's refresh recipe is one procedure for exactly
+        // this reason.
+        Dictionary<string, string> pins = new(StringComparer.Ordinal);
+        int compared = 0;
+
+        foreach ((string what, string text) in new[]
+        {
+            ("the worker Dockerfile", Dockerfile),
+            ("the conformance Dockerfile", ConformanceDockerfile),
+        })
+        {
+            foreach (string from in FromLines(text))
+            {
+                string reference = from.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1];
+
+                // `FROM ${WORKER_IMAGE}` is the image under test, handed in by the publish. It is
+                // pinned by being the image just built — not by a digest this file could carry.
+                if (reference.StartsWith("${", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                reference.ShouldContain(
+                    "@sha256:",
+                    Case.Sensitive,
+                    $"{what} names the floating tag '{reference}'.");
+
+                string[] halves = reference.Split('@');
+
+                if (pins.TryGetValue(halves[0], out string? already))
+                {
+                    compared++;
+                    halves[1].ShouldBe(
+                        already,
+                        $"{what} pins {halves[0]} at {halves[1]} while the other file pins the same "
+                        + $"tag at {already}. Refresh both in one commit, with the recipe under "
+                        + "README.md \"Rebuilding it\" — a gate compiled by a different SDK than "
+                        + "the image it gates is a gate nobody chose.");
+                }
+                else
+                {
+                    pins[halves[0]] = halves[1];
+                }
+            }
+        }
+
+        // Self-check: the comparison above only happens for a tag BOTH files name. Without this the
+        // test would stay green across two files that had drifted onto different SDK channels,
+        // which is the drift it exists to notice.
+        compared.ShouldBe(
+            1,
+            "the two Dockerfiles no longer share a base tag, so no pin was compared: "
+            + string.Join(" | ", pins.Select(pin => $"{pin.Key}@{pin.Value}")));
+    }
+
+    [Fact]
+    public void Given_the_suite_writes_its_results_in_the_container_When_the_publish_collects_them_Then_it_reads_that_directory()
+    {
+        // Three links across two files, and every break silent. The `--results-directory` is in the
+        // conformance Dockerfile; the workflow's `docker cp` names that path and swallows its own
+        // failure (`|| true`); the upload step names the local destination. Change any one and
+        // apps-publish still goes green with nothing to show for the run it just gated — and the
+        // run whose evidence matters is the FAILING one, on main, on a runner that is already gone.
+        string resultsDirectory = EntrypointOperand(ConformanceDockerfile, "--results-directory");
+
+        resultsDirectory.ShouldStartWith(
+            "/",
+            Case.Sensitive,
+            "the conformance ENTRYPOINT no longer passes an absolute --results-directory, so where "
+            + "the trx lands depends on the WORKDIR of whoever runs the image.");
+
+        string publish = Executable(PublishWorkflow);
+
+        publish.ShouldContain(
+            $"docker cp conformance:{resultsDirectory}/.",
+            Case.Sensitive,
+            $"the suite writes its results to '{resultsDirectory}' inside the container and the "
+            + "publish copies them out of somewhere else. That `docker cp` ends in `|| true`, so "
+            + "the run stays green and the artifact is empty.");
+
+        string destination = publish
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Single(line => line.StartsWith("docker cp conformance:", StringComparison.Ordinal))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)[3]
+            .TrimEnd('/');
+
+        publish.ShouldContain(
+            $"path: {destination}",
+            Case.Sensitive,
+            $"the results are copied to '{destination}' on the runner and the upload step "
+            + "publishes a different path, so the artifact would be empty.");
+    }
+
+    [Fact]
+    public void Given_the_conformance_image_copies_the_repo_whole_When_its_ignore_file_is_read_Then_what_the_suite_reads_is_kept()
+    {
+        // `COPY . .` in Dockerfile.conformance is not laziness: the suite walks up for rendlio.sln
+        // and then reads the report schema, CONFORMANCE.md and apps-ci.yml, which its own header
+        // says. Its ignore file is therefore deliberately much shorter than the worker image's —
+        // and the two sit one directory apart, which is what makes copying a line from the long
+        // list into the short one an easy edit. `.github/` is excluded from the worker's context
+        // and READ by the suite here; `spec/` and `schemas/` are the same shape. A row that loses
+        // its input fails inside apps-publish.yml: on main, after the merge.
+        string[] patterns = IgnorePatterns(ConformanceIgnoreFile);
+        patterns.Length.ShouldBeGreaterThan(2, string.Join(" | ", patterns));
+
+        foreach (string read in new[]
+        {
+            "rendlio.sln",
+            "schemas/compat-report.v1.schema.json",
+            "apps/cli-conformance/CONFORMANCE.md",
+            ".github/workflows/apps-ci.yml",
+        })
+        {
+            // Self-check: a path the suite reads that is not in the tree would make the row below
+            // vacuous — and would be worth knowing for its own sake.
+            File.Exists(Path.Combine(RepoRoot, read)).ShouldBeTrue(
+                $"'{read}' is not in the repo, so nothing was checked about it.");
+
+            string? excluded = patterns.FirstOrDefault(pattern => Excludes(pattern, read));
+
+            excluded.ShouldBeNull(
+                $"'{excluded}' keeps '{read}' out of the conformance build context, and the suite "
+                + "reads it (see Dockerfile.conformance's `COPY . .` comment).");
+        }
+    }
+
     /// <summary><c>apps/converter-worker/</c>.</summary>
     private static string LaneRoot => LazyLaneRoot.Value;
+
+    /// <summary>The repo root — two directories above <see cref="LaneRoot"/>.</summary>
+    private static string RepoRoot => Path.GetFullPath(Path.Combine(LaneRoot, "..", ".."));
 
     private static string Dockerfile => Read(Path.Combine(LaneRoot, "Dockerfile"));
 
@@ -388,8 +581,12 @@ public sealed class WorkerImageTests
         Read(Path.Combine(LaneRoot, "Dockerfile.conformance"));
 
     private static string PublishWorkflow =>
-        Read(Path.GetFullPath(
-            Path.Combine(LaneRoot, "..", "..", ".github", "workflows", "apps-publish.yml")));
+        Read(Path.Combine(RepoRoot, ".github", "workflows", "apps-publish.yml"));
+
+    private static string IgnoreFile => Read(Path.Combine(LaneRoot, "Dockerfile.dockerignore"));
+
+    private static string ConformanceIgnoreFile =>
+        Read(Path.Combine(LaneRoot, "Dockerfile.conformance.dockerignore"));
 
     /// <summary>Reads a file the image contract is spread across.</summary>
     /// <param name="path">Its absolute path.</param>
@@ -463,6 +660,131 @@ public sealed class WorkerImageTests
         string.Join(
             '\n',
             text.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+
+    /// <summary>
+    /// The build-context paths a Dockerfile copies: every <c>COPY</c> source except those taken
+    /// from an earlier stage, which are that stage's output and not the context's.
+    /// </summary>
+    /// <param name="dockerfile">The Dockerfile's text.</param>
+    /// <returns>The sources, trailing slash removed, in file order.</returns>
+    private static string[] CopySources(string dockerfile) =>
+        [
+            .. Executable(dockerfile)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("COPY ", StringComparison.Ordinal))
+                .Where(line => !line.Contains("--from=", StringComparison.Ordinal))
+                .SelectMany(line =>
+                {
+                    // `COPY <src>... <dest>`: every operand but the last is a source.
+                    string[] operands = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    return operands[1..^1];
+                })
+                .Select(source => source.TrimEnd('/')),
+        ];
+
+    /// <summary>
+    /// The publish workflow's <c>paths:</c> filter — the file changes that trigger a rebuild.
+    /// </summary>
+    /// <returns>The entries, unquoted, in file order.</returns>
+    /// <exception cref="InvalidOperationException">The workflow declares no filter.</exception>
+    private static string[] PathFilter()
+    {
+        // Comments are dropped first, which is also what lets the list be read as a contiguous
+        // block: the filter has an explanatory comment in the middle of it.
+        string[] lines = Executable(PublishWorkflow).Split('\n');
+        int start = Array.FindIndex(lines, line => line.Trim() == "paths:");
+
+        if (start < 0)
+        {
+            throw new InvalidOperationException(
+                "apps-publish.yml declares no `paths:` filter, so every push to main would rebuild "
+                + "and republish the image — which is not what this workflow says it does.");
+        }
+
+        return
+        [
+            .. lines[(start + 1)..]
+                .Select(line => line.Trim())
+                .TakeWhile(line => line.StartsWith("- '", StringComparison.Ordinal))
+                .Select(line => line.Trim('-', ' ', '\'')),
+        ];
+    }
+
+    /// <summary>Whether a GitHub <c>paths:</c> entry selects a build-context path.</summary>
+    /// <param name="entry">One filter entry, e.g. <c>apps/**</c>.</param>
+    /// <param name="path">A path the Dockerfile copies, with no trailing slash.</param>
+    /// <returns><see langword="true"/> when a change to that path triggers the workflow.</returns>
+    private static bool Covers(string entry, string path) =>
+        entry.EndsWith("**", StringComparison.Ordinal)
+            ? path.StartsWith(entry[..^2], StringComparison.Ordinal)
+            : string.Equals(entry, path, StringComparison.Ordinal);
+
+    /// <summary>A <c>.dockerignore</c>'s patterns, comments and blank lines dropped.</summary>
+    /// <param name="text">The ignore file's text.</param>
+    /// <returns>The patterns, in file order.</returns>
+    private static string[] IgnorePatterns(string text) =>
+        [
+            .. Executable(text)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.Length > 0),
+        ];
+
+    /// <summary>
+    /// Whether a <c>.dockerignore</c> pattern keeps a path out of the build context — the path
+    /// itself, or a directory above it. Patterns are anchored at the context root unless they open
+    /// with <c>**/</c>, which is the whole difference between <c>src/</c> and <c>**/src/</c>.
+    /// </summary>
+    /// <param name="pattern">One line from the ignore file.</param>
+    /// <param name="path">A context-relative path, with no trailing slash.</param>
+    /// <returns><see langword="true"/> when the pattern excludes it.</returns>
+    private static bool Excludes(string pattern, string path)
+    {
+        string trimmed = pattern.TrimEnd('/');
+
+        if (trimmed.StartsWith("**/", StringComparison.Ordinal))
+        {
+            return path.Split('/').Contains(trimmed[3..], StringComparer.Ordinal);
+        }
+
+        return string.Equals(trimmed, path, StringComparison.Ordinal)
+            || path.StartsWith(trimmed + "/", StringComparison.Ordinal);
+    }
+
+    /// <summary>The operand following a flag in a Dockerfile's exec-form <c>ENTRYPOINT</c>.</summary>
+    /// <param name="dockerfile">The Dockerfile's text.</param>
+    /// <param name="flag">The flag, e.g. <c>--results-directory</c>.</param>
+    /// <returns>The operand after it.</returns>
+    /// <exception cref="InvalidOperationException">The flag is absent, or has no operand.</exception>
+    private static string EntrypointOperand(string dockerfile, string flag)
+    {
+        // The exec form is a JSON array that may be wrapped over several lines with a trailing
+        // backslash, so its operands are read as quoted tokens rather than by position. Read from
+        // the ENTRYPOINT onwards so an earlier quoted ENV value cannot shift the alternation.
+        string executable = Executable(dockerfile);
+        int at = executable.IndexOf("ENTRYPOINT", StringComparison.Ordinal);
+
+        if (at < 0)
+        {
+            throw new InvalidOperationException(
+                "the conformance Dockerfile declares no ENTRYPOINT, so `docker run` on it would "
+                + "start the SDK's own default rather than the suite.");
+        }
+
+        string[] tokens =
+            [.. executable[at..].Split('"').Where((_, index) => index % 2 == 1)];
+
+        int flagAt = Array.IndexOf(tokens, flag);
+
+        if (flagAt < 0 || flagAt + 1 >= tokens.Length)
+        {
+            throw new InvalidOperationException(
+                $"no ENTRYPOINT operand follows '{flag}': {string.Join(" | ", tokens)}");
+        }
+
+        return tokens[flagAt + 1];
+    }
 
     /// <summary>
     /// <c>apps/converter-worker/</c>, walked up from the test assembly rather than taken from a
