@@ -474,13 +474,24 @@ public sealed partial class LaneDocumentationTests
     /// development, which the service deliberately does not have. (Its name is not spelled anywhere
     /// in this file: this file is itself a <c>.cs</c> under the lane, so the caller's matcher reads
     /// these very remarks, and naming it here would reintroduce exactly the name the exclusion
-    /// removes.) That key is not the "third storage setting" the caller forbids, because it
-    /// addresses the job's own storage rather than re-opening the service's §4 / §6 / §8.2
-    /// composition. Nothing is given up by the exclusion:
-    /// <c>Rendlio.Playground.Cleanup.Tests.JobDocumentationTests</c> holds the job's settings to
-    /// its own README in both directions, the same pairing the two roster tests above give the
-    /// service. The lane's credential scan is deliberately NOT scoped this way and still reads
-    /// the job.</para>
+    /// removes.) The exclusion says whose settings contract this class asserts; it is not a claim
+    /// that the extra key is harmless. What makes it safe is narrow and does not generalise: that
+    /// key is development-only and mutually exclusive with the shared account name — both set
+    /// fails the job's start-up rather than picking one — and the deployed account runs
+    /// <c>allowSharedKeyAccess: false</c>, so there is no key to put in it. It is the job's
+    /// analogue of the service's own emulator string, not an endpoint configured beside the
+    /// account, so §4 / §6 / §8.2 still cannot come to address different accounts. Read it no
+    /// wider than that. The job does <em>not</em> address storage of its own: it resolves the
+    /// deployed account from the same account setting the service reads, and sweeps the service's
+    /// own §6 containers. So a later deployable under <c>jobs/</c> that did configure a divergent
+    /// endpoint would not be blessed by this exclusion so much as unseen by it — and that is the
+    /// cost. It is a real one, and tracked (RE-469) rather than argued away: with these files
+    /// unenumerated, nothing holds the job tree to the no-third property.
+    /// <c>Rendlio.Playground.Cleanup.Tests.JobDocumentationTests</c> does pair the job's settings
+    /// with its own README in both directions, as the two roster tests above do for the service —
+    /// but that is the roster half only, and it passes with the third key present, so it does not
+    /// stand in for what is given up. The lane's credential scan is deliberately NOT scoped this
+    /// way and still reads the job.</para>
     /// <para>The exclusion is anchored to the <em>first</em> segment on purpose. The service has a
     /// <c>Jobs/</c> source folder of its own (<c>src/Rendlio.Playground.Api/Jobs</c>) holding the
     /// job-status code, and matching the segment anywhere would drop exactly the files this caller
