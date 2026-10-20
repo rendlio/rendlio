@@ -582,14 +582,36 @@ So the binary that matters most for this lane — the CLI, the one swap day repl
 conformance suite pins — is reproducible to the byte. The worker host assembly is not, and the
 difference is confined to its identity fields, which follow from the PDB.
 
-The PDB is the cause and it is **not** this image's doing: the build container has no `.git`, so
-SourceLink has no repository to attribute sources to and the root props' `EmbedUntrackedSources`
-embeds all twenty source files into the PDB. That embedded region is where the bytes move.
-Measured rather than assumed: `-p:EmbedUntrackedSources=false` does **not** remove it (the PDB stays
-~35 KB and still varies), so the embedding is not gated on that property alone, and the stub CLI —
-one source file — is stable across every build. Chasing it further would mean changing a repo-wide
+The cause is a **source generator**, and it is neither this image's doing nor this repo's. The one
+input that moves between two builds of the same commit is the file
+`Microsoft.Extensions.Logging.Generators.LoggerMessageGenerator` writes for the `[LoggerMessage]`
+partial methods this project declares: it comes out the same length with the same lines every time —
+sorted-identical as a multiset — with its `partial class` blocks **in a different order**. Different
+source text is a different compilation hash, so the MVID moves. The PDB carries a *compressed* copy
+of that text, so a reordering that changes not one character still compresses to a different size —
+which is the PDB length the table above calls a few bytes — and the DLL carries that PDB's signature
+and checksum in its own debug directory. IL and metadata, which the compiler emits in canonical
+order, do not move at all, and that is why the difference stops at the identity fields. The CLI the
+table's first row calls byte-identical declares no `[LoggerMessage]` method at all.
+
+None of it needs a container, and that is where anyone picking this up should start — build the
+worker twice into two directories and compare the emitted `LoggerMessage.g.cs`:
+
+```bash
+dotnet build apps/converter-worker/src/Rendlio.Playground.Worker --no-incremental \
+  -p:UseSharedCompilation=false -p:EmitCompilerGeneratedFiles=true \
+  -p:CompilerGeneratedFilesOutputPath=<a fresh directory>
+```
+
+`-p:UseSharedCompilation=false` is what makes it show: the Roslyn build server would otherwise serve
+both builds out of one process, where the order holds still.
+
+Earlier readings of this paragraph blamed SourceLink and the root props' `EmbedUntrackedSources`
+instead, and the measurement that refutes them was already here: `-p:EmbedUntrackedSources=false`
+does **not** remove the variation. Chasing the generator further would mean changing a repo-wide
 determinism setting from a Lane B PR, which rule 1 forbids and which this image is the wrong place
-to decide. It is filed as its own work item.
+to decide. It is filed as its own work item — one that starts at the generator's emission order and
+not at SourceLink.
 
 ### `[B2-OPEN-2]` — `readOnlyRootFilesystem`, and what ships instead
 

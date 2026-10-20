@@ -82,6 +82,43 @@ public sealed class WorkerImageTests
     private static readonly string[] ContradictedRestoreClaims =
         ["projects take zero", "projects take no", "is immune"];
 
+    /// <summary>
+    /// The README section that says what the rebuild table's two "differs" rows follow from.
+    /// Scoped like the three headings above and for the same reason: this file names SourceLink,
+    /// the PDB and the MVID in other sections too, and a whole-file search would be satisfied by
+    /// those while this paragraph said something else.
+    /// </summary>
+    private const string DeterminismHeading = "### What \"reproducibly\"";
+
+    /// <summary>
+    /// The generator whose emission order is the measured cause of the worker assembly's
+    /// irreproducibility, and therefore the input that section has to name. The paragraph is the
+    /// task description for the work item that owns the chase (RE-413), so naming the wrong input there does
+    /// not cost a sentence — it costs that item's whole first cycle, spent where measurement says
+    /// there is nothing to find.
+    /// </summary>
+    private const string DeterminismCause = "LoggerMessage";
+
+    /// <summary>
+    /// The nouns a preceding cardinal turns into a claim about how many sources this project has.
+    /// That claim is the one <see cref="DeterminismHeading"/> may not make: the count is free to
+    /// move with the next file added, and nothing re-reads the sentence when it does.
+    /// </summary>
+    private static readonly string[] CountedSourceNouns =
+        ["source", "sources", "file", "files"];
+
+    /// <summary>
+    /// Cardinals spelled out. Digits need no list; these do, and the sentence this guard was
+    /// written for — "embeds all twenty source files into the PDB" — spelled its number.
+    /// </summary>
+    private static readonly string[] SpelledCardinals =
+    [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+        "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "hundred", "thousand", "dozen",
+    ];
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -975,6 +1012,77 @@ public sealed class WorkerImageTests
         }
     }
 
+    [Fact]
+    public void Given_the_determinism_paragraph_describes_another_task_When_it_is_read_Then_it_names_the_varying_input_and_counts_no_sources()
+    {
+        // This paragraph is the whole of what the work item that owns the irreproducibility reads
+        // before it starts, and it was wrong in both halves at once: it said the PDB "embeds all
+        // twenty source files", which is not the document count, not the tracked-source count and
+        // not the embedded count — and it named SourceLink and EmbedUntrackedSources as the cause,
+        // which the measurement printed two sentences later already refuted. A task description nothing
+        // compares against the build it describes sends its reader to the wrong place, and the two
+        // ways it did so are the two this fact holds.
+        //
+        // The count half is held as a SHAPE rather than as a number, deliberately. Asserting the
+        // paragraph says "28" would be the same defect one turn later: the right statement about
+        // an embedded set is WHICH documents are in it, and any count of this project's sources
+        // goes stale the moment a file is added. So the rule is that the section states no such
+        // count at all, while the source tree underneath it stays free to move.
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+        string section = SectionWithCode(readme, DeterminismHeading);
+
+        // Upper bound, held by position for the reason the base-name pair states: a slice that ran
+        // on past its own section would be satisfied by prose belonging to another one. Sliced by
+        // SectionWithCode rather than Section because the repro this section now carries is a
+        // fenced block — the same reason the rebuild caveat is.
+        int start = readme.IndexOf(DeterminismHeading, StringComparison.Ordinal);
+        int next = readme.IndexOf(DeviationHeading, StringComparison.Ordinal);
+
+        (start + section.Length).ShouldBeLessThan(
+            next,
+            $"the '{DeterminismHeading}' slice does not end before '{DeviationHeading}', so it "
+            + "spans sections and nothing below is an assertion about the determinism paragraph.");
+
+        // The premise. The generator this paragraph names runs BECAUSE these sources declare
+        // partial methods for it; if none of them does, it is no longer an input to this build and
+        // the cause has to be re-measured — this line is the notice to do that rather than to
+        // delete the guard. bin/ and obj/ are dropped because a built tree puts the generator's
+        // own output under them, and counting that as a source would read the effect as the cause.
+        string[] sources =
+            [.. Directory
+                .GetFiles(Path.Combine(LaneRoot, "src"), "*.cs", SearchOption.AllDirectories)
+                .Where(source => !Generated(source))];
+
+        int declaring = sources.Count(source =>
+            File.ReadAllText(source).Contains("[LoggerMessage", StringComparison.Ordinal));
+
+        declaring.ShouldBeGreaterThan(
+            0,
+            $"none of the {sources.Length} sources under 'src/' declares a [LoggerMessage] partial "
+            + "method any more, so the generator this section names is no longer an input to the "
+            + "build and its cause needs re-measuring. Re-measure it; do not delete this guard.");
+
+        // Which input varies, positively. It doubles as the slice's lower bound: a section read
+        // short — a renamed heading, a heading inserted above the paragraph — fails here rather
+        // than passing everything below by reading nothing.
+        section.ShouldContain(
+            DeterminismCause,
+            Case.Sensitive,
+            $"the '{DeterminismHeading}' section does not name '{DeterminismCause}' while "
+            + $"{declaring} of this project's {sources.Length} sources declare one. The section is "
+            + "another work item's description, and one that does not name the varying input sends it "
+            + "back to SourceLink, where the measurement recorded here says there is nothing.");
+
+        // How many there are, negatively.
+        string? counted = CountedSourceClaim(section);
+
+        counted.ShouldBeNull(
+            $"the '{DeterminismHeading}' section says '{counted}'. There are {sources.Length} "
+            + "sources under 'src/' today and the next commit may add one; nothing re-reads this "
+            + "sentence when it does, which is exactly how 'all twenty source files' outlived "
+            + "being true. Name which input varies, not how many there are.");
+    }
+
     /// <summary><c>apps/converter-worker/</c>.</summary>
     private static string LaneRoot => LazyLaneRoot.Value;
 
@@ -1418,6 +1526,88 @@ public sealed class WorkerImageTests
         }
 
         return tokens[flagAt + 1];
+    }
+
+    /// <summary>Whether a path sits in a build output rather than in the sources.</summary>
+    /// <param name="path">An absolute path.</param>
+    /// <returns><see langword="true"/> when a <c>bin</c> or <c>obj</c> segment holds it.</returns>
+    private static bool Generated(string path) =>
+        path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(segment => segment is "bin" or "obj");
+
+    /// <summary>
+    /// The words in a stretch of prose: runs of letters and digits, with everything else a break.
+    /// Backticks, hyphens and dots break, so <c>SourceLink</c> and <c>EmbedUntrackedSources</c>
+    /// are each one word and neither is <c>source</c> — which is what keeps a paragraph free to
+    /// name the property it is ruling out.
+    /// </summary>
+    /// <param name="text">The prose.</param>
+    /// <returns>The words, in order.</returns>
+    private static string[] Words(string text)
+    {
+        List<string> words = [];
+        int at = 0;
+
+        while (at < text.Length)
+        {
+            if (!char.IsLetterOrDigit(text[at]))
+            {
+                at++;
+                continue;
+            }
+
+            int start = at;
+
+            while (at < text.Length && char.IsLetterOrDigit(text[at]))
+            {
+                at++;
+            }
+
+            words.Add(text[start..at]);
+        }
+
+        return [.. words];
+    }
+
+    /// <summary>Whether a word states a number.</summary>
+    /// <param name="word">One word from <see cref="Words"/>, never empty.</param>
+    /// <returns><see langword="true"/> for digits and for a spelled cardinal.</returns>
+    private static bool IsCardinal(string word) =>
+        word.All(char.IsDigit)
+        || SpelledCardinals.Contains(word, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The first phrase in a section that puts a cardinal in front of a
+    /// <see cref="CountedSourceNouns">source-file noun</see> — the shape of the claim the
+    /// determinism paragraph may not make.
+    /// </summary>
+    /// <param name="text">The section's text.</param>
+    /// <returns>The phrase, or <see langword="null"/> when the section makes no such claim.</returns>
+    private static string? CountedSourceClaim(string text)
+    {
+        string[] words = Words(text);
+
+        for (int at = 0; at < words.Length; at++)
+        {
+            if (!CountedSourceNouns.Contains(words[at], StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // Three words of slack, which is what both shapes of the claim need: "all twenty
+            // source files" and "twenty of the source files". Wider than three and the paragraph's
+            // own opening — "The one input that moves between two builds of the same commit is the
+            // file …" — would read as a count of files, which it is not.
+            for (int back = Math.Max(0, at - 3); back < at; back++)
+            {
+                if (IsCardinal(words[back]))
+                {
+                    return string.Join(' ', words[back..(at + 1)]);
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
