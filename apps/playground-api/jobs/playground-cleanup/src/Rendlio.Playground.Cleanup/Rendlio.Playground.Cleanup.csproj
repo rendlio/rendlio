@@ -12,11 +12,17 @@
     built by the Dockerfile two directories up.
 
     ONE PackageReference, and everything else is BCL. Azure.Storage.Blobs is the data plane;
-    Azure.Core arrives with it and carries both TokenCredential and, since 1.62.0 absorbed the
+    Azure.Core arrives with it and carries both TokenCredential and, since it absorbed the
     Azure.Identity types, DefaultAzureCredential — so Azure.Identity is NOT referenced, and must
     not be: both assemblies define the same type and every use of it becomes CS0433
     (ADR-009 §"Azure.Identity is not referenced, and must not be"). The metric is
     System.Diagnostics.Metrics, in the BCL; the log is Console.Out.
+
+    The version that absorption arrived in is NOT the 1.62.0 the note in Directory.Packages.props
+    names: that is Azure.Data.Tables 12.12.0's floor, and it is true of apps/playground-api, which
+    which resolves it. This project's committed lock file resolves Azure.Core 1.55.0 —
+    Azure.Storage.Blobs 12.29.1's floor — and compiles DefaultAzureCredential against it, so the
+    absorption is at or below 1.55.0. Two lanes, two resolved versions, one rule.
 
     Lane B, not the engine. The repo-root Directory.Build.props applies in full
     (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock

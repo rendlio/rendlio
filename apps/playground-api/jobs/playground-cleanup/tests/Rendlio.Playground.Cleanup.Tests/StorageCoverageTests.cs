@@ -93,6 +93,7 @@ public sealed class StorageCoverageTests
         [
             $"{nameof(BlobTtlCleanerTests)}.{nameof(BlobTtlCleanerTests.A_negative_ttl_is_refused)}",
             $"{nameof(BlobTtlCleanerTests)}.{nameof(BlobTtlCleanerTests.The_threshold_is_floored_to_a_whole_second)}",
+            $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_malformed_storage_connection_stops_the_job_before_it_reaches_storage)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_malformed_ttl_stops_the_job_before_it_reaches_storage)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_storage_endpoint_that_does_not_answer_exits_with_the_storage_code)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.An_identity_that_cannot_get_a_token_exits_with_the_storage_code)}",

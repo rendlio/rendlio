@@ -43,6 +43,21 @@ The **ops half is not here.** The ACA Job resource, its cron, its managed identi
 assignment are Bicep in `ops/infra/play/job-cleanup.bicep` (B2-15). This repository holds the code,
 the tests and the image.
 
+One thing that half has to get right, because nothing on this side can check it: **the account this
+job sweeps must have blob soft-delete and blob versioning off.** With a `deleteRetentionPolicy` on
+the blob service the delete is a soft delete — the job reports the blob gone, the counter advances,
+a subsequent `GET` is a `404`, and the caller's workbook is still on the account and restorable for
+the length of the retention period. With versioning on it is worse: the delete leaves the prior
+version addressable by version id, which the `IncludeSnapshots` this job deletes with does not
+cover. Either way FS-16 §6's "≤ 1 h" quietly stops being true while every signal the job emits says
+it holds. Both are off by default in ARM, so a Bicep-deployed account starts correct — the failure
+mode is a later and entirely reasonable data-protection change to the storage account turning the
+retention promise into a delete marker with no gate anywhere going red. (The portal's create wizard
+does enable blob soft-delete, so an account made by hand starts wrong.) The job does not check it
+itself, deliberately: reading the blob service properties is an account-level operation outside the
+blob-data role a delete loop is granted, and widening that role so the job could inspect its own
+account would buy one log line at the cost of the smallest permission set in the lane.
+
 ---
 
 ## What it does, precisely
@@ -88,6 +103,13 @@ lane's operational flags are ops-internal (`apps/README.md`).
 than picking one — a deployment carrying both has one of them by mistake, and guessing which would
 decide silently whether a key is in play. A variable set to the empty string counts as unset, which
 is how Container Apps hands an unconfigured value through.
+
+`PLAY_STORAGE_CONNECTION` is parsed at start-up as well, by the SDK, which is the only thing that
+can parse it. A value it refuses — `UseDevelopmentStorage=ture`, say — exits `2` like any other
+unusable setting, naming the key and the kind of failure but never the value: it is the one setting
+in this table that can carry a key, so neither this job nor the SDK's own message is allowed to
+repeat it into the log. A connection string that parses and is merely wrong is not a start-up
+failure and cannot be one — establishing that takes a request, and it arrives as exit `1`.
 
 `PLAY_TTL_MINUTES` is validated as a whole number of minutes in `1 … 60`. The **ceiling is a reading
 of the spec, and a deliberate one**: FS-16 §6 states the retention as an upper bound ("≤ 1 h"), so a

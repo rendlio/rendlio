@@ -115,6 +115,11 @@ internal sealed class CleanupSettings
     /// </param>
     /// <returns>The client.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="credential"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The configured connection string is not one the storage SDK can parse. Thrown as the same
+    /// type <see cref="Read"/> throws, because it is the same kind of failure: a setting the job
+    /// cannot start on, decided before any request leaves the process.
+    /// </exception>
     internal BlobServiceClient CreateClient(TokenCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
@@ -130,8 +135,11 @@ internal sealed class CleanupSettings
         options.Retry.Delay = TimeSpan.FromMilliseconds(500);
         options.Retry.MaxDelay = TimeSpan.FromSeconds(4);
 
-        return UsesManagedIdentity
-            ? new BlobServiceClient(
+        if (UsesManagedIdentity)
+        {
+            // ValidateAccountName already ran, in Read, so the endpoint below is well-formed by
+            // construction and this branch has nothing left to refuse.
+            return new BlobServiceClient(
                 new Uri(
                     string.Format(
                         CultureInfo.InvariantCulture,
@@ -139,8 +147,21 @@ internal sealed class CleanupSettings
                         AccountName,
                         PublicCloudBlobSuffix)),
                 credential,
-                options)
-            : new BlobServiceClient(ConnectionString, options);
+                options);
+        }
+
+        try
+        {
+            return new BlobServiceClient(ConnectionString, options);
+        }
+        catch (FormatException unparsable)
+        {
+            throw Unparsable(unparsable);
+        }
+        catch (ArgumentException unparsable)
+        {
+            throw Unparsable(unparsable);
+        }
     }
 
     /// <summary>Whitespace-only and unset are the same thing: not configured.</summary>
@@ -201,6 +222,29 @@ internal sealed class CleanupSettings
                 "a storage account name is lower-case letters and digits only");
         }
     }
+
+    /// <summary>
+    /// The one refusal that names no value.
+    /// </summary>
+    /// <remarks>
+    /// <para>A connection string is the single <c>PLAY_*</c> setting that can carry a key, so unlike
+    /// every other refusal in this file it is reported by the <em>kind</em> of failure and the key it
+    /// came from — never by what was configured. The SDK's own message is not repeated either, for
+    /// the same reason: it is free to quote the input it was handed.</para>
+    /// <para>The types are measured against <c>Azure.Storage.Blobs</c> 12.29.1, not assumed. A value
+    /// that is not a settings list at all, and one that is but names no usable combination —
+    /// <c>UseDevelopmentStorage=ture</c>, an ordinary typo, is the second — arrive as
+    /// <see cref="FormatException"/>; an empty account name arrives as
+    /// <see cref="ArgumentNullException"/>. A well-formed string whose key is wrong throws nothing
+    /// here and fails later as a storage error, which is the correct side of the line: that one
+    /// needs a request to find out.</para>
+    /// </remarks>
+    private static InvalidOperationException Unparsable(Exception cause) =>
+        new(
+            $"{StorageConnectionKey} is not a connection string the storage SDK can parse"
+            + $" ({cause.GetType().Name}). The value is deliberately not repeated here: it is the"
+            + " one setting that can carry a key.",
+            cause);
 
     private static InvalidOperationException Malformed(string key, string? configured, string why) =>
         new($"{key}={configured ?? "<unset>"} is not usable: {why}.");
