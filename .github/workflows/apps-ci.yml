@@ -130,9 +130,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests). Same image and
-    # same ports as the licence-service job above, which is what `UseDevelopmentStorage=true`
-    # resolves to, so the suite needs no configuration here.
+    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests) and for the
+    # FS-16 §6 retention job's storage rows (apps/playground-api/jobs/playground-cleanup). Same
+    # image and same ports as the licence-service job above, which is what
+    # `UseDevelopmentStorage=true` resolves to, so the suite needs no configuration here.
+    #
+    # Both take the emulator as given rather than starting their own — a Testcontainers rung would
+    # need a Docker daemon, which tools/linux-gate's SDK image does not have, and that gate runs
+    # the same solution.
     #
     # It stays true that this workflow needs NO secret and NO azure/login: an emulator is local, and
     # nothing in the suite may reach a cloud endpoint. What the emulator canNOT do is issue a user
@@ -186,9 +191,18 @@ jobs:
       # The WHOLE suite, no --filter: the stub is the binary every row was written for, so a row
       # this leg does not run is a row nothing runs. `RealLegRosterTests` asserts the same thing
       # from inside — nothing may skip when KIND=stub — so a green count here is a complete one.
+      #
+      # It is the whole SOLUTION, so this step also runs the playground API's fixture suite and the
+      # cleanup job's. CLEANUP_REQUIRE_STORAGE is the same argument as the roster above, aimed at
+      # the other skip mechanism in this solution: the cleanup suite's storage rows skip when no
+      # Azurite answers, and this variable makes `StorageCoverageTests` fail the run instead — so
+      # a service container that failed to start cannot leave the FS-16 §6 semantics unasserted
+      # behind a green tick. Deliberately not in the PLAY_* family: that is the services'
+      # operational namespace, and this is the suite's own configuration, like CLI_UNDER_TEST.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub
+          CLEANUP_REQUIRE_STORAGE: '1'
         run: |
           CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/stub/rendlio"
           test -x "$CLI_UNDER_TEST" || {

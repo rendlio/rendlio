@@ -45,8 +45,16 @@ apps/playground-api/
   src/Rendlio.Playground.Api/Jobs/       #   the §3.2 resolution, the job record, the two ports
                                          #   and the Azure adapters behind them
   tests/Rendlio.Playground.Api.Tests/    # the fixture suite (§13 rows)
+  jobs/playground-cleanup/               # the §6 retention enforcer — its own README
   README.md                              # this file
 ```
+
+`jobs/` holds the scheduled work that belongs to this service but is not part of its HTTP surface:
+a Container Apps **Job** with its own image and its own lifetime, nested here rather than given a
+fifth top-level `apps/<x>/` directory, which the `.github/CODEOWNERS` block does not cover.
+`playground-cleanup` is the first — the FS-16 §6 one-hour retention sweep — and it documents its
+own settings, exit codes and metric in `jobs/playground-cleanup/README.md`. Its two projects belong
+to `apps/apps.sln` alongside the ones above.
 
 The project belongs to `apps/apps.sln`, the B2 lane solution — **not** to `rendlio.sln`. The
 engine's test gate derives its per-assembly floors from that solution (`spec/test-assemblies.json`),

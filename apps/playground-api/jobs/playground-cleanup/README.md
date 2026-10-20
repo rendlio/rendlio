@@ -1,0 +1,275 @@
+# playground-cleanup
+
+The playground's one-hour retention promise, enforced. An Azure Container Apps **Job** on cron
+`*/15 * * * *`, no ingress and no queue: it opens the two FS-16 §6 blob containers, deletes every
+blob older than the TTL, reports the count and exits.
+
+**Spec of record: FS-16 (private, ops repo).** This README is the operator-facing half; where the
+two disagree, FS-16 wins. The three sentences this job exists for:
+
+> **§1** `playground-cleanup` | ACA Job, cron `*/15 * * * *` | none | Azure Storage
+>
+> **§6** Retention ≤ 1 h: Azure Blob lifecycle-management policies have one-day granularity, so the
+> `playground-cleanup` ACA Job runs every 15 min and deletes every blob under `uploads/` and
+> `results/` with `LastModified` older than 60 min.
+>
+> **§9** `rendlio_play_cleanup_deleted_blobs_total` — counter, no labels.
+
+`AZURE-CI-WIRING §8` says the same thing from the infrastructure side: "the TTL is enforced by the
+`playground-cleanup` job … deleting blobs older than 60 min, with a 1-day lifecycle rule as
+backstop". The lifecycle rule is the backstop, not the mechanism — a one-day granularity cannot
+express an hour.
+
+---
+
+## Layout
+
+```
+apps/playground-api/jobs/playground-cleanup/
+  src/Rendlio.Playground.Cleanup/          # the console app the image runs
+  tests/Rendlio.Playground.Cleanup.Tests/  # the FS-16 §13 play-ttl-cleanup row, against Azurite
+  Dockerfile                               # the ACA Job image; USER 10001
+  Dockerfile.dockerignore                  # so the repo-root build context stays four paths
+  README.md                                # this file
+```
+
+Nested under `apps/playground-api/` rather than given a fifth top-level `apps/<x>/` directory: the
+`.github/CODEOWNERS` block routes Lane B review per directory, and a new top-level one would fall
+through to the engine lead. Both projects belong to `apps/apps.sln`, the B2 lane solution — **not**
+to `rendlio.sln`, whose test gate takes its per-assembly floors from `spec/test-assemblies.json`
+(`apps/README.md`, "[B2-OPEN-6]").
+
+The **ops half is not here.** The ACA Job resource, its cron, its managed identity and its role
+assignment are Bicep in `ops/infra/play/job-cleanup.bicep` (B2-15). This repository holds the code,
+the tests and the image.
+
+---
+
+## What it does, precisely
+
+1. Reads its settings from the environment and refuses to start on anything malformed.
+2. Takes one threshold for the whole run: `now − ttl`, floored to a whole second.
+3. For each of `uploads` and `results`, in that order, lists every blob.
+4. A blob whose `LastModified` is **after** the threshold is left alone without a second request.
+5. A blob whose `LastModified` is **at or before** it is deleted with an `If-Unmodified-Since`
+   condition set to that same threshold — so the age is re-checked **by the service, at the moment
+   the delete lands**.
+6. Reports per-container counts and the run total, and exits.
+
+Steps 5 and 6 are the whole of the concurrency argument, and they are worth stating plainly:
+
+- **Safe beside live conversions.** Listing and deleting are two round trips. If a conversion writes
+  the very blob the listing called expired, the service answers `412` and the job counts it as
+  retained. There is no window a client-side re-read would close that this does not.
+- **Safe beside a second instance.** A blob another run removed first comes back `404` from
+  `DeleteIfExistsAsync`, which is counted, not failed.
+- **Idempotent by construction.** Nothing is remembered between runs. A second run over the same
+  containers finds the same blobs minus the deleted ones, and deletes nothing.
+
+`samples` and `corpus-inbox` are **never** swept, whatever the age of what is in them: `samples` is
+the FS-16 §3.3 public-read gallery, seeded once and read forever, and `corpus-inbox` accumulates by
+design (FAMILY-CONTRACTS). The two lists are constants in `PlaygroundContainers` and a test holds
+them against each other, so a third container cannot arrive by way of a widened glob.
+
+---
+
+## Settings
+
+Every name is in the `PLAY_*` namespace — `RENDLIO_*` is the engine's family (FS-00 §2), and this
+lane's operational flags are ops-internal (`apps/README.md`).
+
+| Variable | Required | Default | What it is |
+|---|---|---|---|
+| `PLAY_STORAGE_ACCOUNT` | one of the two | — | The storage account name. Selects the **deployed, keyless** shape: the endpoint is built from the name and authenticated with the job's managed identity. |
+| `PLAY_STORAGE_CONNECTION` | one of the two | — | A full connection string. **Development only** — Azurite. The deployed account runs with `allowSharedKeyAccess: false`, so there is no key to put here. |
+| `PLAY_TTL_MINUTES` | no | `60` | How old a blob must be before it is deleted. |
+
+**Exactly one** of the two connection settings may be set. Both, or neither, fails the start rather
+than picking one — a deployment carrying both has one of them by mistake, and guessing which would
+decide silently whether a key is in play. A variable set to the empty string counts as unset, which
+is how Container Apps hands an unconfigured value through.
+
+`PLAY_TTL_MINUTES` is validated as a whole number of minutes in `1 … 60`. The **ceiling is a reading
+of the spec, and a deliberate one**: FS-16 §6 states the retention as an upper bound ("≤ 1 h"), so a
+configured `120` would keep this job green while doubling the window the playground promises. It is
+refused at start-up instead, loudly, and relaxing it is one edit here if FS-16 ever moves the bound.
+
+Bicep (B2-15) seeds `PLAY_STORAGE_ACCOUNT` and `PLAY_TTL_MINUTES`. It must not seed the third.
+
+---
+
+## Exit codes
+
+An ACA Job schedule can see nothing else, so all three are listed.
+
+| Code | Meaning |
+|---|---|
+| `0` | The sweep ran. It may have deleted nothing, raced another instance, found no container at all, or been cut short by `SIGTERM` — those are outcomes, not failures. |
+| `1` | Storage failed: the request was refused, or the managed identity could not get a token. The next quarter-hour's run tries again. |
+| `2` | The job could not start — a missing, malformed or contradictory setting. It never reached storage. |
+
+The work item asks for "non-zero only on storage errors", and the contrast it draws is with the
+benign outcomes in row `0`. A configuration error is not one of those and is not a run outcome
+either, so it has its own code rather than being folded into either side.
+
+`SIGTERM` is handled rather than fatal: the token reaches the delete loop, what was already deleted
+is reported, and the next run picks up the rest. That costs nothing because the predicate keeps no
+state.
+
+---
+
+## What it logs
+
+Counts, container names, and clock readings. **Never a blob name.** Blob names under `uploads/` and
+`results/` begin with a job id, which identifies a caller's upload, so a job id is content-derived
+and stays out of the log — including on the failure path, where a `RequestFailedException` is
+reported by status and error code rather than by its message. A test asserts it: the end-to-end row
+writes a blob under a GUID job id and requires that the id appear nowhere in the output.
+
+```
+playground-cleanup: start ttlMinutes=60 auth=managed-identity threshold=2026-08-25T21:15:00Z
+playground-cleanup: uploads considered=12 deleted=9 retainedYoung=2 retainedModified=1 alreadyGone=0 undatable=0
+playground-cleanup: results absent
+playground-cleanup: done deleted=9 considered=12 cancelled=no rendlio_play_cleanup_deleted_blobs_total+=9
+```
+
+## The metric
+
+`rendlio_play_cleanup_deleted_blobs_total` — a `System.Diagnostics.Metrics` counter with no labels,
+advanced once per blob at the moment the delete is acknowledged. FS-16 §9's name is used verbatim
+rather than an OpenTelemetry-native one that an exporter would render into it, because a dashboard
+is built against the wire name.
+
+**There is no exporter yet, and that is deliberate.** The root `Directory.Packages.props` pins both
+candidates (OTLP and Azure Monitor) precisely so that choosing one stays a lane-local decision;
+making it here, in the smallest component that has an opinion, would make it by accident. The
+counter exists and is observable from the moment this job runs — the suite reads it through a
+`MeterListener` — and wiring a sink is a later, separate edit.
+
+## `RateLimits`, and why this job does not purge it
+
+The work item offers an option: "also purge `RateLimits` rows older than 48 h (§8.2) **if B2-11
+delegated it**". **It has not, and this job does not.** There is no rate-limit table in this
+repository today, so the purge would have no schema to be correct against — and it is Table
+Storage, not blobs, which would add `Azure.Data.Tables` to a job whose entire dependency surface is
+one package. When B2-11 lands and wants the sweep here, it is a second container list and a second
+tally; the shape above takes it without changing.
+
+---
+
+## Running it locally
+
+Against Azurite, never against a cloud account:
+
+```bash
+docker run --rm -p 10000-10002:10000-10002 mcr.microsoft.com/azure-storage/azurite:3.34.0
+
+PLAY_STORAGE_CONNECTION='UseDevelopmentStorage=true' \
+PLAY_TTL_MINUTES=60 \
+dotnet run --project apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup
+```
+
+Build, test and format the lane the way `apps-ci.yml` does:
+
+```bash
+dotnet build apps/apps.sln -warnaserror
+dotnet test  apps/apps.sln
+dotnet format apps/apps.sln --verify-no-changes
+```
+
+The image, from the repository root — the context has to be the root because central package
+management puts the pins there:
+
+```bash
+docker build -f apps/playground-api/jobs/playground-cleanup/Dockerfile \
+    -t ghcr.io/rendlio/playground-cleanup:dev .
+```
+
+**On a box whose TLS is intercepted that build fails, and not because of anything in it.** The
+restore inside the container is handed a nuget.org certificate reissued by a local scanning proxy
+whose root only the host trusts, and dies with `NU1301: … The remote certificate is invalid …
+PartialChain`. `tools/linux-gate` hits exactly this and works around it by exporting the machine's
+trusted roots into its container; a build here can do the same by adding two lines to a throwaway
+copy of the Dockerfile:
+
+```dockerfile
+COPY host-roots.pem /roots.pem
+ENV SSL_CERT_FILE=/roots.pem
+```
+
+They stay out of the committed file deliberately — CI and GHCR have an unintercepted view of the
+network, and a shipped image that trusted a developer's proxy root would be worse than an
+inconvenient one.
+
+### The suite and the emulator
+
+The storage rows take Azurite as given rather than starting it. They run in three places with three different ideas of what a
+container is — a developer's `docker run`, the `apps-ci` service container, and
+`tools/linux-gate`'s SDK image, which has no Docker daemon at all — so a Testcontainers rung would
+work in two of them and redden the third for a reason unrelated to the platform difference that gate
+exists to find.
+
+With no emulator answering, those rows **skip**, with the `docker run` line above in the skip
+reason. Skipping is the wrong default on its own, so it is paired: `apps-ci.yml` sets
+`CLEANUP_REQUIRE_STORAGE=1`, and `StorageCoverageTests` then fails the run rather than letting the
+suite go green over an absent emulator. Two more rows hold the other ends of that — no test may
+carry an ad-hoc `Skip`, and no storage row may be a plain `[Fact]`.
+
+`CLEANUP_REQUIRE_STORAGE` is deliberately outside the `PLAY_*` namespace: that family is the
+service's operational switches, and this is the suite's own configuration — the same category as the
+conformance suite's `CLI_UNDER_TEST`.
+
+---
+
+## Two things this work item could not finish, stated rather than left to be discovered
+
+### The licence gate
+
+`tools/licence-gate` scopes every Lane B package to an **exact list of project directories**
+(`spec/dependency-policy.json`, `"restriction": "projects-only"`). The two directories above are new,
+so until they are added to those lists the gate reports `DEP008` for `Azure.Storage.Blobs` and its
+closure — in `build.yml`, which runs on every pull request.
+
+Measured on this branch rather than estimated, and it is red in two places:
+
+- `dotnet run --project tools/licence-gate -- check` reports **38 findings, all `DEP008`, and
+  nothing else** — the 19 package ids the two new lock files resolve, × the 2 new project
+  directories.
+- `dotnet test rendlio.sln` reports **5 failures, all in `licence-gate.Tests`, and nothing else**:
+  four are "the gate exits 0 against the committed repo", and the fifth is
+  `RealRepositoryTests.Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`,
+  which is the stricter half of the same rule — **every** pin in an `apps/` group must name every
+  project directory under the lane roots that group's `Label` lists, whether or not the lane has
+  resolved it yet. `apps/playground-api` is one of that group's roots, so its 44 pins want the two
+  new directories too.
+
+The union is **60 policy rows** — the playground group's 44 pins plus the 16 shared ids the closure
+reaches transitively and unpinned. Every one of the 60 already has a row with a recorded licence, so
+the fix adds no row, resolves no new package and changes no licence decision: it appends two paths
+to 60 `projects` lists.
+
+That is the mechanism working, not a gap, and ADR-010 §Containment prescribes the fix for exactly
+this case: "Its directories join these two the same way, in the lane PR's companion M1-queue item."
+Rule 1 forbids this lane from editing `spec/`, and the companion cannot land first either —
+`RealRepositoryTests.Every_projects_only_entry_names_a_directory_the_gate_can_see` fails on a
+`projects` entry with no committed `packages.lock.json`, and until this PR lands there is none. So
+the order is: this PR, then the companion item, which adds
+
+```
+apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup
+apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests
+```
+
+to the `projects` list of every row those two lock files name, and updates the two directory lists in
+`apps/README.md` and ADR-010 §Containment with them.
+
+### GHCR publish
+
+The work item says to publish via "the apps-publish workflow pattern (B2-06) if present, else add
+the job image to that workflow when it exists". **It does not exist**: `.github/workflows/` holds
+`apps-ci.yml`, `build.yml`, `corpus-nightly.yml`, `fuzz-nightly.yml`, `release.yml` and
+`security-status.yml`, and none of them builds an image. Inventing a publish workflow here would be
+inventing the pattern B2-06 exists to decide — the tag scheme, the registry login, the attestation —
+so this job ships the `Dockerfile` and the build command above, and B2-06 adds the job image to the
+workflow it creates. `ghcr.io/rendlio/playground-cleanup` is the image name it should use (GHCR is
+the registry of record, FS-00 §2).
