@@ -106,17 +106,20 @@ naming rather than waving through:
 ## Containment
 
 Every one of the 44 entries carries `"restriction": "projects-only"`. Thirty-nine of them name
-exactly four project directories — this lane's two services, each with its src and its tests:
+exactly six project directories — this lane's two services, each with its src and its tests, plus
+the FS-16 §6 retention job B2-12 added as a third project pair under `apps/playground-api`:
 
 ```
 apps/converter-worker/src/Rendlio.Playground.Worker
 apps/converter-worker/tests/Rendlio.Playground.Worker.Tests
+apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup
+apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests
 apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
 **Five are exceptions, and every one widened rather than narrowed** — each names B3's three lane
-directories as well, seven in all, and all five carry the identical list:
+directories as well, nine in all, and all five carry the identical list:
 
 | id | what made `apps/licence-service` a consumer |
 | --- | --- |
@@ -155,6 +158,32 @@ paragraph below describes, firing on 88 pairs exactly as designed. Both live in
 `tools/licence-gate.Tests`, which `rendlio.sln` contains, so the red is the engine's CI on every PR
 and not the lane's. They therefore have to reach `main` as one fast-forward batch.
 
+**A new project directory under an existing lane root needs this companion item exactly as a new
+lane root does.** The paragraph above reads as though the trigger were scaffolding a lane, because
+`apps/converter-worker` is what triggered it the first time. B2-12 showed otherwise: it added the
+FS-16 §6 retention job as a third project pair under `apps/playground-api` — no new root, no new
+pin, no new package — and reddened both assertions anyway, because a lane root's project
+directories are *whatever under it has a lock file*, which is the same set DEP008 compares against.
+RE-376 is that companion item, and it widened **60** rows onto the job's two directories.
+
+That 60 is the number worth carrying forward, because it is not the number the gate alone asks for.
+The two halves bill differently:
+
+- **What the lane resolves** — the job's two lock files resolve 19 ids of this closure: three pinned
+  here (`Azure.Storage.Blobs`, `Azure.Storage.Common`, `System.IO.Hashing`) and 16 of the shared
+  rows below. Unwidened that is DEP008 on each, in both directories — the 38 findings B2-12's branch
+  actually produced.
+- **What the assertion demands** — `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+  holds *every* pin in an `apps/`-labelled group to naming *every* project directory under the roots
+  that group's `Label` lists, resolved or not. `apps/playground-api` is one of this group's two
+  roots, so all 44 pins want both directories — 88 pairs, and only **six** of them (the three pinned
+  ids above, in two directories) are also DEP008 findings.
+
+The two sets overlap in three rows and neither contains the other: 44 pinned + 16 shared = the 60.
+So the assertion sets the bill, not the gate, and a companion item sized from a
+`licence-gate -- check` run alone comes in short by the 41 rows the lane does not yet resolve —
+a shortfall invisible until `dotnet test` runs.
+
 The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
 so a path matching nothing never participates, and the row reads as scoped to a lane while scoping
 its package to nothing at all. That failure is silent and it loosens, so it is asserted instead —
@@ -171,7 +200,7 @@ DEP008 fires only *outside* `projects` — a row that **names** an engine direct
 silent about exactly what the restriction exists for.
 `No_apps_only_pin_is_scoped_to_an_engine_directory` is that floor in test form: every `projects`
 entry of every `apps/` pin must be under `apps/`, with the pins read from the `apps/`-labelled item
-groups of `Directory.Packages.props` rather than from a literal list, so a sixth lane directory
+groups of `Directory.Packages.props` rather than from a literal list, so a further lane directory
 needs no edit and an engine one fails on arrival.
 
 ## What still had to land, and what did
@@ -181,26 +210,37 @@ called for went in with it: the 19 shared rows' `projects` lists came to name th
 project directories alongside B3's three, and these 44 became `projects-only` on the same two — with
 the five Azure-storage-family rows on all five of those directories (see "Containment"). RE-241 then
 scaffolded `apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories
-in the same merge window, taking that five-directory set to seven. What did **not** land is the pin
+in the same merge window, taking that five-directory set to seven. B2-12 then added the FS-16 §6
+retention job under `apps/playground-api` and RE-376 widened 60 of those rows onto *its* two, taking
+the set to nine — the same companion-item shape for a new project directory as for a new lane root,
+which is the paragraph in "Containment" above. What did **not** land is the pin
 half, and the list at the end of this section says why — measured on the lane's committed lock files
 rather than assumed.
 
 **The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
-off a scratch restore, and they still are: the four committed lane lock files resolve **none** of
-them. `apps/playground-api/src/Rendlio.Playground.Api` resolves **zero** NuGet ids — it is
-ASP.NET Core framework references and project references only — and
-`apps/playground-api/tests/Rendlio.Playground.Api.Tests` resolves 18, every one of them the engine's
-own xunit / Shouldly / test-SDK set and not one of them in this closure. The worker measures the
-same way: `apps/converter-worker/src/Rendlio.Playground.Worker` resolves **zero** and
-`apps/converter-worker/tests/Rendlio.Playground.Worker.Tests` resolves 19, again the engine's test
-set and none of this closure. So the widening above is
-pre-emptive in exactly the way the pins were: nothing is red today, DEP008 is armed for the day the
-lane references its first pin, and the 63 stays a projection until that lock file exists. Two
-consequences worth stating rather than discovering. The nuspec cross-check still covers none of
-these 44 — `--require-nuspec` cross-checks a *resolved* package, so DEP011 and DEP013 start on that
-same day. And the count itself is not yet checkable against the lane: if the lane's first restore
-resolves a closure other than 63 ids, that is drift in the upstream graph since this ADR, and the
-pins are what keep it from being silent.
+off a scratch restore, and the lane has since begun to resolve them — so this is no longer a
+projection, and the numbers here are measured on the **six** committed lane lock files rather than
+estimated. `apps/playground-api/src/Rendlio.Playground.Api` resolves 13 NuGet ids and **all 13 are
+in this closure**: ADR-009's storage layer reached the API, so `Azure.Data.Tables`, the three
+`Azure.Storage.*` members and the shared `Azure.Core` / MSAL chain arrive there as `Direct` and
+`CentralTransitive` entries. Its test project resolves 31 — those same 13, plus the engine's own
+xunit / Shouldly / test-SDK set. B2-12's retention job reaches further into the closure than either:
+19 in `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup`, every id it
+resolves, and the same 19 beside the test set in its test project. Only the worker still measures
+the way this paragraph first read — `apps/converter-worker/src/Rendlio.Playground.Worker` resolves
+**zero**, and `apps/converter-worker/tests/Rendlio.Playground.Worker.Tests` resolves 18, all of them
+the engine's test set and none of this closure.
+
+So DEP008 is no longer armed-and-idle: it has fired. B2-12's two directories were **38 findings**
+until RE-376 widened these rows, which makes that widening the thing holding the gate green rather
+than a pre-emption of some later day. Both consequences the paragraph above once put in the future
+tense have arrived. The nuspec cross-check now covers **5** of these 44 — `Azure.Data.Tables`,
+`Azure.Storage.Blobs`, `Azure.Storage.Common`, `Azure.Storage.Queues` and `System.IO.Hashing` —
+because `--require-nuspec` cross-checks a *resolved* package, so DEP011 and DEP013 are live for
+those five and still dormant for the other 39. And the count is now partly checkable against the
+lane: the four playground lock files resolve **21** distinct ids of this closure and, outside it,
+only the 18 ids of the engine's test set — nothing this ADR would have had to pin. There is no
+upstream drift to report yet, and the pins are what keep the remaining 42 from drifting silently.
 
 The closure of the twelve direct packages is **63** ids at the versions pinned above — 12 `Direct`
 plus 51 transitive — so 44 of it is pinned here and the other **19** are not:

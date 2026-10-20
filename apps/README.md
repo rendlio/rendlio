@@ -140,29 +140,42 @@ use it, so referencing one of those ids is a lane-local PR; check what is availa
 `apps/playground-api + apps/converter-worker` group of the root `Directory.Packages.props` before
 assuming a package needs an M1-queue item at all. The 19 shared ids ADR-010 §"What still had to
 land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstractions — reach this lane transitively and unpinned, and their `projects-only`
-rows now name
-`apps/playground-api/src/Rendlio.Playground.Api` and
-`apps/playground-api/tests/Rendlio.Playground.Api.Tests` alongside B3's three, so a playground
-project resolving one is no longer `DEP008`. **`apps/converter-worker/`'s two project directories are
-in those lists too, as of RE-358** — and B2-04b is the item that spent the widening: the worker takes
+rows now name the FS-16 §6 retention job's two project directories —
+`apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup` and
+`…/tests/Rendlio.Playground.Cleanup.Tests` — beside `apps/playground-api`'s own two, B3's three and
+`apps/converter-worker/`'s two. That is **sixteen of the nineteen**, which is every row either the
+gate or the widening assertion reaches; `Microsoft.Extensions.Configuration`, its `.Binder` and
+`Microsoft.Extensions.Options.ConfigurationExtensions` still name the API's two only, because the
+job resolves none of the three — the first lane project that does resolve one widens them in the
+same PR. For the sixteen, a playground project resolving one is no longer `DEP008`.
+B2-04b is the item that spent `apps/converter-worker/`'s share of it: the worker takes
 `Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
 `Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. B2-14
 takes three more ids from the same widened tree — the OpenTelemetry ones the FS-16 §9 exporter needs —
-and is clean through the same gate. The rule
-the widening was needed for still stands for the next id: widen the `projects` lists in the **same
-change** that adds the reference, never after it, because `build.yml` runs the gate on every PR and
-a `DEP008` filed on its own makes the **engine's** CI red for everyone. **`apps/playground-email/` was the last directory in that
-state and no longer is** — B2-13 landed it on zero Lane B pins, its host arriving on the same
-`FrameworkReference` and its queue sitting behind a port, and RE-442 then widened 31 rows and added
-its `Azure.Storage.Queues` reference in one change. Two things that change is worth remembering for:
-the widening is bigger than the direct reference (`Testcontainers` alone brings `Docker.DotNet.Enhanced`
-and six satellites, `SSH.NET` and `SharpZipLib`), so compute it from the regenerated lock files rather
-than from a reading of the graph; and the tripwire in
-`tools/licence-gate.Tests` — `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
-— does **not** cover a lane whose ids all come from another group's pins, because it derives its lane
-roots from the `apps/` `ItemGroup` `Label`s. Measured on that widening: removing one entry left the
-assertion green and `DEP008` caught it. For such a lane the gate is `DEP008`, which is the same
-`build.yml` run either way.
+and is clean through the same gate.
+**What still needs a companion M1-queue item is every lane project directory no row names
+yet**, and that is a wider net than it reads: RE-358 closed `apps/converter-worker/`'s two, and
+RE-376 closed the retention job's two, which were a new project *directory pair under an existing
+root* rather than a new lane root — the gate compares whatever under that root carries a lock file,
+so both cost the same item. The first `Azure.Storage.*` reference from a directory no row names is
+`DEP008`, and `build.yml` runs the gate on every PR, so filing that PR first would make the
+**engine's** CI red for everyone. Widen those `projects` lists in the change that adds the
+directory, never after it — and size the widening from
+`Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`, which wants **every** pin
+in the lane's `Directory.Packages.props` group named against the new directory, not only the ids the
+lane actually resolves.
+**`apps/playground-email/` was the last directory in that state and no longer is** — B2-13 landed
+it on zero Lane B pins, its host arriving on the same `FrameworkReference` and its queue sitting
+behind a port, and RE-442 then widened 31 rows and added its `Azure.Storage.Queues` reference in one
+change. Two things that change is worth remembering for: the widening is bigger than the direct
+reference (`Testcontainers` alone brings `Docker.DotNet.Enhanced` and six satellites, `SSH.NET` and
+`SharpZipLib`), so compute it from the regenerated lock files rather than from a reading of the
+graph; and the tripwire in `tools/licence-gate.Tests` —
+`Every_apps_only_pin_names_every_lane_project_directory_its_group_serves` — does **not** cover a
+lane whose ids all come from another group's pins, because it derives its lane roots from the
+`apps/` `ItemGroup` `Label`s. Measured on that widening: removing one entry left the assertion green
+and `DEP008` caught it. For such a lane the gate is `DEP008`, which is the same `build.yml` run
+either way.
 
 One divergence inside the lane is worth knowing before it surprises someone: the lane's services
 resolve **different `Azure.Core` versions** — `1.62.0` in `apps/playground-api`, whose
