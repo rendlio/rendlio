@@ -513,13 +513,44 @@ docker build -f apps/converter-worker/Dockerfile.conformance \
 docker run --rm rendlio-conformance:dev
 ```
 
-**The conformance build is the one leg a TLS-intercepting developer box cannot run.** Its SDK stage
-restores the test project's packages, and behind an intercepting proxy that dies with
-`NU1301 … certificate chain: PartialChain` — the condition `tools/linux-gate/README.md` §4
-documents, and the reason that script injects the host root bundle into its container. Nothing
-injects one here. The worker image itself is immune because both of its projects take zero packages,
-so a `PartialChain` from this command is the box, not the Dockerfile; run the suite through
-`tools/linux-gate/linux-gate.ps1 apps` instead, and let CI close the in-image leg.
+**Both builds restore, so a TLS-intercepting developer box runs neither of them unhelped — and this
+project's box is that box.** The conformance image's SDK stage restores the test project; the worker
+image's build stage restores `Rendlio.Playground.Worker`, whose two `Azure.Storage.*` packages
+§Dependencies above describes and whose lock file carries everything under them. Only the stub-CLI
+publish still takes nothing, which is why the failure lands on the *second* of the two publishes and
+not the first. Behind an intercepting proxy both die with `NU1301 … certificate chain: PartialChain`
+— the condition `tools/linux-gate/README.md` §4 documents, and the reason that script appends the
+host root bundle to its container's. Nothing appends one to a `docker build`.
+
+The workaround is one image and one flag, and it edits no committed file:
+
+```bash
+# 1. Export this box's trusted roots to $SCRATCH/host-roots.crt — the Cert:\LocalMachine\Root ->
+#    PEM block linux-gate.ps1 runs, to a scratch directory, never into the repo.
+# 2. A derivative SDK: the committed pin plus those roots, and nothing else.
+PIN=$(grep -m1 '^FROM mcr.microsoft.com/dotnet/sdk' apps/converter-worker/Dockerfile | cut -d' ' -f2)
+printf 'FROM %s\nCOPY host-roots.crt /usr/local/share/ca-certificates/\nRUN update-ca-certificates\n' \
+  "$PIN" > "$SCRATCH/Dockerfile"
+docker build -t rendlio-sdk-hostroots:10.0 "$SCRATCH"
+
+# 3. Substitute it into either build above, keyed on that pin exactly as committed.
+docker build --build-context "$PIN=docker-image://rendlio-sdk-hostroots:10.0" \
+  -f apps/converter-worker/Dockerfile -t ghcr.io/rendlio/converter-worker:dev .
+```
+
+Keying on the committed `FROM` verbatim is what makes it safe to leave lying around: a refreshed pin
+does not silently build something else, because an override that no longer matches is ignored and
+the build fails exactly as it does with no flag at all. The substitution reaches the build stage's
+certificate store and nothing else — both Dockerfiles pin the same SDK so one key serves both, and
+the final stage keeps its own pin. Measured, the image this produces declares `USER 10001` on
+`ubuntu 24.04`, runs the conformance suite inside itself 81/0/0, and ships a `/opt/rendlio/rendlio`
+byte-identical to the one builds through the untouched digest produce — which is the next section's
+property, measured again with the substitution in place.
+
+`tools/linux-gate/linux-gate.ps1 apps` closes neither leg on its own. It never enters this image, and
+as a scope it exits 1 on this box — its container has no docker socket, so the sibling Azurite rows
+fail rather than skip. What it does close is the assembly: `Rendlio.CliConformance.Tests` is 81/0/0
+there. Read that assembly's rows, not the scope's exit code, and let CI close the in-image leg.
 
 Both base images are **pinned by digest** with the tag they were pulled by kept beside them. Refresh
 a pin deliberately, never by editing the digest by hand:

@@ -66,6 +66,22 @@ public sealed class WorkerImageTests
     /// </summary>
     private const string OverviewHeading = "## The image";
 
+    /// <summary>
+    /// The README section that carries the rebuild recipe and the caveat under it. Scoped like the
+    /// two namings above, and sliced by <see cref="SectionWithCode"/> rather than
+    /// <see cref="Section"/> because the recipe is a fenced shell block.
+    /// </summary>
+    private const string RebuildHeading = "### Rebuilding it";
+
+    /// <summary>
+    /// What that caveat may not say while a project the build stage publishes declares packages.
+    /// Each is keyed on the COLLECTIVE subject, which is exactly what made the sentence this
+    /// replaces false: the stub CLI really does take none, so a claim about that one publish is
+    /// fair and a claim about "its projects", or about the image, is not.
+    /// </summary>
+    private static readonly string[] ContradictedRestoreClaims =
+        ["projects take zero", "projects take no", "is immune"];
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -687,6 +703,84 @@ public sealed class WorkerImageTests
         }
     }
 
+    [Fact]
+    public void Given_a_published_project_declares_packages_When_the_rebuild_caveat_is_read_Then_it_does_not_tell_the_reader_otherwise()
+    {
+        // The caveat under the recipe is a claim about what the build stage downloads, and RE-358
+        // changed the answer underneath it: the worker project took nothing when that paragraph
+        // was written and takes two packages now. Nothing compared the two, so the caveat told a
+        // developer who had just met NU1301 that the image was immune and the fault had to be
+        // theirs — while this same README's §Dependencies heading, four hundred lines above, named
+        // the two packages. One file, two incompatible statements, and no red anywhere; the same
+        // defect the base-name pair above is held against, one section further down.
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+        string recipe = SectionWithCode(readme, RebuildHeading);
+
+        // Self-check, and the reason the slice is SectionWithCode's rather than Section's: the
+        // recipe is a fenced shell block whose comment lines begin with '#', and Section stops at
+        // the first line that does. Measured, Section's slice of this heading is three lines — the
+        // heading, a blank and a fence marker — and every assertion below would have run on that.
+        recipe.Length.ShouldBeGreaterThan(
+            Section(readme, RebuildHeading).Length,
+            $"the '{RebuildHeading}' slice is no longer than a fence-blind one, so the recipe is "
+            + "not inside it and nothing below is scoped to the paragraph it is written for.");
+
+        // Upper bound, held by position for the reason the base-name pair states: a slice that ran
+        // on past its own section would be satisfied by prose that belongs to another one.
+        int recipeStart = readme.IndexOf(RebuildHeading, StringComparison.Ordinal);
+        int recordStart = readme.IndexOf(DeviationHeading, StringComparison.Ordinal);
+
+        (recipeStart + recipe.Length).ShouldBeLessThan(
+            recordStart,
+            $"the '{RebuildHeading}' slice does not end before '{DeviationHeading}', so it spans "
+            + "sections and nothing below is an assertion about the recipe's own caveat.");
+
+        string[] projects = PublishedProjects(Dockerfile);
+
+        // Self-check, deliberately a LOWER bound, the same way the paths:-filter test uses one: a
+        // third publish is a change this test should survive rather than fail on.
+        projects.Length.ShouldBeGreaterThan(1, string.Join(" | ", projects));
+
+        int restoring = 0;
+
+        foreach (string project in projects)
+        {
+            if (PackageReferenceCount(Path.Combine(RepoRoot, project)) == 0)
+            {
+                continue;
+            }
+
+            restoring++;
+
+            recipe.ShouldContain(
+                Path.GetFileNameWithoutExtension(project),
+                Case.Sensitive,
+                $"the build stage publishes '{project}', which declares packages and therefore "
+                + "restores, and the caveat does not name it. A reader who meets NU1301 there has "
+                + "nothing in this section pointing at the stage that went to the network.");
+        }
+
+        // Premise and self-check in one: the claims below are forbidden BECAUSE a published
+        // project restores. If that stops being true they become sayable again, and this line is
+        // the notice to revisit the paragraph rather than to delete the guard.
+        restoring.ShouldBeGreaterThan(
+            0,
+            "no project the build stage publishes declares a PackageReference any more, so the "
+            + $"'{RebuildHeading}' caveat may say so again and this test now asserts the wrong "
+            + "thing.");
+
+        foreach (string claim in ContradictedRestoreClaims)
+        {
+            recipe.ShouldNotContain(
+                claim,
+                Case.Insensitive,
+                $"the '{RebuildHeading}' caveat says '{claim}' while {restoring} of the "
+                + $"{projects.Length} projects the build stage publishes declare packages and do "
+                + "restore. That sentence sends a developer who has just met NU1301 looking for a "
+                + "fault in the Dockerfile, and §Dependencies above already contradicts it.");
+        }
+    }
+
     /// <summary><c>apps/converter-worker/</c>.</summary>
     private static string LaneRoot => LazyLaneRoot.Value;
 
@@ -807,6 +901,49 @@ public sealed class WorkerImageTests
     }
 
     /// <summary>
+    /// The slice <see cref="Section"/> takes, for a section whose body contains a fenced code
+    /// block. <see cref="Section"/> ends at the first line beginning with <c>#</c>, and a shell
+    /// comment inside a fence begins with one — so on a section like the rebuild recipe it stops
+    /// three lines in, and an assertion scoped that way is left holding a heading and a fence
+    /// marker. Fenced lines are skipped here; everything else is <see cref="Section"/>'s rule.
+    /// </summary>
+    /// <param name="markdown">The document's text.</param>
+    /// <param name="heading">The start of the heading line, its <c>#</c>s included.</param>
+    /// <returns>The section, heading line included, its fenced blocks whole.</returns>
+    /// <exception cref="InvalidOperationException">No line starts with that heading.</exception>
+    private static string SectionWithCode(string markdown, string heading)
+    {
+        string[] lines = markdown.Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
+
+        if (start < 0)
+        {
+            throw new InvalidOperationException(
+                $"'{heading}' is not a heading in this document. It scopes an assertion to the "
+                + "section under it, and a renamed heading would move that assertion silently onto "
+                + "whatever text happens to follow.");
+        }
+
+        int end = lines.Length;
+        bool fenced = false;
+
+        for (int i = start + 1; i < lines.Length; i++)
+        {
+            if (lines[i].StartsWith("```", StringComparison.Ordinal))
+            {
+                fenced = !fenced;
+            }
+            else if (!fenced && lines[i].StartsWith('#'))
+            {
+                end = i;
+                break;
+            }
+        }
+
+        return string.Join('\n', lines[start..end]);
+    }
+
+    /// <summary>
     /// The build-context paths a Dockerfile copies: every <c>COPY</c> source except those taken
     /// from an earlier stage, which are that stage's output and not the context's.
     /// </summary>
@@ -827,6 +964,35 @@ public sealed class WorkerImageTests
                 })
                 .Select(source => source.TrimEnd('/')),
         ];
+
+    /// <summary>
+    /// The project files the build stage publishes — the "its projects" that any claim about what
+    /// this image downloads is a claim about.
+    /// </summary>
+    /// <param name="dockerfile">The Dockerfile's text.</param>
+    /// <returns>The repo-relative paths, in file order.</returns>
+    private static string[] PublishedProjects(string dockerfile) =>
+        [
+            .. Executable(dockerfile)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("RUN dotnet publish ", StringComparison.Ordinal))
+
+                // `RUN dotnet publish <project> …`: the fourth token, whatever follows it.
+                .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[3]),
+        ];
+
+    /// <summary>The number of <c>PackageReference</c> items a project declares.</summary>
+    /// <param name="csproj">The project file's absolute path.</param>
+    /// <returns>The count — zero for a project that restores nothing from a feed.</returns>
+    /// <exception cref="FileNotFoundException">The Dockerfile publishes a path that is not there.</exception>
+    private static int PackageReferenceCount(string csproj) =>
+        Read(csproj)
+            .Split('\n')
+
+            // The angle bracket matters: this project's .csproj discusses its own first
+            // PackageReference in a comment, and the word alone would count that sentence.
+            .Count(line => line.TrimStart().StartsWith("<PackageReference", StringComparison.Ordinal));
 
     /// <summary>
     /// The publish workflow's <c>paths:</c> filter — the file changes that trigger a rebuild.
