@@ -515,12 +515,14 @@ docker run --rm rendlio-conformance:dev
 
 **Both builds restore, so a TLS-intercepting developer box runs neither of them unhelped — and this
 project's box is that box.** The conformance image's SDK stage restores the test project; the worker
-image's build stage restores `Rendlio.Playground.Worker`, whose two `Azure.Storage.*` packages
-§Dependencies above describes and whose lock file carries everything under them. Only the stub-CLI
-publish still takes nothing, which is why the failure lands on the *second* of the two publishes and
-not the first. Behind an intercepting proxy both die with `NU1301 … certificate chain: PartialChain`
-— the condition `tools/linux-gate/README.md` §4 documents, and the reason that script appends the
-host root bundle to its container's. Nothing appends one to a `docker build`.
+image's build stage restores `Rendlio.Playground.Worker`, whose packages §Dependencies above
+enumerates and whose lock file carries everything under them. The count belongs there and not in
+this paragraph, which carried one until a later work item lengthened the list without finding it.
+Only the stub-CLI publish still takes nothing, which is why the failure lands on the *second* of the
+two publishes and not the first. Behind an intercepting proxy both die with
+`NU1301 … certificate chain: PartialChain` — the condition `tools/linux-gate/README.md` §4
+documents, and the reason that script appends the host root bundle to its container's. Nothing
+appends one to a `docker build`.
 
 The workaround is one image and one flag, and it edits no committed file:
 
