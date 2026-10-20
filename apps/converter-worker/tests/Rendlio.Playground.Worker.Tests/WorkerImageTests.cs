@@ -624,6 +624,81 @@ public sealed class WorkerImageTests
     }
 
     [Fact]
+    public void Given_the_build_stage_publishes_by_repo_relative_path_When_its_copy_destinations_are_read_Then_none_of_them_moves_a_source()
+    {
+        // Naming the directory is only half of putting a project where the publish can find it:
+        // `COPY <src>... <dest>` also says WHERE, and the two publish lines name their projects by
+        // repo-relative path while every ProjectReference between them resolves relatively. A
+        // destination that does not put a source back at its own path leaves the file in the
+        // context and the build broken anyway — measured on this Dockerfile, the failure is the
+        // one the fact above describes, to the line: `Skipping project "…" because it was not
+        // found.` twice, restore SUCCEEDS, `warning MSB9008`, then `CS0234` and `CS0246`, exit 1.
+        // So the sibling fact and this one fail the same build for different reasons, and only
+        // together do they cover `COPY`.
+        //
+        // Not a stray edit to guard against, either: this file's own header calls the
+        // repo-relative layout "the one deliberate departure from the bootstrap README §2 sketch
+        // (it publishes from a flat `/s/stub-cli/`)". The flat form is written down, in the
+        // document this image was built from, as the thing a reader may believe belongs here — and
+        // swap day (B2-20) edits exactly these lines. Silent to every gate on a developer box for
+        // the reason the sibling fact gives: the tree MSBuild reads is fine, only the build
+        // CONTEXT is wrong, so it surfaces in apps-publish.yml on push to main.
+        (string[] Sources, string Destination)[] copies = ContextCopies(Dockerfile);
+
+        // Self-check, a LOWER bound like the sibling fact's: a sixth COPY is a change this test
+        // should survive rather than fail on.
+        copies.Length.ShouldBeGreaterThan(
+            3,
+            string.Join(" | ", copies.Select(copy => copy.Destination)));
+
+        // One WORKDIR governs the whole stage, so every relative destination below is read against
+        // the same root and the comparison is between repo-relative paths on both sides.
+        foreach ((string[] sources, string destination) in copies)
+        {
+            string landing = ContextRelative(destination);
+
+            foreach (string source in sources)
+            {
+                string absolute = Path.Combine(RepoRoot, source);
+                string[] accepted;
+
+                if (Directory.Exists(absolute))
+                {
+                    // A trailing-slash directory source spills its CONTENTS into the destination,
+                    // so the destination is where that directory itself has to be.
+                    accepted = [source];
+                }
+                else if (File.Exists(absolute))
+                {
+                    // A file lands AT the destination, or inside it when the destination names a
+                    // directory — so a file accepts its own path and the path of the directory
+                    // holding it. `COPY global.json … ./` is the second form.
+                    accepted = [source, Holding(source)];
+                }
+                else
+                {
+                    throw new FileNotFoundException(
+                        $"the build stage copies '{source}', which is neither a file nor a "
+                        + "directory in this repo, so `docker build` stops on that COPY before "
+                        + "anything this test is about can matter.",
+                        absolute);
+                }
+
+                accepted.ShouldContain(
+                    landing,
+                    $"`COPY {source} {destination}` puts it at '{landing}' in the build context "
+                    + $"rather than back at '{source}'. The publish lines name their projects by "
+                    + "repo-relative path and the ProjectReferences between them resolve "
+                    + "relatively, so a moved source builds nothing: restore prints `Skipping "
+                    + "project \"…\" because it was not found.` and still SUCCEEDS, MSBuild "
+                    + "reports `warning MSB9008` and drops the reference, and the compiler fails "
+                    + "with `CS0234`/`CS0246`. The flat layout of the bootstrap README §2 sketch "
+                    + "is the one this Dockerfile deliberately departs from — see its header.");
+            }
+        }
+    }
+
+    [Fact]
     public void Given_both_Dockerfiles_pin_a_base_When_their_stages_are_read_Then_the_pins_are_digests_and_the_shared_one_agrees()
     {
         // The worker image's own pins are asserted above; this is the conformance image's — the SDK
@@ -1091,6 +1166,51 @@ public sealed class WorkerImageTests
     private static bool Carries(string source, string path) =>
         string.Equals(source, path, StringComparison.Ordinal)
         || path.StartsWith(source + "/", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Every context <c>COPY</c> in a Dockerfile kept whole — the same lines
+    /// <see cref="CopySources"/> reads, with the destination still attached.
+    /// </summary>
+    /// <param name="dockerfile">The Dockerfile's text.</param>
+    /// <returns>One entry per line, sources trailing-slash-trimmed, in file order.</returns>
+    private static (string[] Sources, string Destination)[] ContextCopies(string dockerfile) =>
+        [
+            .. Executable(dockerfile)
+                .Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("COPY ", StringComparison.Ordinal))
+                .Where(line => !line.Contains("--from=", StringComparison.Ordinal))
+                .Select(line =>
+                {
+                    // `COPY <src>... <dest>`: every operand but the last is a source, which is the
+                    // split CopySources makes too — this one keeps the other side of it.
+                    string[] operands = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    string[] sources =
+                        [.. operands[1..^1].Select(source => source.TrimEnd('/'))];
+
+                    return (Sources: sources, Destination: operands[^1]);
+                }),
+        ];
+
+    /// <summary>
+    /// A <c>COPY</c> destination as a context-relative path — the leading <c>./</c> and the
+    /// trailing <c>/</c> the build stage writes them with, removed.
+    /// </summary>
+    /// <param name="destination">The last operand of a <c>COPY</c> line.</param>
+    /// <returns>The path, <c>/</c>-separated, empty for the context root.</returns>
+    private static string ContextRelative(string destination) =>
+        (destination.StartsWith("./", StringComparison.Ordinal) ? destination[2..] : destination)
+            .TrimEnd('/');
+
+    /// <summary>The directory holding a context-relative path.</summary>
+    /// <param name="path">A context-relative, <c>/</c>-separated path.</param>
+    /// <returns>Its directory, empty when the path sits at the context root.</returns>
+    private static string Holding(string path)
+    {
+        int slash = path.LastIndexOf('/');
+
+        return slash < 0 ? string.Empty : path[..slash];
+    }
 
     /// <summary>
     /// The project files the build stage publishes — the "its projects" that any claim about what
