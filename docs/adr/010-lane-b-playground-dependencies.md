@@ -193,12 +193,14 @@ this widening, and each wants strictly more rows than the one before:
   roots, so all 44 pins want both directories — 88 pairs, and only **six** of them (the three pinned
   ids above, in two directories) are also DEP008 findings.
 - **What ADR-009's census demands** —
-  `Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` requires all **19**
-  shared rows to carry one *identical* `projects` list, equal to ADR-009 §Containment's own printed
-  directory block. Widening only the 16 the two gates above reach splits that list 16/3 and reds it.
-  Satisfying it is *not* the same as a companion item's job being done, and the "Widen the 19 shared
-  rows" bullet of "What still had to land" is why: RE-442 already split the 19 three ways, so that
-  assertion is red whatever a companion item does here. What one owes is not to add a fourth shape.
+  `Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` holds each of the **19**
+  shared rows to the licence lane's own three project directories plus the ones ADR-009
+  §Containment's sharing table puts in *that row's* group — per group, and not one list across all
+  nineteen. RE-442 made the nineteen heterogeneous and RE-507 reshaped the assertion to match: the
+  table carries three groups, naming eight directories, seven and six, so their rows carry eleven,
+  ten and nine entries. What reds it is a row left short of its own group — widening only the 16 the
+  two gates above reach strands the other three, and widening some groups and not others strands
+  whichever it skipped. A companion item's bill is every group moved alike, in the one change.
   **This is the one to remember**, because it is the one the engine suite cannot see:
   `Rendlio.Commerce.Tests` is outside `rendlio.sln`, so a green `dotnet test rendlio.sln` says
   nothing about it, `dotnet format rendlio.sln` never reads it, and its only CI lane is Linux-only.

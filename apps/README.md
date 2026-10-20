@@ -150,14 +150,8 @@ file resolves the id.** Read the cardinals off `spec/dependency-policy.json` rat
 because the next lane directory to land moves them — as of this revision three of the nineteen
 carry exactly the nine, eight add `apps/playground-email`'s test directory and eight add both of
 its directories, which is RE-442 below. All nineteen and not merely the sixteen the job actually
-resolves, because `Adr009CensusTests` holds every shared row to one *identical* list, equal to
-ADR-009 §Containment's own printed block — widening only the rows a gate reports red splits that
-list and reds a different lane's suite instead. The three-way split above is the state that census
-is in right now, and **no edit to ADR-009's prose closes it**: no single printed block matches three
-different lists, and squaring them means either widening rows onto directories that do not resolve
-the id or moving the assertion. That call is filed against ADR-009 and is not a licence question.
-What a companion item on this side owes is all nineteen in one change, so that it never adds a
-shape of its own.
+resolves, because widening only the rows a gate reports red leaves the rest short of their group.
+What a companion item on this side owes is all nineteen in one change, every group alike.
 B2-04b is the item that spent `apps/converter-worker/`'s share of it: the worker takes
 `Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
 `Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. B2-14
