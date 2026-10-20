@@ -15,9 +15,10 @@
 # publication target, and nothing here may push to it.
 #
 # THE ORDER OF THE STEPS IS THE POINT. Everything that can say "this image is wrong" runs before
-# the push: the in-image smoke, the licence-free scan, the binary-identity check and the whole CLI
-# conformance suite executed against the image's own /opt/rendlio. A red gate leaves the registry
-# untouched.
+# the push: the in-image smoke, the boot, the B2-OPEN-2 writable-set enumeration, the
+# scan, the binary-identity check and the whole CLI conformance suite executed against the image's
+# own /opt/rendlio. A red gate leaves the registry untouched — so no step here may carry
+# `continue-on-error`, and the push may not carry an `if:`. WorkerImageTests asserts both.
 
 name: apps-publish
 
@@ -30,6 +31,13 @@ on:
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
       - 'global.json'
+      # The build stage copies both of these beside the MSBuild files, and both can change what the
+      # image contains: EnforceCodeStyleInBuild is on repo-wide, so an .editorconfig severity is a
+      # build input. `apps/**` covers the second one under GitHub's globbing, and it is listed
+      # anyway — a filter that depends on how a matcher treats a leading dot is a filter nobody can
+      # read.
+      - '.editorconfig'
+      - 'apps/.editorconfig'
   workflow_dispatch:
 
 # Least privilege. `packages: write` is the only addition to apps-ci.yml's permissions, and it is
@@ -71,17 +79,24 @@ jobs:
         run: docker build -f apps/converter-worker/Dockerfile -t "$WORKER_TAG" .
 
       # Everything a runtime image can be asked directly, asked of the real image. This is the half
-      # of "runs inside the image" that needs no test host: PATH resolution, the uid, the writable
-      # set, and that the host process actually composes on this base.
-      - name: Smoke the image — uid 10001, PATH, the version line, the writable set
+      # of "runs inside the image" that needs no test host: PATH resolution, the uid, and that the
+      # CLI on PATH answers FS-10 §5. The boot and the writable set are the two steps below.
+      #
+      # Every capture is `x=$(…) || { echo "::error::…"; exit 1; }` and never a bare `x=$(…)`: the
+      # default shell here is `bash -e`, under which a failing command substitution aborts the step
+      # BEFORE the line meant to explain it — leaving a red step whose log says nothing about what
+      # the image did wrong.
+      - name: Smoke the image — uid 10001, PATH, the version line
         run: |
-          uid=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'id -u')
+          uid=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'id -u') \
+            || { echo "::error::the image could not be run at all — see the docker output above"; exit 1; }
           if [ "$uid" != "10001" ]; then
             echo "::error::the image runs as uid $uid, not 10001 (B2-OPEN-2 fallback: non-root is enforced in-image)"
             exit 1
           fi
 
-          declared=$(docker inspect --format '{{.Config.User}}' "$WORKER_TAG")
+          declared=$(docker inspect --format '{{.Config.User}}' "$WORKER_TAG") \
+            || { echo "::error::the image has no inspectable config"; exit 1; }
           if [ "$declared" != "10001" ]; then
             echo "::error::the image config declares USER '$declared', not 10001"
             exit 1
@@ -90,7 +105,10 @@ jobs:
           # PATH resolution, not a path literal: FS-16 §5 step 3 invokes the CLI by NAME
           # (WorkerSettings defaults PLAY_CLI_CONVERT/PLAY_CLI_DIAGNOSE to `rendlio`), so what has
           # to hold is that the name resolves — and that it resolves to the path swap day replaces.
-          resolved=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'command -v rendlio')
+          # `command -v` exits non-zero when the name resolves to nothing, which is the whole point
+          # of testing the status rather than the string.
+          resolved=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'command -v rendlio') \
+            || { echo "::error::\`rendlio\` does not resolve on PATH in the image — FS-16 §5 step 3 would fail for every job"; exit 1; }
           if [ "$resolved" != "/opt/rendlio/rendlio" ]; then
             echo "::error::\`rendlio\` on PATH resolves to '$resolved', not /opt/rendlio/rendlio"
             exit 1
@@ -99,21 +117,13 @@ jobs:
           # --entrypoint rendlio makes docker itself do the PATH lookup, so this line proves the
           # same thing the worker's child-process invocation depends on. FS-10 §1 puts human text
           # on stderr, which is why it is redirected.
-          version=$(docker run --rm --entrypoint rendlio "$WORKER_TAG" version 2>&1)
+          version=$(docker run --rm --entrypoint rendlio "$WORKER_TAG" version 2>&1) \
+            || { echo "::error::\`rendlio version\` exited non-zero in the image: $version"; exit 1; }
           echo "version line: $version"
           case "$version" in
             rendlio\ *) ;;
             *) echo "::error::\`rendlio version\` did not print an FS-10 §5 version line"; exit 1 ;;
           esac
-
-          # /tmp is the only path the worker writes (PLAY_WORK_ROOT, FS-16 §5 step 2), and uid
-          # 10001 owns nothing else in the image. Both halves are asserted: the one that must work,
-          # and one that must not — the latter is what readOnlyRootFilesystem would have given us.
-          docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /tmp/probe && [ -s /tmp/probe ]'
-          if docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /opt/rendlio/probe' 2>/dev/null; then
-            echo "::error::uid 10001 can write to /opt/rendlio — the image is not the read-mostly one B2-OPEN-2 documents"
-            exit 1
-          fi
 
       # The one check that catches a base-image "simplification". The worker host takes its generic
       # host from a FrameworkReference on Microsoft.AspNetCore.App, so on
@@ -130,6 +140,81 @@ jobs:
           grep -q 'conversion consumer started' artifacts/boot.log \
             || { echo "::error::the FS-16 §4 queue consumer did not compose inside the image"; exit 1; }
 
+      # B2-OPEN-2, MEASURED RATHER THAN ASSERTED. FS-16 §5 asks for readOnlyRootFilesystem and ACA
+      # exposes no securityContext for it, so what ships is the open decision's fallback — the
+      # non-root uid — and the honest size of that fallback is this enumeration. The image installs
+      # nothing uid 10001 owns, but the Debian base ships three mode-1777 directories on the root
+      # filesystem and the runtime mounts /dev/shm as a fourth writable path. Those are facts about
+      # the image as built, so they are read out of it and compared to a list, not described in
+      # prose that ages: the day a `RUN chmod`, a `VOLUME` or a base bump adds a fifth path, the
+      # publish says so. README.md's "[B2-OPEN-2]" section carries the same list, and
+      # WorkerImageTests holds the two together.
+      - name: The B2-OPEN-2 boundary — the writable set, enumerated
+        run: |
+          probe='for d in "$@"; do if (echo probe > "$d/.probe") 2>/dev/null; then echo "WRITABLE $d"; rm -f "$d/.probe"; else echo "refused  $d"; fi; done'
+
+          # The root filesystem is the half the image owns, so it is the half that must match
+          # exactly. `-xdev` keeps the walk on the overlay: /proc and /sys are the kernel's and
+          # would only add noise nobody can act on.
+          #
+          # The walk runs AS uid 10001, so it is denied on /root, /home/*, /etc/ssl/private and two
+          # /var/cache directories — and that is the answer, not a gap: all six are mode 700 or 750
+          # with no `x` for others, so the uid cannot traverse them either and nothing writable can
+          # hide behind one. Their stderr is dropped because it would be six lines of noise per
+          # publish. The comparison below is its own self-check — a `find` that produced nothing at
+          # all fails it rather than passing quietly.
+          rootfs=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'find / -xdev -type d -writable 2>/dev/null | sort') \
+            || { echo "::error::could not enumerate the image's writable directories"; exit 1; }
+          expected=$(printf '%s\n' /run/lock /tmp /var/tmp)
+
+          echo "writable directories on the root filesystem:"
+          printf '%s\n' "$rootfs"
+
+          if [ "$rootfs" != "$expected" ]; then
+            echo "::error::the writable set of the image's root filesystem is not the documented one"
+            echo "expected:"; printf '%s\n' "$expected"
+            echo "measured:"; printf '%s\n' "$rootfs"
+            echo "If the change is deliberate, update the [B2-OPEN-2] table in apps/converter-worker/README.md"
+            echo "and this list in the same commit — the deviation record is a deliverable of B2-06, not a note."
+            exit 1
+          fi
+
+          # /dev/shm is not on the root filesystem, so `find / -xdev` cannot see it — and
+          # readOnlyRootFilesystem would not close it either, because that flag names the root
+          # filesystem. Printed rather than compared: what the runtime mounts is docker's here and
+          # ACA's in production, so a difference between them is not a fact about this image. The
+          # README's table records which runtime each row was measured under.
+          echo "the mounts the walk above cannot see (the runtime's, not the image's):"
+          docker run --rm --entrypoint sh "$WORKER_TAG" -c "$probe" sh /dev/shm /dev/mqueue
+
+          # What the image itself installs, asserted both ways: the one path the worker must be able
+          # to write, and the two it must not.
+          docker run --rm --entrypoint sh "$WORKER_TAG" -c 'echo probe > /tmp/probe && [ -s /tmp/probe ]' \
+            || { echo "::error::uid 10001 cannot write /tmp, which is PLAY_WORK_ROOT (FS-16 §5 step 2) — no job could run"; exit 1; }
+
+          for owned in /opt/rendlio /opt/worker; do
+            if docker run --rm --entrypoint sh "$WORKER_TAG" -c "echo probe > $owned/probe" 2>/dev/null; then
+              echo "::error::uid 10001 can write to $owned — the image installs something it owns, which is not the image B2-OPEN-2 documents"
+              exit 1
+            fi
+          done
+
+          # The rehearsal, and the one claim the deviation record cannot make without running it:
+          # `docker run --read-only` IS readOnlyRootFilesystem at the OCI level, and `--tmpfs /tmp`
+          # is the tmpfs B2-15 mounts. If the host still boots under both, closing B2-OPEN-2 at
+          # PLAY-12 (M5) is a revision setting rather than a rework.
+          echo "under --read-only --tmpfs /tmp (what ACA would be with §5 honoured):"
+          docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m \
+            --entrypoint sh "$WORKER_TAG" -c "$probe" sh /tmp /var/tmp /run/lock /dev/shm
+
+          mkdir -p artifacts
+          docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m --entrypoint sh "$WORKER_TAG" \
+            -c 'timeout 25 dotnet /opt/worker/Rendlio.Playground.Worker.dll 2>&1 | head -25' \
+            > artifacts/boot-readonly.log || true
+          grep -q 'Application started' artifacts/boot-readonly.log \
+            || { cat artifacts/boot-readonly.log; echo "::error::the worker host does not start on a read-only root filesystem, so B2-OPEN-2 could not be closed by configuration alone"; exit 1; }
+          grep -m 2 'started' artifacts/boot-readonly.log
+
       # FS-16 §1: "No licence file is present in the image or environment by design — every
       # playground conversion runs in evaluation watermark mode (FS-15 §9)."
       #
@@ -142,42 +227,54 @@ jobs:
       # "rendlio?license" text and turn an honest mention into a failed publish.
       - name: No licence material in the filesystem, any layer, or the config
         run: |
-          mkdir -p artifacts/licence-scan
-          cid=$(docker create "$WORKER_TAG")
-          docker export "$cid" -o artifacts/licence-scan/fs.tar
+          scan=artifacts/licence-scan
+          mkdir -p "$scan"
+          report="$scan/report.txt"
+          : > "$report"
+
+          # Every finding goes to the annotation AND to the report, because the annotation dies with
+          # the run page's attention span and the report is what the uploaded artifact carries.
+          note() {
+            echo "::error::$1"
+            printf '%s\n' "$1" >> "$report"
+          }
+
+          cid=$(docker create "$WORKER_TAG") \
+            || { echo "::error::could not create a container from the image to export it"; exit 1; }
+          docker export "$cid" -o "$scan/fs.tar"
           docker rm "$cid" > /dev/null
 
           fail=0
 
-          if grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE' artifacts/licence-scan/fs.tar; then
-            echo "::error::licence material found in the image filesystem"
+          if grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE' "$scan/fs.tar"; then
+            note "licence material found in the image filesystem"
             fail=1
           fi
 
           # Any *.license / *.licence file at all, whatever it is named before the extension. The
           # OS's own /usr/share/common-licenses/* are licence TEXTS, not licence FILES in the FS-15
           # sense, and carry no such extension — so this pattern says what it means.
-          if tar -tf artifacts/licence-scan/fs.tar | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
-            echo "::error::a .license/.licence file is present in the image filesystem"
-            tar -tf artifacts/licence-scan/fs.tar | grep -i -E '(^|/)[^/]*\.licen[sc]e$'
+          if tar -tf "$scan/fs.tar" | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
+            note "a .license/.licence file is present in the image filesystem"
+            tar -tf "$scan/fs.tar" | grep -i -E '(^|/)[^/]*\.licen[sc]e$' | tee -a "$report"
             fail=1
           fi
 
-          docker save "$WORKER_TAG" -o artifacts/licence-scan/img.tar
-          mkdir -p artifacts/licence-scan/layers
-          tar -xf artifacts/licence-scan/img.tar -C artifacts/licence-scan/layers
+          docker save "$WORKER_TAG" -o "$scan/img.tar"
+          mkdir -p "$scan/layers"
+          tar -xf "$scan/img.tar" -C "$scan/layers"
 
           # Self-check before the loop, not after it. `docker save`'s on-disk layout is docker's to
           # change, and a layout this loop does not recognise would make it iterate nothing — which
           # reads exactly like a clean scan. A scan that found no layers found nothing at all.
-          blobs=$(find artifacts/licence-scan/layers -type f | wc -l)
+          blobs=$(find "$scan/layers" -type f | wc -l)
           echo "layer scan: $blobs blobs"
           if [ "$blobs" -lt 2 ]; then
             echo "::error::docker save produced $blobs files — the layer scan has nothing to read"
             exit 1
           fi
 
-          for blob in $(find artifacts/licence-scan/layers -type f); do
+          for blob in $(find "$scan/layers" -type f); do
             # docker save writes an OCI layout whose layer blobs are gzip and whose manifests are
             # JSON, in one directory and with no extension to tell them apart. The magic number is.
             if [ "$(head -c 2 "$blob" | od -An -tx1 | tr -d ' \n')" = "1f8b" ]; then
@@ -186,11 +283,13 @@ jobs:
               reader="cat"
             fi
             if $reader "$blob" 2>/dev/null | grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE'; then
-              echo "::error::licence material found in layer blob $blob"
+              note "licence material found in layer blob $blob"
               fail=1
             fi
             if $reader "$blob" 2>/dev/null | tar -tf - 2>/dev/null | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
-              echo "::error::a .license/.licence file is present in layer blob $blob"
+              note "a .license/.licence file is present in layer blob $blob"
+              $reader "$blob" 2>/dev/null | tar -tf - 2>/dev/null \
+                | grep -i -E '(^|/)[^/]*\.licen[sc]e$' | tee -a "$report"
               fail=1
             fi
           done
@@ -199,15 +298,41 @@ jobs:
           # reach the engine — RENDLIO_LICENSE baked into the image config would do it, and the
           # worker's own scrubbing (Cli/CliRunner.cs) would then be the only thing standing in the
           # way of a silently mis-represented product.
-          config=$(docker inspect --format '{{json .Config}}' "$WORKER_TAG")
+          config=$(docker inspect --format '{{json .Config}}' "$WORKER_TAG") \
+            || { echo "::error::the image has no inspectable config"; exit 1; }
           if printf '%s' "$config" | grep -q -i -F 'RENDLIO_LICENSE'; then
-            echo "::error::the image config names RENDLIO_LICENSE"
-            printf '%s\n' "$config"
+            note "the image config names RENDLIO_LICENSE"
+            printf '%s\n' "$config" | tee -a "$report"
             fail=1
           fi
 
-          rm -rf artifacts/licence-scan
-          exit "$fail"
+          if [ "$fail" -ne 0 ]; then
+            {
+              echo
+              echo "To extract the finding: docker build -f apps/converter-worker/Dockerfile -t poisoned . &&"
+              echo "docker save poisoned -o img.tar && tar -xf img.tar -C layers/ && gzip -dc <the blob named above> | tar -tvf -"
+            } >> "$report"
+            echo "the scan tree is kept for the 'licence-scan-report' artifact — this is the run it exists for"
+            exit 1
+          fi
+
+          # Only on the clean path. On the failing one the tree IS the finding, and the runner is
+          # ephemeral: deleting it here would delete the one thing the run produced.
+          rm -rf "$scan"
+
+      # Only ever has anything to upload when the scan above failed — the clean path deletes the
+      # tree. The report names the layer blob and the path inside it, which is what a human needs to
+      # act on a finding whose evidence was on a runner that no longer exists. The blobs themselves
+      # are deliberately not uploaded: they are half a gigabyte of base image, and the report's last
+      # two lines reproduce them from the same commit.
+      - name: Upload the licence-scan report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: licence-scan-report
+          path: artifacts/licence-scan/report.txt
+          if-no-files-found: ignore
+          retention-days: 30
 
       # apps/cli-conformance, run against the CLI directory lifted verbatim out of the image just
       # gated, at the path it occupies there. See the Dockerfile.conformance header for why the
@@ -222,10 +347,24 @@ jobs:
       # green about a file nobody ships.
       - name: The suite's binary is the image's binary
         run: |
-          shipped=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'sha256sum /opt/rendlio/rendlio' | cut -d' ' -f1)
-          undertest=$(docker run --rm --entrypoint sh "$CONFORMANCE_TAG" -c 'sha256sum /opt/rendlio/rendlio' | cut -d' ' -f1)
+          shipped=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c 'sha256sum /opt/rendlio/rendlio') \
+            || { echo "::error::could not hash /opt/rendlio/rendlio in the worker image"; exit 1; }
+          undertest=$(docker run --rm --entrypoint sh "$CONFORMANCE_TAG" -c 'sha256sum /opt/rendlio/rendlio') \
+            || { echo "::error::could not hash /opt/rendlio/rendlio in the conformance image"; exit 1; }
+          shipped=${shipped%% *}
+          undertest=${undertest%% *}
           echo "shipped   /opt/rendlio/rendlio sha256=$shipped"
           echo "undertest /opt/rendlio/rendlio sha256=$undertest"
+
+          # Self-check before the comparison, not after it: two empty strings are equal. Piping
+          # `docker run` into `cut` — with pipefail off, as it is in the default shell — is exactly
+          # how both sides become empty at once and this gate passes without having compared
+          # anything.
+          if [ "${#shipped}" -ne 64 ] || [ "${#undertest}" -ne 64 ]; then
+            echo "::error::a sha256 did not parse, so nothing was compared: shipped='$shipped' undertest='$undertest'"
+            exit 1
+          fi
+
           if [ "$shipped" != "$undertest" ]; then
             echo "::error::the conformance image's CLI is not the shipped image's CLI"
             exit 1

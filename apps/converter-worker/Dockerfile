@@ -101,13 +101,17 @@ ENV PATH="/opt/rendlio:${PATH}"
 
 # B2-OPEN-2: FS-16 §5 asks for readOnlyRootFilesystem, which Azure Container Apps exposes no
 # securityContext for today. The documented fallback is enforced here instead — a non-root uid,
-# baked into the image so it holds whatever the revision forgets to say. uid 10001 owns nothing in
-# the image, so every path except /tmp is already read-only to the process in practice. The
-# deviation and its revisit point (PLAY-12, M5) are written up in README.md, "The image".
+# baked into the image so it holds whatever the revision forgets to say. uid 10001 owns nothing
+# THIS IMAGE INSTALLS: /opt/rendlio and /opt/worker both refuse it. What stays writable is the
+# base's three mode-1777 directories (/tmp, /var/tmp, /run/lock) plus the runtime's /dev/shm — not
+# this file's doing and not a claim: apps-publish.yml enumerates that set on every publish and
+# fails if it changed. The deviation, the measured table and its revisit point (PLAY-12, M5) are
+# in README.md under "[B2-OPEN-2]".
 #
 # A bare uid with no /etc/passwd entry is deliberate: it gives the process no home directory and no
 # shell. /tmp is the only path FS-16 §5 step 2 asks to write (PLAY_WORK_ROOT, default /tmp), and
-# ACA mounts it as a 512 MiB tmpfs (B2-15).
+# ACA mounts it as a 512 MiB tmpfs (B2-15) — measured, the host boots unchanged with the root
+# filesystem read-only and only that tmpfs writable.
 USER 10001
 
 # The framework-dependent .dll rather than the apphost: one entrypoint that is correct on every
