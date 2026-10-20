@@ -165,6 +165,12 @@ It is not CI, and reading it as CI is the way to be wrong with it:
   than one that fails, so both fixtures refuse to skip
   (`apps/converter-worker/README.md` §"The Azurite-backed rows" has the reasoning and the
   `AZURITE_CONNECTION` escape hatch for taking a Linux verdict on them too).
+
+  The other direction, same scope: `apps`'s `playground-cleanup` suite *does* skip — its
+  `AzuriteFactAttribute` probes at discovery time — so those rows go quiet here rather than red.
+  That is not coverage anyone gave up: `apps-ci.yml` supplies the emulator and sets
+  `CLEANUP_REQUIRE_STORAGE`, which `StorageCoverageTests` turns back into a failure wherever it
+  is set, so the coverage this leg declines is coverage CI insists on.
 - **The image is the SDK image**, not the runner's. Same distribution family as `ubuntu-latest`
   today (Ubuntu 24.04), not the same machine.
 
@@ -178,7 +184,7 @@ Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0`
 
 | Run | Result |
 |---|---|
-| `apps` | 134 + 81 = 215 tests, 0 failed, 0 skipped; build 0 warnings — the same 215 the Windows run gives |
+| `apps` | 134 + 81 + 57 = 272 tests, 0 failed, **12 skipped**; build 0 warnings. The Windows run gives the same 272 and skips none: the twelve are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite") — `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
 | `engine` | `test-gate: 26 assemblies reported, 10080 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs |
 | `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
 | the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |

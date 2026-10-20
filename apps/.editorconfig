@@ -23,3 +23,11 @@ dotnet_diagnostic.CA1707.severity = none
 [*/tests/**.cs]
 dotnet_diagnostic.IDE1006.severity = suggestion
 dotnet_diagnostic.CA1707.severity = none
+
+# A third shape of the same convention, one level deeper: a lane's scheduled jobs keep their tests
+# beside the job rather than beside the lane (apps/playground-api/jobs/playground-cleanup/tests/).
+# The two globs above stop at `apps/<lane>/`, so without this the same Given_When_Then names that
+# are relaxed for every other suite here fail the build with CA1707 in a job's.
+[*/jobs/*/tests/**.cs]
+dotnet_diagnostic.IDE1006.severity = suggestion
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,17 @@
+# BuildKit prefers `<dockerfile>.dockerignore` over the context root's, which is how this lane
+# keeps its ignore rules inside its own tree while still building from the repository root (the
+# Dockerfile beside this file says why the context has to be the root).
+#
+# Everything, then the four paths the build actually copies. An allow-list rather than a deny-list:
+# the context is the whole engine repo, and a deny-list would quietly start shipping whatever
+# directory somebody adds next.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup
+
+# Build output never belongs in an image build, and a developer's tree has it even though a fresh
+# checkout does not. Re-excluded after the allow above, which would otherwise re-admit it.
+apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup/bin
+apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup/obj

@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup — the FS-16 §6
+    retention enforcer. An ACA Job on cron `*/15 * * * *` (FS-16 §1 component row), no ingress,
+    no queue: it opens the two playground containers, deletes every blob older than
+    PLAY_TTL_MINUTES and exits.
+
+    A console app rather than a worker: the job is one sweep and a process exit, so
+    Microsoft.Extensions.Hosting would buy a lifetime this has no use for and pull twenty
+    packages behind it. `dotnet run` is not how it runs anywhere — the ACA Job runs the image
+    built by the Dockerfile two directories up.
+
+    ONE PackageReference, and everything else is BCL. Azure.Storage.Blobs is the data plane;
+    Azure.Core arrives with it and carries both TokenCredential and, since 1.62.0 absorbed the
+    Azure.Identity types, DefaultAzureCredential — so Azure.Identity is NOT referenced, and must
+    not be: both assemblies define the same type and every use of it becomes CS0433
+    (ADR-009 §"Azure.Identity is not referenced, and must not be"). The metric is
+    System.Diagnostics.Metrics, in the BCL; the log is Console.Out.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full
+    (warnings-as-errors, AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock
+    files, the Platform=AnyCPU pin); src/Directory.Build.props does not reach here, so the
+    RENDLIO001-005 engine analyzers are absent — but this job is deliberately clock-injected and
+    otherwise deterministic anyway.
+
+    KNOWN GATE, RECORDED RATHER THAN DISCOVERED: this directory is not yet named in the
+    `projects` list of the projects-only rows in spec/dependency-policy.json, so
+    tools/licence-gate reports DEP008 for Azure.Storage.Blobs and its closure until the companion
+    M1-queue item adds it. That companion is the mechanism ADR-010 §Containment prescribes for
+    exactly this case, not a gap — and it cannot land first, because
+    RealRepositoryTests.Every_projects_only_entry_names_a_directory_the_gate_can_see fails on a
+    `projects` entry with no committed packages.lock.json. See the job README, "The licence gate".
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Cleanup</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Cleanup</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Playground.Cleanup.Tests" />
+  </ItemGroup>
+
+</Project>

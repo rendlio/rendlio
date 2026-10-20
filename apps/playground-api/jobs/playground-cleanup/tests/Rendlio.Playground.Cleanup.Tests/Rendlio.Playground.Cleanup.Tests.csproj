@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests — the suite
+    for the FS-16 §13 row `play-ttl-cleanup` ("Blobs aged > 60 min | cleanup job deletes;
+    subsequent GET -> 404").
+
+    Nested under the lane directory, not under the repo's tests/ tree, which is M1-exclusive
+    (apps/README.md rule 1). apps/.editorconfig's `*/tests/**.cs` section grants this layout the
+    Given_When_Then method-name relaxation and reaches this path too. NOT a member of rendlio.sln:
+    the engine's test-gate floors come from spec/test-assemblies.json, so a lane-B assembly joining
+    it would redden the engine's own suite with TRN007. The lane runs under apps/apps.sln in
+    .github/workflows/apps-ci.yml.
+
+    Every package below is already pinned in the root Directory.Packages.props and recorded in
+    spec/dependency-policy.json at `not-in-src`; a new one would be an M1-queue item first
+    (apps/README.md, "Dependencies"). Azure.Storage.Blobs arrives through the project reference,
+    which is why this directory needs the same companion policy row the project under test does —
+    see the job README, "The licence gate".
+
+    NO Testcontainers, deliberately, though the pins would allow it: the storage tests here take the
+    emulator as given, so the same suite runs
+    under `docker run azurite` locally, under a service container in apps-ci, and inside
+    tools/linux-gate's SDK image — where there is no Docker daemon to start a container with, and a
+    Testcontainers rung would turn that gate red for a reason unrelated to the platform it exists to
+    check.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Cleanup.Tests</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Cleanup.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Playground.Cleanup\Rendlio.Playground.Cleanup.csproj" />
+  </ItemGroup>
+
+</Project>
