@@ -164,25 +164,33 @@ lane root does.** The paragraph above reads as though the trigger were scaffoldi
 FS-16 §6 retention job as a third project pair under `apps/playground-api` — no new root, no new
 pin, no new package — and reddened both assertions anyway, because a lane root's project
 directories are *whatever under it has a lock file*, which is the same set DEP008 compares against.
-RE-376 is that companion item, and it widened **60** rows onto the job's two directories.
+RE-376 is that companion item, and it widened **63** rows onto the job's two directories.
 
-That 60 is the number worth carrying forward, because it is not the number the gate alone asks for.
-The two halves bill differently:
+That 63 is the number worth carrying forward, because no one gate asks for it. **Three** things bill
+this widening, and each wants strictly more rows than the one before:
 
 - **What the lane resolves** — the job's two lock files resolve 19 ids of this closure: three pinned
   here (`Azure.Storage.Blobs`, `Azure.Storage.Common`, `System.IO.Hashing`) and 16 of the shared
   rows below. Unwidened that is DEP008 on each, in both directories — the 38 findings B2-12's branch
   actually produced.
-- **What the assertion demands** — `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
-  holds *every* pin in an `apps/`-labelled group to naming *every* project directory under the roots
+- **What the widening assertion demands** —
+  `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves` holds *every* pin in an
+  `apps/`-labelled group to naming *every* project directory under the roots
   that group's `Label` lists, resolved or not. `apps/playground-api` is one of this group's two
   roots, so all 44 pins want both directories — 88 pairs, and only **six** of them (the three pinned
   ids above, in two directories) are also DEP008 findings.
+- **What ADR-009's census demands** —
+  `Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` requires all **19**
+  shared rows to carry one *identical* `projects` list, equal to ADR-009 §Containment's own printed
+  directory block. Widening only the 16 the two gates above reach splits that list 16/3 and reds it.
+  **This is the one to remember**, because it is the one the engine suite cannot see:
+  `Rendlio.Commerce.Tests` is outside `rendlio.sln`, so a green `dotnet test rendlio.sln` says
+  nothing about it, `dotnet format rendlio.sln` never reads it, and its only CI lane is Linux-only.
 
-The two sets overlap in three rows and neither contains the other: 44 pinned + 16 shared = the 60.
-So the assertion sets the bill, not the gate, and a companion item sized from a
-`licence-gate -- check` run alone comes in short by the 41 rows the lane does not yet resolve —
-a shortfall invisible until `dotnet test` runs.
+44 pinned + 19 shared = the 63, overlapping in three rows. So the bill is set by the strictest of
+the three and not by the gate that happens to be red — a companion item sized from a
+`licence-gate -- check` run alone comes in **44 rows short**, and the last three of those are
+invisible to every engine-side gate there is. Widen the whole closure, then run the lane suites.
 
 The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
 so a path matching nothing never participates, and the row reads as scoped to a lane while scoping
@@ -211,7 +219,7 @@ project directories alongside B3's three, and these 44 became `projects-only` on
 the five Azure-storage-family rows on all five of those directories (see "Containment"). RE-241 then
 scaffolded `apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories
 in the same merge window, taking that five-directory set to seven. B2-12 then added the FS-16 §6
-retention job under `apps/playground-api` and RE-376 widened 60 of those rows onto *its* two, taking
+retention job under `apps/playground-api` and RE-376 widened 63 of those rows onto *its* two, taking
 the set to nine — the same companion-item shape for a new project directory as for a new lane root,
 which is the paragraph in "Containment" above. What did **not** land is the pin
 half, and the list at the end of this section says why — measured on the lane's committed lock files
@@ -280,21 +288,24 @@ So of the four things the companion M1-queue item had to weigh, two landed and t
 - **Tighten these 44 to `projects-only`** — done: 40 on those same two directories, and the four
   Azure-storage-family exceptions in "Containment" on five.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
-  Nothing needs the pin yet: no playground lock file resolves the id, per the arithmetic above. What
-  it would cost is the NU1004 management flip and nothing beyond it, which is what this section
-  estimated. Both lanes now resolve `Azure.Core` at **1.62.0** — ADR-009's storage layer put
+  All four playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
+  but resolving an id is not the same as needing it pinned, and what the pin would cost is the
+  NU1004 management flip and nothing beyond it, which is what this section estimated. Both lanes
+  already land on `Azure.Core` **1.62.0** without it — ADR-009's storage layer put
   `Azure.Data.Tables` 12.12.0 into `Rendlio.Commerce.Core`, and its `Azure.Core [1.62.0, )` floor
   lifted that lane off the 1.49.0 the App Insights chain had been resolving — so one
   `PackageVersion` at 1.62.0 serves both lanes and "regenerating the three licence-service lock
   files, versions unchanged" is exactly what the pin would need. The flip has a worked precedent
   in-tree as well: `Azure.Data.Tables` is `"type": "CentralTransitive"` in
   `Rendlio.Commerce.Functions`' and `Rendlio.Commerce.Tests`' committed lock files. It is still a
-  write under `apps/licence-service/**`, which is B3's tree and not this item's, so when a
-  playground project does need the pin that is one M1-queue item with B3 sign-off — and the same is
-  true of the other 15 unpinned ids.
+  write under `apps/licence-service/**`, which is B3's tree and not this item's, so the pin stays
+  one M1-queue item with B3 sign-off for the day a lane wants central control of the version — and
+  the same is true of the other 15 unpinned ids.
 - **Pin `Azure.Identity`** — skipped, and correctly: it is not in this closure, and no playground
-  project references it. `apps/playground-api/src/Rendlio.Playground.Api` references no NuGet
-  package at all. Adding the pin speculatively would buy the NU1004 cost for an id nothing wants —
+  project references it. `apps/playground-api/src/Rendlio.Playground.Api` does reference three
+  packages — `Azure.Data.Tables`, `Azure.Storage.Blobs`, `Azure.Storage.Queues`, all pinned here —
+  and `Azure.Identity` is not among them. Adding the pin speculatively would buy the NU1004 cost
+  for an id nothing wants —
   and the id is one a playground project should never reference anyway, because `Azure.Core` 1.62.0
   already carries `DefaultAzureCredential` and referencing both is `CS0433` (mechanism 1 above).
 
