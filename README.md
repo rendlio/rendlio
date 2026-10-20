@@ -1,8 +1,8 @@
-# Rendlio
+# Rendlio Sheets
 
 **Excel-quality XLSX printing for servers. No Office, no LibreOffice.**
 
-Rendlio is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks
+Rendlio Sheets is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks
 into print-faithful **PDF**, archive-grade **PDF/A-2b**, and **PNG** — entirely on
 your own machines. It never phones home. Every conversion emits a machine-readable
 **compatibility report** that honestly lists anything not rendered faithfully, down
@@ -24,7 +24,7 @@ of October 2026. Nothing here is production-ready yet.
 | Milestone | What ships |
 |---|---|
 | M2 | `rendlio` CLI as a .NET global tool + Docker image; this repository becomes public |
-| M4 | `Rendlio` NuGet library (net8.0 / net10.0) |
+| M4 | `Rendlio.Sheets` NuGet library (net8.0 / net10.0) |
 | M5 | Local sidecar HTTP service |
 
 ## Quickstart
@@ -32,11 +32,14 @@ of October 2026. Nothing here is production-ready yet.
 *(Available from M2 — commands below are the committed CLI contract, `docs/FS/FS-10-cli.md`.)*
 
 ```bash
-dotnet tool install --global Rendlio.Tool
+dotnet tool install --global Rendlio.Sheets.Tool
 
-rendlio convert report.xlsx -o report.pdf
-rendlio convert book.xlsm -o book.pdf --format pdfa --report report.json
-cat in.xlsx | rendlio convert - -o - > out.pdf
+rendlio sheets convert report.xlsx -o report.pdf
+rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
+cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+
+# or from the container — the ENTRYPOINT is the bare binary, so the grammar is identical
+docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
 ```
 
 Exit codes: `0` clean · `1` warnings · `2` unsupported content · `3` invalid
@@ -44,7 +47,7 @@ input/usage · `4` resource limit · `5` internal error.
 
 ## The compatibility report
 
-Rendlio's core promise is honesty: anything the engine cannot reproduce faithfully
+Rendlio Sheets' core promise is honesty: anything the engine cannot reproduce faithfully
 is reported, with its location and a stable feature ID, in a JSON report validated
 against `schemas/compat-report.v1.schema.json`. See `docs/FS/FS-09-compat-report.md`.
 

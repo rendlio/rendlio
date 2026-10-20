@@ -22,7 +22,7 @@ namespace Rendlio.Cli.Tests;
 /// FS-00 §2 also fixes the container registry, and that row is prose with a cost attached: GHCR is
 /// the registry of record, the Docker Hub name is a name-hold with nothing published under it, and
 /// the <c>DOCKERHUB_TOKEN</c> secret is deliberately not created. Drift there is not a
-/// documentation nit — an unqualified <c>rendlio/rendlio</c> in FS-10 §1 or <c>CONTRIBUTING.md</c> is a
+/// documentation nit — an unqualified <c>rendlio/sheets</c> in FS-10 §1 or <c>CONTRIBUTING.md</c> is a
 /// pull command that fails for whoever copies it, and a workflow that reads the secret is a
 /// request to provision one the decision says to do without.
 /// <see cref="Ghcr_is_the_container_registry_of_record_and_no_workflow_wires_a_hub_secret"/> holds
@@ -46,7 +46,20 @@ public class FamilyContractSpineTests
     private const string Registry = "spec/features.yaml";
 
     /// <summary>The container image's fully qualified name — GHCR is the registry of record.</summary>
-    private const string GhcrImage = "ghcr.io/rendlio/rendlio";
+    /// <remarks>
+    /// The product segment is part of the name (A2.1 / ops DOCKER-REGISTRY-DECISION §6.1): one image
+    /// per product, never a combined one, because under A2.16 each engine's release starts its own
+    /// shared artifact would tie a sibling's release to this one.
+    /// </remarks>
+    private const string GhcrImage = "ghcr.io/rendlio/sheets";
+
+    /// <summary>
+    /// The Docker Hub names that are name-holds and not publication targets. Both spellings are
+    /// held: <c>rendlio/rendlio</c> is what the pre-A2.1 docs named, and <c>rendlio/sheets</c> is
+    /// what a reader who learned the new image name would reach for. Nothing is published under
+    /// either, so either one in a pull position is a command that fails for whoever copies it.
+    /// </summary>
+    private static readonly string[] UnpublishedHubImages = ["rendlio/rendlio", "rendlio/sheets"];
 
     /// <summary>A top-level numbered FS section — <c>## 14. Family-shared contracts</c>.</summary>
     private static readonly Regex NumberedSection = new(@"^##\s+(\d+)\.\s+(.+?)\s*$", RegexOptions.None);
@@ -309,13 +322,16 @@ public class FamilyContractSpineTests
             StringComparison.Ordinal);
 
         // The other half of the decision: Docker Hub is a name-hold, not a publication target.
-        // Losing this clause is how a reserved name comes to read as a shipped one.
-        Assert.Contains("`rendlio/rendlio` is reserved", dockerRow[0], StringComparison.Ordinal);
+        // Losing this clause is how a reserved name comes to read as a shipped one. The hold is on
+        // the *account* — it holds the namespace and implies no `rendlio/sheets` publication
+        // (ops DOCKER-REGISTRY-DECISION §6.3), which is why the row names the account and not an
+        // image: an image-shaped hold would read as a reserved tag somebody could push to.
+        Assert.Contains("account `rendlio` is reserved", dockerRow[0], StringComparison.Ordinal);
         Assert.Contains("deferred", dockerRow[0], StringComparison.Ordinal);
 
         // FS-10 §1 and CONTRIBUTING.md are where a user and a contributor respectively copy the pull
         // target from, so an unqualified name in either is the defect that reaches people:
-        // `docker pull rendlio/rendlio` resolves to Docker Hub, where nothing is published.
+        // `docker pull rendlio/sheets` resolves to Docker Hub, where nothing is published.
         var pullTargets = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [$"{Fs10} §1"] = string.Join('\n', Section(ReadDoc(Fs10), 1)),
@@ -329,11 +345,17 @@ public class FamilyContractSpineTests
                 $"{where} no longer names the pull target `{GhcrImage}`. FS-00 §2 makes GHCR the "
                     + "registry of record; this is one of the two places the name is copied from.");
 
-            Assert.False(
-                text.Contains("Docker `rendlio/rendlio`", StringComparison.Ordinal),
-                $"{where} names the bare Docker Hub image as a pull target. Nothing is published "
-                    + "there — the name is held by a name-hold account only (FS-00 §2) — so the "
-                    + "pull fails for whoever copies it.");
+            foreach (string hub in UnpublishedHubImages)
+            {
+                // Qualified by the word "Docker" on purpose: `rendlio/rendlio` is also the GitHub
+                // repository, which is NOT renamed (A2.1) and which CONTRIBUTING.md has to be free to
+                // name. Only the pull position is forbidden.
+                Assert.False(
+                    text.Contains($"Docker `{hub}`", StringComparison.Ordinal),
+                    $"{where} names the bare Docker Hub image `{hub}` as a pull target. Nothing "
+                        + "is published there — the account holds the namespace only (FS-00 §2) — "
+                        + "so the pull fails for whoever copies it.");
+            }
         }
 
         // FS-13 §2.5's `ofl-only` row names the image that profile's container run happens in.

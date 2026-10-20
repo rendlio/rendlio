@@ -1,6 +1,6 @@
 # Security Policy
 
-Rendlio parses hostile file formats for a living. Its threat model and the
+Rendlio Sheets parses hostile file formats for a living. Its threat model and the
 hostile-file test suite are specified in `docs/FS/FS-12-security-hostile-files.md`;
 this document is about how *you* report what we missed.
 
@@ -11,7 +11,7 @@ security-sensitive.
 
 Please include:
 
-- the Rendlio version (`rendlio version`) or commit hash;
+- the engine version (`rendlio sheets version`) or commit hash;
 - the platform (OS, architecture, container image if applicable);
 - reproduction steps — ideally the triggering workbook or a minimised sample;
 - the impact you believe it has (crash, hang, memory disclosure, file-system

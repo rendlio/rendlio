@@ -84,5 +84,5 @@ gains or loses a fifth asserted row.
 
 Unchanged, driven through the real thing: FS-10's parser resolves the options, `SandboxPolicy`
 refuses them, and the assertions move from the modelled run in
-`SandboxOptionsFixtureTests.Run` to `rendlio convert` invocations with `RENDLIO_SANDBOX=1` set —
+`SandboxOptionsFixtureTests.Run` to `rendlio sheets convert` invocations with `RENDLIO_SANDBOX=1` set —
 plus the FS-12 §10 assertion that no output file and no `.rendlio-partial` remains.

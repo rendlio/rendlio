@@ -1,6 +1,8 @@
-# FS-14 — .NET API (`Rendlio` NuGet package)
+# FS-14 — .NET API (`Rendlio.Sheets` NuGet package)
 
-Purpose: This module specifies the public .NET API of the `Rendlio` NuGet library shipped at M4. It defines the complete public surface, options records mirroring the CLI flags, the exception policy, threading and lifetime contracts, and the packaging/versioning rules so that a contributor can implement the library and its CI gates without further design input.
+> **§2 and §3 are SUPERSEDED by A2.20 (2026-10-17), pending a dedicated redesign work item.** The facade class `Rendlio` in the bare `Rendlio` namespace, and the packaging of loose engine assemblies, both contradict two decisions taken after this module was written: the bare `Rendlio` namespace stays empty forever (FS-00 §2), and every public type in the product package must live under `Rendlio.Sheets.*` with the product in the entry type's simple name (`SheetsConverter`). The redesign — internalized spine, `Rendlio.Sheets.*` public surface, `SheetsConverter` entry type, and a pack-time CI public-namespace check — is its own work item; **this module is not redesigned here.** Read §2/§3 as the historical design, and the paragraph above as the constraint any redesign must satisfy. Package ids, product strings and the licence filename throughout this module are current; the type and namespace shape is not.
+
+Purpose: This module specifies the public .NET API of the `Rendlio.Sheets` NuGet library shipped at M4. It defines the complete public surface, options records mirroring the CLI flags, the exception policy, threading and lifetime contracts, and the packaging/versioning rules so that a contributor can implement the library and its CI gates without further design input.
 
 The library wraps the same engine pipeline the CLI uses (Rendlio.Ooxml → Rendlio.Model → Rendlio.Layout → Rendlio.Ir → Rendlio.Render.Pdf / Rendlio.Render.Png, with Rendlio.Report). FS-14 adds no rendering behaviour; it only exposes it.
 
@@ -8,8 +10,8 @@ The library wraps the same engine pipeline the CLI uses (Rendlio.Ooxml → Rendl
 
 | Milestone | In scope | Out of scope |
 |---|---|---|
-| M2 | `Rendlio.Tool` dotnet global tool package (thin wrapper over Rendlio.Cli; no library API) | Any public library surface |
-| M4 | `Rendlio` package v1 public API: `Rendlio.Convert`, `RendlioWorkbook`, `RendlioLicense`, options records, `RenderResult`, `CompatReport` object model, exceptions; TFMs net8.0/net10.0; NativeAOT + trimming compatibility; PublicAPI analyzer baseline | Async method surface; DI integration packages; per-page streaming PDF emission; workbook mutation APIs |
+| M2 | `Rendlio.Sheets.Tool` dotnet global tool package (thin wrapper over Rendlio.Cli; no library API) | Any public library surface |
+| M4 | `Rendlio.Sheets` package v1 public API: `Rendlio.Convert`, `RendlioWorkbook`, options records, `RenderResult`, `CompatReport` object model, exceptions; TFMs net8.0/net10.0; NativeAOT + trimming compatibility; PublicAPI analyzer baseline | Async method surface; DI integration packages; per-page streaming PDF emission; workbook mutation APIs |
 | M5 | Sidecar HTTP service consumes this API unchanged; performance targets apply through it | New public surface (additive only if required by sidecar) |
 | OUT | — | Formula editing, workbook authoring, UI components, plugin/extension points into the render pipeline |
 
@@ -109,7 +111,6 @@ All records: non-positional, parameterless constructor, `init`-only properties. 
 | `ReferenceDate` | `DateOnly?` | `null` | `--reference-date <yyyy-mm-dd>` | When set: value of volatile date functions under `StrictV1` recalc (TODAY() = this date, NOW() = this date at 00:00:00) and of header/footer field codes `&D`/`&T` (`&T` renders 00:00:00). When null: system clock. |
 | `Timeout` | `TimeSpan?` | `null` (no timeout) | `--timeout <seconds>` | Wall-clock budget per operation (`Load`, each `Render*`, `Diagnose`). Exceeded → `ResourceLimitException(Reason=Timeout)`. |
 | `MaxMemoryMb` | `int?` | `null` (no cap) | `--max-memory <mb>` | Engine-tracked allocation cap (managed + native, per FS-01 accounting). Exceeded → `ResourceLimitException(Reason=Memory)`. |
-| `License` | `RendlioLicense?` | `null` | `--license <path>` | Explicit licence. `null` → discovery order of FS-15 §5 (env var, `Rendlio.license` file); nothing found → evaluation watermark mode. |
 
 `Timeout` and `MaxMemoryMb` apply to every operation performed on the resulting handle; they are engine guardrails, not per-call knobs.
 
@@ -177,14 +178,14 @@ Rules:
 2. `<IsAotCompatible>true</IsAotCompatible>`, `<IsTrimmable>true</IsTrimmable>`, `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`, `<EnableAotAnalyzer>true</EnableAotAnalyzer>` on all engine + facade projects. CI gate: zero IL2xxx/IL3xxx warnings.
 3. No reflection-based serialization anywhere: compat report and IR JSON use System.Text.Json source generation (`RendlioJsonContext`, `IrJsonContext`).
 4. No `Activator.CreateInstance`, no `Type.GetType` on user-influenced strings, no runtime code generation. Members that would need dynamic code are forbidden by the AOT analyzer gate.
-5. CI publishes a NativeAOT smoke app (`rendlio convert` equivalent via the library) for linux-x64 and win-x64 on every release candidate and runs the M1 fixture corpus through it.
+5. CI publishes a NativeAOT smoke app (`rendlio sheets convert` equivalent via the library) for linux-x64 and win-x64 on every release candidate and runs the M1 fixture corpus through it.
 
 ## 9. XML docs and package metadata
 
 1. `<GenerateDocumentationFile>true</GenerateDocumentationFile>`; CS1591 (missing XML comment on public member) elevated to error. Docs site generated by DocFX from the XML into rendlio.com/docs/api on each release.
-2. Package metadata: `PackageId=Rendlio`; `Authors=Dimitrie Vatra`; `PackageReadmeFile=README.md` (includes the sync-core statement, 10-line quick start, licence summary); `PackageIcon=icon.png` (128×128); `RepositoryUrl` set; SourceLink enabled; `SymbolPackageFormat=snupkg`; `Deterministic=true` build with `SOURCE_DATE_EPOCH` (same value feeds `[RendlioReleaseDate]`, FS-15 §7).
+2. Package metadata: `PackageId=Rendlio.Sheets`; `Product=Rendlio Sheets`; `Authors=Dimitrie Vatra`; `PackageReadmeFile=README.md` (includes the sync-core statement, 10-line quick start, licence summary); `PackageIcon=icon.png` (128×128); `RepositoryUrl` set; SourceLink enabled; `SymbolPackageFormat=snupkg`; `Deterministic=true` build with `SOURCE_DATE_EPOCH` (same value feeds `[RendlioReleaseDate]`, FS-15 §7).
 3. Licence: the Purpose Source License 1.0 (`LicenseRef-PurposeSource-1.0`). Its identifier is not on the SPDX License List, so NuGet cannot take it as an expression: the package declares the licence by file, `PackageLicenseFile=LICENSE.txt`, with `PackageRequireLicenseAcceptance=false`, and the full text (`LICENSE.txt`) is packed at the package root.
-4. `Rendlio.Tool` (M2 dotnet global tool) reuses the same metadata block with `PackAsTool=true`, `ToolCommandName=rendlio`.
+4. `Rendlio.Sheets.Tool` (M2 dotnet global tool) reuses the same metadata block with `PackAsTool=true`, `ToolCommandName=rendlio`. The tool command stays the bare binary name; the product segment lives in the command grammar (`rendlio sheets <verb>`, FS-10 §1), not in the executable name.
 
 ## 10. Feature registry entries
 
