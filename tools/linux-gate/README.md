@@ -184,7 +184,7 @@ Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0`
 
 | Run | Result |
 |---|---|
-| `apps` | 425 + 81 + 63 = **569** tests, 0 failed, **14 skipped**; build 0 warnings. See the paste below for the split, and read the split rather than the total: three assemblies move independently and a single number goes stale the moment any one of them grows. The Windows run against a live Azurite with `CLEANUP_REQUIRE_STORAGE=1` gives the same 569 and skips none — the fourteen are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite"), and `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
+| `apps` | 425 + 81 + 119 + 63 = **688** tests, **674 passed**, 0 failed, **14 skipped**; build 0 warnings. See the paste below for the split, and read the split rather than the total: **four** assemblies move independently and a single number goes stale the moment any one of them grows. The Windows run against a live Azurite with `CLEANUP_REQUIRE_STORAGE=1` gives the same 688 and skips none — the fourteen are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite"), and `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
 | `engine` | `test-gate: 26 assemblies reported, 10080 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs |
 | `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
 | the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |
@@ -201,6 +201,7 @@ linux-gate: apps/apps.sln, Release
 Passed!  - Failed: 0, Passed: 425, Skipped:  0, Total: 425 - Rendlio.Playground.Api.Tests.dll
 Passed!  - Failed: 0, Passed:  81, Skipped:  0, Total:  81 - Rendlio.CliConformance.Tests.dll
 Passed!  - Failed: 0, Passed:  49, Skipped: 14, Total:  63 - Rendlio.Playground.Cleanup.Tests.dll
+Passed!  - Failed: 0, Passed: 119, Skipped:  0, Total: 119 - Rendlio.Playground.Worker.Tests.dll
 linux-gate: PASS — apps/apps.sln (Release) on Linux
 ```
 
@@ -211,6 +212,33 @@ it. It happened again, more quietly, between two rounds of one branch: `270` was
 a rebase brought `apps/playground-api`'s suite to 425 without anybody re-running the gate, so the
 row was wrong by 155 tests while reading as freshly taken. **A rebase invalidates this row exactly
 as an edit does** — the number describes the merged tree, not your diff.
+
+And then a third way, which is why the paste has a fourth line now: the row read `569` across
+`three` assemblies while the gate was printing **four**, having lost
+`Rendlio.Playground.Worker.Tests` — 119 tests — entirely. Not from a rebase; that project was in
+`apps/apps.sln` before the number was written. It is what a total summed from a *truncated view* of
+the log looks like: piping a gate run through `Select-Object -Last 25` shows some of the assemblies
+and reads exactly like a lost one. **Count the per-assembly summary lines in the Tee'd log and check
+that count against the solution** before you write a total — they agreed at 4 here:
+
+```bash
+grep -cE '^(Passed|Failed)! ' <the gate log>          # 4  — assemblies that reported
+grep -c 'Project(.*\.Tests\.csproj' apps/apps.sln     # 4  — assemblies that exist
+```
+
+Count the summary lines, not the `.dll` mentions: each assembly names its `.dll` three times in a
+run, so that grep says 12 and agrees with nothing. A total short by a whole assembly still looks
+freshly taken.
+
+**Measuring the Windows comparison leg on a loaded box:** take it with `dotnet test apps/apps.sln
+-c Release --no-build -m:1`. The default runs the four assemblies concurrently, and three of them
+launch child processes — the conformance stub CLI, the worker's CLI, the cleanup job's entry point —
+which on a developer box with real-time AV scanning turns a whole-solution run into timeouts that
+say nothing about the tree: measured here, the same `Rendlio.Playground.Api.Tests` took **3 s** at
+`-m:1` and **4 m 48 s** four-up, alongside a 100-second `HttpClient` timeout and a cleanup child
+killed at its 120-second ceiling *after* printing every line of a correct sweep. `-m:1` is one
+command, still the whole solution, and green in ~1 min. `apps-ci` keeps the default and does not have
+this problem — an SDK-image runner is not scanning every process launch.
 
 After a leg run, `git status` is unchanged, the Windows `bin/` outputs are byte- and
 timestamp-identical, and a Windows `dotnet test --no-build` still runs the Windows-built assemblies.

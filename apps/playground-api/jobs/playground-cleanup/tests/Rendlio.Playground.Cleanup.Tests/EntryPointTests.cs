@@ -58,14 +58,26 @@ public sealed class EntryPointTests
         // real clock, the real signal registrations, a DefaultAzureCredential that is constructed
         // and — on the connection-string branch — never asked for a token.
         //
-        // The blob is written a moment before the sweep and the TTL is the FS-16 §6 default, so it
-        // is inside the window by an hour: what this row asserts about the TTL is that the process
-        // reads the default rather than sweeping with none.
+        // The blobs are written a moment before the sweep and the TTL is the FS-16 §6 default, so
+        // they are inside the window by an hour: what this row asserts about the TTL is that the
+        // process reads the default rather than sweeping with none.
+        //
+        // Both containers are established here, by the row that names them, and that is the point
+        // rather than a detail. A container that does not exist is reported `results absent`, never
+        // `results considered=` — so a row that created only `uploads` was asserting the sweep of a
+        // container it had left to somebody else. It passed anyway, because CleanupJobTests creates
+        // both and this suite never deletes an unprefixed container (ScratchStorage): on a
+        // developer's long-lived Azurite the second run onwards is warm. On apps-ci's per-run
+        // emulator, which is fresh and where CLEANUP_REQUIRE_STORAGE forbids the skip, it was red.
         string jobId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        string name = jobId + "/input.xlsx";
+        string uploaded = jobId + "/input.xlsx";
+        string produced = jobId + "/output.pdf";
         BlobContainerClient uploads = Azurite.Service().GetBlobContainerClient(PlaygroundContainers.Uploads);
+        BlobContainerClient results = Azurite.Service().GetBlobContainerClient(PlaygroundContainers.Results);
         await uploads.CreateIfNotExistsAsync(PublicAccessType.None);
-        await ScratchStorage.WriteAsync(uploads, name);
+        await results.CreateIfNotExistsAsync(PublicAccessType.None);
+        await ScratchStorage.WriteAsync(uploads, uploaded);
+        await ScratchStorage.WriteAsync(results, produced);
 
         try
         {
@@ -80,8 +92,12 @@ public sealed class EntryPointTests
             output.ShouldContain(PlaygroundContainers.Uploads + " considered=", Case.Sensitive);
             output.ShouldContain(PlaygroundContainers.Results + " considered=", Case.Sensitive);
             output.ShouldContain("done deleted=", Case.Sensitive);
+
+            // The whole start-line fragment, not the bare number: the counters beside it carry
+            // digits too, so `considered=160` on an account a local playground has filled would
+            // satisfy a ShouldContain("60") that the start line had said nothing to earn.
             output.ShouldContain(
-                CleanupSettings.DefaultTtlMinutes.ToString(CultureInfo.InvariantCulture),
+                "start ttlMinutes=" + CleanupSettings.DefaultTtlMinutes.ToString(CultureInfo.InvariantCulture),
                 Case.Sensitive,
                 "the start line reports the TTL the process resolved, and an unset PLAY_TTL_MINUTES"
                 + " is FS-16 §6's hour");
@@ -90,14 +106,17 @@ public sealed class EntryPointTests
             // StringWriter the suite handed it: nothing content-derived reaches a job log.
             output.ShouldNotContain(jobId, Case.Sensitive);
 
-            // A blob inside the window is untouched by the process, not merely by the cleaner.
-            (await uploads.GetBlobClient(name).ExistsAsync()).Value.ShouldBeTrue();
+            // A blob inside the window is untouched by the process, not merely by the cleaner — in
+            // each of the two containers the process reported on.
+            (await uploads.GetBlobClient(uploaded).ExistsAsync()).Value.ShouldBeTrue();
+            (await results.GetBlobClient(produced).ExistsAsync()).Value.ShouldBeTrue();
         }
         finally
         {
-            // This row's own blob, and never the container: an unprefixed one may be holding a blob
-            // a developer's local playground put there (see ScratchStorage).
-            await uploads.DeleteBlobIfExistsAsync(name);
+            // This row's own blobs, and never the containers: an unprefixed one may be holding a
+            // blob a developer's local playground put there (see ScratchStorage).
+            await uploads.DeleteBlobIfExistsAsync(uploaded);
+            await results.DeleteBlobIfExistsAsync(produced);
         }
     }
 

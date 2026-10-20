@@ -171,11 +171,25 @@ counter exists and is observable from the moment this job runs — the suite rea
 ## `RateLimits`, and why this job does not purge it
 
 The work item offers an option: "also purge `RateLimits` rows older than 48 h (§8.2) **if B2-11
-delegated it**". **It has not, and this job does not.** There is no rate-limit table in this
-repository today, so the purge would have no schema to be correct against — and it is Table
-Storage, not blobs, which would add `Azure.Data.Tables` to a job whose entire dependency surface is
-one package. When B2-11 lands and wants the sweep here, it is a second container list and a second
-tally; the shape above takes it without changing.
+delegated it**". **It did not delegate it — it kept it — so this job does not sweep that table.**
+
+B2-11 landed the purge inside the API, at
+`apps/playground-api/src/Rendlio.Playground.Api/RateLimiting/RateLimitPurgeService.cs` ("FS-16 §8.2's
+'rows purged after 48 h', as a timer inside the API"), and that file records the division of labour
+in its own words: the rows "have no user … the only thing that has to be true of them is that they
+stop existing", putting the sweep beside the code that writes them "keeps the table's whole lifecycle
+in one file's worth of reading", and — explicitly — "the lane README states this so B2-12 does not
+land a second sweep over the same table". This job's schedule exists for artefacts a user was made a
+retention promise about; those rows are not that.
+
+So the condition the work item attaches to the option is simply not met, and that is the whole
+argument. Two smaller facts sit behind it and neither is the reason: the table is Table Storage
+rather than blobs, so sweeping it here would add `Azure.Data.Tables` to a job whose entire dependency
+surface is one package (the *lane* already carries it — `Rendlio.Playground.Api.csproj` — but this
+job does not, and that is the surface that would grow); and a second sweeper would be a duplicate
+scan of a small table, which `RateLimitPurgeService` documents as harmless rather than as damage. If
+the division of labour is ever reversed, the sweep arrives here as a second listing and a second
+tally, and the shape above takes it without changing.
 
 ---
 
