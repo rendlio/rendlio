@@ -140,9 +140,10 @@ This ADR first shipped the 44 at `not-in-src`, and the reason was mechanical rat
 preference: `projects-only` requires a non-empty list of repo-relative **project directories**, and
 the playground project directories did not exist. Naming guessed paths would have been worse than
 not naming them — a wrong guess is a DEP008 failure on the lane's first PR, and a `projects` entry
-that matches nothing is invisible to the gate. B2 has since scaffolded both lane services, so the
-paths above are read off the four committed lock files rather than planned, and the tightening is a
-narrowing: `not-in-src` still admitted a Lane B package into a `tests/**` or `tools/**` graph
+that matches nothing is invisible to the gate. B2 has since scaffolded both lane services and B2-12
+added the retention job, so the paths above are read off the **six** committed lock files those six
+directories now carry rather than planned, and the tightening is a narrowing: `not-in-src` still
+admitted a Lane B package into a `tests/**` or `tools/**` graph
 unnoticed, which `projects-only` does not.
 
 **`apps/converter-worker/` is now named, and this is the widening this section promised.** RE-241
@@ -229,27 +230,41 @@ rather than assumed.
 **The closure arithmetic, re-derived against the lane's real lock files.** The 63 below were read
 off a scratch restore, and the lane has since begun to resolve them — so this is no longer a
 projection, and the numbers here are measured on the **six** committed lane lock files rather than
-estimated. `apps/playground-api/src/Rendlio.Playground.Api` resolves 13 NuGet ids and **all 13 are
-in this closure**: ADR-009's storage layer reached the API, so `Azure.Data.Tables`, the three
-`Azure.Storage.*` members and the shared `Azure.Core` / MSAL chain arrive there as `Direct` and
-`CentralTransitive` entries. Its test project resolves 31 — those same 13, plus the engine's own
-xunit / Shouldly / test-SDK set. B2-12's retention job reaches further into the closure than either:
-19 in `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup`, every id it
-resolves, and the same 19 beside the test set in its test project. Only the worker still measures
-the way this paragraph first read — `apps/converter-worker/src/Rendlio.Playground.Worker` resolves
-**zero**, and `apps/converter-worker/tests/Rendlio.Playground.Worker.Tests` resolves 18, all of them
-the engine's test set and none of this closure.
+estimated, `Project`-type entries excluded. `apps/playground-api/src/Rendlio.Playground.Api`
+resolves **18** NuGet ids and **all 18 are in this closure** — 6 `Direct`, 4 `CentralTransitive`,
+8 `Transitive`: ADR-009's storage layer reached the API, so `Azure.Data.Tables`, the three
+`Azure.Storage.*` members and the shared `Azure.Core` / MSAL chain arrive there, alongside the
+three OpenTelemetry ids it references itself. Its test project resolves **36** — those same 18,
+plus the engine's own 18-id xunit / Shouldly / test-SDK set. B2-12's retention job reaches **19**
+in `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup`, every id it
+resolves, and **37** — the same 19 beside that test set — in its test project. The worker is **not**
+the exception this paragraph called it for two revisions.
+`apps/converter-worker/src/Rendlio.Playground.Worker` resolves **17**, every one of them in this
+closure and **five of them `Direct`** (`Azure.Storage.Blobs`, `Azure.Storage.Queues`,
+`OpenTelemetry`, `OpenTelemetry.Exporter.OpenTelemetryProtocol` and
+`OpenTelemetry.Extensions.Hosting`); and
+`apps/converter-worker/tests/Rendlio.Playground.Worker.Tests` resolves **62**, of which **44** are
+in this closure and 18 are the engine's test set. Its three `Direct` closure ids are the two
+storage ids plus `Testcontainers.Azurite`, and that third one is what takes the suite 27 ids past
+the worker's own 17: its dependency closure in that lock file is 14 ids on its own — the whole
+`Docker.DotNet.Enhanced` family, `Testcontainers`, `SSH.NET`, `BouncyCastle.Cryptography` and
+`SharpZipLib` among them. `apps/README.md`'s account of what the worker references is the one that
+matches the lock files; the "resolves zero" reading this paragraph carried was never measured.
 
 So DEP008 is no longer armed-and-idle: it has fired. B2-12's two directories were **38 findings**
 until RE-376 widened these rows, which makes that widening the thing holding the gate green rather
 than a pre-emption of some later day. Both consequences the paragraph above once put in the future
-tense have arrived. The nuspec cross-check now covers **5** of these 44 — `Azure.Data.Tables`,
-`Azure.Storage.Blobs`, `Azure.Storage.Common`, `Azure.Storage.Queues` and `System.IO.Hashing` —
-because `--require-nuspec` cross-checks a *resolved* package, so DEP011 and DEP013 are live for
-those five and still dormant for the other 39. And the count is now partly checkable against the
-lane: the four playground lock files resolve **21** distinct ids of this closure and, outside it,
-only the 18 ids of the engine's test set — nothing this ADR would have had to pin. There is no
-upstream drift to report yet, and the pins are what keep the remaining 42 from drifting silently.
+tense have arrived. Because `--require-nuspec` cross-checks a *resolved* package, the cross-check
+now covers **26** of these 44 pins — the 25 that `apps/converter-worker`'s suite resolves, plus
+`Azure.Data.Tables`, which only the API side reaches — so DEP011 and DEP013 are live for those 26
+and still dormant for the other **18**. And the count is now checkable against the lane rather
+than only against a scratch restore: the four playground lock files resolve **26** distinct ids of
+this closure (a different 26 — 10 of the 44 pinned here and 16 of the 19 shared), all six together
+reach **45** of the 63 (the same 26 pins and all 19 shared), and outside the closure they add only
+the 18 ids of the engine's test set — nothing this ADR would have had to pin. There is no upstream
+drift to report yet, and the 18 closure ids no lane lock file resolves are exactly the 18 pins the
+cross-check is dormant for: the pin is what keeps each of them from arriving at an unreviewed
+version on the day something does reference it.
 
 The closure of the twelve direct packages is **63** ids at the versions pinned above — 12 `Direct`
 plus 51 transitive — so 44 of it is pinned here and the other **19** are not:
@@ -270,7 +285,8 @@ mechanisms:
    regeneration in every lane tree that resolves the id. **`Azure.Identity` itself is not in this closure**, and
    that is worth stating because it is the id one expects to find: none of the five Azure-family
    packages pinned above declares a dependency on it, and `Microsoft.Identity.Client` — the member
-   that suggests otherwise — arrives through `Azure.Core` 1.62.0, which depends on MSAL directly.
+   that suggests otherwise — arrives through `Azure.Core`, which depends on MSAL directly at both
+   the versions this tree resolves (1.55.0 declares MSAL 4.83.1, 1.62.0 declares 4.84.2).
    Nor is that a gap: a playground project that wants `DefaultAzureCredential` must **not**
    reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
    `Azure.Identity.DefaultAzureCredential` itself, so referencing both makes every use of the type
@@ -285,30 +301,37 @@ mechanisms:
 
 So of the four things the companion M1-queue item had to weigh, two landed and two did not:
 
-- **Widen the 19 shared rows** — done, on the two directories in "Containment".
-- **Tighten these 44 to `projects-only`** — done: 40 on those same two directories, and the four
-  Azure-storage-family exceptions in "Containment" on five.
+- **Widen the 19 shared rows** — done, and widened twice more since: they carry the nine-directory
+  list in "Containment", the same one the five exceptions below carry.
+- **Tighten these 44 to `projects-only`** — done: **39** on the six directories in "Containment",
+  and the **five** exceptions there — `Azure.Data.Tables`, the three `Azure.Storage.*` members and
+  `System.IO.Hashing` — on all nine, because B3's lane resolves those five too. Earlier revisions
+  of this bullet said "40 ... and the four"; "Containment" holds the authority and measures 39 + 5.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
   All four playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
-  but resolving an id is not the same as needing it pinned, and what the pin would cost is the
-  NU1004 management flip and nothing beyond it, which is what this section estimated. Both lanes
-  already land on `Azure.Core` **1.62.0** without it — ADR-009's storage layer put
-  `Azure.Data.Tables` 12.12.0 into `Rendlio.Commerce.Core`, and its `Azure.Core [1.62.0, )` floor
-  lifted that lane off the 1.49.0 the App Insights chain had been resolving — so one
-  `PackageVersion` at 1.62.0 serves both lanes and "regenerating the three licence-service lock
-  files, versions unchanged" is exactly what the pin would need. The flip has a worked precedent
-  in-tree as well: `Azure.Data.Tables` is `"type": "CentralTransitive"` in
-  `Rendlio.Commerce.Functions`' and `Rendlio.Commerce.Tests`' committed lock files. It is still a
-  write under `apps/licence-service/**`, which is B3's tree and not this item's, so the pin stays
-  one M1-queue item with B3 sign-off for the day a lane wants central control of the version — and
-  the same is true of the other 15 unpinned ids.
+  but resolving an id is not the same as needing it pinned. What the pin would cost is **more than
+  the NU1004 management flip**, and this is the figure to correct before anyone sizes the item from
+  it: the nine lock files that resolve `Azure.Core` do **not** agree on a version. Five land on
+  **1.62.0** — `apps/playground-api`'s two and the licence service's three — and four land on
+  **1.55.0**: `apps/converter-worker`'s two and the retention job's two. The mechanism is visible
+  in the lock files themselves: `Azure.Storage.Common` 12.28.0 declares `Azure.Core [1.55.0, )`,
+  which is the floor every one of the nine inherits, while `Azure.Data.Tables` 12.12.0 declares
+  `Azure.Core [1.62.0, )` — so exactly the five graphs that contain `Azure.Data.Tables` are lifted,
+  and the four storage-only graphs are not. A single `PackageVersion` at 1.62.0 would therefore
+  **move** the worker and the job rather than serve them: the flip, plus a version change in four
+  lock files across two trees, plus whoever owns those trees signing off the upgrade. Pinning at
+  1.55.0 instead would move the other two downward. So the pin stays one M1-queue item with the
+  lane owners' sign-off — and it has a version decision inside it, not only a
+  regeneration. The same NU1004 mechanism, without the version split, is true of the other 15
+  unpinned ids.
 - **Pin `Azure.Identity`** — skipped, and correctly: it is not in this closure, and no playground
-  project references it. `apps/playground-api/src/Rendlio.Playground.Api` does reference three
-  packages — `Azure.Data.Tables`, `Azure.Storage.Blobs`, `Azure.Storage.Queues`, all pinned here —
-  and `Azure.Identity` is not among them. Adding the pin speculatively would buy the NU1004 cost
-  for an id nothing wants —
-  and the id is one a playground project should never reference anyway, because `Azure.Core` 1.62.0
-  already carries `DefaultAzureCredential` and referencing both is `CS0433` (mechanism 1 above).
+  project references it. `apps/playground-api/src/Rendlio.Playground.Api` does reference six
+  packages — `Azure.Data.Tables`, `Azure.Storage.Blobs`, `Azure.Storage.Queues`, `OpenTelemetry`,
+  `OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`, all
+  pinned here — and `Azure.Identity` is not among them. Adding the pin speculatively would buy the
+  NU1004 cost for an id nothing wants — and the id is one a playground project should never
+  reference anyway, because `Azure.Core` 1.62.0 already carries `DefaultAzureCredential` and
+  referencing both is `CS0433` (mechanism 1 above).
 
 ## Consequences
 

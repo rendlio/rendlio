@@ -177,13 +177,20 @@ lane whose ids all come from another group's pins, because it derives its lane r
 and `DEP008` caught it. For such a lane the gate is `DEP008`, which is the same `build.yml` run
 either way.
 
-One divergence inside the lane is worth knowing before it surprises someone: the lane's services
-resolve **different `Azure.Core` versions** — `1.62.0` in `apps/playground-api`, whose
-`Azure.Data.Tables` 12.12.0 floor lifts it, and `1.55.0` in `apps/converter-worker` and
-`apps/playground-email`, whose graphs are storage-only. Both are gate-clean (the id is `projects-only` and deliberately unpinned; see the
-`Directory.Packages.props` note on `NU1004`) and both carry `DefaultAzureCredential`, so nothing is
-broken — but the credential's behaviour is a shared assumption resolving to two versions, which is
-worth pinning the day either lane needs it to be.
+One divergence inside the lane is worth knowing before it surprises someone, and it does **not**
+follow the lane roots: eleven lock files resolve `Azure.Core` and they land on **two different
+versions**. `1.62.0` in `apps/playground-api`'s service and suite, because `Azure.Data.Tables` 12.12.0 declares `Azure.Core [1.62.0, )` and lifts every graph
+that contains it; `1.55.0` in `apps/converter-worker`'s two, `apps/playground-email`'s two **and in
+the retention job under `apps/playground-api/jobs/playground-cleanup/`**, whose graphs are
+storage-only and stop at the `Azure.Core [1.55.0, )` floor `Azure.Storage.Common` 12.28.0 declares.
+So do not read the split off the directory tree — one lane root holds projects on both versions, and
+the test is whether the project's graph reaches `Azure.Data.Tables`. All eleven are gate-clean (the
+id is `projects-only` and deliberately unpinned; see the `Directory.Packages.props` note on
+`NU1004`) and both versions carry `DefaultAzureCredential`, so nothing is broken — but the
+credential's behaviour is a shared assumption resolving to two versions, which is worth pinning the
+day either lane needs it to be. Note that pinning it is not a no-op regeneration: one
+`PackageVersion` moves six of the eleven lock files off the version they resolve today (ADR-010,
+"What still had to land, and what did").
 
 **What is still true, and is the trap a new shared library falls into:** `projects` lists are per
 project DIRECTORY, and
