@@ -116,6 +116,38 @@ public sealed partial class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_matcher_skips_the_sibling_deployables_and_still_reads_the_services_own_Jobs()
+    {
+        // Two halves of one decision, and until this test neither of them was pinned. The caller
+        // above enumerates the lane and forbids a third storage setting anywhere in it, and the
+        // enumeration narrows that to the service: a sibling deployable under the lane's jobs/ root
+        // answers to a README and a suite of its own. What the narrowing gives up — the same
+        // no-third property over the job tree — is RE-469's, not claimed away here. The skip is
+        // anchored to the FIRST path segment because the service has a Jobs/ source folder of its
+        // own carrying the job-status code, and an enumeration rewritten to test the segment
+        // anywhere would keep every assertion above green while blinding the caller to exactly the
+        // files it most needs to read. That is a hole no other assertion in this class reports, so
+        // both halves are asserted here rather than left to the enumeration's remarks.
+        //
+        // Deliberately no setting name anywhere in this test: the caller reads this file too.
+        string[] read =
+        [
+            .. LaneSourceAndDocFiles()
+                .Select(file => Path.GetRelativePath(LaneFiles.LaneRoot, file)),
+        ];
+
+        read.Where(file => file.StartsWith(
+                Path.Combine("src", "Rendlio.Playground.Api", "Jobs") + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal))
+            .ShouldNotBeEmpty("the service's own Jobs/ folder is the service, and is read");
+
+        read.Where(file => file.StartsWith(
+                "jobs" + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase))
+            .ShouldBeEmpty("a deployable under jobs/ answers to its own README and its own suite");
+    }
+
+    [Fact]
     public void The_readme_lists_every_error_code_the_conversion_ladder_can_return()
     {
         // FS-17 §6 maps each of these to a sentence the visitor reads and B1 mocks them from the FS
