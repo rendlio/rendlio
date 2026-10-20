@@ -54,6 +54,11 @@ RUN dotnet publish apps/stub-cli/rendlio-stub.csproj -c Release -o /out/cli \
 # layer's cache, and so the two publish outputs stay in separate directories: only /opt/rendlio is
 # on PATH, and only /opt/rendlio is what swap day replaces.
 COPY apps/.editorconfig ./apps/.editorconfig
+# The FS-16 §9 metric contract, a ProjectReference out of the worker's .csproj into a sibling lane
+# directory. It is copied first because it changes less often than the worker, and it has to be
+# copied at all: a COPY set that names only the published project's own directory stops the build
+# at MSB3202 the moment that project references anything outside it.
+COPY apps/playground-telemetry/src/ ./apps/playground-telemetry/src/
 COPY apps/converter-worker/src/ ./apps/converter-worker/src/
 RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.Playground.Worker.csproj \
     -c Release -o /out/worker \
