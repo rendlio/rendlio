@@ -57,7 +57,11 @@ COPY apps/.editorconfig ./apps/.editorconfig
 # The FS-16 §9 metric contract, a ProjectReference out of the worker's .csproj into a sibling lane
 # directory. It is copied first because it changes less often than the worker, and it has to be
 # copied at all: a COPY set that names only the published project's own directory stops the build
-# at MSB3202 the moment that project references anything outside it.
+# at CS0234/CS0246 the moment that project references anything outside it. Restore is no help — it
+# prints `Skipping project "…" because it was not found.` and then SUCCEEDS, locked mode included,
+# because it validates package ids and not project ones. MSBuild reports the dangling reference as
+# `warning MSB9008`, drops it, and the compiler then fails on every type that project provided.
+# Measured on the SDK pinned above; WorkerImageTests holds this COPY line to the reference graph.
 COPY apps/playground-telemetry/src/ ./apps/playground-telemetry/src/
 COPY apps/converter-worker/src/ ./apps/converter-worker/src/
 RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.Playground.Worker.csproj \

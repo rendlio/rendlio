@@ -574,8 +574,14 @@ public sealed class WorkerImageTests
         // A COPY set enumerates directories; a ProjectReference reaches out of one. Nothing made
         // the two agree, and RE-249 is what that cost: it gave the worker a reference into
         // apps/playground-telemetry — the FS-16 §9 metric contract — while the build stage named
-        // only the directories of the projects it publishes. `dotnet publish` then stops at
-        // MSB3202 before it reaches a compiler.
+        // only the directories of the projects it publishes. `dotnet publish` then fails AT THE
+        // COMPILER, and that is the whole reason the message below names codes: restore prints
+        // `Skipping project "…" because it was not found.` and SUCCEEDS — locked mode included,
+        // since it validates package ids and not project ones — then MSBuild reports the dangling
+        // reference as `warning MSB9008`, drops it, and the build stops on `CS0234`/`CS0246` for
+        // every type that project provided. One warning followed by a wall of ordinary compile
+        // errors reads as "someone broke the worker's source", which is the wrong conclusion and
+        // the one the real output invites. Measured on the SDK the Dockerfile pins.
         //
         // Silent to every gate that runs on a developer box, which is why this is a test and not a
         // note in the Dockerfile. `dotnet build`, this suite and the whole apps lane are green
@@ -609,9 +615,11 @@ public sealed class WorkerImageTests
         {
             sources.Any(source => Carries(source, project)).ShouldBeTrue(
                 $"'{project}' is in the ProjectReference closure of what the build stage "
-                + "publishes, and no COPY line puts it in the build context — the publish stops "
-                + "at MSB3202. Copy the directory holding it, and its lock file with it, before "
-                + $"the publish that needs it. The COPY set is: {string.Join(" | ", sources)}");
+                + "publishes, and no COPY line puts it in the build context. Restore skips it and "
+                + "still succeeds; MSBuild then reports `warning MSB9008`, drops the reference, "
+                + "and the compiler fails with `CS0234`/`CS0246` on every type it provided. Copy "
+                + "the directory holding it, and its lock file with it, before the publish that "
+                + $"needs it. The COPY set is: {string.Join(" | ", sources)}");
         }
     }
 
