@@ -187,10 +187,11 @@ this widening, and each wants strictly more rows than the one before:
   `Rendlio.Commerce.Tests` is outside `rendlio.sln`, so a green `dotnet test rendlio.sln` says
   nothing about it, `dotnet format rendlio.sln` never reads it, and its only CI lane is Linux-only.
 
-44 pinned + 19 shared = the 63, overlapping in three rows. So the bill is set by the strictest of
-the three and not by the gate that happens to be red — a companion item sized from a
-`licence-gate -- check` run alone comes in **44 rows short**, and the last three of those are
-invisible to every engine-side gate there is. Widen the whole closure, then run the lane suites.
+The 44 pins and the 19 shared rows are disjoint, so their union is exactly the 63. The bill is set
+by the strictest of the three and not by the gate that happens to be red — a companion item sized
+from a `licence-gate -- check` run alone comes in **44 rows short**, and the last three of those
+are invisible to every engine-side gate there is. Widen the whole closure, then run the lane
+suites.
 
 The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
 so a path matching nothing never participates, and the row reads as scoped to a lane while scoping
