@@ -569,6 +569,53 @@ public sealed class WorkerImageTests
     }
 
     [Fact]
+    public void Given_a_published_project_references_a_sibling_When_the_build_stage_is_read_Then_the_copy_set_names_that_directory_too()
+    {
+        // A COPY set enumerates directories; a ProjectReference reaches out of one. Nothing made
+        // the two agree, and RE-249 is what that cost: it gave the worker a reference into
+        // apps/playground-telemetry — the FS-16 §9 metric contract — while the build stage named
+        // only the directories of the projects it publishes. `dotnet publish` then stops at
+        // MSB3202 before it reaches a compiler.
+        //
+        // Silent to every gate that runs on a developer box, which is why this is a test and not a
+        // note in the Dockerfile. `dotnet build`, this suite and the whole apps lane are green
+        // either way, because the directory is missing from the image's BUILD CONTEXT and not from
+        // the tree MSBuild reads — so the two files drift apart in a diff that touches neither of
+        // them, written by someone working on a third lane. It surfaces in apps-publish.yml, which
+        // runs ON PUSH TO MAIN: a red main and no published image, discovered after the merge that
+        // caused it.
+        string[] projects = PublishedProjects(Dockerfile);
+
+        // Self-check, a LOWER bound like the paths:-filter test's: a third publish is a change this
+        // test should survive rather than fail on.
+        projects.Length.ShouldBeGreaterThan(1, string.Join(" | ", projects));
+
+        string[] sources = CopySources(Dockerfile);
+        sources.Length.ShouldBeGreaterThan(3, string.Join(" | ", sources));
+
+        string[] closure = ProjectClosure(projects);
+
+        // The premise, stated the way the restore caveat's is: this test does work only while
+        // something the build stage publishes reaches outside its own directory. If that stops
+        // being true the COPY set may name the published directories alone, and this line is the
+        // notice to re-read the build stage rather than to delete the guard.
+        closure.Length.ShouldBeGreaterThan(
+            projects.Length,
+            "nothing the build stage publishes declares a ProjectReference any more, so the COPY "
+            + "set has nothing left to disagree with and this test is holding nothing: "
+            + string.Join(" | ", closure));
+
+        foreach (string project in closure)
+        {
+            sources.Any(source => Carries(source, project)).ShouldBeTrue(
+                $"'{project}' is in the ProjectReference closure of what the build stage "
+                + "publishes, and no COPY line puts it in the build context — the publish stops "
+                + "at MSB3202. Copy the directory holding it, and its lock file with it, before "
+                + $"the publish that needs it. The COPY set is: {string.Join(" | ", sources)}");
+        }
+    }
+
+    [Fact]
     public void Given_both_Dockerfiles_pin_a_base_When_their_stages_are_read_Then_the_pins_are_digests_and_the_shared_one_agrees()
     {
         // The worker image's own pins are asserted above; this is the conformance image's — the SDK
@@ -1029,6 +1076,14 @@ public sealed class WorkerImageTests
                 .Select(source => source.TrimEnd('/')),
         ];
 
+    /// <summary>Whether a <c>COPY</c> source puts a context-relative path in the build context.</summary>
+    /// <param name="source">One entry from <see cref="CopySources"/>, with no trailing slash.</param>
+    /// <param name="path">A repo-relative path, <c>/</c>-separated.</param>
+    /// <returns><see langword="true"/> when that copy carries it.</returns>
+    private static bool Carries(string source, string path) =>
+        string.Equals(source, path, StringComparison.Ordinal)
+        || path.StartsWith(source + "/", StringComparison.Ordinal);
+
     /// <summary>
     /// The project files the build stage publishes — the "its projects" that any claim about what
     /// this image downloads is a claim about.
@@ -1044,6 +1099,82 @@ public sealed class WorkerImageTests
 
                 // `RUN dotnet publish <project> …`: the fourth token, whatever follows it.
                 .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[3]),
+        ];
+
+    /// <summary>
+    /// Every project the build stage needs in its context: the ones it publishes, and everything
+    /// their <c>ProjectReference</c>s reach, transitively.
+    /// </summary>
+    /// <param name="published">Repo-relative paths, as <see cref="PublishedProjects"/> returns them.</param>
+    /// <returns>The closure, repo-relative and <c>/</c>-separated, the published projects first.</returns>
+    /// <exception cref="FileNotFoundException">A reference resolves to a path that is not there.</exception>
+    private static string[] ProjectClosure(string[] published)
+    {
+        List<string> closure = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        Queue<string> pending = new(published);
+
+        while (pending.Count > 0)
+        {
+            string project = pending.Dequeue();
+
+            if (!seen.Add(project))
+            {
+                continue;
+            }
+
+            closure.Add(project);
+
+            string absolute = Path.Combine(RepoRoot, project);
+            string directory = Path.GetDirectoryName(absolute)
+                ?? throw new InvalidOperationException($"'{project}' names no directory.");
+
+            foreach (string include in ProjectReferenceIncludes(Read(absolute)))
+            {
+                // A .csproj spells these Windows-style and the suite runs on both platforms; a
+                // COPY source is repo-relative with forward slashes, so the closure is too.
+                string resolved = Path.GetFullPath(
+                    Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar)));
+
+                pending.Enqueue(
+                    Path.GetRelativePath(RepoRoot, resolved)
+                        .Replace(Path.DirectorySeparatorChar, '/'));
+            }
+        }
+
+        return [.. closure];
+    }
+
+    /// <summary>The <c>Include</c> of every <c>ProjectReference</c> a project file declares.</summary>
+    /// <param name="csproj">The project file's text.</param>
+    /// <returns>The paths as written, relative to that project's own directory.</returns>
+    /// <exception cref="InvalidOperationException">One of them carries no <c>Include</c>.</exception>
+    private static string[] ProjectReferenceIncludes(string csproj) =>
+        [
+            .. csproj
+                .Split('\n')
+                .Select(line => line.TrimStart())
+
+                // The angle bracket matters for the reason PackageReferenceCount states: these
+                // project files argue about their own references in prose, and the word alone
+                // would read a sentence as an item.
+                .Where(line => line.StartsWith("<ProjectReference", StringComparison.Ordinal))
+                .Select(line =>
+                {
+                    const string attribute = "Include=\"";
+                    int at = line.IndexOf(attribute, StringComparison.Ordinal);
+                    int end = at < 0 ? -1 : line.IndexOf('"', at + attribute.Length);
+
+                    if (end < 0)
+                    {
+                        throw new InvalidOperationException(
+                            $"'{line.Trim()}' is a ProjectReference this test cannot read an "
+                            + "Include out of, so the closure would silently miss what it points "
+                            + "at — which is the whole of what the closure is for.");
+                    }
+
+                    return line[(at + attribute.Length)..end];
+                }),
         ];
 
     /// <summary>The number of <c>PackageReference</c> items a project declares.</summary>
