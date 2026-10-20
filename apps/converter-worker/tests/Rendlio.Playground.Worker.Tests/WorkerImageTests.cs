@@ -58,6 +58,14 @@ public sealed class WorkerImageTests
     /// </summary>
     private const string DeviationHeading = "### `[B2-OPEN-2]`";
 
+    /// <summary>
+    /// The README section that carries the OTHER of those two namings — the uid summary, which
+    /// attributes the same mode-1777 directories to the same base in its own words. Scoped for
+    /// the same reason <see cref="DeviationHeading"/> is: an assertion meant for this copy is
+    /// satisfied by the record's copy if it searches the whole file, and then neither is held.
+    /// </summary>
+    private const string OverviewHeading = "## The image";
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -446,6 +454,47 @@ public sealed class WorkerImageTests
             Case.Sensitive,
             "the image no longer declares a non-root uid, which is the whole of the B2-OPEN-2 "
             + "fallback the README documents.");
+    }
+
+    [Fact]
+    public void Given_the_README_names_the_base_in_two_places_When_each_is_read_Then_neither_can_drift_from_the_other()
+    {
+        // The deviation record's naming of the base is held — scoped to its section, and to the
+        // publish that reads /etc/os-release out of the image. The uid summary ninety lines above
+        // it makes the SAME attribution in its own words, and nothing held that one: measured,
+        // rewriting that sentence alone to "Debian 12 base" left all fifteen facts of this class
+        // green. A README that names two different bases in two paragraphs is the same defect
+        // RE-243 was already sent back for once, moved one section up — and the reader who meets
+        // the wrong copy first has no way to know it is the wrong one.
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+        string overview = Section(readme, OverviewHeading);
+
+        // Self-check, and the point of slicing at all: this assertion is about the copy the
+        // deviation record does NOT carry, so the slice has to STOP before the record. One that
+        // ran on into it would be satisfied by the naming that is already held, and this test
+        // would pass while the sentence it exists for said something else.
+        //
+        // Checked by position rather than by searching the slice for the record's heading: Section
+        // stops at the first line beginning with '#', so no slice it returns can ever contain a
+        // heading, and an assertion that the heading is absent could never fail. Where the slice
+        // ENDS can. A missing record heading lands here too — IndexOf returns -1, and no end
+        // position is below that.
+        int overviewStart = readme.IndexOf(OverviewHeading, StringComparison.Ordinal);
+        int recordStart = readme.IndexOf(DeviationHeading, StringComparison.Ordinal);
+
+        (overviewStart + overview.Length).ShouldBeLessThan(
+            recordStart,
+            $"the '{OverviewHeading}' slice does not end before '{DeviationHeading}', so the "
+            + "assertion below is satisfied by the naming that section already holds rather than "
+            + "by the uid summary this test exists for.");
+
+        overview.ShouldContain(
+            BaseDistribution,
+            Case.Sensitive,
+            $"the README's '{OverviewHeading}' section no longer names {BaseDistribution} as the "
+            + "base whose mode-1777 directories uid 10001 can write, while the [B2-OPEN-2] record "
+            + "below still does. Both describe one image, so one of them is now wrong and nothing "
+            + "in the file says which.");
     }
 
     [Fact]
