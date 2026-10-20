@@ -1,15 +1,10 @@
 # apps/converter-worker/Dockerfile — ghcr.io/rendlio/converter-worker
 #
 # The playground's conversion worker: the FS-16 §4/§5 host plus the `rendlio` CLI it runs as a
-# child process. Internal images are named after the app (FS-00 §2); the product image stays
-# `rendlio/rendlio` and is not built here. GHCR is the registry of record — never Docker Hub.
+# child process. Internal images are named after the app (FS-00 §2); the product image is
+# `ghcr.io/rendlio/sheets` and is not built here. GHCR is the registry of record — never Docker Hub.
 #
-# NO LICENCE FILE IS PRESENT IN THIS IMAGE OR ITS ENVIRONMENT, BY DESIGN: the engine reads none.
-# Nothing below copies a
-# `Rendlio.license`, and nothing sets `RENDLIO_LICENSE` — apps-publish.yml greps the built
-# filesystem *and* every layer for both spellings and fails the publish if either appears. The
-# worker also scrubs both out of the child's environment at run time (Cli/CliRunner.cs), so a
-# licence would have to be mis-set in two places at once to reach the engine.
+# The engine reads no licence file and no licence variable; nothing in this image configures one.
 #
 # BUILD CONTEXT IS THE REPO ROOT, not this directory:
 #
