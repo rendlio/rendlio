@@ -143,11 +143,11 @@ land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstract
 rows now name the FS-16 §6 retention job's two project directories —
 `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup` and
 `…/tests/Rendlio.Playground.Cleanup.Tests` — beside `apps/playground-api`'s own two, B3's three and
-`apps/converter-worker/`'s two. That is **sixteen of the nineteen**, which is every row either the
-gate or the widening assertion reaches; `Microsoft.Extensions.Configuration`, its `.Binder` and
-`Microsoft.Extensions.Options.ConfigurationExtensions` still name the API's two only, because the
-job resolves none of the three — the first lane project that does resolve one widens them in the
-same PR. For the sixteen, a playground project resolving one is no longer `DEP008`.
+`apps/converter-worker/`'s two. That is **all nineteen**, each on the identical nine-entry list, so
+a playground project resolving one is no longer `DEP008`. All nineteen and not merely the sixteen
+the job actually resolves, because `Adr009CensusTests` holds every shared row to one *identical*
+list — widening only the rows a gate reports red splits that list and reds a different lane's
+suite instead.
 B2-04b is the item that spent `apps/converter-worker/`'s share of it: the worker takes
 `Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
 `Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. B2-14
