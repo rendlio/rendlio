@@ -25,4 +25,13 @@ tools/
 schemas/
 apps/cli-conformance/
 apps/playground-api/
+apps/playground-email/
+
+# Two lanes are copied from in PART — apps/converter-worker/ and apps/playground-telemetry/, whose
+# src/ trees the build stage publishes from — so the rest of each is named here too. The rule for
+# whoever adds the next lane: a lane the build stage copies nothing from is excluded whole, and a
+# lane it copies one subtree of has that subtree's siblings excluded. Only the other direction is
+# held by a test — WorkerImageTests checks that nothing in this list excludes a path the Dockerfile
+# COPYs, which is the half that would stop a build.
 apps/converter-worker/tests/
+apps/playground-telemetry/tests/
