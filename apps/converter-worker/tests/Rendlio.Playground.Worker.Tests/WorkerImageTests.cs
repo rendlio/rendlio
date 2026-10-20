@@ -50,6 +50,14 @@ public sealed class WorkerImageTests
     /// </summary>
     private const string BaseDistribution = "Ubuntu 24.04";
 
+    /// <summary>
+    /// The README section that carries the B2-OPEN-2 deviation record. The base is named twice in
+    /// that file — there and in the uid summary ninety lines above it — so an assertion about
+    /// the record has to be scoped to the record: a whole-file search is satisfied by the other
+    /// copy while this section says something else.
+    /// </summary>
+    private const string DeviationHeading = "### `[B2-OPEN-2]`";
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -353,25 +361,57 @@ public sealed class WorkerImageTests
             + "a revision setting and not a rework.");
 
         // Three of those four paths are the BASE's, not this image's, so the record is only usable
-        // if it says which base — and the enumeration above cannot supply that. Measured:
-        // aspnet:9.0-bookworm-slim ships the same three 1777 directories with the same mode and
-        // owner as the pinned Ubuntu base, so a re-pin across distributions passes the enumeration
-        // untouched. That is why the publish reads /etc/os-release as well, and why the README's
-        // name for the base is held against it here.
-        readme.ShouldContain(
+        // if it says which base — and the enumeration above names none. It does not silently take
+        // a swap either: measured on aspnet:9.0-bookworm-slim under this same USER 10001, the three
+        // 1777 directories are identical in mode and owner, but the walk returns nine paths — the
+        // six extras being /usr/share/dotnet/shared/Microsoft.AspNetCore.App and its version
+        // directory, and /usr/share/man/man{1,5,7,8}: group-writable there, drwxr-xr-x on noble,
+        // and reachable because the uid runs with gid=0. So a re-pin reds the enumeration as six
+        // unexpected /usr/share entries, whose obvious answer is to widen the expected list while
+        // the README goes on naming the old base. Reading /etc/os-release names the cause instead,
+        // which is why the publish does it and why the README's name for the base is held here.
+        //
+        // Sliced, not searched whole: the uid summary above the deviation record names the base too,
+        // and a whole-file search is satisfied by that copy while the record itself says Debian —
+        // which is not hypothetical. It is the finding this work item was sent back for.
+        string deviation = Section(readme, DeviationHeading);
+
+        // Self-check: the slice has to STOP at the next heading. One that ran to the end of the file
+        // would be everything below this heading, and the assertion under it a whole-file search
+        // over most of the README again — which is the hole this scoping closes.
+        deviation.Length.ShouldBeLessThan(
+            readme.Length - readme.IndexOf(DeviationHeading, StringComparison.Ordinal),
+            $"nothing follows '{DeviationHeading}', so the slice is the rest of the README rather "
+            + "than the section, and the assertion below is not scoped to anything.");
+
+        deviation.ShouldContain(
             BaseDistribution,
             Case.Sensitive,
-            $"the README's [B2-OPEN-2] paragraph no longer names {BaseDistribution} as the base the "
-            + "mode-1777 directories come from. The paragraph is what a PLAY-12 reader consults to "
+            $"the README's [B2-OPEN-2] section no longer names {BaseDistribution} as the base the "
+            + "mode-1777 directories come from. The section is what a PLAY-12 reader consults to "
             + "decide what readOnlyRootFilesystem still buys, and a set attributed to the wrong "
             + "base is looked up against the wrong image.");
 
+        // The command, not the path: the step's own error message names /etc/os-release as well, so
+        // a probe rewritten to `echo "ubuntu 24.04"` — comparing a constant with itself, reading
+        // nothing out of any image — satisfies a search for the bare path.
         publish.ShouldContain(
-            "/etc/os-release",
+            ". /etc/os-release; echo",
             Case.Sensitive,
-            $"the publish no longer reads the base distribution out of the image, so '{BaseDistribution}' "
-            + "in the README is prose again — and the writable-set enumeration does not stand in for "
-            + "it, because the same three 1777 directories survive a swap between distributions.");
+            "the publish no longer READS the base out of the image. Without that read, "
+            + $"'{BaseDistribution}' in the README is prose again: a re-pin reds the enumeration as "
+            + "unexpected /usr/share paths, which invites widening the expected list rather than "
+            + "re-measuring the base the record names.");
+
+        // ...and compares what it read against the base this file and the README name. ID is
+        // lower-case by the os-release spec, so the machine-readable spelling of the name above is
+        // its lower-case form; when the two disagree, the publish is asserting a base no document
+        // claims.
+        publish.ShouldContain(
+            $"!= \"{BaseDistribution.ToLowerInvariant()}\"",
+            Case.Sensitive,
+            $"the publish no longer compares what it read against '{BaseDistribution}', which is "
+            + "the base the README's [B2-OPEN-2] section names.");
 
         foreach (string path in BaseWritablePaths)
         {
@@ -689,6 +729,33 @@ public sealed class WorkerImageTests
         string.Join(
             '\n',
             text.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+
+    /// <summary>
+    /// One section of a Markdown document: the heading line, and everything under it up to the next
+    /// heading. Scoping an assertion to the section that makes a claim is what stops a second copy
+    /// of the same words elsewhere in the file from satisfying it.
+    /// </summary>
+    /// <param name="markdown">The document's text.</param>
+    /// <param name="heading">The start of the heading line, its <c>#</c>s included.</param>
+    /// <returns>The section, heading line included.</returns>
+    /// <exception cref="InvalidOperationException">No line starts with that heading.</exception>
+    private static string Section(string markdown, string heading)
+    {
+        string[] lines = markdown.Split('\n');
+        int start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));
+
+        if (start < 0)
+        {
+            throw new InvalidOperationException(
+                $"'{heading}' is not a heading in this document. It scopes an assertion to the "
+                + "section under it, and a renamed heading would move that assertion silently onto "
+                + "whatever text happens to follow.");
+        }
+
+        int end = Array.FindIndex(lines, start + 1, line => line.StartsWith('#'));
+
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
 
     /// <summary>
     /// The build-context paths a Dockerfile copies: every <c>COPY</c> source except those taken

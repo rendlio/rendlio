@@ -155,13 +155,18 @@ jobs:
 
           # WHICH base, before what it ships. The three mode-1777 directories below belong to the
           # base image, so README.md's [B2-OPEN-2] paragraph has to name it — and round 1 of this
-          # work item named Debian, which neither digest-pinned FROM has ever been. The
-          # enumeration that follows would not have caught that: measured, aspnet:9.0-bookworm-slim
-          # ships the same three directories with the same mode and owner, so a re-pin to a
-          # Debian-flavoured tag would pass it while making the paragraph describe a base the image
-          # no longer has. This is the assertion that catches it. Both FROMs are digest-pinned, so
-          # it can only fire when someone deliberately re-pins — which is exactly when the writable
-          # set wants re-measuring rather than inheriting.
+          # work item named Debian, which neither digest-pinned FROM has ever been. The enumeration
+          # that follows would catch such a re-pin, but not AS one: measured on
+          # aspnet:9.0-bookworm-slim under this same USER 10001, the three 1777 directories are
+          # identical in mode and owner and the walk returns nine paths — the six extras being
+          # /usr/share/dotnet/shared/Microsoft.AspNetCore.App with its version directory, and
+          # /usr/share/man/man{1,5,7,8}: drwxrwxr-x there where noble leaves them drwxr-xr-x, and
+          # reachable because the uid runs with gid=0. That reds as "the writable set is not the documented one" plus six /usr/share
+          # lines, whose obvious answer is to widen `expected` and move on — leaving the README's
+          # paragraph describing a base the image no longer has. This reads the cause instead, and
+          # says so in the error. Both FROMs are digest-pinned, so it can only fire when someone
+          # deliberately re-pins — which is exactly when the writable set wants re-measuring rather
+          # than inheriting.
           os=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c '. /etc/os-release; echo "$ID $VERSION_ID"') \
             || { echo "::error::could not read /etc/os-release out of the image"; exit 1; }
           echo "base image: $os"

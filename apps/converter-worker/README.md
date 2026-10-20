@@ -578,13 +578,18 @@ the built image rather than inferred from a tag: the unsuffixed `aspnet:10.0` an
 `FROM`s pin are both Ubuntu, and mcr publishes no Debian-flavoured .NET 10 variant of either
 (`aspnet:10.0-bookworm-slim` and `-trixie-slim` do not resolve; `aspnet:10.0-noble` does). It is
 named because the three directories are a fact about *that* base rather than about this image, so
-re-pinning a `FROM` is a reason to re-measure them. The enumeration below cannot see such a swap on
-its own — measured, `aspnet:9.0-bookworm-slim` ships the same three 1777 directories, same mode and
-same owner — so the publish also reads `/etc/os-release` out of the image and asserts it, and a
-re-pin reds that instead of quietly outdating this paragraph. Measured on docker 29.5.3
-against this branch's image, and alongside it what the missing control would actually have changed
-(`docker run --read-only` **is** `readOnlyRootFilesystem` at the OCI level; `--tmpfs /tmp` is the
-tmpfs B2-15 mounts):
+re-pinning a `FROM` is a reason to re-measure them. The enumeration below does notice such a swap —
+but not as a swap. Measured on `aspnet:9.0-bookworm-slim` under this same `USER 10001`: the three
+1777 directories are identical, mode and owner, and the walk returns **nine** paths, the six extras
+being `/usr/share/dotnet/shared/Microsoft.AspNetCore.App` (and its version directory) and
+`/usr/share/man/man{1,5,7,8}` — `drwxrwxr-x` in bookworm where noble leaves them `drwxr-xr-x`, and
+reachable because uid 10001 runs with `gid=0`. That fails as *"the writable set of the image's root
+filesystem is not the documented one"* followed by six `/usr/share` lines — an error whose obvious
+answer is to widen the expected list and move on, leaving this paragraph naming a base the image no
+longer has. Reading `/etc/os-release` names the cause instead, and fails with the sentence that asks
+for the re-measurement. Measured on docker 29.5.3 against this branch's image, and alongside it what
+the missing control would actually have changed (`docker run --read-only` **is**
+`readOnlyRootFilesystem` at the OCI level; `--tmpfs /tmp` is the tmpfs B2-15 mounts):
 
 | Path | Whose it is | plain `docker run` | `--read-only` | `--read-only --tmpfs /tmp` |
 |---|---|---|---|---|
