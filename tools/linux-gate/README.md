@@ -184,7 +184,7 @@ Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0`
 
 | Run | Result |
 |---|---|
-| `apps` | 134 + 81 + 57 = 272 tests, 0 failed, **12 skipped**; build 0 warnings. The Windows run gives the same 272 and skips none: the twelve are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite") — `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
+| `apps` | 134 + 81 + 58 = 273 tests, 0 failed, **12 skipped**; build 0 warnings. The Windows run gives the same 273 and skips none: the twelve are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite") — `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
 | `engine` | `test-gate: 26 assemblies reported, 10080 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs |
 | `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
 | the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |

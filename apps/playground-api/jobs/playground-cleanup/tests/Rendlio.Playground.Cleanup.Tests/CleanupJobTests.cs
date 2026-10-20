@@ -105,6 +105,45 @@ public sealed class CleanupJobTests
     }
 
     [Fact]
+    public async Task A_malformed_storage_connection_stops_the_job_before_it_reaches_storage()
+    {
+        // The connection string is the one setting the settings reader cannot check by looking at
+        // it: parsing it is the SDK's constructor. All three shapes below were measured against
+        // Azure.Storage.Blobs 12.29.1 — the first two throw FormatException ("No valid combination
+        // of account information found"), the third ArgumentNullException — and the first of them
+        // is the ordinary developer typo, `UseDevelopmentStorage=ture`, which is the whole of the
+        // documented local loop. None of them is a storage failure: nothing was sent.
+        //
+        // The third carries a key-shaped value, because what the refusal must NOT do is repeat it.
+        const string KeyShaped = "nOtaRealAccountKeyJustSomethingKeyShaped";
+
+        foreach (string malformed in new[]
+        {
+            "UseDevelopmentStorage=ture",
+            "DefaultEndpointsProtocol=https;AccountName=playstore",
+            "AccountName=;AccountKey=" + KeyShaped,
+        })
+        {
+            using StringWriter log = new();
+
+            int exit = await CleanupJob.RunAsync(
+                Environment(connection: malformed),
+                new UnusableCredential(),
+                TimeProvider.System,
+                log);
+
+            exit.ShouldBe(
+                CleanupJob.ConfigurationFailure,
+                $"'{malformed}' is a setting the job cannot start on, not a storage failure and not"
+                + " an unhandled exception");
+
+            string reported = log.ToString();
+            reported.ShouldContain(CleanupSettings.StorageConnectionKey, Case.Sensitive);
+            reported.ShouldNotContain(KeyShaped, Case.Sensitive);
+        }
+    }
+
+    [Fact]
     public async Task No_configured_storage_stops_the_job()
     {
         using StringWriter log = new();

@@ -57,9 +57,19 @@ internal static class CleanupJob
         ArgumentNullException.ThrowIfNull(log);
 
         CleanupSettings settings;
+        BlobServiceClient service;
         try
         {
             settings = CleanupSettings.Read(readEnvironment);
+
+            // Built here, beside the read, rather than beside the sweep. On the developer branch
+            // this call is where PLAY_STORAGE_CONNECTION is actually parsed — Read can check the
+            // account name character by character but cannot parse a connection string without the
+            // SDK — and a value the SDK refuses is the same kind of failure as a TTL of "an hour":
+            // a setting the job cannot start on, decided before any request leaves the process.
+            // In the try below it would be neither: none of the storage clauses covers what the
+            // connection-string constructor throws, and the job would end on a stack trace.
+            service = settings.CreateClient(credential);
         }
         catch (InvalidOperationException malformed)
         {
@@ -71,7 +81,6 @@ internal static class CleanupJob
 
         try
         {
-            BlobServiceClient service = settings.CreateClient(credential);
             BlobTtlCleaner cleaner = new(service, time, metrics);
 
             log.WriteLine(Line(string.Create(
