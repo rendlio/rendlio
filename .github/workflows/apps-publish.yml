@@ -143,15 +143,34 @@ jobs:
       # B2-OPEN-2, MEASURED RATHER THAN ASSERTED. FS-16 §5 asks for readOnlyRootFilesystem and ACA
       # exposes no securityContext for it, so what ships is the open decision's fallback — the
       # non-root uid — and the honest size of that fallback is this enumeration. The image installs
-      # nothing uid 10001 owns, but the Debian base ships three mode-1777 directories on the root
-      # filesystem and the runtime mounts /dev/shm as a fourth writable path. Those are facts about
-      # the image as built, so they are read out of it and compared to a list, not described in
-      # prose that ages: the day a `RUN chmod`, a `VOLUME` or a base bump adds a fifth path, the
+      # nothing uid 10001 owns, but the Ubuntu 24.04 base ships three mode-1777 directories on the
+      # root filesystem and the runtime mounts /dev/shm as a fourth writable path. Those are facts
+      # about the image as built, so they are read out of it and compared to a list, not described
+      # in prose that ages: the day a `RUN chmod`, a `VOLUME` or a base bump adds a fifth path, the
       # publish says so. README.md's "[B2-OPEN-2]" section carries the same list, and
       # WorkerImageTests holds the two together.
       - name: The B2-OPEN-2 boundary — the writable set, enumerated
         run: |
           probe='for d in "$@"; do if (echo probe > "$d/.probe") 2>/dev/null; then echo "WRITABLE $d"; rm -f "$d/.probe"; else echo "refused  $d"; fi; done'
+
+          # WHICH base, before what it ships. The three mode-1777 directories below belong to the
+          # base image, so README.md's [B2-OPEN-2] paragraph has to name it — and round 1 of this
+          # work item named Debian, which neither digest-pinned FROM has ever been. The
+          # enumeration that follows would not have caught that: measured, aspnet:9.0-bookworm-slim
+          # ships the same three directories with the same mode and owner, so a re-pin to a
+          # Debian-flavoured tag would pass it while making the paragraph describe a base the image
+          # no longer has. This is the assertion that catches it. Both FROMs are digest-pinned, so
+          # it can only fire when someone deliberately re-pins — which is exactly when the writable
+          # set wants re-measuring rather than inheriting.
+          os=$(docker run --rm --entrypoint sh "$WORKER_TAG" -c '. /etc/os-release; echo "$ID $VERSION_ID"') \
+            || { echo "::error::could not read /etc/os-release out of the image"; exit 1; }
+          echo "base image: $os"
+          if [ "$os" != "ubuntu 24.04" ]; then
+            echo "::error::the base is '$os'; apps/converter-worker/README.md's [B2-OPEN-2] paragraph names Ubuntu 24.04 as the source of the mode-1777 set"
+            echo "Re-measure the writable set against the new base, then update that paragraph and the"
+            echo "expected list below in the same commit — the deviation record is a deliverable of B2-06."
+            exit 1
+          fi
 
           # The root filesystem is the half the image owns, so it is the half that must match
           # exactly. `-xdev` keeps the walk on the overlay: /proc and /sys are the kernel's and

@@ -34,13 +34,21 @@ public sealed class WorkerImageTests
     private const string SharedFramework = "Microsoft.AspNetCore.App";
 
     /// <summary>
-    /// Every path uid 10001 can write in the built image: three mode-1777 directories the Debian
-    /// base ships and one tmpfs the container runtime mounts. None of them is this image's doing,
-    /// and together they are the exact size of the B2-OPEN-2 deviation — which is why the README
-    /// tabulates them and the publish enumerates them rather than either one asserting a count.
+    /// Every path uid 10001 can write in the built image: three mode-1777 directories the
+    /// <see cref="BaseDistribution"/> base ships and one tmpfs the container runtime mounts. None
+    /// of them is this image's doing, and together they are the exact size of the B2-OPEN-2
+    /// deviation — which is why the README tabulates them and the publish enumerates them rather
+    /// than either one asserting a count.
     /// </summary>
     private static readonly string[] BaseWritablePaths =
         ["/tmp", "/var/tmp", "/run/lock", "/dev/shm"];
+
+    /// <summary>
+    /// The distribution those three mode-1777 directories come from, as the README's B2-OPEN-2
+    /// paragraph names it and as the publish reads it out of the image. Round 1 of this work item
+    /// said Debian in four places; neither digest-pinned <c>FROM</c> has ever been Debian.
+    /// </summary>
+    private const string BaseDistribution = "Ubuntu 24.04";
 
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
@@ -343,6 +351,27 @@ public sealed class WorkerImageTests
             + "readOnlyRootFilesystem at the OCI level, and booting the host under it is the one "
             + "claim the deviation record cannot make without running it: that closing B2-OPEN-2 is "
             + "a revision setting and not a rework.");
+
+        // Three of those four paths are the BASE's, not this image's, so the record is only usable
+        // if it says which base — and the enumeration above cannot supply that. Measured:
+        // aspnet:9.0-bookworm-slim ships the same three 1777 directories with the same mode and
+        // owner as the pinned Ubuntu base, so a re-pin across distributions passes the enumeration
+        // untouched. That is why the publish reads /etc/os-release as well, and why the README's
+        // name for the base is held against it here.
+        readme.ShouldContain(
+            BaseDistribution,
+            Case.Sensitive,
+            $"the README's [B2-OPEN-2] paragraph no longer names {BaseDistribution} as the base the "
+            + "mode-1777 directories come from. The paragraph is what a PLAY-12 reader consults to "
+            + "decide what readOnlyRootFilesystem still buys, and a set attributed to the wrong "
+            + "base is looked up against the wrong image.");
+
+        publish.ShouldContain(
+            "/etc/os-release",
+            Case.Sensitive,
+            $"the publish no longer reads the base distribution out of the image, so '{BaseDistribution}' "
+            + "in the README is prose again — and the writable-set enumeration does not stand in for "
+            + "it, because the same three 1777 directories survive a swap between distributions.");
 
         foreach (string path in BaseWritablePaths)
         {
