@@ -479,8 +479,13 @@ Azure login belongs in this repo's CI.
 /opt/rendlio/rendlio    the CLI, and the only directory on PATH
 /opt/worker/            the FS-16 host — ENTRYPOINT ["dotnet", "/opt/worker/Rendlio.Playground.Worker.dll"]
 /tmp                    the only path the process writes (PLAY_WORK_ROOT); ACA mounts it as a 512 MiB tmpfs
-uid 10001               no /etc/passwd entry, no home, no shell
+uid 10001               no /etc/passwd entry, no home, no shell; owns nothing the image installs
 ```
+
+Writable to that uid, and not this image's doing: `/var/tmp`, `/run/lock` (mode 1777 in the Debian
+base) and `/dev/shm` (the runtime's tmpfs). That set is the size of the `readOnlyRootFilesystem`
+deviation, it is enumerated on every publish, and it is tabulated under [`[B2-OPEN-2]`](#b2-open-2--readonlyrootfilesystem-and-what-ships-instead)
+below.
 
 **No licence file is present in the image or its environment, by design.** The publish workflow proves it
 rather than asserting it: it greps the flattened filesystem (`docker export`), **every layer**
@@ -506,6 +511,14 @@ docker build -f apps/converter-worker/Dockerfile.conformance \
   --build-arg WORKER_IMAGE=ghcr.io/rendlio/converter-worker:dev -t rendlio-conformance:dev .
 docker run --rm rendlio-conformance:dev
 ```
+
+**The conformance build is the one leg a TLS-intercepting developer box cannot run.** Its SDK stage
+restores the test project's packages, and behind an intercepting proxy that dies with
+`NU1301 … certificate chain: PartialChain` — the condition `tools/linux-gate/README.md` §4
+documents, and the reason that script injects the host root bundle into its container. Nothing
+injects one here. The worker image itself is immune because both of its projects take zero packages,
+so a `PartialChain` from this command is the box, not the Dockerfile; run the suite through
+`tools/linux-gate/linux-gate.ps1 apps` instead, and let CI close the in-image leg.
 
 Both base images are **pinned by digest** with the tag they were pulled by kept beside them. Refresh
 a pin deliberately, never by editing the digest by hand:
@@ -551,13 +564,40 @@ FS-16 §5 requires `readOnlyRootFilesystem: true`. **Azure Container Apps expose
 open decision names is what ships: *enforce non-root uid 10001 in-image, document the deviation,
 revisit at ACA Sandboxes (PLAY-12, M5).*
 
-What that buys, and what it does not. `USER 10001` is baked into the image, so it holds whatever a
-revision forgets to say, and uid 10001 owns nothing in the image — every path except `/tmp` is
-read-only to the process *in practice*, which the publish workflow asserts both ways (a write to
-`/tmp` must succeed, a write to `/opt/rendlio` must fail). What is missing is the kernel-enforced
-guarantee: a future `RUN chmod` or a mount that grants the uid write access somewhere would not be
-refused by the platform, only by review. That is the whole of the deviation, and it closes when ACA
-Sandboxes land.
+**What that buys.** `USER 10001` is baked into the image, so it holds whatever a revision forgets to
+say, and the uid owns **nothing this image installs**: `/opt/rendlio` and `/opt/worker` both refuse
+it, which is the whole of what this lane puts on disk. The publish asserts that and its converse —
+a write to `/tmp` must succeed, a write to either `/opt` directory must fail.
+
+**What it does not buy**, measured rather than characterised. Enumerated inside the built image
+(`find / -xdev -type d -writable`, plus a by-name probe for the mounts a `-xdev` walk cannot see),
+uid 10001 can write **four** paths — three mode-1777 directories the Debian base ships and one
+tmpfs the container runtime mounts. Measured on docker 29.5.3 against this branch's image, and
+alongside it what the missing control would actually have changed (`docker run --read-only` **is**
+`readOnlyRootFilesystem` at the OCI level; `--tmpfs /tmp` is the tmpfs B2-15 mounts):
+
+| Path | Whose it is | plain `docker run` | `--read-only` | `--read-only --tmpfs /tmp` |
+|---|---|---|---|---|
+| `/tmp` | root fs, mode 1777 | writable | refused | **writable** |
+| `/var/tmp` | root fs, mode 1777 | writable | **refused** | **refused** |
+| `/run/lock` | root fs, mode 1777 | writable | **refused** | **refused** |
+| `/dev/shm` | runtime tmpfs | writable | writable | writable |
+| `/opt/rendlio`, `/opt/worker` | this image | refused | refused | refused |
+
+Read the last column as the exact size of the deviation. Turning the control on closes `/var/tmp`
+and `/run/lock`; it does **not** close `/dev/shm`, because that is a separate mount and
+`readOnlyRootFilesystem` names the root filesystem. `/tmp` survives it only because B2-15 mounts a
+tmpfs there — and that is the same reason the flag would not break this service: **measured, the
+host boots unchanged under `--read-only --tmpfs /tmp`** (`conversion consumer started`,
+`Application started`), so closing B2-OPEN-2 at PLAY-12 is a revision setting and not a rework.
+
+The worker itself writes only `PLAY_WORK_ROOT` (`/tmp`, FS-16 §5 step 2); the other three are
+reachable, not used. What remains missing is the kernel-enforced guarantee — a future `RUN chmod`, a
+`VOLUME`, or a mount that grants the uid write access somewhere would not be refused by the
+platform, only by review. `apps-publish.yml` narrows that as far as an image can: the root
+filesystem's writable set is **enumerated on every publish and compared to the list above**, so a
+fifth path reds the publish instead of quietly outdating this section, and `WorkerImageTests` holds
+this section and that list to each other.
 
 ## Building and testing
 

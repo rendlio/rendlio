@@ -33,6 +33,15 @@ public sealed class WorkerImageTests
     /// <summary>The framework the worker host takes instead of a NuGet package.</summary>
     private const string SharedFramework = "Microsoft.AspNetCore.App";
 
+    /// <summary>
+    /// Every path uid 10001 can write in the built image: three mode-1777 directories the Debian
+    /// base ships and one tmpfs the container runtime mounts. None of them is this image's doing,
+    /// and together they are the exact size of the B2-OPEN-2 deviation — which is why the README
+    /// tabulates them and the publish enumerates them rather than either one asserting a count.
+    /// </summary>
+    private static readonly string[] BaseWritablePaths =
+        ["/tmp", "/var/tmp", "/run/lock", "/dev/shm"];
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -244,7 +253,11 @@ public sealed class WorkerImageTests
         // The acceptance criteria of this image, as an ordering: a push that happened before the
         // gates would publish an artefact nothing had checked. Line order is the assertion because
         // GitHub runs steps in file order and there is no other declaration of the sequence.
-        string workflow = PublishWorkflow;
+        //
+        // Comments are dropped first, and that is not tidiness: over the raw text a commented-out
+        // `docker push`, or a documentation copy of it in a header, satisfies every index below
+        // while the real push sits somewhere else entirely.
+        string workflow = Executable(PublishWorkflow);
 
         int conformance = workflow.IndexOf("docker run --name conformance", StringComparison.Ordinal);
         int scan = workflow.IndexOf("docker save \"$WORKER_TAG\"", StringComparison.Ordinal);
@@ -270,6 +283,80 @@ public sealed class WorkerImageTests
                 spelling,
                 Case.Sensitive,
                 $"the licence scan no longer looks for '{spelling}'.");
+        }
+
+        // Ordering is necessary and not sufficient. A gate that annotates instead of failing, or a
+        // push that runs whatever happened before it, ships exactly the image this test exists to
+        // stop — with every index above still green.
+        string[] steps = Steps(workflow);
+
+        // Self-check: a workflow this test could not split into steps would make the rest vacuous.
+        steps.Length.ShouldBeGreaterThan(8, string.Join(" | ", steps.Select(FirstLine)));
+
+        foreach (string step in steps)
+        {
+            step.ShouldNotContain(
+                "continue-on-error",
+                Case.Insensitive,
+                $"'{FirstLine(step)}' carries continue-on-error. Every step in this workflow is "
+                + "either a gate or the push it protects, and a gate that only annotates is not a "
+                + "gate — the push would run anyway.");
+        }
+
+        string pushStep = steps.Single(step =>
+            step.Contains("docker push \"$IMAGE:$GITHUB_SHA\"", StringComparison.Ordinal));
+
+        foreach (string line in pushStep.Split('\n').Select(text => text.TrimStart()))
+        {
+            line.ShouldNotStartWith(
+                "if:",
+                Case.Sensitive,
+                "the push step carries a step-level `if:`. `if: always()` — or anything else that "
+                + "survives a failed step — is how a red gate publishes an image while every "
+                + "ordering assertion above stays green. GitHub's default, no `if:` at all, is the "
+                + "one that means \"only when everything before me passed\".");
+        }
+    }
+
+    [Fact]
+    public void Given_the_deviation_record_names_a_writable_set_When_the_publish_is_read_Then_it_enumerates_that_set_inside_the_image()
+    {
+        // The B2-OPEN-2 write-up is a deliverable of this work item, and it is the document a
+        // future engineer reads at ACA Sandboxes (PLAY-12, M5) to decide what readOnlyRootFilesystem
+        // still buys. A round-1 review found it claiming one writable path where the built image had
+        // four — a claim no gate measured, in a lane whose standard two sections above is "measured".
+        // So the workflow reads the set out of the image and compares it, and this test holds the
+        // README and that comparison to each other: the two cannot drift apart silently again.
+        string publish = Executable(PublishWorkflow);
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+
+        publish.ShouldContain(
+            "find / -xdev -type d -writable",
+            Case.Sensitive,
+            "the publish no longer ENUMERATES the image's writable directories, so the README's "
+            + "[B2-OPEN-2] table is prose again and the next base bump outdates it in silence.");
+
+        publish.ShouldContain(
+            "--read-only",
+            Case.Sensitive,
+            "the publish no longer rehearses the missing control. `docker run --read-only` IS "
+            + "readOnlyRootFilesystem at the OCI level, and booting the host under it is the one "
+            + "claim the deviation record cannot make without running it: that closing B2-OPEN-2 is "
+            + "a revision setting and not a rework.");
+
+        foreach (string path in BaseWritablePaths)
+        {
+            readme.ShouldContain(
+                path,
+                Case.Sensitive,
+                $"the README no longer names {path}, which uid 10001 can write in the built image. "
+                + "The deviation's size is the whole of what B2-OPEN-2 documents.");
+
+            publish.ShouldContain(
+                path,
+                Case.Sensitive,
+                $"the publish no longer expects or probes {path}, so the README names a path "
+                + "nothing measures.");
         }
     }
 
@@ -332,6 +419,40 @@ public sealed class WorkerImageTests
                 .Select(line => line.Trim())
                 .Where(line => line.StartsWith("FROM ", StringComparison.Ordinal)),
         ];
+
+    /// <summary>
+    /// The workflow's steps, one string each — a step being everything from its <c>- name:</c> or
+    /// <c>- uses:</c> line up to the next one.
+    /// </summary>
+    /// <param name="workflow">The workflow's text.</param>
+    /// <returns>The blocks, in file order. Whatever precedes the first step is not one.</returns>
+    private static string[] Steps(string workflow)
+    {
+        string[] lines = workflow.Split('\n');
+
+        int[] starts =
+            [.. Enumerable
+                .Range(0, lines.Length)
+                .Where(index =>
+                {
+                    string trimmed = lines[index].TrimStart();
+                    return trimmed.StartsWith("- name:", StringComparison.Ordinal)
+                        || trimmed.StartsWith("- uses:", StringComparison.Ordinal);
+                })];
+
+        return
+        [
+            .. starts.Select((start, index) => string.Join(
+                '\n',
+                lines[start..(index + 1 < starts.Length ? starts[index + 1] : lines.Length)])),
+        ];
+    }
+
+    /// <summary>Names a step in an assertion message.</summary>
+    /// <param name="step">A block from <see cref="Steps"/>.</param>
+    /// <returns>Its first line, trimmed.</returns>
+    private static string FirstLine(string step) =>
+        step.Split('\n')[0].Trim();
 
     /// <summary>
     /// The text with whole-line comments removed, so a header may name what it forbids.
