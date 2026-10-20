@@ -119,6 +119,26 @@ public sealed class WorkerImageTests
         "hundred", "thousand", "dozen",
     ];
 
+    /// <summary>
+    /// The path pattern the licence scan uses to catch a licence file whatever it is named. The
+    /// fixed-string half of that scan names the current filename and only it — FS-15 §4: "the probe
+    /// list carries the current filename only — there is no legacy probe" — so every other spelling
+    /// reaches the gate through this pattern or through nothing.
+    /// </summary>
+    private const string LicencePathPattern = @"(^|/)[^/]*\.licen[sc]e$";
+
+    /// <summary>
+    /// The licence filename the scan looks for, as FS-15 §4 fixes it. One source of truth, because a
+    /// rename has to move every copy of it in the workflow at once and this file is what says so.
+    /// </summary>
+    private const string LicenceFilename = "Rendlio.Sheets.license";
+
+    /// <summary>
+    /// The environment variable that carries a licence without being a file. FS-16 §1 forbids both,
+    /// and they fail differently — a file in a layer, a variable in the image config.
+    /// </summary>
+    private const string LicenceVariable = "RENDLIO_LICENSE";
+
     private static readonly Lazy<string> LazyLaneRoot = new(ResolveLaneRoot);
 
     [Fact]
@@ -354,7 +374,7 @@ public sealed class WorkerImageTests
 
         // Both spellings, because they fail differently: a file in a layer, and a variable in the
         // config. FS-16 §1 forbids each, and the acceptance criterion names both by name.
-        foreach (string spelling in new[] { "Rendlio.Sheets.license", "RENDLIO_LICENSE" })
+        foreach (string spelling in new[] { LicenceFilename, LicenceVariable })
         {
             workflow.ShouldContain(
                 spelling,
@@ -393,6 +413,105 @@ public sealed class WorkerImageTests
                 + "ordering assertion above stays green. GitHub's default, no `if:` at all, is the "
                 + "one that means \"only when everything before me passed\".");
         }
+    }
+
+    [Fact]
+    public void Given_the_fixed_strings_name_one_filename_When_the_licence_scan_is_read_Then_the_path_pattern_covers_both_surfaces()
+    {
+        // The scan's fixed strings name the current licence filename and nothing else, because
+        // FS-15 §4 gives the probe list the current filename only: "there is no legacy probe,
+        // because no licence has ever been minted under an earlier name". That is the right list to
+        // PROBE with and the wrong list to SCAN AN IMAGE with — a licence saved under any other
+        // name (a sibling engine's filename, a customer's own, a spelling this product retired) is
+        // licence material in exactly the FS-16 §1 sense, and the fixed strings walk past it.
+        //
+        // LicencePathPattern is what catches those, and it has to catch them on BOTH surfaces. The
+        // step's own comment says the two answer different questions: `docker export` is the truth
+        // about what a running container can see, and the layer walk is where a file added in one
+        // step and deleted in a later one still lives. A pattern present on one surface only leaves
+        // the other asking the narrower question, and nothing in the step would say so.
+        string step = Steps(Executable(PublishWorkflow))
+            .Single(block => block.Contains("$scan/fs.tar", StringComparison.Ordinal));
+
+        int layers = step.IndexOf("docker save \"$WORKER_TAG\"", StringComparison.Ordinal);
+        layers.ShouldBeGreaterThan(
+            0,
+            "the licence step no longer saves the image, so it has no layer surface to scan — and "
+            + "the split below would otherwise measure the filesystem half twice and pass.");
+
+        foreach ((string Surface, string Half) surface in new[]
+        {
+            (Surface: "the flattened filesystem (docker export)", Half: step[..layers]),
+            (Surface: "every layer blob (docker save)", Half: step[layers..]),
+        })
+        {
+            surface.Half.ShouldContain(
+                LicencePathPattern,
+                Case.Sensitive,
+                $"the licence scan no longer path-matches {surface.Surface}. The fixed strings it "
+                + "keeps name one filename, so without this pattern a licence file under any other "
+                + "name ships — silently, with this step still green.");
+        }
+    }
+
+    [Fact]
+    public void Given_a_licence_is_a_file_or_a_variable_When_the_scan_is_read_Then_both_spellings_are_grepped_on_both_surfaces()
+    {
+        // The fact above holds the PATH pattern to both surfaces; this one holds the FIXED STRINGS
+        // to them, and it is deliberately not the whole-step search the ordering fact uses. The
+        // step names each spelling twice, once per surface, so a search over the whole text is
+        // satisfied by either copy while the other surface has quietly stopped looking. That is not
+        // a hypothetical: a rename has to edit both occurrences, and until this fact existed
+        // nothing compared them — a typo in either one left the image's primary licence detector
+        // off on that surface with every assertion in this file still green.
+        //
+        // `-F` with `-e` is what picks the two out: fixed-string, multi-operand. The image-config
+        // scan further down is `-F` with a single operand and looks for the variable alone, which
+        // is correct — a filename cannot be baked into a config the way a variable can — so it is
+        // not one of the two and must not be counted as one.
+        string step = Steps(Executable(PublishWorkflow))
+            .Single(block => block.Contains("$scan/fs.tar", StringComparison.Ordinal));
+
+        string[] fixedScans =
+            [.. step.Split('\n')
+                .Select(line => line.Trim())
+                .Where(line =>
+                    line.Contains("grep", StringComparison.Ordinal)
+                    && line.Contains("-F", StringComparison.Ordinal)
+                    && line.Contains("-e", StringComparison.Ordinal))];
+
+        fixedScans.Length.ShouldBe(
+            2,
+            "the licence scan no longer greps fixed strings on exactly two surfaces. One is the "
+            + "flattened filesystem and one is the layer walk, and losing either leaves a whole "
+            + $"class of licence-bearing image unexamined. Found: {string.Join(" | ", fixedScans)}");
+
+        foreach (string scan in fixedScans)
+        {
+            foreach (string spelling in new[] { LicenceFilename, LicenceVariable })
+            {
+                scan.ShouldContain(
+                    spelling,
+                    Case.Sensitive,
+                    $"a fixed-string licence scan stopped naming '{spelling}'. Both spellings "
+                    + "belong on both surfaces; the one that kept it does not cover the one that "
+                    + $"did not. The scan reads: {scan}");
+            }
+        }
+
+        // And one on EACH surface, not two on the same one: the count above is satisfied by a
+        // layer walk that grew a second grep while the filesystem scan lost its own.
+        int layers = step.IndexOf("docker save \"$WORKER_TAG\"", StringComparison.Ordinal);
+        layers.ShouldBeGreaterThan(0, "the licence step no longer saves the image.");
+
+        string flattened = step[..layers];
+        fixedScans
+            .Count(scan => flattened.Contains(scan, StringComparison.Ordinal))
+            .ShouldBe(
+                1,
+                "the two fixed-string scans are no longer one per surface. Exactly one belongs "
+                + "before the image is saved (the flattened filesystem) and one after it (the "
+                + "layer walk).");
     }
 
     [Fact]
