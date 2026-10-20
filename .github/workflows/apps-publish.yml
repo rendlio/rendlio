@@ -154,8 +154,8 @@ jobs:
           probe='for d in "$@"; do if (echo probe > "$d/.probe") 2>/dev/null; then echo "WRITABLE $d"; rm -f "$d/.probe"; else echo "refused  $d"; fi; done'
 
           # WHICH base, before what it ships. The three mode-1777 directories below belong to the
-          # base image, so README.md's [B2-OPEN-2] paragraph has to name it — and round 1 of this
-          # work item named Debian, which neither digest-pinned FROM has ever been. The enumeration
+          # base image, so README.md's [B2-OPEN-2] paragraph has to name it — and round 1 of
+          # RE-243 named Debian, which neither digest-pinned FROM has ever been. The enumeration
           # that follows would catch such a re-pin, but not AS one: measured on
           # aspnet:9.0-bookworm-slim under this same USER 10001, the three 1777 directories are
           # identical in mode and owner and the walk returns nine paths — the six extras being
