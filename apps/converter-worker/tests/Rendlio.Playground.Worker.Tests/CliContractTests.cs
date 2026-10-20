@@ -187,7 +187,7 @@ public sealed class CliContractTests
         // change what the playground converts. AZURE_* stands for the managed-identity variables the
         // SDK reads.
         using var parent = new TemporaryEnvironment(
-            ("RENDLIO_LICENSE", "/etc/rendlio/Rendlio.license"),
+            ("RENDLIO_LICENSE", "/etc/rendlio/Rendlio.Sheets.license"),
             ("RENDLIO_FONTS_DIR", "/usr/share/fonts"),
             ("PLAY_STUB_EXIT", "5"),
             ("AZURE_CLIENT_ID", "00000000-0000-0000-0000-000000000000"));
