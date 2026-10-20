@@ -85,7 +85,7 @@ public sealed class SandboxPolicyTests
     public void The_fonts_dir_option_is_refused_whatever_it_is_set_to(string? value)
     {
         // §16 item 1 says "any fonts-dir flag", and the flag is repeatable and also takes a
-        // value on `rendlio fonts list` (FS-10 §2, §3) — so the option name alone decides.
+        // value on `rendlio sheets fonts list` (FS-10 §2, §3) — so the option name alone decides.
         SandboxPolicy.On.Validate("--fonts-dir", value).ShouldNotBeNull();
         SandboxPolicy.On.Validate("RENDLIO_FONTS_DIR", value).ShouldNotBeNull();
     }
