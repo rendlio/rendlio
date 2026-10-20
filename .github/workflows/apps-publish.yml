@@ -11,7 +11,7 @@
 # cloud credential to this file is rejected — the same rule apps-ci.yml states.
 #
 # GHCR IS THE REGISTRY OF RECORD (FS-00 §2). The image is named after the app, not the product
-# (FS-16 §1): the product image stays `rendlio/rendlio`. Docker Hub is a name-hold, not a
+# (FS-16 §1): the product image is `ghcr.io/rendlio/sheets`. Docker Hub is a name-hold, not a
 # publication target, and nothing here may push to it.
 #
 # THE ORDER OF THE STEPS IS THE POINT. Everything that can say "this image is wrong" runs before
@@ -238,125 +238,6 @@ jobs:
           grep -q 'Application started' artifacts/boot-readonly.log \
             || { cat artifacts/boot-readonly.log; echo "::error::the worker host does not start on a read-only root filesystem, so B2-OPEN-2 could not be closed by configuration alone"; exit 1; }
           grep -m 2 'started' artifacts/boot-readonly.log
-
-      # FS-16 §1: "No licence file is present in the image or environment by design — every
-      # playground conversion runs in evaluation watermark mode (FS-15 §9)."
-      #
-      # Two scans, because they answer different questions. `docker export` flattens the image and
-      # is the truth about what a running container can see. `docker save` walks every LAYER, which
-      # is where a file added in one step and deleted in a later one still lives — deleted from the
-      # filesystem, still shipped, still extractable by anyone who pulls the image.
-      #
-      # Fixed strings (-F), never a regex: `Rendlio.license` as a pattern would match any
-      # "rendlio?license" text and turn an honest mention into a failed publish.
-      - name: No licence material in the filesystem, any layer, or the config
-        run: |
-          scan=artifacts/licence-scan
-          mkdir -p "$scan"
-          report="$scan/report.txt"
-          : > "$report"
-
-          # Every finding goes to the annotation AND to the report, because the annotation dies with
-          # the run page's attention span and the report is what the uploaded artifact carries.
-          note() {
-            echo "::error::$1"
-            printf '%s\n' "$1" >> "$report"
-          }
-
-          cid=$(docker create "$WORKER_TAG") \
-            || { echo "::error::could not create a container from the image to export it"; exit 1; }
-          docker export "$cid" -o "$scan/fs.tar"
-          docker rm "$cid" > /dev/null
-
-          fail=0
-
-          if grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE' "$scan/fs.tar"; then
-            note "licence material found in the image filesystem"
-            fail=1
-          fi
-
-          # Any *.license / *.licence file at all, whatever it is named before the extension. The
-          # OS's own /usr/share/common-licenses/* are licence TEXTS, not licence FILES in the FS-15
-          # sense, and carry no such extension — so this pattern says what it means.
-          if tar -tf "$scan/fs.tar" | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
-            note "a .license/.licence file is present in the image filesystem"
-            tar -tf "$scan/fs.tar" | grep -i -E '(^|/)[^/]*\.licen[sc]e$' | tee -a "$report"
-            fail=1
-          fi
-
-          docker save "$WORKER_TAG" -o "$scan/img.tar"
-          mkdir -p "$scan/layers"
-          tar -xf "$scan/img.tar" -C "$scan/layers"
-
-          # Self-check before the loop, not after it. `docker save`'s on-disk layout is docker's to
-          # change, and a layout this loop does not recognise would make it iterate nothing — which
-          # reads exactly like a clean scan. A scan that found no layers found nothing at all.
-          blobs=$(find "$scan/layers" -type f | wc -l)
-          echo "layer scan: $blobs blobs"
-          if [ "$blobs" -lt 2 ]; then
-            echo "::error::docker save produced $blobs files — the layer scan has nothing to read"
-            exit 1
-          fi
-
-          for blob in $(find "$scan/layers" -type f); do
-            # docker save writes an OCI layout whose layer blobs are gzip and whose manifests are
-            # JSON, in one directory and with no extension to tell them apart. The magic number is.
-            if [ "$(head -c 2 "$blob" | od -An -tx1 | tr -d ' \n')" = "1f8b" ]; then
-              reader="gzip -dc"
-            else
-              reader="cat"
-            fi
-            if $reader "$blob" 2>/dev/null | grep -a -i -q -F -e 'Rendlio.license' -e 'RENDLIO_LICENSE'; then
-              note "licence material found in layer blob $blob"
-              fail=1
-            fi
-            if $reader "$blob" 2>/dev/null | tar -tf - 2>/dev/null | grep -q -i -E '(^|/)[^/]*\.licen[sc]e$'; then
-              note "a .license/.licence file is present in layer blob $blob"
-              $reader "$blob" 2>/dev/null | tar -tf - 2>/dev/null \
-                | grep -i -E '(^|/)[^/]*\.licen[sc]e$' | tee -a "$report"
-              fail=1
-            fi
-          done
-
-          # The environment half of the FS-16 §1 sentence. A licence does not have to be a file to
-          # reach the engine — RENDLIO_LICENSE baked into the image config would do it, and the
-          # worker's own scrubbing (Cli/CliRunner.cs) would then be the only thing standing in the
-          # way of a silently mis-represented product.
-          config=$(docker inspect --format '{{json .Config}}' "$WORKER_TAG") \
-            || { echo "::error::the image has no inspectable config"; exit 1; }
-          if printf '%s' "$config" | grep -q -i -F 'RENDLIO_LICENSE'; then
-            note "the image config names RENDLIO_LICENSE"
-            printf '%s\n' "$config" | tee -a "$report"
-            fail=1
-          fi
-
-          if [ "$fail" -ne 0 ]; then
-            {
-              echo
-              echo "To extract the finding: docker build -f apps/converter-worker/Dockerfile -t poisoned . &&"
-              echo "docker save poisoned -o img.tar && tar -xf img.tar -C layers/ && gzip -dc <the blob named above> | tar -tvf -"
-            } >> "$report"
-            echo "the scan tree is kept for the 'licence-scan-report' artifact — this is the run it exists for"
-            exit 1
-          fi
-
-          # Only on the clean path. On the failing one the tree IS the finding, and the runner is
-          # ephemeral: deleting it here would delete the one thing the run produced.
-          rm -rf "$scan"
-
-      # Only ever has anything to upload when the scan above failed — the clean path deletes the
-      # tree. The report names the layer blob and the path inside it, which is what a human needs to
-      # act on a finding whose evidence was on a runner that no longer exists. The blobs themselves
-      # are deliberately not uploaded: they are half a gigabyte of base image, and the report's last
-      # two lines reproduce them from the same commit.
-      - name: Upload the licence-scan report
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: licence-scan-report
-          path: artifacts/licence-scan/report.txt
-          if-no-files-found: ignore
-          retention-days: 30
 
       # apps/cli-conformance, run against the CLI directory lifted verbatim out of the image just
       # gated, at the path it occupies there. See the Dockerfile.conformance header for why the

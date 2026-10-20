@@ -306,7 +306,7 @@ public sealed class WorkerImageTests
             ImageName,
             Case.Sensitive,
             $"the publish workflow no longer names {ImageName}. Internal images are named after "
-            + "the app (FS-16 §1); the product image stays rendlio/rendlio.");
+            + "the app (FS-16 §1); the product image is ghcr.io/rendlio/sheets.");
 
         workflow.ShouldContain(
             "packages: write",
@@ -354,7 +354,7 @@ public sealed class WorkerImageTests
 
         // Both spellings, because they fail differently: a file in a layer, and a variable in the
         // config. FS-16 §1 forbids each, and the acceptance criterion names both by name.
-        foreach (string spelling in new[] { "Rendlio.license", "RENDLIO_LICENSE" })
+        foreach (string spelling in new[] { "Rendlio.Sheets.license", "RENDLIO_LICENSE" })
         {
             workflow.ShouldContain(
                 spelling,

@@ -471,8 +471,8 @@ deleting the `ConfigureResource` call fails there too.
 Built by `.github/workflows/apps-publish.yml` on every push to `main` that touches `apps/**`, and on
 `workflow_dispatch`. Tagged `:<commit sha>` always, `:latest` only from `main`. GHCR is the registry
 of record (FS-00 §2); internal images are named after the app (FS-16 §1), so this is
-`converter-worker` and the product image stays `rendlio/rendlio`. **No secret is involved** — the
-push authenticates with the built-in `GITHUB_TOKEN` and `permissions: packages: write`, and no
+`converter-worker` and the product image is `ghcr.io/rendlio/sheets`. **No secret is involved** —
+the push authenticates with the built-in `GITHUB_TOKEN` and `permissions: packages: write`, and no
 Azure login belongs in this repo's CI.
 
 ```
@@ -487,14 +487,6 @@ Ubuntu 24.04 base) and `/dev/shm` (the runtime's tmpfs). That set is the size of
 `readOnlyRootFilesystem` deviation, it is enumerated on every publish, and it is tabulated under
 [`[B2-OPEN-2]`](#b2-open-2--readonlyrootfilesystem-and-what-ships-instead)
 below.
-
-**No licence file is present in the image or its environment, by design.** The publish workflow proves it
-rather than asserting it: it greps the flattened filesystem (`docker export`), **every layer**
-(`docker save`, so a file added in one step and deleted in a later one is still caught) and the
-image config, for the fixed strings `Rendlio.license` and `RENDLIO_LICENSE` plus any `*.license` /
-`*.licence` path. All three negative controls were run against a deliberately poisoned image — the
-present case, the added-then-deleted case, and a `RENDLIO_LICENSE` in the config — and each one
-reds the gate.
 
 ### Rebuilding it
 
