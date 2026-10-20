@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Storage.Blobs;
@@ -107,22 +105,12 @@ public sealed class CleanupJobTests
     [Fact]
     public async Task A_malformed_storage_connection_stops_the_job_before_it_reaches_storage()
     {
-        // The connection string is the one setting the settings reader cannot check by looking at
-        // it: parsing it is the SDK's constructor. All three shapes below were measured against
-        // Azure.Storage.Blobs 12.29.1 — the first two throw FormatException ("No valid combination
-        // of account information found"), the third ArgumentNullException — and the first of them
-        // is the ordinary developer typo, `UseDevelopmentStorage=ture`, which is the whole of the
-        // documented local loop. None of them is a storage failure: nothing was sent.
-        //
-        // The third carries a key-shaped value, because what the refusal must NOT do is repeat it.
-        const string KeyShaped = "nOtaRealAccountKeyJustSomethingKeyShaped";
-
-        foreach (string malformed in new[]
-        {
-            "UseDevelopmentStorage=ture",
-            "DefaultEndpointsProtocol=https;AccountName=playstore",
-            "AccountName=;AccountKey=" + KeyShaped,
-        })
+        // The three shapes, and the measurement behind each, are in NotCredentials — which is where
+        // they have to live: they are the shapes this lane's credential scan hunts for, and that
+        // file is the one exemption cut for them. What is pinned here is the mapping: a setting the
+        // SDK's constructor cannot parse is exit 2 rather than an unhandled exception, and the
+        // refusal names the key without repeating the value.
+        foreach (string malformed in NotCredentials.Unparsable)
         {
             using StringWriter log = new();
 
@@ -139,7 +127,7 @@ public sealed class CleanupJobTests
 
             string reported = log.ToString();
             reported.ShouldContain(CleanupSettings.StorageConnectionKey, Case.Sensitive);
-            reported.ShouldNotContain(KeyShaped, Case.Sensitive);
+            reported.ShouldNotContain(NotCredentials.KeyShapedValue, Case.Sensitive);
         }
     }
 
@@ -180,21 +168,15 @@ public sealed class CleanupJobTests
     public async Task A_storage_endpoint_that_does_not_answer_exits_with_the_storage_code()
     {
         // A loopback port the OS just handed out and nothing is listening on, so the connection is
-        // refused immediately and on either platform.
+        // refused immediately and on either platform. Why that shape and not a proxy URI is argued
+        // where the string is built, in NotCredentials.
         //
-        // NOT `UseDevelopmentStorage=true;DevelopmentStorageProxyUri=…:<port>`, which looks like it
-        // would do this and does not: measured, the SDK takes the host out of that URI and puts
-        // Azurite's own 10000 back, so on a developer's machine the row would quietly sweep the
-        // real emulator and pass with exit 0. An explicit BlobEndpoint is the only form that
-        // carries a port. The signature is deliberate nonsense — no request gets far enough to be
-        // signed, and a real key has no business in a repository.
-        //
-        // What is pinned is the mapping: a storage failure is exit 1, and it is reported without
-        // the SDK's message, which is free to carry request detail.
+        // What is pinned here is the mapping: a storage failure is exit 1, and it is reported
+        // without the SDK's message, which is free to carry request detail.
         using StringWriter log = new();
 
         int exit = await CleanupJob.RunAsync(
-            Environment(connection: ClosedEndpointConnection()),
+            Environment(connection: NotCredentials.ClosedEndpointConnection()),
             new UnusableCredential(),
             TimeProvider.System,
             log);
@@ -234,27 +216,6 @@ public sealed class CleanupJobTests
             CleanupSettings.TtlMinutesKey => ttl,
             _ => null,
         };
-
-    /// <summary>
-    /// A connection string pointing at a loopback port nothing is listening on.
-    /// </summary>
-    /// <remarks>
-    /// The port comes from binding a socket to port 0 and closing it, so it is one the OS considered
-    /// free a moment ago rather than one this file guessed.
-    /// </remarks>
-    private static string ClosedEndpointConnection()
-    {
-        int port;
-        using (Socket probe = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
-        {
-            probe.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            port = ((IPEndPoint)probe.LocalEndPoint!).Port;
-        }
-
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"BlobEndpoint=http://127.0.0.1:{port}/devstoreaccount1;SharedAccessSignature=sv=2025-05-05&ss=b&srt=o&sp=d&sig=notasignature");
-    }
 
     private static async Task<BlobContainerClient> EnsureAsync(BlobServiceClient service, string name)
     {
