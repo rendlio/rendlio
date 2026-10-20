@@ -188,7 +188,7 @@ public sealed class SchemaValidatorSelfTests
             // pattern on warnings[].code.
             { "warning code that is not WNNNN", Replace(valid, "\"W9001\"", "\"OOPS\"", 1) },
             // const on engine.name.
-            { "engine name that is not Rendlio", Replace(valid, "\"name\": \"Rendlio\"", "\"name\": \"Someone Else\"", 1) },
+            { "engine name that is not Rendlio Sheets", Replace(valid, "\"name\": \"Rendlio Sheets\"", "\"name\": \"Someone Else\"", 1) },
         };
 
         return data;

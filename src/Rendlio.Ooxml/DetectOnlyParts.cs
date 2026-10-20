@@ -43,7 +43,7 @@ public static class DetectOnlyParts
     public const string CustomXmlKind = "Custom XML";
 
     private const string MacrosDetail =
-        "A VBA project is present (FS-01 §2.2). Rendlio never executes macros and never opens "
+        "A VBA project is present (FS-01 §2.2). Rendlio Sheets never executes macros and never opens "
         + "the project's bytes, so anything a macro would have produced at open time is absent "
         + "from the rendered output.";
 
@@ -58,7 +58,7 @@ public static class DetectOnlyParts
 
     private const string IgnoredDetail =
         "A connections, pivot-cache or custom-XML part is present and ignored (FS-01 §2.2). "
-        + "Rendlio refreshes none of them; pivot cells render from the cached values the sheet "
+        + "Rendlio Sheets refreshes none of them; pivot cells render from the cached values the sheet "
         + "already carries.";
 
     private const string CommentsDetail =

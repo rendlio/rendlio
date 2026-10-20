@@ -8,7 +8,12 @@ namespace Rendlio.Report;
 public sealed record EngineInfo(string Version, string ReleaseDate)
 {
     /// <summary>The product name. Fixed by FS-00 §2 and by the schema's <c>const</c>.</summary>
-    public const string Name = "Rendlio";
+    /// <remarks>
+    /// The display string, not a machine product id. Changing this value changes the
+    /// schema's <c>const</c> with it — the pair is the contract, and a report carrying one without
+    /// the other fails validation rather than drifting.
+    /// </remarks>
+    public const string Name = "Rendlio Sheets";
 }
 
 /// <summary>Identity of the input workbook (FS-09 §2).</summary>

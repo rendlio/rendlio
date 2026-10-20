@@ -1,7 +1,7 @@
 # PARSE/strict-namespace
 
 **Exercises:** FS-01 §2.3 — a workbook whose root element is in the **strict** ECMA-376
-namespace. Rendlio parses transitional only at M1–M4.
+namespace. Rendlio Sheets parses transitional only at M1–M4.
 
 **Registered under:** `F-PARSE-strict-ooxml` (FS-01 — "strict-namespace workbooks", M5).
 

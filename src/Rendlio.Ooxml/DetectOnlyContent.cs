@@ -45,7 +45,7 @@ internal sealed class DetectOnlyContent(ReportBuilder report, string sheetName)
 
     private const string PhoneticDisplayedDetail =
         "Phonetic (furigana) guide text is present and a rendered cell asks for it to be "
-        + "displayed (FS-01 §4.9, c/@ph). Rendlio does not lay out guide text until M5, so the "
+        + "displayed (FS-01 §4.9, c/@ph). Rendlio Sheets does not lay out guide text until M5, so the "
         + "cell renders its base text alone and the row is shorter than Excel would print it.";
 
     private readonly List<Hyperlink> _hyperlinks = [];

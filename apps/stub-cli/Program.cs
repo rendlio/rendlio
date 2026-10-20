@@ -336,7 +336,7 @@ int Finish(string status, int exitCode)
         var report = new Dictionary<string, object>
         {
             ["schemaVersion"] = "1.0",
-            ["engine"] = new { name = "Rendlio", version = stubVersion, releaseDate = stubReleaseDate },
+            ["engine"] = new { name = "Rendlio Sheets", version = stubVersion, releaseDate = stubReleaseDate },
             ["input"] = inputObj,
             ["options"] = new Dictionary<string, object> // free-form echo of effective values (FS-10 §7)
             {
@@ -372,7 +372,7 @@ int Finish(string status, int exitCode)
     }
     if (!seen.Contains("--quiet"))
     {
-        Console.Error.WriteLine($"Rendlio {stubVersion} (stub) → {(command == "diagnose" ? "diagnose" : output)} " +
+        Console.Error.WriteLine($"Rendlio Sheets {stubVersion} (stub) → {(command == "diagnose" ? "diagnose" : output)} " +
             $"({pageCount} pages, {(long)sw.Elapsed.TotalMilliseconds} ms) · {status} · exit {exitCode}");
     }
 
