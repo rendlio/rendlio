@@ -94,7 +94,7 @@ public sealed class SandboxPolicy
     private static readonly ImmutableArray<SandboxDenial> Rows =
     [
         // §16.1 and §12.4 — the user fonts directory, in both spellings FS-06 §1 step 1 admits.
-        // "Any fonts-dir flag": the flag is repeatable and `rendlio fonts list` takes it too
+        // "Any fonts-dir flag": the flag is repeatable and `rendlio sheets fonts list` takes it too
         // (FS-10 §2, §3), and matching the option name covers all of those uses.
         new("--fonts-dir", null, SandboxDenialReason.UserFontDirectory),
         new("RENDLIO_FONTS_DIR", null, SandboxDenialReason.UserFontDirectory),
