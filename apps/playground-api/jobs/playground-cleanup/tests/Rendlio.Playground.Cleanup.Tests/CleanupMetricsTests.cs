@@ -58,6 +58,29 @@ public sealed class CleanupMetricsTests
         measurements.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task Disposing_twice_is_safe_and_a_disposed_meter_records_nothing()
+    {
+        // Two facts about the `using` in CleanupJob.RunAsync, and the second is the one that
+        // matters. Disposing again is a no-op rather than a throw, so a future refactor that
+        // disposes on a failure path as well cannot turn a storage error into a crash. And a
+        // deletion recorded *after* disposal is silently lost — which is why the using scope has to
+        // enclose the whole sweep, and what a reader has to know before narrowing it.
+        (long total, int measurements, _, _, _) = await ObserveAsync(metrics =>
+        {
+            metrics.BlobDeleted();
+
+            metrics.Dispose();
+            Should.NotThrow(metrics.Dispose);
+
+            metrics.BlobDeleted();
+            return Task.CompletedTask;
+        });
+
+        total.ShouldBe(1);
+        measurements.ShouldBe(1, "the deletion recorded after disposal is lost, not counted");
+    }
+
     [AzuriteFact]
     public async Task The_counter_equals_the_number_of_blobs_the_sweep_deleted()
     {

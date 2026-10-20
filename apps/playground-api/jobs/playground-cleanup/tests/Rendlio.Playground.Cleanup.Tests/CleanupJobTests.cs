@@ -186,6 +186,31 @@ public sealed class CleanupJobTests
     }
 
     [Fact]
+    public async Task A_cancelled_run_exits_zero_and_says_it_was_cancelled()
+    {
+        // SIGTERM is how Container Apps stops a job, and the exit code is the only thing the
+        // schedule sees. The work item's rule is "non-zero only on storage errors", so a run cut
+        // short has to be a 0 that reports itself rather than a failure — otherwise every ordinary
+        // stop would page somebody. Needs no emulator: the sweep never reaches a request.
+        using CancellationTokenSource cancellation = new();
+        await cancellation.CancelAsync();
+        using StringWriter log = new();
+
+        int exit = await CleanupJob.RunAsync(
+            Environment(connection: Azurite.DevelopmentConnection),
+            new UnusableCredential(),
+            new StubTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56)),
+            log,
+            cancellation.Token);
+
+        exit.ShouldBe(CleanupJob.Success);
+
+        string reported = log.ToString();
+        reported.ShouldContain("cancelled=yes", Case.Sensitive);
+        reported.ShouldContain("done deleted=0", Case.Sensitive);
+    }
+
+    [Fact]
     public async Task Every_argument_is_required()
     {
         await Should.ThrowAsync<ArgumentNullException>(

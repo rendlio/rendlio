@@ -79,7 +79,13 @@ public sealed class StorageCoverageTests
         // `dotnet test` would be indistinguishable from a real regression.
         string[] plain =
         [
-            .. new[] { typeof(BlobTtlCleanerTests), typeof(CleanupJobTests), typeof(CleanupMetricsTests) }
+            .. new[]
+            {
+                typeof(BlobTtlCleanerTests),
+                typeof(CleanupJobTests),
+                typeof(CleanupMetricsTests),
+                typeof(EntryPointTests),
+            }
                 .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 .Where(method => method.GetCustomAttribute<FactAttribute>(inherit: true) is not null)
                 .Where(method => method.GetCustomAttribute<AzuriteFactAttribute>(inherit: true) is null)
@@ -93,6 +99,7 @@ public sealed class StorageCoverageTests
         [
             $"{nameof(BlobTtlCleanerTests)}.{nameof(BlobTtlCleanerTests.A_negative_ttl_is_refused)}",
             $"{nameof(BlobTtlCleanerTests)}.{nameof(BlobTtlCleanerTests.The_threshold_is_floored_to_a_whole_second)}",
+            $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_cancelled_run_exits_zero_and_says_it_was_cancelled)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_malformed_storage_connection_stops_the_job_before_it_reaches_storage)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_malformed_ttl_stops_the_job_before_it_reaches_storage)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.A_storage_endpoint_that_does_not_answer_exits_with_the_storage_code)}",
@@ -100,7 +107,9 @@ public sealed class StorageCoverageTests
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.Every_argument_is_required)}",
             $"{nameof(CleanupJobTests)}.{nameof(CleanupJobTests.No_configured_storage_stops_the_job)}",
             $"{nameof(CleanupMetricsTests)}.{nameof(CleanupMetricsTests.A_run_that_deletes_nothing_records_nothing)}",
+            $"{nameof(CleanupMetricsTests)}.{nameof(CleanupMetricsTests.Disposing_twice_is_safe_and_a_disposed_meter_records_nothing)}",
             $"{nameof(CleanupMetricsTests)}.{nameof(CleanupMetricsTests.The_counter_is_the_name_FS16_section_9_gives_it)}",
+            $"{nameof(EntryPointTests)}.{nameof(EntryPointTests.An_unconfigured_process_exits_with_the_configuration_code)}",
         ]);
     }
 }
