@@ -9,7 +9,7 @@ two disagree, FS-16 wins. Related specs that *are* in this repo: the CLI seam th
 in `docs/FS/FS-10-cli.md`, the report shape in `schemas/compat-report.v1.schema.json`, and the
 architecture and dependency rules in `docs/FS/FS-00-architecture.md`.
 
-This is Lane B. It is **not** the engine: nothing here ships inside `Rendlio` or `rendlio`, nothing
+This is Lane B. It is **not** the engine: nothing here ships inside `Rendlio.Sheets` or `rendlio`, nothing
 here is reachable from `src/`. A clean convert reports no warnings and exits 0.
 
 ---
