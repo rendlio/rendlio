@@ -482,9 +482,10 @@ Azure login belongs in this repo's CI.
 uid 10001               no /etc/passwd entry, no home, no shell; owns nothing the image installs
 ```
 
-Writable to that uid, and not this image's doing: `/var/tmp`, `/run/lock` (mode 1777 in the Debian
-base) and `/dev/shm` (the runtime's tmpfs). That set is the size of the `readOnlyRootFilesystem`
-deviation, it is enumerated on every publish, and it is tabulated under [`[B2-OPEN-2]`](#b2-open-2--readonlyrootfilesystem-and-what-ships-instead)
+Writable to that uid, and not this image's doing: `/var/tmp`, `/run/lock` (mode 1777 in the
+Ubuntu 24.04 base) and `/dev/shm` (the runtime's tmpfs). That set is the size of the
+`readOnlyRootFilesystem` deviation, it is enumerated on every publish, and it is tabulated under
+[`[B2-OPEN-2]`](#b2-open-2--readonlyrootfilesystem-and-what-ships-instead)
 below.
 
 **No licence file is present in the image or its environment, by design.** The publish workflow proves it
@@ -571,10 +572,19 @@ a write to `/tmp` must succeed, a write to either `/opt` directory must fail.
 
 **What it does not buy**, measured rather than characterised. Enumerated inside the built image
 (`find / -xdev -type d -writable`, plus a by-name probe for the mounts a `-xdev` walk cannot see),
-uid 10001 can write **four** paths — three mode-1777 directories the Debian base ships and one
-tmpfs the container runtime mounts. Measured on docker 29.5.3 against this branch's image, and
-alongside it what the missing control would actually have changed (`docker run --read-only` **is**
-`readOnlyRootFilesystem` at the OCI level; `--tmpfs /tmp` is the tmpfs B2-15 mounts):
+uid 10001 can write **four** paths — three mode-1777 directories the base ships and one tmpfs the
+container runtime mounts. That base is **Ubuntu 24.04 (noble)**, read out of `/etc/os-release` in
+the built image rather than inferred from a tag: the unsuffixed `aspnet:10.0` and `sdk:10.0` the two
+`FROM`s pin are both Ubuntu, and mcr publishes no Debian-flavoured .NET 10 variant of either
+(`aspnet:10.0-bookworm-slim` and `-trixie-slim` do not resolve; `aspnet:10.0-noble` does). It is
+named because the three directories are a fact about *that* base rather than about this image, so
+re-pinning a `FROM` is a reason to re-measure them. The enumeration below cannot see such a swap on
+its own — measured, `aspnet:9.0-bookworm-slim` ships the same three 1777 directories, same mode and
+same owner — so the publish also reads `/etc/os-release` out of the image and asserts it, and a
+re-pin reds that instead of quietly outdating this paragraph. Measured on docker 29.5.3
+against this branch's image, and alongside it what the missing control would actually have changed
+(`docker run --read-only` **is** `readOnlyRootFilesystem` at the OCI level; `--tmpfs /tmp` is the
+tmpfs B2-15 mounts):
 
 | Path | Whose it is | plain `docker run` | `--read-only` | `--read-only --tmpfs /tmp` |
 |---|---|---|---|---|
