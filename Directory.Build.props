@@ -23,7 +23,7 @@
          repo root. Accepting the licence is not made a condition of installing a package. -->
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
-    <!-- Nothing packs by default; Rendlio.Tool (M2) and the Rendlio facade (M4)
+    <!-- Nothing packs by default; Rendlio.Sheets.Tool (M2) and the Rendlio.Sheets library (M4)
          opt in with <IsPackable>true</IsPackable> in their own project files. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
