@@ -279,7 +279,7 @@ public sealed class RealRepositoryTests
         // (the engine reaches no network and spawns nothing) whatever it was added for.
         //
         // Every path here is asserted against the pins file's own labels rather than a literal
-        // list, so a sixth lane directory needs no edit and an engine one fails on arrival.
+        // list, so a further lane directory needs no edit and an engine one fails on arrival.
         DependencyPolicy policy = LoadPolicy();
 
         (string Id, string Project)[] scoped =

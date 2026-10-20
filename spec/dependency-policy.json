@@ -104,6 +104,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -119,6 +121,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -132,6 +136,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -145,6 +151,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -158,6 +166,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -173,6 +183,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -188,6 +200,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -209,6 +223,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -223,6 +239,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -237,6 +255,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -251,6 +271,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -265,6 +287,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -279,6 +303,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -293,6 +319,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -342,6 +370,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -392,6 +422,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -418,6 +450,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -445,6 +479,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -458,6 +494,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -471,6 +509,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -484,6 +524,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -497,6 +539,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -510,6 +554,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -523,6 +569,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -537,6 +585,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -550,6 +600,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -564,6 +616,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -578,6 +632,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -591,6 +647,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -604,6 +662,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -617,6 +677,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -631,6 +693,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -644,6 +708,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -658,6 +724,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -671,6 +739,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -684,6 +754,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -697,6 +769,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -710,6 +784,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -723,6 +799,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -750,6 +828,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -764,6 +844,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -779,6 +861,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -794,6 +878,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -851,6 +937,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -864,6 +952,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -877,6 +967,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -890,6 +982,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -903,6 +997,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -916,6 +1012,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -929,6 +1027,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -942,6 +1042,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -972,6 +1074,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -1000,6 +1104,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -1056,6 +1162,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -1085,6 +1193,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests"
       ],
@@ -1098,6 +1208,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -1127,6 +1239,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -1163,6 +1277,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/src/Rendlio.Playground.Email",
@@ -1192,6 +1308,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
@@ -1206,6 +1324,8 @@
       "projects": [
         "apps/converter-worker/src/Rendlio.Playground.Worker",
         "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests",
+        "apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests",
         "apps/playground-api/src/Rendlio.Playground.Api",
         "apps/playground-api/tests/Rendlio.Playground.Api.Tests",
         "apps/playground-email/tests/Rendlio.Playground.Email.Tests"
