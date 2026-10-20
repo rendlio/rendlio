@@ -241,6 +241,26 @@ carry an ad-hoc `Skip`, and no storage row may be a plain `[Fact]`.
 service's operational switches, and this is the suite's own configuration — the same category as the
 conformance suite's `CLI_UNDER_TEST`.
 
+### The lane's credential scan reads this job too
+
+Being nested under `apps/playground-api/` is not only a CODEOWNERS arrangement. The lane's
+`LaneCredentialTests` greps every committed text file beneath that root for the shapes that carry
+storage key material — account keys, SAS signatures, endpoint-and-key connection strings — so this
+job's files are in that walk, which is the right answer: the guard exists precisely for the work
+item that lands an Azure adapter with a connection string in reach.
+
+This job's start-up refusals, though, are refusals *about* connection strings, and a suite that
+could not write a malformed one down could not test them. So the deliberately-fake shapes are
+gathered in `tests/Rendlio.Playground.Cleanup.Tests/NotCredentials.cs`, and that one file is named
+in the scanner's exemption list — the same treatment the scanner already gives its own source. Two
+consequences worth knowing before adding a row:
+
+- **`CleanupJobTests.cs` is still scanned**, and the lane asserts that it is. A credential-shaped
+  literal belongs in `NotCredentials.cs` or nowhere.
+- **The exemption is a path, not a prefix.** Widening it to `jobs/**` would silently un-guard every
+  future job in this lane, so the lane has a row that fails if an entry stops naming one committed
+  file. A second job that needs the same room adds its own file and its own line.
+
 ---
 
 ## Two things this work item could not finish, stated rather than left to be discovered
