@@ -143,11 +143,21 @@ land" could not cover — `Azure.Core` and the `Microsoft.Extensions.*` abstract
 rows now name the FS-16 §6 retention job's two project directories —
 `apps/playground-api/jobs/playground-cleanup/src/Rendlio.Playground.Cleanup` and
 `…/tests/Rendlio.Playground.Cleanup.Tests` — beside `apps/playground-api`'s own two, B3's three and
-`apps/converter-worker/`'s two. That is **all nineteen**, each on the identical nine-entry list, so
-a playground project resolving one is no longer `DEP008`. All nineteen and not merely the sixteen
-the job actually resolves, because `Adr009CensusTests` holds every shared row to one *identical*
-list — widening only the rows a gate reports red splits that list and reds a different lane's
-suite instead.
+`apps/converter-worker/`'s two. That is **all nineteen**, so a playground project resolving one is
+no longer `DEP008`. Those nine are a floor and not the whole list, and the floor is the durable
+half: **all nineteen name at least the nine, and every entry beyond them is a directory whose lock
+file resolves the id.** Read the cardinals off `spec/dependency-policy.json` rather than from here,
+because the next lane directory to land moves them — as of this revision three of the nineteen
+carry exactly the nine, eight add `apps/playground-email`'s test directory and eight add both of
+its directories, which is RE-442 below. All nineteen and not merely the sixteen the job actually
+resolves, because `Adr009CensusTests` holds every shared row to one *identical* list, equal to
+ADR-009 §Containment's own printed block — widening only the rows a gate reports red splits that
+list and reds a different lane's suite instead. The three-way split above is the state that census
+is in right now, and **no edit to ADR-009's prose closes it**: no single printed block matches three
+different lists, and squaring them means either widening rows onto directories that do not resolve
+the id or moving the assertion. That call is filed against ADR-009 and is not a licence question.
+What a companion item on this side owes is all nineteen in one change, so that it never adds a
+shape of its own.
 B2-04b is the item that spent `apps/converter-worker/`'s share of it: the worker takes
 `Azure.Storage.Blobs` and `Azure.Storage.Queues`, its suite takes those plus
 `Testcontainers.Azurite`, and `licence-gate check --require-nuspec` is clean on all of it. B2-14

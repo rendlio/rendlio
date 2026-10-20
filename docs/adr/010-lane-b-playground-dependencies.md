@@ -196,6 +196,9 @@ this widening, and each wants strictly more rows than the one before:
   `Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` requires all **19**
   shared rows to carry one *identical* `projects` list, equal to ADR-009 §Containment's own printed
   directory block. Widening only the 16 the two gates above reach splits that list 16/3 and reds it.
+  Satisfying it is *not* the same as a companion item's job being done, and the "Widen the 19 shared
+  rows" bullet of "What still had to land" is why: RE-442 already split the 19 three ways, so that
+  assertion is red whatever a companion item does here. What one owes is not to add a fourth shape.
   **This is the one to remember**, because it is the one the engine suite cannot see:
   `Rendlio.Commerce.Tests` is outside `rendlio.sln`, so a green `dotnet test rendlio.sln` says
   nothing about it, `dotnet format rendlio.sln` never reads it, and its only CI lane is Linux-only.
@@ -232,10 +235,14 @@ called for went in with it: the 19 shared rows' `projects` lists came to name th
 project directories alongside B3's three, and these 44 became `projects-only` on the same two — with
 the five Azure-storage-family rows on all five of those directories (see "Containment"). RE-241 then
 scaffolded `apps/converter-worker`, and RE-358 widened all 63 of those rows onto its two directories
-in the same merge window, taking that five-directory set to seven. B2-12 then added the FS-16 §6
-retention job under `apps/playground-api` and RE-376 widened 63 of those rows onto *its* two, taking
-the set to nine — the same companion-item shape for a new project directory as for a new lane root,
-which is the paragraph in "Containment" above. What did **not** land is the pin
+in the same merge window, taking that five-directory set to seven. RE-442 then widened part of the
+closure onto `apps/playground-email` and **split** the five: `Azure.Storage.Queues`,
+`Azure.Storage.Common` and `System.IO.Hashing` took both of its directories, `Azure.Data.Tables` and
+`Azure.Storage.Blobs` took neither. B2-12 then added the FS-16 §6 retention job under
+`apps/playground-api` and RE-376 widened 63 of those rows onto *its* two — nine directories now for
+that second pair and eleven for the first three, which is the split "Containment" prints. Same
+companion-item shape for a new project directory as for a new lane root, which is the paragraph in
+"Containment" above. What did **not** land is the pin
 half, and the list at the end of this section says why — measured on the lane's committed lock files
 rather than assumed.
 
