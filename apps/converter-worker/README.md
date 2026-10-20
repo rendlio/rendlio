@@ -517,7 +517,7 @@ docker run --rm rendlio-conformance:dev
 project's box is that box.** The conformance image's SDK stage restores the test project; the worker
 image's build stage restores `Rendlio.Playground.Worker`, whose packages §Dependencies above
 enumerates and whose lock file carries everything under them. The count belongs there and not in
-this paragraph, which carried one until a later work item lengthened the list without finding it.
+this paragraph, which carried one until a later change lengthened the list without finding it.
 Only the stub-CLI publish still takes nothing, which is why the failure lands on the *second* of the
 two publishes and not the first. Behind an intercepting proxy both die with
 `NU1301 … certificate chain: PartialChain` — the condition `tools/linux-gate/README.md` §4
@@ -588,30 +588,41 @@ input that moves between two builds of the same commit is the file
 partial methods this project declares: it comes out the same length with the same lines every time —
 sorted-identical as a multiset — with its `partial class` blocks **in a different order**. Different
 source text is a different compilation hash, so the MVID moves. The PDB carries a *compressed* copy
-of that text, so a reordering that changes not one character still compresses to a different size —
-which is the PDB length the table above calls a few bytes — and the DLL carries that PDB's signature
-and checksum in its own debug directory. IL and metadata, which the compiler emits in canonical
-order, do not move at all, and that is why the difference stops at the identity fields. The CLI the
-table's first row calls byte-identical declares no `[LoggerMessage]` method at all.
+of that text, so a reordering that changes not one character re-compresses to different bytes, and
+often to a different length — which is the PDB length the table above calls a few bytes — and the
+DLL carries that PDB's signature and checksum in its own debug directory. IL and metadata, which the
+compiler emits in canonical order, do not move at all, and that is why the difference stops at the
+identity fields.
+
+The CLI the table's first row calls byte-identical declares no `[LoggerMessage]` method at all, but
+declaring none is not what buys it that. `Rendlio.Playground.Telemetry.dll`, which the worker's own
+publish produces, declares them and still comes out byte-identical across a forced rebuild: its all
+sit in one partial class, so the generator emits a single block and there is no order to permute.
+The worker's are spread across several classes, and that is the difference.
 
 None of it needs a container, and that is where anyone picking this up should start — build the
 worker twice into two directories and compare the emitted `LoggerMessage.g.cs`:
 
 ```bash
 dotnet build apps/converter-worker/src/Rendlio.Playground.Worker --no-incremental \
-  -p:UseSharedCompilation=false -p:EmitCompilerGeneratedFiles=true \
+  -p:EmitCompilerGeneratedFiles=true \
   -p:CompilerGeneratedFilesOutputPath=<a fresh directory>
 ```
 
-`-p:UseSharedCompilation=false` is what makes it show: the Roslyn build server would otherwise serve
-both builds out of one process, where the order holds still.
+Those two properties are the whole of it. `-p:UseSharedCompilation=false` stood here as what makes
+the variation show, and it does not: four builds served by one Roslyn build server — same pid, same
+start time, that process billing CPU for each — emitted four different orders. So the order moves
+between *compilations* rather than between compiler processes, and keeping the build server on is
+not a lever on it.
 
 Earlier readings of this paragraph blamed SourceLink and the root props' `EmbedUntrackedSources`
 instead, and the measurement that refutes them was already here: `-p:EmbedUntrackedSources=false`
-does **not** remove the variation. Chasing the generator further would mean changing a repo-wide
+does **not** remove the variation. What *does* move the order is deliberately not named above: this
+paragraph has now stated two causes and measurement refuted both, and a third guess costs its reader
+the cycle it was written to save. Chasing the generator further would mean changing a repo-wide
 determinism setting from a Lane B PR, which rule 1 forbids and which this image is the wrong place
-to decide. It is filed as its own work item — one that starts at the generator's emission order and
-not at SourceLink.
+to decide. It is filed as its own item, **RE-413** — one that starts at the generator's emission
+order and not at SourceLink.
 
 ### `[B2-OPEN-2]` — `readOnlyRootFilesystem`, and what ships instead
 

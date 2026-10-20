@@ -77,7 +77,7 @@ RUN dotnet publish apps/converter-worker/src/Rendlio.Playground.Worker/Rendlio.P
 #     are a supply-chain control, and an image build that ignored them would be the one build in
 #     the repo allowed to resolve something nobody reviewed. The worker's PackageReferences are
 #     what that now guards. The count lives in that .csproj and not here — this comment carried
-#     one until a later work item lengthened the list without finding it, which is also why the
+#     one until a later change lengthened the list without finding it, which is also why the
 #     assertion in WorkerImageTests reads the project file. The stub CLI beside it still takes none.
 #   PublishDocumentationFiles — GenerateDocumentationFile is on repo-wide for IDE0005's sake, and
 #     the resulting .xml is developer documentation with no consumer inside a container. Dropping

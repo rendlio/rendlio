@@ -45,8 +45,8 @@ public sealed class WorkerImageTests
 
     /// <summary>
     /// The distribution those three mode-1777 directories come from, as the README's B2-OPEN-2
-    /// paragraph names it and as the publish reads it out of the image. Round 1 of this work item
-    /// said Debian in four places; neither digest-pinned <c>FROM</c> has ever been Debian.
+    /// paragraph names it and as the publish reads it out of the image. Round 1 of RE-243 said
+    /// Debian in four places; neither digest-pinned <c>FROM</c> has ever been Debian.
     /// </summary>
     private const string BaseDistribution = "Ubuntu 24.04";
 
@@ -93,7 +93,7 @@ public sealed class WorkerImageTests
     /// <summary>
     /// The generator whose emission order is the measured cause of the worker assembly's
     /// irreproducibility, and therefore the input that section has to name. The paragraph is the
-    /// task description for the work item that owns the chase (RE-413), so naming the wrong input there does
+    /// task description for RE-413, which owns the chase, so naming the wrong input there does
     /// not cost a sentence — it costs that item's whole first cycle, spent where measurement says
     /// there is nothing to find.
     /// </summary>
@@ -398,7 +398,7 @@ public sealed class WorkerImageTests
     [Fact]
     public void Given_the_deviation_record_names_a_writable_set_When_the_publish_is_read_Then_it_enumerates_that_set_inside_the_image()
     {
-        // The B2-OPEN-2 write-up is a deliverable of this work item, and it is the document a
+        // The B2-OPEN-2 write-up is a deliverable of RE-243, and it is the document a
         // future engineer reads at ACA Sandboxes (PLAY-12, M5) to decide what readOnlyRootFilesystem
         // still buys. A round-1 review found it claiming one writable path where the built image had
         // four — a claim no gate measured, in a lane whose standard two sections above is "measured".
@@ -434,7 +434,7 @@ public sealed class WorkerImageTests
         //
         // Sliced, not searched whole: the uid summary above the deviation record names the base too,
         // and a whole-file search is satisfied by that copy while the record itself says Debian —
-        // which is not hypothetical. It is the finding this work item was sent back for.
+        // which is not hypothetical. It is the finding RE-243 was sent back for.
         string deviation = Section(readme, DeviationHeading);
 
         // Self-check: the slice has to STOP at the next heading. One that ran to the end of the file
@@ -1015,7 +1015,7 @@ public sealed class WorkerImageTests
     [Fact]
     public void Given_the_determinism_paragraph_describes_another_task_When_it_is_read_Then_it_names_the_varying_input_and_counts_no_sources()
     {
-        // This paragraph is the whole of what the work item that owns the irreproducibility reads
+        // This paragraph is the whole of what RE-413, which owns the irreproducibility, reads
         // before it starts, and it was wrong in both halves at once: it said the PDB "embeds all
         // twenty source files", which is not the document count, not the tracked-source count and
         // not the embedded count — and it named SourceLink and EmbedUntrackedSources as the cause,
@@ -1070,7 +1070,7 @@ public sealed class WorkerImageTests
             Case.Sensitive,
             $"the '{DeterminismHeading}' section does not name '{DeterminismCause}' while "
             + $"{declaring} of this project's {sources.Length} sources declare one. The section is "
-            + "another work item's description, and one that does not name the varying input sends it "
+            + "RE-413's task description, and one that does not name the varying input sends it "
             + "back to SourceLink, where the measurement recorded here says there is nothing.");
 
         // How many there are, negatively.
