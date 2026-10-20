@@ -105,9 +105,9 @@ naming rather than waving through:
 
 ## Containment
 
-Every one of the 44 entries carries `"restriction": "projects-only"`. Thirty-nine of them name
-exactly six project directories — this lane's two services, each with its src and its tests, plus
-the FS-16 §6 retention job B2-12 added as a third project pair under `apps/playground-api`:
+Every one of the 44 entries carries `"restriction": "projects-only"`, and **every one names at
+least these six project directories** — this lane's two services, each with its src and its tests,
+plus the FS-16 §6 retention job B2-12 added as a third project pair under `apps/playground-api`:
 
 ```
 apps/converter-worker/src/Rendlio.Playground.Worker
@@ -118,10 +118,19 @@ apps/playground-api/src/Rendlio.Playground.Api
 apps/playground-api/tests/Rendlio.Playground.Api.Tests
 ```
 
-**Five are exceptions, and every one widened rather than narrowed** — each names B3's three lane
-directories as well, nine in all, and all five carry the identical list:
+**Twenty-seven name exactly those six.** The other seventeen widened rather than narrowed, and
+every one of them is a **superset** of the block above — a `projects` list here has only ever grown,
+and each growth records a directory that actually resolves the id:
 
-| id | what made `apps/licence-service` a consumer |
+| rows | what they add | why |
+| --- | --- | --- |
+| 12 | `apps/playground-email/tests/Rendlio.Playground.Email.Tests` — **seven in all** | RE-442. These twelve are the whole `Testcontainers` stack — the module, its base package, `Docker.DotNet.Enhanced` (7), `SSH.NET`, `BouncyCastle.Cryptography`, `SharpZipLib` — and B2-13's suite resolves every one of them. Its `src` resolves none, which is why only the test directory joins. |
+| 3 | both `apps/playground-email` directories — **eight in all** | `Azure.Storage.Queues`, `Azure.Storage.Common`, `System.IO.Hashing`: B2-13 drains the FS-16 §7 `emails` **queue**, so the queue client and its two transitives reach that service's `src` as well as its tests. No tables and no blob store, which is why `Azure.Data.Tables` and `Azure.Storage.Blobs` stay on the six. |
+
+The five Azure-storage rows also once named an earlier service's three directories; that service was
+same five, as "the five ADR-010 rows this lane reaches":
+
+| id | why B3's lane resolves it |
 | --- | --- |
 | `Azure.Data.Tables` | RE-260 — `Direct`, for the five FS-18 §6 tables |
 | `Azure.Storage.Blobs` | ADR-009 §Containment — `Direct`, the FS-18 blob store |
@@ -129,7 +138,10 @@ directories as well, nine in all, and all five carry the identical list:
 | `Azure.Storage.Common` | transitive under both `Azure.Storage.Blobs` and `Azure.Storage.Queues` |
 | `System.IO.Hashing` | transitive under `Azure.Storage.Common` |
 
-One row serves both lanes; ADR-009 §Containment carries the same list.
+One row serves both lanes. **Read the cardinals above as of this revision, not as a constant:**
+every new lane project directory that resolves one of these ids moves them, in the companion
+M1-queue item that adds it — which is what RE-442 did to the "thirty-nine on six / five on nine"
+this section read before B2-13 landed.
 
 The moment one of them appears in any other project's lock file, `tools/licence-gate` fails with
 DEP008. That is the FS-00 §9 property that matters here — the engine has no network and spawns
@@ -258,13 +270,14 @@ tense have arrived. Because `--require-nuspec` cross-checks a *resolved* package
 now covers **26** of these 44 pins — the 25 that `apps/converter-worker`'s suite resolves, plus
 `Azure.Data.Tables`, which only the API side reaches — so DEP011 and DEP013 are live for those 26
 and still dormant for the other **18**. And the count is now checkable against the lane rather
-than only against a scratch restore: the four playground lock files resolve **26** distinct ids of
-this closure (a different 26 — 10 of the 44 pinned here and 16 of the 19 shared), all six together
-reach **45** of the 63 (the same 26 pins and all 19 shared), and outside the closure they add only
-the 18 ids of the engine's test set — nothing this ADR would have had to pin. There is no upstream
-drift to report yet, and the 18 closure ids no lane lock file resolves are exactly the 18 pins the
-cross-check is dormant for: the pin is what keeps each of them from arriving at an unreviewed
-version on the day something does reference it.
+than only against a scratch restore: the four lock files under `apps/playground-api/` — the
+service's two and the retention job's two — resolve **26** distinct ids of this closure (a
+different 26 from the pins above: 10 of the 44 pinned here and 16 of the 19 shared), the **six**
+under this ADR's two lane roots together reach **45** of the 63 (the 26 pins and all 19 shared),
+and outside the closure they add only the 18 ids of the engine's test set — nothing this ADR would
+have had to pin. There is no upstream drift to report yet, and the 18 closure ids no lane lock file
+resolves are exactly the 18 pins the cross-check is dormant for: the pin is what keeps each of them
+from arriving at an unreviewed version on the day something does reference it.
 
 The closure of the twelve direct packages is **63** ids at the versions pinned above — 12 `Direct`
 plus 51 transitive — so 44 of it is pinned here and the other **19** are not:
@@ -301,12 +314,16 @@ mechanisms:
 
 So of the four things the companion M1-queue item had to weigh, two landed and two did not:
 
-- **Widen the 19 shared rows** — done, and widened twice more since: they carry the nine-directory
-  list in "Containment", the same one the five exceptions below carry.
-- **Tighten these 44 to `projects-only`** — done: **39** on the six directories in "Containment",
-  and the **five** exceptions there — `Azure.Data.Tables`, the three `Azure.Storage.*` members and
-  `System.IO.Hashing` — on all nine, because B3's lane resolves those five too. Earlier revisions
-  of this bullet said "40 ... and the four"; "Containment" holds the authority and measures 39 + 5.
+- **Widen the 19 shared rows** — done, and widened three times since. They do **not** carry one
+  list: **8** name eleven directories, **8** name ten, and **3** name nine, the difference being
+  which of `apps/playground-email`'s two directories resolves the id (RE-442). All 19 name B3's
+  three and all six in "Containment".
+- **Tighten these 44 to `projects-only`** — done, and the cardinals are "Containment"'s, which
+  holds the authority: **27** on exactly the six directories there, **12** on those six plus
+  `apps/playground-email`'s test directory, **2** on nine and **3** on eleven. 27 + 12 + 2 + 3 = 44.
+  Two earlier revisions of this bullet — "40 ... and the four", then "39 ... and the five on all
+  nine" — were each true of the tree that wrote them and falsified by the next lane directory to
+  land. Re-measure this line rather than editing one digit of it.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
   All eight playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
   but resolving an id is not the same as needing it pinned. What the pin would cost is **more than
