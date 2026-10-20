@@ -184,7 +184,7 @@ Ubuntu 24.04.4 LTS, .NET SDK 10.0.400 inside `mcr.microsoft.com/dotnet/sdk:10.0`
 
 | Run | Result |
 |---|---|
-| `apps` | 270 + 81 + 58 = **409** tests, 0 failed, **12 skipped**; build 0 warnings. See the paste below for the split, and read the split rather than the total: three assemblies move independently and a single number goes stale the moment any one of them grows. The Windows run against a live Azurite with `CLEANUP_REQUIRE_STORAGE=1` gives the same 409 and skips none — the twelve are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite"), and `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
+| `apps` | 425 + 81 + 63 = **569** tests, 0 failed, **14 skipped**; build 0 warnings. See the paste below for the split, and read the split rather than the total: three assemblies move independently and a single number goes stale the moment any one of them grows. The Windows run against a live Azurite with `CLEANUP_REQUIRE_STORAGE=1` gives the same 569 and skips none — the fourteen are the `playground-cleanup` suite's storage rows, which take Azurite as given (see §5, "No Azurite"), and `CLEANUP_REQUIRE_STORAGE` in `apps-ci.yml` is what stops that skip being silent where it matters |
 | `engine` | `test-gate: 26 assemblies reported, 10080 tests executed, none aborted, none short.` — including the two `net8.0` legs, on the runtime this installs |
 | `apps`, with `b156759c` reverted in the working tree | `SampleGalleryTests.An_asset_path_that_escapes_the_configured_base_is_refused(path: "/a/t.png", expected: "relative path")` **failed** — the message was "…of a is absolute; asset references are pa…" |
 | the same reverted tree, Windows `dotnet test` | 21 of 21 **passed** |
@@ -198,16 +198,19 @@ rather than only that the total did:
 linux-gate: Ubuntu 24.04.4 LTS, .NET SDK 10.0.400
 linux-gate: apps/apps.sln, Release
     0 Warning(s)
-Passed!  - Failed: 0, Passed: 270, Skipped:  0, Total: 270 - Rendlio.Playground.Api.Tests.dll
+Passed!  - Failed: 0, Passed: 425, Skipped:  0, Total: 425 - Rendlio.Playground.Api.Tests.dll
 Passed!  - Failed: 0, Passed:  81, Skipped:  0, Total:  81 - Rendlio.CliConformance.Tests.dll
-Passed!  - Failed: 0, Passed:  46, Skipped: 12, Total:  58 - Rendlio.Playground.Cleanup.Tests.dll
+Passed!  - Failed: 0, Passed:  49, Skipped: 14, Total:  63 - Rendlio.Playground.Cleanup.Tests.dll
 linux-gate: PASS — apps/apps.sln (Release) on Linux
 ```
 
 Re-measure this row end to end when you touch it. Incrementing it by the rows your own branch added
 is how it went stale before: `apps/playground-api`'s suite grew from 134 to 269 in a branch that
 never ran this gate, and two later branches carried the 134 forward while editing the number beside
-it.
+it. It happened again, more quietly, between two rounds of one branch: `270` was measured, and then
+a rebase brought `apps/playground-api`'s suite to 425 without anybody re-running the gate, so the
+row was wrong by 155 tests while reading as freshly taken. **A rebase invalidates this row exactly
+as an edit does** — the number describes the merged tree, not your diff.
 
 After a leg run, `git status` is unchanged, the Windows `bin/` outputs are byte- and
 timestamp-identical, and a Windows `dotnet test --no-build` still runs the Windows-built assemblies.

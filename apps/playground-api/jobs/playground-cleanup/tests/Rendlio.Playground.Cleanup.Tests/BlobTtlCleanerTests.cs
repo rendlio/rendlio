@@ -1,3 +1,5 @@
+using Azure.Core;
+using Azure.Core.Pipeline;
 using Azure.Storage.Blobs;
 
 namespace Rendlio.Playground.Cleanup.Tests;
@@ -193,6 +195,46 @@ public sealed class BlobTtlCleanerTests : IDisposable
         (await ScratchStorage.NamesAsync(container)).ShouldBe(["job/input.xlsx"]);
     }
 
+    [AzuriteFact]
+    public async Task A_sweep_cancelled_part_way_through_a_container_keeps_what_it_had_deleted()
+    {
+        // The other half of SIGTERM, and the half nothing else reaches: cancellation arriving
+        // *inside* a container rather than between two. The row above cancels first and so exercises
+        // the loop guard; this one lets the sweep delete a blob and then pulls the token, which is
+        // what Container Apps does to a run that is half way through. What was deleted has to stay
+        // deleted and stay reported — that is the whole benefit of a predicate with no state behind
+        // it, and it is the branch that carries the claim.
+        //
+        // Deterministic, not timed: a pipeline policy cancels the token when the first DELETE's
+        // response comes back, so the sweep is always torn at the same point.
+        BlobContainerClient container = await _storage.CreateAsync("torn");
+        DateTimeOffset written = await ScratchStorage.WriteAsync(container, "a/input.xlsx");
+        await ScratchStorage.WriteAsync(container, "b/input.xlsx");
+        await ScratchStorage.WriteAsync(container, "c/input.xlsx");
+
+        using CancellationTokenSource cancellation = new();
+        BlobClientOptions options = new(BlobTtlCleaner.ServiceVersion);
+        options.AddPolicy(new CancelOnFirstDeletePolicy(cancellation), HttpPipelinePosition.PerCall);
+
+        BlobTtlCleaner cleaner = new(
+            new BlobServiceClient(Azurite.ConnectionString, options),
+            new StubTimeProvider(written.AddMinutes(61)),
+            _metrics);
+
+        CleanupOutcome outcome = await cleaner.SweepAsync(
+            [container.Name],
+            TimeSpan.FromMinutes(60),
+            cancellation.Token);
+
+        outcome.Cancelled.ShouldBeTrue();
+        outcome.Containers.Count.ShouldBe(1, "the container the sweep was inside is still reported");
+        outcome.Containers[0].Exists.ShouldBeTrue();
+        outcome.Containers[0].Deleted.ShouldBe(1, "the one delete that landed before the token was pulled");
+
+        // And the service agrees: two of the three are still there for the next quarter-hour's run.
+        (await ScratchStorage.NamesAsync(container)).Count.ShouldBe(2);
+    }
+
     [Fact]
     public void The_threshold_is_floored_to_a_whole_second()
     {
@@ -256,4 +298,33 @@ public sealed class BlobTtlCleanerTests : IDisposable
 
     private BlobTtlCleaner Cleaner(DateTimeOffset? now = null) =>
         new(_storage.Service, new StubTimeProvider(now ?? DateTimeOffset.UtcNow), _metrics);
+
+    /// <summary>
+    /// Cancels a token once the first <c>DELETE</c> of a sweep has been answered.
+    /// </summary>
+    /// <remarks>
+    /// A timer would make the row a fact about how fast the emulator answered. This makes it a fact
+    /// about the job: the tear always falls after exactly one delete, whatever the machine is doing.
+    /// <c>OnReceivedResponse</c> rather than <c>OnSendingRequest</c> so the delete that has already
+    /// been counted is one the service completed.
+    /// </remarks>
+    private sealed class CancelOnFirstDeletePolicy : HttpPipelineSynchronousPolicy
+    {
+        private readonly CancellationTokenSource _cancellation;
+
+        internal CancelOnFirstDeletePolicy(CancellationTokenSource cancellation)
+        {
+            _cancellation = cancellation;
+        }
+
+        public override void OnReceivedResponse(HttpMessage message)
+        {
+            ArgumentNullException.ThrowIfNull(message);
+
+            if (message.Request.Method == RequestMethod.Delete)
+            {
+                _cancellation.Cancel();
+            }
+        }
+    }
 }
