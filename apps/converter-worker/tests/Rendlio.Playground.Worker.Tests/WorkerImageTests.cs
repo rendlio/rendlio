@@ -781,6 +781,70 @@ public sealed class WorkerImageTests
         }
     }
 
+    [Fact]
+    public void Given_the_same_claim_was_written_in_two_files_When_every_lane_document_is_read_Then_none_of_them_makes_it_again()
+    {
+        // The sentence RE-243 corrected was written TWICE — in README.md's rebuild caveat, and in
+        // the Dockerfile comment that explains why RestoreLockedMode is passed — and the correction
+        // rightly changed both. The assertion above holds one of the two, and only inside one
+        // section. Measured: reverting the Dockerfile's copy to "(Both projects take zero packages
+        // today; the assertion is what keeps that true.)", or leaving the caveat alone and writing
+        // the same sentence one heading further down under §"What 'reproducibly' does and does not
+        // mean here", leaves every other fact in this class green. Either way the reader who meets
+        // NU1301 is told the image is immune, which is what the correction was for.
+        //
+        // That is the base-name pair's defect a third time — a claim held where it happened to be
+        // written rather than wherever it can be written — so this fact is scoped to the lane's
+        // documents WHOLE and takes no view on which of them says it. It is deliberately weaker
+        // than the assertion above and deliberately wider: that one also requires the caveat to
+        // NAME the project that restores, which is the advice a reader needs; this one only refuses
+        // the contradiction, everywhere it can appear.
+        string[] documents = Directory.GetFiles(LaneRoot);
+
+        // Self-check. Enumerating the directory is what makes this fact cover a lane document that
+        // does not exist yet, and it is also what could silently stop covering the two that do: an
+        // enumeration that came back short would pass every assertion below by reading nothing.
+        string[] names = [.. documents.Select(document => Path.GetFileName(document))];
+
+        foreach (string required in new[] { "README.md", "Dockerfile" })
+        {
+            names.ShouldContain(
+                required,
+                $"'{required}' is not among the {names.Length} files this fact enumerates "
+                + $"({string.Join(", ", names)}), so the document RE-243 corrected the claim in is "
+                + "not held by anything here.");
+        }
+
+        int restoring = PublishedProjects(Dockerfile)
+            .Count(project => PackageReferenceCount(Path.Combine(RepoRoot, project)) > 0);
+
+        // The premise, stated for the same reason the assertion above states it: these sentences
+        // are forbidden BECAUSE a project the build stage publishes restores. If that stops being
+        // true they are sayable again, and this line is the notice to re-read the paragraphs rather
+        // than to delete the guard.
+        restoring.ShouldBeGreaterThan(
+            0,
+            "no project the build stage publishes declares a PackageReference any more, so the "
+            + "lane's documents may say so again and this test now asserts the wrong thing.");
+
+        foreach (string document in documents)
+        {
+            string text = Read(document);
+
+            foreach (string claim in ContradictedRestoreClaims)
+            {
+                text.ShouldNotContain(
+                    claim,
+                    Case.Insensitive,
+                    $"'{Path.GetFileName(document)}' says '{claim}' while {restoring} of the "
+                    + "projects the build stage publishes declare packages and do restore. Behind "
+                    + "an intercepting proxy that sentence sends the reader looking for a fault in "
+                    + "the Dockerfile instead of at their own certificate store — and §Dependencies "
+                    + "in the README already contradicts it.");
+            }
+        }
+    }
+
     /// <summary><c>apps/converter-worker/</c>.</summary>
     private static string LaneRoot => LazyLaneRoot.Value;
 
