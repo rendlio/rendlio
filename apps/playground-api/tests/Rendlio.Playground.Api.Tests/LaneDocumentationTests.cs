@@ -429,24 +429,46 @@ public sealed partial class LaneDocumentationTests
     }
 
     /// <summary>
-    /// Every committed <c>.cs</c> and <c>.md</c> file in the lane, build output excluded.
+    /// Every committed <c>.cs</c> and <c>.md</c> file of the <em>service</em>, build output and the
+    /// sibling deployables under <c>jobs/</c> excluded.
     /// </summary>
     /// <returns>Absolute paths.</returns>
     /// <remarks>
-    /// Source and prose together, and no exemptions: a setting named only in a test fixture or only
-    /// in a README row is still a setting somebody will reach for.
+    /// <para>Source and prose together, and no exemptions within the service: a setting named only
+    /// in a test fixture or only in a README row is still a setting somebody will reach for.</para>
+    /// <para><c>jobs/</c> is excluded because what lives under it is a separate deployable with its
+    /// own settings contract and its own README, not part of the service's. B2-12's FS-16 §6
+    /// retention job reads a third storage key of its own — a full connection string for local
+    /// development, which the service deliberately does not have. (Its name is not spelled anywhere
+    /// in this file: this file is itself a <c>.cs</c> under the lane, so the caller's matcher reads
+    /// these very remarks, and naming it here would reintroduce exactly the name the exclusion
+    /// removes.) That key is not the "third storage setting" the caller forbids, because it
+    /// addresses the job's own storage rather than re-opening the service's §4 / §6 / §8.2
+    /// composition. Nothing is given up by the exclusion:
+    /// <c>Rendlio.Playground.Cleanup.Tests.JobDocumentationTests</c> holds the job's settings to
+    /// its own README in both directions, the same pairing the two roster tests above give the
+    /// service. The lane's credential scan is deliberately NOT scoped this way and still reads
+    /// the job.</para>
+    /// <para>The exclusion is anchored to the <em>first</em> segment on purpose. The service has a
+    /// <c>Jobs/</c> source folder of its own (<c>src/Rendlio.Playground.Api/Jobs</c>) holding the
+    /// job-status code, and matching the segment anywhere would drop exactly the files this caller
+    /// most needs to read.</para>
     /// </remarks>
     private static IEnumerable<string> LaneSourceAndDocFiles() =>
         Directory
             .EnumerateFiles(LaneFiles.LaneRoot, "*", SearchOption.AllDirectories)
             .Where(file =>
-                (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                    || file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-                && !Path.GetRelativePath(LaneFiles.LaneRoot, file)
-                    .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                    .Any(segment =>
-                        segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
-                        || segment.Equals("obj", StringComparison.OrdinalIgnoreCase)));
+                file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
+                || file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            .Select(file => Path
+                .GetRelativePath(LaneFiles.LaneRoot, file)
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            .Where(segments =>
+                !segments.Any(segment =>
+                    segment.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                    || segment.Equals("obj", StringComparison.OrdinalIgnoreCase))
+                && !segments[0].Equals("jobs", StringComparison.OrdinalIgnoreCase))
+            .Select(segments => Path.Combine(LaneFiles.LaneRoot, Path.Combine(segments)));
 
     /// <summary>
     /// A storage setting's full name: the shared prefix, then at least one upper-case run.
