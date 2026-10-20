@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Cli.Tests;
@@ -413,6 +414,77 @@ public class FamilyContractSpineTests
         // could be deleted, leaving a future operator to read "no Docker Hub secret" as an
         // oversight to fix rather than a decision to honour.
         Assert.Contains("`DOCKERHUB_TOKEN`", ReadDoc(ReleaseWorkflow), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_cli_spec_family_block_carries_the_product_segment_without_moving_the_binary()
+    {
+        // FS-10 §8's spec is the seventh family-shared surface: the site generates every CLI page
+        // and example from `family.commandPrefix`, and the site lives in another repository, so
+        // this JSON is a cross-repo contract whose only copy here is a fenced block in a document.
+        // Nothing reads it — `cli-spec.json` itself is not emitted until M2 — which leaves the
+        // whole grammar resting on prose for the length of a milestone.
+        string[] section = Section(ReadDoc(Fs10), 8);
+        string[] fenced = [.. FencedBlocks(section, "json")];
+
+        // Self-check: a §8 that stopped carrying the shape would make every assertion below throw
+        // rather than silently pass, but it should say why.
+        Assert.True(
+            fenced.Length == 1,
+            $"{Fs10} §8 carries {fenced.Length} fenced json blocks; the cli-spec shape is one of "
+                + "them and the assertions below have no other source for it.");
+
+        using var spec = JsonDocument.Parse(fenced[0]);
+        JsonElement root = spec.RootElement;
+
+        Assert.True(
+            root.TryGetProperty("family", out JsonElement family),
+            $"{Fs10} §8's cli-spec shape has no `family` block. That block is where the "
+                + "product-segment grammar is recorded (ops FS-17 §8.2); without it the site has "
+                + "nothing to render its command pages under.");
+
+        Assert.Equal("sheets", family.GetProperty("product").GetString());
+        Assert.Equal("rendlio sheets", family.GetProperty("commandPrefix").GetString());
+
+        // The binary is the half A2 explicitly did NOT rename, and the two are one keystroke
+        // apart: a reader who learned `rendlio sheets` reaches for it here too, and moving it
+        // renames the executable, the container ENTRYPOINT and the archive at once.
+        string? binary = root.GetProperty("binary").GetString();
+        Assert.Equal("rendlio", binary);
+
+        Assert.Equal(
+            $"{binary} {family.GetProperty("product").GetString()}",
+            family.GetProperty("commandPrefix").GetString());
+
+        // Option A (ops DOCKER-REGISTRY-DECISION §6.4): the ENTRYPOINT is that bare binary, so the
+        // product segment is typed inside the container too — one grammar everywhere. An image
+        // whose documented invocation drops the segment is the shape this decision rejected.
+        Assert.Contains(
+            $"docker run {GhcrImage} sheets ",
+            string.Join('\n', section),
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>The bodies of every <c>```lang</c> fenced block in a section.</summary>
+    private static IEnumerable<string> FencedBlocks(string[] section, string language)
+    {
+        for (int index = 0; index < section.Length; index++)
+        {
+            if (!string.Equals(section[index], $"```{language}", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            int close = Array.FindIndex(
+                section,
+                index + 1,
+                line => line.StartsWith("```", StringComparison.Ordinal));
+
+            Assert.True(close > index, $"An unterminated ```{language} block.");
+
+            yield return string.Join('\n', section[(index + 1)..close]);
+            index = close;
+        }
     }
 
     /// <summary>Reads a repo-relative document.</summary>
