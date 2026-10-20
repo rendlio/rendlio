@@ -5,14 +5,16 @@
 
 ## 1. Invocation & distribution
 
-- Binary/command name: `rendlio`. Distributed as: .NET global tool `Rendlio.Tool` (M2), self-contained archives per RID (M2), Docker `ghcr.io/rendlio/rendlio` (M2).
-- `rendlio <command> [arguments] [options]`. Commands: `convert`, `diagnose`, `license`, `fonts`, `version`. Unknown command → usage on stderr, exit 3.
+- Binary/command name: `rendlio`. Distributed as: .NET global tool `Rendlio.Sheets.Tool` (M2), self-contained archives per RID (M2), Docker `ghcr.io/rendlio/sheets` (M2).
+- `rendlio sheets <command> [arguments] [options]`. Commands: `convert`, `diagnose`, `fonts`, `version`. Unknown command → usage on stderr, exit 3.
+- The `sheets` product segment is **reserved now and required in the documented grammar**: this binary serves one product (Rendlio Sheets), and no multi-product dispatcher plumbing is built until a sibling engine ships. `rendlio --version` stays valid top-level.
+- In the container the ENTRYPOINT is the bare `rendlio` binary, so the product segment is typed the same way it is for the dotnet tool: `docker run ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf` — one grammar everywhere (ops DOCKER-REGISTRY-DECISION.md §6.4, Option A).
 - All human/diagnostic text → **stderr**. **stdout** carries only document bytes when `-o -`. Report JSON goes to the `--report` path (or stderr summary only).
 
-## 2. `rendlio convert`
+## 2. `rendlio sheets convert`
 
 ```
-rendlio convert <input> -o <output> [options]
+rendlio sheets convert <input> -o <output> [options]
 ```
 
 - `<input>`: path to `.xlsx`/`.xlsm`, or `-` for stdin (bytes buffered to a guarded temp file, FS-12 limits apply).
@@ -41,19 +43,18 @@ rendlio convert <input> -o <output> [options]
 Examples (documented verbatim in quickstart):
 
 ```
-rendlio convert report.xlsx -o report.pdf
-rendlio convert book.xlsm -o book.pdf --format pdfa --report report.json
-cat in.xlsx | rendlio convert - -o - > out.pdf
-rendlio convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern "p{page}.png"
+rendlio sheets convert report.xlsx -o report.pdf
+rendlio sheets convert book.xlsm -o book.pdf --format pdfa --report report.json
+cat in.xlsx | rendlio sheets convert - -o - > out.pdf
+rendlio sheets convert big.xlsx -o pages/ --format png --dpi 200 --png-pattern "p{page}.png"
+docker run ghcr.io/rendlio/sheets sheets convert report.xlsx -o report.pdf
 ```
 
 ## 3. Other commands
 
-- `rendlio diagnose <input> [--report <path|->] [--culture …]` — FS-09 diagnose mode; never writes documents; never exposes cell contents (ENG-12). Default prints the human summary + writes no file unless `--report`.
-- `rendlio license info` — prints licence source, entity (`sub`), tier, `maintenance_until`, this build's release date, and the verdict ("valid for this build" / "expired for builds after …" / "watermark mode"). Exit 0 always (informational).
-- `rendlio license validate <file>` — verifies a licence file without converting; exit 0 valid / 3 invalid.
-- `rendlio fonts list [--fonts-dir …]` — resolved font table: family → source (bundled/user/system), path, metric-substitute mapping. Supports support ("run `rendlio fonts list` and paste the output").
-- `rendlio version` — `rendlio <semver> (<release-date>, <commit>)` + `irVersion` + `reportSchemaVersion`; `--json` variant.
+- `rendlio sheets diagnose <input> [--report <path|->] [--culture …]` — FS-09 diagnose mode; never writes documents; never exposes cell contents (ENG-12). Default prints the human summary + writes no file unless `--report`.
+- `rendlio sheets fonts list [--fonts-dir …]` — resolved font table: family → source (bundled/user/system), path, metric-substitute mapping. Supports support ("run `rendlio sheets fonts list` and paste the output").
+- `rendlio sheets version` — `Rendlio Sheets <semver> (<release-date>, <commit>)` + `irVersion` + `reportSchemaVersion`; `--json` variant. `rendlio --version` prints the same banner line top-level.
 
 ## 4. Exit codes (normative, = URS ENG-13)
 
@@ -70,14 +71,14 @@ Scripting contract: `exit <= 2` ⇒ the document exists and is complete per the 
 
 ## 5. (Withdrawn)
 
-Order: `--license <path>` → `RENDLIO_LICENSE` (path **or** inline JWS) → `./Rendlio.license` → `~/.rendlio/Rendlio.license` → none ⇒ **watermark mode** (FS-15) + `W9001`. `--license community` asserts the Community tier when a community licence file is present; bare `community` without a minted file is invalid (exit 3) — the free tier still requires the self-serve-minted file (URS COM-33).
+This section number is kept so the sections after it keep their numbers. Every conversion runs the same way; the CLI reads no configuration beyond the options and variables this document names.
 
 ## 6. stderr human summary (end of every convert/diagnose)
 
 The summary derives only from the report content of the current mode (FS-09 §3: convert-mode reports carry deviations only — `rendered` entries exist solely in diagnose mode, so no "features rendered" line is printed):
 
 ```
-Rendlio 0.3.1 → invoice.pdf (7 pages, 262 ms)
+Rendlio Sheets 0.3.1 → invoice.pdf (7 pages, 262 ms)
   ~ 1 approximated: timePeriod conditional format (evaluated at 2026-08-19)
   ✘ 2 unsupported: stacked bar chart — Summary!chart2 (see report)
   ⚠ fonts: 'Aptos Narrow' missing → 'Carlito' substituted (layout may shift)
@@ -93,6 +94,19 @@ Plain ASCII fallback when the console lacks Unicode. `--quiet` suppresses all bu
 ## 8. Machine-readable CLI spec
 
 The build emits `cli-spec.json` (commands, flags, types, defaults, help text) as an artifact; the docs site renders the CLI reference from it (FS-17) — single source of truth, no hand-maintained flag docs. Snapshot-tested so accidental flag changes fail CI.
+
+The spec carries a `family` block, which is where the product-segment grammar is recorded — the site's generated CLI pages render every command and example under `family.commandPrefix`, so this file and not the prose is the authority for what a user types (ops FS-17 §8.2 as amended 2026-10-07):
+
+```json
+{
+  "schemaVersion": 1,
+  "binary": "rendlio",
+  "family": { "product": "sheets", "commandPrefix": "rendlio sheets" },
+  "version": "1.2.0"
+}
+```
+
+`binary` stays `rendlio` — it names the executable, not the command a user types. Docker variants render as `docker run ghcr.io/rendlio/sheets sheets <verb> …`, because the container ENTRYPOINT is that same bare binary (ops DOCKER-REGISTRY-DECISION.md §6.4, Option A).
 
 ## 9. Stability promise
 

@@ -1,6 +1,6 @@
 # FS-12 — Security & Hostile Files
 
-**Purpose.** Rendlio runs on customers' machines against workbooks it must assume are hostile. This module defines the threat model, the guarded container/XML pipeline, the canonical resource-limit registry with `RENDLIO_MAX_*` overrides, limit-hit and cancellation semantics, the fuzzing programme, static code-safety enforcement, supply-chain controls, and the playground sandbox flag.
+**Purpose.** Rendlio Sheets runs on users' machines against workbooks it must assume are hostile. This module defines the threat model, the guarded container/XML pipeline, the canonical resource-limit registry with `RENDLIO_MAX_*` overrides, limit-hit and cancellation semantics, the fuzzing programme, static code-safety enforcement, supply-chain controls, and the playground sandbox flag.
 
 ## Scope
 

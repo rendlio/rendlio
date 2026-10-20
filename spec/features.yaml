@@ -1,4 +1,4 @@
-# Rendlio feature registry — SINGLE SOURCE OF TRUTH (FS-00 §7)
+# Rendlio Sheets feature registry — SINGLE SOURCE OF TRUTH (FS-00 §7)
 # Wire-through: FS docs ↔ engine Features.* constants (generated) ↔ compat report ↔ fixtures ↔ scoreboard.
 # id: F-<AREA>-<slug>   AREA ∈ PARSE|STY|NUM|LAY|CF|CHT|IMG|TXT|PDF|PNG|REC|LIC|SEC
 # milestone: M1 | M1S (stretch) | M2 | M4 | M5 | M6 | OUT

@@ -1,6 +1,28 @@
-# Contributing to Rendlio
+# Contributing to Rendlio Sheets
 
-Rendlio is a native `.xlsx`/`.xlsm` → PDF / PDF/A-2b / PNG rendering engine (no Office, no LibreOffice) with a machine-readable compatibility report on every conversion. .NET 10 / C#. Built spec-first.
+Thank you for taking the time to look at Rendlio Sheets. Bug reports, fixture workbooks, spec
+corrections and code are all welcome. This file says how to build and test the tree, the rules every
+change follows, and how a change gets in.
+
+- Questions and bug reports: [GitHub issues](https://github.com/Rendlio/rendlio/issues).
+- Security problems: **not** in a public issue. See [SECURITY.md](SECURITY.md).
+- Anything else: hello@rendlio.com.
+
+Please also read the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence of contributions
+
+Rendlio Sheets is licensed under the [Purpose Source License 1.0](LICENSE.txt). A contribution is
+made under the same licence: by opening a pull request you agree that your change is licensed under
+it, exactly as the rest of the tree is (see §11 of the licence).
+
+- **You keep your copyright.** Nothing is assigned to the maintainer or to anyone else.
+- **There is no CLA** to sign.
+- **DCO sign-off is optional.** If you like, add a `Signed-off-by:` line to your commits
+  (`git commit -s`) to certify the [Developer Certificate of Origin](https://developercertificate.org/);
+  a change without one is reviewed the same way.
+- Only contribute what you have the right to contribute. Never paste, port or paraphrase code from a
+  competitor product or from a project whose licence is not permissive (`docs/DEVELOPMENT.md` §5).
 
 ## Read before coding
 
@@ -105,4 +127,14 @@ Code + tests + fixture(s) + `spec/features.yaml` entry + report coverage + FS/do
 
 ## Naming
 
-Product = **Rendlio** everywhere. CLI `rendlio`, NuGet `Rendlio`/`Rendlio.Tool`, Docker `ghcr.io/rendlio/rendlio` (GHCR is the registry of record — FS-00 §2), env `RENDLIO_*`. The old name "SheetRender" must not appear.
+**Brand = Rendlio. Product = Rendlio Sheets.** "Rendlio" alone is the family umbrella and is never a product name in new copy, spec text, package metadata, warning strings or legal text — the product is **Rendlio Sheets**.
+
+Display strings: product name **Rendlio Sheets** (README, engine warning prose, compat-report `engine.name`, PDF Producer/Creator, release titles).
+
+Machine identifiers — never mixed with display strings: product id `sheets`. `suite` is reserved for a future bundle and has no rows anywhere.
+
+CLI `rendlio`, grammar `rendlio sheets <verb>` (convert, diagnose, fonts, version) with `rendlio --version` still top-level, NuGet `Rendlio.Sheets`/`Rendlio.Sheets.Tool`, Docker `ghcr.io/rendlio/sheets` (GHCR is the registry of record — FS-00 §2), env `RENDLIO_*`. The container ENTRYPOINT is the bare binary, so the documented invocation carries the segment too: `docker run ghcr.io/rendlio/sheets sheets convert in.xlsx -o out.pdf`.
+
+Unchanged, and do **not** "helpfully" rename any of them: C# namespaces `Rendlio.*` (the bare `Rendlio` namespace stays empty forever), csproj/solution/assembly names, analyzer ids `RENDLIO001..`, the CLI binary name `rendlio`, `~/.rendlio/`, `/opt/rendlio`, GitHub org and repo names (`rendlio/rendlio` the repo is **not** renamed — only the image), rendlio.com/rendlio.org, schema `$id` URLs, archive names `rendlio-<ver>-<rid>`.
+
+Banned as product names anywhere, including comments and test names: the old working name **"SheetRender"**, and the rejected coinages **"Cells"** and **"Spreadsheet"**.

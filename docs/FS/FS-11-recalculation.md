@@ -1,6 +1,6 @@
 # FS-11 — Recalculation
 
-**Purpose.** This module specifies how Rendlio produces cell values for rendering: the default cached-value mode (`--recalculate=off`, M1) and the gated all-or-nothing recalculation mode (`--recalculate=strict-v1`, M4). Rendlio never implements its own formula engine (permanent URS exclusion); strict-v1 is an adapter over an external permissive-licence engine — Formualizer (primary candidate) or IronCalc (fallback), both MIT/Apache-2.0 Rust — consumed as native libraries behind a C ABI.
+**Purpose.** This module specifies how Rendlio Sheets produces cell values for rendering: the default cached-value mode (`--recalculate=off`, M1) and the gated all-or-nothing recalculation mode (`--recalculate=strict-v1`, M4). Rendlio Sheets never implements its own formula engine (permanent URS exclusion); strict-v1 is an adapter over an external permissive-licence engine — Formualizer (primary candidate) or IronCalc (fallback), both MIT/Apache-2.0 Rust — consumed as native libraries behind a C ABI.
 
 ## Scope
 
@@ -9,7 +9,7 @@
 | M1 | `--recalculate=off` (default and only mode): cached-value decoding, empty rendering for formula cells with no cached result (W6001), staleness detection (W6002), detection-only lexical scan for volatile/external functions, `formulas` block of the compat report | Any formula evaluation |
 | M4 | `--recalculate=strict-v1`, released only if the 10-day sub-gate passes: `IRecalcEngine` adapter, print-closure dependency analysis, supported-profile preflight, all-or-nothing evaluation with frozen clock/timezone/RNG | Partial recalculation; mixing fresh and cached values (banned in all modes, forever) |
 | M5–M6 | Supported Profile v1.x growth: additional functions added only after per-function certification against the Excel oracle | — |
-| OUT (permanent) | Rendlio-authored formula engine; external data refresh; evaluation of external references; iterative calculation and circular references; evaluation of excluded-by-design volatile functions; dynamic-array recalculation in profile v1 (profile v2 candidate) | — |
+| OUT (permanent) | An engine-authored formula engine; external data refresh; evaluation of external references; iterative calculation and circular references; evaluation of excluded-by-design volatile functions; dynamic-array recalculation in profile v1 (profile v2 candidate) | — |
 
 ## 1. Design constraints
 
@@ -269,8 +269,8 @@ The M4 strict-v1 sub-gate is a 10-day evaluation. Strict-v1 ships only on a pass
 ## 8. CLI surface
 
 ```
-rendlio convert book.xlsx -o out.pdf --recalculate=off        # default; flag optional
-rendlio convert book.xlsx -o out.pdf --recalculate=strict-v1  # M4, gated
+rendlio sheets convert book.xlsx -o out.pdf --recalculate=off        # default; flag optional
+rendlio sheets convert book.xlsx -o out.pdf --recalculate=strict-v1  # M4, gated
 ```
 
 Exit codes follow the shared contract: refusal = 2; missing-cache/stale warnings alone = 1; closure cap = 4; engine load/evaluation fault = 5.

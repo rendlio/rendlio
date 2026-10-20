@@ -152,7 +152,7 @@ Two clauses of this contract need no runtime check because the §3 types satisfy
 
 ## 8. CLI/debug surface
 
-`rendlio convert --emit-ir out.ir.json` writes canonical IR alongside outputs (FS-10). This is a supported diagnostic/testing surface, documented but marked "schema may change with irVersion".
+`rendlio sheets convert --emit-ir out.ir.json` writes canonical IR alongside outputs (FS-10). This is a supported diagnostic/testing surface, documented but marked "schema may change with irVersion".
 
 ## Feature registry entries
 

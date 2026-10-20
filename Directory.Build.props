@@ -12,7 +12,7 @@
   <PropertyGroup>
     <Company>Dimitrie Vatra</Company>
     <Authors>Dimitrie Vatra</Authors>
-    <Product>Rendlio</Product>
+    <Product>Rendlio Sheets</Product>
     <Copyright>Copyright 2026 Dimitrie Vatra and contributors</Copyright>
     <RepositoryUrl>https://github.com/Rendlio/rendlio</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

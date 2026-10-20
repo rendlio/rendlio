@@ -5,7 +5,7 @@
 
 ## 1. Purpose
 
-Every conversion (and every `diagnose`) emits one JSON report answering: *what was in this workbook, what did Rendlio do with each thing, and what should the user check?* The rule it enforces engine-wide: **nothing is ever silently approximated** — every deviation from faithful rendering is a report entry with a location.
+Every conversion (and every `diagnose`) emits one JSON report answering: *what was in this workbook, what did Rendlio Sheets do with each thing, and what should the user check?* The rule it enforces engine-wide: **nothing is ever silently approximated** — every deviation from faithful rendering is a report entry with a location.
 
 ## 2. Schema
 
@@ -16,7 +16,7 @@ Top-level shape (all fields required unless marked `?`):
 ```jsonc
 {
   "schemaVersion": "1.0",
-  "engine": { "name": "Rendlio", "version": "0.3.1", "releaseDate": "2026-10-01" },
+  "engine": { "name": "Rendlio Sheets", "version": "0.3.1", "releaseDate": "2026-10-01" },
   "input":  { "sha256": "…64 hex…", "sizeBytes": 183422, "fileName": "invoice.xlsx" }, // fileName? omitted for stdin
   "options": { /* canonicalized effective options — exact echo of FS-10 flag values incl. defaults */ },
   "mode": "convert",                       // "convert" | "diagnose"
@@ -98,11 +98,11 @@ else                                     → success / 0
 
 **Severity is not an input to this ladder.** "Any warning" means any entry in the `warnings` array, whatever its `severity` — an `info` warning alone is `warnings` / 1, and FS-10 §4 defines exit 0 as "no warnings", literally. Severity is a *presentation* key (§6 sorts by it, FS-10 §6 prints by it) and a consumer who wants to ignore `info` reads the array; the verdict answers whether a deviation was recorded at all. No module exempts its own code from this — FS-11 **OPEN-8** is the one that tried, and was resolved here.
 
-`diagnose` mode uses the same ladder but never writes documents; exit 2 means "this file contains content Rendlio would not fully render".
+`diagnose` mode uses the same ladder but never writes documents; exit 2 means "this file contains content Rendlio Sheets would not fully render".
 
 ## 5. Diagnose mode & privacy
 
-`rendlio diagnose` (ENG-12) produces the same schema with `mode:"diagnose"`, `pages.count:0`, and **must not include cell contents**: `detail` strings and `message` templates are static text + counts + locations only. CI includes a leak test: run diagnose over fixtures with sentinel strings in cells; assert sentinels absent from output.
+`rendlio sheets diagnose` (ENG-12) produces the same schema with `mode:"diagnose"`, `pages.count:0`, and **must not include cell contents**: `detail` strings and `message` templates are static text + counts + locations only. CI includes a leak test: run diagnose over fixtures with sentinel strings in cells; assert sentinels absent from output.
 
 ## 6. ReportBuilder (engine-internal contract)
 

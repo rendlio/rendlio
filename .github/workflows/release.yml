@@ -1,7 +1,7 @@
-# release.yml — tag-triggered release build for Rendlio/rendlio
+# release.yml — tag-triggered release build for Rendlio Sheets (Rendlio/rendlio)
 #
 # Trigger: push a tag vMAJOR.MINOR.PATCH (optionally -prerelease), e.g. v0.2.0.
-# Produces: NuGet packages (Rendlio.Tool from the M2-prep PR onward; the Rendlio
+# Produces: NuGet packages (Rendlio.Sheets.Tool from the M2-prep PR onward; the Rendlio.Sheets
 # library facade at M4 — pack/push are gated on the RELEASE_PACK_ENABLED variable,
 # flipped at M2), self-contained CLI archives for win-x64 / linux-x64 / linux-arm64 /
 # osx-arm64, a CycloneDX SBOM, SHA-256 checksums, cosign signatures for everything,
@@ -13,17 +13,17 @@
 #     (permissions: id-token: write). Nothing to provision.
 #   * GitHub Release: uses the built-in GITHUB_TOKEN (permissions: contents: write).
 #   * NuGet push: NEEDS THE SECRET `NUGET_API_KEY`, WHICH DOES NOT EXIST YET.
-#     The NuGet IDs Rendlio and Rendlio.Tool are available but NOT reserved. Before the
+#     The NuGet IDs Rendlio.Sheets and Rendlio.Sheets.Tool are available but NOT reserved. Before the
 #     first public release the operator (1) reserves both IDs on nuget.org under Rendlio's account, (2) creates a push-scoped API key restricted to exactly
 #     those two IDs, (3) stores it as the repository secret NUGET_API_KEY (ops
 #     docs/MANAGER-TODO.md). Until then the push step is skipped automatically and the
 #     release is GitHub-only.
 #   * Container image: NO secret to provision, and none is coming. GHCR
-#     (`ghcr.io/rendlio/rendlio`) is the registry of record (FS-00 §2); this workflow
+#     (`ghcr.io/rendlio/sheets`) is the registry of record (FS-00 §2); this workflow
 #     builds no image today, and when the M2 image step lands (PKG-02) it pushes with the
 #     built-in GITHUB_TOKEN — needing only `packages: write` added to the permissions
-#     block below. Docker Hub publication is DEFERRED until an explicit signal: the name
-#     `rendlio/rendlio` is merely held by a free name-hold account, so `DOCKERHUB_TOKEN`
+#     block below. Docker Hub publication is DEFERRED until an explicit signal: the
+#     account `rendlio` is merely held by a free name-hold account, so `DOCKERHUB_TOKEN`
 #     is deliberately NOT created. Any future Docker Hub push step must sit behind
 #     RELEASE_PACK_ENABLED-style gating exactly like the Pack/Push steps below (ops
 #     DOCKER-REGISTRY-DECISION.md §5).
@@ -83,11 +83,11 @@ jobs:
 
       # WHO ADDS WHAT, AND WHEN. The root Directory.Build.props sets IsPackable=false
       # by default; projects opt in individually. src/Rendlio.Cli gets <PackAsTool>
-      # plus PackageId `Rendlio.Tool` in the M2-prep PR; the `Rendlio` library facade
+      # plus PackageId `Rendlio.Sheets.Tool` in the M2-prep PR; the `Rendlio.Sheets` library facade
       # package (src/Rendlio.Engine) is M4 work. Until those PRs land there is nothing
       # to pack, so pack + push are gated behind the repository variable
       # RELEASE_PACK_ENABLED, which the operator flips to 'true' at M2.
-      - name: Pack Rendlio + Rendlio.Tool
+      - name: Pack Rendlio.Sheets + Rendlio.Sheets.Tool
         if: ${{ vars.RELEASE_PACK_ENABLED == 'true' }}
         run: |
           mkdir -p artifacts/dist
@@ -194,6 +194,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            --title "Rendlio $GITHUB_REF_NAME" \
+            --title "Rendlio Sheets $GITHUB_REF_NAME" \
             --draft --verify-tag --generate-notes \
             artifacts/dist/*

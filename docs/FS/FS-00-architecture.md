@@ -5,23 +5,27 @@
 
 ## 1. Purpose
 
-Rendlio is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks into print-faithful **PDF 1.7**, **PDF/A-2b**, and **PNG** — with no Microsoft Office and no LibreOffice — plus a machine-readable **compatibility report** for every conversion. This document fixes the architecture, module boundaries, shared vocabulary, and conventions that make the FS modules composable and the codebase implementable by parallel contributors without coordination meetings.
+Rendlio Sheets is a native, self-contained engine that converts `.xlsx`/`.xlsm` workbooks into print-faithful **PDF 1.7**, **PDF/A-2b**, and **PNG** — with no Microsoft Office and no LibreOffice — plus a machine-readable **compatibility report** for every conversion. This document fixes the architecture, module boundaries, shared vocabulary, and conventions that make the FS modules composable and the codebase implementable by parallel contributors without coordination meetings.
 
 ## 2. Product naming (fixed)
 
 | Thing | Name |
 |---|---|
-| Product / brand | **Rendlio** |
-| CLI binary / dotnet tool command | `rendlio` |
-| NuGet packages | `Rendlio.Tool` (global tool, M2) · `Rendlio` (library, M4) |
-| Docker image | `ghcr.io/rendlio/rendlio` (registry of record) · the Docker Hub name `rendlio/rendlio` is reserved (name-hold account) and publication there is deferred until an explicit signal — see ops DOCKER-REGISTRY-DECISION.md §5 |
-| GitHub org | `rendlio` |
+| Brand / family umbrella | **Rendlio** — never a product name on its own |
+| Product (this engine) | **Rendlio Sheets** |
+| CLI binary / dotnet tool command | `rendlio` · command grammar `rendlio sheets <verb>` (verbs: convert, diagnose, fonts, license, version); `rendlio --version` stays top-level |
+| NuGet packages | `Rendlio.Sheets.Tool` (global tool, M2) · `Rendlio.Sheets` (library, M4) |
+| Docker image | `ghcr.io/rendlio/sheets` (registry of record) · the Docker Hub account `rendlio` is reserved (name-hold account); it holds the namespace only and implies no `rendlio/sheets` publication, which is deferred until an explicit signal — see ops DOCKER-REGISTRY-DECISION.md §5, §6.3 |
+| GitHub org | `rendlio` (the repository `rendlio/rendlio` is **not** renamed — only the image name carries the product segment) |
 | Domains | `rendlio.com` (product, docs, playground) · `rendlio.org` (Rendlio, transparency) |
 | Env var prefix | `RENDLIO_` |
-| Licence file | `Rendlio.license` |
 | Schema URLs | `https://rendlio.com/schemas/<name>/v<major>.json` |
 
-The former working name "SheetRender" must not appear anywhere in code, docs, or marketing.
+The former working name "SheetRender" must not appear anywhere in code, docs, or marketing. Neither may "Cells" or "Spreadsheet" as a product name — both are rejected coinages. "Rendlio" alone is the brand umbrella: in any new prose, package metadata, warning string or legal text, the product is **Rendlio Sheets**.
+
+Machine identifiers and display strings never mix. The machine product id is `sheets`; the display string is "Rendlio Sheets". `suite` is reserved for a future bundle and has no rows anywhere.
+
+C# namespaces do not carry the product segment: the bare Rendlio namespace stays empty forever; generic-named namespaces (Model/Layout/Ooxml/Engine) are flagship-scoped until IR change control promotes them to shared spine.
 
 `RENDLIO_*` environment variables are family-scoped: an identical name carries identical semantics in every Rendlio engine binary, and an unrecognised `RENDLIO_*` variable is ignored, never an error. Where an engine needs a divergent value, the engine-prefixed form `RENDLIO_<ENGINE>_*` takes precedence over the family name in that engine only. Service-side operational flags (e.g. `PLAY_ENABLED`) are ops-internal and exempt.
 
@@ -202,11 +206,10 @@ The following are family-shared contracts: the Layout IR (FS-08), the compat-rep
 
 | Contract | FS anchor | Owner |
 |---|---|---|
-| Layout IR — type set, the frozen nine ops, canonical JSON form | FS-08 (freeze: §2 rule 4) | TBD (operator) |
-| Compat-report envelope core | FS-09 §2 | TBD (operator) |
-| `Rendlio.NumberFormats` public behavior | FS-02 | TBD (operator) |
-| `Rendlio.Text` resolution / shaping policy | FS-06 §1, §6 | TBD (operator) |
-| Hardening-layer limits registry | FS-12 §5 | TBD (operator) |
-| Licence rail | FS-15 | TBD (operator) |
+| Layout IR — type set, the frozen nine ops, canonical JSON form | FS-08 (freeze: §2 rule 4) | governed collectively per ops IR-CHANGE-CONTROL.md |
+| Compat-report envelope core | FS-09 §2 | governed collectively per ops IR-CHANGE-CONTROL.md |
+| `Rendlio.NumberFormats` public behavior | FS-02 | governed collectively per ops IR-CHANGE-CONTROL.md |
+| `Rendlio.Text` resolution / shaping policy | FS-06 §1, §6 | governed collectively per ops IR-CHANGE-CONTROL.md |
+| Hardening-layer limits registry | FS-12 §5 | governed collectively per ops IR-CHANGE-CONTROL.md |
 
-Owner names are placeholders until the team lead fills them in — an unfilled cell does not waive the RFC requirement above.
+Ownership is collective: every row above is governed per ops `docs/IR-CHANGE-CONTROL.md`, which fixes who reviews an RFC and what the default answer is. A row naming a collective owner does not waive the RFC requirement above.

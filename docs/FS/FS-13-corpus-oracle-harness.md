@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This module specifies the test corpus (taxonomy, metadata, intake, target counts), the Excel oracle rig that produces ground-truth PDFs from desktop Excel, and the differential pipeline that scores every Rendlio output against its oracle and emits a machine-readable `score.json` per file. It also specifies how those scores gate CI merges, feed the public fidelity scoreboard, and drive competitor benchmark runs. Severity thresholds and verdict bands are NOT defined here — they are defined normatively in `docs/RUBRIC.md` (URS COR-20); this module defines how every quantity referenced by the rubric is measured.
+This module specifies the test corpus (taxonomy, metadata, intake, target counts), the Excel oracle rig that produces ground-truth PDFs from desktop Excel, and the differential pipeline that scores every Rendlio Sheets output against its oracle and emits a machine-readable `score.json` per file. It also specifies how those scores gate CI merges, feed the public fidelity scoreboard, and drive competitor benchmark runs. Severity thresholds and verdict bands are NOT defined here — they are defined normatively in `docs/RUBRIC.md` (URS COR-20); this module defines how every quantity referenced by the rubric is measured.
 
 ## Scope
 
@@ -180,7 +180,7 @@ wb.Close(SaveChanges: false);
 
 Operational rules:
 1. One workbook at a time per VM; 300 s timeout per file; on timeout kill `EXCEL.EXE`, retry once, then record HRN001 and continue.
-2. `workbook.xlsm` files are opened with macros force-disabled (above); the oracle therefore reflects cached values, matching Rendlio's cached-value rendering model.
+2. `workbook.xlsm` files are opened with macros force-disabled (above); the oracle therefore reflects cached values, matching Rendlio Sheets' cached-value rendering model.
 3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`.
 
 ### 2.3 Oracle versioning
@@ -197,12 +197,12 @@ Oracle outputs are versioned per Excel build number: stored under `oracle/<build
 
 ### 2.5 Font profiles (URS ENG-22)
 
-The oracle is always desktop Excel on Windows with the stock Microsoft font set (Aptos, Calibri, Cambria, Arial, Times New Roman, Segoe UI installed — the VM's font list is hashed into each `oracle.json`). The CANDIDATE (Rendlio) is rendered twice, under two pinned font directories:
+The oracle is always desktop Excel on Windows with the stock Microsoft font set (Aptos, Calibri, Cambria, Arial, Times New Roman, Segoe UI installed — the VM's font list is hashed into each `oracle.json`). The CANDIDATE (Rendlio Sheets) is rendered twice, under two pinned font directories:
 
 | Profile | Candidate font set | Mirrors | Runs on |
 |---|---|---|---|
-| `ms-fonts` | Same Microsoft fonts available to Rendlio font resolution | Windows customer with Office fonts | Windows CI runner |
-| `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container customer without Microsoft fonts | Linux CI runner, `ghcr.io/rendlio/rendlio` image |
+| `ms-fonts` | Same Microsoft fonts available to Rendlio Sheets font resolution | Windows user with Office fonts | Windows CI runner |
+| `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container user without Microsoft fonts | Linux CI runner, `ghcr.io/rendlio/sheets` image |
 
 Each profile directory carries a `fonts.lock.json` (family, file, sha256). Every corpus file yields two `score.json` results, one per profile; the scoreboard publishes both columns. Font substitutions in the `ofl-only` run must appear in the compat report `fonts.substitutions` — absence is an honest-flagging failure (RUBRIC §8).
 
@@ -212,7 +212,7 @@ Each profile directory carries a `fonts.lock.json` (family, file, sha256). Every
 
 Inputs per corpus file: `workbook.xlsx`, `meta.yaml`, pinned oracle PDF. Steps, in order:
 
-1. **Render candidate.** Invoke the Rendlio CLI (surface under test; exact flag names normative in FS-10): render to PDF with `--deterministic`, compat report emission on, `--culture` from `meta.yaml` `locale`, font directory = active profile. Record engine version, options, CLI exit code. Exit code 3/4/5 → finding `C-RENDER-FAIL` (CRITICAL), emit `score.json` with band D, stop for this file. Determinism makes candidate bytes a pure function of (input, options, engine version), so rasters are cached by that key.
+1. **Render candidate.** Invoke the Rendlio Sheets CLI (surface under test; exact flag names normative in FS-10): render to PDF with `--deterministic`, compat report emission on, `--culture` from `meta.yaml` `locale`, font directory = active profile. Record engine version, options, CLI exit code. Exit code 3/4/5 → finding `C-RENDER-FAIL` (CRITICAL), emit `score.json` with band D, stop for this file. Determinism makes candidate bytes a pure function of (input, options, engine version), so rasters are cached by that key.
 2. **Rasterise both PDFs at 150 dpi.** Renderer: pdfium via the PDFtoImage NuGet package (MIT wrapper over pdfium; licence chain audit is OPEN-1). Output per page: 24-bit sRGB PNG, plus an 8-bit grayscale derivation `Y = round(0.299R + 0.587G + 0.114B)`. 1 pt = 150/72 px ≈ 2.0833 px. If a page pair differs in pixel dimensions, the smaller is padded bottom/right with white before comparison and the media-box delta in points is fed to the drift rule (page edges are shared edges — RUBRIC §4). Rasterisation failure → HRN004, band D, stop.
 3. **Page-count compare.** `oraclePages != candidatePages` → finding `C-PAGE-COUNT` (CRITICAL), verdict band D, skip steps 4–5, emit `score.json`. Pages are otherwise paired index-to-index.
 4. **Per-page SSIM + region analysis.**
