@@ -308,18 +308,19 @@ So of the four things the companion M1-queue item had to weigh, two landed and t
   `System.IO.Hashing` — on all nine, because B3's lane resolves those five too. Earlier revisions
   of this bullet said "40 ... and the four"; "Containment" holds the authority and measures 39 + 5.
 - **Pin `Azure.Core`** — **deliberately not done, and the lane keeps it floating transitively.**
-  All four playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
+  All eight playground lock files resolve the id — `Transitive` in each, per the arithmetic above —
   but resolving an id is not the same as needing it pinned. What the pin would cost is **more than
   the NU1004 management flip**, and this is the figure to correct before anyone sizes the item from
-  it: the nine lock files that resolve `Azure.Core` do **not** agree on a version. Five land on
-  **1.62.0** — `apps/playground-api`'s two and the licence service's three — and four land on
-  **1.55.0**: `apps/converter-worker`'s two and the retention job's two. The mechanism is visible
-  in the lock files themselves: `Azure.Storage.Common` 12.28.0 declares `Azure.Core [1.55.0, )`,
-  which is the floor every one of the nine inherits, while `Azure.Data.Tables` 12.12.0 declares
-  `Azure.Core [1.62.0, )` — so exactly the five graphs that contain `Azure.Data.Tables` are lifted,
-  and the four storage-only graphs are not. A single `PackageVersion` at 1.62.0 would therefore
-  **move** the worker and the job rather than serve them: the flip, plus a version change in four
-  lock files across two trees, plus whoever owns those trees signing off the upgrade. Pinning at
+  it: the eleven lock files that resolve `Azure.Core` do **not** agree on a version. Five land on
+  **1.62.0** — `apps/playground-api`'s two — and six land on
+  **1.55.0**: `apps/converter-worker`'s two, `apps/playground-email`'s two and the retention job's
+  two. The mechanism is visible in the lock files themselves: `Azure.Storage.Common` 12.28.0
+  declares `Azure.Core [1.55.0, )`, which is the floor every one of the eleven inherits, while
+  `Azure.Data.Tables` 12.12.0 declares `Azure.Core [1.62.0, )` — so exactly the five graphs that
+  contain `Azure.Data.Tables` are lifted, and the six storage-only graphs are not. A single
+  `PackageVersion` at 1.62.0 would therefore **move** the worker, the email service and the
+  retention job rather than serve them: the flip, plus a version change in six lock files across
+  three trees, plus whoever owns those trees signing off the upgrade. Pinning at
   1.55.0 instead would move the other two downward. So the pin stays one M1-queue item with the
   lane owners' sign-off — and it has a version decision inside it, not only a
   regeneration. The same NU1004 mechanism, without the version split, is true of the other 15
