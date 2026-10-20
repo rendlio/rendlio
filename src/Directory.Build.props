@@ -21,7 +21,7 @@
     <!-- Engine code is pure computation: no implicit ASP.NET/WPF/etc. -->
     <UseWindowsForms>false</UseWindowsForms>
     <UseWPF>false</UseWPF>
-    <!-- Packing is opt-in per project (Rendlio.Tool at M2, Rendlio facade at M4) -->
+    <!-- Packing is opt-in per project (Rendlio.Sheets.Tool at M2, the Rendlio.Sheets library at M4) -->
     <IsPackable Condition="'$(IsPackable)' == ''">false</IsPackable>
   </PropertyGroup>
 
