@@ -89,6 +89,9 @@ public sealed class RealLegRosterTests
         "fixtures", "selftest", "roster", "doc",
         // Properties that hold across rows rather than within one.
         "determinism",
+        // FS-10 §6's human summary line — the one stream §2's rows read for shape but never for
+        // what it says (CONFORMANCE.md header: the FS governs the CLI contract).
+        "summary",
         // The stub-only ground of CONFORMANCE.md §3 and §2's fidelity notes.
         "hook", "fidelity",
     ];
