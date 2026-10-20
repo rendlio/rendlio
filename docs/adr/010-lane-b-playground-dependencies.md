@@ -190,26 +190,18 @@ this widening, and each wants strictly more rows than the one before:
   `Every_apps_only_pin_names_every_lane_project_directory_its_group_serves` holds *every* pin in an
   `apps/`-labelled group to naming *every* project directory under the roots
   that group's `Label` lists, resolved or not. `apps/playground-api` is one of this group's two
-  roots, so all 44 pins want both directories — 88 pairs, and only **six** of them (the three pinned
-  ids above, in two directories) are also DEP008 findings.
-- **What ADR-009's census demands** —
-  `Adr009CensusTests.Containment_counts_the_rows_that_reach_past_this_lane` holds each of the **19**
-  shared rows to the licence lane's own three project directories plus the ones ADR-009
-  §Containment's sharing table puts in *that row's* group — per group, and not one list across all
-  nineteen. RE-442 made the nineteen heterogeneous and RE-507 reshaped the assertion to match: the
-  table carries three groups, naming eight directories, seven and six, so their rows carry eleven,
-  ten and nine entries. What reds it is a row left short of its own group — widening only the 16 the
-  two gates above reach strands the other three, and widening some groups and not others strands
-  whichever it skipped. A companion item's bill is every group moved alike, in the one change.
-  **This is the one to remember**, because it is the one the engine suite cannot see:
-  `Rendlio.Commerce.Tests` is outside `rendlio.sln`, so a green `dotnet test rendlio.sln` says
-  nothing about it, `dotnet format rendlio.sln` never reads it, and its only CI lane is Linux-only.
+  roots, so its **43** pins want both directories — **86** pairs, and only **four** of them
+  (`Azure.Storage.Common` and `System.IO.Hashing`, two directories each) are also DEP008 findings.
+  **43, and not the 44 entries above**: at the time `Azure.Storage.Blobs` was pinned in another
+  lane's group (an earlier service's, since removed), so the assertion did not bill it to this one.
+  Its two DEP008 findings were real; they were simply not among the pairs.
+- **What the shared rows' census demanded** — a census test in that other lane's own suite, outside
+  `rendlio.sln`, held all **19** shared rows to their groups. It was removed with that lane.
 
-The 44 pins and the 19 shared rows are disjoint, so their union is exactly the 63. The bill is set
-by the strictest of the three and not by the gate that happens to be red — a companion item sized
-from a `licence-gate -- check` run alone comes in **44 rows short**, and the last three of those
-are invisible to every engine-side gate there is. Widen the whole closure, then run the lane
-suites.
+The 44 entries and the 19 shared rows are disjoint, so their union is exactly the 63. The bill is
+set by the strictest of the three and not by the gate that happens to be red — a companion item
+sized from a `licence-gate -- check` run alone comes in **44 rows short**. Widen the whole closure,
+then run the lane suites.
 
 The gate has no staleness check on a `projects` entry: DEP008 fires on a project *outside* the list,
 so a path matching nothing never participates, and the row reads as scoped to a lane while scoping

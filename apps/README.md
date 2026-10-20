@@ -202,10 +202,11 @@ project DIRECTORY, and
 requires every `apps/` pin to name every directory under its lane roots that holds a committed
 `packages.lock.json` — whether or not that project references anything.
 `RestorePackagesWithLockFile` is repo-wide, so a NEW project under `apps/playground-api/` or
-`apps/converter-worker/` reddens the **engine's** CI on the day it is created, with 44 unwidened
-pairs per directory and no `PackageReference` anywhere in the diff. B2-14 put
-`apps/playground-telemetry/` at lane-root level for exactly that reason. A new project under an
-existing lane root needs the M1-queue item **in the same merge batch**; a new lane root does not.
+`apps/converter-worker/` reddens the **engine's** CI on the day it is created, with 43 unwidened
+pairs per directory — one for each pin of that group — and no `PackageReference` anywhere in
+the diff. B2-14 put `apps/playground-telemetry/` at lane-root level for exactly that reason. A new
+project under an existing lane root needs the M1-queue item **in the same merge batch**; a new lane
+root does not.
 And one thing needs no item at all, only knowing: a project wanting `DefaultAzureCredential` must
 **not** reference `Azure.Identity` for it. `Azure.Core` 1.62.0 ships
 `Azure.Identity.DefaultAzureCredential` itself and arrives with `Azure.Data.Tables`, so
