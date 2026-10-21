@@ -146,6 +146,21 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_publish_workflow_checks_for_the_document_the_generator_actually_writes()
+    {
+        // The step's own belt-and-braces line — `test -s artifacts/samples/<name>` — is what stops
+        // a generator that reported success and wrote nothing from reading as a built gallery. It
+        // names the file as a literal where the generator names it as a constant, so a rename would
+        // leave the release failing on a message about an empty gallery that was in fact written.
+        string workflow = Executable(LaneFiles.ReadText(LaneFiles.PublishWorkflow));
+
+        workflow.ShouldContain(
+            "artifacts/samples/" + GalleryDocument.DocumentFileName,
+            Case.Sensitive,
+            "apps-publish.yml checks for a gallery document the generator does not write");
+    }
+
+    [Fact]
     public void The_readme_names_the_environment_the_conversion_actually_runs_in()
     {
         // The publish lifts the CLI out of the image and runs it on the RUNNER. "Same CLI" survives
