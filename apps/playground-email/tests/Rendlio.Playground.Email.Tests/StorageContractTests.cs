@@ -164,6 +164,50 @@ public sealed class StorageContractTests
         client.Uri.IsLoopback.ShouldBeTrue();
     }
 
+    /// <summary>
+    /// Why exactly one round-trip row asks for a transport that may not repeat itself.
+    /// </summary>
+    /// <remarks>
+    /// <para>The reasoning behind <see cref="AzuriteFixture.QueuesWithoutRetries"/> is entirely about
+    /// the SDK's DEFAULTS, and nothing else in this suite reads them: a repeated receive that lands
+    /// after a short lease has expired is a real second hand-out, which the service counts, so a row
+    /// holding a lease shorter than the retry window can read a dequeue count it never asked for.
+    /// Change the defaults — an SDK bump to <c>MaxRetries = 0</c>, or a much shorter first delay — and
+    /// that reasoning stops being true while the comment stating it stays where it is. This row is
+    /// what says so.</para>
+    /// <para>Hermetic, like everything else in this file: <c>QueueClientOptions</c> is a plain options
+    /// object and reading its defaults contacts nothing. Deliberately NOT a re-statement of the SDK's
+    /// backoff arithmetic — see the floor below.</para>
+    /// </remarks>
+    [Fact]
+    public void The_transports_default_retry_window_reaches_past_the_one_shortened_lease()
+    {
+        RetryOptions defaults = new QueueClientOptions().Retry;
+
+        defaults.MaxRetries.ShouldBeGreaterThan(
+            0,
+            "a transport that never repeats a request cannot hand a message out a second time, and"
+            + " QueuesWithoutRetries would have nothing to turn off");
+
+        // Delay x MaxRetries is a FLOOR on the window, not the window: the mode is exponential, so
+        // each successive wait is at least the one before it. Comparing the floor keeps this row off
+        // the SDK's exact arithmetic — which is an implementation detail and would make it brittle —
+        // while still failing if the window ever shrank inside the lease.
+        defaults.Mode.ShouldBe(RetryMode.Exponential, "otherwise the product below is not a floor");
+
+        (defaults.Delay * defaults.MaxRetries).ShouldBeGreaterThan(
+            AzureEmailQueueRoundTripTests.ShortenedLease,
+            "a retry window that fitted inside the lease could never land after it expired, and the"
+            + " row that shortens the lease would not need a transport forbidden from repeating");
+
+        // And the other rows' lease is the reason only one of them needs it: 90 s is more than an
+        // order of magnitude past the window, so a repeat there arrives while the message is still
+        // invisible and changes no count. Asserted as the relationship, because that is the claim.
+        EmailJobSettings.VisibilityTimeout.ShouldBeGreaterThan(
+            AzureEmailQueueRoundTripTests.ShortenedLease,
+            "the shortened lease has to be the short one, or 'only here' names the wrong row");
+    }
+
     /// <summary>A queue service client on the emulator, for the rows whose subject is a guard.</summary>
     /// <remarks>
     /// Built rather than mocked because <c>QueueServiceClient</c> is not an interface, and it costs

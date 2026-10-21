@@ -44,6 +44,19 @@ namespace Rendlio.Playground.Email.Tests;
 [Trait(AzuriteRows.Name, AzuriteRows.Trait)]
 public sealed class AzureEmailQueueRoundTripTests
 {
+    /// <summary>
+    /// The one lease in this file that is not <see cref="EmailJobSettings.VisibilityTimeout"/>.
+    /// </summary>
+    /// <remarks>
+    /// Named rather than written twice, because a second file now depends on this exact number:
+    /// <c>StorageContractTests.The_transports_default_retry_window_reaches_past_the_one_shortened_lease</c>
+    /// is what says WHY the row using it is the only one that needs
+    /// <see cref="AzuriteFixture.QueuesWithoutRetries"/>, and a duplicated literal that drifted would
+    /// leave that row asserting something about a lease nothing uses. Short so the redelivery is
+    /// visible in a second instead of in a minute and a half.
+    /// </remarks>
+    internal static readonly TimeSpan ShortenedLease = TimeSpan.FromSeconds(1);
+
     private readonly AzuriteFixture _azurite;
 
     /// <summary>Creates the fixture-bound rows.</summary>
@@ -234,7 +247,7 @@ public sealed class AzureEmailQueueRoundTripTests
         // which is the one reading this row's name rules out. Measured on a box under a competing
         // solution-wide run: `first.DequeueCount should be 1L but was 3L`, on the first receive of a
         // queue nothing else can see. With no repeats, every hand-out below is a line in this row.
-        var consumer = new AzureEmailQueue(_azurite.QueuesWithoutRetries(), queue, TimeSpan.FromSeconds(1));
+        var consumer = new AzureEmailQueue(_azurite.QueuesWithoutRetries(), queue, ShortenedLease);
 
         QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
         first.ShouldNotBeNull();
