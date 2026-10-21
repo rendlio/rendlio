@@ -241,11 +241,15 @@ public sealed partial class Rfc0002ProductNamePinTests
             + "against a quotation that agrees with it. Restore the pre-ruling quotation; §6.2 is "
             + "where the current value belongs.");
 
+        // Pinned in its quotation form, not as a bare mention: §3.1 states the string twice — the
+        // block-quoted pin, and the sentence inventorying where it occurs. A bare `ShouldContain`
+        // is satisfied by the inventory sentence, so re-pointing the quotation itself stayed green.
         RfcSection("### 3.1 ", "### 3.2 ").ShouldContain(
-            AtFilingWatermarkText,
+            $"Text: exactly `{AtFilingWatermarkText}`",
             Case.Sensitive,
-            "RFC-0002 §3.1 no longer quotes the watermark text FS-15 §9 pinned before the ruling, "
-            + "which is the whole of what its §3 asked about.");
+            "RFC-0002 §3.1 no longer quotes FS-15 §9's pre-ruling pin as §9 wrote it, which is the "
+            + "whole of what its §3 asked about. The quotation is the pin, not a mention of it — "
+            + "prose elsewhere in §3.1 naming the same string does not stand in for it.");
     }
 
     /// <summary>
