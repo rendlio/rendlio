@@ -29,11 +29,18 @@ public sealed class DeterminismTests
         string[] relative = [.. Relative(first)];
         relative.ShouldBe([.. Relative(second)], "the two runs wrote different sets of files");
 
-        // Self-check: an empty tree compares equal to an empty tree.
-        relative.Length.ShouldBe(
-            (SampleSet.All.Count * 5) + 2,
-            "a run writes out.pdf, report.json and three thumbnails per sample plus two documents: "
-            + string.Join(", ", relative));
+        // Self-check, and a LOWER bound rather than a count: an empty tree compares equal to an
+        // empty tree, so the row needs a floor — but the number of thumbnails is a fact about the
+        // binary and the workbook, not about determinism. C3 selects `--pages 1-3` and the code
+        // under test accepts any non-empty result (SampleGeneration), so a single-page sample
+        // rendered by an engine that honours its page setup is one thumbnail, not three. Pinning
+        // three here would red this row on the real leg for a reason that says nothing about
+        // determinism. Three files per sample are certain: out.pdf, report.json and at least one
+        // thumbnail, plus the two documents.
+        relative.Length.ShouldBeGreaterThanOrEqualTo(
+            (SampleSet.All.Count * 3) + 2,
+            "a run writes out.pdf, report.json and at least one thumbnail per sample plus two "
+            + "documents: " + string.Join(", ", relative));
 
         List<string> differing = [];
         foreach (string path in relative)

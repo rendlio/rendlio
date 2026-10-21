@@ -58,8 +58,12 @@ versions, and a red row there would say nothing about the workbooks.
 ## Validity
 
 These are checked structurally, and the bar is stated rather than implied: every part parses as XML,
-every part is covered by a content type, and every relationship resolves to a part that is in the
-package. That is what can be asserted without Excel — this project renders `.xlsx` without one, on
+every part is covered by a content type, every relationship resolves to a part that is in the
+package, and `sharedStrings.xml` carries ECMA-376's two counts with their two meanings — `count` is
+the number of string-cell **references**, `uniqueCount` the number of `si` entries. They are equal
+only in a workbook that uses every string once (`budget-charts` is one), which is why the suite also
+asserts that some workbook in the set distinguishes them: otherwise writing a single number into
+both attributes would satisfy every row. That is what can be asserted without Excel — this project renders `.xlsx` without one, on
 purpose — and it is what the assertions in `FixtureIntegrityTests` say. Anything beyond it (that
 Excel opens the file, that it looks a particular way) is not claimed here and is not asserted
 anywhere in this lane.

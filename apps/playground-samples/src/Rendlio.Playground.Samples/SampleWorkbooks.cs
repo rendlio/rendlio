@@ -475,9 +475,20 @@ internal static class SampleWorkbooks
         private readonly List<string> _values = [];
         private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// How many cells reference this table — ECMA-376's <c>count</c>, which is the number of
+        /// string-cell REFERENCES and not the number of <c>si</c> entries. That second number is
+        /// <c>uniqueCount</c>, and writing one value into both attributes is the easy mistake: the
+        /// two coincide only when every string is used exactly once, which is true of no real
+        /// workbook and was not true of these.
+        /// </summary>
+        private int _references;
+
         /// <summary>The index of a string, adding it on first use.</summary>
         internal int IndexOf(string value)
         {
+            _references++;
+
             if (_index.TryGetValue(value, out int existing))
             {
                 return existing;
@@ -499,8 +510,9 @@ internal static class SampleWorkbooks
                 body.Append($"<si><t xml:space=\"preserve\">{XlsxPackage.Escape(value)}</t></si>");
             }
 
-            string count = _values.Count.ToString(CultureInfo.InvariantCulture);
-            return $"<sst xmlns=\"{SpreadsheetMl}\" count=\"{count}\" uniqueCount=\"{count}\">{body}</sst>";
+            string references = _references.ToString(CultureInfo.InvariantCulture);
+            string unique = _values.Count.ToString(CultureInfo.InvariantCulture);
+            return $"<sst xmlns=\"{SpreadsheetMl}\" count=\"{references}\" uniqueCount=\"{unique}\">{body}</sst>";
         }
     }
 

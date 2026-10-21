@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
@@ -150,6 +151,55 @@ public sealed class FixtureIntegrityTests
             + "almost nothing to check.");
     }
 
+    [Theory]
+    [MemberData(nameof(FixtureNames))]
+    public void The_shared_string_table_counts_references_and_unique_entries_separately(string name)
+    {
+        // ECMA-376 gives the two attributes different meanings: `count` is the number of string-cell
+        // REFERENCES in the workbook, `uniqueCount` the number of `si` entries. Writing one value
+        // into both is the easy mistake, and it is invisible — both attributes are optional, so
+        // nothing refuses the file, and the number is simply wrong to anyone who reads it.
+        using ZipArchive package = Open(name);
+
+        XElement table = Parse(package, "xl/sharedStrings.xml");
+        XElement sheet = Parse(package, "xl/worksheets/sheet1.xml");
+
+        int entries = table.Elements().Count(element => element.Name.LocalName == "si");
+        int references = sheet.Elements()
+            .Single(element => element.Name.LocalName == "sheetData")
+            .Elements()
+            .SelectMany(row => row.Elements())
+            .Count(cell => cell.Attribute("t")?.Value == "s");
+
+        entries.ShouldBeGreaterThan(0, $"{name} has an empty shared-string table");
+        table.Attribute("uniqueCount")!.Value.ShouldBe(
+            entries.ToString(CultureInfo.InvariantCulture),
+            $"{name}: uniqueCount is not the number of si entries");
+        table.Attribute("count")!.Value.ShouldBe(
+            references.ToString(CultureInfo.InvariantCulture),
+            $"{name}: count is not the number of string-cell references");
+    }
+
+    [Fact]
+    public void At_least_one_workbook_reuses_a_shared_string_so_the_two_counts_differ()
+    {
+        // What makes the row above non-vacuous. `count` and `uniqueCount` are equal in a workbook
+        // where every string is used once — `budget-charts` is one — so asserting them per workbook
+        // would be satisfied by writing a single number into both attributes unless SOME workbook in
+        // the set distinguishes them. Two do: the invoice cycles seven line-item descriptions across
+        // forty rows, and the timesheet five roles across twenty-two.
+        string[] differing =
+        [
+            .. SampleSet.All
+                .Select(sample => sample.FixtureFileName)
+                .Where(SharedStringCountsDiffer),
+        ];
+
+        differing.ShouldNotBeEmpty(
+            "no committed workbook reuses a shared string, so nothing in this suite would notice "
+            + "count and uniqueCount being written as one number again");
+    }
+
     [Fact]
     public void The_invoice_carries_the_two_manual_page_breaks_its_title_depends_on()
     {
@@ -254,6 +304,15 @@ public sealed class FixtureIntegrityTests
             readme.ShouldContain(sample.FixtureFileName, Case.Sensitive);
             readme.ShouldContain(sample.Id, Case.Sensitive);
         }
+    }
+
+    /// <summary>Whether one workbook's <c>count</c> and <c>uniqueCount</c> are different numbers.</summary>
+    private static bool SharedStringCountsDiffer(string name)
+    {
+        using ZipArchive package = Open(name);
+        XElement table = Parse(package, "xl/sharedStrings.xml");
+
+        return table.Attribute("count")!.Value != table.Attribute("uniqueCount")!.Value;
     }
 
     /// <summary>The committed workbook names, as theory data.</summary>

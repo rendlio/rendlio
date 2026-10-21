@@ -297,9 +297,17 @@ jobs:
           retention-days: 30
 
       # THE FS-16 §3.3 SAMPLE GALLERY, built from the image that just passed every gate above.
-      # "Same CLI, watermark mode" is literal here: /opt/rendlio is lifted verbatim out of
-      # $WORKER_TAG — the image this workflow is about to push — and the generator invokes it with
-      # rows C1 and C3 of CONFORMANCE.md §1, which are the vectors a real playground job produces.
+      # /opt/rendlio is lifted verbatim out of $WORKER_TAG — the image this workflow is about to
+      # push — and the generator invokes it with rows C1 and C3 of CONFORMANCE.md §1, which are the
+      # vectors a real playground job produces.
+      #
+      # SAME CLI, NOT THE SAME ENVIRONMENT, and the difference is deliberate rather than overlooked.
+      # The bytes are the image's — the step above already SHA-256-pinned that path — but the
+      # process runs HERE, on the runner, not inside the image. That is inert today (the worker base
+      # installs no font package and the stub renders no workbook at all) and stops being inert at
+      # swap day, when font resolution starts reading whatever is installed. The trade, the reason a
+      # `docker run` shim was not taken, and the swap-day question are all written down in
+      # apps/playground-samples/README.md §"Same CLI, not the same environment".
       #
       # A GATE, not a by-product, which is why it sits above the push with everything else that can
       # say "this release is wrong". The generator refuses a report that does not validate against

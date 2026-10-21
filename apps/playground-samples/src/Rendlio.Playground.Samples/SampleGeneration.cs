@@ -80,15 +80,7 @@ internal static class SampleGeneration
                 $"the binary under test is not at '{request.CliPath}'.");
         }
 
-        // The run REPLACES the output directory, so it may not be a filesystem root: `--out /`
-        // would otherwise be a recursive delete of the volume. Cheap, and the one mistake a tool
-        // that deletes a tree has to refuse rather than perform.
-        if (Directory.GetParent(request.OutputDirectory) is null)
-        {
-            throw new SampleGenerationException(
-                $"'{request.OutputDirectory}' is a filesystem root; --out names a directory this "
-                + "run replaces.");
-        }
+        RefuseUnsafeOutput(request);
 
         using JsonDocument schema = ReadSchema(request.SchemaPath);
 
@@ -243,6 +235,66 @@ internal static class SampleGeneration
         {
             throw new SampleGenerationException($"'{path}' is not valid JSON", exception);
         }
+    }
+
+    /// <summary>
+    /// Refuses an output directory the run must not replace.
+    /// </summary>
+    /// <remarks>
+    /// <para>A run <b>deletes</b> the output directory before moving the staged tree into place, so
+    /// the only mistake this tool can make that is not recoverable is being pointed at the wrong
+    /// directory. Three shapes are refused, and each of them is a plausible typo rather than a
+    /// hypothetical: a filesystem root (<c>--out /</c>), the working directory or one of its
+    /// ancestors (<c>--out .</c> from a checkout, which is a recursive delete of the checkout), and
+    /// anything containing the fixtures this run reads (<c>--out .</c> from the repository root,
+    /// which would delete its own inputs).</para>
+    /// <para>Compared case-INSENSITIVELY on both platforms, which is deliberate. Windows paths are
+    /// case-insensitive and Linux paths are not, so an ordinal comparison would make the guard
+    /// weaker on one of them — and for a guard in front of a recursive delete the safe direction is
+    /// the one that refuses more. Two Linux directories differing only in case are a refusal that
+    /// names its own reason, which is a far better outcome than the one this exists to prevent.
+    /// </para>
+    /// </remarks>
+    private static void RefuseUnsafeOutput(Request request)
+    {
+        string output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.OutputDirectory));
+
+        if (Directory.GetParent(output) is null)
+        {
+            throw new SampleGenerationException(
+                $"'{output}' is a filesystem root; --out names a directory this run replaces.");
+        }
+
+        // EVERY matching reason, not the first. A checkout root is both the working directory's
+        // ancestor and the fixtures' ancestor, and stopping at whichever check happened to come
+        // first would report half of why the answer is no.
+        string[] reasons =
+        [
+            .. new[]
+            {
+                (Path: Directory.GetCurrentDirectory(), What: "the working directory"),
+                (Path: request.FixturesDirectory, What: "the fixtures this run reads"),
+            }
+                .Where(candidate => Contains(output, candidate.Path))
+                .Select(candidate => $"{candidate.What} ('{Path.GetFullPath(candidate.Path)}')"),
+        ];
+
+        if (reasons.Length > 0)
+        {
+            throw new SampleGenerationException(
+                $"'{output}' is, or contains, {string.Join(" and ", reasons)}; --out names a "
+                + "directory this run DELETES and replaces. Point it somewhere of its own, such as "
+                + "an artifacts directory.");
+        }
+    }
+
+    /// <summary>Whether <paramref name="directory"/> is <paramref name="candidate"/> or an ancestor of it.</summary>
+    private static bool Contains(string directory, string candidate)
+    {
+        string other = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
+
+        return string.Equals(directory, other, StringComparison.OrdinalIgnoreCase)
+            || other.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>An empty directory at <paramref name="path"/>, whatever was there before.</summary>

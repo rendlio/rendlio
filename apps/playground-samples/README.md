@@ -187,6 +187,37 @@ and uploads `artifacts/samples` as a workflow artifact.
 
 No Azure login, no secret: everything it does is local to the runner.
 
+### Same CLI, *not* the same environment — and that is a choice, not an accident
+
+The step does `docker create` + `docker cp /opt/rendlio/.` and runs the lifted apphost **on the
+`ubuntu-latest` runner**. It does not `docker run` the CLI inside the worker image. The tracked
+scope for B2-17 said "the binary inside `ghcr.io/rendlio/converter-worker` — run via `docker run`",
+so the departure is written down here rather than left to be found:
+
+- **What survives.** The bytes. `/opt/rendlio` is copied out of `$WORKER_TAG` — the image this
+  workflow is about to push — and the step above it has already SHA-256-pinned that path against the
+  conformance image. "Same CLI" is exact.
+- **What does not.** The process environment. Fonts are the one that will matter: FS-06 resolution
+  reads what is installed, and once the real engine renders workbooks, a gallery converted on the
+  runner would be laid out against GitHub's font set and its served reports would carry
+  `fonts.substitutions` describing the runner rather than the worker.
+- **Why it is inert today, measured rather than assumed.** The worker base is
+  `mcr.microsoft.com/dotnet/aspnet:10.0` and installs no font package
+  (`apps/converter-worker/Dockerfile`), and the binary in it is the contract stub, which renders no
+  workbook at all — its PDF is a fixed banner. There is no font resolution happening on either side
+  of the comparison, so today the two environments cannot produce different bytes.
+- **Why the lift rather than a `docker run` shim.** A shim means the generator building
+  `docker run --rm -v …:/in -v …:/out …` argument vectors and translating every path across the
+  container boundary — which puts a second, untested argument grammar in front of the frozen one the
+  whole lane exists to keep byte-exact (CONFORMANCE.md §1), and makes the tool require a Docker
+  daemon to run at all, including in `apps-ci` and on a developer machine. The lift keeps the
+  generator a plain process runner and keeps `CLI_UNDER_TEST` the only seam.
+
+**This has to be revisited at swap day**, and it is filed rather than left here: once the engine
+resolves fonts, "converted by the image's CLI" and "converted in the image" stop being the same
+claim, and the honest answer is probably to run the whole generator inside a container built on the
+worker image. See the follow-up work tracked against this lane.
+
 ---
 
 ## The ops half — publishing the gallery
