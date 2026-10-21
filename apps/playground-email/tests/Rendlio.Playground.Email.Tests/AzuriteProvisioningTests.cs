@@ -13,14 +13,43 @@ namespace Rendlio.Playground.Email.Tests;
 /// another, that a success is not repeated, and that giving up reports every attempt. So these rows
 /// drive <see cref="AzuriteFixture.ProvisionAsync"/> with a delegate instead of a daemon, carry no
 /// <c>Storage</c> trait, and run in <c>tools/linux-gate</c> and anywhere else.</para>
+/// <para><b>A delegate row cannot see the budget the fixture actually uses.</b> Every row below
+/// hands <see cref="AzuriteFixture.ProvisionAsync"/> a budget of its own, so all of them stay green
+/// with <see cref="AzuriteFixture.ProvisioningAttempts"/> edited to 1 — and the nine storage rows go
+/// straight back to being one contended sidecar away from red. The policy and the numbers it is
+/// applied with are two different claims, and
+/// <see cref="The_provisioning_budget_is_more_than_one_attempt_and_waits_between_them"/> is the one
+/// that pins the second.</para>
 /// <para><b>What they are not.</b> Nothing here says the retry fixes the measured failure — only a
-/// loaded box says that. They say the fixture cannot quietly go back to one attempt, which is the
-/// regression that would put those nine rows back where they were.</para>
+/// loaded box says that.</para>
 /// </remarks>
 public sealed class AzuriteProvisioningTests
 {
     /// <summary>No delay between attempts: every row here is about counting, not about waiting.</summary>
     private static readonly TimeSpan Immediately = TimeSpan.Zero;
+
+    /// <summary>The two numbers the fixture applies the policy with.</summary>
+    /// <remarks>
+    /// Asserted as relationships rather than as literals, and deliberately not in the half of the
+    /// convention that pins one. <c>EmailJobSettings.VisibilityTimeout</c> gets a
+    /// <c>ShouldBe(FromSeconds(90))</c> next to its inequality because 90 is *derived* — move it and
+    /// the derivation is what broke. Neither number here is derived from anything: 3 and 2 s are a
+    /// judgement about how long a contended sidecar takes, and a later run that tunes them to 4 and
+    /// 3 s should not have to edit a test. What must not change is that there is more than one
+    /// attempt and that something waits between them, because those are the two properties the nine
+    /// storage rows depend on.
+    /// </remarks>
+    [Fact]
+    public void The_provisioning_budget_is_more_than_one_attempt_and_waits_between_them()
+    {
+        AzuriteFixture.ProvisioningAttempts.ShouldBeGreaterThan(
+            1,
+            "one attempt is the bug: a single contended Ryuk start fails all nine storage rows at once");
+
+        AzuriteFixture.BetweenAttempts.ShouldBeGreaterThan(
+            TimeSpan.Zero,
+            "a retry that fires instantly has not waited for the sidecar that was in the way");
+    }
 
     [Fact]
     public async Task Given_an_attempt_that_fails_once_When_provisioning_runs_Then_the_next_attempt_is_made()

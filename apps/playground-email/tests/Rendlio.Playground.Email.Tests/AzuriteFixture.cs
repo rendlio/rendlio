@@ -93,19 +93,31 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <para><b>So the retry is around the whole attempt, not around a step.</b> A start that failed
     /// this way leaves nothing usable behind, and the next one re-enters Ryuk's own start — its
     /// instance is cached per process only once it succeeds, so a second attempt really does try
-    /// again. Three of them, because a contended sidecar is over in seconds and a daemon that is not
-    /// there fails each attempt immediately rather than burning a deadline: on
-    /// <c>tools/linux-gate</c>, which mounts no docker socket, this still reports in about as long as
-    /// one attempt took before.</para>
+    /// again. Three of them, because a contended sidecar is over in seconds while a daemon that is
+    /// not there fails each attempt at once rather than burning a deadline — so the budget costs an
+    /// absent daemon the waits and nothing else. Measured on <c>tools/linux-gate</c>, which mounts no
+    /// docker socket: each attempt ends immediately in <c>DockerUnavailableException</c> ("Docker is
+    /// either not running or misconfigured"), the failure says "A container was started 3 times", and
+    /// the whole assembly — 223 hermetic rows plus these nine failing this way — finishes in 4 s. The
+    /// added cost there is <see cref="BetweenAttempts"/> twice, not three deadlines.</para>
+    /// <para><b>Internal so it can be pinned.</b> Every row in
+    /// <c>AzuriteProvisioningTests</c> passes <see cref="ProvisionAsync"/> a budget of its own, so
+    /// none of them notices this dropping back to 1 — which is the single regression that would put
+    /// the nine storage rows back where they were.
+    /// <c>The_provisioning_budget_is_more_than_one_attempt_and_waits_between_them</c> is what makes
+    /// that visible, in the shape <c>StorageSettingsTests</c> already pins
+    /// <c>EmailJobSettings.VisibilityTimeout</c> in.</para>
     /// </remarks>
-    private const int ProvisioningAttempts = 3;
+    internal const int ProvisioningAttempts = 3;
 
     /// <summary>How long to wait between provisioning attempts.</summary>
     /// <remarks>
     /// Long enough that a sidecar the previous attempt was queued behind has finished starting, short
-    /// enough that three attempts against an absent daemon are still a prompt answer.
+    /// enough that three attempts against an absent daemon are still a prompt answer. Internal for the
+    /// same reason as <see cref="ProvisioningAttempts"/>: an immediate retry has not waited for the
+    /// thing that was in the way, and no delegate-driven row would see it become zero.
     /// </remarks>
-    private static readonly TimeSpan BetweenAttempts = TimeSpan.FromSeconds(2);
+    internal static readonly TimeSpan BetweenAttempts = TimeSpan.FromSeconds(2);
 
     /// <summary>How long the service has to answer the probe.</summary>
     /// <remarks>
