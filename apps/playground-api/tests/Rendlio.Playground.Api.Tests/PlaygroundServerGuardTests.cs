@@ -118,6 +118,30 @@ public sealed class PlaygroundServerGuardTests
     }
 
     [Fact]
+    public void The_clients_connection_pool_lets_go_of_a_socket_before_the_server_does()
+    {
+        // The third clock, and the only one neither constant names. HttpClient POOLS connections,
+        // so between two requests a socket sits idle with a timer at each end — and if the server's
+        // fires first the next request is written into a connection that is already gone, which
+        // arrives as a transport error on a test that never reached the service. That is not a
+        // hypothetical: with only the client's deadline moved and the server still on Kestrel's
+        // 130-second default, this suite's reds turned into exactly that, 45 of them
+        // (docs/internal/test-results — RE-483). ServerIdleTimeout is what closed the window, and
+        // this is the statement that it stays closed.
+        //
+        // Read off the framework's own default rather than a literal, the way the tests above read
+        // HttpClient.Timeout: the fixture builds its client without a handler, so this default IS
+        // the fixture's pool policy, and this keeps saying what it means if a later runtime moves
+        // it.
+        using var inherited = new SocketsHttpHandler();
+
+        inherited.PooledConnectionIdleTimeout.ShouldBeLessThan(
+            PlaygroundServer.ServerIdleTimeout,
+            "the client has to drop an idle socket before the server closes it, or the fixture "
+            + "presents a connection the server has already forgotten");
+    }
+
+    [Fact]
     public void The_wall_clock_limits_this_fixture_decides_are_every_one_kestrel_has()
     {
         // A census rather than a list. Four is the whole of KestrelServerLimits' wall-clock surface
