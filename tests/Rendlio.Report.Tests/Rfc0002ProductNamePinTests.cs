@@ -130,17 +130,34 @@ public sealed partial class Rfc0002ProductNamePinTests
 
     /// <summary>
     /// FS-09 §2's worked example prints the value a third time, in prose. It is the copy most likely
-    /// to be swept by a rename that leaves the schema alone, and the one nothing else reads.
+    /// to be swept by a rename that leaves the schema alone, and the one nothing else reads. Read as
+    /// <em>every</em> occurrence rather than the first: FS-09 has one example today, but a second one
+    /// is what `diagnose` mode gets when it is written up, and a first-match read would let that
+    /// second copy carry the pre-ruling value with nothing red — planted and measured, all eight
+    /// facts green.
     /// </summary>
     [Fact]
     public void FS_09s_worked_example_prints_the_value_the_schema_pins()
     {
-        Match engine = ExampleEngineName().Match(Read(Fs09));
+        string[] names =
+        [
+            .. ExampleEngineName().Matches(Read(Fs09)).Select(engine => engine.Groups["name"].Value),
+        ];
 
-        engine.Success.ShouldBeTrue(
+        names.ShouldNotBeEmpty(
             $"{Fs09} §2's example no longer prints an `engine` object with a `name`, so the FS and "
             + "the schema can drift with nothing joining them.");
-        engine.Groups["name"].Value.ShouldBe(SchemaEngineNameConst(), Ruling);
+
+        string[] strays =
+        [
+            .. names.Where(name =>
+                !string.Equals(name, SchemaEngineNameConst(), StringComparison.Ordinal)),
+        ];
+
+        strays.ShouldBeEmpty(
+            $"{Fs09} prints {names.Length} `engine.name` value(s) and {strays.Length} of them do not "
+            + "match the schema's `const`: "
+            + string.Join(", ", strays.Select(stray => $"\"{stray}\"")) + ". " + Ruling);
     }
 
     /// <summary>
@@ -317,11 +334,12 @@ public sealed partial class Rfc0002ProductNamePinTests
         File.ReadAllText(Path.Combine(RepoPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
 
     /// <summary>
-    /// FS-09 §2's example line, whose <c>engine.name</c> this reads:
-    /// <c>"engine": { "name": "…", …</c>. The value is elided rather than quoted: nothing
-    /// asserts this comment, the caller compares the capture with the schema's <c>const</c>, and
-    /// a value written out here goes stale at the next ruling with nothing red to say so — as
-    /// this one had, still reading <c>"Rendlio"</c> after A0 was applied at all six sites.
+    /// FS-09's example lines, whose <c>engine.name</c> this reads:
+    /// <c>"engine": { "name": "…", …</c>. Every occurrence is matched, not the first — see the
+    /// caller. The value is elided rather than quoted: nothing asserts this comment, the caller
+    /// compares each capture with the schema's <c>const</c>, and a value written out here goes
+    /// stale at the next ruling with nothing red to say so — as this one had, still reading
+    /// <c>"Rendlio"</c> after A0 was applied at all six sites.
     /// </summary>
     [GeneratedRegex("\"engine\":\\s*\\{\\s*\"name\":\\s*\"(?<name>[^\"]*)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ExampleEngineName();
