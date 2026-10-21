@@ -216,18 +216,6 @@
       "why": "Transitive via Shouldly — diff-tool launcher for failed assertions."
     },
     {
-      "id": "DnsClient",
-      "licence": "Apache-2.0",
-      "evidence": "nuspec 1.8.0: license type=expression value=Apache-2.0",
-      "restriction": "projects-only",
-      "projects": [
-        "apps/licence-service/src/Rendlio.Commerce.Core",
-        "apps/licence-service/src/Rendlio.Commerce.Functions",
-        "apps/licence-service/tests/Rendlio.Commerce.Tests"
-      ],
-      "why": "FS-18 section 7 rule 4a: the MX deliverability check behind the community endpoints, which refuses an address whose domain publishes no MX record set. It is a package because .NET has no route to the query: System.Net.Dns resolves A and AAAA records only, so there is no BCL MX lookup to use instead, and FS-18 section 7 rule 4a names this library. Its whole transitive closure is this one id -- the 1.8.0 net8.0 dependency group a net10.0 project binds is empty -- measured by referencing it from Rendlio.Commerce.Core and diffing all three lane lock files under a forced evaluation. Pinned ahead of the Lane B change set that references it (ADR-009), so it is in no lock file yet and this evidence is a hand reading of the restored 1.8.0 nuspec rather than a --require-nuspec cross-check; the reference is what puts it under DEP011."
-    },
-    {
       "id": "Docker.DotNet.Enhanced",
       "licence": "MIT",
       "evidence": "nuspec 4.3.3: license type=expression value=MIT; ADR-010",
