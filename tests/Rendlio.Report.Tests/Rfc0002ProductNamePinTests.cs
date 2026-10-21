@@ -29,6 +29,7 @@ namespace Rendlio.Report.Tests;
 public sealed partial class Rfc0002ProductNamePinTests
 {
     private const string Rfc = "docs/rfc/0002-a2-product-name-vs-pinned-strings.md";
+    private const string Fs00 = "docs/FS/FS-00-architecture.md";
     private const string Fs09 = "docs/FS/FS-09-compat-report.md";
     private const string Fs15 = "docs/FS/FS-15-licensing.md";
 
@@ -75,6 +76,33 @@ public sealed partial class Rfc0002ProductNamePinTests
             SchemaEngineNameConst(),
             "The engine emits an `engine.name` the committed schema rejects, so every report it "
             + "writes now fails validation against its own contract. " + Ruling);
+    }
+
+    /// <summary>
+    /// The constant's doc comment cites two authorities — "Fixed by FS-00 §2 and by the schema's
+    /// <c>const</c>" — and the two tests above pin only the second. RFC-0002 §2.7 item 3 lists
+    /// FS-00 §2's <c>| Product / brand |</c> row among A0's six edits and hands it to the rename
+    /// sweep rather than to the ruling, so it is the one A0 site that moves by a different hand —
+    /// and, unpinned, the one that can move alone: the constant would then cite an authority saying
+    /// something else, with nothing red to say so. Asserted against the schema's <c>const</c>
+    /// rather than a fourth literal, so a change that moves both together is left to the two tests
+    /// above to catch and this one fires only on the two authorities disagreeing.
+    /// </summary>
+    [Fact]
+    public void FS_00s_naming_table_names_the_product_the_schema_pins()
+    {
+        Match row = NamingTableProductRow().Match(Read(Fs00));
+
+        row.Success.ShouldBeTrue(
+            $"{Fs00} §2's naming table has no `| Product / brand |` row, so one of the two "
+            + "authorities `EngineInfo.Name` cites for its value — \"Fixed by FS-00 §2 and by the "
+            + "schema's `const`\" — can no longer be read. RFC-0002 §2.7 item 3 expects that row "
+            + "to be where the rename sweep moves the product name.");
+
+        row.Groups["name"].Value.ShouldBe(
+            SchemaEngineNameConst(),
+            $"{Fs00} §2 and `schemas/compat-report.v1.schema.json` now name the product "
+            + "differently, and `EngineInfo.Name` cites both as fixing it. " + Ruling);
     }
 
     /// <summary>
@@ -221,4 +249,10 @@ public sealed partial class Rfc0002ProductNamePinTests
     /// <summary>FS-09 §2's example line: <c>"engine": { "name": "Rendlio", …</c>.</summary>
     [GeneratedRegex("\"engine\":\\s*\\{\\s*\"name\":\\s*\"(?<name>[^\"]*)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ExampleEngineName();
+
+    /// <summary>FS-00 §2's naming row: <c>| Product / brand | **Rendlio** |</c>.</summary>
+    [GeneratedRegex(
+        @"^\|\s*Product / brand\s*\|\s*\*\*(?<name>[^*|]*)\*\*\s*\|",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex NamingTableProductRow();
 }
