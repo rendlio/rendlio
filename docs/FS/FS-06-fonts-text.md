@@ -237,7 +237,7 @@ No CJK font is bundled (Noto Sans CJK is ~35 MB per weight; bundling would tripl
 | TXT/underline-variants | §8 all four kinds + strike | FillRect geometry matches table formulas |
 | TXT/vertical-255 | §9 stacking | per-cluster yBaseline pitch = lineHeightPt; centred x |
 | TXT/rtl-detect-m1 | M1 bidi detection | W5005 present, F-TXT-rtl unsupported, dir=ltr |
-| TXT/cjk-detect | §10 detection | W5006, F-TXT-cjk unsupported; with fonts-dir Noto: rendered |
+| TXT/cjk-detect | §10 detection | two sheets, all five scripts: W5006 once per **sheet**, F-TXT-cjk `unsupported` once per **cell** with the §10 detail, gid 0 glyphs, W5004 beside it; with a covering face in fonts-dir: real gids, no W5006, `rendered`. The face is a purpose-built fixture-local stand-in for the Noto guidance — a bundled or vendored CJK font is what §10 rules out |
 | TXT/subset-determinism | §11 tag + bytes | two runs → byte-identical subset, same TAG |
 
 ## Traceability

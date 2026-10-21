@@ -3,15 +3,21 @@ using Rendlio.Report;
 namespace Rendlio.Text;
 
 /// <summary>
-/// The once-per-conversion rule behind FS-06 §1's warning cadence: "emits the matching W5xxx once
-/// per (requested family, reason) pair per conversion".
+/// The repeat-suppression rule behind every FS-06 warning cadence that is wider than one call —
+/// §1's "once per (requested family, reason) pair per conversion", and §10's "once per sheet".
 /// </summary>
 /// <remarks>
 /// <para>
-/// A keyed set rather than a rule per code, and one instance per <see cref="FontResolver"/>, so
-/// every FS-06 §1 warning that can repeat is deduplicated by the same mechanism. A workbook whose
-/// Normal style names a missing family produces one warning, not one per cell — and a second
-/// mechanism added later for a second code would produce two answers to one question.
+/// A keyed set rather than a rule per code, so every FS-06 warning that can repeat is deduplicated
+/// by the same mechanism. A workbook whose Normal style names a missing family produces one
+/// warning, not one per cell — and a second mechanism added later for a second code would produce
+/// two answers to one question.
+/// </para>
+/// <para>
+/// One instance per stage that owns a cadence — <see cref="FontResolver"/> for §1's codes,
+/// <see cref="TextShaper"/> for §10's — because both are per-conversion objects and the codes do
+/// not overlap. Sharing one instance across the two would couple their lifetimes for nothing;
+/// splitting one stage's codes across two would not.
 /// </para>
 /// <para>
 /// The subject is supplied by the call site rather than derived here, because what "the same
@@ -20,7 +26,8 @@ namespace Rendlio.Text;
 /// because its message names the style and two styles of one family are two different sentences;
 /// W5008 dedupes on the family alone, which is all its message carries; W5007 dedupes on the file
 /// name, because a file is read twice — once to learn what it is, once by the resolution that chose
-/// it — and one file that cannot be read is one fact however many of those reads found it.
+/// it — and one file that cannot be read is one fact however many of those reads found it; W5006
+/// dedupes on the sheet, which is the cadence FS-06 §10 states for it.
 /// </para>
 /// </remarks>
 internal sealed class FontWarningLedger
@@ -58,4 +65,19 @@ internal sealed class FontWarningLedger
     /// <returns>The subject.</returns>
     internal static string StyleSubject(string requestedFamily, string requestedStyle) =>
         requestedFamily + SubjectSeparator + requestedStyle;
+
+    /// <summary>
+    /// FS-06 §10's subject: the sheet W5006 is emitted once for.
+    /// </summary>
+    /// <remarks>
+    /// A location with no sheet at all — <see cref="ReportLocation"/> requires only that one of its
+    /// three components is present — gets a single subject of its own, so such findings collapse to
+    /// one W5006 for the conversion. That is "once per sheet" read where there is no sheet to count,
+    /// and it is deterministic; the alternative, a warning per unsheeted location, would make the
+    /// cadence depend on how the caller spelled a place. The sentinel starts with U+0000, which no
+    /// sheet name can contain, so it can never be a sheet's own subject.
+    /// </remarks>
+    /// <param name="sheet">The sheet name from the finding's location, or <see langword="null"/>.</param>
+    /// <returns>The subject.</returns>
+    internal static string SheetSubject(string? sheet) => sheet ?? SubjectSeparator + "no-sheet";
 }
