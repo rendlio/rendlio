@@ -72,6 +72,21 @@ public sealed class BidiClassTests
     [InlineData(0x10800)] // CYPRIOT SYLLABLE A
     [InlineData(0x10900)] // PHOENICIAN LETTER ALF
     [InlineData(0x1E900)] // ADLAM CAPITAL LETTER ALIF
+
+    // Digits that ARE strong, which is the trap the Arabic ones set in the other direction: a
+    // derivation that took "digits are never R" as a shortcut would drop both of these, and the
+    // census would still balance if it had widened something else by the same amount.
+    [InlineData(0x07C9)] // NKO DIGIT NINE — R
+    [InlineData(0x1E950)] // ADLAM DIGIT ZERO — R
+
+    // Four SMP right-to-left blocks the spot values above do not reach, each named so the table's
+    // PLACEMENT is checked and not only its size. U+10F00 and U+10F30 are the pair that matters
+    // most: Old Sogdian is R and Sogdian is AL, 0x30 apart, so a table with the two blocks swapped
+    // holds exactly as many code points in exactly as many runs.
+    [InlineData(0x10E80)] // YEZIDI LETTER ELIF
+    [InlineData(0x10F00)] // OLD SOGDIAN LETTER ALEPH
+    [InlineData(0x10F70)] // OLD UYGHUR LETTER ALEPH
+    [InlineData(0x10FFF)] // unassigned, the top of the @missing R range 10F70..10FFF
     public void Bidi_Class_R_is_R(int scalar)
     {
         BidiClass.IsRightToLeft(scalar).ShouldBeTrue();
@@ -106,6 +121,14 @@ public sealed class BidiClassTests
     // letters: AL by the @missing default, which is why the derived table is one range here and
     // not thirty-odd.
     [InlineData(0x1EE04)]
+
+    // The SMP AL blocks the spot values above do not reach. U+10F30 is U+10F00's neighbour and the
+    // other class (see Bidi_Class_R_is_R), and the two Siyaq blocks are number systems whose
+    // characters are AL rather than AN or EN — the opposite of the Arabic-Indic digits below.
+    [InlineData(0x10D00)] // HANIFI ROHINGYA LETTER A
+    [InlineData(0x10F30)] // SOGDIAN LETTER ALEPH
+    [InlineData(0x1EC71)] // INDIC SIYAQ NUMBER ONE
+    [InlineData(0x1ED01)] // OTTOMAN SIYAQ NUMBER ONE
     public void Bidi_Class_AL_is_AL(int scalar)
     {
         BidiClass.IsArabicLetter(scalar).ShouldBeTrue();
@@ -148,6 +171,26 @@ public sealed class BidiClassTests
     // Noncharacters and unassigned code points outside every right-to-left block.
     [InlineData(0xFDD0)] // <noncharacter-FDD0> — BN
     [InlineData(0x10FFFF)] // <noncharacter-10FFFF> — BN
+
+    // The rest of the carve-outs: assigned code points that sit INSIDE a block whose @missing
+    // default is R or AL and are nonetheless neither. Each one is a place where pass two of the
+    // derivation had to override pass one, and each is invisible to the census — a carve-out that
+    // was missed widens a range by a code point or two, which some other slip could balance out.
+    [InlineData(0x06F0)] // EXTENDED ARABIC-INDIC DIGIT ZERO — EN, in the default-AL Arabic block
+    [InlineData(0x0891)] // ARABIC PIASTRE MARK ABOVE — AN, why the AL run starts at U+0892
+    [InlineData(0xFB29)] // HEBREW LETTER ALTERNATIVE PLUS SIGN — ES, carved out of FB1D..FB4F
+    [InlineData(0xFD3E)] // ORNATE LEFT PARENTHESIS — ON, carved out of the default-AL FB50..FDCF
+    [InlineData(0xFD40)] // ARABIC LIGATURE RAHIMAHU ALLAAH — ON, likewise
+    [InlineData(0xFDCF)] // ARABIC LIGATURE SALAAMUHU ALAYNAA — ON, the top of that carve-out
+    [InlineData(0xFEFF)] // ZERO WIDTH NO-BREAK SPACE — BN, the last code point of FE70..FEFF
+    [InlineData(0x10D30)] // HANIFI ROHINGYA DIGIT ZERO — AN, in the default-AL 10D00..10D3F
+    [InlineData(0x10E60)] // RUMI DIGIT ONE — AN, in the default-R 10D40..10EBF
+
+    // And the two code points immediately past a right-to-left range, where an off-by-one at the
+    // top bound would land: U+11000 follows the @missing R range that ends at U+10FFF, and a
+    // grinning face follows the one that ends at U+1EFFF.
+    [InlineData(0x11000)] // BRAHMI SIGN CANDRABINDU — L
+    [InlineData(0x1F600)] // GRINNING FACE — ON
     public void Everything_else_is_neither(int scalar)
     {
         BidiClass.IsRightToLeft(scalar).ShouldBeFalse();
@@ -318,6 +361,72 @@ public sealed class BidiClassTests
         BidiClass.ContainsStrongRightToLeft(Cypriot).ShouldBeTrue();
         BidiClass.ContainsStrongRightToLeft("A" + Cypriot + "B").ShouldBeTrue();
         BidiClass.ContainsStrongRightToLeft("A" + "\U0001EE00" + "B").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_character_above_the_BMP_that_is_not_strong_does_not_hide_the_one_after_it()
+    {
+        // Every character above the BMP in the assertions above is itself strong, so the scan
+        // answers on it and never has to step OVER a surrogate pair. This is the other half of the
+        // same decode: U+1F600 GRINNING FACE is Bidi_Class ON and two code units wide, so the scan
+        // has to resume on the character AFTER it — and here that character is the only strong one
+        // in the string. A walk that advanced by the whole pair plus the loop's own increment would
+        // land past the alef and answer that this cell holds no right-to-left text.
+        const string Emoji = "\U0001F600";
+        const string Alef = "\u05D0";
+        const string Bet = "\u0628";
+
+        Emoji.Length.ShouldBe(2);
+        BidiClass.ContainsStrongRightToLeft(Emoji).ShouldBeFalse();
+        BidiClass.ContainsStrongRightToLeft(Emoji + Emoji).ShouldBeFalse();
+
+        BidiClass.ContainsStrongRightToLeft(Emoji + Alef).ShouldBeTrue();
+        BidiClass.ContainsStrongRightToLeft(Emoji + Emoji + Emoji + Alef).ShouldBeTrue();
+        BidiClass.ContainsStrongRightToLeft("A" + Emoji + "B" + Bet).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_scan_answers_for_every_character_what_the_predicate_does()
+    {
+        // The census above walks the two predicates; this walks the entry point FS-06 §6.3 actually
+        // calls, over the same code space, and holds it to them. It is what makes the fast-path
+        // floor, the scalar decode and the loop's advance one claim rather than three sampled ones:
+        //
+        //   - a floor above some strong code point would answer false where the predicate says true;
+        //   - a code-unit walk would answer false for all 1,024 strong characters above the BMP;
+        //   - an advance that stepped past the character after a pair would show in the second call,
+        //     where a Hebrew alef follows every character in Unicode in turn.
+        //
+        // Surrogate code points are skipped because they are not characters — a lone one cannot be
+        // put in a string as itself, and Malformed_UTF16_is_read_rather_than_refused is where that
+        // case lives.
+        const string Alef = "\u05D0";
+
+        List<string> disagreed = [];
+        List<string> hidden = [];
+
+        for (int scalar = 0; scalar < PastLastCodePoint; scalar++)
+        {
+            if (scalar is >= 0xD800 and <= 0xDFFF)
+            {
+                continue;
+            }
+
+            string one = char.ConvertFromUtf32(scalar);
+
+            if (BidiClass.ContainsStrongRightToLeft(one) != BidiClass.IsStrongRightToLeft(scalar))
+            {
+                disagreed.Add(Name(scalar));
+            }
+
+            if (!BidiClass.ContainsStrongRightToLeft(one + Alef))
+            {
+                hidden.Add(Name(scalar));
+            }
+        }
+
+        disagreed.ShouldBeEmpty();
+        hidden.ShouldBeEmpty();
     }
 
     [Fact]

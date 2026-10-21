@@ -74,6 +74,51 @@ public sealed class ShapingCultureTests
             "3 character(s) in Fonts!A1 have no glyph in any available font; rendered as placeholder.");
     }
 
+    [Theory]
+    [InlineData(TestCultures.CommaDecimal)]
+    [InlineData(TestCultures.TurkishI)]
+    public void W5005_and_its_feature_entry_are_the_same_under_every_culture(string culture)
+    {
+        // FS-06 §6.3's report is the other sentence this module publishes about a cell rather than
+        // about a font, and the whole-report diff above never reaches it: neither ShapeToCanonicalIr
+        // nor ShapeAndDescribeReport shapes a character with Bidi_Class R or AL, so §6.3's warning
+        // and its `unsupported` detail are outside both. The detection itself cannot read a culture
+        // — it is a binary search over committed integers — but the two strings it publishes travel
+        // through the same templates and the same serializer as W5003's, which is where a fold or a
+        // ToString would show.
+        (string Message, string? Detail, byte[] Ir) invariant =
+            TestCultures.In(CultureInfo.InvariantCulture.Name, ShapeRightToLeftAndDescribe);
+
+        TestCultures.In(culture, () =>
+        {
+            (string message, string? detail, byte[] ir) = ShapeRightToLeftAndDescribe();
+
+            message.ShouldBe(invariant.Message);
+            detail.ShouldBe(invariant.Detail);
+            ir.ShouldBe(invariant.Ir);
+        });
+    }
+
+    /// <summary>
+    /// One right-to-left cell: FS-06 §6.3's warning, its feature detail, and the canonical IR.
+    /// </summary>
+    /// <remarks>
+    /// The Hebrew half of <c>TXT/rtl-detect-m1</c>'s mixed cell, so the run reaches both scripts'
+    /// paths — a Latin span the bundled face draws and a right-to-left one it does not, which is
+    /// what puts a W5004 count and a W5005 sentence in the same report.
+    /// </remarks>
+    /// <returns>The warning's message, the feature entry's detail, and the canonical IR bytes.</returns>
+    private static (string Message, string? Detail, byte[] Ir) ShapeRightToLeftAndDescribe()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        ShapedLine line = run.Shape(ShapedRuns.Of(TextFixtures.MixedText));
+
+        return (
+            run.Warnings(TextWarnings.RightToLeftDetected).ShouldHaveSingleItem().Message,
+            run.Feature(Features.F_TXT_Rtl, FeatureStatus.Unsupported).ShouldNotBeNull().Detail,
+            ShapedIr.Canonical(run.Resolver, line));
+    }
+
     /// <summary>
     /// One shaping run over text that reaches every numeric path §6 has, as canonical IR bytes.
     /// </summary>
