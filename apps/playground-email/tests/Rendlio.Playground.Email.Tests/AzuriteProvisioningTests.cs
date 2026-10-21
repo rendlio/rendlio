@@ -28,9 +28,9 @@ namespace Rendlio.Playground.Email.Tests;
 /// <see cref="Immediately"/>. So one row asserts a FLOOR under the observed gap
 /// (<see cref="Task.Delay(TimeSpan)"/> can be late but never early, so competition can only push the
 /// measurement further into passing), and the other uses <see cref="Timeout.InfiniteTimeSpan"/> so
-/// that the alternative to "did not wait" is "never returns" rather than a number. Neither is a
-/// wall-clock ceiling that a loaded box can breach, which is the shape this lane's load-sensitivity
-/// items are all about.</para>
+/// that the alternative to "did not wait" is "never returns" rather than a number. Neither one is a
+/// wall-clock CEILING, which is the shape that turns a busy box into a red row and is the reason
+/// this suite has been asked about load three times already.</para>
 /// <para><b>What they are not.</b> Nothing here says the retry fixes the measured failure — only a
 /// loaded box says that.</para>
 /// </remarks>
