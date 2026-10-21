@@ -102,7 +102,12 @@ internal static partial class UploadLadder
         if (context.Request.ContentLength > UploadForm.MaxRequestBytes)
         {
             metrics.UploadRejected(UploadRejectionReasons.Size);
-            return ApiErrors.FileTooLargeResult();
+
+            // This rung is the one that answers before a byte of the body is read, so it is the one
+            // whose answer the caller loses if the server does not finish reading what it just
+            // refused: the framework's automatic drain gives that five seconds and then resets the
+            // connection, and no ordinary uplink delivers 10 MB in five seconds.
+            return await FileTooLargeAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
         // ── Step 3. Per-IP rate check (FS-16 §8.2) ────────────────────────────────────────────
@@ -146,7 +151,11 @@ internal static partial class UploadLadder
             // Still step 2: the bytes said what the header did not. Same code, same body — the
             // difference is not the caller's to read off the response.
             metrics.UploadRejected(UploadRejectionReasons.Size);
-            return ApiErrors.FileTooLargeResult();
+
+            // And the same answer-then-drain, for the same reason. Here the reader has already spent
+            // the cap, so what is left is the allowance and the framework's five seconds would
+            // usually have been enough — "usually" being the word this removes.
+            return await FileTooLargeAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
         if (!form.HasFile || string.IsNullOrWhiteSpace(form.TurnstileToken))
@@ -287,6 +296,42 @@ internal static partial class UploadLadder
         string extension = Path.GetExtension(fileName);
         return extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".xlsm", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Step 2's refusal, written and flushed BEFORE the body it refused is drained.
+    /// </summary>
+    /// <param name="context">The request being refused.</param>
+    /// <param name="cancellationToken">The request's own token.</param>
+    /// <returns>
+    /// An empty result. The response has already been written by the time this returns, so there is
+    /// nothing left for the framework to execute.
+    /// </returns>
+    /// <remarks>
+    /// <para><b>Why this rung writes its own response instead of returning one.</b> The 413 has to be
+    /// on the wire before the drain begins, and the drain has to happen before the handler returns.
+    /// A result returned from here is executed only after the handler returns, so the two cannot both
+    /// be true unless the writing is done here — and the order is not cosmetic: it is what a caller
+    /// who has not finished sending gets to read. <see cref="UploadForm.DrainAsync"/> has the
+    /// measurement and the bound; the short version is that the framework's own drain of an unread
+    /// body is on a five-second fuse and a 10 MB upload is not a five-second thing.</para>
+    /// <para><b>Both orders were measured, and this is the one that keeps a promise the other
+    /// broke.</b> Draining first and answering after also survives the reset — but it makes a caller
+    /// send their whole rejected upload before hearing anything, and an
+    /// <c>Expect: 100-continue</c> client that would have been refused without sending a byte is
+    /// asked for all 10 MB first. Answering first costs nothing and keeps that.</para>
+    /// <para>The flush is explicit because a buffered response is not a delivered one, and delivery
+    /// is the entire subject of this method.</para>
+    /// </remarks>
+    private static async Task<IResult> FileTooLargeAsync(
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        await ApiErrors.FileTooLargeResult().ExecuteAsync(context).ConfigureAwait(false);
+        await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await UploadForm.DrainAsync(context.Request, cancellationToken).ConfigureAwait(false);
+
+        return Results.Empty;
     }
 
     [LoggerMessage(

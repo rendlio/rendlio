@@ -264,6 +264,15 @@ public sealed class ArgumentContractTests
     }
 
     [Fact]
+    public async Task The_refusal_drain_refuses_a_null_request()
+    {
+        // The one exception it is allowed to have. Everything else it meets it swallows on purpose —
+        // see UploadDrainTests — so a null request would otherwise be the one programming error this
+        // method could hide.
+        await Should.ThrowAsync<ArgumentNullException>(() => UploadForm.DrainAsync(null!, default));
+    }
+
+    [Fact]
     public void The_rate_limited_result_refuses_a_delay_that_is_not_positive()
     {
         // Retry-After: 0 reads as "come straight back", which is the one thing a refused caller must
