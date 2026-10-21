@@ -75,9 +75,10 @@ internal readonly record struct UploadForm(
     /// connection outright: 128 KB.
     /// </summary>
     /// <remarks>
-    /// <para><b>This is what turns a refusal into an answer.</b> When this code stops reading at the
-    /// cap and writes 413, the caller is usually still sending — and the server has to consume the
-    /// rest of that body before it can hand the response over on a healthy connection. Bound the
+    /// <para><b>This is half of what turns a refusal into an answer</b> — the byte half.
+    /// <see cref="DrainAsync"/> is the other, and neither works alone. When this code stops reading
+    /// at the cap and writes 413, the caller is usually still sending, and the server has to consume
+    /// the rest of that body before it can hand the response over on a healthy connection. Bound the
     /// server at exactly the cap and it cannot: it aborts the connection instead, and a caller who
     /// went a little over the limit gets a reset socket rather than FS-16 §3.1's
     /// <c>file_too_large</c>. Measured, not reasoned: with no allowance the chunked case answered
@@ -245,6 +246,98 @@ internal readonly record struct UploadForm(
         }
 
         return new UploadForm(UploadFormOutcome.Read, hasFile, fileName, content, token, options);
+    }
+
+    /// <summary>
+    /// Reads and throws away what is left of the body of a request FS-16 §3.1 step 2 has already
+    /// refused, so that the refusal can be handed over on a connection that is still healthy.
+    /// </summary>
+    /// <param name="request">The request. What remains of its body is consumed and discarded.</param>
+    /// <param name="cancellationToken">Abandons the drain when the caller hangs up.</param>
+    /// <returns>
+    /// A task that completes when the body has ended, the allowance is spent, or the caller has gone.
+    /// It does not fault: every way this can end is a way the refusal above it is already written.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+    /// <remarks>
+    /// <para><b>Why the server has to do this itself, rather than let the framework do it.</b> A
+    /// handler that answers without having read the whole body leaves the rest of it on the socket,
+    /// and Kestrel drains that remainder for it afterwards — under a wall clock of its own that is
+    /// not configurable and is not a member of <c>KestrelServerLimits</c>: <b>five seconds</b>,
+    /// after which it aborts the connection. Measured, with Kestrel naming it
+    /// (event <c>RequestBodyDrainTimedOut</c>, "automatic draining of the request body timed out
+    /// after taking over 5 seconds"): the caller's 413 had already been written and delivered, and
+    /// the reset that followed it took the response with it — an
+    /// <c>IOException: An existing connection was forcibly closed by the remote host</c> at the
+    /// caller, which is not a status code and cannot be told apart from the site being down.</para>
+    /// <para><b>Five seconds is shorter than a 10 MB upload.</b> That is why this matters beyond a
+    /// loaded test box: step 2's <c>Content-Length</c> half answers before a byte of the body is
+    /// read, so the whole declared body is what has to drain — and on any ordinary uplink it does not
+    /// arrive inside five seconds. Draining here puts the same work inside the request, where the
+    /// limit that applies is <c>MinRequestBodyDataRate</c> — a RATE, which drops a peer that has
+    /// stopped talking and cannot mistake a slow caller for a dead one. The wall clock was the whole
+    /// defect; this does not replace it with another one.</para>
+    /// <para><b>It does not touch the connection's own ceiling, and that is a correction rather than
+    /// an omission.</b> Lowering <c>MaxRequestBodySize</c> to
+    /// <see cref="MaxRequestBytes"/> + <see cref="DrainAllowanceBytes"/> here — the total the stream
+    /// half sets, which looks like the symmetrical thing to do — cuts the connection off mid-body for
+    /// exactly the caller FS-16 §13's <c>play-oversized-11mb</c> row says must be answered: an 11 MB
+    /// upload is 900 KB past that total, so the server would stop reading and abort with the 413
+    /// undelivered. Measured, on Linux, by the row itself; Windows passed it, because whether the
+    /// caller is still writing when the abort lands is a property of the socket buffers.
+    /// <b>The connection's limit is the connection's policy</b> — Kestrel's default, or whatever the
+    /// stream half already fixed it to — and a refusal is not the place to redefine it.</para>
+    /// <para><b>What bounds THIS loop is the request's own declaration</b>, plus
+    /// <see cref="DrainAllowanceBytes"/> for a caller whose header under-declared: a body that says
+    /// how long it is cannot need more than that, and a chunked body, which says nothing, gets
+    /// <see cref="MaxRequestBytes"/> — the most it was ever allowed to send. That is a backstop
+    /// against a stream that neither ends nor fails rather than a policy: the policy is the ceiling
+    /// above, which trips first for anything genuinely abusive and arrives here as an exception.
+    /// Nothing is held either way — the bytes go into one reused chunk and are dropped.</para>
+    /// <para><b>Called after the refusal is on the wire, not before.</b> The caller keeps the early
+    /// 413 they already got; what this adds is that the connection carrying it survives long enough
+    /// for them to read it. <c>UploadLadder.FileTooLargeAsync</c> is where that order is fixed, and
+    /// has the measurement for why it is that way round.</para>
+    /// <para><b>Nothing here is worth failing a request over</b>, which is why it swallows rather
+    /// than propagates. The response is already committed by the time this is called, so there is no
+    /// answer left to change; a fault would only turn a request that was answered correctly into an
+    /// error-level log line. A caller who declared a body and then stopped sending it is dropped by
+    /// <c>MinRequestBodyDataRate</c> in the deployed shape — the test fixture turns that rate off on
+    /// purpose (see the suite's own <c>PlaygroundServer</c>), so there a drain waits for the host to
+    /// stop it.</para>
+    /// </remarks>
+    internal static async Task DrainAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        byte[] chunk = new byte[81920];
+        long allowance = (request.ContentLength ?? MaxRequestBytes) + DrainAllowanceBytes;
+
+        try
+        {
+            while (allowance > 0)
+            {
+                int read = await request.Body
+                    .ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, allowance)), cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (read == 0)
+                {
+                    return;
+                }
+
+                allowance -= read;
+            }
+        }
+        catch (Exception failure) when (failure is IOException or OperationCanceledException)
+        {
+            // Three shapes, one answer. Kestrel's own 413 for MaxRequestBodySize is a
+            // BadHttpRequestException and therefore an IOException; a caller who went away mid-body
+            // is a plain one; and a connection the server itself aborts — a caller who hung up, a
+            // host that is shutting down — surfaces as a cancellation on this read. None of them
+            // leaves anything to drain, and the refusal above is written and flushed before any of
+            // them can happen, so there is nothing for this method to report to anybody.
+        }
     }
 
     /// <summary>The multipart boundary, when the request is a multipart form at all.</summary>

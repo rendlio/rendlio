@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Rendlio.Playground.Api.Conversions;
@@ -51,6 +52,30 @@ internal sealed class ConversionHarness : IAsyncDisposable
 
     /// <summary>The clock the §4 message's <c>enqueuedUtc</c> is read from, unless a test moves it.</summary>
     internal const string DefaultClock = "2026-08-25T09:15:00Z";
+
+    /// <summary>
+    /// How long Kestrel gives itself to drain a request body the handler did not read, after which it
+    /// aborts the connection.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Measured, and it is not ours to configure.</b> Kestrel names it in its own log —
+    /// <c>RequestBodyDrainTimedOut</c>, "automatic draining of the request body timed out after
+    /// taking over 5 seconds" — and it is not a member of <c>KestrelServerLimits</c>, so
+    /// <c>PlaygroundServer</c>'s census of that type could not have found it and this fixture cannot
+    /// lift it. It is here because the only way to keep a refusal's answer out of its reach is for
+    /// the service to finish reading the body itself, which is what
+    /// <c>UploadForm.DrainAsync</c> does.</para>
+    /// <para><b>It is the unit of a margin, never a deadline.</b> No assertion in this suite waits
+    /// for it; <see cref="PostSlowlyAsync"/> multiplies it to decide how late a body's tail is, so a
+    /// runtime that moved the number would make those rows slower or faster rather than wrong.</para>
+    /// <para><b>The margin has to be generous, and that is measured too.</b> Five seconds is what
+    /// Kestrel says, but the clock does not start when the request does — the body's head has to
+    /// cross first, and the check runs on a one-second heartbeat. With the drain removed from the
+    /// service and a tail 1.3 times this late, neither half of step 2 aborted; at 2.4 times, both did,
+    /// with Kestrel logging <c>RequestBodyDrainTimedOut</c> each time. So 1.3 was inside the noise
+    /// and the multiplier in <see cref="PostSlowlyAsync"/> is on the far side of it.</para>
+    /// </remarks>
+    internal static readonly TimeSpan AutomaticDrainWindow = TimeSpan.FromSeconds(5);
 
     private const string Boundary = "rendlio-test-boundary";
     private const string Crlf = "\r\n";
@@ -301,6 +326,49 @@ internal sealed class ConversionHarness : IAsyncDisposable
         return await Server.Client.SendAsync(request).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Posts a body whose last bytes arrive later than <see cref="AutomaticDrainWindow"/> — a caller
+    /// who is still sending when the server answers.
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <param name="address">The caller's address.</param>
+    /// <param name="chunked">Whether to send it with <c>Transfer-Encoding: chunked</c>.</param>
+    /// <param name="path">Which ladder to post to.</param>
+    /// <returns>The response. The caller owns it.</returns>
+    /// <remarks>
+    /// <para><b>Every other request in these suites arrives instantly</b>, because
+    /// <see cref="ByteArrayContent"/> over loopback hands the whole body over in one write — and that
+    /// is what hid RE-549. A rung that answers before it has read the whole body keeps its answer
+    /// only while the server finishes reading what it refused, and on a body that has already
+    /// arrived there is nothing left to finish. This client is the ordinary case instead.</para>
+    /// <para>The pause sits immediately before the body's last bytes —
+    /// <see cref="TrailingTailContent"/> has why it is there and not spread across the body — and it
+    /// is <see cref="AutomaticDrainWindow"/> times 2.4, which is the margin that constant's remarks
+    /// measured. <b>These two rows are the slowest in the assembly and deliberately so:</b> the
+    /// defect they pin is a clock, the only way to reach a clock is to wait past it, and twelve
+    /// seconds twice is what that costs. Shortening it does not make the rows faster, it makes them
+    /// stop failing on a service that is broken.</para>
+    /// </remarks>
+    internal async Task<HttpResponseMessage> PostSlowlyAsync(
+        MultipartBody body,
+        string address = Address,
+        bool chunked = false,
+        string path = PlaygroundEndpoints.ConversionsPath)
+    {
+        using var content = new TrailingTailContent(body.Bytes, AutomaticDrainWindow * 2.4);
+        content.Headers.TryAddWithoutValidation("Content-Type", body.ContentType);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
+        {
+            Content = content,
+        };
+
+        request.Headers.Add(PlaygroundSettings.DefaultClientIpHeader, address);
+        request.Headers.TransferEncodingChunked = chunked;
+
+        return await Server.Client.SendAsync(request).ConfigureAwait(false);
+    }
+
     /// <summary>Stops the server and releases the stubbed transport.</summary>
     /// <returns>A task that completes once both are gone.</returns>
     public async ValueTask DisposeAsync()
@@ -325,5 +393,58 @@ internal sealed class ConversionHarness : IAsyncDisposable
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         body.Write(bytes, 0, bytes.Length);
+    }
+
+    /// <summary>A body whose last few bytes arrive a long time after the rest of it.</summary>
+    /// <remarks>
+    /// <para><b>The tail is the whole point, and it is why the shape is this and not "send slowly in
+    /// twenty pieces".</b> Both halves of step 2 refuse at a different moment — the header half
+    /// before any byte is read, the stream half once the cap is read — so a pause spread evenly over
+    /// the body lands before the refusal in one case and before it in the other, and only reproduces
+    /// the defect on the header half. A pause immediately before the LAST bytes lands after the
+    /// refusal on both, which is the position a slow caller's tail is always in. It is also the
+    /// cheapest shape: one pause, not twenty.</para>
+    /// <para><see cref="TryComputeLength"/> answers, so the request carries an honest
+    /// <c>Content-Length</c> — the header half of step 2. A caller wanting the other half asks for
+    /// <c>Transfer-Encoding: chunked</c>, and this content is indifferent to which.</para>
+    /// <para>Hand-written rather than a package, for the reason the fakes beside it give: this lane
+    /// may reference only packages already pinned (apps/README.md, "Dependencies").</para>
+    /// </remarks>
+    private sealed class TrailingTailContent : HttpContent
+    {
+        /// <summary>How much of the body is held back for after the pause.</summary>
+        /// <remarks>
+        /// Small enough that its arrival cannot be mistaken for the body still streaming, and larger
+        /// than one byte so that it survives whatever a socket does with a single-byte write.
+        /// </remarks>
+        private const int TailBytes = 64;
+
+        private readonly byte[] _bytes;
+        private readonly TimeSpan _pause;
+
+        internal TrailingTailContent(byte[] bytes, TimeSpan pause)
+        {
+            _bytes = bytes;
+            _pause = pause;
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            int head = Math.Max(_bytes.Length - TailBytes, 0);
+
+            await stream.WriteAsync(_bytes.AsMemory(0, head)).ConfigureAwait(false);
+            await stream.FlushAsync().ConfigureAwait(false);
+
+            await Task.Delay(_pause).ConfigureAwait(false);
+
+            await stream.WriteAsync(_bytes.AsMemory(head)).ConfigureAwait(false);
+            await stream.FlushAsync().ConfigureAwait(false);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _bytes.Length;
+            return true;
+        }
     }
 }

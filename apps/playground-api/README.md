@@ -608,8 +608,8 @@ all and is caught by the second half; a header that under-declares is caught the
 answer `413 file_too_large` with the same body, because the difference between a caller who lied and
 one who did not is not theirs to read off the response.
 
-**The server is allowed 128 KB past the cap, and that allowance is what turns a refusal into an
-answer.** When the ladder stops reading at 10 MB and writes `413`, the caller is usually still
+**The server is allowed 128 KB past the cap, and that allowance is half of what turns a refusal into
+an answer.** When the ladder stops reading at 10 MB and writes `413`, the caller is usually still
 sending — and the server has to consume the rest of that body before it can hand the response over
 on a healthy connection. Bounded at exactly the cap it cannot, so it closes the connection instead
 and a caller who went a little over gets a reset socket rather than FS-16's `file_too_large`.
@@ -617,6 +617,35 @@ Measured rather than reasoned: with no allowance, a chunked upload just over the
 413 about two times in three. A caller who is *megabytes* over is still cut off, which is what
 refusing an upload means. The allowance bounds the socket; the app itself never holds more than the
 cap.
+
+**The other half is that the service finishes reading the body itself, and it has to (RE-549).** A
+byte allowance says how much the server *may* read; it does not say *who* reads it. Left to the
+framework, an unread body is drained after the response on a five-second clock that is not
+configurable — Kestrel names it in its own log, `RequestBodyDrainTimedOut`, "automatic draining of
+the request body timed out after taking over 5 seconds" — and then the connection is aborted. The
+caller's `413` had already been delivered and the reset takes it with them: what they see is
+`An existing connection was forcibly closed by the remote host`, which is not a status code and
+cannot be told apart from the site being down. **Five seconds is shorter than a 10 MB upload on any
+ordinary uplink**, and the header half of step 2 answers before a byte is read, so on that half the
+whole declared body is what has to arrive inside those five seconds. So both halves of step 2 write
+the `413`, flush it, and then read what they refused — inside the request, where the limit in force is
+`MinRequestBodyDataRate`: a rate, which drops a peer that has stopped talking and cannot mistake a
+slow caller for a dead one.
+
+**How far that read goes is the body's own declaration, and NOT the 10 MB + 128 KB above.** Bounding
+it at that total looks like the symmetrical thing to do and breaks the `play-oversized-11mb` row: an
+11 MB upload is 900 KB past it, so the server stops reading mid-body and the connection is aborted
+with the `413` undelivered. Measured on Linux by that row, which passed on Windows — whether the
+caller is still writing when the abort lands is a property of the socket buffers. A declared length
+therefore bounds the drain (plus the allowance, for a header that under-declared) and a chunked body,
+which declares nothing, gets the cap and the allowance. **The connection's own ceiling is left exactly
+as it was**: that limit is the connection's policy and a refusal is not the place to redefine it, so
+anything genuinely abusive trips it and arrives as an error the drain stops on.
+
+The order is deliberate — answer, then drain. Draining first also survives the reset, but it makes a
+caller send their whole rejected upload before hearing anything, and an `Expect: 100-continue` client
+that would have been refused without sending a byte is asked for all 10 MB first. Measured: with the
+answer first, such a client is told `413 file_too_large` and never uploads.
 
 That connection-level bound is also the one that actually stops an abusive body: this code stops
 *buffering* at the cap, but a multipart body may carry any number of sections and the reader drains

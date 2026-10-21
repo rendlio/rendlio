@@ -82,6 +82,35 @@ public sealed class ConversionLadderTests
         harness.Queue.Messages.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Step_2_answers_a_caller_who_is_still_sending_when_it_answers(bool chunked)
+    {
+        // RE-549. Both rows above post a body that has already arrived in full by the time the
+        // handler runs, because ByteArrayContent over loopback hands it over in one write — and that
+        // is the one thing a real caller never does. A rung that refuses before it has read the body
+        // keeps its answer only while the server finishes reading what it refused, and the framework
+        // gives its own drain of an unread body FIVE SECONDS before it aborts the connection
+        // (ConversionHarness.AutomaticDrainWindow, and Kestrel's log names it). No ordinary uplink
+        // delivers 10 MB in five seconds, so on the header half that 413 was reachable only by a
+        // caller who had already finished sending: what everyone else got was a reset socket, which
+        // is not a status code and cannot be told apart from the site being down.
+        //
+        // Both halves, because both refuse mid-body and both call the same drain: the header half
+        // with nothing read, the stream half with the cap read and the tail still coming.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync();
+
+        using HttpResponseMessage response = await harness.PostSlowlyAsync(
+            ConversionHarness.Body(ConversionHarness.Workbook(OverTheCap)), chunked: chunked);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        await ShouldCarryCode(response, "file_too_large");
+
+        harness.Uploads.Count.ShouldBe(0);
+        harness.Queue.Messages.ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Step_3_a_caller_out_of_quota_is_429_before_the_body_is_read()
     {
