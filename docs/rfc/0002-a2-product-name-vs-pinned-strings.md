@@ -404,7 +404,10 @@ after the merge is a confirmation rather than the first news.
 `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is **re-pointed, not deleted** — §5 allows
 either. Deleted, it would have retired the only thing in the repo joining the schema `const` to
 FS-00 §2's row and FS-09 §2's example; the ruling moved those sites but did not make them agree by
-construction, and four of the six are prose. `Fs00PackagingIdentityTests` pins the same FS-00 row
+construction, and four of the six oracles this class reads are prose — FS-00, FS-09, FS-15 and this
+document, the other two being the schema's JSON and the compiled constant. That is a **different six
+from §2.7's**, where the split runs the other way: of the six A0 edits, two are prose (FS-09 §2's
+example, FS-00 §2's row) and four are not. `Fs00PackagingIdentityTests` pins the same FS-00 row
 against `Directory.Build.props` and the stamped assembly — a different oracle, and not this one.
 
 It now pins the ruled values: the `const` as a literal, so a revert reds; `EngineInfo.Name`, FS-09 §2's
