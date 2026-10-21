@@ -215,6 +215,75 @@ public sealed class GalleryShapeTests(GeneratedGallery gallery)
     }
 
     [Fact]
+    public void The_generated_documents_member_names_are_the_ones_the_service_deserializes()
+    {
+        // THE SWAP-DAY SEAM, and the one the rest of this file cannot reach. Everything above
+        // compares the generated document against this lane's own DocumentMembers literal, which
+        // says nothing about the consumer: `SampleGallery` reads the document with
+        // JsonSerializerDefaults.Web, and an unmapped member is IGNORED — so a member renamed on
+        // either side deserializes to null, Resolve throws Malformed, and the API fails to BOOT on
+        // the surface its own header calls the one least able to break. Swap day is when that would
+        // first be observed, in ops, on the kill-switch fallback.
+        //
+        // Pinned through the committed document rather than through the type. That is not a weaker
+        // check: the playground-api suite loads and parses its own committed copy, so that file is
+        // already held to `SampleEntry`, and this row holds the generator to that file — the chain
+        // closes. Going at the type directly would need a ProjectReference into
+        // Rendlio.Playground.Api, which drags its ASP.NET and Azure graph into this project's lock
+        // file and fires DEP008 on every one of those projects-only rows, in the engine's gate. The
+        // cheap route is the correct one here.
+        using var committed = JsonDocument.Parse(File.ReadAllBytes(LaneFiles.ServedDocument));
+        using JsonDocument document = gallery.Document();
+
+        string[] served =
+        [
+            .. committed.RootElement.GetProperty("samples")
+                .EnumerateArray()
+                .First()
+                .EnumerateObject()
+                .Select(property => property.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
+        // Self-check: an empty set equals an empty set, and the committed document is a file this
+        // lane does not own — a moved or emptied one must fail here rather than pass vacuously.
+        served.Length.ShouldBe(
+            DocumentMembers.Length,
+            $"'{LaneFiles.ServedDocument}' has {served.Length} member(s) per entry: "
+            + string.Join(", ", served));
+
+        foreach (JsonElement sample in document.RootElement.GetProperty("samples").EnumerateArray())
+        {
+            string[] generated =
+                [.. sample.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)];
+
+            generated.ShouldBe(
+                served,
+                "the generated document's member names are not the ones the committed document "
+                + "carries, and the committed document is what SampleGallery deserializes. A "
+                + "member that does not map is ignored rather than refused, so this would land "
+                + "as a failed boot at swap day rather than as a failure here.");
+        }
+
+        // The wrapper too, for the same reason: `samples` is the only member `SampleDocument` maps,
+        // and a renamed one deserializes to null, which the loader reports as "it lists no samples".
+        //
+        // `_comment` is dropped from the committed side rather than expected on the generated one.
+        // It is the JSON-comment convention that file uses to explain itself to a reader, it is
+        // unmapped and therefore ignored on load, and a GENERATED document has nothing to explain —
+        // the generator's reasons live in its source, not in its output.
+        string[] wrapper =
+        [
+            .. committed.RootElement.EnumerateObject()
+                .Select(property => property.Name)
+                .Where(name => !name.StartsWith('_')),
+        ];
+
+        wrapper.ShouldBe(["samples"], "the committed document's wrapper is no longer just `samples`");
+        document.RootElement.EnumerateObject().Select(property => property.Name).ShouldBe(wrapper);
+    }
+
+    [Fact]
     public void The_document_ends_in_a_newline_and_carries_no_byte_order_mark()
     {
         // Swap day replaces a file in a repository whose format gate forbids a BOM and requires a

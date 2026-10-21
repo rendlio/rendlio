@@ -17,6 +17,12 @@ namespace Rendlio.Playground.Samples;
 /// environment every worker-shaped invocation runs in (CONFORMANCE.md §1).</para>
 /// <para>A published binary path, never <c>dotnet run</c>: the point of this tool is that the
 /// gallery comes out of the file the image ships, and swap day replaces exactly that file.</para>
+/// <para><b>The file, not the container.</b> This runs the binary as a child process of whatever
+/// host the tool itself is running on — in the release pipeline, the CLI directory lifted out of
+/// the worker image onto the runner. So the bytes are the image's and the process environment is
+/// not, which is inert while the base installs no fonts and the stub renders nothing, and stops
+/// being inert at swap day. The trade and the swap-day question are written down in
+/// <c>apps/playground-samples/README.md</c> §"Same CLI, not the same environment".</para>
 /// </remarks>
 internal static class CliRunner
 {

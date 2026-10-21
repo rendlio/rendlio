@@ -144,10 +144,17 @@ internal static class Program
             Console.Error.WriteLine($"rendlio-samples: unknown verb '{verb}'");
         }
 
+        // --out and --cli carry no brackets because both are required, which is what the lane
+        // README's option table says. An option with an environment fallback is still required —
+        // the fallback decides where the value may come from, not whether one is needed — so the
+        // fallbacks are named on their own line rather than by making the option look optional.
         Console.Error.WriteLine(
-            $"usage: rendlio-samples {GenerateVerb} --out <dir> [--cli <path>] [--kind stub|real] "
+            $"usage: rendlio-samples {GenerateVerb} --out <dir> --cli <path> [--kind stub|real] "
             + "[--base <https url>] [--fixtures <dir>] [--schema <path>]");
         Console.Error.WriteLine($"       rendlio-samples {FixturesVerb} [--out <dir>]");
+        Console.Error.WriteLine(
+            $"       --cli may come from CLI_UNDER_TEST, --kind from {CliKinds.EnvironmentVariable}, "
+            + "--base from PLAY_SAMPLES_BASE_URL");
         return 2;
     }
 

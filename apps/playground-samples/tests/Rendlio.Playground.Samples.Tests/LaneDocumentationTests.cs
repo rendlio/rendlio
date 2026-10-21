@@ -146,6 +146,29 @@ public sealed class LaneDocumentationTests
     }
 
     [Fact]
+    public void The_readme_names_the_environment_the_conversion_actually_runs_in()
+    {
+        // The publish lifts the CLI out of the image and runs it on the RUNNER. "Same CLI" survives
+        // that and "same environment" does not — inert while the worker base installs no fonts and
+        // the stub renders nothing, and not inert at swap day. Everything else of this kind in this
+        // lane is named in the README (the ops boundary, the timings exception, the directory
+        // choice, what the stub PDFs contain), so a departure from the tracked scope left unnamed
+        // would be the one gap in a document that has no others.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        readme.ShouldContain("Same CLI, *not* the same environment", Case.Sensitive);
+        readme.ShouldContain("docker cp", Case.Sensitive);
+        readme.ShouldContain("swap day", Case.Sensitive);
+
+        // And the workflow points at that section rather than restating it, so the two cannot drift.
+        LaneFiles.ReadText(LaneFiles.PublishWorkflow).ShouldContain(
+            "Same CLI, not the same environment",
+            Case.Sensitive,
+            "the publish step no longer points at the README section that explains why it lifts the "
+            + "binary out of the image instead of running it inside");
+    }
+
+    [Fact]
     public void The_publish_workflow_still_takes_no_cloud_credential()
     {
         // The step this lane added is the one most likely to grow an upload, because uploading is
