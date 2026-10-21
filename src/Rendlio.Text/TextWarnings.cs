@@ -109,12 +109,15 @@ public static class TextWarnings
 
     /// <summary>
     /// The <c>{location}</c> hole three FS-06 codes carry inside their own sentence — W5004's
-    /// "in {location}", and W5005's and W5006's when those land.
+    /// "in {location}", W5006's "detected in {location}", and W5005's when it lands.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Named here, beside the table, for the reason <see cref="DescribeStyle"/> is: the three codes
-    /// must spell a place the same way, and a spelling composed at each call site would drift.
+    /// must spell a place the same way, and a spelling composed at each call site would drift. What
+    /// each code passes differs — W5004 fires once per cell and names one, W5006 once per sheet and
+    /// names the sheet — but that is the cadence FS-06 states for each, not two spellings of one
+    /// place.
     /// </para>
     /// <para>
     /// The structured location travels beside the warning either way — <c>ReportBuilder.Warn</c>

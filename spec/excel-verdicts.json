@@ -681,6 +681,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/cjk-detect/input.xlsx",
+      "sha256": "d0e2ac0a314f77c10c4cba689df4f70a7e4277fc1356088ec5e8264d8cc958c7",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/cjk-detect/README.md §Excel — \"Desktop Excel opens this workbook\": the same hand-authored package shape as its TXT/resolve-* and TXT/shape-kern-liga siblings — content types, package and workbook relationships, a style table naming the family, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing in two things: it carries TWO worksheets, because FS-06 §10 emits W5006 once per SHEET and a single-sheet workbook cannot falsify that cadence, and its cells carry CJK text. Both are content and structure Excel has no reason to refuse; the fixture's subject is the font file beside it, not the workbook. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/metrics-default-row-height/input.xlsx",
       "sha256": "417ab8e849a1564e8d02874ebeb04665aa3729118995823dc93643dd938b59da",
       "verdict": "opens",

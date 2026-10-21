@@ -15,7 +15,16 @@ namespace Rendlio.Text;
 /// (<c>FontResolver.ResolveScriptFallback</c>), §6.5 shaping with the pinned feature set
 /// (<see cref="ShapingFeatures"/>), §6.6 glyph emission, §6.7 missing-glyph reporting. §6.3 —
 /// bidi detection and W5005 — is a separate change and nothing here reads Bidi_Class or emits that
-/// code; §6.2's spans are its input. §10's W5006 is likewise not this type's.
+/// code; §6.2's spans are its input.
+/// </para>
+/// <para>
+/// <b>And §10's detection.</b> The M1–M4 half of FS-06 §10 — "Han/Hiragana/Katakana/Hangul/Bopomofo
+/// script runs that no resolved font covers emit W5006 once per sheet and feature
+/// <c>F-TXT-cjk</c> status <c>unsupported</c>; glyphs render as <c>.notdef</c>" — is here because
+/// both halves of it are already computed here: §6.2 cuts the script runs and §6.4 decides what no
+/// font covered. Nothing extra is rendered for it; the <c>.notdef</c> glyphs are §6.7's, and the
+/// hardened chain of §10's M5 (<c>--fallback-font</c>, <c>F-TXT-fallback-config</c>) is not this
+/// type's.
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment, baseline
@@ -56,10 +65,39 @@ public sealed class TextShaper : IDisposable
         + "§6.4 fallback chain, and are drawn as the last-resort font's .notdef placeholder "
         + "(FS-06 §6.7).";
 
+    /// <summary>
+    /// The detail every <c>F-TXT-cjk</c> <c>unsupported</c> occurrence carries (FS-06 §10).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Not optional, for an <c>unsupported</c> entry. FS-09 §3 makes <c>detail</c> the carrier of
+    /// the documented deviation, and FS-09 §6 makes it describe the *rule* that fired rather than
+    /// the occurrence — "the first non-null detail recorded for it" wins for the aggregate, so a
+    /// stage varies the location and never the wording. One fixed sentence for the whole conversion
+    /// is therefore the contract and not a convenience.
+    /// </para>
+    /// <para>
+    /// It names <c>--fonts-dir</c> because that is the route FS-06 §10 documents out of this state:
+    /// no CJK font is bundled (Noto Sans CJK is ~35 MB per weight), so a covering face has to come
+    /// from the user, and §1 step 1 then resolves it by family name like any other. It says nothing
+    /// about the cell's contents, which FS-09 §5 forbids a <c>detail</c> from carrying.
+    /// </para>
+    /// </remarks>
+    private const string UncoveredCjkDetail =
+        "No available font covers this CJK text; the characters render as .notdef. Supply a "
+        + "covering font with --fonts-dir (e.g. Noto Sans CJK).";
+
     private readonly object _gate = new();
     private readonly FontResolver _fonts;
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, ShapingFont> _shapingFonts = [];
+
+    /// <summary>
+    /// W5006's cadence, which is per sheet rather than per cell or per conversion (FS-06 §10) — so
+    /// the subject is the sheet and the ledger's lifetime is this shaper's, which is one
+    /// conversion's.
+    /// </summary>
+    private readonly FontWarningLedger _ledger = new();
 
     private bool _disposed;
 
@@ -149,14 +187,17 @@ public sealed class TextShaper : IDisposable
 
             List<ShapedLine> lines = new(segments.Count);
             int missing = 0;
+            CjkCoverage cjk = default;
             foreach (IReadOnlyList<StyledRun> segment in segments)
             {
-                ShapedLine line = ShapeSegment(segment, location);
+                (ShapedLine line, CjkCoverage segmentCjk) = ShapeSegment(segment, location);
                 lines.Add(line);
                 missing += line.MissingGlyphCount;
+                cjk = cjk.Merge(segmentCjk);
             }
 
             Report(missing, location);
+            ReportCjk(cjk, location);
             return new ShapedCell(lines, missing);
         }
     }
@@ -207,14 +248,80 @@ public sealed class TextShaper : IDisposable
         _report.Add(Features.F_TXT_Shaping, FeatureStatus.Approximated, location, MissingGlyphDetail);
     }
 
-    /// <summary>Shapes one visual line segment.</summary>
-    private ShapedLine ShapeSegment(IReadOnlyList<StyledRun> runs, ReportLocation location)
+    /// <summary>
+    /// FS-06 §10's report for one cell: W5006 once per sheet, and the feature entry beside it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Both cadences at once.</b> §10 states the warning's — "once per sheet" — and states
+    /// nothing about the feature entry's, so the entry takes the unit this method is already
+    /// called on: the cell, which is what §6.7 counts on and what FS-09 §6 aggregates locations
+    /// from. A sheet of uncovered CJK is therefore one W5006 and one <c>F-TXT-cjk</c> entry whose
+    /// <c>count</c> is the number of cells and whose <c>locations[]</c> names them (to FS-09 §6's
+    /// twenty). One cell carrying several CJK spans is still one occurrence: the entry says a cell
+    /// was not rendered faithfully, not how many runs were in it.
+    /// </para>
+    /// <para>
+    /// <b>The warning's location is the sheet.</b> Its cadence is the sheet's, so a
+    /// <c>ref</c> naming the first offending cell would put a narrower claim in FS-09 §2's
+    /// structured fields than the one warning stands for — the reader would act on one cell and
+    /// leave the rest. The cells are on the feature entry, which is where a per-occurrence location
+    /// belongs. A location with no sheet at all keeps whatever it has, because
+    /// <see cref="ReportLocation"/> cannot be built from nothing.
+    /// </para>
+    /// <para>
+    /// <b>W5004 fires beside it, and that is deliberate.</b> §6.7's per-cell count and §10's
+    /// per-sheet detection are defined independently and an uncovered CJK cell satisfies both, so
+    /// both are recorded; suppressing either would be this stage deciding which of two FS rules to
+    /// obey. Likewise <c>F-TXT-shaping</c> <c>approximated</c> (text drawn with a documented
+    /// deviation) and <c>F-TXT-cjk</c> <c>unsupported</c> (this feature was not rendered) are two
+    /// true statements about one cell under FS-09 §3's definitions.
+    /// </para>
+    /// <para>
+    /// <c>rendered</c> when the CJK was covered: FS-09 §3 makes that "faithful per the FS rule for
+    /// this feature", and §10's rule for a covered run is its guidance path — a face supplied
+    /// through <c>--fonts-dir</c>, resolved by §1 step 1 and rendered normally. FS-09 §3's
+    /// convert-mode filter drops it, so a faithful workbook costs a reader nothing and
+    /// <c>--diagnose</c> can still say the detection ran.
+    /// </para>
+    /// </remarks>
+    private void ReportCjk(CjkCoverage cjk, ReportLocation location)
+    {
+        if (!cjk.Present)
+        {
+            return;
+        }
+
+        if (!cjk.Uncovered)
+        {
+            _report.Add(Features.F_TXT_Cjk, FeatureStatus.Rendered, location);
+            return;
+        }
+
+        if (_ledger.ShouldEmit(TextWarnings.CjkTextDetected, FontWarningLedger.SheetSubject(location.Sheet)))
+        {
+            ReportLocation sheet = location.Sheet is { } name ? ReportLocation.ForSheet(name) : location;
+            _report.Warn(
+                TextWarnings.CjkTextDetected,
+                WarningSeverity.Warn,
+                [TextWarnings.DescribeLocation(sheet)],
+                sheet);
+        }
+
+        _report.Add(Features.F_TXT_Cjk, FeatureStatus.Unsupported, location, UncoveredCjkDetail);
+    }
+
+    /// <summary>Shapes one visual line segment, and watches it for FS-06 §10's five scripts.</summary>
+    private (ShapedLine Line, CjkCoverage Cjk) ShapeSegment(
+        IReadOnlyList<StyledRun> runs,
+        ReportLocation location)
     {
         List<IrTextOp> ops = [];
         List<ShapedRun> shapedRuns = [];
         double[] runAdvancesPt = new double[runs.Count];
         double penPt = 0.0;
         int missing = 0;
+        CjkCoverage cjk = default;
 
         for (int index = 0; index < runs.Count; index++)
         {
@@ -232,6 +339,12 @@ public sealed class TextShaper : IDisposable
 
             foreach (ScriptSpan script in ScriptItemizer.Itemize(text))
             {
+                // FS-06 §10's subject is the script RUN, so the question is asked once per span
+                // and answered from what the whole span shaped to — not per op, which §6.4 may
+                // have cut the span into, and not per character.
+                bool cjkSpan = CjkScripts.Includes(script.Script);
+                bool spanUncovered = false;
+
                 foreach (FontRun fontRun in ItemizeFonts(text, script, run.Font, primary, location))
                 {
                     if (fontRun.Glyphs.Count == 0)
@@ -251,11 +364,15 @@ public sealed class TextShaper : IDisposable
                     runAdvancesPt[index] += advancePt;
                     penPt += advancePt;
                     missing += MissingCharacters(shaped);
+                    spanUncovered |= cjkSpan && HasPlaceholder(shaped.Op);
                 }
+
+                // spanUncovered can only have been set for a CJK span, so it needs no second guard.
+                cjk = cjk.Merge(new CjkCoverage(cjkSpan, spanUncovered));
             }
         }
 
-        return new ShapedLine(ops, runAdvancesPt, penPt, missing, shapedRuns);
+        return (new ShapedLine(ops, runAdvancesPt, penPt, missing, shapedRuns), cjk);
     }
 
     /// <summary>
@@ -516,6 +633,41 @@ public sealed class TextShaper : IDisposable
         return missing;
     }
 
+    /// <summary>
+    /// Whether one emitted op drew a <c>.notdef</c> — FS-06 §10's "no resolved font covers".
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Read off the emitted glyphs rather than off the <c>cmap</c>, for the reason §6.4 walks
+    /// clusters: a placeholder in the output is the only evidence that the whole chain — the
+    /// resolved font, then §1 steps 3→6 restricted to fonts covering the range — had nothing to
+    /// draw with. By the time this is asked the hops have already happened, so a gid 0 here is
+    /// final.
+    /// </para>
+    /// <para>
+    /// <b>Any glyph, and so any part of the run.</b> A span half of whose characters came back as
+    /// placeholders is a span no single available font covered: §6.4's "restricted to fonts
+    /// covering that range" is all of the range, and §10's "runs that no resolved font covers"
+    /// reads the same way over the same objects. The alternative reading — fire only when the whole
+    /// run is undrawable — would leave a mostly-broken cell silently unflagged, which FS-00 §3 R2
+    /// does not allow.
+    /// </para>
+    /// </remarks>
+    /// <param name="op">The emitted op.</param>
+    /// <returns><see langword="true"/> if any glyph is gid 0.</returns>
+    private static bool HasPlaceholder(IrTextOp op)
+    {
+        foreach (IrGlyph glyph in op.Glyphs)
+        {
+            if (glyph.Gid == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The advance width of one emitted run, in points — FS-06 §8's <c>wRun</c> per run.</summary>
     private static double AdvanceOf(IrTextOp op)
     {
@@ -601,4 +753,24 @@ public sealed class TextShaper : IDisposable
     /// <param name="Length">Length in code units.</param>
     /// <param name="Uncovered">Whether the clusters in it came back as <c>.notdef</c>.</param>
     private readonly record struct CoverageRange(int Start, int Length, bool Uncovered);
+
+    /// <summary>
+    /// What FS-06 §10's detection saw in one stretch of text — a span, a segment, or a whole cell.
+    /// </summary>
+    /// <remarks>
+    /// Two flags rather than one, because §10 has two outcomes and they are not each other's
+    /// negation: a cell with no CJK in it at all reports nothing, while a cell whose CJK was drawn
+    /// reports the faithful entry. The default value is "no CJK seen", which is what an empty cell
+    /// merges to.
+    /// </remarks>
+    /// <param name="Present">Whether any span carried one of <see cref="CjkScripts.All"/>.</param>
+    /// <param name="Uncovered">Whether any such span ended with a <c>.notdef</c> in it.</param>
+    private readonly record struct CjkCoverage(bool Present, bool Uncovered)
+    {
+        /// <summary>Both flags of two stretches, or-ed — so the deviation wins over the faithful case.</summary>
+        /// <param name="other">The other stretch.</param>
+        /// <returns>The union.</returns>
+        internal CjkCoverage Merge(CjkCoverage other) =>
+            new(Present || other.Present, Uncovered || other.Uncovered);
+    }
 }

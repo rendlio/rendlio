@@ -16,7 +16,36 @@ namespace Rendlio.Text.Tests;
 /// <c>OS/2.fsType</c>. <c>0</c> is installable embedding; <c>2</c> is the restricted-embedding bit
 /// FS-06 §1's gate rejects.
 /// </param>
-internal sealed record FixtureFace(string FileName, string Family, bool Bold, bool Italic, int FsType);
+/// <param name="Covers">
+/// The characters the face's <c>cmap</c> maps, in ascending code-point order, onto glyphs 1..n.
+/// <see langword="null"/> — every face but the CJK one — takes
+/// <see cref="TextFixtures.DefaultCoverage"/>, the ten digits.
+/// </param>
+/// <remarks>
+/// <see cref="Covers"/> is a string rather than a list of code points so the record keeps value
+/// equality: two faces that map the same characters are the same face, and a collection member
+/// would compare by reference and make them two.
+/// </remarks>
+internal sealed record FixtureFace(
+    string FileName,
+    string Family,
+    bool Bold,
+    bool Italic,
+    int FsType,
+    string? Covers = null);
+
+/// <summary>
+/// One worksheet of a fixture's workbook: what it is called, and the styled runs whose cells it
+/// carries.
+/// </summary>
+/// <remarks>
+/// Every fixture but <see cref="TextFixtures.CjkDetect"/> has exactly one. That one has two,
+/// because FS-06 §10's W5006 fires "once per sheet" and a cadence stated per sheet cannot be
+/// falsified inside a single-sheet workbook.
+/// </remarks>
+/// <param name="Name">The sheet name, as <c>xl/workbook.xml</c> declares it.</param>
+/// <param name="Runs">The sheet's styled runs, in row order.</param>
+internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs);
 
 /// <summary>
 /// One styled run of a fixture's workbook: a <c>fonts/font</c> record in <c>xl/styles.xml</c>, the
@@ -101,8 +130,28 @@ internal static class TextFixtures
     /// </summary>
     internal const string ShapeKernLiga = "TXT/shape-kern-liga";
 
+    /// <summary>
+    /// FS-06 §10's M1 detection — CJK with no covering font, and the same workbook with one.
+    /// </summary>
+    internal const string CjkDetect = "TXT/cjk-detect";
+
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
+
+    /// <summary>The one sheet every fixture but <see cref="CjkDetect"/> carries.</summary>
+    internal const string FontsSheet = "Fonts";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s first sheet: two CJK cells and the ASCII control, so ONE W5006
+    /// stands for two cells.
+    /// </summary>
+    internal const string CjkSheet = "Cjk";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s second sheet: one CJK cell, whose W5006 is the second — which is
+    /// what makes "once per sheet" per SHEET rather than per conversion.
+    /// </summary>
+    internal const string CjkSecondSheet = "Cjk2";
 
     /// <summary>
     /// The family <see cref="ResolveFontsDir"/> ships and its workbook asks for. Two words and a
@@ -113,6 +162,28 @@ internal static class TextFixtures
 
     /// <summary>The family <see cref="ResolveFsTypeRestricted"/> ships, whose face forbids embedding.</summary>
     internal const string RestrictedFamily = "Rendlio Fixture Restricted";
+
+    /// <summary>
+    /// The family <see cref="CjkDetect"/> ships and its workbook asks for — in every cell,
+    /// including the ASCII control.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The workbook asks for the fixture's own family on purpose.</b> FS-06 §10's guidance path
+    /// is §1 <em>step 1</em> — "place Noto Sans CJK … in <c>--fonts-dir</c>; Rendlio then resolves
+    /// it via §1 step 1 and renders normally" — and step 1 is a family-name match. So the only
+    /// coherent way for one workbook to have both a detected and a rendered variant is for it to
+    /// name the face the directory supplies. Routing a request for some other family through to a
+    /// user font would be FS-06 §6.4's fallback chain reaching into step 1, which the FS does not
+    /// say and which is <c>F-TXT-fallback-config</c>'s M5 subject.
+    /// </para>
+    /// <para>
+    /// A name no vendor ships, like its two siblings, so a host's own font set can never satisfy
+    /// the request by accident — which is what makes the no-directory variant a genuine "no
+    /// covering font" rather than a machine that happens to lack one.
+    /// </para>
+    /// </remarks>
+    internal const string CjkFamily = "Rendlio Fixture CJK";
 
     /// <summary>FS-06 §3's first row: substituted by metric-compatible Carlito.</summary>
     internal const string CalibriFamily = "Calibri";
@@ -144,6 +215,59 @@ internal static class TextFixtures
     /// each number comes from.
     /// </remarks>
     internal const string ShapedText = "AV fi";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s first CJK cell: Han then Hiragana — U+4E2D U+6587 U+3072 U+3089.
+    /// </summary>
+    /// <remarks>
+    /// Two of FS-06 §10's five scripts in one cell, which §6.2 cuts into two script runs. One cell
+    /// with two uncovered runs is still one <c>F-TXT-cjk</c> occurrence and contributes one W5006
+    /// to its sheet, so this is what makes both cadences say something the other does not.
+    /// </remarks>
+    internal const string CjkHanHiraganaText = "中文ひら";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s second CJK cell: Katakana then Hangul — U+30AB U+30BF U+D55C
+    /// U+AE00. A second cell on the same sheet, which is the other half of "once per sheet".
+    /// </summary>
+    internal const string CjkKatakanaHangulText = "カタ한글";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s third CJK cell, alone on the second sheet: Bopomofo — U+3105
+    /// U+3106. The fifth of §10's scripts, and the sheet whose W5006 is the second one.
+    /// </summary>
+    internal const string CjkBopomofoText = "ㄅㄆ";
+
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s control cell: Latin, in the same requested family as the CJK ones.
+    /// </summary>
+    /// <remarks>
+    /// The same family deliberately. A control cell that asked for a different family would prove
+    /// only that a different request behaves differently; asking for the same one proves FS-06
+    /// §10's detection keys on the SCRIPT of the run. Its glyphs come from the bundled Carlito
+    /// either way — by §1 step 6 when there is no directory, by a §6.4 hop out of the CJK face when
+    /// there is — and it reports no <c>F-TXT-cjk</c> entry and no W5006 in either variant.
+    /// </remarks>
+    internal const string AsciiControlText = "ASCII";
+
+    /// <summary>
+    /// The characters <see cref="CjkRegular"/>'s <c>cmap</c> maps, ascending — the union of the
+    /// three CJK cells' text, and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// Ten characters and no more, which is the whole point: FS-06 §10 says no CJK font is bundled
+    /// because Noto Sans CJK is ~35 MB per weight, and this fixture's face has to be a font a unit
+    /// fixture can carry (docs/DEVELOPMENT.md §6: inputs under 200 KB). Covering only what the
+    /// workbook says is also what makes the ASCII control cell hop out of this face in the rendered
+    /// variant, which the assertions read.
+    /// </remarks>
+    internal const string CjkCoverage = "ひらカタㄅㄆ中文글한";
+
+    /// <summary>
+    /// The characters a face maps when <see cref="FixtureFace.Covers"/> is <see langword="null"/>:
+    /// the ten digits, which is what FS-06 §4's MDW measurement reads.
+    /// </summary>
+    internal const string DefaultCoverage = "0123456789";
 
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
@@ -220,7 +344,7 @@ internal static class TextFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [ResolveAptos, ResolveFontsDir, ResolveFsTypeRestricted, ResolveMetricSubst, ShapeKernLiga];
+        [CjkDetect, ResolveAptos, ResolveFontsDir, ResolveFsTypeRestricted, ResolveMetricSubst, ShapeKernLiga];
 
     /// <summary>
     /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
@@ -243,6 +367,35 @@ internal static class TextFixtures
             Italic: false,
             FsTypeRestricted);
 
+    /// <summary>
+    /// <see cref="CjkDetect"/>'s one face: <see cref="CjkFamily"/> Regular, installable, covering
+    /// <see cref="CjkCoverage"/> and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Purpose-built, not a subset of anything.</b> Written byte by byte through
+    /// <see cref="SyntheticSfnt"/> from the sfnt format, deriving nothing from any third-party
+    /// font — so no upstream licence attaches to it and it needs no provenance row. The same
+    /// decision, and the same reasoning, as <see cref="SansRegular"/>: vendoring even a subset of
+    /// Noto Sans CJK would put a font in the tree whose licence and derivation a reader has to
+    /// check, for a file whose only job is to answer one family request with ten glyphs.
+    /// </para>
+    /// <para>
+    /// <b>It constrains the fixture, never the product.</b> FS-06 §10's "no CJK font is bundled"
+    /// binds what ships; this face is test data standing in for the guidance §10 documents ("place
+    /// Noto Sans CJK … in <c>--fonts-dir</c>"), and it lives under <c>spec/fixtures/</c>, which no
+    /// distribution carries.
+    /// </para>
+    /// </remarks>
+    internal static FixtureFace CjkRegular { get; } =
+        new(
+            "RendlioFixtureCjk-Regular.ttf",
+            CjkFamily,
+            Bold: false,
+            Italic: false,
+            FsTypeInstallable,
+            CjkCoverage);
+
     /// <summary>The faces one fixture's <c>fonts/</c> directory carries.</summary>
     /// <remarks>
     /// <para>
@@ -261,6 +414,7 @@ internal static class TextFixtures
     /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
     internal static IReadOnlyList<FixtureFace> Faces(string fixture) => fixture switch
     {
+        CjkDetect => [CjkRegular],
         ResolveFontsDir => [SansRegular],
         ResolveFsTypeRestricted => [RestrictedRegular],
         ResolveMetricSubst => [],
@@ -293,32 +447,74 @@ internal static class TextFixtures
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
     /// <returns>The runs.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
-    internal static IReadOnlyList<FixtureRun> Runs(string fixture) => fixture switch
+    internal static IReadOnlyList<FixtureRun> Runs(string fixture) =>
+        [.. Sheets(fixture).SelectMany(static sheet => sheet.Runs)];
+
+    /// <summary>The sheets one fixture's workbook carries, in sheet order.</summary>
+    /// <remarks>
+    /// <para>
+    /// The style table is workbook-wide, so <see cref="Runs"/> flattens this in the same order and
+    /// <see cref="Styles"/> writes one <c>font</c> and one <c>xf</c> per entry of the flattening.
+    /// A run's <c>xf</c> index is therefore its position across the whole workbook, while its row
+    /// number restarts on each sheet.
+    /// </para>
+    /// <para>
+    /// <see cref="CjkDetect"/> is the only fixture with more than one, and it needs both: FS-06
+    /// §10 emits W5006 "once per sheet", so a single-sheet workbook could show the once and never
+    /// the per-sheet. Sheet one carries two CJK cells (one W5006 covers both) and the ASCII
+    /// control; sheet two carries one CJK cell, whose W5006 is a second warning and not a
+    /// suppressed repeat.
+    /// </para>
+    /// </remarks>
+    /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
+    /// <returns>The sheets.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The fixture is not one this generator knows.</exception>
+    internal static IReadOnlyList<FixtureSheet> Sheets(string fixture) => fixture switch
     {
-        ResolveFontsDir => [new(SansFamily), new(SansFamily, Bold: true)],
-        ResolveFsTypeRestricted => [new(RestrictedFamily), new(RestrictedFamily, Bold: true)],
+        CjkDetect =>
+        [
+            new(CjkSheet,
+            [
+                new(CjkFamily, Text: CjkHanHiraganaText),
+                new(CjkFamily, Text: CjkKatakanaHangulText),
+                new(CjkFamily, Text: AsciiControlText),
+            ]),
+            new(CjkSecondSheet, [new(CjkFamily, Text: CjkBopomofoText)]),
+        ],
+        ResolveFontsDir => [new(FontsSheet, [new(SansFamily), new(SansFamily, Bold: true)])],
+        ResolveFsTypeRestricted =>
+            [new(FontsSheet, [new(RestrictedFamily), new(RestrictedFamily, Bold: true)])],
         ResolveMetricSubst =>
         [
-            new(CalibriFamily),
-            new(CalibriFamily, Bold: true),
-            new(CalibriFamily, Italic: true),
-            new(CalibriFamily, Bold: true, Italic: true),
-            new(CambriaFamily),
-            new(CambriaFamily, Bold: true),
-            new(CambriaFamily, Italic: true),
-            new(CambriaFamily, Bold: true, Italic: true),
+            new(FontsSheet,
+            [
+                new(CalibriFamily),
+                new(CalibriFamily, Bold: true),
+                new(CalibriFamily, Italic: true),
+                new(CalibriFamily, Bold: true, Italic: true),
+                new(CambriaFamily),
+                new(CambriaFamily, Bold: true),
+                new(CambriaFamily, Italic: true),
+                new(CambriaFamily, Bold: true, Italic: true),
+            ]),
         ],
         ResolveAptos =>
         [
-            new(AptosFamily),
-            new(AptosFamily, Bold: true),
-            new(AptosNarrowFamily),
-            new(AptosNarrowFamily, Italic: true),
+            new(FontsSheet,
+            [
+                new(AptosFamily),
+                new(AptosFamily, Bold: true),
+                new(AptosNarrowFamily),
+                new(AptosNarrowFamily, Italic: true),
+            ]),
         ],
         ShapeKernLiga =>
         [
-            new(ShapedFamily, Text: ShapedText),
-            new(ShapedFamily, Bold: true, Cell: false),
+            new(FontsSheet,
+            [
+                new(ShapedFamily, Text: ShapedText),
+                new(ShapedFamily, Bold: true, Cell: false),
+            ]),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
@@ -344,11 +540,19 @@ internal static class TextFixtures
     /// ascending tag order the format requires.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Every glyph is empty — <c>loca</c> is all zeroes — because nothing about FS-06 §1 turns on
     /// an outline. The tables that do carry something are the ones resolution reads: <c>name</c>
     /// (IDs 16 and 1), <c>OS/2</c> (<c>fsType</c> and <c>fsSelection</c>) and <c>head</c>
     /// (<c>macStyle</c>, agreeing with <c>fsSelection</c> as the format asks), plus the five FS-06
     /// §4's MDW formula needs so that a face from these directories can be measured like any other.
+    /// </para>
+    /// <para>
+    /// An empty outline is a drawn glyph as far as shaping is concerned: HarfBuzz answers the
+    /// <c>cmap</c>'s glyph id, and a non-zero id is exactly what FS-06 §6.4 and §10 read as
+    /// "covered". So the <c>cmap</c> is the whole of a fixture face's coverage, which is what
+    /// <see cref="FixtureFace.Covers"/> writes.
+    /// </para>
     /// </remarks>
     /// <param name="face">The face to write.</param>
     /// <returns>The font file.</returns>
@@ -373,7 +577,91 @@ internal static class TextFixtures
             (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, 2, SyntheticSfnt.Utf16(StyleName(face))),
             (WindowsPlatform, WindowsBmpEncoding, EnglishUnitedStates, 16, family));
 
-        return Face(name, face.FsType, fsSelection, macStyle, face.Bold ? 700 : 400, advances);
+        return Face(
+            name,
+            face.FsType,
+            fsSelection,
+            macStyle,
+            face.Bold ? 700 : 400,
+            advances,
+            face.Covers ?? DefaultCoverage);
+    }
+
+    /// <summary>
+    /// The glyph id one covered character gets — its 1-based position in the coverage string, the
+    /// <c>.notdef</c> at 0 having taken the first slot.
+    /// </summary>
+    /// <remarks>
+    /// The assertions read this rather than a captured number, so "the face drew it" is a claim
+    /// about the <c>cmap</c> this generator wrote and not about whatever the shaper returned.
+    /// </remarks>
+    /// <param name="face">The face.</param>
+    /// <param name="character">A character the face covers.</param>
+    /// <returns>The glyph id.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The face does not cover the character.</exception>
+    internal static ushort GlyphOf(FixtureFace face, char character)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+
+        string coverage = face.Covers ?? DefaultCoverage;
+        int index = coverage.IndexOf(character, StringComparison.Ordinal);
+        return index < 0
+            ? throw new ArgumentOutOfRangeException(nameof(character), character, null)
+            : (ushort)(index + 1);
+    }
+
+    /// <summary>
+    /// One format 4 <c>cmap</c> segment per maximal contiguous run of the coverage string, mapping
+    /// it onto a contiguous glyph range.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The coverage is ascending and duplicate-free by contract, so consecutive code points share
+    /// one segment and everything else starts a new one. Ten scattered CJK characters come out as
+    /// nine segments; the ten digits come out as one, which is why the faces that predate this
+    /// method still write the bytes they always did.
+    /// </para>
+    /// <para>
+    /// <b>The contract is checked, not assumed.</b> Format 4's segments must ascend because every
+    /// reader binary-searches them, and a reader that lands outside a mis-ordered segment answers
+    /// <c>.notdef</c> — a font that is silently missing some of its own glyphs, which for a fixture
+    /// about coverage would read as the engine's finding rather than the fixture's fault. Two
+    /// characters whose spellings look adjacent need not be (U+30AB sorts <em>before</em> U+3105),
+    /// so this is exactly the mistake a human writing the constant makes.
+    /// </para>
+    /// </remarks>
+    /// <param name="coverage">The characters, ascending.</param>
+    /// <returns>The segments, in ascending order as format 4 requires.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The characters do not strictly ascend.</exception>
+    private static (int First, int Last, int StartGlyph)[] CoverageSegments(string coverage)
+    {
+        for (int index = 1; index < coverage.Length; index++)
+        {
+            if (coverage[index] <= coverage[index - 1])
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(coverage),
+                    coverage,
+                    $"A face's coverage must strictly ascend; U+{(int)coverage[index]:X4} follows "
+                    + $"U+{(int)coverage[index - 1]:X4}.");
+            }
+        }
+
+        List<(int First, int Last, int StartGlyph)> segments = [];
+        int start = 0;
+
+        for (int index = 1; index <= coverage.Length; index++)
+        {
+            if (index < coverage.Length && coverage[index] == coverage[index - 1] + 1)
+            {
+                continue;
+            }
+
+            segments.Add((coverage[start], coverage[index - 1], start + 1));
+            start = index;
+        }
+
+        return [.. segments];
     }
 
     /// <summary>
@@ -395,7 +683,7 @@ internal static class TextFixtures
     {
         ushort[] advances = new ushort[GlyphCount];
         Array.Fill(advances, Advance);
-        return Face(name, fsType, fsSelection, macStyle, weightClass, advances);
+        return Face(name, fsType, fsSelection, macStyle, weightClass, advances, DefaultCoverage);
     }
 
     private static byte[] Face(
@@ -404,14 +692,27 @@ internal static class TextFixtures
         int fsSelection,
         int macStyle,
         int weightClass,
-        ushort[] advances) =>
-        SyntheticSfnt.Assemble(
+        ushort[] advances,
+        string coverage)
+    {
+        // GlyphCount is what maxp, hhea and hmtx declare, and the cmap maps one glyph per covered
+        // character above .notdef — so a coverage of another length would write a face whose tables
+        // disagree with each other. Caught here rather than left to a reader of the bytes.
+        if (coverage.Length + 1 != GlyphCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(coverage),
+                coverage.Length,
+                $"A fixture face covers {GlyphCount - 1} characters, one per glyph above .notdef.");
+        }
+
+        return SyntheticSfnt.Assemble(
             SyntheticSfnt.TrueTypeVersion,
             ("OS/2", SyntheticSfnt.Os2(fsType, fsSelection, weightClass)),
             ("cmap", SyntheticSfnt.Cmap((
                 SyntheticSfnt.WindowsPlatform,
                 SyntheticSfnt.WindowsBmpEncoding,
-                SyntheticSfnt.SegmentedSubtable(('0', '9', 1))))),
+                SyntheticSfnt.SegmentedSubtable(CoverageSegments(coverage))))),
             ("glyf", []),
             ("head", SyntheticSfnt.Head(UnitsPerEm, macStyle)),
             ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
@@ -420,6 +721,7 @@ internal static class TextFixtures
             ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
             ("name", name),
             ("post", SyntheticSfnt.Post()));
+    }
 
     /// <summary>A UTF-16BE Windows BMP <c>name</c> record, in English (US).</summary>
     /// <param name="nameId">The name id.</param>
@@ -457,34 +759,60 @@ internal static class TextFixtures
     };
 
     /// <summary>
-    /// The fixture's workbook: one sheet, one style record per <see cref="Runs"/> entry naming that
-    /// run's family and style, and one cell per run that asks for one.
+    /// The fixture's workbook: its sheets, one style record per <see cref="Runs"/> entry naming
+    /// that run's family and style, and one cell per run that asks for one.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Nothing reads it yet. FS-01 §6 turns a style record into the <see cref="FontKey"/> FS-06 §1
     /// resolves and FS-03 places the result, and neither is merged, so this front's assertions
     /// drive <see cref="FontResolver"/> directly and this workbook is the input the end-to-end
     /// assertion will use when they are. Each fixture's <c>README.md</c> says so, and the ledger
     /// row in <c>spec/excel-verdicts.json</c> pins what desktop Excel does with the bytes
     /// meanwhile.
+    /// </para>
+    /// <para>
+    /// The parts come out in one fixed order, and a one-sheet fixture writes exactly the bytes it
+    /// wrote before this method learned about several: relationship ids run <c>rId1..rIdN</c> over
+    /// the worksheets and then styles and theme, which for N = 1 is the sequence the five committed
+    /// workbooks already carry. That matters because each of their <c>sha256</c>s is pinned in
+    /// <c>spec/excel-verdicts.json</c> against a desktop-Excel probe, and moving one would mean
+    /// re-probing a fixture nothing about this change touches.
+    /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
     /// <returns>The container bytes.</returns>
     internal static byte[] Workbook(string fixture)
     {
-        IReadOnlyList<FixtureRun> runs = Runs(fixture);
+        IReadOnlyList<FixtureSheet> sheets = Sheets(fixture);
 
-        return ZipBuilder.Build(
-            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes()),
+        List<ZipEntrySpec> entries =
+        [
+            ZipEntrySpec.Text("[Content_Types].xml", ContentTypes(sheets.Count)),
             ZipEntrySpec.Text("_rels/.rels", PackageRels()),
-            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart()),
-            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels()),
-            ZipEntrySpec.Text("xl/worksheets/sheet1.xml", Worksheet(runs)),
-            ZipEntrySpec.Text("xl/styles.xml", Styles(runs)),
-            ZipEntrySpec.Text("xl/theme/theme1.xml", Theme()));
+            ZipEntrySpec.Text("xl/workbook.xml", WorkbookPart(sheets)),
+            ZipEntrySpec.Text("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
+        ];
+
+        int firstRun = 0;
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            entries.Add(ZipEntrySpec.Text(SheetPart(index), Worksheet(sheets[index].Runs, firstRun)));
+            firstRun += sheets[index].Runs.Count;
+        }
+
+        entries.Add(ZipEntrySpec.Text("xl/styles.xml", Styles(Runs(fixture))));
+        entries.Add(ZipEntrySpec.Text("xl/theme/theme1.xml", Theme()));
+        return ZipBuilder.Build(entries);
     }
 
-    private static string ContentTypes()
+    /// <summary>The package path of one worksheet part, 0-based.</summary>
+    /// <param name="index">The sheet's position in <see cref="Sheets"/>.</param>
+    /// <returns>The forward-slashed part name, without a leading slash.</returns>
+    private static string SheetPart(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{index + 1}.xml");
+
+    private static string ContentTypes(int sheetCount)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -492,11 +820,17 @@ internal static class TextFixtures
         xml.Append(
             """<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""");
         xml.Append("""<Default Extension="xml" ContentType="application/xml"/>""");
-        foreach ((string part, string type) in (ReadOnlySpan<(string, string)>)[
-            ("/xl/workbook.xml", WorkbookType),
-            ("/xl/worksheets/sheet1.xml", WorksheetType),
-            ("/xl/styles.xml", StylesType),
-            ("/xl/theme/theme1.xml", ThemeType)])
+
+        List<(string Part, string Type)> parts = [("/xl/workbook.xml", WorkbookType)];
+        for (int index = 0; index < sheetCount; index++)
+        {
+            parts.Add(("/" + SheetPart(index), WorksheetType));
+        }
+
+        parts.Add(("/xl/styles.xml", StylesType));
+        parts.Add(("/xl/theme/theme1.xml", ThemeType));
+
+        foreach ((string part, string type) in parts)
         {
             xml.Append(CultureInfo.InvariantCulture, $"""<Override PartName="{part}" ContentType="{type}"/>""");
         }
@@ -508,15 +842,21 @@ internal static class TextFixtures
     private static string PackageRels() =>
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{PackageRelationships}"><Relationship Id="rId1" Type="{Relationships}/officeDocument" Target="xl/workbook.xml"/></Relationships>""";
 
-    private static string WorkbookRels()
+    private static string WorkbookRels(int sheetCount)
     {
+        List<(string Id, string Type, string Target)> relationships = [];
+        for (int index = 0; index < sheetCount; index++)
+        {
+            relationships.Add((RelationshipId(index), "worksheet", $"worksheets/sheet{index + 1}.xml"));
+        }
+
+        relationships.Add((RelationshipId(sheetCount), "styles", "styles.xml"));
+        relationships.Add((RelationshipId(sheetCount + 1), "theme", "theme/theme1.xml"));
+
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<Relationships xmlns="{PackageRelationships}">""");
-        foreach ((string id, string type, string target) in (ReadOnlySpan<(string, string, string)>)[
-            ("rId1", "worksheet", "worksheets/sheet1.xml"),
-            ("rId2", "styles", "styles.xml"),
-            ("rId3", "theme", "theme/theme1.xml")])
+        foreach ((string id, string type, string target) in relationships)
         {
             xml.Append(
                 CultureInfo.InvariantCulture,
@@ -527,8 +867,29 @@ internal static class TextFixtures
         return xml.ToString();
     }
 
-    private static string WorkbookPart() =>
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{Relationships}"><sheets><sheet name="Fonts" sheetId="1" r:id="rId1"/></sheets></workbook>""";
+    /// <summary>The workbook-relationship id at one 0-based position: <c>rId1</c>, <c>rId2</c>, …</summary>
+    /// <param name="index">The position.</param>
+    /// <returns>The id.</returns>
+    private static string RelationshipId(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"rId{index + 1}");
+
+    private static string WorkbookPart(IReadOnlyList<FixtureSheet> sheets)
+    {
+        var xml = new StringBuilder();
+        xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
+        xml.Append(
+            CultureInfo.InvariantCulture,
+            $"""<workbook xmlns="{Main}" xmlns:r="{Relationships}"><sheets>""");
+        for (int index = 0; index < sheets.Count; index++)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sheet name="{sheets[index].Name}" sheetId="{index + 1}" r:id="{RelationshipId(index)}"/>""");
+        }
+
+        xml.Append("</sheets></workbook>");
+        return xml.ToString();
+    }
 
     /// <summary>
     /// One cell down column A per run that asks for one, each carrying the <c>cellXfs</c> index of
@@ -536,14 +897,23 @@ internal static class TextFixtures
     /// asks for when it is opened.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A run with <see cref="FixtureRun.Cell"/> false is skipped here and still counted in
     /// <see cref="Styles"/>, so the two indices part company: the <c>xf</c> a cell names is its own
     /// run's, while the rows stay consecutive from 1. They coincide for every fixture that skips
     /// nothing, which is every fixture but <see cref="ShapeKernLiga"/>.
+    /// </para>
+    /// <para>
+    /// The style table is workbook-wide and the rows are the sheet's, so a second sheet's cells
+    /// name <c>xf</c> indices that carry on from the first sheet's while their rows start again at
+    /// 1. <paramref name="firstRun"/> is what carries the one across; it is 0 for every fixture
+    /// with a single sheet, which is why their bytes do not move.
+    /// </para>
     /// </remarks>
-    /// <param name="runs">The fixture's runs, in row order.</param>
+    /// <param name="runs">The sheet's runs, in row order.</param>
+    /// <param name="firstRun">How many runs earlier sheets of this workbook contributed.</param>
     /// <returns>The worksheet part.</returns>
-    private static string Worksheet(IReadOnlyList<FixtureRun> runs)
+    private static string Worksheet(IReadOnlyList<FixtureRun> runs, int firstRun)
     {
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -559,7 +929,7 @@ internal static class TextFixtures
             // Row and xf indices are 1-based here for the same reason: row 1 is the first row, and
             // cellXfs index 0 is the Normal style every fixture keeps unused at the top.
             row++;
-            int xf = index + 1;
+            int xf = firstRun + index + 1;
             xml.Append(
                 CultureInfo.InvariantCulture,
                 $"""<row r="{row}"><c r="A{row}" s="{xf}" t="inlineStr"><is><t>{CellText(runs[index])}</t></is></c></row>""");
