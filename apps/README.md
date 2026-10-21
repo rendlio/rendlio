@@ -17,8 +17,9 @@ holds the playground service; it holds no engine code and never will.
 | `apps/playground-telemetry/` | B2 (playground) | permanent | the FS-16 §9 metric contract — names, labels and recorder — shared by the API and the worker above and by the jobs |
 | `apps/stub-cli/` | B2 (playground) | **temporary — deleted at swap day** | a contract-exact stand-in for the CLI while M1 builds the real engine |
 | `apps/cli-conformance/` | B2 (playground) | permanent | the CLI-seam contract suite. Outlives the stub: it is what proves swap day |
+| `apps/playground-samples/` | B2 (playground) | permanent | the FS-16 §3.3 sample gallery: the public sample workbooks, and the release-time tool that converts them with the worker image's own CLI |
 
-All seven exist today. `apps/playground-api/` is the FS-16
+All eight exist today. `apps/playground-api/` is the FS-16
 §3 host as of B2-07 — the error envelope, the §3.3 sample gallery, the §3.1 kill switch and the
 first rung of the two POST ladders — plus the §3.2 status route as of B2-09, whose blob reads and
 SAS minting sit behind two ports awaiting their Azure adapter; B2-08 landed the §3.1 ladder in full
@@ -48,7 +49,23 @@ supply-chain constraint rather than a preference** — a new project directory u
 until all 44 of ADR-010's `spec/` rows name it, which is an M1-queue item. It resolves **zero** NuGet
 packages, so `DEP008` has nothing to fire on either; each host wires its own OTLP exporter. That
 project's README has the whole argument.
-Review routing for all seven is the block at
+`apps/playground-samples/` is the FS-16 §3.3 sample gallery as of B2-17: the three public sample
+workbooks, and the release-time tool that converts them with the **same CLI the worker image
+carries** (rows C1 and C3 of `CONFORMANCE.md` §1) and writes both forms of the
+gallery document — the host-free one the API embeds and the §3.3 one with absolute URLs.
+`apps-publish.yml` runs it against the CLI lifted verbatim out of the image it is about to push, as
+a gate, and uploads the tree as an artifact. **It is a sibling lane directory for the same
+supply-chain reason `apps/playground-telemetry/` is**, and it resolves zero NuGet packages too.
+**The upload is not in this repository.** Publishing the tree into the public-read `samples`
+container with long-lived cache headers needs Azure data-plane access engine-repo CI does not have
+and must not acquire — deploys run from `Rendlio/ops` through its own identities (`AZURE-CI-WIRING`
+§8), and the CI service principal holds no role on the playground resource group until a human
+grants one. So B2-17 is deliberately half a pipeline: this repository produces the artifact and
+proves it is publishable, and an ops-repo workflow uploads it, resolves the gallery for that
+container's origin and sets `PLAY_SAMPLES_BASE_URL` on the API revision to match. That lane's README
+carries the four steps. The gallery stays marked as placeholder output until swap day, when the flip
+is coordinated with B1.
+Review routing for all eight is the block at
 the end of `.github/CODEOWNERS` — per-directory lines, never a bare `/apps/` catch-all
 (CODEOWNERS is last-match-wins, and a catch-all would claim directories it should not). The team
 slugs in that block are placeholders, exactly like the `@rendlio-…` handles the rest of the file

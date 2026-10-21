@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-samples/src/Rendlio.Playground.Samples — the FS-16 §3.3 sample-gallery
+    generator. It converts the public fixture set with the SAME CLI the worker image carries, in
+    writes the asset tree plus the gallery document the §3.3 endpoint serves.
+    Release-time only: nothing in the deployed service references it, and it ships in no image.
+
+    WHY THIS IS A SIBLING LANE DIRECTORY AND NOT apps/playground-api/samples/…, which is where the
+    B2-17 plan line puts it and where the service that serves the gallery lives (RE-254).
+
+    tools/licence-gate.Tests/RealRepositoryTests
+      .Every_apps_only_pin_names_every_lane_project_directory_its_group_serves
+    reads the lane roots out of each apps/ ItemGroup Label in the root Directory.Packages.props,
+    takes every directory under them that holds a committed packages.lock.json, and requires EVERY
+    pin in that group to name EVERY one of those directories in its spec/dependency-policy.json
+    `projects` list. A new project directory under apps/playground-api/ therefore reddens that
+    assertion — in the ENGINE's own suite, on every PR — until all 44 of ADR-010's rows name it.
+    spec/ is M1-owned and this lane may not edit it (apps/README.md rule 1), so that is an M1-queue
+    item, and filing the lane PR first "just makes the engine's CI red for everyone".
+    apps/playground-telemetry reached the same conclusion first and its project file carries the
+    same paragraph; this is that precedent, not a second opinion.
+
+    ZERO NuGet packages, which is what makes the paragraph above true rather than merely hoped:
+    outside the group labels there is nothing for DEP008 to fire on either way, and a lane project
+    that resolves nothing cannot change that later by accident. Everything here is the BCL —
+    System.IO.Compression for the workbook packages, System.Text.Json for the two documents,
+    System.Diagnostics.Process for the CLI seam. No FrameworkReference: this is a console tool, not
+    a host.
+
+    Lane B, not the engine. The repo-root Directory.Build.props applies in full (warnings-as-errors,
+    AnalysisLevel latest-Recommended, InvariantGlobalization, committed lock files, the
+    Platform=AnyCPU pin); src/Directory.Build.props does not reach here, so the RENDLIO001-005
+    engine analyzers are absent — but no clock, no network and no randomness is still how this code
+    is written. Determinism is the deliverable here, not a side effect: see SampleGeneration.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Samples</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Samples</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Playground.Samples.Tests" />
+  </ItemGroup>
+
+</Project>
