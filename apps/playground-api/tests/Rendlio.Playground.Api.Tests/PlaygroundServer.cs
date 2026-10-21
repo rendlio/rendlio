@@ -23,7 +23,9 @@ namespace Rendlio.Playground.Api.Tests;
 /// <c>Microsoft.AspNetCore.Mvc.Testing</c>, which this lane may not reference (apps/README.md,
 /// "Dependencies"). Kestrel and <see cref="HttpClient"/> are both in the shared framework, so this
 /// costs nothing and — unlike a <c>TestServer</c> — exercises real sockets and real header
-/// handling. Port 0 means the OS picks a free port, so parallel test classes never collide.</para>
+/// handling. Port 0 means the OS picks a free port, so parallel test classes never collide. Real
+/// sockets bring a real clock with them; <see cref="RequestTimeout"/> is the one this fixture sets
+/// and the argument for the number.</para>
 /// <para><c>PLAY_*</c> values are supplied as in-memory configuration rather than as process
 /// environment variables. Environment variables are process-global, so two tests with different
 /// kill-switch settings would race; configuration added by
@@ -36,6 +38,40 @@ namespace Rendlio.Playground.Api.Tests;
 /// </remarks>
 internal sealed class PlaygroundServer : IAsyncDisposable
 {
+    /// <summary>
+    /// How long <see cref="Client"/> waits for a response before it reports the request as hung.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Five minutes is a decision; the 100 seconds it replaces was a default.</b>
+    /// <see cref="HttpClient"/> ships with a 100-second timeout, sized for a client calling a remote
+    /// server across a network it does not control. This client calls a server in its own process
+    /// over loopback, where a response that is coming at all comes in single-digit milliseconds — so
+    /// no work the service could legitimately be doing consumes that budget, and the only thing that
+    /// ever consumed it was the scheduler. A deadline whose sole reachable cause is "the box was
+    /// busy" reports the wrong thing: it fails a test that was going to pass.</para>
+    /// <para><b>Measured, not guessed (RE-483).</b> Six runs of one unchanged tree on a 24-core
+    /// Windows box produced 29 failures across four of them, in a different set of tests every time.
+    /// Every one was <c>TaskCanceledException: … the configured HttpClient.Timeout of 100 seconds
+    /// elapsing</c>; not one was an assertion; and there was exactly one per test class — the first
+    /// request each class makes. The same assembly on the same tree with no other test host on the
+    /// box: 5 seconds, zero failures. In the Linux container CI uses: 2–4 seconds, which is why CI
+    /// has never seen this. The mechanism is cold start, not a slow response: xUnit runs one
+    /// collection per core, every class here boots its own Kestrel and DI container, and on a shared
+    /// box the first request of a class queues behind minutes of its siblings' start-up. It
+    /// arrives — it just arrives late.</para>
+    /// <para><b>Why not <see cref="Timeout.InfiniteTimeSpan"/>.</b> Nothing else in this assembly
+    /// bounds a test: there is no <c>xunit.runner.json</c> and no <c>[Fact(Timeout = …)]</c>, so an
+    /// infinite deadline would trade a flaky red for a run that never ends. Five minutes is three
+    /// times the ceiling that was breached and roughly sixty times the whole assembly's duration on
+    /// a quiet box, so reaching it means a test stopped rather than that it was queued.</para>
+    /// <para><b>Why the deadline and not the parallelism.</b> Capping <c>MaxParallelThreads</c> was
+    /// the alternative. It would slow every run on an idle box, and it cannot touch the term that
+    /// dominated the measurement — the competing test hosts were other processes, which this
+    /// assembly does not schedule. A longer deadline costs nothing when the box is quiet and is the
+    /// whole fix when it is not.</para>
+    /// </remarks>
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(5);
+
     private readonly WebApplication _app;
 
     private PlaygroundServer(WebApplication app, HttpClient client)
@@ -177,7 +213,12 @@ internal sealed class PlaygroundServer : IAsyncDisposable
             throw;
         }
 
-        var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single(), UriKind.Absolute) };
+        var client = new HttpClient
+        {
+            BaseAddress = new Uri(app.Urls.Single(), UriKind.Absolute),
+            Timeout = RequestTimeout,
+        };
+
         return new PlaygroundServer(app, client);
     }
 
