@@ -327,7 +327,13 @@ public sealed partial class Rfc0002ProductNamePinTests
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(RepoPaths.Root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
 
-    /// <summary>FS-09 §2's example line: <c>"engine": { "name": "Rendlio", …</c>.</summary>
+    /// <summary>
+    /// FS-09 §2's example line, whose <c>engine.name</c> this reads:
+    /// <c>"engine": { "name": "…", …</c>. The value is elided rather than quoted: nothing
+    /// asserts this comment, the caller compares the capture with the schema's <c>const</c>, and
+    /// a value written out here goes stale at the next ruling with nothing red to say so — as
+    /// this one had, still reading <c>"Rendlio"</c> after A0 was applied at all six sites.
+    /// </summary>
     [GeneratedRegex("\"engine\":\\s*\\{\\s*\"name\":\\s*\"(?<name>[^\"]*)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ExampleEngineName();
 
