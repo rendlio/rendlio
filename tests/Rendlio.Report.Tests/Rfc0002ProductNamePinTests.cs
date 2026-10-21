@@ -10,22 +10,11 @@ namespace Rendlio.Report.Tests;
 /// disagreed. RFC-0002 stated the conflict and asked for a ruling; it was ruled **A0** and **B2** on
 /// 2026-10-18 and applied at every site in one change. This class pins the ruled values.
 /// <para>
-/// Before the ruling it was a tripwire in both directions: applying the rename without the ruling
-/// red, and applying the ruling <em>with</em> the ruling red too, deliberately, so that the
-/// bookkeeping could not be forgotten. Both fired, in that order. It is kept rather than deleted
-/// because the ruling moved these sites but did not make them agree by construction — four of the
-/// six are prose, and this is the only thing in the repo joining the schema's <c>const</c> to
-/// FS-00 §2's naming row and FS-09 §2's worked example. <c>Fs00PackagingIdentityTests</c>, over in
+/// It is kept because the ruling moved these sites but did not make them agree by construction,
+/// and this is the only thing in the repo joining the schema's <c>const</c> to FS-00 §2's naming row
+/// and FS-09 §2's worked example. <c>Fs00PackagingIdentityTests</c>, over in
 /// <c>Rendlio.Cli.Tests</c>, pins that same FS-00 row against <c>Directory.Build.props</c> and the
 /// stamped assembly — a different oracle, and not this one.
-/// </para>
-/// <para>
-/// It pins the RFC in two tenses, and the distinction is the point. §2.1 and §3.1 must keep the
-/// <em>pre-ruling</em> values, because §§2.2–2.6 price the argument against them and a quotation
-/// silently updated to the outcome would make that argument unreadable; §6.2 must carry the
-/// <em>current</em> ones. A document that lost either half would be a decision record that no
-/// longer states what was decided, or an argument against a schema it also quotes as already
-/// renamed.
 /// </para>
 /// <para>
 /// Same arrangement as <see cref="Fs09FamilyScopeTests"/> and <see cref="RepoEncodingHygieneTests"/>
