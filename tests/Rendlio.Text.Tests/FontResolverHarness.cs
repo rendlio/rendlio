@@ -138,6 +138,13 @@ internal static class ShapedRuns
     /// <summary>The bundled family FS-06 §2 ships and §6's suites shape with.</summary>
     internal const string BundledFamily = "Carlito";
 
+    /// <summary>
+    /// A family nothing in this project carries and no vendor ships, so FS-06 §1 can only answer it
+    /// at step 6 — which is what makes it genuinely missing rather than merely substituted for one
+    /// cluster range.
+    /// </summary>
+    internal const string AbsentFamily = "Rendlio Absent Family";
+
     /// <summary>The size every run in these suites is shaped at.</summary>
     internal const double SizePt = 11.0;
 

@@ -308,16 +308,21 @@ public sealed class FontResolver
     /// </para>
     /// <para>
     /// <b>What it reports.</b> When the family it lands on differs from the requested one, this is
-    /// a substitution and takes FS-06 §1's whole reporting contract through the same call
+    /// a substitution and takes FS-06 §1's reporting contract through the same call
     /// <see cref="Resolve"/>'s step 6 uses: a <c>fonts.substitutions[]</c> row with reason
-    /// <c>fallback</c>, one W5003 per (family, reason) per conversion, an <c>F-TXT-resolution</c>
-    /// <c>approximated</c> occurrence, <em>and</em> the requested family appended to
-    /// <c>fonts.missing[]</c> — because §1 says a font "resolved only by step 5/6" is missing, and
-    /// a §6.4 hop is step 5. When the family is the requested one — a Carlito run whose uncovered
-    /// range sends it down the chain and back to Carlito — nothing is reported and the reason stays
-    /// null: §1's contract turns on <c>UsedFamily != Requested.Family</c>, and the family was
-    /// honoured. The characters that still have no glyph are then §6.7's W5004, which is a
-    /// different fact about a different thing.
+    /// <c>fallback</c>, one W5003 per (family, reason) per conversion, and an
+    /// <c>F-TXT-resolution</c> <c>approximated</c> occurrence. When the family is the requested one
+    /// — a Carlito run whose uncovered range sends it down the chain and back to Carlito — nothing
+    /// is reported and the reason stays null: §1's contract turns on
+    /// <c>UsedFamily != Requested.Family</c>, and the family was honoured. The characters that still
+    /// have no glyph are then §6.7's W5004, which is a different fact about a different thing.
+    /// </para>
+    /// <para>
+    /// <b><c>fonts.missing[]</c> is the one part of that contract this does not always take.</b>
+    /// §1 appends the family only for a font "resolved <em>only</em> by step 5/6", and a hop is per
+    /// uncovered <em>range</em> rather than per request — so a family steps 1–4 already answered is
+    /// in <c>fonts[]</c>, in use, and not missing however few clusters the chain had to re-resolve.
+    /// <see cref="ResolvedBeforeStepFive"/> is that test, and it is why this method reads the memo.
     /// </para>
     /// </remarks>
     /// <param name="key">The family and style the workbook asked for, as <see cref="Resolve"/> received it.</param>
@@ -354,6 +359,8 @@ public sealed class FontResolver
 
         lock (_gate)
         {
+            bool missing = !ResolvedBeforeStepFive(key, requested);
+
             foreach (string family in BundledFamilies())
             {
                 var candidateKey = new FontKey(family, requested.Bold, requested.Italic);
@@ -367,7 +374,7 @@ public sealed class FontResolver
                     continue;
                 }
 
-                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location);
+                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location, missing);
             }
 
             var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
@@ -376,9 +383,48 @@ public sealed class FontResolver
                     $"The bundled set carries no '{LastResortFamily}' Regular face, so FS-06 §1 step 6 "
                     + "has nothing to end at. Assets/manifest.json and the embedded resources disagree.");
 
-            return FallbackTo(requested, lastResort, LastResortFamily, FontSource.LastResort, location);
+            return FallbackTo(requested, lastResort, LastResortFamily, FontSource.LastResort, location, missing);
         }
     }
+
+    /// <summary>
+    /// Whether this conversion already answered the request with a face from steps 1–4 — the test
+    /// behind the word <em>only</em> in FS-06 §1's "Fonts requested but resolved <b>only</b> by step
+    /// 5/6 also append the family to <c>fonts.missing[]</c>".
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// That word is load-bearing and it is what keeps <c>fonts.missing[]</c> worth reading. A §6.4
+    /// hop happens per uncovered cluster range, not per request: a Carlito run whose text carries
+    /// one character Carlito's <c>cmap</c> does not map hops that <em>range</em> to Caladea while
+    /// Carlito stays the run's font, is in <c>fonts[]</c>, and is embedded. Appending Carlito to
+    /// <c>fonts.missing[]</c> there would tell the user to install a font this engine bundles, and
+    /// would put one family in both <c>fonts[]</c> and <c>fonts.missing[]</c> of the same report —
+    /// the self-contradiction FS-00 §10 and FS-09 exist to prevent. The substitutions row and the
+    /// W5003 beside it are a different question and still fire: §1 hangs those on
+    /// <c>UsedFamily != Requested.Family</c>, and for that range the family really did change.
+    /// </para>
+    /// <para>
+    /// Read off <see cref="FontSource"/>, which is the FS's own step vocabulary: steps 1–4 are
+    /// <see cref="FontSource.UserDir"/>, <see cref="FontSource.System"/>,
+    /// <see cref="FontSource.Bundled"/> and <see cref="FontSource.MetricSubstitute"/>. A step-4
+    /// resolution is deliberately on that side — §3's metric-substitution table finds a face, and
+    /// §1 names steps 5 and 6 and not it.
+    /// </para>
+    /// <para>
+    /// Both spellings of the key are probed because <see cref="Resolve"/> memoises under the key it
+    /// was handed and trims only inside; a caller that trimmed before one call and not the other
+    /// would otherwise get an answer that depends on padding. A request nothing resolved at all
+    /// answers <see langword="false"/>, which is the conservative direction: with no evidence the
+    /// family was available, it is reported missing.
+    /// </para>
+    /// </remarks>
+    private bool ResolvedBeforeStepFive(FontKey key, FontKey trimmed) =>
+        (Memoised(key) ?? Memoised(trimmed)) is { } primary
+        && primary.Source is not (FontSource.ScriptFallback or FontSource.LastResort);
+
+    private ResolvedFont? Memoised(FontKey key) =>
+        _memo.TryGetValue(key, out ResolvedFont? resolved) ? resolved : null;
 
     /// <summary>The bundled families in <c>Assets/manifest.json</c> order: Carlito, then Caladea.</summary>
     /// <remarks>
@@ -416,12 +462,24 @@ public sealed class FontResolver
     /// <summary>
     /// Records a §6.4 hop and builds its <see cref="ResolvedFont"/>.
     /// </summary>
+    /// <param name="requested">The request, trimmed.</param>
+    /// <param name="face">The face the chain landed on.</param>
+    /// <param name="chosenFamily">Its family, as the bundled manifest names it.</param>
+    /// <param name="source">Step 5 or step 6.</param>
+    /// <param name="location">Where the request came from.</param>
+    /// <param name="missing">
+    /// Whether the requested family is reached <em>only</em> through this chain —
+    /// <see cref="ResolvedBeforeStepFive"/>. False when steps 1–4 already answered the same request,
+    /// in which case the family is in <c>fonts[]</c> and in use and must not also be reported
+    /// missing.
+    /// </param>
     private ResolvedFont FallbackTo(
         FontKey requested,
         FontCandidate face,
         string chosenFamily,
         FontSource source,
-        ReportLocation location)
+        ReportLocation location,
+        bool missing)
     {
         // Case-insensitively, because FS-06 §1 matches families that way and echoing the font's own
         // spelling back would make a case difference read as a substitution. When the family was
@@ -433,7 +491,7 @@ public sealed class FontResolver
             return Create(requested, face, source, requested.Family, substitutionReason: null);
         }
 
-        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing: true);
+        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing);
         return Create(
             requested,
             face,
