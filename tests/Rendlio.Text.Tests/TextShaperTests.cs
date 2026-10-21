@@ -224,7 +224,7 @@ public sealed class TextShaperTests
     }
 
     [Fact]
-    public void An_uncovered_range_hops_the_chain_and_reports_the_substitution_and_the_missing_family()
+    public void An_uncovered_range_hops_the_chain_and_reports_the_substitution()
     {
         using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
         using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
@@ -245,8 +245,8 @@ public sealed class TextShaperTests
         hop.Source.ShouldBe(FontSource.ScriptFallback);
         hop.SubstitutionReason.ShouldBe("fallback");
 
-        // FS-06 §1's reporting contract for a step-5 hop, all three parts of it, through the
-        // resolver's own mechanism: the substitutions row, the warning, and the missing family.
+        // FS-06 §1's reporting contract for a step-5 hop: the substitutions row and the warning,
+        // through the resolver's own mechanism.
         FontSubstitution substitution = run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
         substitution.Requested.ShouldBe(TextFixtures.SansFamily);
         substitution.Used.ShouldBe(FontResolver.LastResortFamily);
@@ -257,7 +257,72 @@ public sealed class TextShaperTests
         warning.Message.ShouldBe(
             $"Font '{TextFixtures.SansFamily}' not available; fell back to '{FontResolver.LastResortFamily}'.");
 
-        run.Report.Fonts.Missing.ShouldBe([TextFixtures.SansFamily]);
+        // But NOT fonts.missing[]. §1 appends the family for a font "resolved ONLY by step 5/6",
+        // and this one was resolved by step 1 — it is in fonts[], it drew the "5", and telling the
+        // user to install it would name a font they already supplied. A hop is per uncovered range,
+        // not per request.
+        run.Report.Fonts.Missing.ShouldBeEmpty();
+        run.Resolver.GetFace(line.Ops[0].FontId).Source.ShouldBe(FontSource.UserDir);
+    }
+
+    [Fact]
+    public void A_family_nothing_can_answer_is_reported_missing_and_stays_missing_across_a_hop()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The other side of the rule. Nothing carries this family, so §1 resolves it at step 6 and
+        // it IS missing; the uncovered U+0301 then hops step 5 onto Caladea. The family stays on
+        // fonts.missing[] across the hop, because steps 1→4 never answered for it.
+        ShapedLine line = run.Shape(ShapedRuns.Of("\u0301", ShapedRuns.AbsentFamily));
+
+        run.Report.Fonts.Missing.ShouldBe([ShapedRuns.AbsentFamily]);
+
+        // Two resolutions whose UsedFamily differs from the request, so two rows — step 6's onto
+        // Carlito and step 5's onto Caladea, in the report's own ordinal order — and one W5003,
+        // deduped by the resolver's ledger on (family, reason).
+        run.Report.Fonts.Substitutions.Select(row => row.Used)
+            .ShouldBe([CaladeaTables.Family, FontResolver.LastResortFamily]);
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+
+        // Step 6 took id 0 for the run itself; step 5 took id 1 for the range it could not draw.
+        line.Ops.ShouldHaveSingleItem().FontId.ShouldBe(1);
+        run.Resolver.GetFace(0).Source.ShouldBe(FontSource.LastResort);
+        run.Resolver.GetFace(1).Source.ShouldBe(FontSource.ScriptFallback);
+    }
+
+    [Fact]
+    public void The_middle_link_of_the_M1_chain_is_Caladea()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // FS-06 §6.4's M1 chain is "bundled Carlito → Caladea → last resort", and this is the only
+        // text that can tell the second link from the third: Carlito's cmap maps no U+0301 and
+        // Caladea's maps it to a real glyph, so the chain has to walk past Carlito and stop at
+        // Caladea rather than falling through to the last resort.
+        ShapedLine line = run.Shape(ShapedRuns.Of("\u0301"));
+
+        IrTextOp op = line.Ops.ShouldHaveSingleItem();
+        op.FontId.ShouldBe(1);
+        op.Glyphs.ShouldHaveSingleItem().Gid.ShouldBe(CaladeaTables.CombiningAcute);
+        op.Glyphs[0].AdvPt.ShouldBe(CaladeaTables.Pt(CaladeaTables.AdvanceCombiningAcute));
+        line.MissingGlyphCount.ShouldBe(0);
+
+        ResolvedFont hop = run.Resolver.GetFace(1);
+        hop.UsedFamily.ShouldBe(CaladeaTables.Family);
+        hop.Source.ShouldBe(FontSource.ScriptFallback);
+        hop.SubstitutionReason.ShouldBe("fallback");
+
+        // The run's own font is still Carlito: it resolved at step 3 and only this one range moved.
+        run.Resolver.GetFace(0).UsedFamily.ShouldBe(ShapedRuns.BundledFamily);
+        run.Resolver.GetFace(0).Source.ShouldBe(FontSource.Bundled);
+
+        FontSubstitution substitution = run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
+        substitution.Requested.ShouldBe(ShapedRuns.BundledFamily);
+        substitution.Used.ShouldBe(CaladeaTables.Family);
+        substitution.Reason.ShouldBe(FontSubstitutionReason.Fallback);
+
+        // The report may not say a font it bundles, lists in fonts[] and drew with is missing.
+        run.Report.Fonts.Missing.ShouldBeEmpty();
     }
 
     [Fact]
@@ -289,7 +354,7 @@ public sealed class TextShaperTests
         // the hop reports "through the resolver's reporting/dedup, never a second mechanism".
         run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
         run.Report.Fonts.Substitutions.ShouldHaveSingleItem();
-        run.Report.Fonts.Missing.ShouldBe([TextFixtures.SansFamily]);
+        run.Report.Fonts.Missing.ShouldBeEmpty();
     }
 
     [Fact]
@@ -315,7 +380,7 @@ public sealed class TextShaperTests
 
         ShapedLine line = run.Shape(ShapedRuns.Of("A\u4E2DV"));
 
-        // Three ops, because \u00A76.2 cut three script subruns \u2014 Latin, Han, Latin \u2014 and \u00A76.5 shapes
+        // Three ops, because §6.2 cut three script subruns — Latin, Han, Latin — and §6.5 shapes
         // each with its own script. The font never changes: the Han range walks the whole chain and
         // comes back to the family that was asked for, which is why all three share one font id.
         line.Ops.Count.ShouldBe(3);
@@ -332,9 +397,9 @@ public sealed class TextShaperTests
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // Carlito's cmap maps no U+0301, and Caladea's does \u2014 so a coverage walk that asked the
+        // Carlito's cmap maps no U+0301, and Caladea's does — so a coverage walk that asked the
         // cmap character by character would send the accent alone down the chain and draw one
-        // family's letter under another family's accent. \u00A76.4 walks CLUSTERS, and Carlito draws
+        // family's letter under another family's accent. §6.4 walks CLUSTERS, and Carlito draws
         // e + U+0301 as one composed glyph, so nothing is uncovered and nothing is substituted.
         ShapedLine line = run.Shape(ShapedRuns.Of("e\u0301x"));
 
