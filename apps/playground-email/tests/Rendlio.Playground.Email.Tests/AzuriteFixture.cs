@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Azure;
 using Azure.Storage.Queues;
 using Rendlio.Playground.Email.Storage;
@@ -19,6 +20,18 @@ namespace Rendlio.Playground.Email.Tests;
 /// <para><b>Queues only.</b> The sibling probes blobs as well because its service reads and writes
 /// containers; this job touches one queue, so a blob probe here would fail rows for a service the job
 /// never opens.</para>
+/// <para><b>Loud, but not on the first try.</b> Refusing to skip means one transient failure in
+/// provisioning fails every row in the collection at once, and on a box carrying a second
+/// solution-wide run that is what happened — see <see cref="ProvisioningAttempts"/> for the measured
+/// failure, which was Testcontainers' own cleanup sidecar and never reached this emulator. The stance
+/// is unchanged and the guard is not softened: a fixture that cannot reach storage still fails every
+/// row. It just has to fail to reach it more than once first.</para>
+/// <para><b>This fixture is one of two that start a container, and there is no third.</b> The
+/// converter worker's is the other, and it carries this same hazard; the cleanup job's and the
+/// playground API's take an emulator as given and start nothing, so they cannot meet it. Those two
+/// refuse Testcontainers because <c>tools/linux-gate</c> runs with no docker socket — so the shared
+/// thing here is a hazard, not a design, and consolidating the four into one would mean overruling
+/// that reason.</para>
 /// <para><b>An already-running emulator wins.</b> <see cref="ConnectionVariable"/> in the environment
 /// is used as-is and no container is started — which is what makes this suite work behind a CI service
 /// container, and on a developer box whose Azurite is on non-default ports (10000-10002 are commonly
@@ -64,6 +77,44 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// </summary>
     private const int SlugLength = 20;
 
+    /// <summary>
+    /// How many times a container is started before the rows are failed.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The failure this budget exists for was measured, and it is not the emulator's.</b>
+    /// Under a second solution-wide run competing for the box, one start in nine came back as
+    /// <c>DotNet.Testcontainers.Containers.ResourceReaperException: Initialization has been
+    /// cancelled</c>, thrown from <c>ResourceReaper.GetAndStartNewAsync</c> before
+    /// <see cref="AzuriteContainer"/> was ever asked for. Ryuk — Testcontainers' own cleanup sidecar,
+    /// one container per test-host process — has an initialisation deadline it does not expose as a
+    /// setting, and four Ryuks and five Azurites were up on the box at the time. The Azurite image was
+    /// already local, the daemon was answering, and <see cref="ProbeAsync"/> never ran: nothing about
+    /// this lane, this emulator or this connection had failed.</para>
+    /// <para><b>So the retry is around the whole attempt, not around a step.</b> A start that failed
+    /// this way leaves nothing usable behind, and the next one re-enters Ryuk's own start — its
+    /// instance is cached per process only once it succeeds, so a second attempt really does try
+    /// again. Three of them, because a contended sidecar is over in seconds and a daemon that is not
+    /// there fails each attempt immediately rather than burning a deadline: on
+    /// <c>tools/linux-gate</c>, which mounts no docker socket, this still reports in about as long as
+    /// one attempt took before.</para>
+    /// </remarks>
+    private const int ProvisioningAttempts = 3;
+
+    /// <summary>How long to wait between provisioning attempts.</summary>
+    /// <remarks>
+    /// Long enough that a sidecar the previous attempt was queued behind has finished starting, short
+    /// enough that three attempts against an absent daemon are still a prompt answer.
+    /// </remarks>
+    private static readonly TimeSpan BetweenAttempts = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long the service has to answer the probe.</summary>
+    /// <remarks>
+    /// Unchanged, and deliberately: the measured failure is above, before any request was made. Under
+    /// <see cref="ProvisioningAttempts"/> a probe that does time out now costs one attempt rather than
+    /// the suite, which is the other half of the same fix.
+    /// </remarks>
+    private static readonly TimeSpan ProbeDeadline = TimeSpan.FromSeconds(30);
+
     private readonly List<string> _queues = [];
 
     private AzuriteContainer? _container;
@@ -78,28 +129,147 @@ public sealed class AzuriteFixture : IAsyncLifetime
     public string ConnectionString { get; private set; } = string.Empty;
 
     /// <summary>Starts or finds an emulator, and fails loudly with the fix if it cannot.</summary>
+    /// <remarks>
+    /// The ambient emulator is probed once and the started one is attempted
+    /// <see cref="ProvisioningAttempts"/> times, which is not an inconsistency: a connection string
+    /// somebody put in <see cref="ConnectionVariable"/> either names something that answers or does
+    /// not, and repeating the question would only make the wrong answer slower to arrive.
+    /// </remarks>
     public async Task InitializeAsync()
     {
         string? configured = Environment.GetEnvironmentVariable(ConnectionVariable);
         if (!string.IsNullOrWhiteSpace(configured))
         {
             ConnectionString = configured.Trim();
-            await ProbeAsync().ConfigureAwait(false);
+
+            try
+            {
+                await ProbeAsync().ConfigureAwait(false);
+            }
+            catch (Exception failure)
+                when (failure is RequestFailedException or OperationCanceledException or AggregateException)
+            {
+                throw Unreachable(failure, attempts: 1);
+            }
+
             return;
         }
 
         try
         {
-            _container = new AzuriteBuilder(AzuriteImage).Build();
-            await _container.StartAsync().ConfigureAwait(false);
-            ConnectionString = _container.GetConnectionString();
+            await ProvisionAsync(ProvisioningAttempts, BetweenAttempts, StartAsync).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
-            throw Unreachable(failure);
+            throw Unreachable(failure, ProvisioningAttempts);
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="attempt"/> until it succeeds, or gives up carrying every failure.
+    /// </summary>
+    /// <remarks>
+    /// <para>Separate from the fixture's own state, and internal rather than private, so
+    /// <c>AzuriteProvisioningTests</c> can pin the policy without a Docker daemon: that a transient
+    /// failure is survived, that a success is not repeated, and — the part that matters most when
+    /// somebody is reading a red — that giving up reports what every attempt said rather than only
+    /// the last one.</para>
+    /// <para><see cref="OutOfMemoryException"/> is not retried and not collected. A box that is out of
+    /// memory will not provision a container on the second ask, and swallowing it to try again is how
+    /// the real failure gets reported as something else.</para>
+    /// </remarks>
+    /// <param name="attempts">How many times to run <paramref name="attempt"/>. At least one.</param>
+    /// <param name="between">How long to wait after a failure before the next attempt.</param>
+    /// <param name="attempt">
+    /// The provisioning work. Responsible for discarding whatever a previous attempt left behind — the
+    /// alternative is a second delegate here for a step only the caller can perform.
+    /// </param>
+    /// <returns>A task that completes when an attempt has succeeded.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="attempt"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="attempts"/> is less than one.</exception>
+    /// <exception cref="AggregateException">
+    /// Every attempt failed and there was more than one. A single attempt's failure is rethrown as
+    /// itself, so a one-attempt budget reports exactly what no budget used to.
+    /// </exception>
+    internal static async Task ProvisionAsync(int attempts, TimeSpan between, Func<Task> attempt)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);
+
+        List<Exception> failures = [];
+
+        for (int remaining = attempts; remaining > 0; remaining--)
+        {
+            try
+            {
+                await attempt().ConfigureAwait(false);
+                return;
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                failures.Add(failure);
+            }
+
+            if (remaining > 1)
+            {
+                await Task.Delay(between).ConfigureAwait(false);
+            }
         }
 
+        if (failures.Count == 1)
+        {
+            // Capture().Throw() rather than `throw failures[0]`, which would rewrite the stack trace
+            // to start here — and the stack of a one-attempt failure is the whole of what it has to
+            // say. The aggregate below keeps each attempt's own by construction.
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        throw new AggregateException(failures);
+    }
+
+    /// <summary>One attempt at a started emulator: discard the last one, start, and ask it a question.</summary>
+    /// <remarks>
+    /// The discard is first rather than last so that the whole method is one attempt with no cleanup
+    /// owed to a caller, and on the first attempt it is a no-op. The probe is inside the attempt for
+    /// the same reason: a container the daemon started but whose queue service never answered is a
+    /// failed attempt, not a fixture the rows should be handed.
+    /// </remarks>
+    private async Task StartAsync()
+    {
+        await DiscardAsync().ConfigureAwait(false);
+
+        _container = new AzuriteBuilder(AzuriteImage).Build();
+        await _container.StartAsync().ConfigureAwait(false);
+        ConnectionString = _container.GetConnectionString();
+
         await ProbeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Throws away whatever a failed attempt left running.</summary>
+    /// <remarks>
+    /// Best effort, and it has to be: the reason the previous attempt failed is often the reason its
+    /// disposal will too, and a fixture that reported the teardown of a failed attempt instead of the
+    /// attempt would be naming the second-most-interesting thing that happened.
+    /// </remarks>
+    private async Task DiscardAsync()
+    {
+        ConnectionString = string.Empty;
+
+        if (_container is not { } started)
+        {
+            return;
+        }
+
+        _container = null;
+
+        try
+        {
+            await started.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            // Swallowed on purpose — see the remarks.
+        }
     }
 
     /// <summary>Removes the queues this run created, so an emulator it did not start does not accumulate.</summary>
@@ -200,13 +370,44 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// consequence of.
     /// </param>
     /// <returns>The client.</returns>
-    public QueueServiceClient Queues(bool base64 = true) =>
-        new(
-            ConnectionString,
-            new QueueClientOptions(EmailStorageClients.QueueServiceVersion)
-            {
-                MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,
-            });
+    public QueueServiceClient Queues(bool base64 = true) => Client(base64, retries: true);
+
+    /// <summary>
+    /// The same client with the transport forbidden from repeating a request, for the rows that count
+    /// what the service did.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A retried receive is a real second hand-out.</b> The SDK's default policy repeats a
+    /// receive-message up to three times with an exponential backoff that starts around 0.8 s, and a
+    /// repeat that reaches Azurite dequeues the message again and increments the count the service
+    /// keeps. So on a loaded box a row holding a lease SHORTER than that backoff can read a dequeue
+    /// count of 3 for what it believes was its first receive — which is not the service miscounting,
+    /// it is the row counting attempts it never made. Derived by elimination, not guessed: the queue
+    /// name is unique per row, sending never dequeues, and the consumer makes one logical call, so
+    /// the transport is the only thing left that can ask twice.</para>
+    /// <para>The rows on the production 90-second timeout are not exposed — the backoff is spent long
+    /// before the lease is — which is exactly why only the row that shortens the lease needs this.
+    /// Turning retries off there does not soften anything: it makes every hand-out attributable to a
+    /// line in the row, so the count really is the service's own, and a transport that does fail says
+    /// so as itself instead of as a wrong number.</para>
+    /// </remarks>
+    /// <returns>The client.</returns>
+    public QueueServiceClient QueuesWithoutRetries() => Client(base64: true, retries: false);
+
+    private QueueServiceClient Client(bool base64, bool retries)
+    {
+        var options = new QueueClientOptions(EmailStorageClients.QueueServiceVersion)
+        {
+            MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,
+        };
+
+        if (!retries)
+        {
+            options.Retry.MaxRetries = 0;
+        }
+
+        return new QueueServiceClient(ConnectionString, options);
+    }
 
     /// <summary>Creates a queue and puts one message on it — the converter worker's side, played here.</summary>
     /// <param name="queue">The queue name, from <see cref="QueueName"/>.</param>
@@ -234,27 +435,33 @@ public sealed class AzuriteFixture : IAsyncLifetime
         return (await queue.GetPropertiesAsync().ConfigureAwait(false)).Value.ApproximateMessagesCount;
     }
 
-    /// <summary>Fails with the command that fixes it if nothing answers on the connection.</summary>
+    /// <summary>Asks the queue service one question, and lets the answer stand as it came.</summary>
+    /// <remarks>
+    /// It throws what the service threw rather than <see cref="Unreachable"/>: this is one step of an
+    /// attempt now, so a probe that fails is a failure to be retried and collected, and a probe that
+    /// wrapped its own would put that message inside itself once per attempt.
+    /// <see cref="InitializeAsync"/> is the single place a failure becomes the one with the fix in it.
+    /// </remarks>
     private async Task ProbeAsync()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(ProbeDeadline);
 
-        try
-        {
-            await Queues().GetPropertiesAsync(timeout.Token).ConfigureAwait(false);
-        }
-        catch (Exception failure)
-            when (failure is RequestFailedException or OperationCanceledException or AggregateException)
-        {
-            throw Unreachable(failure);
-        }
+        await Queues().GetPropertiesAsync(timeout.Token).ConfigureAwait(false);
     }
 
-    private static InvalidOperationException Unreachable(Exception failure) =>
+    /// <summary>The failure the rows are given, with what was tried and what fixes it.</summary>
+    /// <param name="failure">
+    /// What went wrong. An <see cref="AggregateException"/> when more than one attempt was spent, so
+    /// the reader gets every attempt rather than only the one that happened to be last.
+    /// </param>
+    /// <param name="attempts">How many attempts are behind <paramref name="failure"/>.</param>
+    /// <returns>The exception to throw.</returns>
+    private static InvalidOperationException Unreachable(Exception failure, int attempts) =>
         new(
             "the storage-backed rows need a reachable Azurite. These tests are NOT skipped when storage"
             + " is missing: AzureEmailQueue and EmailStorageClients have no other coverage, so a suite"
             + " that went green without asking the service would be reporting on nothing.\n"
+            + Tried(attempts)
             + "  This fixture starts one itself with Testcontainers, which needs a running Docker"
             + " daemon. If there is none — inside tools/linux-gate's container, for instance, which"
             + " mounts no docker socket — either start a daemon, or point "
@@ -269,6 +476,19 @@ public sealed class AzuriteFixture : IAsyncLifetime
             + "  To take a Linux verdict on everything else, exclude these rows:"
             + " dotnet test --filter 'Storage!=" + AzuriteRows.Trait + "'.",
             failure);
+
+    /// <summary>The line that says how hard the fixture tried, which differs by which path it took.</summary>
+    /// <remarks>
+    /// One attempt means <see cref="ConnectionVariable"/> named the emulator: a connection string
+    /// somebody set either answers or does not, and saying "tried three times" there would be false.
+    /// </remarks>
+    private static string Tried(int attempts) =>
+        attempts == 1
+            ? "  " + ConnectionVariable + " is set, so that is the emulator that was asked, once.\n"
+            : "  A container was started "
+                + attempts.ToString(CultureInfo.InvariantCulture)
+                + " times and every attempt failed. All of them are in this exception — read them"
+                + " before believing the last one.\n";
 }
 
 /// <summary>
