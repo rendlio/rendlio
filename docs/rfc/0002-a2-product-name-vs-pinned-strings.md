@@ -111,7 +111,7 @@ Such a row takes an operator ruling rather than a sweeper's judgement. This asks
 | `src/Rendlio.Report/CompatibilityReport.cs` | `EngineInfo.Name` — the one constant |
 | `src/Rendlio.Report/CompatibilityReportSerializer.cs` | `writer.WriteString("name", EngineInfo.Name)` — the one emission site |
 | `tests/Rendlio.Report.Tests` | `SchemaConformanceTests`, `ValidatorSelfTests` — built reports validated against the committed schema |
-| `apps/cli-conformance` | the stub's `report.json`, and at swap day the real CLI's, validated against the same file |
+| `apps/cli-conformance` | validates the stub's `report.json`, and at swap day the real CLI's, against the same file — **and holds its own copy of the literal**: `SchemaValidatorSelfTests`' `const on engine.name` row mutates the needle `"name": "Rendlio"` out of the real report to prove the validator rejects a wrong name (§2.7 item 6) |
 | `apps/stub-cli/Program.cs` | writes `["engine"] = new { name = "Rendlio", … }` so its report validates |
 
 Nothing reads the value and branches on it, and no fixture golden contains it. In code the rename is
@@ -147,9 +147,9 @@ true on the day it is supposed to start mattering.
 ### 2.5 The options
 
 **A0 — rename the `const` to `"Rendlio Sheets"` now, before the freeze.** Follows A2 literally.
-Costs one constant, one `const` in the schema, FS-09 §2's example line, FS-00 §2's table row, and
-the stub's report literal — five edits, no fixture regold, no version bump, because v1.0 has not
-frozen. Keeps §2.1's identification promise true when a sibling ships. **Only available while no
+Costs one constant, one `const` in the schema, FS-09 §2's example line, FS-00 §2's table row, the
+stub's report literal and the conformance suite's own copy of it — six edits, no fixture regold, no
+version bump, because v1.0 has not frozen. Keeps §2.1's identification promise true when a sibling ships. **Only available while no
 consumer holds a v1 report**, which is the fact this document cannot check.
 
 **A1 — v1 keeps `const: "Rendlio"`; A2's `engine.name` entry is the stale line.** Costs nothing
@@ -179,7 +179,7 @@ Not a hedge: it is one question with a fact-dependent answer, and the fact is on
 check in a minute and this document cannot check at all.
 
 If no consumer holds a `compat-report/v1` document, A0 — apply A2 as written, before the freeze
-makes it expensive. It costs five edits and closes the question permanently.
+makes it expensive. It costs six edits and closes the question permanently.
 
 If one does, A1 — keep `const: "Rendlio"`, strike `engine.name` from A2's renamed list, and record
 in FS-09 §2.1 that the field carries the family brand deliberately, so that the sibling-schema
@@ -189,13 +189,30 @@ should not be chosen to be tidy.
 
 ### 2.7 Exact proposed text
 
-**If A0 is ruled** — five edits, in one change, on one day:
+**If A0 is ruled** — six edits, in one change, on one day:
 
 1. `schemas/compat-report.v1.schema.json`: `"name": { "const": "Rendlio" }` → `"name": { "const": "Rendlio Sheets" }`.
 2. `docs/FS/FS-09-compat-report.md` §2 example: `"engine": { "name": "Rendlio", …` → `"engine": { "name": "Rendlio Sheets", …`.
 3. `docs/FS/FS-00-architecture.md` §2: the `| Product / brand |` row, which is the rename sweep's row and should move with the sweep rather than here — this RFC only records that the constant's doc comment cites it.
 4. `src/Rendlio.Report/CompatibilityReport.cs`: `public const string Name = "Rendlio";` → `"Rendlio Sheets"`.
-5. `apps/stub-cli/Program.cs`: `new { name = "Rendlio", …` → `new { name = "Rendlio Sheets", …` — same day, or the conformance suite reds.
+5. `apps/stub-cli/Program.cs`: `new { name = "Rendlio", …` → `new { name = "Rendlio Sheets", …`, so the stub's own report still validates.
+6. `apps/cli-conformance/Rendlio.CliConformance.Tests/SchemaValidatorSelfTests.cs`: the `const on engine.name` row's needle, `"name": "Rendlio"` → `"name": "Rendlio Sheets"`.
+
+**Item 6 is the one no engine-side gate will catch, so apply it in the same commit and do not
+trust a green run to tell you whether you did.** `apps/cli-conformance` is in `apps/apps.sln`, not
+in `rendlio.sln`, and it is not among the twenty-six assemblies `spec/test-assemblies.json` floors —
+so `dotnet test rendlio.sln` and `test-gate check` both come back clean with item 6 undone. What it
+does when undone is fail *during theory-data enumeration* rather than inside a test body: the row
+mutates its needle out of the real report to prove the validator rejects a wrong name, and `Replace`
+asserts the needle was found first ("so this mutation would be a no-op and the case would prove
+nothing"). After item 5 the needle `"name": "Rendlio"` — closing quote included — no longer occurs.
+The break then surfaces only in the Linux-only `apps-ci` lane, after the merge. That is the class of
+failure the platform-sensitivity rule exists for, arriving by a different route: not an API that
+behaves differently per OS, but a lane no local gate runs at all.
+
+Item 6 is named in prose rather than pinned by a test for the same reason §4's stub banner is: it is
+the apps lane's file and this repo's suites scan no lane tree. The mechanism is spelled out above so
+that a reader who finds the row restructured can still tell what the edit was for.
 
 **If A1 is ruled**, the schema and the code do not move, and A2's list loses four words:
 
@@ -220,7 +237,10 @@ A2's list, quoted in §2.1, names **watermark text**. FS-15 §9 item 1 pins it:
 
 > 1. Text: exactly `Rendlio Evaluation — rendlio.com` (em dash U+2014). Never localized.
 
-`Rendlio Evaluation — rendlio.com` occurs exactly once in the repo, in that line. Nothing implements
+`Rendlio Evaluation — rendlio.com` occurs exactly once as a *normative pin*, in that line. The other
+copies in the tree are this document's quotation above, FS-15 §17 OPEN-7's, and
+`Rfc0002ProductNamePinTests.PinnedWatermarkText` — all three are §5's day-of edits, none of them
+states the rule. Nothing implements
 it: no `src/` file mentions the string, §9's `FillPath` step is unbuilt, and the `LIC/` fixture area
 does not exist under `spec/fixtures/`. The whole of this instance is one line of an FS module.
 
@@ -293,11 +313,12 @@ Either way it is a deliberate call rather than an oversight, which is all this s
 
 | Ask | Answer needed | If ruled, who applies what |
 | --- | --- | --- |
-| **§2 / FS-09 OPEN-5** | A0, A1, A2 or A3 — and the fact it turns on: does any consumer hold a `compat-report/v1` document? | A0: §2.7's five edits, one change, one day, including the stub's literal or the conformance suite reds. A1: the operator strikes `engine.name` from A2's list in the ops repo and a follow-up applies §2.7's FS-09 §2.1 sentence. A3: its own change, with a deprecation story |
+| **§2 / FS-09 OPEN-5** | A0, A1, A2 or A3 — and the fact it turns on: does any consumer hold a `compat-report/v1` document? | A0: §2.7's six edits, one change, one day — item 6 sits in a lane no engine-side gate runs, so a green `rendlio.sln` run does not mean it is done. A1: the operator strikes `engine.name` from A2's list in the ops repo and a follow-up applies §2.7's FS-09 §2.1 sentence. A3: its own change, with a deprecation story |
 | **§3** | withdrawn — see §3 | — |
 | **§4** | Sweep or skip | The rename change, in `apps/stub-cli/Program.cs`, or nobody |
 
-Whichever way each is ruled, the same three files move back: FS-09's OPEN-5 row and FS-15's OPEN-7
+Whichever way each is ruled, §0's three files move back and this document goes with them: FS-09's
+OPEN-5 row and FS-15's OPEN-7
 row are struck through and marked resolved in the style FS-15 §17 already uses for its OPEN-1 and
 OPEN-2, this document's Status line becomes the ruling, and
 `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is deleted or re-pointed at the new
