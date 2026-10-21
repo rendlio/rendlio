@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Rendlio.Ooxml;
 using Rendlio.Report;
@@ -395,4 +396,74 @@ internal static class TestOptions
     /// <summary>The default conversion under <c>RENDLIO_SANDBOX=1</c>.</summary>
     /// <returns>The options.</returns>
     internal static FontResolverOptions Sandboxed() => Default with { Sandbox = SandboxPolicy.On };
+}
+
+/// <summary>
+/// Runs a body under a named culture and puts the ambient one back.
+/// </summary>
+/// <remarks>
+/// <para>
+/// FS-00 §3 R4 makes the output a function of the input bytes and the options alone, so every
+/// suite in this project that has an output worth pinning has a culture case, and they all need
+/// the same three lines. Here rather than beside one of them because two suites now use it:
+/// <c>FontResolutionCultureTests</c> for FS-06 §1's resolution and
+/// <c>ShapingCultureTests</c> for FS-06 §6's shaping. The former still carries its own copy from
+/// before this one existed; folding it in is a tidy-up for whichever change next touches that
+/// file, not a reason to touch it here.
+/// </para>
+/// <para>
+/// This project sets <c>InvariantGlobalization=false</c> (see the csproj) precisely so a named
+/// culture is a real culture; under the repo-wide default every name would collapse to the
+/// invariant one and the assertions would pass without testing anything.
+/// </para>
+/// </remarks>
+internal static class TestCultures
+{
+    /// <summary>
+    /// A culture whose decimal separator is a comma, so a number formatted through the ambient
+    /// culture reads differently from one formatted invariantly.
+    /// </summary>
+    internal const string CommaDecimal = "de-DE";
+
+    /// <summary>
+    /// The culture with two i's, where a culture-aware case fold maps <c>I</c> to the dotless
+    /// <c>i</c> rather than to the ASCII one.
+    /// </summary>
+    internal const string TurkishI = "tr-TR";
+
+    /// <summary>Runs <paramref name="body"/> under one culture.</summary>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">What to run.</param>
+    internal static void In(string culture, Action body) =>
+        In(culture, () =>
+        {
+            body();
+            return 0;
+        });
+
+    /// <summary>Runs <paramref name="body"/> under one culture and returns what it produced.</summary>
+    /// <remarks>
+    /// <see cref="CultureInfo.CurrentCulture"/> is ambient to this execution context only, so a
+    /// leaked assignment would follow whichever test the runner put on this thread next —
+    /// restored in a <c>finally</c> for that reason and not for the assertion's.
+    /// </remarks>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">What to run.</param>
+    /// <returns>The body's result.</returns>
+    internal static T In<T>(string culture, Func<T> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
 }
