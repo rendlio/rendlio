@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Xml.Linq;
 using Rendlio.Ir;
 using Rendlio.Report;
 
@@ -46,6 +48,12 @@ public sealed class RtlDetectFixtureTests
     /// <summary>The sheet the fixture's workbook names.</summary>
     private const string Sheet = "Fonts";
 
+    /// <summary>The package part the four cells are stored in.</summary>
+    private const string WorksheetPart = "xl/worksheets/sheet1.xml";
+
+    /// <summary>SpreadsheetML's main namespace, which every element of that part is in.</summary>
+    private const string SpreadsheetMl = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
     /// <summary>
     /// The cells that hold right-to-left text, in row order — every cell of the fixture but the
     /// control.
@@ -84,6 +92,41 @@ public sealed class RtlDetectFixtureTests
 
         using var run = new FixtureRun();
         File.WriteAllBytes(path, run.Canonical());
+    }
+
+    [Fact]
+    public void The_committed_workbook_stores_the_four_cells_in_logical_order()
+    {
+        // The one claim the rest of this suite makes only transitively. Every assertion here shapes
+        // TextFixtures' constants rather than the workbook, and
+        // TextFixtureRegeneration.The_committed_bytes_are_what_the_generator_produces holds
+        // input.xlsx to the generator that writes those same constants — a comparison of the
+        // generator with itself. So a generator that laid the right-to-left cells out in VISUAL
+        // order would produce a workbook, a golden and a green suite that all agreed with one
+        // another and disagreed with the file Excel opens, which is the one artefact a user brings.
+        // This reads the committed bytes back through a zip reader instead.
+        using ZipArchive package = ZipFile.OpenRead(
+            TextRepoPaths.FixtureFile(TextFixtures.RtlDetectM1, "input.xlsx"));
+
+        ZipArchiveEntry entry = package.GetEntry(WorksheetPart).ShouldNotBeNull(WorksheetPart);
+        using Stream stream = entry.Open();
+        XNamespace ns = SpreadsheetMl;
+        IReadOnlyList<XElement> cells = [.. XDocument.Load(stream).Descendants(ns + "c")];
+
+        cells.Select(static cell => (string?)cell.Attribute("r")).ShouldBe(["A1", "A2", "A3", "A4"]);
+        cells.Select(cell => cell.Descendants(ns + "t").Single().Value).ShouldBe(
+        [
+            TextFixtures.HebrewText,
+            TextFixtures.ArabicText,
+            TextFixtures.MixedText,
+            TextFixtures.ControlText,
+        ]);
+
+        // Spelled out as code points for the first cell, because logical order is precisely the
+        // claim a reader cannot check by eye: the stored characters run shin, lamed, vav, final mem
+        // — the order the word is typed, which is the reverse of the order it is painted.
+        cells[0].Value.Select(static character => (int)character)
+            .ShouldBe([0x05E9, 0x05DC, 0x05D5, 0x05DD]);
     }
 
     [Fact]

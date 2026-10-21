@@ -65,6 +65,13 @@ public sealed class BidiDetectionTests
     /// <summary>U+200F RIGHT-TO-LEFT MARK — Bidi_Class R, and no width at all.</summary>
     private const string RightToLeftMark = "\u200F";
 
+    /// <summary>
+    /// U+061C ARABIC LETTER MARK — Bidi_Class AL, and the one right-to-left character the bundled
+    /// Carlito does carry: as an invisible glyph of zero advance, so it is neither drawn nor
+    /// counted missing.
+    /// </summary>
+    private const string ArabicLetterMark = "\u061C";
+
     /// <summary>U+10800 CYPRIOT SYLLABLE A — Bidi_Class R, above the BMP.</summary>
     private const string Cypriot = "\U00010800";
 
@@ -104,6 +111,27 @@ public sealed class BidiDetectionTests
 
         run.Warnings(TextWarnings.RightToLeftDetected).ShouldHaveSingleItem();
         run.Feature(Features.F_TXT_Rtl, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_cell_whose_family_nothing_answers_is_detected_all_the_same()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // Every other case in this file asks for a family §1 answers at step 3. This one asks for a
+        // family nothing carries, so §1 falls all the way through to step 6 and the cell arrives at
+        // §6 already carrying a substitution and a W5003. §6.3 is read from the run's characters
+        // before the resolver is called at all, so none of that can change its answer — and the
+        // report has to carry both facts about the cell, not whichever one was written first.
+        run.Shaper.Shape(
+            [ShapedRuns.Of(TextFixtures.HebrewText, ShapedRuns.AbsentFamily)],
+            TestLocations.Cell);
+
+        run.Warnings(TextWarnings.FontNotAvailable).ShouldHaveSingleItem();
+        run.Warnings(TextWarnings.RightToLeftDetected).ShouldHaveSingleItem();
+        run.Feature(Features.F_TXT_Rtl, FeatureStatus.Unsupported)
+            .ShouldNotBeNull()
+            .Locations.ShouldBe([TestLocations.Cell]);
     }
 
     [Fact]
@@ -228,6 +256,32 @@ public sealed class BidiDetectionTests
     }
 
     [Fact]
+    public void A_cell_that_paints_nothing_at_all_is_still_reported()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The case above still has two Latin glyphs with real widths, so its cell produces a
+        // W5004 and a visible line beside its W5005. U+061C ARABIC LETTER MARK on its own
+        // produces neither: Carlito carries it as an invisible zero-advance glyph, so the
+        // segment measures nothing and §6.7 counts no missing character because a glyph WAS
+        // found. W5005 is therefore the only thing the report says about this cell — which
+        // makes it the falsifier for a detector hung off the missing-glyph path instead of off
+        // the text. That reading of §6.3 would go silent exactly here, on the one cell shape
+        // where a silent report is indistinguishable from a cell where nothing happened.
+        ShapedLine line = run.Shaper.Shape([ShapedRuns.Of(ArabicLetterMark)], TestLocations.Cell);
+
+        line.Ops.ShouldHaveSingleItem().Glyphs.ShouldHaveSingleItem().AdvPt.ShouldBe(0.0);
+        line.AdvancePt.ShouldBe(0.0);
+        line.ContainsRightToLeft.ShouldBeTrue();
+
+        line.MissingGlyphCount.ShouldBe(0);
+        run.Warnings(TextWarnings.MissingGlyphs).ShouldBeEmpty();
+
+        run.Warnings(TextWarnings.RightToLeftDetected).ShouldHaveSingleItem();
+        run.Feature(Features.F_TXT_Rtl, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
     public void A_right_to_left_character_above_the_BMP_counts()
     {
         using var run = new ShaperRun(TestOptions.Default);
@@ -248,7 +302,7 @@ public sealed class BidiDetectionTests
         // None of those is R or AL, so filtering cannot hide right-to-left text — asserted rather
         // than reasoned about, because the detector reads the filtered string and this is what says
         // the two readings agree.
-        run.Shaper.Shape([ShapedRuns.Of("\t" + Alef + "")], TestLocations.Cell);
+        run.Shaper.Shape([ShapedRuns.Of("\u0001\t" + Alef + "\u0002")], TestLocations.Cell);
 
         run.Warnings(TextWarnings.RightToLeftDetected).ShouldHaveSingleItem();
     }
