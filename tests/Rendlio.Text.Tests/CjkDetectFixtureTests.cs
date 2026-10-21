@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using HarfBuzzSharp;
 using Rendlio.Ir;
 using Rendlio.Report;
 
@@ -355,6 +356,62 @@ public sealed class CjkDetectFixtureTests
         run.Warnings(TextWarnings.CjkTextDetected).ShouldHaveSingleItem();
         run.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
         run.Feature(Features.F_TXT_Cjk, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("㐀中")]
+    [InlineData("中㐀")]
+    public void An_uncovered_font_run_anywhere_in_one_CJK_span_is_a_finding(string text)
+    {
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(FontsDirectory));
+
+        // The half-covered case above straddles two script spans, so the merge across spans is
+        // what carries it. This is the same sentence one level down and it is the level FS-06 §10
+        // states the rule at: U+3400 and U+4E2D are both Han, so §6.2 cuts ONE span, and §6.4 then
+        // cuts that span into two font runs — the character the fixture face does not cover hops
+        // to the bundled set, the one it does stays. §10 asks its question of the span, so which
+        // of the two font runs came last cannot change the answer.
+        ScriptItemizer.Itemize(text).ShouldHaveSingleItem().Script.ShouldBe(Script.Han);
+
+        ShapedLine line = run.Shaper.Shape(
+            [ShapedRuns.Of(text, TextFixtures.CjkFamily)],
+            ReportLocation.ForCell(TextFixtures.CjkSheet, "A1"));
+
+        // Both orders really are one covered glyph beside one placeholder — without this the rows
+        // could differ only in a string and the ordering claim would rest on nothing.
+        IReadOnlyList<ushort> gids =
+            [.. line.Ops.SelectMany(static op => op.Glyphs).Select(static glyph => glyph.Gid)];
+        gids.ShouldBe(
+            text[0] == '㐀'
+                ? [CarlitoTables.Notdef, TextFixtures.GlyphOf(TextFixtures.CjkRegular, '中')]
+                : [TextFixtures.GlyphOf(TextFixtures.CjkRegular, '中'), CarlitoTables.Notdef]);
+
+        run.Warnings(TextWarnings.CjkTextDetected).ShouldHaveSingleItem();
+        run.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
+        run.Feature(Features.F_TXT_Cjk, FeatureStatus.Rendered).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_covered_CJK_cell_does_not_consume_the_warning_its_own_sheet_later_owes()
+    {
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(FontsDirectory));
+
+        // The sheet-keyed ledger is written when W5006 is EMITTED, and a cell whose CJK was drawn
+        // emits nothing — so the drawn cell must leave its sheet's budget alone. Both cells here
+        // are on ONE sheet with the drawn one first, which the two-sheet case above cannot say:
+        // there the second finding has a subject of its own either way.
+        run.Shaper.Shape(
+            [ShapedRuns.Of(TextFixtures.CjkBopomofoText, TextFixtures.CjkFamily)],
+            ReportLocation.ForCell(TextFixtures.CjkSheet, "A1"));
+        run.Shaper.Shape(
+            [ShapedRuns.Of("㐀", TextFixtures.CjkFamily)],
+            ReportLocation.ForCell(TextFixtures.CjkSheet, "A2"));
+
+        run.Warnings(TextWarnings.CjkTextDetected)
+            .ShouldHaveSingleItem()
+            .Location.ShouldBe(ReportLocation.ForSheet(TextFixtures.CjkSheet));
+        run.Feature(Features.F_TXT_Cjk, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        run.Feature(Features.F_TXT_Cjk, FeatureStatus.Unsupported).ShouldNotBeNull().Count.ShouldBe(1);
     }
 
     [Fact]
