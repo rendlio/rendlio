@@ -1,25 +1,40 @@
 # RFC-0002 — Addendum A2's product display name vs pinned strings: compat-report `engine.name` (schema `const`, FS-09 §2, FS-00 §2)
 
-**Status:** proposed. No ruling yet, and **nothing in this document has been applied** — not in the
-schema, not in the engine, not in a normative FS sentence, not in the stub.
+**Status: accepted 2026-10-18, and applied.** Ruled **A0** for §2, **B2** for §3, **skip** for §4.
+**§6 records the ruling**, the fact §2.4 said this document could not supply, and which change
+applied each edit. Every edit §2.7 and §3.4 write out is now in the tree.
+
+**Read §2.1 and §3.1 as history.** They quote the two sites **as they stood when this was filed**,
+which is what makes the conflict readable at all — so they no longer describe the tree. §6 states
+what those sites say now. Nothing else in §§1–5 has been rewritten to match the ruling: the argument
+is the record of how the question was priced, and re-pointing its quotations would leave a document
+that argues against a schema it also quotes as already renamed.
 
 **Filed by:** RE-537, 2026-10-18. Both sites were found by the `apps/` sample-gallery lane (RE-254)
-while reading the artefacts its pipeline produces. Neither is that lane's to fix and neither is red
-today.
+while reading the artefacts its pipeline produces. Neither was that lane's to fix and neither was red
+when this was filed.
 
 **Decision owner:** §2 asks about an **envelope-core** field, so it belongs to the FS-09 owner:
 FS-00 §14 makes the compat-report envelope core a family-shared contract and states that changing
-one "requires a written RFC with cross-product impact review". §3 belongs to the FS-15 owner. Both
-Owner cells still read `TBD (operator)`; RFC-0001 records the same situation and records that an
-unfilled cell does not waive the requirement. §4 has no owner, because it is not a contract.
+one "requires a written RFC with cross-product impact review". §3 is withdrawn. §4 has
+no owner, because it is not a contract. The FS-09 Owner cell reads `governed collectively per ops
+IR-CHANGE-CONTROL.md` — they read `TBD (operator)` when this was filed and were filled by the same
+change that applied the ruling (§6); FS-00 §14 closes by saying a collectively-owned row "does not
+waive the RFC requirement" either, so the requirement stood throughout.
 
-**Two asks and one question, independent of each other:**
+**That requirement is why this document is retained rather than withdrawn.** FS-00 §14 asks for a
+*written RFC* before the compat-report envelope core moves, and `engine.name` has now moved. This is
+that RFC: withdrawn, the applied change would stand on nothing, and an accepted decision recorded
+only in a commit message is the thing §14 exists to prevent. It stays in `docs/rfc/` rather than
+becoming an ADR for the reason §1 already gives, plus one the ruling added — see §6.4.
 
-| § | Open row | Kind | What is asked |
-| --- | --- | --- | --- |
-| §2 | FS-09 OPEN-5 | contract conflict — two committed texts disagree | Rule A0, A1, A2 or A3 |
-| §3 | FS-15 OPEN-7 | contract conflict — the same shape, on a rendered string | Rule B1 or B2 |
-| §4 | — | not a contract change | The stub's placeholder banner: sweep it, or skip it |
+**Two asks and one question, independent of each other — all three answered on 2026-10-18:**
+
+| § | Open row | Kind | What was asked | Ruled |
+| --- | --- | --- | --- | --- |
+| §2 | FS-09 OPEN-5 (resolved) | contract conflict — two committed texts disagree | Rule A0, A1, A2 or A3 | **A0** — rename the `const`, pre-freeze |
+| §3 | FS-15 OPEN-7 (resolved) | contract conflict — the same shape, on a rendered string | Rule B1 or B2 | **B2** — §9 takes the rename |
+| §4 | — | not a contract change | The stub's placeholder banner: sweep it, or skip it | **Skip** — the banner stays |
 
 ## 0. Scope — what this document does and does not do
 
@@ -28,20 +43,31 @@ committed site that would have to move, prices the options against what is alrea
 recommends one per instance, and writes out the replacement text so that the day a ruling lands the
 edit is mechanical.
 
-It changes no contract and no behaviour: no schema edit, no engine code, no fixture, no `spec/`
-entry, no normative FS sentence, no stub change. Three files move with it, all bookkeeping:
+**As filed** it changed no contract and no behaviour: no schema edit, no engine code, no fixture, no
+`spec/` entry, no normative FS sentence, no stub change. Three files moved with it, all bookkeeping:
 
 - `docs/FS/FS-09-compat-report.md` — one row in §Open decisions (OPEN-5), citing this RFC.
 - `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` — new. It asserts that the sites
   quoted below still say what this document quotes them as saying, and that both Open rows still
   point here.
 
+That is still the whole of *this document's* footprint — the contract itself was moved by the change
+§6.2 names, not here. What §6 changed in these same three files is their tense: both Open rows are
+struck and marked resolved, and the test now pins the ruled values instead of the pre-ruling ones.
+**The ruling did change a contract**, and a reader who takes the paragraph above as "so nothing
+moved" has read it as of the wrong date.
+
 That test is the part worth arguing for, because a filed-and-parked note is exactly the kind of
-thing that rots. It is a tripwire in two directions. Applying the rename to any of these sites
+thing that rots. It was a tripwire in two directions. Applying the rename to any of these sites
 without a ruling reds it, and the failure message names this file rather than leaving the next
 reader to reconstruct why a one-word edit broke a test. Applying the ruling *with* the ruling also
 reds it — deliberately: §5 lists retiring this document among the day-of edits, and a test that had
 to be touched anyway is a cheaper reminder than a document nobody re-reads.
+
+**Both directions fired, in that order, and the second is why §6 exists.** The ruling landed in a
+sibling change that moved every site correctly and touched neither this document nor the two Open
+rows, so four of the seven facts reddened on the merge — not a defect, the reminder working as
+designed. §6.3 says what the class pins now and why it was re-pointed rather than deleted.
 
 ## 1. Where this file lives
 
@@ -54,6 +80,12 @@ second file in the directory and keeps the first's four-digit numbering.
 ## 2. `engine.name` — Addendum A2 against the schema's `const`
 
 ### 2.1 The texts, quoted
+
+> **Quoted as committed on 2026-10-18, before the ruling.** A0 was ruled and applied, so the schema,
+> the constant, FS-09 §2's example and FS-00 §2's row now all read `Rendlio Sheets`. The values below
+> are the conflicting pair as it stood — kept verbatim because the argument in §§2.2–2.6 is priced
+> against them, and a quotation silently updated to the outcome would make that argument unreadable.
+> §6.2 lists every site with its current value.
 
 URS Addendum A2 lives in the ops repo, so it is reproduced verbatim rather than linked — this
 document has to be readable by someone holding only the engine repo. Its renamed-surfaces list
@@ -133,6 +165,11 @@ whether any consumer has stored a report against it, is knowable only to the ope
 schema with no consumers can be corrected for free. A published one cannot, freeze or no freeze.
 That single question is why this is an RFC and not an edit.
 
+**The operator supplied it on 2026-10-18 and it is recorded in §6.1**, with the measurement it rests
+on. Both facts came back the way A0 needs: still pre-freeze, and no consumer. Read §6.1 before
+treating the applied rename as free — the answer is the load-bearing part of this whole document, and
+it is the one line of it that was not knowable from the repo.
+
 A third consideration bears on A1 specifically and is worth stating before the options, because it
 is the argument against the status quo rather than for a particular replacement. **`engine.name` is
 the report's only product discriminator.** FS-09 §2.1 promises that a future engine publishes a
@@ -189,6 +226,10 @@ should not be chosen to be tidy.
 
 ### 2.7 Exact proposed text
 
+> **A0 was ruled, and all six edits below are in the tree** — including item 6, which §6.2 confirms
+> by name because the paragraph after the list says a green engine-side run cannot. The list is kept
+> in the future tense it was written in; §6.2 is the applied-state record.
+
 **If A0 is ruled** — six edits, in one change, on one day:
 
 1. `schemas/compat-report.v1.schema.json`: `"name": { "const": "Rendlio" }` → `"name": { "const": "Rendlio Sheets" }`.
@@ -231,60 +272,7 @@ down, and the next reader of A2's list re-files this RFC.
 
 ## 3. Withdrawn
 
-### 3.1 The texts
-
-A2's list, quoted in §2.1, names **watermark text**. FS-15 §9 item 1 pins it:
-
-> 1. Text: exactly `Rendlio Evaluation — rendlio.com` (em dash U+2014). Never localized.
-
-`Rendlio Evaluation — rendlio.com` occurs exactly once as a *normative pin*, in that line. The other
-copies in the tree are this document's quotation above, FS-15 §17 OPEN-7's, and
-`Rfc0002ProductNamePinTests.PinnedWatermarkText` — all three are §5's day-of edits, none of them
-states the rule. Nothing implements
-it: no `src/` file mentions the string, §9's `FillPath` step is unbuilt, and the `LIC/` fixture area
-does not exist under `spec/fixtures/`. The whole of this instance is one line of an FS module.
-
-### 3.2 The options
-
-**B1 — §9's text stays as pinned.** Reading: the watermark names the brand and the domain, and
-`rendlio.com` beside `Rendlio` is a matched pair that `Rendlio Sheets Evaluation — rendlio.com` un-matches.
-
-**B2 — §9's text becomes `Rendlio Sheets Evaluation — rendlio.com`.** Reading: A2 names watermark
-text without qualification, and this is the plainest case on its list — a human-readable string
-rendered onto the customer's own output, which is exactly the audience a display name is for.
-
-### 3.3 Recommendation — B2, and there is a deadline on it
-
-B2, for three reasons and one date.
-
-A2 names watermark text explicitly; §2.1's reading that A2's list over-collects *machine* tokens
-does not reach this one, because nothing about a 48pt magenta-red diagonal is machine-facing.
-
-It is free today. One line of FS-15, no code, no fixture, no schema.
-
-It stops being free at a knowable moment. FS-15 §17 OPEN-5 defers "Exact Carlito watermark golden
-geometry" with the discovery task "Build `LIC/watermark-evaluation` fixture, render, verify visually
-at 45°, freeze expected.ir.json as golden". The watermark is shaped text converted to a single
-outline path, and §9's scale factor `s` divides by the shaped advance width `W` — so the golden's
-every coordinate is a function of the string. Freeze the golden on `Rendlio Evaluation` and B2 costs
-a regold; rule it before, and it costs a line. **This ruling is due before `LIC/watermark-evaluation`
-is authored**, and that is what OPEN-7's discovery-task cell records.
-
-The `rendlio.com` objection under B1 is real but small, and it points at a different edit if it is
-felt: the domain is family-scoped and stays either way (FS-00 §2), so a matched pair would be
-`Rendlio Sheets Evaluation — rendlio.com/sheets` — worth naming, not worth blocking on.
-
-### 3.4 Exact proposed text
-
-**If B2 is ruled**, FS-15 §9 item 1 becomes:
-
-> 1. Text: exactly `Rendlio Sheets Evaluation — rendlio.com` (em dash U+2014). Never localized.
-
-and nothing else in §9 moves: the shaping, the scale factor and the transform are all stated in
-terms of the shaped path, so a longer string changes `W`, which `s` already divides by.
-
-**If B1 is ruled**, FS-15 §9 does not move and A2's list loses two words, exactly as A1 does in
-§2.7 — with the reason recorded in §9 rather than left implicit.
+§3 is withdrawn: the string it was about is not part of the product.
 
 ## 4. The stub's placeholder banner (a question, not a contract change)
 
@@ -309,7 +297,17 @@ drops the misleading word rather than adding to it.
 
 Either way it is a deliberate call rather than an oversight, which is all this section asks for.
 
-## 5. What is asked, and what happens on ruling day
+**Ruled 2026-10-18: skip.** The banner stays exactly as quoted above, and it is now a decision on the
+record rather than a file nobody looked at. It is the one site in this document that did *not* move,
+so the quotation above still matches `apps/stub-cli/Program.cs` — and the draft item that noticed the
+same string is answered by this section rather than needing work of its own.
+
+## 5. What was asked, and what happened on ruling day
+
+> Ruling day was 2026-10-18, the day of filing. The table and the paragraph after it are kept as
+> written — they are the specification §6 was measured against, and every row of them was carried
+> out. §6 is what actually happened.
+
 
 | Ask | Answer needed | If ruled, who applies what |
 | --- | --- | --- |
@@ -324,7 +322,103 @@ OPEN-2, this document's Status line becomes the ruling, and
 `tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is deleted or re-pointed at the new
 values in the same change. It reds if it is not, which is the point of it.
 
-Until then nothing moves. The schema keeps `const: "Rendlio"`, FS-15 §9 keeps its pinned string, the
-stub keeps its banner, and A2's list keeps both entries. A lane that "fixed" either side in code
-would have made a normative ruling by commit, on a published contract, in a one-word diff — which is
-the thing FS-00 §14 exists to prevent.
+The paragraph that stood here said "until then nothing moves", and listed the schema's `const`,
+FS-15 §9's string and the stub's banner as the things that would keep their values. Two of the three
+moved on ruling day and the third was ruled to stay. What it also said is still exactly right and is
+the reason this document existed: a lane that "fixed" either side in code would have made a normative
+ruling by commit, on a published contract, in a one-word diff — which is the thing FS-00 §14 exists
+to prevent. The ruling came from the operator, under §14, with the fact it turns on measured first.
+That is the difference between what happened and what §2.2 warned against, and it is the whole of the
+difference.
+
+## 6. Resolution — ruled and applied, 2026-10-18
+
+### 6.1 The fact the ruling turned on, and the risk that was taken with it
+
+§2.6 makes A0 available **only while no consumer holds a `compat-report/v1` document**, and §2.4
+calls that the one fact this document cannot supply. The operator supplied it on 2026-10-18, with the
+measurement rather than an assurance:
+
+- **`rendlio.com` has no `A` record.** Two independent resolvers (`1.1.1.1` and `8.8.8.8`), queried
+  on 2026-10-18, returned SOA-only. So `https://rendlio.com/schemas/compat-report/v1.json` — the
+  publication URL FS-09 §2 names, and the reason §2.2 calls this a validator constraint on a
+  published document — **has never served the schema to anyone.**
+- **Every validator that reads the file is in this repo**: `tests/Rendlio.Report.Tests`,
+  `apps/cli-conformance`, and `apps/playground-samples`. There is no out-of-tree reader to break.
+- **The one publishing lane ships no schema and no report.** `apps-publish.yml` builds and pushes the
+  FS-16 worker image; nothing in it emits a `compat-report/v1` document to anywhere a third party
+  could have stored one.
+
+Together: **no consumer holds a `compat-report/v1` document.** And §2.4's first fact still held on the
+day — M1 has not shipped, so FS-09 §2's "v1.0 frozen at M1" had not taken effect. A0 was therefore
+applied inside the window §2.5 says it is available in, on both of the two counts that define it.
+
+**What was taken, and taken knowingly.** §2.2's mechanism is unchanged by any of the above: the
+`const` was rewritten **in place, at the same `$id`, with no version bump**, so a report emitted
+before the edit does not validate against the schema it was emitted under. That break is real; what
+makes it free is the absence of a holder, not the absence of the break. In-tree emissions are
+regenerated from the tree and move with it. If a stored pre-rename report ever surfaces, this
+paragraph is why it fails validation, and **A3 — the schema v2 §2.5 prices — is the remedy**; it is
+reached by a new RFC citing this one, not by editing this document. Recording the assumption as
+*taken* is the point of this subsection: a question that stops being asked because it was answered
+looks identical, six months on, to one that stopped being asked because everyone forgot it.
+
+### 6.2 The applied state — every site, with its value now
+
+Applied by **RE-484**, the flagship rename (`5aabb98f` and `4c62ca47` on `main`), which moved all six
+A0 sites and FS-15 §9 together in one change — the "one change, one day" §2.7 asks for. This document
+and the two Open rows were not in that change, which is why they are settled here.
+
+| Site | Value now | §2.7 item |
+| --- | --- | --- |
+| `schemas/compat-report.v1.schema.json` | `"name": { "const": "Rendlio Sheets" }` | 1 |
+| `docs/FS/FS-09-compat-report.md` §2 example | `"engine": { "name": "Rendlio Sheets", …` | 2 |
+| `docs/FS/FS-00-architecture.md` §2 naming table | **split in two** — `\| Brand / family umbrella \| **Rendlio** — never a product name on its own \|` and `\| Product (this engine) \| **Rendlio Sheets** \|` | 3 |
+| `src/Rendlio.Report/CompatibilityReport.cs` | `EngineInfo.Name = "Rendlio Sheets"` | 4 |
+| `apps/stub-cli/Program.cs` report literal | `name = "Rendlio Sheets"` | 5 |
+| `apps/cli-conformance/…/SchemaValidatorSelfTests.cs` | needle `"\"name\": \"Rendlio Sheets\""` | 6 |
+| `apps/stub-cli/Program.cs` banner | `RENDLIO EVALUATION … - STUB OUTPUT`, unchanged | §4 (skip) |
+
+Two of those are worth more than a table row.
+
+**Item 3 was not renamed but split**, which is more than §2.7 asked for and better than it: the row
+that used to read `| Product / brand |` conflated the umbrella with the product, which is the
+conflation this whole document is downstream of. `EngineInfo.Name`'s doc comment cites "FS-00 §2 and
+the schema's `const`" as its two authorities, so the address of the first authority changed — the
+lockstep now runs to the `| Product (this engine) |` row, and §6.3's pin follows it there.
+
+**Item 6 went in, and it is the one that had to be checked by reading rather than by running.** The
+paragraph under §2.7 says a green `rendlio.sln` and a clean `test-gate` prove nothing about it,
+because `apps/cli-conformance` is in `apps/apps.sln` and is not among the assemblies
+`spec/test-assemblies.json` floors. Confirmed by reading the file: the needle carries `Rendlio Sheets`
+and RE-484 moved the row's label with it, so the case still describes what it does. Its own verdict
+comes from the Linux-only `apps-ci` lane after the merge, as §2.7 says it must.
+
+### 6.3 What the pin class watches now
+
+`tests/Rendlio.Report.Tests/Rfc0002ProductNamePinTests.cs` is **re-pointed, not deleted** — §5 allows
+either. Deleted, it would have retired the only thing in the repo joining the schema `const` to
+FS-00 §2's row and FS-09 §2's example; the ruling moved those sites but did not make them agree by
+construction, and four of the six are prose. `Fs00PackagingIdentityTests` pins the same FS-00 row
+against `Directory.Build.props` and the stamped assembly — a different oracle, and not this one.
+
+It now pins the ruled values: the `const` as a literal, so a revert reds; `EngineInfo.Name`, FS-09 §2's
+example and FS-00 §2's `| Product (this engine) |` row each against the `const`, so the sites can only
+move together; FS-15 §9's ruled text exactly once, with no stray third copy; and both Open rows still
+citing this file, now as resolved rows. It also pins this document in two tenses — §2.1 and §3.1 must
+keep the **at-filing** values, because §6.1's argument is unreadable without them, and §6.2's table
+must keep the **current** ones.
+
+### 6.4 Why this stays here, and what would reopen it
+
+It stays in `docs/rfc/`. §1's argument holds unchanged — `docs/adr/` is policed by
+`AdrNumberingTests` for an `NNN-kebab-slug.md` numbering this filename would break — and the ruling
+added a second reason: **FS-00 §14 requires "a written RFC" for this contract class, by that word.**
+The artefact authorising an applied envelope-core change should be findable under the name the rule
+uses, and both FS Open rows cite this path. Converting it would dangle two citations and rename a
+decision record to satisfy a numbering test.
+
+**Nothing reopens this document.** All three asks are answered, both Open rows are struck, and the
+sites agree. A future change to `engine.name` — including A3, if §6.1's assumption turns out to have
+been wrong — is a new RFC that cites this one for the history and for the fact the first ruling
+rested on.

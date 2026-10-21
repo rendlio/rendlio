@@ -4,26 +4,38 @@ using System.Text.RegularExpressions;
 namespace Rendlio.Report.Tests;
 
 /// <summary>
-/// The tripwire <c>docs/rfc/0002-a2-product-name-vs-pinned-strings.md</c> asks for. URS Addendum A2
-/// renames two strings this repo pins normatively — compat-report <c>engine.name</c> and FS-15 §9's
-/// evaluation watermark text — and the pins are older than the addendum, so the two disagree today.
-/// RFC-0002 states the conflict and asks for a ruling; FS-09 OPEN-5 and FS-15 §17 OPEN-7 register
-/// it. Nothing in this suite takes a side.
+/// The lockstep <c>docs/rfc/0002-a2-product-name-vs-pinned-strings.md</c> left behind. URS Addendum
+/// A2 renamed two strings this repo pins normatively — compat-report <c>engine.name</c> and FS-15
+/// was older than the addendum, so the two disagreed. RFC-0002 stated the conflict and asked for a
+/// disagreed. RFC-0002 stated the conflict and asked for a ruling; it was ruled **A0** and **B2** on
+/// 2026-10-18 and applied at every site in one change. This class pins the ruled values.
 /// <para>
-/// What it does is stop the question from being answered by accident, in either direction. Apply
-/// the rename to any pinned site without the ruling and this reds, naming the RFC rather than
-/// leaving the next reader to work out why a one-word edit broke a schema test. Apply the ruling
-/// <em>with</em> the ruling and it reds too — deliberately: RFC-0002 §5 lists retiring this class
-/// among the day-of edits, and a test that has to be touched anyway is a cheaper reminder than a
-/// document nobody re-reads.
+/// Before the ruling it was a tripwire in both directions: applying the rename without the ruling
+/// red, and applying the ruling <em>with</em> the ruling red too, deliberately, so that the
+/// bookkeeping could not be forgotten. Both fired, in that order. It is kept rather than deleted
+/// because the ruling moved these sites but did not make them agree by construction — four of the
+/// six are prose, and this is the only thing in the repo joining the schema's <c>const</c> to
+/// FS-00 §2's naming row and FS-09 §2's worked example. <c>Fs00PackagingIdentityTests</c>, over in
+/// <c>Rendlio.Cli.Tests</c>, pins that same FS-00 row against <c>Directory.Build.props</c> and the
+/// stamped assembly — a different oracle, and not this one.
+/// </para>
+/// <para>
+/// It pins the RFC in two tenses, and the distinction is the point. §2.1 and §3.1 must keep the
+/// <em>pre-ruling</em> values, because §§2.2–2.6 price the argument against them and a quotation
+/// silently updated to the outcome would make that argument unreadable; §6.2 must carry the
+/// <em>current</em> ones. A document that lost either half would be a decision record that no
+/// longer states what was decided, or an argument against a schema it also quotes as already
+/// renamed.
 /// </para>
 /// <para>
 /// Same arrangement as <see cref="Fs09FamilyScopeTests"/> and <see cref="RepoEncodingHygieneTests"/>
 /// — a repo-oracle suite living here because <see cref="RepoPaths"/> already resolves the root and
-/// because <c>dotnet test</c> is the one gate every contributor already runs. RFC-0002 §4's third
-/// site, the stub's placeholder banner in <c>apps/stub-cli</c>, is deliberately not pinned here: it
-/// is the apps lane's file, this suite scans no lane tree (nor does
-/// <see cref="RepoEncodingHygieneTests"/>), and §4 recommends leaving that banner alone anyway.
+/// because <c>dotnet test</c> is the one gate every contributor already runs. Two of the ruling's
+/// sites are deliberately not pinned here, both in <c>apps/</c>: the stub's report literal and the
+/// CLI-conformance suite's own copy of it (RFC-0002 §2.7 items 5 and 6). This suite scans no lane
+/// tree, nor does <see cref="RepoEncodingHygieneTests"/>, and §2.7 says in terms that no engine-side
+/// gate covers item 6 — its verdict comes from the Linux-only <c>apps-ci</c> lane. RFC-0002 §4's
+/// stub banner is not pinned for the same reason plus a stronger one: §4 ruled that it stays.
 /// </para>
 /// </summary>
 public sealed partial class Rfc0002ProductNamePinTests
@@ -34,31 +46,51 @@ public sealed partial class Rfc0002ProductNamePinTests
     private const string Fs15 = "docs/FS/FS-15-licensing.md";
 
     /// <summary>
-    /// The value the schema's <c>const</c> admits and the engine emits. Not a preference — the
-    /// committed state RFC-0002 quotes, which is what makes the quotations checkable.
+    /// The value the schema's <c>const</c> admits and the engine emits, as ruled (RFC-0002 §2.5's
+    /// option A0). A literal rather than a read-through, so that a revert of the ruling reds here
+    /// instead of quietly re-agreeing with itself at every derived site.
     /// </summary>
-    private const string PinnedEngineName = "Rendlio";
+    private const string PinnedEngineName = "Rendlio Sheets";
 
-    /// <summary>FS-15 §9 item 1's watermark string, em dash U+2014 — one occurrence in the repo.</summary>
-    private const string PinnedWatermarkText = "Rendlio Evaluation — rendlio.com";
+    /// <summary>FS-15 §9 item 1's watermark string as ruled (option B2), em dash U+2014.</summary>
+    private const string PinnedWatermarkText = "Rendlio Sheets Evaluation — rendlio.com";
+
+    /// <summary>
+    /// What §2.1 quoted the schema as saying when RFC-0002 was filed. The document argues from this
+    /// value, so it has to survive verbatim in that subsection — see the class summary on tenses.
+    /// </summary>
+    private const string AtFilingEngineName = "Rendlio";
+
+    /// <summary>What §3.1 quoted FS-15 §9 as pinning when RFC-0002 was filed.</summary>
+    private const string AtFilingWatermarkText = "Rendlio Evaluation — rendlio.com";
+
+    /// <summary>
+    /// The marker a struck Open row carries, in the style FS-15 §17's OPEN-1 and OPEN-2 already use.
+    /// </summary>
+    private const string Resolved = "**Resolved 2026-10-18";
 
     /// <summary>What a reader of any failure below needs to be told, once.</summary>
     private const string Ruling =
-        "Addendum A2 renames this string and the repo pins it, so moving one side is a ruling on a "
-        + "family contract (FS-00 §14) made by commit. If the ruling has landed, apply RFC-0002 §5 "
-        + "whole — every site in one change, both Open rows struck, this class deleted or "
-        + "re-pointed. If it has not, revert the edit that reached this line: " + Rfc;
+        "RFC-0002 asked whether Addendum A2's product display name reaches this string. It was "
+        + "ruled A0 and B2 on 2026-10-18 and applied at every site in one change, so a site that "
+        + "disagrees with the others is a half-applied revert rather than a rename — and the schema "
+        + "`const` is a validator constraint on a published document, so moving one side alone is a "
+        + "ruling on a family contract (FS-00 §14) made by commit. The ruling, the fact it turned "
+        + "on, and the applied state site by site are in " + Rfc + " §6.";
 
     private static JsonDocument Schema { get; } =
         JsonDocument.Parse(File.ReadAllText(RepoPaths.CompatReportSchema));
 
     /// <summary>
-    /// The site that makes this a versioned-API question rather than a rename: <c>const</c> is a
+    /// The site that made this a versioned-API question rather than a rename: <c>const</c> is a
     /// validator constraint on a document published at a <c>$id</c> URL, so rewriting it in place
-    /// changes what <c>compat-report/v1</c> means without changing its version.
+    /// changed what <c>compat-report/v1</c> means without changing its version. A0 was ruled on the
+    /// measured basis that no consumer holds such a document (RFC-0002 §6.1); this pin is what the
+    /// ruled value is worth if that basis is ever revisited — a second in-place rewrite should have
+    /// to argue with a test, not just with a reviewer.
     /// </summary>
     [Fact]
-    public void The_schema_still_pins_the_engine_name_RFC_0002_quotes()
+    public void The_schema_pins_the_engine_name_the_ruling_settled()
     {
         SchemaEngineNameConst().ShouldBe(PinnedEngineName, Ruling);
     }
@@ -80,13 +112,14 @@ public sealed partial class Rfc0002ProductNamePinTests
 
     /// <summary>
     /// The constant's doc comment cites two authorities — "Fixed by FS-00 §2 and by the schema's
-    /// <c>const</c>" — and the two tests above pin only the second. RFC-0002 §2.7 item 3 lists
-    /// FS-00 §2's <c>| Product / brand |</c> row among A0's six edits and hands it to the rename
-    /// sweep rather than to the ruling, so it is the one A0 site that moves by a different hand —
-    /// and, unpinned, the one that can move alone: the constant would then cite an authority saying
-    /// something else, with nothing red to say so. Asserted against the schema's <c>const</c>
-    /// rather than a fourth literal, so a change that moves both together is left to the two tests
-    /// above to catch and this one fires only on the two authorities disagreeing.
+    /// <c>const</c>" — and the two tests above pin only the second. FS-00 §2's row was A0's item 3
+    /// and the one edit RFC-0002 §2.7 handed to the rename sweep rather than to the ruling, so it
+    /// moved by a different hand; unpinned, it was also the one that could move alone, leaving the
+    /// constant citing an authority that said something else with nothing red to say so. The ruling
+    /// moved it and <em>split</em> it, the umbrella and the product now being separate rows
+    /// (RFC-0002 §6.2), so the lockstep runs to <c>| Product (this engine) |</c>. Asserted against
+    /// the schema's <c>const</c> rather than a fourth literal, so a change that moves both together
+    /// is left to the tests above and this one fires only on the two authorities disagreeing.
     /// </summary>
     [Fact]
     public void FS_00s_naming_table_names_the_product_the_schema_pins()
@@ -94,10 +127,11 @@ public sealed partial class Rfc0002ProductNamePinTests
         Match row = NamingTableProductRow().Match(Read(Fs00));
 
         row.Success.ShouldBeTrue(
-            $"{Fs00} §2's naming table has no `| Product / brand |` row, so one of the two "
+            $"{Fs00} §2's naming table has no `| Product (this engine) |` row, so one of the two "
             + "authorities `EngineInfo.Name` cites for its value — \"Fixed by FS-00 §2 and by the "
-            + "schema's `const`\" — can no longer be read. RFC-0002 §2.7 item 3 expects that row "
-            + "to be where the rename sweep moves the product name.");
+            + "schema's `const`\" — can no longer be read. That row is where the ruling put the "
+            + "product display name when it split the old `| Product / brand |` row in two "
+            + "(RFC-0002 §6.2); the umbrella row beside it is not this pin's business.");
 
         row.Groups["name"].Value.ShouldBe(
             SchemaEngineNameConst(),
@@ -121,12 +155,15 @@ public sealed partial class Rfc0002ProductNamePinTests
     }
 
     /// <summary>
-    /// The second instance, on a rendered string. Nothing implements FS-15 §9 yet, which is exactly
-    /// why RFC-0002 §3.3 puts a deadline on the ruling: §17 OPEN-5 freezes a golden whose every
-    /// coordinate is a function of this text, and after that a change costs a regold.
+    /// The second instance, on a rendered string, ruled B2. Nothing implements FS-15 §9 yet, which
+    /// is why RFC-0002 §3.3 put a deadline on the ruling: §17 OPEN-5 freezes a golden whose every
+    /// coordinate is a function of this text — §9 step 4 scales by its shaped advance width — and
+    /// after that a change costs a regold rather than a line. The deadline was met, and OPEN-5 is
+    /// still open, so this pin is now what the unwritten <c>LIC/watermark-evaluation</c> fixture
+    /// will be authored against.
     /// </summary>
     [Fact]
-    public void FS_15_still_pins_the_watermark_text_RFC_0002_quotes()
+    public void FS_15_pins_the_watermark_text_the_ruling_settled()
     {
         const string Pin = "Text: exactly `" + PinnedWatermarkText + "`";
         const string Register = "| OPEN-7 |";
@@ -149,49 +186,89 @@ public sealed partial class Rfc0002ProductNamePinTests
 
         strays.ShouldBeEmpty(
             $"{Fs15} states the watermark text somewhere other than §9's pin and OPEN-7's "
-            + "quotation of it. RFC-0002 §3.4's day-of edit is one line because there is one line; "
-            + "a third copy is a third thing to forget.");
+            + "quotation of it. RFC-0002 §3.4's edit was one line because there was one line; a "
+            + "third copy is a third thing to forget when §17 OPEN-5's golden is authored.");
     }
 
     /// <summary>
-    /// Both registers point here, and here is a file. An Open row whose citation dangles is worse
-    /// than no row: it reads as though the question were tracked.
+    /// Both registers point here, here is a file, and both rows say the question is closed. An Open
+    /// row whose citation dangles is worse than no row — it reads as though the question were
+    /// tracked — and a row still phrased as open after a ruling is worse again: it reads as though
+    /// the question were live, which is the one thing a reader must not conclude.
     /// </summary>
     [Fact]
-    public void Both_open_rows_cite_the_RFC_and_the_RFC_is_there()
+    public void Both_open_rows_cite_the_RFC_and_record_the_ruling()
     {
         File.Exists(Path.Combine(RepoPaths.Root, Rfc.Replace('/', Path.DirectorySeparatorChar)))
             .ShouldBeTrue(
                 $"FS-09 OPEN-5 and FS-15 §17 OPEN-7 both cite '{Rfc}' and there is no such file. "
-                + "Either the RFC moved and both rows need the new path, or it was retired and the "
-                + "rows are stale — a resolved row says so in FS-15 §17's OPEN-1 style.");
+                + "Either the RFC moved and both rows need the new path, or it was retired — and it "
+                + "must not be: FS-00 §14 requires a written RFC for an envelope-core change, and "
+                + "`engine.name` has had one applied (§6.4).");
 
-        OpenRow(Fs09, "OPEN-5").ShouldContain(Rfc, Case.Sensitive);
-        OpenRow(Fs15, "OPEN-7").ShouldContain(Rfc, Case.Sensitive);
+        foreach ((string document, string row) in new[] { (Fs09, "OPEN-5"), (Fs15, "OPEN-7") })
+        {
+            string line = OpenRow(document, row);
+
+            line.ShouldContain(Rfc, Case.Sensitive);
+            line.ShouldContain(
+                Resolved,
+                Case.Sensitive,
+                $"{document}'s {row} does not record the ruling. It was answered on 2026-10-18 and "
+                + "the row is struck and marked resolved in FS-15 §17's OPEN-1 style; a row left "
+                + "phrased as a live question sends the next reader to re-file it. " + Ruling);
+        }
     }
 
     /// <summary>
-    /// The RFC's own quotations, pinned to the thing quoted. Its argument is priced against exact
-    /// committed values, so a document that quotes them wrongly is worse than silence — it would be
-    /// ruled on as written.
+    /// The first of the RFC's two tenses: §2.1 and §3.1 hold the values as they stood on filing day,
+    /// which is what §§2.2–2.6 price the whole argument against. Re-pointing them at the outcome
+    /// would leave a document that argues the schema forbids a value while quoting it as already
+    /// admitting it — the decision record would no longer state what was decided, or why it could
+    /// be. This is the pin most likely to be tripped by someone being helpful.
     /// </summary>
     [Fact]
-    public void The_RFC_still_quotes_both_values_it_asks_about()
+    public void The_RFC_keeps_the_pre_ruling_values_its_argument_is_priced_against()
     {
-        // The §2.1 and §3.1 slices, not the whole file: §2.7 writes out the day-of edit and so
-        // carries the *proposed* value too. Read whole, this could not tell "the RFC quotes what is
-        // committed" from "the RFC mentions the rename somewhere", which is every word of it.
+        // The §2.1 and §3.1 slices, not the whole file: §2.7 writes out the day-of edit and §6.2 the
+        // applied state, so both carry the ruled value legitimately. Read whole, this could not tell
+        // "the RFC quotes the pre-ruling pair" from "the RFC mentions Rendlio somewhere".
         RfcSection("### 2.1 ", "### 2.2 ").ShouldContain(
-            $"\"const\": \"{SchemaEngineNameConst()}\"",
+            $"\"const\": \"{AtFilingEngineName}\"",
             Case.Sensitive,
-            "RFC-0002 §2.1 no longer quotes the schema's `const` as the schema writes it, so the "
-            + "document a ruling would be made from misstates what is committed.");
+            "RFC-0002 §2.1 no longer quotes the schema's `const` as it stood when the conflict was "
+            + "filed, so §2.2's argument — that the schema forbids A2's renamed value — reads "
+            + "against a quotation that agrees with it. Restore the pre-ruling quotation; §6.2 is "
+            + "where the current value belongs.");
 
         RfcSection("### 3.1 ", "### 3.2 ").ShouldContain(
+            AtFilingWatermarkText,
+            Case.Sensitive,
+            "RFC-0002 §3.1 no longer quotes the watermark text FS-15 §9 pinned before the ruling, "
+            + "which is the whole of what its §3 asked about.");
+    }
+
+    /// <summary>
+    /// The second tense, and the half that decays: §6.2 is the applied-state record, so it has to
+    /// track the tree rather than the argument. Pinned to the live schema <c>const</c> rather than to
+    /// a literal, so the table cannot drift from the thing it reports on — a resolution section
+    /// naming a value the tree no longer carries is how a settled question gets re-filed.
+    /// </summary>
+    [Fact]
+    public void The_RFCs_resolution_states_the_values_the_tree_now_carries()
+    {
+        string resolution = RfcSection("### 6.2 ", "### 6.3 ");
+
+        resolution.ShouldContain(
+            $"\"const\": \"{SchemaEngineNameConst()}\"",
+            Case.Sensitive,
+            "RFC-0002 §6.2 no longer reports the schema's `const` as the schema writes it, so the "
+            + "applied-state record and the applied state disagree. " + Ruling);
+
+        resolution.ShouldContain(
             PinnedWatermarkText,
             Case.Sensitive,
-            "RFC-0002 §3.1 no longer quotes FS-15 §9's watermark text, which is the whole of what "
-            + "its §3 asks about.");
+            "RFC-0002 §6.2 no longer reports FS-15 §9's ruled watermark text. " + Ruling);
     }
 
     /// <summary>One subsection of the RFC, sliced so a later section cannot supply a match.</summary>
@@ -250,9 +327,9 @@ public sealed partial class Rfc0002ProductNamePinTests
     [GeneratedRegex("\"engine\":\\s*\\{\\s*\"name\":\\s*\"(?<name>[^\"]*)\"", RegexOptions.CultureInvariant)]
     private static partial Regex ExampleEngineName();
 
-    /// <summary>FS-00 §2's naming row: <c>| Product / brand | **Rendlio** |</c>.</summary>
+    /// <summary>FS-00 §2's product row: <c>| Product (this engine) | **Rendlio Sheets** |</c>.</summary>
     [GeneratedRegex(
-        @"^\|\s*Product / brand\s*\|\s*\*\*(?<name>[^*|]*)\*\*\s*\|",
+        @"^\|\s*Product \(this engine\)\s*\|\s*\*\*(?<name>[^*|]*)\*\*\s*\|",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex NamingTableProductRow();
 }
