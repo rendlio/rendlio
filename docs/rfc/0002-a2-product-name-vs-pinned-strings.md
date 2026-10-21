@@ -392,7 +392,12 @@ paragraph under §2.7 says a green `rendlio.sln` and a clean `test-gate` prove n
 because `apps/cli-conformance` is in `apps/apps.sln` and is not among the assemblies
 `spec/test-assemblies.json` floors. Confirmed by reading the file: the needle carries `Rendlio Sheets`
 and RE-484 moved the row's label with it, so the case still describes what it does. Its own verdict
-comes from the Linux-only `apps-ci` lane after the merge, as §2.7 says it must.
+comes from a lane no engine-side gate runs — and it has since been taken, **before** the merge
+rather than after: RE-484 ran `tools/linux-gate/linux-gate.ps1 apps` on Ubuntu and
+`Rendlio.CliConformance.Tests` came back **83 passed, 0 failed** (with the Azurite-dependent rows of
+other assemblies filtered out — they need an emulator the container has none of). So §2.7's warning
+was answered by the local Linux leg, which is what that leg exists for; the `apps-ci` lane's verdict
+after the merge is a confirmation rather than the first news.
 
 ### 6.3 What the pin class watches now
 
@@ -404,10 +409,9 @@ against `Directory.Build.props` and the stamped assembly — a different oracle,
 
 It now pins the ruled values: the `const` as a literal, so a revert reds; `EngineInfo.Name`, FS-09 §2's
 example and FS-00 §2's `| Product (this engine) |` row each against the `const`, so the sites can only
-move together; FS-15 §9's ruled text exactly once, with no stray third copy; and both Open rows still
-citing this file, now as resolved rows. It also pins this document in two tenses — §2.1 and §3.1 must
-keep the **at-filing** values, because §6.1's argument is unreadable without them, and §6.2's table
-must keep the **current** ones.
+move together; and the FS-09 Open row still citing this file, now as a resolved row. It also pins
+this document in two tenses — §2.1 must keep the **at-filing** values, because §§2.2–2.6 price the whole argument against them, and §6.2's
+table must keep the **current** ones.
 
 ### 6.4 Why this stays here, and what would reopen it
 
