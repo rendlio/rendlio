@@ -18,9 +18,9 @@ namespace Rendlio.Text;
 /// <b>The six steps, first hit wins.</b> Steps 1 (fonts directory), 2 (system fonts), 3 (bundled),
 /// 4 (the FS-06 §3 metric-substitution table, behind <see cref="IMetricSubstitutionTable"/> and
 /// defaulting to <see cref="MetricSubstitutionTable"/>'s six rows) and 6 (last resort) are here in
-/// full. Step 5, the per-script fallback chain, is reached only from the shaping pipeline's
-/// re-resolution path (FS-06 §6 step 4) and belongs to that change; nothing here can produce
-/// <see cref="FontSource.ScriptFallback"/>.
+/// full. Step 5, the per-script fallback chain, is <see cref="ResolveScriptFallback"/> and is
+/// reached only from the shaping pipeline's re-resolution of an uncovered cluster range (FS-06 §6
+/// step 4), never from <see cref="Resolve"/>.
 /// </para>
 /// <para>
 /// <b>Determinism.</b> Every source is walked in a stated order — FS-06 §1 step 1's
@@ -95,6 +95,13 @@ public sealed class FontResolver
     private readonly Dictionary<FontKey, ResolvedFont> _memo = [];
     private readonly Dictionary<FaceIdentity, int> _fontIds = [];
     private readonly List<ResolvedFont> _faces = [];
+
+    /// <summary>
+    /// One parsed <c>cmap</c> per distinct font file, keyed by its digest — the coverage question
+    /// FS-06 §6.4 asks of every cluster range. Null when the file declares a <c>cmap</c> this
+    /// reader refuses; see <see cref="Covers(string, byte[], int)"/>.
+    /// </summary>
+    private readonly Dictionary<string, SfntCharacterMap?> _characterMaps = new(StringComparer.Ordinal);
 
     private IReadOnlyList<FontCandidate>? _userDirectoryFaces;
     private IReadOnlyList<FontCandidate>? _systemFaces;
@@ -275,6 +282,220 @@ public sealed class FontResolver
             font.UsedBold ? BoldWeight : RegularWeight,
             font.UsedItalic,
             font.SourceSha256);
+    }
+
+    /// <summary>
+    /// FS-06 §1 step 5 — the per-script fallback chain, reached only by FS-06 §6 step 4's
+    /// re-resolution of a cluster range the resolved font's <c>cmap</c> does not cover.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Steps 3→6, restricted to faces covering the range.</b> The candidate set is coverage, not
+    /// name: §6.4 re-resolves "restricted to fonts covering that range", and names the M1 chain as
+    /// "bundled Carlito → Caladea → last resort" — which is the bundled set walked in
+    /// <c>Assets/manifest.json</c>'s own family order, style-matched to the request, taking the
+    /// first family that covers every code point of the range, and ending at step 6's Carlito
+    /// Regular when none does. Steps 1 and 2 are deliberately outside it: §6.4 says 3→6, and a
+    /// fonts directory the user pointed at one family is not a fallback chain.
+    /// </para>
+    /// <para>
+    /// <b>Not memoised.</b> <see cref="Resolve"/>'s memo answers a <see cref="FontKey"/>; this
+    /// answers a key <em>and</em> a set of code points, and caching it under the key alone would
+    /// hand the next range whichever font the first one happened to need. The ledger, the id
+    /// sequence and the report are shared with <see cref="Resolve"/> — which is the point: a
+    /// fallback that reported through a mechanism of its own would produce a second W5003 for a
+    /// family that already has one.
+    /// </para>
+    /// <para>
+    /// <b>What it reports.</b> When the family it lands on differs from the requested one, this is
+    /// a substitution and takes FS-06 §1's whole reporting contract through the same call
+    /// <see cref="Resolve"/>'s step 6 uses: a <c>fonts.substitutions[]</c> row with reason
+    /// <c>fallback</c>, one W5003 per (family, reason) per conversion, an <c>F-TXT-resolution</c>
+    /// <c>approximated</c> occurrence, <em>and</em> the requested family appended to
+    /// <c>fonts.missing[]</c> — because §1 says a font "resolved only by step 5/6" is missing, and
+    /// a §6.4 hop is step 5. When the family is the requested one — a Carlito run whose uncovered
+    /// range sends it down the chain and back to Carlito — nothing is reported and the reason stays
+    /// null: §1's contract turns on <c>UsedFamily != Requested.Family</c>, and the family was
+    /// honoured. The characters that still have no glyph are then §6.7's W5004, which is a
+    /// different fact about a different thing.
+    /// </para>
+    /// </remarks>
+    /// <param name="key">The family and style the workbook asked for, as <see cref="Resolve"/> received it.</param>
+    /// <param name="codePoints">
+    /// The Unicode scalar values of the uncovered range. A face qualifies only by covering every
+    /// one of them, so a range is never split across two fallback faces — §6.4 re-resolves a
+    /// maximal contiguous range, not a character.
+    /// </param>
+    /// <param name="location">Where the request came from.</param>
+    /// <returns>The face to shape that range with. Never <see langword="null"/>: the chain ends at step 6.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> carries no family, or none but whitespace.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The bundled set carries no Carlito Regular for step 6 to end at — a broken build, as in
+    /// <see cref="Resolve"/>.
+    /// </exception>
+    internal ResolvedFont ResolveScriptFallback(
+        FontKey key,
+        IReadOnlyList<int> codePoints,
+        ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(codePoints);
+        ArgumentNullException.ThrowIfNull(location);
+
+        if (string.IsNullOrWhiteSpace(key.Family))
+        {
+            throw new ArgumentException("A font request carries no family name.", nameof(key));
+        }
+
+        // Trimmed here for the same reason Resolve trims: FS-06 §1 matches trimmed, so the padding
+        // is not part of the family the workbook named, and it must not reach IR fonts[].family.
+        FontKey requested = key with { Family = key.Family.Trim() };
+
+        lock (_gate)
+        {
+            foreach (string family in BundledFamilies())
+            {
+                var candidateKey = new FontKey(family, requested.Bold, requested.Italic);
+                if (Select(BundledFaces(), candidateKey, location, StepRules.Bundled) is not { } candidate)
+                {
+                    continue;
+                }
+
+                if (!CoversAll(candidate, codePoints))
+                {
+                    continue;
+                }
+
+                return FallbackTo(requested, candidate, family, FontSource.ScriptFallback, location);
+            }
+
+            var carlitoRegular = new FontKey(LastResortFamily, Bold: false, Italic: false);
+            FontCandidate lastResort = Select(BundledFaces(), carlitoRegular, location, StepRules.Bundled)
+                ?? throw new InvalidOperationException(
+                    $"The bundled set carries no '{LastResortFamily}' Regular face, so FS-06 §1 step 6 "
+                    + "has nothing to end at. Assets/manifest.json and the embedded resources disagree.");
+
+            return FallbackTo(requested, lastResort, LastResortFamily, FontSource.LastResort, location);
+        }
+    }
+
+    /// <summary>The bundled families in <c>Assets/manifest.json</c> order: Carlito, then Caladea.</summary>
+    /// <remarks>
+    /// First-appearance order over the eight faces rather than a second list of family names, so
+    /// the chain FS-06 §6.4 names cannot drift from the set FS-06 §2 bundles. Ordinal comparison:
+    /// the manifest's spellings are the fonts' own and are compared to each other, not to anything
+    /// a workbook wrote.
+    /// </remarks>
+    private static IEnumerable<string> BundledFamilies()
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            if (seen.Add(face.Family))
+            {
+                yield return face.Family;
+            }
+        }
+    }
+
+    /// <summary>Whether one candidate face covers every code point of an uncovered range.</summary>
+    private bool CoversAll(FontCandidate face, IReadOnlyList<int> codePoints)
+    {
+        foreach (int codePoint in codePoints)
+        {
+            if (!Covers(face.Sha256, face.Bytes, codePoint))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Records a §6.4 hop and builds its <see cref="ResolvedFont"/>.
+    /// </summary>
+    private ResolvedFont FallbackTo(
+        FontKey requested,
+        FontCandidate face,
+        string chosenFamily,
+        FontSource source,
+        ReportLocation location)
+    {
+        // Case-insensitively, because FS-06 §1 matches families that way and echoing the font's own
+        // spelling back would make a case difference read as a substitution. When the family was
+        // honoured the requested spelling is what reaches IR fonts[].family, exactly as `Honoured`
+        // does for steps 1–3.
+        bool honoured = StringComparer.OrdinalIgnoreCase.Equals(chosenFamily, requested.Family);
+        if (honoured)
+        {
+            return Create(requested, face, source, requested.Family, substitutionReason: null);
+        }
+
+        ReportSubstitution(requested, chosenFamily, FontSubstitutionReason.Fallback, location, missing: true);
+        return Create(
+            requested,
+            face,
+            source,
+            chosenFamily,
+            FontSubstitutionReason.Fallback.ToToken());
+    }
+
+    /// <summary>
+    /// Whether one font file's <c>cmap</c> maps a code point to a glyph.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Cached on the file's digest, so a face is parsed once per conversion however many ranges are
+    /// tested against it — the same identity <c>ResolvedFont.SourceSha256</c> and
+    /// <c>FontCandidate.Sha256</c> both carry, which is what lets a candidate tested during the
+    /// chain and the resolved font it becomes share one entry.
+    /// </para>
+    /// <para>
+    /// <b>A <c>cmap</c> this reader refuses is a font that covers nothing.</b> The alternative —
+    /// letting the format failure out — would end the conversion over a table FS-06 §1 has already
+    /// accepted the file on, at a point where the file is in use rather than being scanned. Covering
+    /// nothing is not silence: every cluster range then goes down §6.4's chain, which reports W5003
+    /// where it substitutes and §6.7 reports W5004 for whatever still has no glyph.
+    /// </para>
+    /// </remarks>
+    private bool Covers(string sha256, byte[] fontBytes, int codePoint)
+    {
+        if (!_characterMaps.TryGetValue(sha256, out SfntCharacterMap? characterMap))
+        {
+            characterMap = ReadCharacterMap(fontBytes);
+            _characterMaps.Add(sha256, characterMap);
+        }
+
+        if (characterMap is not { } map)
+        {
+            return false;
+        }
+
+        try
+        {
+            return map.GlyphId(codePoint) != 0;
+        }
+        catch (SfntFormatException)
+        {
+            // The subtable passed Read's up-front checks and failed on this particular lookup — a
+            // format-4 segment reaching outside its own table, say. Same answer as a cmap that
+            // could not be read at all: this font does not cover this character.
+            return false;
+        }
+    }
+
+    private static SfntCharacterMap? ReadCharacterMap(byte[] fontBytes)
+    {
+        try
+        {
+            return SfntCharacterMap.Read(SfntFont.Read(fontBytes));
+        }
+        catch (SfntFormatException)
+        {
+            return null;
+        }
     }
 
     private ResolvedFont ResolveUncached(FontKey key, ReportLocation location)

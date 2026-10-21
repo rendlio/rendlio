@@ -1,0 +1,63 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 1,
+      "heightPt": 1,
+      "ops": [
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#1a2b3cff",
+          "xPt": 0,
+          "yBaselinePt": 0,
+          "dir": "ltr",
+          "unicode": "AV fi",
+          "glyphs": [
+            {
+              "gid": 3,
+              "advPt": 5.8867,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 40,
+              "advPt": 6.2412,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 2,
+              "advPt": 2.4868,
+              "dxPt": 0,
+              "dyPt": 0
+            },
+            {
+              "gid": 67,
+              "advPt": 5.8223,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

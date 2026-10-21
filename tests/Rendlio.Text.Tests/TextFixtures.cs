@@ -20,7 +20,8 @@ internal sealed record FixtureFace(string FileName, string Family, bool Bold, bo
 
 /// <summary>
 /// One styled run of a fixture's workbook: a <c>fonts/font</c> record in <c>xl/styles.xml</c>, the
-/// <c>cellXfs/xf</c> that applies it, and the one cell that carries it.
+/// <c>cellXfs/xf</c> that applies it, and — unless the run says otherwise — the one cell that
+/// carries it.
 /// </summary>
 /// <remarks>
 /// The <see cref="FontKey"/> FS-01 §6 will produce from that style record, written the other way
@@ -30,7 +31,21 @@ internal sealed record FixtureFace(string FileName, string Family, bool Bold, bo
 /// <param name="Family">The family the <c>font/name</c> record names.</param>
 /// <param name="Bold">Whether the record carries <c>&lt;b/&gt;</c>.</param>
 /// <param name="Italic">Whether the record carries <c>&lt;i/&gt;</c>.</param>
-internal sealed record FixtureRun(string Family, bool Bold = false, bool Italic = false);
+/// <param name="Text">
+/// The cell's literal text, for a fixture whose subject is the text itself.
+/// <see langword="null"/> — every fixture but <see cref="TextFixtures.ShapeKernLiga"/> — derives
+/// it from the family and style instead.
+/// </param>
+/// <param name="Cell">
+/// Whether the run gets a cell. <see langword="false"/> contributes the <c>font</c> and <c>xf</c>
+/// records and nothing in the sheet, for a style table that has to declare a face no cell selects.
+/// </param>
+internal sealed record FixtureRun(
+    string Family,
+    bool Bold = false,
+    bool Italic = false,
+    string? Text = null,
+    bool Cell = true);
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/TXT/*</c>: the workbooks, and the purpose-built faces
@@ -81,6 +96,11 @@ internal static class TextFixtures
     /// </summary>
     internal const string ResolveAptos = "TXT/resolve-aptos";
 
+    /// <summary>
+    /// FS-06 §6.5's feature set — a kerning pair and a standard ligature, in the bundled font.
+    /// </summary>
+    internal const string ShapeKernLiga = "TXT/shape-kern-liga";
+
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
 
@@ -105,6 +125,25 @@ internal static class TextFixtures
 
     /// <summary>FS-06 §3's fourth row, and the one whose spelling carries a space.</summary>
     internal const string AptosNarrowFamily = "Aptos Narrow";
+
+    /// <summary>
+    /// The family <see cref="ShapeKernLiga"/>'s workbook asks for: bundled Carlito (FS-06 §2), so
+    /// the shaping fixture resolves through §1 step 3 in silence and every warning its assertions
+    /// see belongs to §6.
+    /// </summary>
+    internal const string ShapedFamily = "Carlito";
+
+    /// <summary>
+    /// The text <see cref="ShapeKernLiga"/>'s cell carries: a kerning pair, a space, and a standard
+    /// ligature.
+    /// </summary>
+    /// <remarks>
+    /// Both effects are in Carlito's own tables and were read out of them rather than out of a
+    /// shaped result — <c>GPOS</c> <c>kern</c> gives A+V an XAdvance of −89 design units and
+    /// <c>GSUB</c> <c>liga</c> maps f+i to one glyph. The fixture's <c>README.md</c> records where
+    /// each number comes from.
+    /// </remarks>
+    internal const string ShapedText = "AV fi";
 
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
@@ -181,7 +220,7 @@ internal static class TextFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [ResolveAptos, ResolveFontsDir, ResolveFsTypeRestricted, ResolveMetricSubst];
+        [ResolveAptos, ResolveFontsDir, ResolveFsTypeRestricted, ResolveMetricSubst, ShapeKernLiga];
 
     /// <summary>
     /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
@@ -206,9 +245,16 @@ internal static class TextFixtures
 
     /// <summary>The faces one fixture's <c>fonts/</c> directory carries.</summary>
     /// <remarks>
+    /// <para>
     /// Empty for the two FS-06 §3 fixtures, and deliberately: step 4 is reached only when steps 1–3
     /// have all declined, so a <c>fonts/</c> directory beside either of them would be a face that
     /// had to be proven not to answer before the substitution could be read as §3's.
+    /// </para>
+    /// <para>
+    /// Empty for <see cref="ShapeKernLiga"/> for the neighbouring reason: FS-06 §6's fixture is
+    /// about what the bundled Carlito does with text, so a face beside it would be a face that had
+    /// to be proven not to answer before the shaping could be read as the bundled font's.
+    /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
     /// <returns>The faces.</returns>
@@ -219,10 +265,11 @@ internal static class TextFixtures
         ResolveFsTypeRestricted => [RestrictedRegular],
         ResolveMetricSubst => [],
         ResolveAptos => [],
+        ShapeKernLiga => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
-    /// <summary>The styled runs one fixture's workbook carries, one cell each, in row order.</summary>
+    /// <summary>The styled runs one fixture's workbook carries, in row order.</summary>
     /// <remarks>
     /// <para>
     /// The two step-1 fixtures ask for their own family in Regular and Bold, which is what makes one
@@ -233,6 +280,14 @@ internal static class TextFixtures
     /// "(matching style)" is part of what they pin: each of the eight requests resolves to a
     /// different face of the substitute family, so a table that mapped the family and dropped the
     /// style would show up as eight resolutions of one Regular face.
+    /// </para>
+    /// <para>
+    /// <see cref="ShapeKernLiga"/> is the one fixture that uses both of <see cref="FixtureRun"/>'s
+    /// optional halves: its cell carries <see cref="ShapedText"/> rather than a style name, because
+    /// the text is what FS-06 §6 shapes, and its Bold run declares a style record no cell selects.
+    /// Both are there because the committed bytes came first — the workbook's <c>sha256</c> is
+    /// pinned in <c>spec/excel-verdicts.json</c> against a desktop-Excel probe, so the generator
+    /// reproduces that style table and that one cell rather than moving the hash.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -259,6 +314,11 @@ internal static class TextFixtures
             new(AptosFamily, Bold: true),
             new(AptosNarrowFamily),
             new(AptosNarrowFamily, Italic: true),
+        ],
+        ShapeKernLiga =>
+        [
+            new(ShapedFamily, Text: ShapedText),
+            new(ShapedFamily, Bold: true, Cell: false),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
@@ -397,8 +457,8 @@ internal static class TextFixtures
     };
 
     /// <summary>
-    /// The fixture's workbook: one sheet, one cell per <see cref="Runs"/> entry, each carrying a
-    /// style record that names that run's family and style.
+    /// The fixture's workbook: one sheet, one style record per <see cref="Runs"/> entry naming that
+    /// run's family and style, and one cell per run that asks for one.
     /// </summary>
     /// <remarks>
     /// Nothing reads it yet. FS-01 §6 turns a style record into the <see cref="FontKey"/> FS-06 §1
@@ -471,9 +531,16 @@ internal static class TextFixtures
         $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{Relationships}"><sheets><sheet name="Fonts" sheetId="1" r:id="rId1"/></sheets></workbook>""";
 
     /// <summary>
-    /// One cell per run, down column A, each carrying the <c>cellXfs</c> index of its own style and
-    /// the style's name as its text — so the sheet reads as what it asks for when it is opened.
+    /// One cell down column A per run that asks for one, each carrying the <c>cellXfs</c> index of
+    /// its own style and, by default, the style's name as its text — so the sheet reads as what it
+    /// asks for when it is opened.
     /// </summary>
+    /// <remarks>
+    /// A run with <see cref="FixtureRun.Cell"/> false is skipped here and still counted in
+    /// <see cref="Styles"/>, so the two indices part company: the <c>xf</c> a cell names is its own
+    /// run's, while the rows stay consecutive from 1. They coincide for every fixture that skips
+    /// nothing, which is every fixture but <see cref="ShapeKernLiga"/>.
+    /// </remarks>
     /// <param name="runs">The fixture's runs, in row order.</param>
     /// <returns>The worksheet part.</returns>
     private static string Worksheet(IReadOnlyList<FixtureRun> runs)
@@ -481,14 +548,21 @@ internal static class TextFixtures
         var xml = new StringBuilder();
         xml.Append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}"><sheetData>""");
+        int row = 0;
         for (int index = 0; index < runs.Count; index++)
         {
+            if (!runs[index].Cell)
+            {
+                continue;
+            }
+
             // Row and xf indices are 1-based here for the same reason: row 1 is the first row, and
             // cellXfs index 0 is the Normal style every fixture keeps unused at the top.
-            int row = index + 1;
+            row++;
+            int xf = index + 1;
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<row r="{row}"><c r="A{row}" s="{row}" t="inlineStr"><is><t>{CellText(runs[index])}</t></is></c></row>""");
+                $"""<row r="{row}"><c r="A{row}" s="{xf}" t="inlineStr"><is><t>{CellText(runs[index])}</t></is></c></row>""");
         }
 
         xml.Append("</sheetData></worksheet>");
@@ -496,18 +570,20 @@ internal static class TextFixtures
     }
 
     /// <summary>
-    /// What one run's cell says: the style alone for the two fixtures that name one family, and the
-    /// family before it for the two that name more.
+    /// What one run's cell says: whatever the run spells out, else the style alone for the two
+    /// fixtures that name one family, and the family before it for the two that name more.
     /// </summary>
     /// <remarks>
-    /// The two shapes rather than one, because the step-1 fixtures' committed cells read "Regular"
-    /// and "Bold" and their <c>spec/excel-verdicts.json</c> rows are pinned to those bytes by
-    /// SHA-256. Spelling the family into them would move the hash, which is a re-probe on a machine
-    /// with desktop Excel for a change that alters nothing either fixture asserts.
+    /// Three shapes rather than one, because each fixture's committed cells are pinned by SHA-256
+    /// in <c>spec/excel-verdicts.json</c>. The step-1 fixtures read "Regular" and "Bold", and
+    /// spelling the family into them would move the hash — a re-probe on a machine with desktop
+    /// Excel for a change that alters nothing either fixture asserts.
+    /// <see cref="ShapeKernLiga"/> reads <see cref="ShapedText"/> for the stronger reason that the
+    /// text is the thing under test, so a derived name would leave FS-06 §6 nothing to shape.
     /// </remarks>
     /// <param name="run">The run.</param>
     /// <returns>The cell's text.</returns>
-    private static string CellText(FixtureRun run) => run.Family switch
+    private static string CellText(FixtureRun run) => run.Text ?? run.Family switch
     {
         SansFamily or RestrictedFamily => StyleName(run.Bold, run.Italic),
         _ => run.Family + " " + StyleName(run.Bold, run.Italic),

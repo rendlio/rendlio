@@ -22,6 +22,12 @@ internal sealed class ResolverRun
     internal FontResolver Resolver { get; }
 
     /// <summary>
+    /// The accumulator behind <see cref="Report"/>, so a second stage of the same run — FS-06 §6's
+    /// shaper — records into the very same one the resolver does.
+    /// </summary>
+    internal ReportBuilder Builder => _builder;
+
+    /// <summary>
     /// The report as it stands now. Diagnose mode, so nothing is filtered out — the convert-mode
     /// filter drops <c>rendered</c> entries (FS-09 §3) and a test that could not see one would be
     /// asserting the filter rather than the pipeline.
@@ -66,6 +72,93 @@ internal sealed class ResolverRun
     /// </summary>
     internal IReadOnlyList<(string Id, FeatureStatus Status)> FeatureEntries =>
         [.. Report.Features.Select(entry => (entry.Id, entry.Status))];
+}
+
+/// <summary>
+/// One run of FS-06 §6's shaping pipeline over FS-06 §1's resolver, sharing one
+/// <see cref="ReportBuilder"/> — so an assertion can name a shaped glyph, the W5003 the hop that
+/// produced it raised, and the <c>fonts.missing[]</c> row beside it, all from one place.
+/// </summary>
+/// <remarks>
+/// Disposable because <see cref="TextShaper"/> is: it holds one open HarfBuzz face per
+/// <c>IrFontId</c>, and a suite that leaked them would leak unmanaged memory per test.
+/// </remarks>
+internal sealed class ShaperRun : IDisposable
+{
+    private readonly ResolverRun _run;
+
+    internal ShaperRun(FontResolverOptions options)
+    {
+        _run = new ResolverRun(options);
+        Shaper = new TextShaper(_run.Resolver, _run.Builder);
+    }
+
+    /// <summary>The shaper under test.</summary>
+    internal TextShaper Shaper { get; }
+
+    /// <summary>The resolver it shares with the rest of the run.</summary>
+    internal FontResolver Resolver => _run.Resolver;
+
+    /// <summary>The report as it stands now, in Diagnose mode.</summary>
+    internal CompatibilityReport Report => _run.Report;
+
+    /// <summary>Every feature entry as an (id, status) pair, in report order.</summary>
+    internal IReadOnlyList<(string Id, FeatureStatus Status)> FeatureEntries => _run.FeatureEntries;
+
+    /// <summary>Shapes one visual line segment at <see cref="TestLocations.Cell"/>.</summary>
+    /// <param name="runs">The styled runs.</param>
+    /// <returns>The shaped segment.</returns>
+    internal ShapedLine Shape(params StyledRun[] runs) => Shaper.Shape(runs, TestLocations.Cell);
+
+    /// <summary>Shapes one styled run of text in a family, at 11 pt.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="family">The family to request.</param>
+    /// <returns>The shaped segment.</returns>
+    internal ShapedLine ShapeText(string text, string family = ShapedRuns.BundledFamily) =>
+        Shape(ShapedRuns.Of(text, family));
+
+    /// <summary>Every warning of one code, in report order.</summary>
+    /// <param name="code">The warning code.</param>
+    /// <returns>The warnings.</returns>
+    internal IReadOnlyList<ReportWarning> Warnings(string code) => _run.Warnings(code);
+
+    /// <summary>The one feature entry for an id and status, or null.</summary>
+    /// <param name="featureId">The feature id.</param>
+    /// <param name="status">The status.</param>
+    /// <returns>The entry, or <see langword="null"/>.</returns>
+    internal FeatureEntry? Feature(string featureId, FeatureStatus status) => _run.Feature(featureId, status);
+
+    /// <inheritdoc/>
+    public void Dispose() => Shaper.Dispose();
+}
+
+/// <summary>The styled runs these suites hand the shaper, standing in for FS-02's rich text.</summary>
+internal static class ShapedRuns
+{
+    /// <summary>The bundled family FS-06 §2 ships and §6's suites shape with.</summary>
+    internal const string BundledFamily = "Carlito";
+
+    /// <summary>The size every run in these suites is shaped at.</summary>
+    internal const double SizePt = 11.0;
+
+    /// <summary>
+    /// The colour every run carries — an arbitrary opaque one, distinctive enough that an op
+    /// carrying a default instead of the run's would be visible in a golden.
+    /// </summary>
+    internal const uint Rgba = 0x1A2B3CFFu;
+
+    /// <summary>One styled run.</summary>
+    /// <param name="text">The text, as a workbook would store it.</param>
+    /// <param name="family">The family to request.</param>
+    /// <param name="sizePt">The em size.</param>
+    /// <param name="bold">Whether to ask for bold.</param>
+    /// <returns>The run.</returns>
+    internal static StyledRun Of(
+        string text,
+        string family = BundledFamily,
+        double sizePt = SizePt,
+        bool bold = false) =>
+        new(text, new FontKey(family, bold, Italic: false), sizePt, Rgba);
 }
 
 /// <summary>The <c>features[]</c> shapes the faithful paths of FS-06 §1 produce.</summary>

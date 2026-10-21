@@ -32,6 +32,16 @@
          belongs, and it is a separate change. NoDependencies is the variant the dependency policy
          already records: it needs no fontconfig on the host. -->
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <!-- HarfBuzzSharp has exactly the same hole, for exactly the same reason: its nuspec brings the
+         Win32 and macOS satellites and no Linux one, so `libHarfBuzzSharp` is absent on the runner
+         and the first shaping call throws DllNotFoundException. FS-06 §6's suites shape on every
+         platform, so without this line the linux-gate leg that is meant to PROVE cross-OS agreement
+         on gids and advances cannot run at all. Here rather than in src/Rendlio.Text because a
+         Linux-only native package on the library would land in every consumer's graph including
+         Windows ones; the CLI's per-RID publish (FS-00 §5) is the shipping side and a separate
+         change. Already pinned in Directory.Packages.props and already recorded in
+         spec/dependency-policy.json. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>
