@@ -147,8 +147,9 @@ public sealed class SamplesGalleryFixtureTests
         // Sequential on purpose. An earlier version of this test issued the eight requests
         // simultaneously, and that destabilised the whole assembly: sixteen in-flight loopback
         // requests on top of xUnit's parallel collections starved the process badly enough to stall
-        // unrelated tests on other servers into HttpClient's 100-second timeout, roughly two runs in
-        // five. Concurrency safety here is a property of an immutable record handed to
+        // unrelated tests on other servers past the deadline of the day — then HttpClient's
+        // 100-second default, now PlaygroundServer.RequestTimeout — roughly two runs in five.
+        // Concurrency safety here is a property of an immutable record handed to
         // TypedResults.Ok — the framework's, not this code's — so buying it with a flaky suite was a
         // bad trade. Idempotence is the part that is ours, and it does not need parallelism to show.
         await using PlaygroundServer server = await PlaygroundServer.StartAsync();

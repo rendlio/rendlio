@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -24,8 +25,9 @@ namespace Rendlio.Playground.Api.Tests;
 /// "Dependencies"). Kestrel and <see cref="HttpClient"/> are both in the shared framework, so this
 /// costs nothing and — unlike a <c>TestServer</c> — exercises real sockets and real header
 /// handling. Port 0 means the OS picks a free port, so parallel test classes never collide. Real
-/// sockets bring a real clock with them; <see cref="RequestTimeout"/> is the one this fixture sets
-/// and the argument for the number.</para>
+/// sockets bring real clocks with them, one at each end: <see cref="RequestTimeout"/> is the
+/// client's and <see cref="ServerIdleTimeout"/> is the server's, and each carries the argument for
+/// its own number.</para>
 /// <para><c>PLAY_*</c> values are supplied as in-memory configuration rather than as process
 /// environment variables. Environment variables are process-global, so two tests with different
 /// kill-switch settings would race; configuration added by
@@ -35,6 +37,19 @@ namespace Rendlio.Playground.Api.Tests;
 /// environment provider underneath it answers instead. See
 /// <see cref="ConfigurationWithoutAmbientStorage"/> for the two keys where that is not survivable
 /// and what this fixture does about it.</para>
+/// <para><b>How many of these run at once is also a decision</b>, and it lives in the
+/// <c>xunit.runner.json</c> beside this file: <c>maxParallelThreads</c> is <c>0.25x</c>, a quarter
+/// of the box. Almost every test here boots one of these servers, and xUnit's default is one
+/// collection per core — so on a 24-core box this suite alone starts 24 hosts at once, and this
+/// project's boxes routinely run several of these suites at once, one per worktree. Measured
+/// (RE-483): at one collection per core, five concurrent runs of this assembly leave a class's
+/// first request unanswered for <b>minutes</b> — 34 of them past five whole minutes, on the client's
+/// own clock — and every one of the five runs came back red; at a quarter of the box the same five
+/// runs are 3,980 executions with no failure. On one run against a box already carrying 31 other
+/// <c>dotnet</c> processes, this assembly took <b>21 seconds</b> capped and <b>2 m 26 s</b>
+/// uncapped. A quarter is the number because four such runs then still fit on one box. What it
+/// costs where it buys nothing is <b>one second</b>: in the Linux container CI uses — 24 cores and
+/// nothing else in it — this assembly is 3 seconds capped where it was 2 uncapped.</para>
 /// </remarks>
 internal sealed class PlaygroundServer : IAsyncDisposable
 {
@@ -42,7 +57,7 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// How long <see cref="Client"/> waits for a response before it reports the request as hung.
     /// </summary>
     /// <remarks>
-    /// <para><b>Five minutes is a decision; the 100 seconds it replaces was a default.</b>
+    /// <para><b>Ten minutes is a decision; the 100 seconds it replaces was a default.</b>
     /// <see cref="HttpClient"/> ships with a 100-second timeout, sized for a client calling a remote
     /// server across a network it does not control. This client calls a server in its own process
     /// over loopback, where a response that is coming at all comes in single-digit milliseconds — so
@@ -59,18 +74,79 @@ internal sealed class PlaygroundServer : IAsyncDisposable
     /// collection per core, every class here boots its own Kestrel and DI container, and on a shared
     /// box the first request of a class queues behind minutes of its siblings' start-up. It
     /// arrives — it just arrives late.</para>
+    /// <para><b>Why ten minutes and not the five this started at.</b> Five was the first answer and
+    /// the measurement moved it. With the cap in the class remarks in place and three solution-wide
+    /// runs competing on a box already carrying 32 other <c>dotnet</c> processes, the slowest row in
+    /// this assembly took <b>273 seconds</b> — green, and nine per cent short of a five-minute
+    /// deadline. A deadline a tenth above the worst load this suite has been measured under is not a
+    /// deadline, it is a coin flip. Ten minutes is a little over twice that row and six times the
+    /// default it replaces. What it costs is how long a genuine hang takes to report, and the cap
+    /// bounds that too: one hung test holds one of six threads.</para>
     /// <para><b>Why not <see cref="Timeout.InfiniteTimeSpan"/>.</b> Nothing else in this assembly
-    /// bounds a test: there is no <c>xunit.runner.json</c> and no <c>[Fact(Timeout = …)]</c>, so an
-    /// infinite deadline would trade a flaky red for a run that never ends. Five minutes is three
-    /// times the ceiling that was breached and roughly sixty times the whole assembly's duration on
-    /// a quiet box, so reaching it means a test stopped rather than that it was queued.</para>
-    /// <para><b>Why the deadline and not the parallelism.</b> Capping <c>MaxParallelThreads</c> was
-    /// the alternative. It would slow every run on an idle box, and it cannot touch the term that
-    /// dominated the measurement — the competing test hosts were other processes, which this
-    /// assembly does not schedule. A longer deadline costs nothing when the box is quiet and is the
-    /// whole fix when it is not.</para>
+    /// bounds a test: <c>xunit.runner.json</c> caps how many collections run at once and sets no
+    /// per-test timeout, and there is no <c>[Fact(Timeout = …)]</c> — so an infinite deadline would
+    /// trade a flaky red for a run that never ends. Ten minutes is still inside the order of
+    /// magnitude past the default where a finite deadline stops being one, which
+    /// <see cref="PlaygroundServerGuardTests"/> says out loud.</para>
+    /// <para><b>This deadline alone was not the fix, and the measurement said so.</b> With the
+    /// client's clock moved and nothing else touched, the suite went on reddening under load in the
+    /// same shape — one test per class, never an assertion — with a different message: the request
+    /// died on <c>IOException: An existing connection was forcibly closed by the remote host</c>
+    /// instead, having received no response byte. A loopback request has a clock at each end, and
+    /// only this one had moved. <see cref="ServerIdleTimeout"/> is the other end; the
+    /// <c>xunit.runner.json</c> beside this file is what shortened the queue both of them were
+    /// waiting out. All three were measured together —
+    /// the internal test notes.</para>
     /// </remarks>
-    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long the server waits on a connection that is telling it nothing before it closes that
+    /// connection.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The invariant, and it is the whole point of the number.</b> Exactly one clock in
+    /// this fixture may end a request, and it is the client's, because that is the only one whose
+    /// expiry means something a reader can act on: "the request this test made never came back".
+    /// Every clock on the server side must therefore outlast <see cref="RequestTimeout"/> — so this
+    /// is written as a multiple of it rather than as its own literal, and raising one can no longer
+    /// silently invert the pair. Three times ten minutes is thirty; a server clock can only ever
+    /// fire late on a busy box, never early, so the margin only has to be a margin. Nothing waits
+    /// thirty minutes for it either way — the fixture disposes the host at the end of the test that
+    /// booted it, which closes the listener and every connection on it.</para>
+    /// <para><b>What it replaces.</b> Kestrel arms a timer the moment a connection is accepted and
+    /// again every time it starts waiting for a request, and the two that can fire before this
+    /// service has answered anything are <c>KeepAliveTimeout</c> (130 seconds) and
+    /// <c>RequestHeadersTimeout</c> (30 seconds). Both are inside the client's deadline. Those
+    /// defaults are sized for a public server protecting itself from a peer that is slow, gone or
+    /// hostile; this server's only peer is the test that booted it, on loopback, in the same
+    /// process, and that peer cannot be any of those things. What it can be is descheduled, and
+    /// then the connection carries a request the box has merely queued — which both defaults read
+    /// as a peer that has stopped talking.</para>
+    /// <para><b>Measured, not guessed (RE-483).</b> Five concurrent runs of this assembly on a
+    /// 24-core Windows box: 13 failures across four of the five, every one of them a transport
+    /// error and not one an assertion. Lift these four and re-run the same five, and the transport
+    /// errors are gone — replaced by 34 failures on
+    /// <c>HttpClient.Timeout of 300 seconds elapsing</c>, the client's deadline as it then stood.
+    /// That is the same queued request, reported
+    /// by the only clock left; it is the proof that these four were what closed those connections,
+    /// and it is also why the <c>xunit.runner.json</c> cap had to land with them. With all three in
+    /// place the same five runs are 3,980 executions and no failure at all.</para>
+    /// <para><b>The two data rates are turned off, not slowed.</b> The other two wall-clock members
+    /// of <c>KestrelServerLimits</c> — <c>MinRequestBodyDataRate</c> and
+    /// <c>MinResponseDataRate</c>, 240 bytes/second after a 5-second grace — police how fast the
+    /// PEER moves bytes, and the peer here is a starved test thread reading its own response. A
+    /// rate is the wrong shape of decision for that, and there is no rate low enough to be about
+    /// the service rather than about the scheduler, so both are <see langword="null"/>. Kestrel
+    /// aborts the connection when they trip, which is the same unreadable red by another route.
+    /// </para>
+    /// <para><b>Those four are the whole set</b> — <c>KestrelServerLimits</c> exposes no other
+    /// wall-clock policy, and <c>PlaygroundServerGuardTests</c> fails with the name of a fifth if a
+    /// later runtime adds one. The HTTP/2 and HTTP/3 keep-alive pings hang off <c>Limits.Http2</c>
+    /// and <c>Limits.Http3</c> and are unreachable here: this client speaks 1.1 over plaintext
+    /// loopback.</para>
+    /// </remarks>
+    internal static readonly TimeSpan ServerIdleTimeout = RequestTimeout * 3;
 
     private readonly WebApplication _app;
 
@@ -201,7 +277,15 @@ internal sealed class PlaygroundServer : IAsyncDisposable
             [],
             builder => builder.AddInMemoryCollection(configuration),
             configureRoutes,
-            configureServices);
+            services =>
+            {
+                // First, so that a caller's own registrations still land exactly where the seam's
+                // contract puts them — after the host's, before the TryAdd ones. Nothing in this
+                // suite configures Kestrel, and a test that did would win, which is the right way
+                // round for a seam documented as "whatever is registered here wins".
+                LetTheClientOwnTheDeadline(services);
+                configureServices?.Invoke(services);
+            });
 
         try
         {
@@ -221,6 +305,27 @@ internal sealed class PlaygroundServer : IAsyncDisposable
 
         return new PlaygroundServer(app, client);
     }
+
+    /// <summary>
+    /// Lifts every wall-clock limit this server would otherwise police its client with, so that
+    /// <see cref="RequestTimeout"/> is the only deadline in the fixture that can end a request.
+    /// </summary>
+    /// <param name="services">The host's service collection.</param>
+    /// <remarks>
+    /// Through the options seam and not the <c>Kestrel:Limits:*</c> configuration keys the fixture's
+    /// in-memory collection could just as easily carry: a mistyped key there is ignored in silence,
+    /// and this file's whole subject is a fixture setting that was silently absent. The property
+    /// names below are the compiler's problem instead. <see cref="ServerIdleTimeout"/> has the
+    /// numbers and the argument for them.
+    /// </remarks>
+    private static void LetTheClientOwnTheDeadline(IServiceCollection services) =>
+        services.Configure<KestrelServerOptions>(options =>
+        {
+            options.Limits.KeepAliveTimeout = ServerIdleTimeout;
+            options.Limits.RequestHeadersTimeout = ServerIdleTimeout;
+            options.Limits.MinRequestBodyDataRate = null;
+            options.Limits.MinResponseDataRate = null;
+        });
 
     /// <summary>
     /// The entries a test named, over a mask that hides whatever <c>PLAY_STORAGE_*</c> the machine

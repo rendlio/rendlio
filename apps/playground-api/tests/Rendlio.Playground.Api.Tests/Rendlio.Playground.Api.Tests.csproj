@@ -51,6 +51,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      xUnit reads its configuration from beside the ASSEMBLY, not from the project directory, so
+      without this line the cap in that file is a cap that is not in force — and a green run says
+      nothing about whether it was copied. PlaygroundServerGuardTests reads it back out of
+      AppContext.BaseDirectory for exactly that reason. Why there is a cap at all, and why that
+      number: PlaygroundServer.ServerIdleTimeout.
+    -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Playground.Api\Rendlio.Playground.Api.csproj" />
   </ItemGroup>
 
