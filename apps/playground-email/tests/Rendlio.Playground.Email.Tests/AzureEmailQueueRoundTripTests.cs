@@ -228,7 +228,13 @@ public sealed class AzureEmailQueueRoundTripTests
         string queue = _azurite.QueueName(nameof(Given_a_lease_that_expired_When_it_is_handed_out_again_Then_the_dequeue_count_is_the_services_own));
         await _azurite.SendAsync(queue, Messages.ProducerExample);
 
-        var consumer = new AzureEmailQueue(_azurite.Queues(), queue, TimeSpan.FromSeconds(1));
+        // QueuesWithoutRetries, and only here. The one-second lease above is shorter than the SDK's
+        // default retry backoff, so a repeated receive lands after the message is visible again and
+        // hands it out a second time — the count then answers "how many times was the wire asked",
+        // which is the one reading this row's name rules out. Measured on a box under a competing
+        // solution-wide run: `first.DequeueCount should be 1L but was 3L`, on the first receive of a
+        // queue nothing else can see. With no repeats, every hand-out below is a line in this row.
+        var consumer = new AzureEmailQueue(_azurite.QueuesWithoutRetries(), queue, TimeSpan.FromSeconds(1));
 
         QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
         first.ShouldNotBeNull();

@@ -399,7 +399,7 @@ dotnet format apps/apps.sln --verify-no-changes
 rows carry that trait and need a reachable emulator, which `AzuriteFixture` starts with
 Testcontainers or finds through `AZURITE_CONNECTION`. **They fail loudly rather than skipping** — the
 Azure adapter has no other coverage, so a suite that went green without asking the service would be
-reporting on nothing. Two consequences worth knowing before you run them:
+reporting on nothing. Three consequences worth knowing before you run them:
 
 - **`tools/linux-gate` mounts no docker socket**, so every one of them FAILS there rather than
   skipping. Take the Linux leg's verdict on the rest by excluding the trait:
@@ -407,6 +407,16 @@ reporting on nothing. Two consequences worth knowing before you run them:
 - **Azurite's default ports 10000-10002 are commonly already held** on a developer box. Map different
   ones and put the full connection string in `AZURITE_CONNECTION`; the fixture uses it as-is, and it
   still reaches the job through `PLAY_STORAGE_EMULATOR`, which refuses anything but an emulator.
+- **Starting the container is attempted three times**, because failing loudly means one transient
+  failure fails all nine rows at once. The one measured on a box carrying a second solution-wide run
+  was not this emulator's: `ResourceReaperException: Initialization has been cancelled`, from
+  Testcontainers' own cleanup sidecar — one container per test-host process, with an initialisation
+  deadline it does not expose as a setting — while four of them and five Azurites were up. The guard
+  is unchanged and nothing skips; a red now carries all three attempts, so read them before believing
+  the last. `AzuriteProvisioningTests` pins the policy without a daemon. The converter worker's
+  fixture is the only other one that starts a container and it still carries this; the cleanup
+  the cleanup job's and the playground API's take an emulator as given and cannot meet it, which is
+  why these stay separate files rather than becoming one.
 
 **Exporting a `PLAY_*` value for your own loop does not decide a test row.** The suite hands every
 host a configuration built by `HostConfiguration.WithoutAmbientSettings`, which names all five
