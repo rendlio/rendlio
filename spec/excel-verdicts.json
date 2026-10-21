@@ -729,6 +729,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/rtl-detect-m1/input.xlsx",
+      "sha256": "5f41d719d578485ed71c9610564476d4347d72c183cbf38d4b5f00d558695fea",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/rtl-detect-m1/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/resolve-* and TXT/shape-kern-liga siblings — content types, package and workbook relationships, one worksheet, a style table naming Carlito once per cell, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing only in the four cells it carries. Nothing in it is meant to be refused: the right-to-left text is ordinary inline string content, and the sheet declares no rightToLeft view and no readingOrder alignment, both of which are FS-06 §6.3's M4 half and neither of which this fixture needs. The fixture's subject is the M1 detection, which happens in the engine and not in the file. Probed with the probe verb; Excel opened it. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/shape-kern-liga/input.xlsx",
       "sha256": "edddba90215dc35b518e0020598169783bd27240ca1dcaf86e2a5f90768d3675",
       "verdict": "opens",

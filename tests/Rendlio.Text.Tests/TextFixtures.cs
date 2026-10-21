@@ -61,9 +61,10 @@ internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs)
 /// <param name="Bold">Whether the record carries <c>&lt;b/&gt;</c>.</param>
 /// <param name="Italic">Whether the record carries <c>&lt;i/&gt;</c>.</param>
 /// <param name="Text">
-/// The cell's literal text, for a fixture whose subject is the text itself.
-/// <see langword="null"/> — every fixture but <see cref="TextFixtures.ShapeKernLiga"/> — derives
-/// it from the family and style instead.
+/// The cell's literal text, for a fixture whose subject is the text itself —
+/// <see cref="TextFixtures.ShapeKernLiga"/> and <see cref="TextFixtures.RtlDetectM1"/>.
+/// <see langword="null"/> derives it from the family and style instead, which is what the four
+/// FS-06 §1 and §3 fixtures do.
 /// </param>
 /// <param name="Cell">
 /// Whether the run gets a cell. <see langword="false"/> contributes the <c>font</c> and <c>xf</c>
@@ -134,6 +135,11 @@ internal static class TextFixtures
     /// FS-06 §10's M1 detection — CJK with no covering font, and the same workbook with one.
     /// </summary>
     internal const string CjkDetect = "TXT/cjk-detect";
+
+    /// <summary>
+    /// FS-06 §6.3's M1 bidi rule — right-to-left text detected, reported and drawn left to right.
+    /// </summary>
+    internal const string RtlDetectM1 = "TXT/rtl-detect-m1";
 
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
@@ -269,6 +275,60 @@ internal static class TextFixtures
     /// </summary>
     internal const string DefaultCoverage = "0123456789";
 
+    /// <summary>
+    /// <see cref="RtlDetectM1"/>'s first cell: four Hebrew letters, Bidi_Class <c>R</c> throughout.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// U+05E9 U+05DC U+05D5 U+05DD — <c>shalom</c>. Written as escapes rather than as literal
+    /// characters, and every right-to-left string in this file is: an editor lays a literal one out
+    /// in <em>visual</em> order, so the source would show the characters in an order that is not the
+    /// order the file stores or the fixture asserts. The whole subject of this fixture is the
+    /// difference between those two orders, and source a reader has to un-reverse in their head is
+    /// the wrong place to start.
+    /// </para>
+    /// <para>
+    /// No bundled face covers Hebrew (FS-06 §2 ships Carlito and Caladea, whose <c>cmap</c>s carry
+    /// no U+05xx at all), so these characters also reach FS-06 §6.7 as missing glyphs. That is the
+    /// honest current state and the fixture asserts it too — the point of §6.3 is that the
+    /// right-to-left <em>reading</em> is reported whether or not the glyphs were there to draw.
+    /// </para>
+    /// </remarks>
+    internal const string HebrewText = "\u05E9\u05DC\u05D5\u05DD";
+
+    /// <summary>
+    /// <see cref="RtlDetectM1"/>'s second cell: four Arabic letters, Bidi_Class <c>AL</c>
+    /// throughout — U+0633 U+0644 U+0627 U+0645, <c>salam</c>.
+    /// </summary>
+    /// <remarks>
+    /// A cell of its own rather than only inside <see cref="MixedText"/>, because R and AL are two
+    /// property values and §6.3's rule is stated over both: a table that had lost the AL half would
+    /// still pass every assertion a Hebrew-only fixture could make.
+    /// </remarks>
+    internal const string ArabicText = "\u0633\u0644\u0627\u0645";
+
+    /// <summary>
+    /// <see cref="RtlDetectM1"/>'s third cell: Latin, Hebrew, Latin, Arabic, Latin — one cell with
+    /// <b>two</b> right-to-left runs in it.
+    /// </summary>
+    /// <remarks>
+    /// The dedup case, from the side that can fail silently: §6.3's cadence is one W5005 per cell,
+    /// so this cell must produce exactly one however many runs it holds. It is also the mixed case,
+    /// and the one where "logical order" is visible in the report — the ops come back in the order
+    /// the characters are stored, not in the order UAX#9 would paint them.
+    /// </remarks>
+    internal const string MixedText = "A " + HebrewText + " B " + ArabicText + " C";
+
+    /// <summary>
+    /// <see cref="RtlDetectM1"/>'s fourth cell: Latin only, and the fixture's control.
+    /// </summary>
+    /// <remarks>
+    /// The silence half of the rule. Without it the fixture could not tell a detector that answers
+    /// "yes" for every cell from one that reads the table, and a W5005 on an English sheet is the
+    /// failure a user notices first.
+    /// </remarks>
+    internal const string ControlText = "Control";
+
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
 
@@ -344,7 +404,15 @@ internal static class TextFixtures
 
     /// <summary>Every fixture this generator can produce.</summary>
     internal static IReadOnlyList<string> All =>
-        [CjkDetect, ResolveAptos, ResolveFontsDir, ResolveFsTypeRestricted, ResolveMetricSubst, ShapeKernLiga];
+    [
+        CjkDetect,
+        ResolveAptos,
+        ResolveFontsDir,
+        ResolveFsTypeRestricted,
+        ResolveMetricSubst,
+        RtlDetectM1,
+        ShapeKernLiga,
+    ];
 
     /// <summary>
     /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
@@ -404,9 +472,12 @@ internal static class TextFixtures
     /// had to be proven not to answer before the substitution could be read as §3's.
     /// </para>
     /// <para>
-    /// Empty for <see cref="ShapeKernLiga"/> for the neighbouring reason: FS-06 §6's fixture is
-    /// about what the bundled Carlito does with text, so a face beside it would be a face that had
-    /// to be proven not to answer before the shaping could be read as the bundled font's.
+    /// Empty for the two FS-06 §6 fixtures for the neighbouring reason: they are about what the
+    /// bundled set does with text, so a face beside either would be a face that had to be proven
+    /// not to answer before the result could be read as the bundled font's. For
+    /// <see cref="RtlDetectM1"/> that has a second edge — a face covering Hebrew and Arabic would
+    /// make the fixture's right-to-left cells draw, and the thing under test is the detection,
+    /// which happens before any font is asked anything.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -419,6 +490,7 @@ internal static class TextFixtures
         ResolveFsTypeRestricted => [RestrictedRegular],
         ResolveMetricSubst => [],
         ResolveAptos => [],
+        RtlDetectM1 => [],
         ShapeKernLiga => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
@@ -442,6 +514,12 @@ internal static class TextFixtures
     /// Both are there because the committed bytes came first — the workbook's <c>sha256</c> is
     /// pinned in <c>spec/excel-verdicts.json</c> against a desktop-Excel probe, so the generator
     /// reproduces that style table and that one cell rather than moving the hash.
+    /// </para>
+    /// <para>
+    /// <see cref="RtlDetectM1"/> uses the first half only, and asks for one family four times. The
+    /// four cells are FS-06 §6.3's four cases — Hebrew (Bidi_Class R), Arabic (AL), a mixed cell
+    /// with two right-to-left runs in it, and a Latin control that must stay silent — and one
+    /// family across all four is what makes the difference between them the text and nothing else.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -506,6 +584,16 @@ internal static class TextFixtures
                 new(AptosFamily, Bold: true),
                 new(AptosNarrowFamily),
                 new(AptosNarrowFamily, Italic: true),
+            ]),
+        ],
+        RtlDetectM1 =>
+        [
+            new(FontsSheet,
+            [
+                new(ShapedFamily, Text: HebrewText),
+                new(ShapedFamily, Text: ArabicText),
+                new(ShapedFamily, Text: MixedText),
+                new(ShapedFamily, Text: ControlText),
             ]),
         ],
         ShapeKernLiga =>
@@ -948,8 +1036,9 @@ internal static class TextFixtures
     /// in <c>spec/excel-verdicts.json</c>. The step-1 fixtures read "Regular" and "Bold", and
     /// spelling the family into them would move the hash — a re-probe on a machine with desktop
     /// Excel for a change that alters nothing either fixture asserts.
-    /// <see cref="ShapeKernLiga"/> reads <see cref="ShapedText"/> for the stronger reason that the
-    /// text is the thing under test, so a derived name would leave FS-06 §6 nothing to shape.
+    /// The two FS-06 §6 fixtures spell their text out for the stronger reason that the text is the
+    /// thing under test, so a derived name would leave §6 nothing to shape and §6.3 nothing to
+    /// detect.
     /// </remarks>
     /// <param name="run">The run.</param>
     /// <returns>The cell's text.</returns>

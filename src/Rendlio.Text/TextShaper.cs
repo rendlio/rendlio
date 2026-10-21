@@ -11,11 +11,10 @@ namespace Rendlio.Text;
 /// <remarks>
 /// <para>
 /// <b>The seven steps.</b> §6.1 character filtering (<see cref="TextFilter"/>), §6.2 script
-/// itemization (<see cref="ScriptItemizer"/>), §6.4 font itemization with the M1 fallback chain
+/// itemization (<see cref="ScriptItemizer"/>), §6.3 bidi detection at M1 — no reordering, W5005
+/// once per cell (<see cref="BidiClass"/>) — §6.4 font itemization with the M1 fallback chain
 /// (<c>FontResolver.ResolveScriptFallback</c>), §6.5 shaping with the pinned feature set
-/// (<see cref="ShapingFeatures"/>), §6.6 glyph emission, §6.7 missing-glyph reporting. §6.3 —
-/// bidi detection and W5005 — is a separate change and nothing here reads Bidi_Class or emits that
-/// code; §6.2's spans are its input.
+/// (<see cref="ShapingFeatures"/>), §6.6 glyph emission, §6.7 missing-glyph reporting.
 /// </para>
 /// <para>
 /// <b>And §10's detection.</b> The M1–M4 half of FS-06 §10 — "Han/Hiragana/Katakana/Hangul/Bopomofo
@@ -25,6 +24,14 @@ namespace Rendlio.Text;
 /// font covered. Nothing extra is rendered for it; the <c>.notdef</c> glyphs are §6.7's, and the
 /// hardened chain of §10's M5 (<c>--fallback-font</c>, <c>F-TXT-fallback-config</c>) is not this
 /// type's.
+/// </para>
+/// <para>
+/// <b>§6.3 at M1 is detection, and only detection.</b> The rule is "no reordering … render in
+/// logical order, <c>dir = ltr</c>", which is what every other step here already does — so the
+/// pipeline has no right-to-left branch, and adding one would be M4's UAX#9 work (embedding levels,
+/// reordering, <c>dir = rtl</c> runs, the alignment flip) arriving early and unmeasured. What §6.3
+/// contributes is the honest half: a cell holding a strong right-to-left character is drawn the
+/// wrong way round, and the report says so at the moment the decision is made (FS-00 §3 R2).
 /// </para>
 /// <para>
 /// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment, baseline
@@ -64,6 +71,23 @@ public sealed class TextShaper : IDisposable
         "Characters in this cell have no glyph in the resolved font or in any font of the FS-06 "
         + "§6.4 fallback chain, and are drawn as the last-resort font's .notdef placeholder "
         + "(FS-06 §6.7).";
+
+    /// <summary>
+    /// The detail every <c>F-TXT-rtl</c> <c>unsupported</c> occurrence carries. One wording for the
+    /// whole conversion, for the reason <see cref="MissingGlyphDetail"/> is one: <c>ReportBuilder</c>
+    /// keeps the first non-null detail per aggregate, so a stage that varied it per occurrence would
+    /// publish whichever cell happened to be shaped first. Which cells is the locations list, and
+    /// how many is the count.
+    /// </summary>
+    /// <remarks>
+    /// Required rather than optional here. FS-09 makes <c>detail</c> the carrier of the documented
+    /// deviation for an <c>unsupported</c> entry, and this is the sentence a user reads when their
+    /// right-to-left sheet comes out left to right — the one place the report explains what
+    /// happened rather than only that something did.
+    /// </remarks>
+    private const string RightToLeftDetail =
+        "Right-to-left text is rendered in logical order, left to right; bidi reordering arrives "
+        + "in a later release.";
 
     /// <summary>
     /// The detail every <c>F-TXT-cjk</c> <c>unsupported</c> occurrence carries (FS-06 §10).
@@ -188,17 +212,25 @@ public sealed class TextShaper : IDisposable
             List<ShapedLine> lines = new(segments.Count);
             int missing = 0;
             CjkCoverage cjk = default;
+            bool rightToLeft = false;
             foreach (IReadOnlyList<StyledRun> segment in segments)
             {
                 (ShapedLine line, CjkCoverage segmentCjk) = ShapeSegment(segment, location);
                 lines.Add(line);
                 missing += line.MissingGlyphCount;
                 cjk = cjk.Merge(segmentCjk);
+                rightToLeft |= line.ContainsRightToLeft;
             }
 
+            // Both are per-cell aggregates, so neither can be written where its decision is made:
+            // §6.3's answer is settled per run and §6.7's count is complete only here. Called in
+            // the FS's own step order, which nothing observable turns on — ReportBuilder orders
+            // warnings by severity, then code, then location, so W5004 precedes W5005 in the report
+            // whichever way round they were recorded.
+            ReportBidi(rightToLeft, location);
             Report(missing, location);
             ReportCjk(cjk, location);
-            return new ShapedCell(lines, missing);
+            return new ShapedCell(lines, missing, rightToLeft);
         }
     }
 
@@ -246,6 +278,43 @@ public sealed class TextShaper : IDisposable
             [missingGlyphCount, TextWarnings.DescribeLocation(location)],
             location);
         _report.Add(Features.F_TXT_Shaping, FeatureStatus.Approximated, location, MissingGlyphDetail);
+    }
+
+    /// <summary>
+    /// FS-06 §6.3's M1 report for one cell: W5005 once, and the feature entry beside it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Nothing is recorded for a cell with no right-to-left text</b> — the one place this differs
+    /// from <see cref="Report"/>, which writes a <c>rendered</c> entry for a faithful cell. FS-09 §6
+    /// makes <c>rendered</c> the claim that a decision went the FS's way, and <c>F-TXT-rtl</c> is
+    /// "UAX#9 bidi + RTL alignment flip", which this release does not do at all. A Latin cell did
+    /// not exercise it and a <c>rendered</c> row would say the engine had reordered something. So
+    /// the entry exists only where the deviation does, and <c>unsupported</c> is FS-09 §3's status
+    /// for a feature the engine declines rather than approximates: the reordering is not attempted,
+    /// not attempted badly.
+    /// </para>
+    /// <para>
+    /// <b>Once per cell, whatever is in the cell.</b> §6.3 says "once per cell" and the aggregate
+    /// entry says the rest: two right-to-left runs inside one cell are one warning, and two cells
+    /// are two warnings with two locations under one count, which is what lets a reader find them.
+    /// </para>
+    /// </remarks>
+    /// <param name="containsRightToLeft">Whether any character of the cell was strong right-to-left.</param>
+    /// <param name="location">The cell.</param>
+    private void ReportBidi(bool containsRightToLeft, ReportLocation location)
+    {
+        if (!containsRightToLeft)
+        {
+            return;
+        }
+
+        _report.Warn(
+            TextWarnings.RightToLeftDetected,
+            WarningSeverity.Warn,
+            [TextWarnings.DescribeLocation(location)],
+            location);
+        _report.Add(Features.F_TXT_Rtl, FeatureStatus.Unsupported, location, RightToLeftDetail);
     }
 
     /// <summary>
@@ -322,6 +391,7 @@ public sealed class TextShaper : IDisposable
         double penPt = 0.0;
         int missing = 0;
         CjkCoverage cjk = default;
+        bool rightToLeft = false;
 
         for (int index = 0; index < runs.Count; index++)
         {
@@ -334,6 +404,13 @@ public sealed class TextShaper : IDisposable
             {
                 continue;
             }
+
+            // FS-06 §6.3, and here rather than beside the report because this is where the decision
+            // is: the run's characters are read, the answer is "no reordering", and everything below
+            // proceeds as though the text were left-to-right. The cell's warning is written once the
+            // last segment has been read (ShapeCell) — a cadence, not a second decision. A run whose
+            // glyphs are all dropped still counts, because the question is about the text.
+            rightToLeft |= BidiClass.ContainsStrongRightToLeft(text);
 
             ResolvedFont primary = _fonts.Resolve(run.Font, location);
 
@@ -372,7 +449,7 @@ public sealed class TextShaper : IDisposable
             }
         }
 
-        return (new ShapedLine(ops, runAdvancesPt, penPt, missing, shapedRuns), cjk);
+        return (new ShapedLine(ops, runAdvancesPt, penPt, missing, rightToLeft, shapedRuns), cjk);
     }
 
     /// <summary>
@@ -416,7 +493,7 @@ public sealed class TextShaper : IDisposable
 
             // LTR for every run at M1 (FS-06 §6.5). §6.3's M1 rule renders right-to-left text in
             // logical order with dir = ltr, so a script that reads the other way is still ltr here
-            // and W5005 — which is §6.3's, not this change's — is what says so.
+            // and the W5005 ReportBidi wrote for the cell is what says so.
             IrTextDirection.Ltr,
             fontRun.Text,
             glyphs);

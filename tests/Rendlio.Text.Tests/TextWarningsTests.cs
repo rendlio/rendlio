@@ -29,6 +29,7 @@ public sealed partial class TextWarningsTests
         (TextWarnings.MetricCompatibleSubstitution, "info"),
         (TextWarnings.FontNotAvailable, "warn"),
         (TextWarnings.MissingGlyphs, "warn"),
+        (TextWarnings.RightToLeftDetected, "warn"),
         (TextWarnings.CjkTextDetected, "warn"),
         (TextWarnings.FontFileUnreadable, "warn"),
         (TextWarnings.EmbeddingRestricted, "warn"),

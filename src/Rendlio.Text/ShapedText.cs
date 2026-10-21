@@ -111,12 +111,14 @@ public sealed class ShapedLine
         IReadOnlyList<double> runAdvancesPt,
         double advancePt,
         int missingGlyphCount,
+        bool containsRightToLeft,
         IReadOnlyList<ShapedRun> runs)
     {
         Ops = ops;
         RunAdvancesPt = runAdvancesPt;
         AdvancePt = advancePt;
         MissingGlyphCount = missingGlyphCount;
+        ContainsRightToLeft = containsRightToLeft;
         Runs = runs;
     }
 
@@ -154,6 +156,25 @@ public sealed class ShapedLine
     /// </remarks>
     public int MissingGlyphCount { get; }
 
+    /// <summary>
+    /// Whether any character of this segment has Bidi_Class <c>R</c> or <c>AL</c> (FS-06 §6.3).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Per segment for the reason <see cref="MissingGlyphCount"/> is: §6.3's cadence is one W5005
+    /// per <em>cell</em>, and a cell FS-03 wrapped over several segments cannot be answered until
+    /// the last of them has been read. <see cref="ShapedCell.ContainsRightToLeft"/> is the or of
+    /// these and is what the report is written from.
+    /// </para>
+    /// <para>
+    /// Internal, unlike its neighbours, because it is an M1 signal: FS-06's warning table retires
+    /// W5005 at M4, when §6.3's other half reorders the text instead of reporting that it did not.
+    /// A public property outliving the milestone that gave it meaning is the kind of surface a
+    /// consumer would still be compiling against long after it stopped saying anything.
+    /// </para>
+    /// </remarks>
+    internal bool ContainsRightToLeft { get; }
+
     /// <summary>The shaped runs behind <see cref="Ops"/>, carrying the cluster maps.</summary>
     internal IReadOnlyList<ShapedRun> Runs { get; }
 }
@@ -165,14 +186,17 @@ public sealed class ShapedLine
 /// <remarks>
 /// The cell rather than the segment is the unit because FS-06 §6.7 counts missing glyphs "per cell,
 /// one W5004 per cell with the count" — a count that spans segments cannot be reported until the
-/// last of them has been shaped.
+/// last of them has been shaped. FS-06 §6.3's W5005 has the same cadence, "once per cell", for a
+/// reason that is not the same one: there the cell is what the FS declares the unit of the
+/// <em>rule</em> to be, not merely the unit a total is complete over.
 /// </remarks>
 public sealed class ShapedCell
 {
-    internal ShapedCell(IReadOnlyList<ShapedLine> lines, int missingGlyphCount)
+    internal ShapedCell(IReadOnlyList<ShapedLine> lines, int missingGlyphCount, bool containsRightToLeft)
     {
         Lines = lines;
         MissingGlyphCount = missingGlyphCount;
+        ContainsRightToLeft = containsRightToLeft;
     }
 
     /// <summary>The shaped segments, in the order the caller supplied them.</summary>
@@ -183,4 +207,11 @@ public sealed class ShapedCell
     /// when no warning was emitted (FS-06 §6.7).
     /// </summary>
     public int MissingGlyphCount { get; }
+
+    /// <summary>
+    /// Whether any character of the cell has Bidi_Class <c>R</c> or <c>AL</c> — whether W5005 was
+    /// emitted for it (FS-06 §6.3).
+    /// </summary>
+    /// <remarks>Internal for the reason <see cref="ShapedLine.ContainsRightToLeft"/> is.</remarks>
+    internal bool ContainsRightToLeft { get; }
 }

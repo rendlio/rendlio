@@ -95,7 +95,9 @@ internal sealed class ShapingFont : IDisposable
     /// <b>Direction is LTR, unconditionally.</b> FS-06 §6.5 fixes it at M1, and §6.3's M1 rule is
     /// "no reordering … render in logical order, <c>dir = ltr</c>" even for a run whose script reads
     /// right to left. Detecting that case and warning about it is W5005's job, which belongs to
-    /// §6.3 and is a separate change; nothing here reads Bidi_Class or emits that code.
+    /// §6.3 and is <see cref="TextShaper"/>'s: nothing here reads Bidi_Class or emits that code, and
+    /// the buffer is handed the same direction whatever the detector found. That is the rule, not a
+    /// gap in it — the deviation is on the record, and reordering is M4's.
     /// </para>
     /// <para>
     /// <b>No language is set, and none is guessed.</b> HarfBuzz's default language comes from
