@@ -71,8 +71,11 @@ public sealed class TextFixtureRegeneration
     /// </summary>
     /// <remarks>
     /// The "no more" half is what makes an empty <see cref="TextFixtures.Faces"/> a claim rather
-    /// than an omission: the FS-06 §3 fixtures reach step 4 only because steps 1–3 all decline, so a
-    /// stray face under <c>fonts/</c> would quietly change what they exercise.
+    /// than an omission: the FS-06 §3 fixtures reach step 4 only because steps 1–3 all decline, and
+    /// <c>TXT/shape-kern-liga</c> is about what the bundled set does with text, so a stray face
+    /// under <c>fonts/</c> would quietly change what any of them exercises. Set equality carries
+    /// the other direction too: a fixture that <em>should</em> ship a face cannot silently lose
+    /// it either.
     /// </remarks>
     [Fact]
     public void Every_fixture_directory_is_complete()

@@ -1,0 +1,604 @@
+using HarfBuzzSharp;
+using Rendlio.Ir;
+using Rendlio.Report;
+
+namespace Rendlio.Text;
+
+/// <summary>
+/// FS-06 §6's shaping pipeline: styled runs of one visual line segment in, positioned glyphs out,
+/// with every character that no font could draw reported.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>The seven steps.</b> §6.1 character filtering (<see cref="TextFilter"/>), §6.2 script
+/// itemization (<see cref="ScriptItemizer"/>), §6.4 font itemization with the M1 fallback chain
+/// (<c>FontResolver.ResolveScriptFallback</c>), §6.5 shaping with the pinned feature set
+/// (<see cref="ShapingFeatures"/>), §6.6 glyph emission, §6.7 missing-glyph reporting. §6.3 —
+/// bidi detection and W5005 — is a separate change and nothing here reads Bidi_Class or emits that
+/// code; §6.2's spans are its input. §10's W5006 is likewise not this type's.
+/// </para>
+/// <para>
+/// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment, baseline
+/// placement and rotation are FS-03's: the input is one segment FS-03 has already broken, and the
+/// output is in the segment's own coordinates (<see cref="ShapedLine"/>). Super/subscript (§7),
+/// underline and strikethrough (§8) and vertical text (§9) consume what this hands back.
+/// </para>
+/// <para>
+/// <b>One instance per conversion, and it owns unmanaged memory.</b> Each face is opened once and
+/// held (<see cref="ShapingFont"/>), so a sheet shapes thousands of runs against a handful of open
+/// faces — which is also why the type is disposable. It shares the conversion's
+/// <see cref="FontResolver"/> rather than making one, because the memo, the dense
+/// <c>IrFontId</c> sequence and the once-per-conversion warning cadence are that resolver's and a
+/// second one would restart all three.
+/// </para>
+/// <para>
+/// <b>Determinism.</b> Nothing here reads the clock, the environment or a random source. The
+/// Unicode Script property comes from HarfBuzz's own tables rather than from ICU
+/// (<see cref="ScriptItemizer"/>), the shaping buffer is never handed the host's default language
+/// (<see cref="ShapingFont"/>), and every list is built in text order — so shaping the same runs
+/// twice produces byte-identical IR (FS-00 §3 R4).
+/// </para>
+/// <para>
+/// <b>Thread safety.</b> Every public member takes one lock, for the reason
+/// <see cref="FontResolver"/>'s do and one more: a HarfBuzz <c>hb_font_t</c> is not safe to shape
+/// with from two threads at once, and the cache above shares one per face.
+/// </para>
+/// </remarks>
+public sealed class TextShaper : IDisposable
+{
+    /// <summary>
+    /// The detail every <c>F-TXT-shaping</c> <c>approximated</c> occurrence carries. Static,
+    /// because FS-09 §6 makes <c>detail</c> describe the rule that fired rather than the
+    /// occurrence — how many characters, and where, is the W5004 beside it.
+    /// </summary>
+    private const string MissingGlyphDetail =
+        "Characters in this cell have no glyph in the resolved font or in any font of the FS-06 "
+        + "§6.4 fallback chain, and are drawn as the last-resort font's .notdef placeholder "
+        + "(FS-06 §6.7).";
+
+    private readonly object _gate = new();
+    private readonly FontResolver _fonts;
+    private readonly ReportBuilder _report;
+    private readonly Dictionary<int, ShapingFont> _shapingFonts = [];
+
+    private bool _disposed;
+
+    /// <summary>
+    /// Creates a shaper for one conversion.
+    /// </summary>
+    /// <param name="fonts">
+    /// The conversion's font resolver (FS-06 §1). Its ids, its memo and its warning cadence are
+    /// shared with everything else that resolves a font in the same run.
+    /// </param>
+    /// <param name="report">
+    /// The run's accumulator. Its message table must carry <see cref="TextWarnings.Messages"/>, or
+    /// the first W5004 throws.
+    /// </param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public TextShaper(FontResolver fonts, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        ArgumentNullException.ThrowIfNull(report);
+        _fonts = fonts;
+        _report = report;
+    }
+
+    /// <summary>
+    /// Shapes one visual line segment that is the whole of its cell (FS-06 §6).
+    /// </summary>
+    /// <remarks>
+    /// The common case, and the FS's own input: "one visual line segment … consisting of styled
+    /// runs". A cell FS-03 wrapped over several segments goes through
+    /// <see cref="ShapeCell(IReadOnlyList{IReadOnlyList{StyledRun}}, ReportLocation)"/> instead,
+    /// because §6.7 counts missing glyphs per cell and a count cannot be reported before the last
+    /// segment has been shaped.
+    /// </remarks>
+    /// <param name="runs">The segment's styled runs, in logical order. May be empty.</param>
+    /// <param name="location">The cell the runs came from — where the report should say this happened.</param>
+    /// <returns>The shaped segment.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="runs"/> or <paramref name="location"/> is <see langword="null"/>, or a run
+    /// is.
+    /// </exception>
+    /// <exception cref="ArgumentException">A run carries no text, no font key, or no family.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A run's size is not a finite number greater than zero.</exception>
+    /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
+    public ShapedLine Shape(IReadOnlyList<StyledRun> runs, ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(runs);
+        return ShapeCell([runs], location).Lines[0];
+    }
+
+    /// <summary>
+    /// Shapes every visual line segment of one cell (FS-06 §6), and reports the cell's missing
+    /// glyphs once (§6.7).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The cell is the unit because W5004's cadence is "one W5004 per cell with the count": a
+    /// wrapped cell is several segments, and each contributes to one number. Passing the segments
+    /// together is what makes that count complete without a separate end-of-cell call a caller
+    /// could forget — a forgotten one would drop the warning silently, which FS-00 §10 does not
+    /// allow.
+    /// </para>
+    /// <para>
+    /// Each segment is shaped independently: no ligature, kerning pair or cluster spans a line
+    /// break, because FS-03 has already decided where the text divides.
+    /// </para>
+    /// </remarks>
+    /// <param name="segments">The cell's visual line segments, in visual order. May be empty.</param>
+    /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <returns>The shaped cell.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="segments"/> or <paramref name="location"/> is <see langword="null"/>, or a
+    /// segment or run is.
+    /// </exception>
+    /// <exception cref="ArgumentException">A run carries no text, no font key, or no family.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A run's size is not a finite number greater than zero.</exception>
+    /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
+    public ShapedCell ShapeCell(IReadOnlyList<IReadOnlyList<StyledRun>> segments, ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        ArgumentNullException.ThrowIfNull(location);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Validate(segments);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            List<ShapedLine> lines = new(segments.Count);
+            int missing = 0;
+            foreach (IReadOnlyList<StyledRun> segment in segments)
+            {
+                ShapedLine line = ShapeSegment(segment, location);
+                lines.Add(line);
+                missing += line.MissingGlyphCount;
+            }
+
+            Report(missing, location);
+            return new ShapedCell(lines, missing);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            foreach (ShapingFont font in _shapingFonts.Values)
+            {
+                font.Dispose();
+            }
+
+            _shapingFonts.Clear();
+        }
+    }
+
+    /// <summary>
+    /// FS-06 §6.7's report for one cell, and the feature entry that goes with it.
+    /// </summary>
+    /// <remarks>
+    /// The entry is recorded either way. FS-09 §6 makes <c>rendered</c> what a decision that went
+    /// the FS's way owes, and FS-09 §3's convert-mode filter drops it from a conversion report, so
+    /// a faithful cell costs a reader nothing and <c>--diagnose</c> can still say the pipeline ran.
+    /// <c>approximated</c> rather than <c>unsupported</c> when glyphs are missing: the text IS
+    /// drawn, with a documented deviation, which is FS-09 §3's definition of that status.
+    /// </remarks>
+    private void Report(int missingGlyphCount, ReportLocation location)
+    {
+        if (missingGlyphCount == 0)
+        {
+            _report.Add(Features.F_TXT_Shaping, FeatureStatus.Rendered, location);
+            return;
+        }
+
+        _report.Warn(
+            TextWarnings.MissingGlyphs,
+            WarningSeverity.Warn,
+            [missingGlyphCount, TextWarnings.DescribeLocation(location)],
+            location);
+        _report.Add(Features.F_TXT_Shaping, FeatureStatus.Approximated, location, MissingGlyphDetail);
+    }
+
+    /// <summary>Shapes one visual line segment.</summary>
+    private ShapedLine ShapeSegment(IReadOnlyList<StyledRun> runs, ReportLocation location)
+    {
+        List<IrTextOp> ops = [];
+        List<ShapedRun> shapedRuns = [];
+        double[] runAdvancesPt = new double[runs.Count];
+        double penPt = 0.0;
+        int missing = 0;
+
+        for (int index = 0; index < runs.Count; index++)
+        {
+            StyledRun run = runs[index];
+
+            // FS-06 §6.1 first, and once: every offset below — the script spans, the font spans,
+            // the cluster map and IR text.unicode — indexes this string and not the stored one.
+            string text = TextFilter.Filter(run.Text);
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
+            ResolvedFont primary = _fonts.Resolve(run.Font, location);
+
+            foreach (ScriptSpan script in ScriptItemizer.Itemize(text))
+            {
+                foreach (FontRun fontRun in ItemizeFonts(text, script, run.Font, primary, location))
+                {
+                    if (fontRun.Glyphs.Count == 0)
+                    {
+                        // Nothing was drawn — HarfBuzz drops a default-ignorable a font has no
+                        // invisible glyph for. An op with no glyphs paints nothing and carries no
+                        // gid for FS-07 to map, so emitting one would put a line in every golden
+                        // that says only that something was not drawn.
+                        continue;
+                    }
+
+                    ShapedRun shaped = Emit(fontRun, run, index, penPt);
+                    ops.Add(shaped.Op);
+                    shapedRuns.Add(shaped);
+
+                    double advancePt = AdvanceOf(shaped.Op);
+                    runAdvancesPt[index] += advancePt;
+                    penPt += advancePt;
+                    missing += MissingCharacters(shaped);
+                }
+            }
+        }
+
+        return new ShapedLine(ops, runAdvancesPt, penPt, missing, shapedRuns);
+    }
+
+    /// <summary>
+    /// FS-06 §6 step 6 for one shaped (script, font, style) run: turn HarfBuzz's design-unit output
+    /// into an IR <c>text</c> op and its cluster map.
+    /// </summary>
+    private ShapedRun Emit(FontRun fontRun, StyledRun run, int runIndex, double penPt)
+    {
+        ShapedGlyphs shaped = fontRun.Glyphs;
+        double unitsPerEm = FontFor(fontRun.Font).UnitsPerEm;
+
+        List<IrGlyph> glyphs = new(shaped.Count);
+        for (int index = 0; index < shaped.Count; index++)
+        {
+            GlyphPosition position = shaped.Positions[index];
+
+            // FS-06 §6.6's formula, written in its own order: hb_advance / upem × sizePt, and the
+            // offsets likewise. Folding the two factors into one scale is not the same arithmetic —
+            // floating-point multiplication is not associative — and the FS states the formula once,
+            // the same reason FS-06 §4's MDW is written out longhand.
+            //
+            // dy is negated because the two coordinate systems disagree about it and only about it:
+            // HarfBuzz measures a glyph offset with +y UP, and the IR is +y DOWN (FS-00 §6). The
+            // sign is applied to the design-unit integer so that a zero offset stays +0.
+            glyphs.Add(new IrGlyph(
+                (ushort)shaped.Infos[index].Codepoint,
+                position.XAdvance / unitsPerEm * run.SizePt,
+                position.XOffset / unitsPerEm * run.SizePt,
+                -position.YOffset / unitsPerEm * run.SizePt));
+        }
+
+        var op = new IrTextOp(
+            fontRun.Font.IrFontId,
+            run.SizePt,
+            run.Rgba,
+            penPt,
+
+            // The segment's own baseline. FS-03 adds the cell origin and the baseline it computed;
+            // see ShapedLine for the convention and for who consumes it.
+            0.0,
+
+            // LTR for every run at M1 (FS-06 §6.5). §6.3's M1 rule renders right-to-left text in
+            // logical order with dir = ltr, so a script that reads the other way is still ltr here
+            // and W5005 — which is §6.3's, not this change's — is what says so.
+            IrTextDirection.Ltr,
+            fontRun.Text,
+            glyphs);
+
+        return new ShapedRun(runIndex, fontRun.Font, op, ClustersOf(shaped, fontRun.Text));
+    }
+
+    /// <summary>
+    /// FS-06 §6 step 4 — font itemization: shape one script span, then split it wherever the font
+    /// has to change and re-shape the parts.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The unit is the cluster, and clusters exist only after shaping.</b> §6.4 says "walk
+    /// clusters; a maximal contiguous cluster range not covered by the resolved font's cmap is
+    /// re-resolved", so the span is shaped with the resolved font first and a cluster that came back
+    /// as <c>.notdef</c> is the uncovered one. Asking the <c>cmap</c> character by character instead
+    /// would answer a different question and answer it wrongly: Carlito's <c>cmap</c> has no
+    /// U+0301 COMBINING ACUTE ACCENT, yet Carlito draws <c>e</c> + U+0301 perfectly well as a
+    /// composed é — so a character-level walk sends the accent alone to another family and the
+    /// reader gets one font's letter under another font's accent. The cluster is what a font either
+    /// can or cannot draw, which is why the FS names it.
+    /// </para>
+    /// <para>
+    /// <b>The <c>cmap</c> is still the oracle where §6.4 puts it</b> — on the other side of the
+    /// question. Each maximal uncovered range is re-resolved once, as a range, through
+    /// <c>FontResolver.ResolveScriptFallback</c>: §1 steps 3→6 "restricted to fonts covering that
+    /// range", and covering is that resolver's <c>cmap</c> query.
+    /// </para>
+    /// <para>
+    /// <b>Ranges that end on the same face are merged.</b> "Each distinct font produces a separate
+    /// shaping run" splits where the font changes, not where the question was asked — so a Han
+    /// character in a Carlito run, whose chain runs out and comes back to Carlito, does not split
+    /// its span into three. When nothing changes at all the first shaping is kept rather than
+    /// repeated.
+    /// </para>
+    /// </remarks>
+    private List<FontRun> ItemizeFonts(
+        string text,
+        ScriptSpan script,
+        FontKey requested,
+        ResolvedFont primary,
+        ReportLocation location)
+    {
+        string spanText = text.Substring(script.Start, script.Length);
+        ShapedGlyphs shaped = FontFor(primary).Shape(spanText, script.Script);
+        List<ShapedCluster> clusters = ClustersOf(shaped, spanText);
+
+        List<CoverageRange> ranges = CoverageRanges(shaped, clusters, spanText);
+        if (ranges.Count == 1 && !ranges[0].Uncovered)
+        {
+            return [new FontRun(spanText, primary, shaped)];
+        }
+
+        // One re-resolution per uncovered range, then a merge, so that a chain which lands back on
+        // the resolved font leaves the span whole.
+        var fonts = new ResolvedFont[ranges.Count];
+        for (int index = 0; index < ranges.Count; index++)
+        {
+            fonts[index] = ranges[index].Uncovered
+                ? _fonts.ResolveScriptFallback(requested, ScalarsOf(spanText, ranges[index]), location)
+                : primary;
+        }
+
+        List<FontRun> runs = [];
+        int start = 0;
+        for (int index = 0; index < ranges.Count; index++)
+        {
+            bool last = index == ranges.Count - 1;
+            if (!last && fonts[index + 1].IrFontId == fonts[index].IrFontId)
+            {
+                continue;
+            }
+
+            int end = ranges[index].Start + ranges[index].Length;
+            if (start == 0 && end == spanText.Length && fonts[index].IrFontId == primary.IrFontId)
+            {
+                // The whole span, on the font it was already shaped with: keep the first shaping
+                // rather than repeating it.
+                runs.Add(new FontRun(spanText, primary, shaped));
+                break;
+            }
+
+            string runText = spanText[start..end];
+            runs.Add(new FontRun(runText, fonts[index], FontFor(fonts[index]).Shape(runText, script.Script)));
+            start = end;
+        }
+
+        return runs;
+    }
+
+    /// <summary>
+    /// Groups a shaped span's clusters into maximal runs of the same coverage (FS-06 §6.4).
+    /// </summary>
+    /// <remarks>
+    /// A cluster is uncovered when any of its glyphs is <c>.notdef</c>. Any, not all: a cluster that
+    /// drew part of itself and gave up on the rest is a cluster this font cannot draw, and splitting
+    /// inside it is not on the table — the cluster is the unit §6.4 walks.
+    /// </remarks>
+    private static List<CoverageRange> CoverageRanges(
+        ShapedGlyphs shaped,
+        List<ShapedCluster> clusters,
+        string spanText)
+    {
+        if (clusters.Count == 0)
+        {
+            return [new CoverageRange(0, spanText.Length, Uncovered: false)];
+        }
+
+        List<CoverageRange> ranges = [];
+        int start = 0;
+        bool uncovered = IsUncovered(shaped, clusters[0]);
+
+        foreach (ShapedCluster cluster in clusters)
+        {
+            bool clusterUncovered = IsUncovered(shaped, cluster);
+            if (clusterUncovered == uncovered)
+            {
+                continue;
+            }
+
+            ranges.Add(new CoverageRange(start, cluster.TextStart - start, uncovered));
+            start = cluster.TextStart;
+            uncovered = clusterUncovered;
+        }
+
+        ranges.Add(new CoverageRange(start, spanText.Length - start, uncovered));
+        return ranges;
+    }
+
+    private static bool IsUncovered(ShapedGlyphs shaped, ShapedCluster cluster)
+    {
+        for (int glyph = cluster.FirstGlyph; glyph < cluster.FirstGlyph + cluster.GlyphCount; glyph++)
+        {
+            if (shaped.Infos[glyph].Codepoint == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>The code points of one uncovered range — what the chain has to cover to qualify.</summary>
+    private static List<int> ScalarsOf(string spanText, CoverageRange range) =>
+        [.. ScriptItemizer.Scalars(spanText, range.Start, range.Length).Select(static scalar => scalar.Value)];
+
+    /// <summary>
+    /// The cluster map FS-06 §6.6 retains: which characters each group of glyphs came from.
+    /// </summary>
+    /// <remarks>
+    /// HarfBuzz's cluster values are the UTF-16 indices this run was fed, and
+    /// <c>MonotoneCharacters</c> makes them non-decreasing — so a group of glyphs sharing a value
+    /// spans from that value to the next distinct one, and the last group runs to the end of the
+    /// run. The clamps guard a field HarfBuzz owns rather than a case this code can reach: an
+    /// out-of-range cluster would otherwise surface as an exception from <c>Substring</c> in
+    /// whichever consumer read the map, a long way from here.
+    /// </remarks>
+    private static List<ShapedCluster> ClustersOf(ShapedGlyphs shaped, string runText)
+    {
+        List<ShapedCluster> clusters = [];
+        int index = 0;
+
+        while (index < shaped.Count)
+        {
+            uint cluster = shaped.Infos[index].Cluster;
+            int end = index + 1;
+            while (end < shaped.Count && shaped.Infos[end].Cluster == cluster)
+            {
+                end++;
+            }
+
+            int start = ClusterIndex(cluster, runText.Length);
+            int next = end < shaped.Count
+                ? Math.Max(start, ClusterIndex(shaped.Infos[end].Cluster, runText.Length))
+                : runText.Length;
+
+            clusters.Add(new ShapedCluster(start, next - start, index, end - index));
+            index = end;
+        }
+
+        return clusters;
+    }
+
+    /// <summary>One HarfBuzz cluster value as an index into the run's text, bounded by it.</summary>
+    private static int ClusterIndex(uint cluster, int length) =>
+        cluster >= (uint)length ? length : (int)cluster;
+
+    /// <summary>
+    /// How many characters of one shaped run ended as <c>.notdef</c> (FS-06 §6.7).
+    /// </summary>
+    /// <remarks>
+    /// Counted through the cluster map rather than by counting glyph 0s, because W5004's message
+    /// says "character(s)" and a cluster is the group of characters one placeholder stands for. A
+    /// character outside the BMP is one character, not two.
+    /// </remarks>
+    private static int MissingCharacters(ShapedRun run)
+    {
+        int missing = 0;
+        foreach (ShapedCluster cluster in run.Clusters)
+        {
+            bool placeholder = false;
+            for (int glyph = cluster.FirstGlyph; glyph < cluster.FirstGlyph + cluster.GlyphCount; glyph++)
+            {
+                placeholder |= run.Op.Glyphs[glyph].Gid == 0;
+            }
+
+            if (placeholder)
+            {
+                missing += ScriptItemizer.Scalars(run.Text, cluster.TextStart, cluster.TextLength).Count;
+            }
+        }
+
+        return missing;
+    }
+
+    /// <summary>The advance width of one emitted run, in points — FS-06 §8's <c>wRun</c> per run.</summary>
+    private static double AdvanceOf(IrTextOp op)
+    {
+        double advancePt = 0.0;
+        foreach (IrGlyph glyph in op.Glyphs)
+        {
+            advancePt += glyph.AdvPt;
+        }
+
+        return advancePt;
+    }
+
+    /// <summary>The open HarfBuzz face behind one <c>IrFontId</c>, opening it on first use.</summary>
+    private ShapingFont FontFor(ResolvedFont font)
+    {
+        if (_shapingFonts.TryGetValue(font.IrFontId, out ShapingFont? opened))
+        {
+            return opened;
+        }
+
+        opened = ShapingFont.Open(font.FontBytes);
+        _shapingFonts.Add(font.IrFontId, opened);
+        return opened;
+    }
+
+    /// <summary>
+    /// The public boundary's argument check. <see cref="StyledRun"/> validates none of its members,
+    /// for the reason <see cref="FontKey"/> does not: the record is the shape FS-06 §6 declares, and
+    /// this is the call that owns what a usable one is.
+    /// </summary>
+    private static void Validate(IReadOnlyList<IReadOnlyList<StyledRun>> segments)
+    {
+        foreach (IReadOnlyList<StyledRun> segment in segments)
+        {
+            ArgumentNullException.ThrowIfNull(segment);
+            foreach (StyledRun run in segment)
+            {
+                ArgumentNullException.ThrowIfNull(run);
+
+                if (run.Text is null)
+                {
+                    throw new ArgumentException("A styled run carries no text.", nameof(segments));
+                }
+
+                if (run.Font is null)
+                {
+                    throw new ArgumentException("A styled run carries no font request.", nameof(segments));
+                }
+
+                if (string.IsNullOrWhiteSpace(run.Font.Family))
+                {
+                    throw new ArgumentException("A styled run's font request carries no family name.", nameof(segments));
+                }
+
+                // IsFinite first: NaN is neither negative nor zero, so ThrowIfNegativeOrZero waves
+                // it through and every advance the run produced would be NaN — which the IR
+                // validator then reports as a non-finite value from a stage that had already
+                // returned. Same guard, and the same reason, as FS-06 §4's MeasureMaxDigitWidthPx.
+                if (!double.IsFinite(run.SizePt) || run.SizePt <= 0.0)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(segments),
+                        run.SizePt,
+                        "A styled run's font size must be a finite number greater than zero.");
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// One maximal stretch of a script span drawn with a single face, already shaped (FS-06 §6.4).
+    /// </summary>
+    /// <param name="Text">The stretch's own text — what IR <c>text.unicode</c> carries.</param>
+    /// <param name="Font">The face it was shaped with.</param>
+    /// <param name="Glyphs">What that face made of it.</param>
+    private readonly record struct FontRun(string Text, ResolvedFont Font, ShapedGlyphs Glyphs);
+
+    /// <summary>
+    /// One maximal stretch of a shaped span whose clusters agree about whether the font drew them
+    /// (FS-06 §6.4).
+    /// </summary>
+    /// <param name="Start">Index of the first code unit, into the script span's own text.</param>
+    /// <param name="Length">Length in code units.</param>
+    /// <param name="Uncovered">Whether the clusters in it came back as <c>.notdef</c>.</param>
+    private readonly record struct CoverageRange(int Start, int Length, bool Uncovered);
+}

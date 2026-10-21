@@ -108,6 +108,51 @@ public static class TextWarnings
     ]);
 
     /// <summary>
+    /// The <c>{location}</c> hole three FS-06 codes carry inside their own sentence — W5004's
+    /// "in {location}", and W5005's and W5006's when those land.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Named here, beside the table, for the reason <see cref="DescribeStyle"/> is: the three codes
+    /// must spell a place the same way, and a spelling composed at each call site would drift.
+    /// </para>
+    /// <para>
+    /// The structured location travels beside the warning either way — <c>ReportBuilder.Warn</c>
+    /// takes it as its own argument and FS-09 §2 puts sheet, ref and objectId in the report as
+    /// separate fields, which is what a machine reads. This is the human half: the components that
+    /// are present, in FS-09 §2's own order, joined with <c>!</c> the way a sheet-qualified
+    /// reference reads. The sheet name is not quoted and nothing in it is escaped: quoting rules
+    /// are Excel's formula grammar and inventing one here would be a rule the FS does not state,
+    /// while the unambiguous answer is the structured location the warning already carries.
+    /// </para>
+    /// </remarks>
+    /// <param name="location">Where the finding is.</param>
+    /// <returns>The location as one string; never empty, because a location has at least one component.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="location"/> is <see langword="null"/>.</exception>
+    public static string DescribeLocation(ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+
+        List<string> parts = [];
+        if (location.Sheet is { } sheet)
+        {
+            parts.Add(sheet);
+        }
+
+        if (location.Ref is { } reference)
+        {
+            parts.Add(reference);
+        }
+
+        if (location.ObjectId is { } objectId)
+        {
+            parts.Add(objectId);
+        }
+
+        return string.Join('!', parts);
+    }
+
+    /// <summary>
     /// W5009's first argument for one requested style — the <c>{bold/italic}</c> hole.
     /// </summary>
     /// <param name="bold">Whether the request asked for bold.</param>
