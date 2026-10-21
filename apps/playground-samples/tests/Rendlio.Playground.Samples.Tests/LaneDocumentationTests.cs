@@ -1,0 +1,183 @@
+namespace Rendlio.Playground.Samples.Tests;
+
+/// <summary>
+/// The documents that describe this lane still describe it — including the half of the pipeline
+/// that is deliberately not in this repository.
+/// </summary>
+/// <remarks>
+/// The upload leg is the part with no code to go red. Nothing in this tree runs it, nothing in this
+/// tree can test it, and the only thing standing between "documented boundary" and "forgotten step"
+/// is prose that somebody has to keep. So the prose is held to the artefacts it describes.
+/// </remarks>
+public sealed class LaneDocumentationTests
+{
+    [Fact]
+    public void The_lane_readme_documents_both_verbs_and_every_option_the_tool_reads()
+    {
+        // A README that lost an option is a README that describes a different tool. These are the
+        // names a release engineer types and the variables ops sets.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        foreach (string token in new[]
+        {
+            "generate", "fixtures",
+            "--out", "--cli", "--kind", "--base", "--fixtures", "--schema",
+            "CLI_UNDER_TEST", CliKinds.EnvironmentVariable, "PLAY_SAMPLES_BASE_URL",
+        })
+        {
+            readme.ShouldContain(token, Case.Sensitive);
+        }
+    }
+
+    [Fact]
+    public void The_lane_readme_records_the_ops_half_and_why_it_is_not_here()
+    {
+        // FS-16 §3.3 asks for an upload to a public-read container with long-lived cache headers,
+        // and this repository deliberately does not do it: engine-repo CI has no Azure identity and
+        // must not acquire one. A boundary nobody wrote down is a boundary somebody closes by
+        // adding a credential to a workflow.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        readme.ShouldContain("The ops half", Case.Sensitive);
+        readme.ShouldContain("public-read", Case.Sensitive);
+        readme.ShouldContain("Cache-Control: public, max-age=31536000, immutable", Case.Sensitive);
+        readme.ShouldContain("AZURE-CI-WIRING", Case.Sensitive);
+        readme.ShouldContain("PLAY_SAMPLES_BASE_URL", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_lane_readme_states_the_placeholder_rule_and_the_swap_day_coordination()
+    {
+        string readme = LaneFiles.ReadText(LaneFiles.Readme);
+
+        readme.ShouldContain("PLACEHOLDER", Case.Sensitive);
+        readme.ShouldContain("swap day", Case.Sensitive);
+        readme.ShouldContain("B1", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_lane_readme_quotes_the_marker_the_generator_actually_writes()
+    {
+        // The marker is a string constant and the README quotes it. A reworded constant with a
+        // stale quotation beside it is how a reader ends up looking for text the gallery no longer
+        // carries — and this is the text the playground-api suite keys its tripwire on.
+        string readme = LaneFiles.ReadText(LaneFiles.Readme).Replace("\n> ", " ", StringComparison.Ordinal);
+
+        readme.ShouldContain(
+            GalleryDocument.PlaceholderMarker.Trim(),
+            Case.Sensitive,
+            "the README quotes a placeholder marker the generator does not write");
+    }
+
+    [Fact]
+    public void The_apps_readme_lane_map_names_this_lane_and_its_ops_boundary()
+    {
+        // apps/README.md is the map somebody reads to find out what is in this tree. A lane missing
+        // from it is a lane nobody routes reviews for or looks for the pipeline in.
+        string readme = LaneFiles.ReadText(Path.Combine(LaneFiles.Root, "apps", "README.md"));
+
+        readme.ShouldContain("`apps/playground-samples/`", Case.Sensitive);
+        readme.ShouldContain("B2-17", Case.Sensitive);
+        readme.ShouldContain("The upload is not in this repository", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Code_ownership_routes_this_lane_to_the_playground_team()
+    {
+        // CODEOWNERS is last-match-wins and this tree has no `/apps/` catch-all on purpose, so a
+        // lane with no line of its own falls back to the repository-wide owner — which routes a
+        // Lane B review to the engine lead.
+        string owners = LaneFiles.ReadText(Path.Combine(LaneFiles.Root, ".github", "CODEOWNERS"));
+
+        owners.ShouldContain("/apps/playground-samples/", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_publish_workflow_builds_the_gallery_before_it_pushes_the_image()
+    {
+        // The generator is a gate: it refuses an unvalidatable report, an unsupported-content
+        // convert and a missing W9001. A gate that ran after the push would be a report on an image
+        // already in the registry.
+        string workflow = Executable(LaneFiles.ReadText(LaneFiles.PublishWorkflow));
+
+        int generate = workflow.IndexOf(
+            "generate --out artifacts/samples",
+            StringComparison.Ordinal);
+        int push = workflow.IndexOf("docker push \"$IMAGE:$GITHUB_SHA\"", StringComparison.Ordinal);
+
+        generate.ShouldBeGreaterThan(0, "apps-publish.yml no longer builds the sample gallery.");
+        push.ShouldBeGreaterThan(0, "apps-publish.yml no longer pushes the image.");
+        push.ShouldBeGreaterThan(
+            generate,
+            "the push now happens before the gallery is built, so a release that cannot produce an "
+            + "honest gallery would ship anyway.");
+    }
+
+    [Fact]
+    public void The_publish_workflow_runs_the_generator_against_the_image_it_is_about_to_push()
+    {
+        // "Same CLI" (FS-16 §3.3) is only true if the binary comes OUT of the
+        // gated image. A `dotnet run` against a locally built stub would satisfy every other
+        // assertion here and produce a gallery from a binary nobody ships.
+        string workflow = Executable(LaneFiles.ReadText(LaneFiles.PublishWorkflow));
+
+        workflow.ShouldContain("docker create \"$WORKER_TAG\"", Case.Sensitive);
+        workflow.ShouldContain("/opt/rendlio/.", Case.Sensitive);
+        workflow.ShouldContain("--cli \"$CLI_UNDER_TEST\"", Case.Sensitive);
+    }
+
+    [Fact]
+    public void The_publish_workflow_marks_the_gallery_and_uploads_it_whole()
+    {
+        string workflow = Executable(LaneFiles.ReadText(LaneFiles.PublishWorkflow));
+
+        workflow.ShouldContain(
+            "--kind " + CliKinds.StubName,
+            Case.Sensitive,
+            "the publish no longer passes a kind, so the marking depends on an environment nobody "
+            + "wrote down. At swap day this becomes `real` in the same commit that replaces the "
+            + "binary in the image.");
+
+        workflow.ShouldContain("name: samples-gallery", Case.Sensitive);
+        workflow.ShouldContain(
+            "if-no-files-found: error",
+            Case.Sensitive,
+            "a silently empty artifact reads as evidence that a gallery was produced");
+    }
+
+    [Fact]
+    public void The_publish_workflow_still_takes_no_cloud_credential()
+    {
+        // The step this lane added is the one most likely to grow an upload, because uploading is
+        // the obvious next thing to do with the tree it just built. It must not: deploys run from
+        // the ops repository through its own identities.
+        string workflow = LaneFiles.ReadText(LaneFiles.PublishWorkflow);
+
+        foreach (string forbidden in new[] { "azure/login", "AZURE_CLIENT", "client-secret", "az storage" })
+        {
+            workflow.ShouldNotContain(
+                forbidden,
+                Case.Insensitive,
+                $"apps-publish.yml wires '{forbidden}'. Uploading the gallery is the ops repository's "
+                + "step; this workflow produces the artifact and stops.");
+        }
+    }
+
+    [Fact]
+    public void The_committed_served_document_is_still_the_marked_placeholder()
+    {
+        // The flip is swap day's, coordinated with B1 — not this lane's to make quietly. Until then
+        // the document the service embeds stays the placeholder, and this is the row that notices
+        // if a generated gallery is ever committed over it without that coordination.
+        string document = LaneFiles.ReadText(LaneFiles.ServedDocument);
+
+        document.ShouldContain("PLACEHOLDER", Case.Sensitive);
+        document.ShouldNotContain("https://", Case.Sensitive);
+    }
+
+    /// <summary>The text with whole-line comments removed, so a header may name what it forbids.</summary>
+    private static string Executable(string workflow) =>
+        string.Join(
+            '\n',
+            workflow.Split('\n').Where(line => !line.TrimStart().StartsWith('#')));
+}

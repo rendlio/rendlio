@@ -296,6 +296,61 @@ jobs:
           path: artifacts/apps-test-results
           retention-days: 30
 
+      # THE FS-16 §3.3 SAMPLE GALLERY, built from the image that just passed every gate above.
+      # "Same CLI, watermark mode" is literal here: /opt/rendlio is lifted verbatim out of
+      # $WORKER_TAG — the image this workflow is about to push — and the generator invokes it with
+      # rows C1 and C3 of CONFORMANCE.md §1, which are the vectors a real playground job produces.
+      #
+      # A GATE, not a by-product, which is why it sits above the push with everything else that can
+      # say "this release is wrong". The generator refuses a report that does not validate against
+      # schemas/compat-report.v1.schema.json, and a convert that exits >= 2 (unsupported content in
+      # a curated sample is a fixture defect).
+      #
+      # NO --base, deliberately. FS-16 §3.3 does not say where the samples container is published,
+      # so the artifact is host-free and the origin is supplied when ops uploads it
+      # (apps/playground-samples/README.md, "The ops half"). Nothing here reaches a subscription,
+      # and nothing here needs a credential.
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build the release-time sample gallery
+        run: |
+          cid=$(docker create "$WORKER_TAG") \
+            || { echo "::error::could not create a container from the image to lift its CLI out of"; exit 1; }
+          mkdir -p artifacts/cli
+          docker cp "$cid:/opt/rendlio/." artifacts/cli/ \
+            || { echo "::error::the image has no /opt/rendlio to lift"; exit 1; }
+          docker rm "$cid" > /dev/null
+
+          CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/cli/rendlio"
+          test -f "$CLI_UNDER_TEST" || {
+            echo "::error::no rendlio apphost in the CLI directory lifted out of the image"
+            exit 1
+          }
+          chmod +x "$CLI_UNDER_TEST"
+
+          # `stub` until swap day, and stated rather than inherited: it is the tool's own default
+          # too, so writing it here makes the day it becomes `real` a one-line diff in this file
+          # instead of an environment nobody wrote down. The tool refuses `real` against a binary
+          # whose report declares options.stub, so the flip cannot be made early by accident.
+          dotnet run --project apps/playground-samples/src/Rendlio.Playground.Samples -c Release -- \
+            generate --out artifacts/samples --cli "$CLI_UNDER_TEST" --kind stub
+
+          test -s artifacts/samples/samples.v1.json || {
+            echo "::error::the generator reported success and wrote no gallery document"
+            exit 1
+          }
+          find artifacts/samples -type f | sort
+
+      - name: Upload the sample gallery
+        uses: actions/upload-artifact@v4
+        with:
+          name: samples-gallery
+          path: artifacts/samples
+          if-no-files-found: error
+          retention-days: 30
+
       # Only now, and only with the built-in token. `--password-stdin` so the token never appears
       # in a process listing; `github.actor` is the identity the token already belongs to.
       - name: Log in to GHCR

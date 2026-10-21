@@ -1,0 +1,230 @@
+# `apps/playground-samples/` — the FS-16 §3.3 sample gallery
+
+The release-time half of the playground's sample gallery: the public sample workbooks, and the tool
+that converts them **with the same CLI the worker image carries** and writes the
+gallery document the §3.3 endpoint serves.
+
+FS-16 §3.3, quoted: *"Samples are converted at release time by CI (same CLI), stored
+under a public-read `samples` blob container with long-lived cache headers; the endpoint serves a
+static JSON document (no Turnstile, no rate-limit beyond Cloudflare defaults, no queue)."*
+
+**This lane produces the tree. It does not upload it.** See "The ops half" below — that is not an
+omission, it is where the boundary is.
+
+---
+
+## Why this is a lane directory of its own
+
+The obvious home is `apps/playground-api/samples/`, beside the service that serves the gallery. It
+cannot go there, and the reason is mechanical rather than aesthetic:
+
+`tools/licence-gate.Tests/RealRepositoryTests.Every_apps_only_pin_names_every_lane_project_directory_its_group_serves`
+reads the lane roots out of each `apps/` `ItemGroup Label` in the root `Directory.Packages.props`,
+takes every directory under them holding a committed `packages.lock.json`, and requires **every** pin
+in that group to name **every** one of those directories in its `spec/dependency-policy.json`
+`projects` list. A new project directory under `apps/playground-api/` or `apps/converter-worker/`
+therefore reddens that assertion — in the *engine's* own suite, on every PR — until all 44 of
+ADR-010's rows name it. `spec/` is M1-owned and this lane may not edit it (`apps/README.md` rule 1),
+so widening it is an M1-queue item, and filing the lane PR first "just makes the engine's CI red for
+everyone".
+
+`apps/playground-telemetry/` hit this first and its project file carries the same paragraph. A
+sibling lane root is outside that assertion's reach, and the generator resolves **zero** NuGet
+packages, so `DEP008` has nothing to fire on either.
+
+---
+
+## The two verbs
+
+```bash
+# The release-time build. --cli is the binary under test; CLI_UNDER_TEST is the fallback.
+dotnet run --project apps/playground-samples/src/Rendlio.Playground.Samples -- \
+  generate --out artifacts/samples --cli /opt/rendlio/rendlio
+
+# The gallery document with absolute URLs, templated on the container's origin.
+dotnet run --project apps/playground-samples/src/Rendlio.Playground.Samples -- \
+  generate --out artifacts/samples --cli /opt/rendlio/rendlio \
+  --base https://rendlio.com/samples/
+
+# Rebuild the committed sample workbooks from their recipe (writes apps/playground-samples/fixtures).
+dotnet run --project apps/playground-samples/src/Rendlio.Playground.Samples -- fixtures
+```
+
+| Option | Environment fallback | Meaning |
+|---|---|---|
+| `--out` | — | Where the gallery is written. Required. This directory **is** the samples container's content root. |
+| `--cli` | `CLI_UNDER_TEST` | Absolute path of the binary under test. Required. |
+| `--kind` | `CLI_UNDER_TEST_KIND` | `stub` or `real`. Defaults to `stub`. See "The placeholder marking". |
+| `--base` | `PLAY_SAMPLES_BASE_URL` | The absolute `https` origin the §3.3 gallery's URLs are templated on. Optional. |
+| `--fixtures` | — | The sample workbooks. Defaults to this lane's `fixtures/`. |
+| `--schema` | — | The FS-09 report schema. Defaults to `schemas/compat-report.v1.schema.json`. |
+
+Exit codes: `0` success, `1` a refusal (see below), `2` a usage error.
+
+`CLI_UNDER_TEST` / `CLI_UNDER_TEST_KIND` are the CLI-conformance suite's own seam, deliberately
+outside the `RENDLIO_*` family — that namespace is the engine's (FS-00 §2, `CONFORMANCE.md` §3).
+
+---
+
+## What a run writes
+
+```
+<out>/
+  samples.v1.json          the document the service embeds — asset PATHS, no host
+  samples.json             the FS-16 §3.3 gallery — absolute URLs (only with --base)
+  invoice-3p/
+    out.pdf                C1: convert --deterministic --timeout 60 --max-memory 3072
+    report.json            the compatibility report, verbatim, schema v1
+    thumb-1.png            C3: --format png --dpi 96 --pages 1-3 --png-pattern thumb-{page}.png
+    thumb-2.png
+    thumb-3.png
+  budget-charts/…
+  timesheet-wide/…
+```
+
+**Two documents, one run.** `samples.json` is FS-16 §3.3's wire shape exactly — a `samples` array of
+objects with `id`, `title`, `description`, `thumbnailUrl`, `resultUrl` and `reportUrl`, those six and
+no others. `samples.v1.json` is the same entries with `thumbnailPath` / `resultPath` / `reportPath`
+instead: it is the form
+`apps/playground-api/src/Rendlio.Playground.Api/Samples/samples.v1.json` takes, embedded in the
+service and resolved against `PLAY_SAMPLES_BASE_URL` at boot. §3.3 does not say where the samples
+container is published, so that file carries **no host** and a generator that baked one in would be
+inventing infrastructure in the repository. Both come out of one run, so the pair cannot disagree
+about what was converted.
+
+`--base` is therefore optional and the release pipeline does **not** pass one: the artifact it
+uploads is host-free, and the origin is supplied at publish time by whoever knows it.
+
+**The output directory is the container's content root.** Asset paths carry no `samples/` segment of
+their own, because the configured base already names the container — so publishing is "copy this tree
+into the container".
+
+---
+
+## What the generator refuses
+
+Every refusal below is a release-blocking fact, and the tool stages into a scratch directory and only
+moves it into place once every sample has passed — so a refusal leaves no half-built gallery behind
+for an upload step to find.
+
+| Refusal | Why it is not a warning |
+|---|---|
+| A report that does not validate against `schemas/compat-report.v1.schema.json` | The report is served verbatim from a public-read container. A consumer that cannot parse it has no fallback. |
+| `result.exitCode` disagreeing with the process exit code | FS-09 §4 derives the status and the exit code from one ladder, so the pair is fixed. |
+| Exit ≥ 2 on a convert | Exit 2 is `unsupported-content`: a curated sample showing off something the engine cannot render is a fixture defect. 3–5 wrote no document at all. |
+| `--kind real` against a binary whose report declares `options.stub` | See below. |
+
+---
+
+## The placeholder marking, and swap day
+
+Until swap day the binary in the worker image is the contract stub (`apps/stub-cli`), whose PDF is a
+placeholder document honest to the byte about being one. **Nothing produced from it is ever shown as
+real output on the public site.**
+
+So `--kind` defaults to `stub`, and a stub-built gallery opens every `description` with:
+
+> PLACEHOLDER — not a real conversion. Produced by the contract stub, not the Rendlio Sheets engine;
+> nothing here is shown as real output on the public site before swap day.
+
+**The marker is prose, not a member.** B1 mocked FS-16 §3.3's shape from the FS text (FS-17 Open
+decision 1), so a `placeholder` field — on an entry or at the top level — would be a contract change
+dressed up as a warning. The `description` string each entry already has is the right place, and it
+is where the playground-api suite and its README row already look for the word `PLACEHOLDER`.
+
+**What the artifact actually contains today, so nobody reads it as a broken pipeline.** Measured on
+the current stub: each `out.pdf` is a three-page PDF whose only visible text is
+`RENDLIO - STUB OUTPUT`, and each `thumb-N.png` is a valid 1×1-pixel image. There is
+nothing to look at, and that is the honest state of the gallery before swap day — the stub renders
+no workbook and never claimed to. The suite therefore asserts that each asset is a well-formed PDF
+or PNG and deliberately **not** what it depicts: pinning the stub's dimensions or its banner text
+would be writing an implementation detail into the contract this pipeline has to keep across the
+swap.
+
+**And the claim is checked rather than trusted.** `--kind real` is an assertion about the binary; the
+stub declares itself in the report's free-form `options` echo (FS-10 §7 leaves that object
+free-form, which is what makes the declaration the stub's own honesty rather than a field of the
+contract). Passing `--kind real` against the stub is refused outright, so an unmarked stub gallery
+cannot be produced by mistake.
+
+**Swap day is coordinated with B1.** Three things move together: the real CLI replaces
+`/opt/rendlio/rendlio` in the worker image, this pipeline runs with `--kind real`, and the flip of
+the site's gallery from the committed placeholder to the published one is agreed with B1 (the island
+and the `/playground/r/{jobId}` route). Replacing
+`apps/playground-api/src/Rendlio.Playground.Api/Samples/samples.v1.json` with a generated document
+also removes the marker its suite asserts — which is what makes that replacement a deliberate edit
+rather than a silent one.
+
+---
+
+## Determinism, and the one thing that cannot be deterministic
+
+Two runs against one binary produce byte-identical documents, PDFs and thumbnails. That is not
+tidiness: the gallery is uploaded with long-lived cache headers, so a release that rewrote every
+asset for no reason would invalidate every cached copy and re-transfer the lot — and it is the only
+way to tell "the engine changed" from "the pipeline is noisy".
+
+Everything that could make it untrue is closed: the sample order is a declaration order and never a
+directory listing, C1 carries `--deterministic` (FS-00 §3 R4), the child's environment is scrubbed of
+every inherited `RENDLIO_*` and `PLAY_*` variable, and both documents go through one pinned JSON
+writer.
+
+**`report.json` is the exception, and it is exactly one member wide.** FS-09 makes `timings` a
+wall-clock measurement and the schema makes it required, so a byte-identical report is not a promise
+the CLI contract can keep. Rewriting it to a constant is not available either — the report is served
+verbatim, and invented timings would be a lie told to every visitor. The suite therefore asserts
+byte-identity over the whole tree with the reports named as the only expected difference, **and**
+asserts that the reports differ in nothing but `timings`.
+
+---
+
+## Where it runs
+
+`.github/workflows/apps-publish.yml`, after the whole CLI-conformance suite has run against the
+image's own `/opt/rendlio` and before the GHCR push — so a gallery that cannot be built stops the
+release. The step lifts `/opt/rendlio` verbatim out of the gated image, runs `generate` against it,
+and uploads `artifacts/samples` as a workflow artifact.
+
+No Azure login, no secret: everything it does is local to the runner.
+
+---
+
+## The ops half — publishing the gallery
+
+**Not in this repository, deliberately.** Uploading to the `samples` container needs Azure data-plane
+access that engine-repo CI does not have and must not acquire: deploys run from `Rendlio/ops` through
+its own identities (`AZURE-CI-WIRING` §8), and the CI service principal holds no role on the
+playground resource group until a human grants one. `apps-ci.yml` and `apps-publish.yml` both say so
+in their headers, and a PR that adds a cloud credential to either is rejected.
+
+What the ops step consumes and what it has to do:
+
+1. Take the `apps-publish` run's `samples-gallery` artifact — the host-free tree described above.
+2. Upload it into the public-read `samples` blob container **at the container root**, preserving the
+   directory names, with `Cache-Control: public, max-age=31536000, immutable` and the content types
+   `application/json`, `application/pdf` and `image/png`.
+3. Resolve the gallery document for that container's origin — either by re-running `generate` with
+   `--base <origin>` or by resolving `samples.v1.json`'s paths against it — and publish the result as
+   the static `samples.json` the endpoint's CDN serves.
+4. Set `PLAY_SAMPLES_BASE_URL` on the playground API revision to the same origin, ending in `/`. The
+   service refuses to boot on anything that is not an absolute `https` URL ending in `/`.
+
+Step 4 is what ties the two halves together: the committed document carries paths, the container
+carries the assets, and that one setting is the only place the origin is written down.
+
+---
+
+## Fixtures
+
+`fixtures/README.md`. Three workbooks, all of them ours, all reproducible from
+`SampleWorkbooks` — no corpus file is ever a sample: the corpus is not redistributable and lives
+outside this repository (FS-13), and the gallery is served from a public-read container.
+
+---
+
+## Rules that apply here
+
+Everything in `apps/README.md`: rule 1 (the engine's `src/`, `tests/`, `spec/` and FS-01..FS-13 are
+M1-exclusive), the `PLAY_*` namespace, the dependency rule (only packages already pinned **and**
+already recorded), and the test layout. The generator takes no packages at all and the suite takes
+the same four the CLI-conformance suite does.

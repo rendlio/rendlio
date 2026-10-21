@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    apps/playground-samples/tests/Rendlio.Playground.Samples.Tests — the sample-gallery generator's
+    own suite: the fixture set's structure and reproducibility, the FS-16 §3.3 wire shape, the
+    determinism promise (and the one member of the report that cannot keep it), the placeholder
+    placeholder gates, and a cold-cache rehearsal that serves the generated tree over loopback.
+
+    Nested under the lane directory, not under the repo's tests/ tree: that tree is M1-exclusive
+    (apps/README.md rule 1), and apps/.editorconfig grants Given_When_Then method names to exactly
+    this layout — its [*/tests/**.cs] section covers apps/playground-samples/tests/ without an edit.
+    NOT a member of rendlio.sln either: the engine's test-gate floors come from
+    spec/test-assemblies.json, so a Lane B assembly joining it would redden the engine's own suite
+    with TRN007. The lane runs under apps/apps.sln in .github/workflows/apps-ci.yml.
+
+    Every package below is already pinned in the root Directory.Packages.props and recorded in
+    spec/dependency-policy.json with restriction not-in-src; a new one would be an M1-queue item
+    first (apps/README.md, "Dependencies"). They are the same four the CLI-conformance suite takes,
+    so this project adds no package/version pair the engine's own restore does not already warm —
+    which is what keeps the nuspec cross-check in build.yml green without a new restore line.
+    The project under test takes ZERO packages, deliberately; see its project file.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Playground.Samples.Tests</RootNamespace>
+    <AssemblyName>Rendlio.Playground.Samples.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Rendlio.Playground.Samples\Rendlio.Playground.Samples.csproj" />
+  </ItemGroup>
+
+</Project>
