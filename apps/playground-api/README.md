@@ -78,6 +78,16 @@ dotnet format apps/apps.sln --verify-no-changes
 `.github/workflows/apps-ci.yml` runs exactly those on every `apps/**` change, in the `playground`
 job. It needs no Azure login and no secret, and it must stay that way.
 
+The fixture suite runs on a quarter of the box, not on all of it: its `xunit.runner.json` sets
+`maxParallelThreads` to `0.25x`, and the loopback client and the Kestrel it drives both run on
+deadlines this lane chose rather than inherited. Almost every test there boots a real server, so at
+xUnit's default of one collection per core this suite alone starts as many hosts as the box has
+cores — and on a box running several such suites at once (one per worktree) the first request
+of a class was queued past the framework's default timeouts and reported as this lane's correctness,
+in a different set of tests every run (RE-483). Both numbers, and the measurement behind each, are
+in `PlaygroundServer.RequestTimeout` and `PlaygroundServer.ServerIdleTimeout`. Expect the suite to
+be slower here than on an idle box and much faster than it was on a busy one.
+
 The repo-root `Directory.Build.props` applies: warnings are errors, analysis level is
 `latest-Recommended`, lock files are committed, `Platform` is pinned to `AnyCPU` (**never** pass
 `-p:Platform=…`). **Three NuGet packages** in the service project and no more —
