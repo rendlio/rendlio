@@ -112,6 +112,38 @@ public sealed class ConversionLadderTests
     }
 
     [Fact]
+    public async Task Step_2_refuses_a_client_that_waits_for_100_continue_without_asking_for_the_body()
+    {
+        // The other half of RE-549, and the half no row above can see: not THAT the refused body is
+        // read, but WHEN. Kestrel emits the 100 Continue on the first read of a body and only while
+        // nothing of the response has been written — so a rung that answers first can never ask a
+        // waiting client for the upload it has already rejected, and a rung that drains first always
+        // does, all 10 MB of it. Over the harness's ordinary client both orders end with the same 413
+        // in hand, which is exactly why this row exists.
+        //
+        // Nothing here is a duration — the flag says whether the body was asked for, not how long
+        // anything took. Under the deployed data rate, because a caller who stops sending is the
+        // whole shape and the fixture nulls the only thing that drops one: see
+        // ConversionHarness.DeployedRequestBodyDataRate and PostWithheldAsync.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync(
+            also: ConversionHarness.DeployedRequestBodyDataRate);
+
+        WithheldPost post = await harness.PostWithheldAsync(
+            ConversionHarness.Body(ConversionHarness.Workbook(OverTheCap)));
+
+        using HttpResponseMessage response = post.Response;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        await ShouldCarryCode(response, "file_too_large");
+
+        post.BodyWasSent.ShouldBeFalse(
+            "a caller who waits to be told whether to send must be refused without sending");
+
+        harness.Uploads.Count.ShouldBe(0);
+        harness.Queue.Messages.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Step_3_a_caller_out_of_quota_is_429_before_the_body_is_read()
     {
         // The rate check is above the parse, so a caller who is out of allowance is refused without

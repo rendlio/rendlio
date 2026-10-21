@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Rendlio.Playground.Api.Conversions;
 using Rendlio.Playground.Api.Endpoints;
@@ -12,6 +13,17 @@ namespace Rendlio.Playground.Api.Tests;
 /// <param name="Bytes">The body, exactly as it goes on the wire.</param>
 /// <param name="ContentType">The <c>Content-Type</c> header value, boundary included.</param>
 internal readonly record struct MultipartBody(byte[] Bytes, string ContentType);
+
+/// <summary>
+/// What came back from a post whose body the client withheld, and whether the server ever asked for
+/// it.
+/// </summary>
+/// <param name="Response">The answer. The caller owns it.</param>
+/// <param name="BodyWasSent">
+/// Whether the client was asked for the body it was holding back — that is, whether the service
+/// read the upload it had already decided to refuse.
+/// </param>
+internal readonly record struct WithheldPost(HttpResponseMessage Response, bool BodyWasSent);
 
 /// <summary>
 /// The deployed service with the FS-16 §3.1 ladder's four dependencies substituted, and the requests
@@ -76,6 +88,31 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// and the multiplier in <see cref="PostSlowlyAsync"/> is on the far side of it.</para>
     /// </remarks>
     internal static readonly TimeSpan AutomaticDrainWindow = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Puts back the request-body data rate the deployed service runs under, which this fixture
+    /// otherwise nulls.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Read out of the framework rather than written down</b>, because the deployed service
+    /// configures no Kestrel limits at all — so whatever a fresh <see cref="KestrelServerOptions"/>
+    /// carries IS production's value, and a row asserting what a caller receives has to ask under it.
+    /// </para>
+    /// <para><b>Why any row would want it back.</b> <see cref="PlaygroundServer.ServerIdleTimeout"/>
+    /// explains why the fixture nulls this: no clock but the client's should be able to end a
+    /// request, and that is right for every row that posts a body and waits for an answer. It is
+    /// wrong for one question only — what a caller who STOPS sending receives. Nothing else in the
+    /// service drops such a caller, so with no rate in force a rung that reads the body it refused
+    /// waits for the host to stop it: measured, an over-cap <c>Expect: 100-continue</c> post that
+    /// withheld its body sat for the client's full ten-minute deadline and got nothing. Under the
+    /// rate below the same post is answered, envelope and all, in about six seconds. <b>A rate is not
+    /// a wall clock</b> — it drops a peer that has stopped talking and cannot mistake a slow caller
+    /// for a dead one, which is the whole distinction RE-549 turns on.</para>
+    /// </remarks>
+    internal static readonly Action<IServiceCollection> DeployedRequestBodyDataRate =
+        services => services.Configure<KestrelServerOptions>(
+            options => options.Limits.MinRequestBodyDataRate =
+                new KestrelServerOptions().Limits.MinRequestBodyDataRate);
 
     private const string Boundary = "rendlio-test-boundary";
     private const string Crlf = "\r\n";
@@ -369,6 +406,68 @@ internal sealed class ConversionHarness : IAsyncDisposable
         return await Server.Client.SendAsync(request).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Posts a body the client holds back until the server asks for it — <c>Expect: 100-continue</c>
+    /// — and reports whether it was ever asked.
+    /// </summary>
+    /// <param name="body">The body, which may never leave the client.</param>
+    /// <param name="address">The caller's address.</param>
+    /// <param name="path">Which ladder to post to.</param>
+    /// <returns>The answer, and whether the body was sent. The caller owns the response.</returns>
+    /// <remarks>
+    /// <para><b>This is the only shape that can see the ORDER</b> in which a rung answers and drains.
+    /// Over <see cref="Server"/>'s client the body is written before the response is read, so
+    /// answer-then-drain and drain-then-answer both end with the same 413 in hand and differ only in
+    /// when it arrived. A client that waits for <c>100 Continue</c> is the case where the difference
+    /// is the caller's: Kestrel emits that <c>100</c> on the first read of the body and only while
+    /// nothing of the response has been written, so a rung that answers first can never ask, and a
+    /// rung that drains first always does. What the assertion reads is therefore not a duration.</para>
+    /// <para><b>The <c>Expect</c> deadline is the client's, and it is lifted here on purpose.</b>
+    /// <see cref="SocketsHttpHandler"/> waits one second for the <c>100</c> and then sends the body
+    /// regardless, which on a loaded box is a race a row would lose while the service was perfectly
+    /// correct. Raised to <see cref="PlaygroundServer.RequestTimeout"/>, the body moves only if the
+    /// server asks for it — so the row is about the service and not about the scheduler.</para>
+    /// <para><b>A caller of this method must start the harness with
+    /// <see cref="DeployedRequestBodyDataRate"/>.</b> A withheld body means a caller who has stopped
+    /// sending, and the fixture's null data rate means nothing ever drops one — measured, the request
+    /// then sits for the client's full ten-minute deadline and returns nothing at all. That is a
+    /// property of the fixture, not of the service, and the constant puts back the rate that settles
+    /// it.</para>
+    /// <para>Its own client, because that deadline is a handler setting and
+    /// <see cref="PlaygroundServer.Client"/> is shared by every other row in the assembly.</para>
+    /// </remarks>
+    internal async Task<WithheldPost> PostWithheldAsync(
+        MultipartBody body,
+        string address = Address,
+        string path = PlaygroundEndpoints.ConversionsPath)
+    {
+        using var handler = new SocketsHttpHandler
+        {
+            Expect100ContinueTimeout = PlaygroundServer.RequestTimeout,
+        };
+
+        using var client = new HttpClient(handler, disposeHandler: false)
+        {
+            BaseAddress = Server.Client.BaseAddress,
+            Timeout = PlaygroundServer.RequestTimeout,
+        };
+
+        using var content = new WithheldContent(body.Bytes);
+        content.Headers.TryAddWithoutValidation("Content-Type", body.ContentType);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
+        {
+            Content = content,
+        };
+
+        request.Headers.Add(PlaygroundSettings.DefaultClientIpHeader, address);
+        request.Headers.ExpectContinue = true;
+
+        HttpResponseMessage response = await client.SendAsync(request).ConfigureAwait(false);
+
+        return new WithheldPost(response, content.BodyWasSent);
+    }
+
     /// <summary>Stops the server and releases the stubbed transport.</summary>
     /// <returns>A task that completes once both are gone.</returns>
     public async ValueTask DisposeAsync()
@@ -438,6 +537,42 @@ internal sealed class ConversionHarness : IAsyncDisposable
             await Task.Delay(_pause).ConfigureAwait(false);
 
             await stream.WriteAsync(_bytes.AsMemory(head)).ConfigureAwait(false);
+            await stream.FlushAsync().ConfigureAwait(false);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = _bytes.Length;
+            return true;
+        }
+    }
+
+    /// <summary>A body that records whether it was ever asked for, and goes nowhere until it is.</summary>
+    /// <remarks>
+    /// <para><b>The flag is the assertion</b>, and it is set before the first byte moves rather than
+    /// after the last: a write that begins and then fails against a connection the server has
+    /// already abandoned still means the server asked, which is the thing under test.</para>
+    /// <para><see cref="TryComputeLength"/> answers, so the request carries an honest
+    /// <c>Content-Length</c> — without one there is nothing for step 2's header half to refuse and
+    /// the row would be about a different rung.</para>
+    /// </remarks>
+    private sealed class WithheldContent : HttpContent
+    {
+        private readonly byte[] _bytes;
+
+        internal WithheldContent(byte[] bytes)
+        {
+            _bytes = bytes;
+        }
+
+        /// <summary>Whether the server asked for the body — i.e. read what it had already refused.</summary>
+        internal bool BodyWasSent { get; private set; }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            BodyWasSent = true;
+
+            await stream.WriteAsync(_bytes).ConfigureAwait(false);
             await stream.FlushAsync().ConfigureAwait(false);
         }
 

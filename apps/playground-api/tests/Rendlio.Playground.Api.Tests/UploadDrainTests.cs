@@ -90,6 +90,27 @@ public sealed class UploadDrainTests
     }
 
     [Fact]
+    public async Task A_caller_who_hangs_up_mid_drain_stops_the_drain_where_they_hung_up()
+    {
+        // The row above proves the drain does not FAULT on a caller who has gone; this one proves it
+        // is handed the token at all — and no other row can. Drop the token from the read and every
+        // assertion in this class still holds: nothing faults, the arithmetic rows pass their bounds,
+        // and a drain that has lost its caller reads on to the full 10 MB allowance with the response
+        // long since committed and nobody at the other end. The stream honours whatever token it is
+        // given, the way a real body does, so what this measures is whether it is given one.
+        using var hungUp = new CancellationTokenSource();
+
+        var body = new EndlessStream(hungUp);
+        var context = new DefaultHttpContext();
+        context.Request.Body = body;
+
+        await UploadForm.DrainAsync(context.Request, hungUp.Token);
+
+        body.BytesRead.ShouldBeGreaterThan(0, "the drain never read anything at all");
+        body.BytesRead.ShouldBeLessThan(Allowance, "the drain read on past a caller who had gone");
+    }
+
+    [Fact]
     public async Task A_declared_body_larger_than_the_cap_is_drained_to_what_it_declared()
     {
         // The 11 MB row (FS-16 §13 play-oversized-11mb) as arithmetic. A drain bounded by the cap
@@ -138,8 +159,24 @@ public sealed class UploadDrainTests
     }
 
     /// <summary>A body that never ends, so that the drain's own ceiling is the only one in force.</summary>
+    /// <remarks>
+    /// It honours the token it is handed, the way a real body does. That is what lets one row here
+    /// ask whether the drain hands it one at all — a claim no other row can see, because a drain that
+    /// dropped the token would still never fault.
+    /// </remarks>
     private sealed class EndlessStream : Stream
     {
+        private readonly CancellationTokenSource? _hangUp;
+
+        /// <param name="hangUp">
+        /// Cancelled once the first read has been served, standing in for a caller who goes away
+        /// mid-drain. Null for a caller who simply never stops sending.
+        /// </param>
+        internal EndlessStream(CancellationTokenSource? hangUp = null)
+        {
+            _hangUp = hangUp;
+        }
+
         internal long BytesRead { get; private set; }
 
         public override bool CanRead => true;
@@ -160,7 +197,14 @@ public sealed class UploadDrainTests
             Memory<byte> buffer,
             CancellationToken cancellationToken = default)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return ValueTask.FromCanceled<int>(cancellationToken);
+            }
+
             BytesRead += buffer.Length;
+            _hangUp?.Cancel();
+
             return ValueTask.FromResult(buffer.Length);
         }
 
