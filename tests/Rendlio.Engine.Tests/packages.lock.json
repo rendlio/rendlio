@@ -214,6 +214,7 @@
         "dependencies": {
           "HarfBuzzSharp": "[8.3.1.1, )",
           "Rendlio.Ir": "[1.0.0, )",
+          "Rendlio.Model": "[1.0.0, )",
           "Rendlio.Ooxml": "[1.0.0, )",
           "Rendlio.Report": "[1.0.0, )",
           "SkiaSharp": "[3.119.0, )"

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Rendlio.Model;
 using Rendlio.Ooxml;
 using Rendlio.Report;
 
@@ -164,15 +165,28 @@ internal static class ShapedRuns
     /// <summary>One styled run.</summary>
     /// <param name="text">The text, as a workbook would store it.</param>
     /// <param name="family">The family to request.</param>
-    /// <param name="sizePt">The em size.</param>
+    /// <param name="sizePt">The em size the run asks for — never the reduced one (FS-06 §7).</param>
     /// <param name="bold">Whether to ask for bold.</param>
+    /// <param name="vertAlign">What the run's <c>vertAlign</c> says (FS-01 §5, §6.4).</param>
     /// <returns>The run.</returns>
     internal static StyledRun Of(
         string text,
         string family = BundledFamily,
         double sizePt = SizePt,
-        bool bold = false) =>
-        new(text, new FontKey(family, bold, Italic: false), sizePt, Rgba);
+        bool bold = false,
+        VertAlignKind vertAlign = VertAlignKind.Baseline) =>
+        new(text, new FontKey(family, bold, Italic: false), sizePt, Rgba, vertAlign);
+
+    /// <summary>The styled runs one of FS-06 §7's fixture cells declares.</summary>
+    /// <remarks>
+    /// The fixture's own declaration, turned into shaping input — so the committed workbook and the
+    /// runs the assertions shape come from one place and cannot describe different text. FS-01 §6 is
+    /// what will read the workbook and produce these for real; until it is merged this is the seam.
+    /// </remarks>
+    /// <param name="cell">One of <c>TextFixtures.VertAlignCells</c>.</param>
+    /// <returns>The runs, in the cell's own order.</returns>
+    internal static StyledRun[] OfCell(IReadOnlyList<FixtureRichRun> cell) =>
+        [.. cell.Select(static rich => Of(rich.Text, sizePt: rich.SizePt, vertAlign: rich.VertAlign))];
 }
 
 /// <summary>The <c>features[]</c> shapes the faithful paths of FS-06 §1 produce.</summary>

@@ -1,7 +1,7 @@
 namespace Rendlio.Text.Tests;
 
 /// <summary>
-/// The numbers FS-06 §6's assertions are held to, read out of the vendored
+/// The numbers FS-06 §6's and §7's assertions are held to, read out of the vendored
 /// <c>Carlito-Regular.ttf</c>'s own binary tables.
 /// </summary>
 /// <remarks>
@@ -11,8 +11,9 @@ namespace Rendlio.Text.Tests;
 /// <c>GSUB</c>'s <c>liga</c> lookup for the ligature and <c>GPOS</c>'s <c>kern</c> lookup for the
 /// pair adjustment — and not from anything this repository shapes. That is the whole point: an
 /// oracle taken from the code under test proves only that the code agrees with itself.
-/// <c>spec/fixtures/TXT/shape-kern-liga/README.md</c> records where each number came from, down to
-/// the lookup index.
+/// <c>spec/fixtures/TXT/shape-kern-liga/README.md</c> and
+/// <c>spec/fixtures/TXT/vertalign-super-sub/README.md</c> record where each number came from, down
+/// to the lookup index.
 /// </para>
 /// <para>
 /// They are pinned to <c>Assets/manifest.json</c>'s Carlito 1.104, whose digest
@@ -39,6 +40,25 @@ internal static class CarlitoTables
 
     /// <summary><c>cmap</c>: U+0069 LATIN SMALL LETTER I.</summary>
     internal const ushort SmallI = 98;
+
+    /// <summary><c>cmap</c>: U+0078 LATIN SMALL LETTER X — the base of FS-06 §7's x².</summary>
+    internal const ushort SmallX = 138;
+
+    /// <summary>
+    /// <c>cmap</c>: U+0032 DIGIT TWO — the character FS-06 §7's fixture raises and lowers.
+    /// </summary>
+    /// <remarks>
+    /// FS-06 §6.5's feature set carries no <c>sups</c> or <c>subs</c>, and §7 states a scale and a
+    /// shift rather than a substitution, so a superscript <c>2</c> draws <b>this</b> glyph at
+    /// two-thirds size — not U+00B2 and not a <c>sups</c> variant of it.
+    /// </remarks>
+    internal const ushort DigitTwo = 401;
+
+    /// <summary><c>cmap</c>: U+0048 LATIN CAPITAL LETTER H — the base of FS-06 §7's H₂O.</summary>
+    internal const ushort CapitalH = 15;
+
+    /// <summary><c>cmap</c>: U+004F LATIN CAPITAL LETTER O.</summary>
+    internal const ushort CapitalO = 27;
 
     /// <summary>
     /// <c>GSUB</c> lookup 37 (type 4, LigatureSubst) under <c>latn/dflt</c>: <c>f</c> + <c>i</c>
@@ -138,6 +158,23 @@ internal static class CarlitoTables
 
     /// <summary><c>hmtx</c> advance of <see cref="FiLigature"/>.</summary>
     internal const int AdvanceFiLigature = 1084;
+
+    /// <summary><c>hmtx</c> advance of <see cref="SmallX"/>.</summary>
+    internal const int AdvanceX = 887;
+
+    /// <summary><c>hmtx</c> advance of <see cref="DigitTwo"/>.</summary>
+    /// <remarks>
+    /// The same number as <see cref="AdvanceNotdef"/>, which is coincidence and not an alias — the
+    /// two are different glyphs and the assertions that use this one check the gid as well, because
+    /// the advance alone could not tell a raised <c>2</c> from a raised placeholder.
+    /// </remarks>
+    internal const int AdvanceTwo = 1038;
+
+    /// <summary><c>hmtx</c> advance of <see cref="CapitalH"/>.</summary>
+    internal const int AdvanceH = 1276;
+
+    /// <summary><c>hmtx</c> advance of <see cref="CapitalO"/>.</summary>
+    internal const int AdvanceO = 1356;
 
     /// <summary><c>hmtx</c> advance of <see cref="Notdef"/>.</summary>
     internal const int AdvanceNotdef = 1038;
