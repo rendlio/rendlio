@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Rendlio.Playground.Api.Jobs;
 using Rendlio.Playground.Worker;
@@ -25,16 +24,10 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 [Trait(PlaygroundFixtures.RowTraitName, PlaygroundFixtures.HostileZipbomb)]
 public sealed class PlayHostileZipbombTests(ServiceEmulator emulator)
 {
-    private static ServiceStackOptions Hostile => new()
-    {
-        WithWorker = true,
-        StubHooks = [(StubCliBinary.ExitHook, "4")],
-    };
-
     [ServiceFact]
     public async Task Play_hostile_zipbomb_is_failed_resource_limit()
     {
-        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, Hostile);
+        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, SharedStacks.ExitsFourOptions);
 
         string jobId = await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), "bomb.xlsx");
 
@@ -51,7 +44,7 @@ public sealed class PlayHostileZipbombTests(ServiceEmulator emulator)
     [ServiceFact]
     public async Task Play_hostile_zipbomb_the_consumer_survives_it_and_takes_the_next_message()
     {
-        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, Hostile);
+        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, SharedStacks.ExitsFourOptions);
 
         string first = await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), "bomb.xlsx");
         using (JsonDocument failed = await stack.AwaitTerminalAsync(first))
@@ -78,7 +71,7 @@ public sealed class PlayHostileZipbombTests(ServiceEmulator emulator)
         // FS-16 §5 step 9's tmpfs lifecycle, at the place it matters most: the job that failed. A
         // worker that only cleaned up after success would fill a 512 MiB tmpfs with exactly the
         // inputs an attacker chooses.
-        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, Hostile);
+        ServiceStack stack = await emulator.SharedAsync(SharedStacks.ExitsFour, SharedStacks.ExitsFourOptions);
 
         string jobId = await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), "bomb.xlsx");
 
@@ -87,14 +80,15 @@ public sealed class PlayHostileZipbombTests(ServiceEmulator emulator)
             failed.RootElement.GetProperty("status").GetString().ShouldBe(JobStatusWire.Failed);
         }
 
-        Directory.Exists(Path.Combine(stack.WorkRoot, jobId)).ShouldBeFalse(
-            "the per-job directory goes in a finally, on every path");
-
-        // The whole root, not just this job's directory: the composition is shared with this row's
-        // other assertions, so anything any of them left behind shows up here too — which is the
-        // stronger reading of "tmpfs cleaned" and the one a 512 MiB tmpfs actually needs.
-        Directory.GetFileSystemEntries(stack.WorkRoot).ShouldBeEmpty(
-            "and nothing else is left in the work root either");
+        // POLLED, not read once. ROUND 1 [Medium]: FS-16 §5 step 9 has two halves and the message
+        // delete is the FIRST — the tmpfs sweep is in the `finally` that follows it — so an empty
+        // queue is observable while the directory is still there. Reading it once made a green run a
+        // matter of which of the two won the race.
+        //
+        // The whole root and not just this job's directory: the composition is shared with this row's
+        // other assertions, so anything any of them left behind shows up here too — the stronger
+        // reading of "tmpfs cleaned", and the one a 512 MiB tmpfs actually needs.
+        await ServiceStack.AwaitSweptAsync(stack.WorkRoot, jobId);
     }
 }
 
@@ -119,30 +113,17 @@ public sealed class PlayHostileZipbombTests(ServiceEmulator emulator)
 [Trait(PlaygroundFixtures.RowTraitName, PlaygroundFixtures.TimeoutFile)]
 public sealed class PlayTimeoutFileTests(ServiceEmulator emulator)
 {
-    /// <summary>The CLI budget this row shortens the invocation to.</summary>
-    private static readonly TimeSpan ShortCliTimeout = TimeSpan.FromSeconds(1);
-
-    /// <summary>How long the child pretends to work — comfortably past the budget above.</summary>
-    private static readonly TimeSpan PathologicalWork = TimeSpan.FromMilliseconds(1_800);
-
-    /// <summary>The composition: a consumer whose every child overruns a one-second budget.</summary>
-    private static ServiceStackOptions Pathological => new()
-    {
-        WithWorker = true,
-        CliTimeout = ShortCliTimeout,
-        StubHooks =
-        [
-            (StubCliBinary.SleepHook,
-             ((int)PathologicalWork.TotalMilliseconds).ToString(CultureInfo.InvariantCulture)),
-        ],
-    };
-
     [ServiceFact]
     public async Task Play_timeout_file_is_failed_timeout_and_not_failed_resource_limit()
     {
+        // The budget and the child's overrun are SharedStacks.OverrunsTimeoutOptions', not this
+        // row's: a key names a composition, so the composition has to come from the key. ROUND 1
+        // [Medium] — this row and play-hostile-zipbomb each built their own options under a shared
+        // key, which left the two properties written for those keys dead and both compositions on
+        // the deployed ten-POSTs-an-hour allowance.
         ServiceStack stack = await emulator.SharedAsync(
             SharedStacks.OverrunsTimeout,
-            Pathological);
+            SharedStacks.OverrunsTimeoutOptions);
 
         string jobId = await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), "pathological.xlsx");
 

@@ -53,6 +53,8 @@ public sealed class ServiceEmulator : IAsyncLifetime
     private readonly List<string> _tables = [];
     private readonly List<(string Container, string Name)> _blobs = [];
     private readonly Dictionary<string, Task<ServiceStack>> _shared = new(StringComparer.Ordinal);
+    private HttpClient? _deployedClient;
+    private Task<PlaygroundUnderTest>? _deployed;
     private readonly Lock _gate = new();
 
     private static readonly Lazy<bool> Probe =
@@ -91,7 +93,10 @@ public sealed class ServiceEmulator : IAsyncLifetime
     /// </remarks>
     public async Task InitializeAsync()
     {
-        if (SkipReason is not null)
+        // Nothing on the deployed leg: no row that reads storage runs there, and creating this
+        // suite's containers against whatever emulator the runner happens to have would be work
+        // nobody asked for. See StagingLeg.
+        if (StagingLeg.IsConfigured || SkipReason is not null)
         {
             return;
         }
@@ -150,6 +155,43 @@ public sealed class ServiceEmulator : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// The playground a both-legs row talks to: this suite's own host, or the deployed one.
+    /// </summary>
+    /// <param name="key">Which shared composition to use in process. Ignored on the deployed leg.</param>
+    /// <param name="options">What that key means. Ignored on the deployed leg.</param>
+    /// <returns>The service under test.</returns>
+    /// <remarks>
+    /// <para>Only the three rows FS-16 §13 leaves reachable without a credential go through here —
+    /// <see cref="StagingLeg"/> lists them and says why the rest cannot. Everything else takes a
+    /// <see cref="ServiceStack"/> directly and carries <see cref="ServiceFactAttribute"/>, which
+    /// skips on the deployed leg with a reason that names the variable.</para>
+    /// <para>One client for the whole process on the deployed leg, probed once against
+    /// <c>/health</c>: a base URL that is wrong should fail saying so, rather than turning every row
+    /// into its own confusing refusal. In process there is nothing to cache — <see cref="SharedAsync"/>
+    /// already holds the stack, and the wrapper is a field and a bool.</para>
+    /// </remarks>
+    internal async Task<PlaygroundUnderTest> PlaygroundAsync(string key, ServiceStackOptions options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (!StagingLeg.IsConfigured)
+        {
+            return PlaygroundUnderTest.InProcess(await SharedAsync(key, options).ConfigureAwait(false));
+        }
+
+        Task<PlaygroundUnderTest> opening;
+        lock (_gate)
+        {
+            _deployedClient ??= StagingLeg.CreateClient();
+            _deployed ??= PlaygroundUnderTest.DeployedAsync(_deployedClient);
+            opening = _deployed;
+        }
+
+        return await opening.ConfigureAwait(false);
+    }
+
     /// <summary>Creates a queue nothing else in this process will touch, and registers it.</summary>
     /// <param name="role">What the queue is for, so a leftover says which row left it.</param>
     /// <returns>The queue's name.</returns>
@@ -202,6 +244,13 @@ public sealed class ServiceEmulator : IAsyncLifetime
         }
 
         _shared.Clear();
+
+        if (_deployedClient is { } deployed)
+        {
+            deployed.Dispose();
+            _deployedClient = null;
+            _deployed = null;
+        }
 
         if (SkipReason is not null)
         {
@@ -461,14 +510,18 @@ public sealed class ServiceIntegrationSuite : ICollectionFixture<ServiceEmulator
 /// <remarks>
 /// Distinct from <c>AzuriteFactAttribute</c> because the probe behind it is wider — blobs, queues and
 /// tables rather than blobs alone. The skip DECISION is the same function; see
-/// <see cref="ServiceEmulator.SkipReason"/>.
+/// <see cref="ServiceEmulator.SkipReason"/>. It also skips on the promote gate's DEPLOYED leg, where
+/// the three rows that can still run carry <see cref="DeployedFactAttribute"/> instead.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class ServiceFactAttribute : FactAttribute
 {
-    /// <summary>Initialises the attribute, reading the probe once for the process.</summary>
+    /// <summary>Initialises the attribute, reading both decisions once for the process.</summary>
     public ServiceFactAttribute()
     {
-        Skip = ServiceEmulator.SkipReason;
+        // The deployed leg first: on it the emulator's answer is irrelevant, and the reason a row
+        // does not run there is not "no storage" but "a caller of a deployed service cannot see what
+        // this row asserts about".
+        Skip = StagingLeg.InProcessSkipReason ?? ServiceEmulator.SkipReason;
     }
 }

@@ -487,6 +487,47 @@ internal sealed class ServiceStack : IAsyncDisposable
             + "never ran and steps 7 and 8 cannot be asserted");
     }
 
+    /// <summary>
+    /// Polls until FS-16 §5 step 9's tmpfs sweep has run, then asserts the work root is empty.
+    /// </summary>
+    /// <param name="workRoot">The consumer's <c>PLAY_WORK_ROOT</c>.</param>
+    /// <param name="jobId">The job whose per-job directory must be gone.</param>
+    /// <returns>A task that completes when both are true, or fails saying which was not.</returns>
+    /// <remarks>
+    /// <para>Step 9 has two halves and the QUEUE DELETE is the first: the sweep runs in the
+    /// <c>finally</c> after it. So a queue at depth 0 — which is all
+    /// <see cref="AwaitRetiredAsync"/> can wait for — is observable while the directory is still
+    /// there, and reading it once made this a race.</para>
+    /// <para>The failure message names the other way it can end, because the worker tolerates it
+    /// deliberately: <c>DeleteWorkDirectory</c> logs and swallows <see cref="IOException"/> and
+    /// <see cref="UnauthorizedAccessException"/>, so a recursive delete that loses a race with a
+    /// file scanner leaves the directory for good. That is a real red on the claim "tmpfs cleaned",
+    /// and it should read as one rather than as a timeout nobody can place.</para>
+    /// </remarks>
+    internal static async Task AwaitSweptAsync(string workRoot, string jobId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        string perJob = Path.Combine(workRoot, jobId);
+        var elapsed = Stopwatch.StartNew();
+
+        while (elapsed.Elapsed < TerminalTimeout
+            && (Directory.Exists(perJob) || Directory.GetFileSystemEntries(workRoot).Length != 0))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100)).ConfigureAwait(false);
+        }
+
+        Directory.Exists(perJob).ShouldBeFalse(
+            $"FS-16 §5 step 9 did not remove {perJob} within {TerminalTimeout.TotalSeconds:0} s of "
+            + "the message being deleted. The worker sweeps in a finally on every path, and it "
+            + "SWALLOWS an IOException while doing so — so a directory still here is either that "
+            + "swallow or a sweep that never ran.");
+
+        Directory.GetFileSystemEntries(workRoot).ShouldBeEmpty(
+            "and nothing else is left in the work root either");
+    }
+
     /// <summary>Stops both hosts and releases the stubbed transport and the work root.</summary>
     /// <returns>A task that completes once both ports are released.</returns>
     public async ValueTask DisposeAsync()
@@ -594,21 +635,24 @@ internal sealed class ServiceStack : IAsyncDisposable
                     var composed = WorkerSettings.Read(
                         new ConfigurationBuilder().AddInMemoryCollection(configuration).Build());
 
+                    // Named, every one. ROUND 1 [Low]: fourteen positional arguments of which
+                    // four are `string?` and two are `bool` would re-map silently if that
+                    // constructor were ever reordered, and the compiler would say nothing.
                     builder.Services.AddSingleton(new WorkerSettings(
-                        composed.ConvertCli,
-                        composed.DiagnoseCli,
-                        composed.ConversionsQueue,
-                        composed.WorkRoot,
-                        composed.PoisonDequeues,
-                        composed.HardKill,
-                        timeout,
-                        composed.EmailsQueue,
-                        composed.ThumbnailPages,
-                        composed.ThumbnailDpi,
-                        composed.CorpusInboxEnabled,
-                        composed.CorpusCopyFailed,
-                        composed.StorageAccount,
-                        composed.StorageEmulator));
+                        convertCli: composed.ConvertCli,
+                        diagnoseCli: composed.DiagnoseCli,
+                        conversionsQueue: composed.ConversionsQueue,
+                        workRoot: composed.WorkRoot,
+                        poisonDequeues: composed.PoisonDequeues,
+                        hardKill: composed.HardKill,
+                        cliTimeout: timeout,
+                        emailsQueue: composed.EmailsQueue,
+                        thumbnailPages: composed.ThumbnailPages,
+                        thumbnailDpi: composed.ThumbnailDpi,
+                        corpusInboxEnabled: composed.CorpusInboxEnabled,
+                        corpusCopyFailed: composed.CorpusCopyFailed,
+                        storageAccount: composed.StorageAccount,
+                        storageEmulator: composed.StorageEmulator));
                 }
 
                 if (settings.StubHooks.Count != 0)

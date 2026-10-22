@@ -32,18 +32,35 @@ public sealed class PlaySamplesGalleryTests(ServiceEmulator emulator)
         disabled.ShouldBe(enabled, "the gallery is the kill switch's fallback content, not its subject");
     }
 
-    [ServiceFact]
+    /// <remarks>
+    /// One of the three rows that carry the promote gate's DEPLOYED leg (see <see cref="StagingLeg"/>).
+    /// The gallery is ungated by construction, so this is the same question against a deployed
+    /// revision as against this process's host — and on a promote it is the more interesting one,
+    /// because the URLs a deployed revision serves depend on the <c>PLAY_SAMPLES_BASE_URL</c> that
+    /// revision was given rather than on the committed document alone.
+    /// </remarks>
+    [DeployedFact]
     public async Task Play_samples_gallery_every_sample_url_resolves_to_an_absolute_address()
     {
         // "Sample URLs resolve" as a property of the document, not of a network: the island puts
         // these straight into an <a href>, and a relative or malformed one is a dead link on the
         // marketing site rather than a failed request anyone would see in a log.
-        string document = await GalleryAsync(playgroundEnabled: true);
+        PlaygroundUnderTest playground = await emulator.PlaygroundAsync(
+            SharedStacks.Api,
+            SharedStacks.ApiOptions);
+
+        string document;
+        using (HttpResponseMessage response = await playground.Client.GetAsync(
+            new Uri(PlaygroundEndpoints.SamplesPath, UriKind.Relative)))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, playground.ToString());
+            document = await response.Content.ReadAsStringAsync();
+        }
 
         using var gallery = JsonDocument.Parse(document);
 
         JsonElement[] samples = [.. gallery.RootElement.GetProperty("samples").EnumerateArray()];
-        samples.ShouldNotBeEmpty();
+        samples.ShouldNotBeEmpty(playground.ToString());
 
         foreach (JsonElement sample in samples)
         {
@@ -53,9 +70,9 @@ public sealed class PlaySamplesGalleryTests(ServiceEmulator emulator)
             foreach (string field in (string[])["thumbnailUrl", "resultUrl", "reportUrl"])
             {
                 string url = sample.GetProperty(field).GetString().ShouldNotBeNull();
-                Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed).ShouldBeTrue(url);
+                Uri.TryCreate(url, UriKind.Absolute, out Uri? parsed).ShouldBeTrue(url + " @ " + playground);
                 parsed.ShouldNotBeNull();
-                parsed.Scheme.ShouldBe(Uri.UriSchemeHttps, url);
+                parsed.Scheme.ShouldBe(Uri.UriSchemeHttps, url + " @ " + playground);
             }
         }
     }
@@ -211,15 +228,14 @@ public sealed class PlayRateLimit11ThTests(ServiceEmulator emulator)
 
         PlaygroundSettings.DefaultRatePerHour.ShouldBe(10, "the row's arithmetic is FS-16 §8.2's");
 
+        // SubmitAsync and not PostAsync: it asserts the 202 itself AND registers the job for
+        // teardown. ROUND 1 [Medium] — the ten accepted uploads here plus one more in
+        // play-killswitch-body were the twelve `uploads/{jobId}/in.xlsx` blobs a run used to leave
+        // behind on an ambient emulator, against this row's own claim that they are "all torn down
+        // with it".
         for (int request = 1; request <= PlaygroundSettings.DefaultRatePerHour; request++)
         {
-            using HttpResponseMessage accepted = await stack.PostAsync(
-                ConversionHarness.Body(StubCliBinary.ThreeSheetWorkbook()),
-                Caller);
-
-            accepted.StatusCode.ShouldBe(
-                HttpStatusCode.Accepted,
-                $"request {request} is inside the hourly allowance");
+            await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), address: Caller);
         }
 
         using HttpResponseMessage refused = await stack.PostAsync(
@@ -241,12 +257,7 @@ public sealed class PlayRateLimit11ThTests(ServiceEmulator emulator)
     {
         await using ServiceStack stack = await ServiceStack.StartAsync(emulator);
 
-        using (HttpResponseMessage accepted = await stack.PostAsync(
-            ConversionHarness.Body(StubCliBinary.ThreeSheetWorkbook()),
-            Caller))
-        {
-            accepted.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        }
+        await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook(), address: Caller);
 
         TableClient table = ServiceEmulator.Tables().GetTableClient(stack.RateLimitsTable);
 

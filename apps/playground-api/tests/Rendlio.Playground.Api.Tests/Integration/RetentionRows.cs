@@ -137,11 +137,18 @@ public sealed class PlayTtlCleanupTests(ServiceEmulator emulator)
     {
         using var metrics = new CleanupMetrics();
 
-        // The job's own client options, so the sweep speaks the version the deployed job speaks.
-        var service = new BlobServiceClient(
-            ServiceEmulator.ConnectionString,
-            new BlobClientOptions(BlobTtlCleaner.ServiceVersion));
+        // The suite's one client, not a fresh one. ROUND 1 [Low]: ServiceEmulator.Blobs()'s remarks
+        // record why a per-call client is the practice to avoid here, and this file was the one
+        // exception to it. The version the sweep speaks is unchanged, and that is now a CHECKED fact
+        // rather than a coincidence of two constants that happen to agree — the cleanup job pins its
+        // own and the API pins its own, and a bump to either alone would make this row assert about
+        // a protocol the deployed job does not speak.
+        BlobTtlCleaner.ServiceVersion.ShouldBe(
+            (BlobClientOptions.ServiceVersion)BlobJobStore.ServiceVersion,
+            "the retention job and the API pin the same Blob Storage API version; this row reads the "
+            + "containers through the API's client and sweeps them with the job's code");
 
+        BlobServiceClient service = ServiceEmulator.Blobs();
         var cleaner = new BlobTtlCleaner(service, TimeProvider.System, metrics);
 
         // The threshold the job would compute, from a clock that has moved past the TTL. Computed
