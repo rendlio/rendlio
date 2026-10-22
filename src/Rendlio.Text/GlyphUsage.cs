@@ -190,19 +190,43 @@ public sealed class GlyphUsage
         /// when a gid has already been recorded.
         /// </summary>
         /// <remarks>
+        /// <para>
         /// <b>FS-06 OPEN-14.</b> §11.6 states the rule per cluster, and over a whole document two
         /// clusters can reach one gid with different strings — §6.4's own example is Carlito drawing
         /// <c>e</c>+U+0301 as the same composed glyph U+00E9 maps to, so <c>"é"</c> and
         /// <c>"é"</c> both lead to it. The tiebreak is shortest-then-ordinal rather than
         /// first-seen because it has to be a property of the strings and not of the order cells were
         /// shaped in: a document whose sheets were visited the other way round must produce the same
-        /// <c>ToUnicode</c> CMap (FS-00 §3 R4). Shortest also happens to be the better extraction —
-        /// the precomposed spelling over the decomposed one.
+        /// <c>ToUnicode</c> CMap (FS-00 §3 R4).
+        /// </para>
+        /// <para>
+        /// <b>Determinism is the whole of the reason: shortest is not the better extraction in
+        /// general.</b> Carlito's <c>fi</c> ligature is the counterexample, and it is reachable.
+        /// Gid 67 is led by the one-character cluster U+FB01, which the face's <c>cmap</c> maps
+        /// straight to it, and by the two-character cluster <c>f</c>+<c>i</c>, which <c>GSUB</c>
+        /// reaches. Nothing in this pipeline normalises — FS-06 §6.1's filter touches C0 alone — so
+        /// a workbook that spells it both ways keeps the presentation form, and FS-07 §7 then
+        /// extracts <c>"ﬁ"</c> from text a reader typed as two letters, which is what §11.6's
+        /// ligature-safety exists to prevent. No monotone length rule is right for both cases:
+        /// longest-wins would take <c>f</c>+<c>i</c> here and the decomposed spelling above. Which
+        /// string is the better answer is exactly what OPEN-14 leaves open; that the answer may not
+        /// depend on sheet order is what is settled.
+        /// </para>
         /// </remarks>
         /// <param name="lead">The cluster's lead glyph.</param>
         /// <param name="text">The cluster's whole string.</param>
         internal void Record(ushort lead, string text)
         {
+            if (text.Length == 0)
+            {
+                // A gid whose ToUnicode entry says nothing is worse than one that says something
+                // partial, and shortest-wins gives an empty string every gid it is offered. Not
+                // reachable today — TextShaper.ClustersOf clamps an out-of-range HarfBuzz cluster
+                // to the run's end, which is the only shape a zero-length cluster arrives in — so
+                // this keeps the invariant local to the rule that depends on it.
+                return;
+            }
+
             if (!Unicode.TryGetValue(lead, out string? existing))
             {
                 Unicode.Add(lead, text);

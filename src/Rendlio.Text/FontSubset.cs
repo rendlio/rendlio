@@ -123,7 +123,10 @@ public sealed class FontSubset
     /// <para>
     /// Where two clusters of one document reach one gid with different strings, the shortest string
     /// wins and an ordinal comparison breaks the tie — FS-06 OPEN-14, whose row explains why that
-    /// rule and not first-seen.
+    /// rule and not first-seen. It is chosen for determinism and for nothing else: on Carlito's
+    /// <c>fi</c> ligature it keeps U+FB01 over <c>f</c>+<c>i</c>, so a consumer of this map can
+    /// extract a presentation form for text that was typed as two letters. The row carries the
+    /// counterexample and the discovery task.
     /// </para>
     /// </remarks>
     public IReadOnlyDictionary<ushort, string> GidToUnicode { get; }

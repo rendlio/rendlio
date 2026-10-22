@@ -85,6 +85,29 @@ internal static class CarlitoTables
     /// </remarks>
     internal static IReadOnlyList<ushort> FiLigatureComponents { get; } = [75, 193, 2781];
 
+    /// <summary>
+    /// The bytes of hinting program each glyph FS-06 §11's fixture retains carries in the vendored
+    /// file: the <c>fi</c> ligature and the two letters its cell draws, plus gid 0 and the three
+    /// components the ligature's closure adds.
+    /// </summary>
+    /// <remarks>
+    /// Read out of the face's own <c>glyf</c> records, in the stance this whole class takes. Every
+    /// one of them is non-zero, which is what makes FS-06 §11.2's instruction rule falsifiable on
+    /// this face rather than vacuously satisfied — and together they are roughly half the bytes of
+    /// the outlines the fixture's subset keeps. The space (gid 2) is absent rather than zero: its
+    /// <c>glyf</c> entry is empty in the source, so it has no record to carry a program in.
+    /// </remarks>
+    internal static IReadOnlyDictionary<ushort, int> HintingProgramBytes { get; } =
+        new Dictionary<ushort, int>
+        {
+            [Notdef] = 136,
+            [75] = 56,      // the fi ligature's first component
+            [FiLigature] = 72,
+            [193] = 18,     // its second
+            [SmallEAcute] = 94,
+            [2781] = 7,     // its third
+        };
+
     /// <summary><c>hmtx</c> advance of <see cref="SmallEAcute"/>.</summary>
     internal const int AdvanceSmallEAcute = 1019;
 

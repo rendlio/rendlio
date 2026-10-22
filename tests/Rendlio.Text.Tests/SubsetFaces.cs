@@ -73,6 +73,27 @@ internal static class SubsetFaces
     /// <summary>The <c>name</c> ID 4 string — the other record FS-06 §11.2 does not retain.</summary>
     internal const string FullName = "Rendlio Subset Fixture Regular";
 
+    /// <summary>Bytes of a <c>glyf</c> record before its first contour or component.</summary>
+    private const int GlyphHeaderLength = 10;
+
+    /// <summary><c>ARG_1_AND_2_ARE_WORDS</c>.</summary>
+    private const int ArgsAreWords = 0x0001;
+
+    /// <summary><c>WE_HAVE_A_SCALE</c>.</summary>
+    private const int HaveScale = 0x0008;
+
+    /// <summary><c>MORE_COMPONENTS</c>.</summary>
+    private const int MoreComponents = 0x0020;
+
+    /// <summary><c>WE_HAVE_AN_X_AND_Y_SCALE</c>.</summary>
+    private const int HaveXAndYScale = 0x0040;
+
+    /// <summary><c>WE_HAVE_A_TWO_BY_TWO</c>.</summary>
+    private const int HaveTwoByTwo = 0x0080;
+
+    /// <summary><c>WE_HAVE_INSTRUCTIONS</c> — a program follows the last component record.</summary>
+    private const int WeHaveInstructions = 0x0100;
+
     /// <summary>
     /// A complete TrueType-flavoured face with six glyphs, one of them composite over two the
     /// <c>cmap</c> never mentions.
@@ -106,6 +127,74 @@ internal static class SubsetFaces
             ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
             ("name", Name()),
             ("post", SyntheticSfnt.Post()));
+    }
+
+    /// <summary>
+    /// The hinting program <see cref="TrueTypeHinted"/> puts on every simple glyph.
+    /// </summary>
+    /// <remarks>
+    /// Opaque and never interpreted — six bytes that are recognisably not outline data, so a strip
+    /// that removed the wrong span leaves them somewhere a search can find. Six rather than four so
+    /// that the record's length changes by a non-multiple of the writer's four-byte alignment.
+    /// </remarks>
+    internal static byte[] SimpleProgram { get; } = [0xB0, 0x00, 0x2C, 0x01, 0x18, 0x2D];
+
+    /// <summary>The hinting program <see cref="TrueTypeHinted"/> puts on its composite glyph.</summary>
+    /// <remarks>
+    /// A different length from <see cref="SimpleProgram"/>, so a strip that confused the two record
+    /// shapes cannot pass by removing the right number of bytes from the wrong one.
+    /// </remarks>
+    internal static byte[] CompositeProgram { get; } = [0xB1, 0x01, 0x00, 0x2B];
+
+    /// <summary>
+    /// The <c>cvt&#160;</c>, <c>fpgm</c> and <c>prep</c> payload <see cref="TrueTypeHinted"/>
+    /// declares — the three tables FS-06 §11.2 does not retain, and the ones a glyph program is
+    /// written against.
+    /// </summary>
+    internal static byte[] HintingTable { get; } = [0x2B, 0x2C, 0x2D, 0x2E];
+
+    /// <summary>
+    /// <see cref="TrueType"/> with hinting: every glyph carries a program, and the face declares the
+    /// <c>cvt&#160;</c>, <c>fpgm</c> and <c>prep</c> tables those programs are written against.
+    /// </summary>
+    /// <remarks>
+    /// The face FS-06 §11.2's instruction rule is falsifiable on. None of the eight vendored faces
+    /// can play this part alone: Carlito is hinted, but its programs are real ones whose bytes a
+    /// test cannot name, so an assertion on it can say "shorter" and not "exactly this record
+    /// without exactly that program". Here both are chosen bytes, so the subset's records are
+    /// predictable to the byte — and the two hinting flavours are both present, a simple glyph's
+    /// <c>instructionLength</c> and a composite's <c>WE_HAVE_INSTRUCTIONS</c>, which are removed by
+    /// different code.
+    /// </remarks>
+    /// <returns>The font file.</returns>
+    internal static byte[] TrueTypeHinted()
+    {
+        (byte[] glyf, byte[] loca) = SyntheticSfnt.Outlines(
+            SyntheticSfnt.SimpleGlyph(100, SimpleProgram),                  // 0 — .notdef
+            SyntheticSfnt.SimpleGlyph(200, SimpleProgram),                  // 1 — component
+            SyntheticSfnt.SimpleGlyph(300, SimpleProgram),                  // 2 — component
+            SyntheticSfnt.SimpleGlyph(400, SimpleProgram),                  // 3 — simple, mapped
+            SyntheticSfnt.CompositeGlyph(                                   // 4 — composite
+                CompositeProgram,
+                FirstComponentGid,
+                SecondComponentGid),
+            SyntheticSfnt.SimpleGlyph(500, SimpleProgram));                 // 5 — unused
+
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
+            ("cmap", BmpCmap()),
+            ("cvt ", HintingTable),
+            ("fpgm", HintingTable),
+            ("glyf", glyf),
+            ("head", SyntheticSfnt.Head(UnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(GlyphCount)),
+            ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502, 503, 504, 505)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp(GlyphCount)),
+            ("name", Name()),
+            ("post", SyntheticSfnt.Post()),
+            ("prep", HintingTable));
     }
 
     /// <summary>
@@ -370,16 +459,107 @@ internal static class SubsetFaces
     }
 
     /// <summary>
-    /// Asserts that a subset kept one glyph's outline: the source's bytes at the same id, followed
-    /// by the writer's four-byte alignment padding and nothing else.
+    /// How many bytes of hinting program one <c>glyf</c> record carries.
     /// </summary>
     /// <remarks>
+    /// Read out of the record's own fields, so an assertion can say that a source glyph really had
+    /// a program before claiming the subset dropped it — without which "the subset has no
+    /// instructions" passes on a face that never had any.
+    /// </remarks>
+    /// <param name="record">The outline record.</param>
+    /// <returns>The program's length in bytes; 0 for an unhinted or empty record.</returns>
+    internal static int InstructionBytes(byte[] record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Length < GlyphHeaderLength)
+        {
+            return 0;
+        }
+
+        short contours = BinaryPrimitives.ReadInt16BigEndian(record);
+        if (contours >= 0)
+        {
+            return BinaryPrimitives.ReadUInt16BigEndian(
+                record.AsSpan(GlyphHeaderLength + (contours * sizeof(ushort))));
+        }
+
+        (int end, bool hinted) = WalkComponents(record);
+        return hinted ? BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan(end)) : 0;
+    }
+
+    /// <summary>
+    /// The record FS-06 §11.2 keeps for a glyph: this one, with its hinting program removed.
+    /// </summary>
+    /// <remarks>
+    /// A second implementation of the clause, written from the format's record layout rather than
+    /// called out of <c>SfntGlyphSource</c> — the stance this whole file takes. It is the expected
+    /// value of every retained outline, so if the two ever disagree about where a program starts or
+    /// ends, the assertion says so instead of both being wrong together.
+    /// </remarks>
+    /// <param name="record">The source's outline record.</param>
+    /// <returns>The record without its program; the same bytes when it had none.</returns>
+    internal static byte[] WithoutInstructions(byte[] record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (record.Length < GlyphHeaderLength)
+        {
+            return record;
+        }
+
+        short contours = BinaryPrimitives.ReadInt16BigEndian(record);
+        if (contours < 0)
+        {
+            (int end, bool hinted) = WalkComponents(record);
+            if (!hinted)
+            {
+                return record;
+            }
+
+            byte[] composite = record[..end];
+            for (int cursor = GlyphHeaderLength; cursor < end;)
+            {
+                int flags = BinaryPrimitives.ReadUInt16BigEndian(composite.AsSpan(cursor));
+                BinaryPrimitives.WriteUInt16BigEndian(
+                    composite.AsSpan(cursor),
+                    (ushort)(flags & ~WeHaveInstructions));
+                cursor += ComponentLength(flags);
+            }
+
+            return composite;
+        }
+
+        int lengthOffset = GlyphHeaderLength + (contours * sizeof(ushort));
+        int instructions = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan(lengthOffset));
+        if (instructions == 0)
+        {
+            return record;
+        }
+
+        int programStart = lengthOffset + sizeof(ushort);
+        byte[] simple = [.. record[..programStart], .. record[(programStart + instructions)..]];
+        BinaryPrimitives.WriteUInt16BigEndian(simple.AsSpan(lengthOffset), 0);
+        return simple;
+    }
+
+    /// <summary>
+    /// Asserts that a subset kept one glyph's outline: the source's bytes at the same id without
+    /// their hinting program, followed by the writer's four-byte alignment padding and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// <para>
     /// The padding is named rather than trimmed away. FS-06 §11.3 rebuilds <c>glyf</c>, so the entry
     /// is not required to be the source's length — and it is not, for any glyph whose record is not
     /// already a multiple of four. What has to hold is that the bytes a rasterizer reads are the
     /// source's: the glyph parser derives its own extent from <c>numberOfContours</c>, so the zeros
     /// after them are never looked at, and an assertion that quietly trimmed them could not tell
     /// zeros from a truncated record.
+    /// </para>
+    /// <para>
+    /// The one thing the entry is <em>not</em> is the source's program (§11.2). That is expected
+    /// here through <see cref="WithoutInstructions"/> rather than tolerated, so a subset that kept a
+    /// program still fails this assertion — and the contours, the components and the ids after it
+    /// are held to the source byte for byte either way.
+    /// </para>
     /// </remarks>
     /// <param name="subset">The subset font file.</param>
     /// <param name="source">The face it was subsetted from.</param>
@@ -387,12 +567,54 @@ internal static class SubsetFaces
     /// <param name="because">Why this glyph is expected to survive.</param>
     internal static void ShouldRetainOutline(byte[] subset, byte[] source, ushort glyphId, string because)
     {
-        byte[] original = Outline(source, glyphId);
+        byte[] expected = WithoutInstructions(Outline(source, glyphId));
         byte[] retained = Outline(subset, glyphId);
 
-        retained.Length.ShouldBe((original.Length + 3) & ~3, $"glyph {glyphId}: {because}");
-        retained[..original.Length].ShouldBe(original, $"glyph {glyphId}: {because}");
-        retained[original.Length..].ShouldAllBe(static value => value == 0);
+        retained.Length.ShouldBe((expected.Length + 3) & ~3, $"glyph {glyphId}: {because}");
+        retained[..expected.Length].ShouldBe(expected, $"glyph {glyphId}: {because}");
+        retained[expected.Length..].ShouldAllBe(static value => value == 0);
+    }
+
+    /// <summary>
+    /// Walks a composite record's component list: where it ends, and whether any component claims a
+    /// hinting program follows.
+    /// </summary>
+    /// <param name="record">The composite record.</param>
+    /// <returns>The offset one past the last component, and whether a program is claimed.</returns>
+    private static (int End, bool Hinted) WalkComponents(byte[] record)
+    {
+        int cursor = GlyphHeaderLength;
+        bool hinted = false;
+        while (true)
+        {
+            int flags = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan(cursor));
+            hinted |= (flags & WeHaveInstructions) != 0;
+            cursor += ComponentLength(flags);
+
+            if ((flags & MoreComponents) == 0)
+            {
+                return (cursor, hinted);
+            }
+        }
+    }
+
+    /// <summary>The bytes one component record occupies, from its flags to the next record.</summary>
+    /// <param name="flags">The component's flags.</param>
+    /// <returns>The record's length.</returns>
+    private static int ComponentLength(int flags)
+    {
+        int length = 4 + ((flags & ArgsAreWords) != 0 ? 4 : 2);
+        if ((flags & HaveTwoByTwo) != 0)
+        {
+            return length + 8;
+        }
+
+        if ((flags & HaveXAndYScale) != 0)
+        {
+            return length + 4;
+        }
+
+        return length + ((flags & HaveScale) != 0 ? 2 : 0);
     }
 
     /// <summary>

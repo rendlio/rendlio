@@ -638,8 +638,26 @@ internal static class SyntheticSfnt
     /// </remarks>
     /// <param name="size">The square's side in design units, which also makes each glyph distinct.</param>
     /// <returns>The outline record.</returns>
-    internal static byte[] SimpleGlyph(int size)
+    internal static byte[] SimpleGlyph(int size) => SimpleGlyph(size, []);
+
+    /// <summary>
+    /// The same outline carrying a hinting program — the bytes FS-06 §11.2 drops, because the
+    /// <c>fpgm</c>, <c>prep</c> and <c>cvt&#160;</c> tables a program is written against are not in
+    /// the retained set.
+    /// </summary>
+    /// <remarks>
+    /// The program is opaque: it is never interpreted here, only carried, counted and looked for in
+    /// a subset that should not have it. What has to be right is the record's shape around it —
+    /// <c>instructionLength</c> and the coordinate arrays after it — because a strip that measured
+    /// either wrongly would corrupt the outline rather than lose the program.
+    /// </remarks>
+    /// <param name="size">The square's side in design units.</param>
+    /// <param name="instructions">The program's bytes; empty for an unhinted glyph.</param>
+    /// <returns>The outline record.</returns>
+    internal static byte[] SimpleGlyph(int size, byte[] instructions)
     {
+        ArgumentNullException.ThrowIfNull(instructions);
+
         Writer glyph = new();
         glyph.Int16(1);                 // numberOfContours
         glyph.Int16(0);                 // xMin
@@ -647,7 +665,8 @@ internal static class SyntheticSfnt
         glyph.Int16(size);              // xMax
         glyph.Int16(size);              // yMax
         glyph.UInt16(3);                // endPtsOfContours[0] — four points
-        glyph.UInt16(0);                // instructionLength
+        glyph.UInt16(instructions.Length);          // instructionLength
+        glyph.Bytes(instructions);
         glyph.Bytes([0x01, 0x01, 0x01, 0x01]);      // flags: on-curve, x and y as 16-bit signed
         glyph.Int16(0);
         glyph.Int16(size);
@@ -666,8 +685,22 @@ internal static class SyntheticSfnt
     /// </summary>
     /// <param name="components">The component glyph ids, placed at the origin.</param>
     /// <returns>The outline record.</returns>
-    internal static byte[] CompositeGlyph(params ushort[] components)
+    internal static byte[] CompositeGlyph(params ushort[] components) =>
+        CompositeGlyph([], components);
+
+    /// <summary>
+    /// A composite outline carrying a hinting program: <c>WE_HAVE_INSTRUCTIONS</c> on the last
+    /// component record, and the program after it — the shape FS-06 §11.2's strip has to unmake
+    /// without touching a component id.
+    /// </summary>
+    /// <param name="instructions">The program's bytes; empty for an unhinted composite.</param>
+    /// <param name="components">The component glyph ids, placed at the origin.</param>
+    /// <returns>The outline record.</returns>
+    internal static byte[] CompositeGlyph(byte[] instructions, params ushort[] components)
     {
+        ArgumentNullException.ThrowIfNull(instructions);
+        ArgumentNullException.ThrowIfNull(components);
+
         Writer glyph = new();
         glyph.Int16(-1);                // numberOfContours < 0 — composite
         glyph.Int16(0);
@@ -676,12 +709,26 @@ internal static class SyntheticSfnt
         glyph.Int16(500);
         for (int index = 0; index < components.Length; index++)
         {
-            // ARGS_ARE_XY_VALUES (0x0002), plus MORE_COMPONENTS (0x0020) on all but the last. The
-            // arguments are 8-bit because ARG_1_AND_2_ARE_WORDS is not set, which is the branch
-            // SfntGlyphSource's component walk has to measure correctly.
-            glyph.UInt16(index == components.Length - 1 ? 0x0002 : 0x0022);
+            // ARGS_ARE_XY_VALUES (0x0002), plus MORE_COMPONENTS (0x0020) on all but the last, and
+            // WE_HAVE_INSTRUCTIONS (0x0100) on the last when there is a program. The arguments are
+            // 8-bit because ARG_1_AND_2_ARE_WORDS is not set, which is the branch SfntGlyphSource's
+            // component walk has to measure correctly.
+            bool last = index == components.Length - 1;
+            int flags = last ? 0x0002 : 0x0022;
+            if (last && instructions.Length > 0)
+            {
+                flags |= 0x0100;
+            }
+
+            glyph.UInt16(flags);
             glyph.UInt16(components[index]);
             glyph.Bytes([0, 0]);        // dx, dy
+        }
+
+        if (instructions.Length > 0)
+        {
+            glyph.UInt16(instructions.Length);
+            glyph.Bytes(instructions);
         }
 
         return glyph.ToArray();
