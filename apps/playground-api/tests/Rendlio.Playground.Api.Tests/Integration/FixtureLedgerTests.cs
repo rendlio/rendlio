@@ -15,7 +15,14 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 /// <para><b>Nothing here needs an emulator</b>, deliberately: these are the assertions that must
 /// still hold on the day storage is missing, and they are what keeps a suite with holes in it from
 /// reading as a green one. Same argument, same shape, as <c>AzuriteGuardTests</c>.</para>
+/// <para><b>And it carries the suite trait so the gate's own filter runs it.</b> The promote gate
+/// selects on <c>Suite=integration</c> and nothing else, so a ledger outside that filter is a
+/// ledger the gate never reads — it would hold only on the runs that were already running
+/// everything. The class claims no ROW, which is what keeps it out of
+/// <see cref="Every_row_is_claimed_by_at_least_one_test_class"/> and its neighbours: it is the
+/// ledger, not an entry in it.</para>
 /// </remarks>
+[Trait(PlaygroundFixtures.SuiteTraitName, PlaygroundFixtures.SuiteTraitValue)]
 public sealed class FixtureLedgerTests
 {
     /// <summary>The §13 table's own length.</summary>

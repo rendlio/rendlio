@@ -11,32 +11,50 @@ namespace Rendlio.Playground.Cleanup.Tests;
 /// exit codes an ACA Job schedule is read through.
 /// </summary>
 /// <remarks>
-/// <para><b>The real container names, unlike the rest of the suite.</b>
-/// <see cref="BlobTtlCleanerTests"/> takes its isolation from a scratch prefix, which is right for
-/// the rows that establish the TTL semantics — but the container names are themselves a contract
-/// (<see cref="PlaygroundContainers"/>), and a suite that only ever swept prefixed copies could
-/// pass against names production never uses. So this row drives
-/// <see cref="CleanupJob.RunAsync"/> over <c>uploads</c>, <c>results</c>, <c>samples</c> and
-/// <c>corpus-inbox</c> as they are, and takes its isolation from the blob names instead: a GUID job
-/// id, exactly as FS-16 §6 lays the containers out.</para>
+/// <para><b>The deleting drive runs over containers this suite owns; the real names are pinned
+/// where pinning them deletes nothing.</b> The container names are themselves a contract
+/// (<see cref="PlaygroundContainers"/>) and a suite that only ever swept prefixed copies could pass
+/// against names production never uses — but a container-wide sweep on a clock past the TTL deletes
+/// every blob in the container, and the blob NAMES never enter into that decision. Driven over the
+/// real <c>uploads</c> and <c>results</c> it therefore empties whatever else is holding them: a
+/// parallel test assembly in the same solution run, or a developer's own local playground. A GUID
+/// job id isolates this row from a sequential reader and is no isolation at all from a sweep that
+/// lists a container and deletes by age.</para>
+/// <para>So the two questions are asked separately, and neither is weakened by the split.
+/// <see cref="The_job_deletes_what_is_past_the_TTL_in_the_containers_it_is_given_and_is_idempotent"/>
+/// watches the job actually delete, over <see cref="ScratchStorage"/> stand-ins it created and
+/// disposes; <see cref="The_job_sweeps_the_two_FS16_containers_by_default_and_names_no_other"/>
+/// drives the job with no container argument over the real names on a clock at the epoch, so the
+/// default list is read from the job's own code and the threshold is older than any blob that could
+/// exist. <c>PlaygroundContainerTests</c> holds the list itself and <c>EntryPointTests</c> holds
+/// the deployed shape, both without deleting anything either.</para>
 /// <para><b>It creates containers and never deletes one.</b> An unprefixed container may be holding
-/// a blob a developer's own local playground put there a minute ago; the never-swept blobs this row
-/// writes are removed one by one at the end. The swept ones it does not clean up after, because the
-/// job did — that is the assertion.</para>
+/// a blob a developer's own local playground put there a minute ago.</para>
 /// </remarks>
 [Collection(StorageSuite.Name)]
 public sealed class CleanupJobTests
 {
+    private readonly ScratchStorage _storage;
+
+    /// <summary>Creates the fixture-bound test class.</summary>
+    /// <param name="storage">The shared scratch containers.</param>
+    public CleanupJobTests(ScratchStorage storage)
+    {
+        _storage = storage;
+    }
+
     [AzuriteFact]
-    public async Task The_job_sweeps_the_two_FS16_containers_leaves_the_others_and_is_idempotent()
+    public async Task The_job_deletes_what_is_past_the_TTL_in_the_containers_it_is_given_and_is_idempotent()
     {
         string jobId = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-        BlobServiceClient service = Azurite.Service();
 
-        BlobContainerClient uploads = await EnsureAsync(service, PlaygroundContainers.Uploads);
-        BlobContainerClient results = await EnsureAsync(service, PlaygroundContainers.Results);
-        BlobContainerClient samples = await EnsureAsync(service, PlaygroundContainers.Samples);
-        BlobContainerClient inbox = await EnsureAsync(service, PlaygroundContainers.CorpusInbox);
+        // Stand-ins, named after the containers they stand in for so a leftover reads as one. The
+        // two the job is GIVEN, and two it is not — which is what makes the survival assertions
+        // below a statement about the list the job swept rather than about the TTL.
+        BlobContainerClient uploads = await _storage.CreateAsync(PlaygroundContainers.Uploads);
+        BlobContainerClient results = await _storage.CreateAsync(PlaygroundContainers.Results);
+        BlobContainerClient samples = await _storage.CreateAsync(PlaygroundContainers.Samples);
+        BlobContainerClient inbox = await _storage.CreateAsync(PlaygroundContainers.CorpusInbox);
 
         string upload = jobId + "/input.xlsx";
         string result = jobId + "/result.pdf";
@@ -48,43 +66,77 @@ public sealed class CleanupJobTests
         await ScratchStorage.WriteAsync(samples, sample);
         await ScratchStorage.WriteAsync(inbox, inboxed);
 
-        try
+        using StringWriter log = new();
+        int exit = await RunAsync(log, written.AddMinutes(61), [uploads.Name, results.Name]);
+
+        exit.ShouldBe(CleanupJob.Success);
+
+        // FS-16 §13: "Blobs aged > 60 min | cleanup job deletes; subsequent GET -> 404."
+        (await uploads.GetBlobClient(upload).ExistsAsync()).Value.ShouldBeFalse();
+        (await results.GetBlobClient(result).ExistsAsync()).Value.ShouldBeFalse();
+
+        // FAMILY-CONTRACTS: neither of these is the TTL's business, whatever their age. Both are an
+        // hour past it here, so what keeps them is that the job was not given their container.
+        (await samples.GetBlobClient(sample).ExistsAsync()).Value.ShouldBeTrue();
+        (await inbox.GetBlobClient(inboxed).ExistsAsync()).Value.ShouldBeTrue();
+
+        string reported = log.ToString();
+        reported.ShouldContain(uploads.Name + " considered=", Case.Sensitive);
+        reported.ShouldContain(results.Name + " considered=", Case.Sensitive);
+        reported.ShouldNotContain(samples.Name, Case.Sensitive);
+        reported.ShouldContain(CleanupMetrics.DeletedBlobsTotal, Case.Sensitive);
+
+        // The counts, not merely the containers: a sweep that reported on both and deleted neither
+        // would satisfy every ShouldContain above.
+        reported.ShouldContain("done deleted=2", Case.Sensitive);
+
+        // The lane's hard rule, asserted rather than intended: a blob name begins with a job
+        // id, which identifies a caller's upload, so nothing content-derived may reach the log.
+        reported.ShouldNotContain(jobId, Case.Sensitive);
+
+        // Idempotence, through the job rather than through the cleaner: the same run again,
+        // same clock, deletes nothing and still exits 0. Sound here in a way it was not over the
+        // real containers, where a blob any parallel writer added between the two runs made it
+        // `deleted=1` and reddened this row for a reason that is not the cleanup job's.
+        using StringWriter second = new();
+        (await RunAsync(second, written.AddMinutes(61), [uploads.Name, results.Name]))
+            .ShouldBe(CleanupJob.Success);
+        second.ToString().ShouldContain("done deleted=0", Case.Sensitive);
+    }
+
+    [AzuriteFact]
+    public async Task The_job_sweeps_the_two_FS16_containers_by_default_and_names_no_other()
+    {
+        // The container list read from the job's own code — no `sweep` argument — over the real
+        // FS-16 §6 names. This is the half of the old row that needed them, and it is the half that
+        // never needed to delete anything to make its point.
+        //
+        // The clock is the epoch, so the threshold is an hour before it: no blob in either container
+        // can be older, whatever a developer's long-lived Azurite is holding, and the sweep is a
+        // listing followed by nothing. A clock merely in the past would not do — it would still
+        // delete anything that happened to be older than it.
+        BlobServiceClient service = Azurite.Service();
+        await EnsureAsync(service, PlaygroundContainers.Uploads);
+        await EnsureAsync(service, PlaygroundContainers.Results);
+
+        using StringWriter log = new();
+        int exit = await RunAsync(log, DateTimeOffset.UnixEpoch);
+
+        exit.ShouldBe(CleanupJob.Success);
+
+        string reported = log.ToString();
+
+        // `considered=` and not the bare name: a container that does not exist is reported
+        // `uploads absent`, which would satisfy a ShouldContain the sweep had said nothing to earn.
+        reported.ShouldContain(PlaygroundContainers.Uploads + " considered=", Case.Sensitive);
+        reported.ShouldContain(PlaygroundContainers.Results + " considered=", Case.Sensitive);
+
+        foreach (string spared in PlaygroundContainers.NeverSwept)
         {
-            using StringWriter log = new();
-            int exit = await RunAsync(log, written.AddMinutes(61));
-
-            exit.ShouldBe(CleanupJob.Success);
-
-            // FS-16 §13: "Blobs aged > 60 min | cleanup job deletes; subsequent GET -> 404."
-            (await uploads.GetBlobClient(upload).ExistsAsync()).Value.ShouldBeFalse();
-            (await results.GetBlobClient(result).ExistsAsync()).Value.ShouldBeFalse();
-
-            // FAMILY-CONTRACTS: neither of these is the TTL's business, whatever their age.
-            (await samples.GetBlobClient(sample).ExistsAsync()).Value.ShouldBeTrue();
-            (await inbox.GetBlobClient(inboxed).ExistsAsync()).Value.ShouldBeTrue();
-
-            string reported = log.ToString();
-            reported.ShouldContain(PlaygroundContainers.Uploads, Case.Sensitive);
-            reported.ShouldContain(PlaygroundContainers.Results, Case.Sensitive);
-            reported.ShouldNotContain(PlaygroundContainers.Samples, Case.Sensitive);
-            reported.ShouldContain(CleanupMetrics.DeletedBlobsTotal, Case.Sensitive);
-
-            // The lane's hard rule, asserted rather than intended: a blob name begins with a job
-            // id, which identifies a caller's upload, so nothing content-derived may reach the log.
-            reported.ShouldNotContain(jobId, Case.Sensitive);
-
-            // Idempotence, through the job rather than through the cleaner: the same run again,
-            // same clock, deletes nothing and still exits 0.
-            using StringWriter second = new();
-            (await RunAsync(second, written.AddMinutes(61))).ShouldBe(CleanupJob.Success);
-            second.ToString().ShouldContain("done deleted=0", Case.Sensitive);
+            reported.ShouldNotContain(spared, Case.Sensitive);
         }
-        finally
-        {
-            // Only this row's own blobs, and never a container: see the class remarks.
-            await samples.DeleteBlobIfExistsAsync(sample);
-            await inbox.DeleteBlobIfExistsAsync(inboxed);
-        }
+
+        reported.ShouldContain("done deleted=0", Case.Sensitive);
     }
 
     [Fact]
@@ -201,7 +253,7 @@ public sealed class CleanupJobTests
             new UnusableCredential(),
             new StubTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56)),
             log,
-            cancellation.Token);
+            cancellationToken: cancellation.Token);
 
         exit.ShouldBe(CleanupJob.Success);
 
@@ -223,12 +275,24 @@ public sealed class CleanupJobTests
             async () => await CleanupJob.RunAsync(Environment(), new UnusableCredential(), TimeProvider.System, null!));
     }
 
-    private static Task<int> RunAsync(TextWriter log, DateTimeOffset now) =>
+    /// <summary>Runs one sweep against the configured emulator.</summary>
+    /// <param name="log">Where the job's own report goes.</param>
+    /// <param name="now">The clock the TTL threshold is measured from.</param>
+    /// <param name="sweep">
+    /// Which containers, or <see langword="null"/> for the job's own list — which is the deployed
+    /// shape and is what the default row asserts about.
+    /// </param>
+    /// <returns>The exit code.</returns>
+    private static Task<int> RunAsync(
+        TextWriter log,
+        DateTimeOffset now,
+        IReadOnlyList<string>? sweep = null) =>
         CleanupJob.RunAsync(
             Environment(connection: Azurite.ConnectionString),
             new UnusableCredential(),
             new StubTimeProvider(now),
-            log);
+            log,
+            sweep);
 
     private static Func<string, string?> Environment(
         string? account = null,

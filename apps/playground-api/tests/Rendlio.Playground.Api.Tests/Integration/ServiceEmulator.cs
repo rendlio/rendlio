@@ -60,6 +60,39 @@ public sealed class ServiceEmulator : IAsyncLifetime
     private static readonly Lazy<bool> Probe =
         new(Reach, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    /// <summary>
+    /// How long <see cref="Reach"/> waits for blobs, queues and tables to answer before it reports
+    /// the emulator as absent and every §13 row skips.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Measured: the twenty seconds this replaces skipped all fifteen rows against an
+    /// emulator that was up.</b> On a box carrying fifty-nine competing <c>dotnet</c> processes the
+    /// gate reported <c>Failed: 0, Passed: 41, Skipped: 37</c> and exit 0, while the emulator's own
+    /// log showed it answering <c>200</c> on <c>?restype=service&amp;comp=properties</c> inside the
+    /// same window. Nothing was wrong with storage; the budget was spent on scheduling.</para>
+    /// <para><b>And it lapses more easily here than anywhere else in this tree.</b>
+    /// <see cref="AzuriteStorage.Reach"/> spends its budget on ONE service call; this one covers
+    /// three, because Azurite serves blobs, queues and tables on three ports and a suite that probed
+    /// only the first would pass discovery and then fail every queue row on a raw
+    /// <see cref="RequestFailedException"/>. Three calls under one clock is three chances to lose the
+    /// same race.</para>
+    /// <para><b>One number for the assembly, and this is the side that needs it most.</b> It IS
+    /// <see cref="AzuriteStorage.ProbeDeadline"/> rather than a second constant sitting beside it:
+    /// the two probes ask the same emulator on the same box under the same load, and two numbers
+    /// that have to move together are two numbers that drift apart. That one carries the arithmetic
+    /// and the RE-540 argument behind it — in short, the common failure (no emulator at all) never
+    /// reaches this clock, because nothing is listening and the SDK gives up on its own retry policy
+    /// in seconds, so the number is chosen against the load rather than against the failure. What is
+    /// written here is only why this side can never want LESS: three calls where that one makes a
+    /// single call is three chances to lose the same race, which makes a budget adequate there the
+    /// floor here and not the ceiling.</para>
+    /// <para><b>And the old number was worse than its size suggests.</b> One unlucky twenty-second
+    /// window did not cost twenty seconds — it disabled the entire suite for the rest of the
+    /// process, permanently, and the run still exited 0.
+    /// <see cref="IntegrationSuiteGuardTests"/> is the other half of that answer.</para>
+    /// </remarks>
+    internal static TimeSpan ProbeDeadline => AzuriteStorage.ProbeDeadline;
+
     /// <summary>The connection every client in this suite is built on.</summary>
     /// <remarks>
     /// Azurite's published development token, or whatever
@@ -70,6 +103,31 @@ public sealed class ServiceEmulator : IAsyncLifetime
 
     /// <summary>Whether blobs, queues and tables all answered. Asked once for the process.</summary>
     internal static bool IsReachable => Probe.Value;
+
+    /// <summary>
+    /// Set by whoever is using this suite as a gate, to make a skipped row a failure.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>The hole this closes.</b> <see cref="AzuriteStorage.RunsInCi"/> already makes a skip
+    /// impossible under <c>GITHUB_ACTIONS</c>, which covers <c>apps-ci.yml</c>. It does not cover the
+    /// ops workflow that promotes <c>play-staging</c> to <c>play-prod</c> — whether that runner sets
+    /// <c>GITHUB_ACTIONS</c> is not something this repository can see — and it does not cover a
+    /// developer running the gate by hand. Measured on this branch: a probe that lapsed under load
+    /// skipped all fifteen rows and the run exited <b>0</b>. A gate that answers "pass" over the
+    /// question never being asked is the failure <see cref="FixtureLedgerTests"/> exists against,
+    /// arriving by a different door.</para>
+    /// <para>Deliberately outside the <c>PLAY_*</c> family, which is the deployed service's own
+    /// namespace: this is the suite's configuration, the same category as
+    /// <see cref="AzuriteStorage.OverrideVariable"/> and the cleanup lane's
+    /// <c>CLEANUP_REQUIRE_STORAGE</c>, whose shape this copies. <c>PLAY_IT_BASE_URL</c> is the one
+    /// exception in this suite and <see cref="StagingLeg"/> says why.</para>
+    /// </remarks>
+    internal const string RequireVariable = "PLAYGROUND_API_REQUIRE_INTEGRATION";
+
+    /// <summary>Whether this run was asked for the §13 rows rather than merely offered them.</summary>
+    internal static bool Required =>
+        Environment.GetEnvironmentVariable(RequireVariable) is { Length: > 0 } value
+        && !string.Equals(value, "0", StringComparison.Ordinal);
 
     /// <summary>Why a row in this suite should not run, or <see langword="null"/> when it must.</summary>
     /// <remarks>
@@ -452,7 +510,7 @@ public sealed class ServiceEmulator : IAsyncLifetime
 
     private static bool Reach()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(ProbeDeadline);
 
         try
         {

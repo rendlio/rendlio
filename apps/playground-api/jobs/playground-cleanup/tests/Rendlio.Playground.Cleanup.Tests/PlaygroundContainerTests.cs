@@ -28,6 +28,30 @@ public sealed class PlaygroundContainerTests
     }
 
     [Fact]
+    public void The_entry_point_hands_the_job_no_container_list()
+    {
+        // CleanupJob.RunAsync takes an optional `sweep` so the suite can watch a real deletion
+        // without emptying containers a parallel writer — another test assembly in the same
+        // solution run, or a developer's own playground — is holding blobs in. The safety of that
+        // parameter rests on one fact, and this is it asserted rather than stated: the shape the
+        // image runs passes none. So the list the deployed job sweeps is the constant above, which
+        // is code a reviewer reads, and no setting can widen it to a third container.
+        string program = JobFiles.ReadText("src/Rendlio.Playground.Cleanup/Program.cs");
+
+        int start = program.IndexOf("CleanupJob.RunAsync(", StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, "Program.cs no longer calls CleanupJob.RunAsync");
+
+        // From the call onward: the word `sweep` appears in a comment further up, about SIGTERM.
+        string call = program[start..];
+        call.ShouldNotContain("sweep", Case.Sensitive);
+
+        foreach (string container in PlaygroundContainers.Swept.Concat(PlaygroundContainers.NeverSwept))
+        {
+            call.ShouldNotContain(container, Case.Sensitive);
+        }
+    }
+
+    [Fact]
     public void Every_named_container_is_a_name_azure_storage_would_accept()
     {
         // 3-63 characters, lower-case letters, digits and single hyphens. A name the service would

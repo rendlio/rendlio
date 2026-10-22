@@ -19,11 +19,18 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 /// <para><b>The sweep is aimed at this row's own blobs and not at the containers.</b>
 /// <see cref="BlobTtlCleaner.SweepAsync"/> lists a whole container, and the containers here are
 /// shared with every other Azurite-backed class in this assembly — classes xUnit runs in PARALLEL
-/// with this one. A container-wide sweep on a clock an hour ahead would delete their fixtures
-/// mid-test and turn this row into an intermittent failure somewhere else. The per-blob entry point
-/// is the one the cleanup job's own suite drives for the same reason, and it carries the whole of the
-/// concurrency argument: the <c>If-Unmodified-Since</c> condition is on THAT method, not on the
-/// listing.</para>
+/// with this one — and, on a solution-wide run, with every other ASSEMBLY pointed at the same
+/// emulator, which nothing serialises at all. A container-wide sweep on a clock an hour ahead would
+/// delete their fixtures mid-test and turn this row into an intermittent failure somewhere else. So
+/// this row uses the per-blob entry point, which also carries the whole of the concurrency argument:
+/// the <c>If-Unmodified-Since</c> condition is on THAT method, not on the listing.</para>
+/// <para><b>The cross-assembly half of that was measured rather than reasoned about, and it bit.</b>
+/// <c>CleanupJobTests</c> drove the real <c>CleanupJob</c> over the real <c>uploads</c> and
+/// <c>results</c> on a clock an hour ahead, which deletes every blob in both — this suite's included,
+/// mid-row, three orders of magnitude into a window that spans a child-process conversion and a
+/// sixty-second poll. The 404 the §3.2 route then answers is indistinguishable from an expired job.
+/// That row now sweeps <c>ScratchStorage</c> stand-ins; the rule it broke is the one stated above,
+/// and it holds across assemblies or it does not hold.</para>
 /// <para><b>Unknown and expired are the same answer.</b> FS-16 §3.2: "also after TTL cleanup —
 /// expiry looks identical to unknown". A job whose hour has passed must be indistinguishable from one
 /// that never existed, so this row compares the two bodies rather than merely checking both are 404.

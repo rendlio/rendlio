@@ -63,6 +63,33 @@ internal static class AzuriteStorage
 
     private static readonly Lazy<bool> Probe = new(Reach, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    /// <summary>
+    /// How long <see cref="Reach"/> waits for a blob service to answer before it reports the
+    /// emulator as absent and every storage row in this assembly skips.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Measured, on this assembly, twice over.</b> The twenty seconds this replaces was
+    /// nobody's decision. On a whole-solution <c>dotnet test apps/apps.sln</c> — six other test
+    /// assemblies running beside this one, several of them against the same emulator — it lapsed and
+    /// <b>sixteen</b> FS-16 §6 read rows reported <c>NotExecuted</c> while the emulator was up and
+    /// answering: <c>ServiceEmulator</c>'s wider probe, on a longer clock, succeeded in the
+    /// same process minutes later and all thirty-seven §13 rows ran. A first request against a cold
+    /// emulator was separately clocked at seven seconds on an idle box, so twenty is not the margin
+    /// it looks like.</para>
+    /// <para><b>What a longer deadline does not cost.</b> RE-540 took this decision for the worker
+    /// lane and the argument transfers whole (<c>AzuriteFixture.ProbeDeadline</c>): the common
+    /// failure — no emulator at all — never reaches this clock, because nothing is listening, the
+    /// connection is refused, and the SDK gives up on its own retry policy in seconds. The only case
+    /// a deadline decides is the one where something ACCEPTS the connection and then never answers,
+    /// which is pathological rather than what a developer hits. So the number is chosen against the
+    /// load, not against the failure — and it is paid at most once, because the answer is a
+    /// <see cref="Lazy{T}"/> asked once for the process.</para>
+    /// <para><b>That last property is why the old number was worse than its size suggests.</b> One
+    /// unlucky twenty-second window did not cost twenty seconds: it disabled every storage row for
+    /// the rest of the process, and the run still exited 0.</para>
+    /// </remarks>
+    internal static readonly TimeSpan ProbeDeadline = TimeSpan.FromMinutes(5);
+
     /// <summary>The connection this suite would use — the override, or Azurite's default.</summary>
     internal static string ConnectionString { get; } =
         Environment.GetEnvironmentVariable(OverrideVariable) is { Length: > 0 } configured
@@ -86,8 +113,10 @@ internal static class AzuriteStorage
     /// </remarks>
     /// <remarks>
     /// <see cref="RunsInCi"/> is read FIRST so the short circuit skips the probe entirely there: in
-    /// CI the answer cannot depend on it, and evaluating it would spend up to twenty seconds of
-    /// discovery on a question with no bearing on the outcome. <see cref="AzuriteGuardTests"/> pins
+    /// CI the answer cannot depend on it, and evaluating it would spend up to
+    /// <see cref="ProbeDeadline"/> of discovery on a question with no bearing on the outcome — an
+    /// ordering that matters more now that the deadline is five minutes rather than twenty seconds.
+    /// <see cref="AzuriteGuardTests"/> pins
     /// this against <see cref="SkipReasonFor"/> so the two spellings of the rule cannot drift.
     /// </remarks>
     internal static string? SkipReason => RunsInCi || IsReachable ? null : Unavailable;
@@ -130,7 +159,7 @@ internal static class AzuriteStorage
 
     private static bool Reach()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var timeout = new CancellationTokenSource(ProbeDeadline);
 
         try
         {

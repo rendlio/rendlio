@@ -12,10 +12,14 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 /// <para>Nothing here needs an emulator OR a base URL, which is the point — these are the assertions
 /// that have to hold on BOTH legs and on a machine with neither. Same argument, same shape, as
 /// <see cref="FixtureLedgerTests"/> and <c>AzuriteGuardTests</c>.</para>
-/// <para>Deliberately NOT carrying the suite trait: this is a guard around the gate, not one of the
-/// fifteen §13 rows, and <see cref="FixtureLedgerTests"/> would object to a class that claimed a row
-/// it does not run.</para>
+/// <para><b>It carries the suite trait, and the reason it used to give for not carrying one was
+/// wrong.</b> That reason was "<see cref="FixtureLedgerTests"/> would object to a class that claimed
+/// a row it does not run" — but the ledger's objections are all keyed on the ROW trait
+/// (<c>ClaimingTypes</c>), and this class carries none. What the trait actually decides is whether
+/// the promote gate runs this file at all: the gate selects on <c>Suite=integration</c> and nothing
+/// else, so without it the guard around the gate is the one thing the gate never runs.</para>
 /// </remarks>
+[Trait(PlaygroundFixtures.SuiteTraitName, PlaygroundFixtures.SuiteTraitValue)]
 public sealed class StagingLegTests
 {
     /// <summary>The rows FS-16 §13 leaves reachable without a credential.</summary>
