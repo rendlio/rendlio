@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -20,6 +21,30 @@ namespace Rendlio.Playground.Samples.Tests;
 /// document and then every asset it names, over HTTP, with nothing warm — and the only way to make
 /// that non-vacuous is to serve the tree and fetch it. Nothing here reaches a network:
 /// <c>apps-ci.yml</c>'s header forbids a cloud endpoint, and this listens on 127.0.0.1.</para>
+/// <para><b>Real sockets bring real clocks with them, one at each end, and both are decisions of
+/// this fixture's.</b> <see cref="RequestTimeout"/> is the client's, and it is the only clock here
+/// permitted to end a request. On the server's end there is deliberately none: a connection this
+/// class accepts keeps the framework's own infinite <c>ReceiveTimeout</c> and <c>SendTimeout</c>,
+/// and the read of a request is bounded by nothing but <see cref="Dispose"/>. That absence is
+/// load-bearing rather than an oversight - the obvious fix for a row that hangs is a read deadline
+/// on the server, and a server clock inside the client's deadline reports a queued request as a
+/// dead socket, which is the failure the sibling lane fixed twice (RE-483,
+/// <c>PlaygroundServer.ServerIdleTimeout</c>). <see cref="ShutdownPatience"/> is the one wall-clock
+/// number outside the request path. <c>LocalAssetServerGuardTests</c> holds all three, and censuses
+/// <see cref="TcpClient"/>'s clock surface so a fourth one arriving in a later runtime fails with
+/// its name rather than as a red in an unrelated class.</para>
+/// <para><b>How many of these run at once is also a decision</b>, and it lives in the
+/// <c>xunit.runner.json</c> beside this file: <c>maxParallelThreads</c> is <c>0.25x</c>, a quarter
+/// of the box. It is a co-tenancy decision and <b>not</b> the fix for anything - say so plainly,
+/// because the measurement in <see cref="RequestTimeout"/> says the same: the two rows that redden
+/// under load redden capped and uncapped alike, and the deadline is what stopped them. What the cap
+/// is for: xUnit's default is one collection per core, four of this assembly's ten collections
+/// generate a gallery by spawning the CLI six times, and this project's boxes routinely run several
+/// of these suites at once, one per worktree. A quarter is what the sibling lane arrived at by
+/// measurement on this same box, and it is the same number here so that one number moves when the
+/// box changes. On this 24-core box it takes 8 concurrent collections down to 6 and so changes
+/// almost nothing; where it bites is a small runner, and that is the point - 4 cores resolve to 1.
+/// It was NOT measured to remove a failure in this assembly, and nothing here claims it was.</para>
 /// </remarks>
 internal sealed class LocalAssetServer : IDisposable
 {
@@ -29,9 +54,99 @@ internal sealed class LocalAssetServer : IDisposable
     /// </summary>
     internal const string CacheControl = "public, max-age=31536000, immutable";
 
+    /// <summary>
+    /// How long a fetch waits for a response before it reports the request as hung.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Ten minutes is a decision; the 30 seconds it replaces was a guess about the
+    /// box.</b> Thirty was at least chosen rather than inherited - <see cref="HttpClient"/> ships
+    /// with 100 seconds - but it was chosen against the wrong thing. The client and the server here
+    /// are in one process, on loopback, over a directory this process has just written, so a
+    /// response that is coming at all comes in milliseconds: measured on a quiet box, the slower of
+    /// the two rows that use this is <b>274 ms</b> for a document plus three assets per sample. No
+    /// work this server could legitimately be doing consumes 30 seconds. The only thing that can is
+    /// the scheduler, and a deadline whose sole reachable cause is "the box was busy" fails a test
+    /// that was going to pass and reports the machine's load as this lane's correctness.</para>
+    /// <para><b>Measured, not guessed (RE-548).</b> Five concurrent runs of this assembly on a
+    /// 24-core Windows box also carrying 32 spinning processes: <b>ten failures, spread across all
+    /// five runs</b>, every one of them <c>TaskCanceledException: the configured HttpClient.Timeout
+    /// of 30 seconds elapsing</c>, not one of them an assertion, and every one of them one of the
+    /// two rows in <see cref="ColdCacheRenderTests"/> - which are the only two of this assembly's 81
+    /// that make an HTTP request. The same five runs with the spinners gone: 405 executions, no
+    /// failure, slowest such row 1.9 seconds. That is the whole shape of the defect - the rows are
+    /// green whenever the box is quiet, and the load is the only variable.</para>
+    /// <para><b>And the load does not have to be arranged.</b> Two further cells of the same matrix
+    /// reddened the same two rows with no spinners running at all, on a box that was merely busy
+    /// with another solution-wide run - a single run of this assembly, alone on the command
+    /// line, went red while taking 118 seconds to do 9 seconds of work. So the deadline is not
+    /// reachable only under a synthetic load built to reach it; it is reachable on an ordinary
+    /// working day on this box, which is what the original report said and what the six cells
+    /// together confirm. Across all six, 2,430 executions produced 22 failures and every single one
+    /// of them was one of these two rows.</para>
+    /// <para><b>The number that settles it, and it is a GREEN row.</b> With everything in this
+    /// class as it now stands, twelve concurrent runs of this assembly under 40 spinning processes
+    /// are 1,056 executions with no failure - and the slowest cold-cache row among them took
+    /// <b>14.8 seconds</b> and passed. That is the measurement the old deadline could not survive:
+    /// a row this suite legitimately spends 14.8 seconds on had a 30-second budget, so the margin
+    /// was a factor of two, on a box where the same row is 274 ms when nothing else is running.
+    /// Ten minutes is 40 times that row. A deadline whose margin over the worst OBSERVED healthy
+    /// case is a factor of two is not a deadline, it is a coin flip - and that, rather than any
+    /// count of reds, is why 30 seconds had to go.</para>
+    /// <para><b>What was NOT established, so that nobody re-runs it.</b> The mechanism is not
+    /// thread-pool starvation of the accept loop, which is the first thing it looks like because
+    /// that loop is queued to the pool rather than given a thread of its own. Measured: with every
+    /// thread the pool will hand out without injecting already blocked, and twice that many
+    /// callbacks queued behind them, this server's first answer still arrived in <b>67 ms</b>. So
+    /// this number is chosen from the size of the gap between the fetch and the deadline, not from a
+    /// mechanism.</para>
+    /// <para><b>Why ten minutes.</b> It is the sibling lane's number, and this is the same box under
+    /// the same competition (<c>PlaygroundServer.RequestTimeout</c>, RE-483). What a deadline here
+    /// has to clear is not this lane's own work - that is three orders of magnitude below any
+    /// candidate - but the worst stall the box can impose, and the only measurement of that on this
+    /// box is already taken: a green row at <b>273 seconds</b> under three solution-wide runs on a
+    /// box carrying 32 other <c>dotnet</c> processes. Ten minutes is a little over twice that.
+    /// Deriving a second number for the same box would only mean two numbers to move when the box
+    /// changes.</para>
+    /// <para><b>This deadline alone was not the fix, and the measurement said so - twice over, in
+    /// two different lanes.</b> With the client's clock moved to ten minutes and nothing else
+    /// touched, a whole-solution run reddened
+    /// <see cref="ColdCacheRenderTests.Every_asset_the_gallery_names_is_served_whole_from_a_cold_cache"/>
+    /// again with a different message: <c>IOException: An existing connection was forcibly closed by
+    /// the remote host</c>, 160 seconds in, having received no response byte. That is a reset, not a
+    /// deadline, and the sibling lane hit the same wall at the same point of its own fix (RE-483).
+    /// The difference is where it came from: this server has no clock to fire, so what answered for
+    /// it was the shape of the accept loop and of the close - see <see cref="AnswerAsync"/> for the
+    /// half-close, and <see cref="AcceptAsync"/> for the two ways one connection used to be able to
+    /// end the row. Those, and not this number, are what a re-run of that shape now exercises - and
+    /// across the 1,056 executions above plus a whole-solution run of <c>apps/apps.sln</c>, it has
+    /// not come back.</para>
+    /// <para><b>Why not <see cref="Timeout.InfiniteTimeSpan"/>.</b> Nothing else in this assembly
+    /// bounds a test: the <c>xunit.runner.json</c> beside this file caps how many collections run at
+    /// once and sets no per-test timeout, and there is no <c>[Fact(Timeout = …)]</c> - so an
+    /// infinite deadline would trade a flaky red for a run that never ends. What ten minutes costs
+    /// is how long a genuine hang takes to report, and the cap bounds that too.</para>
+    /// </remarks>
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long <see cref="Dispose"/> waits for the accept loop to notice its listener is gone.
+    /// </summary>
+    /// <remarks>
+    /// <b>The one wall-clock number in this fixture that is not about a request, and it stays that
+    /// way.</b> The accept loop ends by having its listener stopped from under it, and this bounds
+    /// how long the row that owned the server waits for that to happen. It cannot fail a row and it
+    /// cannot end a request: <see cref="Task.Wait(TimeSpan)"/> returns <see langword="false"/> on
+    /// expiry rather than throwing, so all an expiry does is let the row finish while a background
+    /// loop is still unwinding - which is why five seconds is allowed to be short where
+    /// <see cref="RequestTimeout"/> is not. Moving a number of this size inside the request path is
+    /// the change <c>LocalAssetServerGuardTests</c> exists to refuse.
+    /// </remarks>
+    internal static readonly TimeSpan ShutdownPatience = TimeSpan.FromSeconds(5);
+
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _accepting;
+    private readonly ConcurrentBag<Task> _answering = [];
     private readonly string _root;
 
     private LocalAssetServer(TcpListener listener, string root)
@@ -46,6 +161,34 @@ internal sealed class LocalAssetServer : IDisposable
 
     /// <summary>How many requests have been answered — the row's own non-vacuity check.</summary>
     internal int Served => _served;
+
+    /// <summary>
+    /// The wall-clock limits the most recently accepted connection carried, or
+    /// <see langword="null"/> if none has been accepted yet.
+    /// </summary>
+    /// <remarks>
+    /// Read by <c>LocalAssetServerGuardTests</c> off a server that has really answered a request,
+    /// rather than off a <see cref="TcpClient"/> the guard built itself: what regresses is this
+    /// class assigning one of them, and a guard that inspected its own socket would survive that
+    /// unchanged. Written once per accepted connection and read after a single request, so the
+    /// publication is ordered by the await that request completes on. Connections are answered
+    /// concurrently, so on a server that has taken more than one this is whichever landed last -
+    /// which is why the row that reads it makes exactly one request.
+    /// </remarks>
+    internal (int Receive, int Send, LingerOption? Linger)? AcceptedLimits { get; private set; }
+
+    /// <summary>
+    /// Which half of the most recently answered connection was shut down before it was closed, or
+    /// <see langword="null"/> if none was.
+    /// </summary>
+    /// <remarks>
+    /// The guard's own check that the graceful shutdown in <see cref="AnswerAsync"/> is still there
+    /// and still on the sending half. A deleted or misdirected <c>Shutdown</c> costs nothing on a
+    /// quiet box and reappears as a reset on a loaded one, which is the shape of regression a green
+    /// run cannot see - so what was actually done is recorded rather than left to be noticed. Read
+    /// after a single request, for the reason <see cref="AcceptedLimits"/> gives.
+    /// </remarks>
+    internal SocketShutdown? HalfClosed { get; private set; }
 
     private int _served;
 
@@ -68,6 +211,60 @@ internal sealed class LocalAssetServer : IDisposable
         return server;
     }
 
+    /// <summary>
+    /// The client one cold fetch is made on, carrying this fixture's only deadline.
+    /// </summary>
+    /// <remarks>
+    /// <para>A factory rather than a shared client, and that is the row's meaning rather than
+    /// tidiness: "from a cold cache" is a claim about a first-time visitor, so nothing a previous
+    /// response carried - a connection, a cached entry, a cookie - may be what makes the next
+    /// request succeed. Disposing the returned client disposes the handler with it.</para>
+    /// <para><b>It is also what closes the third clock</b>, the one neither
+    /// <see cref="RequestTimeout"/> nor <see cref="ShutdownPatience"/> names.
+    /// <see cref="HttpClient"/> pools connections, so between two requests on one client a socket
+    /// sits idle with a timer at each end - <c>PooledConnectionIdleTimeout</c> on the client's, and
+    /// on a server that kept its connections open, one of its own. If the server's fires first the
+    /// next request is written into a connection that is already gone, which arrives as a transport
+    /// error on a test that never reached the service; that is 45 of the sibling lane's reds
+    /// (RE-483). This fixture has no such socket to lose: a fresh pool per request, and every
+    /// response carries <c>Connection: close</c>. Both halves are load-bearing, and
+    /// <c>LocalAssetServerGuardTests</c> holds both.</para>
+    /// </remarks>
+    /// <param name="handler">The handler from <see cref="NewColdHandler"/>.</param>
+    /// <returns>The client, to be disposed by the caller.</returns>
+    internal static HttpClient NewColdClient(HttpClientHandler handler) =>
+        new(handler) { Timeout = RequestTimeout };
+
+    /// <summary>
+    /// The handler a cold fetch goes through: nothing kept between requests, and nowhere else to
+    /// follow.
+    /// </summary>
+    /// <remarks>
+    /// Separate from <see cref="NewColdClient"/> so that each is disposed by its own
+    /// <c>using</c> at the call site, which is what the two of them looked like before the deadline
+    /// became a decision worth naming, and what CA2000 asks for rather than a handover it cannot
+    /// see. The two flags are what make the coldness explicit instead of incidental: this server
+    /// sets no cookie and answers no redirect, so a client that would follow either is a client
+    /// whose result does not depend on the tree being complete.
+    /// </remarks>
+    /// <returns>The handler, to be disposed by the caller.</returns>
+    internal static HttpClientHandler NewColdHandler() =>
+        new() { UseCookies = false, AllowAutoRedirect = false };
+
+    /// <summary>
+    /// One request on a client that has never made another, and the whole of its body.
+    /// </summary>
+    /// <param name="path">The path to fetch, rooted.</param>
+    /// <returns>The response and its body.</returns>
+    internal async Task<(HttpResponseMessage Response, byte[] Body)> FetchColdAsync(string path)
+    {
+        using HttpClientHandler handler = NewColdHandler();
+        using HttpClient client = NewColdClient(handler);
+
+        HttpResponseMessage response = await client.GetAsync(new Uri(Origin, path)).ConfigureAwait(false);
+        return (response, await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false));
+    }
+
     private async Task AcceptAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -82,16 +279,40 @@ internal sealed class LocalAssetServer : IDisposable
                 return;
             }
 
-            using (client)
+            // One task per connection, rather than answering them one at a time in this loop. Two
+            // things used to be able to end a row from here, and both of them are the row's own
+            // next request paying for a connection that is not it. First, nothing bounds the read
+            // of a request - deliberately, RequestTimeout has why - so a peer that connected and
+            // then said nothing held this loop for as long as it liked, and every later fetch sat
+            // unaccepted in the backlog until the client's deadline. Second, an exception
+            // AnswerAsync did not expect left through this loop and ENDED it, so one bad connection
+            // retired the server for the remaining eighteen fetches of a row that had already
+            // passed seventeen. A task boundary settles both: a connection can now only cost
+            // itself.
+            _answering.Add(Task.Run(() => ServeAsync(client, cancellationToken), CancellationToken.None));
+        }
+    }
+
+    /// <summary>Answers one connection and closes it.</summary>
+    /// <param name="client">The accepted connection. Owned by this method.</param>
+    /// <param name="cancellationToken">Cancelled when the server is disposed.</param>
+    /// <returns>A task that completes when the connection is done with.</returns>
+    private async Task ServeAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        using (client)
+        {
+            // Snapshot before answering: these are the framework's own defaults, because this
+            // class deliberately assigns none of them. RequestTimeout has why.
+            AcceptedLimits = (client.ReceiveTimeout, client.SendTimeout, client.LingerState);
+
+            try
             {
-                try
-                {
-                    await AnswerAsync(client, cancellationToken).ConfigureAwait(false);
-                }
-                catch (IOException)
-                {
-                    // A client that hung up mid-response is not this server's problem to report.
-                }
+                await AnswerAsync(client, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+            {
+                // A client that hung up mid-response, and the three shapes a socket takes when the
+                // server is disposed from under it, are not this server's problem to report.
             }
         }
     }
@@ -99,6 +320,39 @@ internal sealed class LocalAssetServer : IDisposable
     private async Task AnswerAsync(TcpClient client, CancellationToken cancellationToken)
     {
         using NetworkStream stream = client.GetStream();
+
+        try
+        {
+            await RespondAsync(stream, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // FIN before the close, on every one of the three ways out above.
+            //
+            // GetStream hands back a NetworkStream that OWNS the socket, so the using above closes
+            // it the instant this method returns - and a close is only graceful if there is nothing
+            // left unread. Anything at all in the receive buffer turns it into a reset, which the
+            // peer meets as "An existing connection was forcibly closed by the remote host" while
+            // it is reading a response the server had already written. That is the message a
+            // whole-solution run produced 160 seconds into a row here (RequestTimeout has the
+            // measurement), and shutting the sending half down first is what makes the response's
+            // own end-of-stream arrive ahead of the close rather than racing it.
+            try
+            {
+                const SocketShutdown sendingHalf = SocketShutdown.Send;
+
+                client.Client.Shutdown(sendingHalf);
+                HalfClosed = sendingHalf;
+            }
+            catch (Exception exception) when (exception is SocketException or ObjectDisposedException)
+            {
+                // A peer that is already gone cannot be told about it politely.
+            }
+        }
+    }
+
+    private async Task RespondAsync(Stream stream, CancellationToken cancellationToken)
+    {
         using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
 
         string? requestLine = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -189,12 +443,14 @@ internal sealed class LocalAssetServer : IDisposable
         _listener.Stop();
         try
         {
-            _accepting.Wait(TimeSpan.FromSeconds(5));
+            _accepting.Wait(ShutdownPatience);
+            Task.WaitAll([.. _answering], ShutdownPatience);
         }
         catch (AggregateException)
         {
-            // The accept loop ends by having its listener stopped from under it; that is the exit
-            // path, not a failure.
+            // The accept loop ends by having its listener stopped from under it, and a connection
+            // still being answered ends by having its socket closed from under it; both are exit
+            // paths, not failures.
         }
 
         _stopping.Dispose();

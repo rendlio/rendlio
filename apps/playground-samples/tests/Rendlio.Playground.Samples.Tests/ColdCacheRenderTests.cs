@@ -31,7 +31,7 @@ public sealed class ColdCacheRenderTests(GeneratedGallery gallery)
         // The document first, exactly as the island fetches it: one GET, no credential, no prior
         // request of any kind.
         (HttpResponseMessage response, byte[] body) document =
-            await FetchAsync(server, "/" + Path.GetFileName(gallery.Outcome.GalleryPath!));
+            await server.FetchColdAsync("/" + Path.GetFileName(gallery.Outcome.GalleryPath!));
 
         using (document.response)
         {
@@ -62,7 +62,7 @@ public sealed class ColdCacheRenderTests(GeneratedGallery gallery)
                 new Uri(assetBase, url.AbsolutePath[assetBase.AbsolutePath.Length..]).ShouldBe(url);
 
                 (HttpResponseMessage response, byte[] body) asset =
-                    await FetchAsync(server, url.AbsolutePath[assetBase.AbsolutePath.Length..].Insert(0, "/"));
+                    await server.FetchColdAsync(url.AbsolutePath[assetBase.AbsolutePath.Length..].Insert(0, "/"));
 
                 using (asset.response)
                 {
@@ -90,28 +90,12 @@ public sealed class ColdCacheRenderTests(GeneratedGallery gallery)
         // that answered 200 to everything would make every fetch above pass without reading a file.
         using var server = LocalAssetServer.Start(gallery.Root);
 
-        (HttpResponseMessage response, byte[] _) missing = await FetchAsync(server, "/invoice-3p/thumb-99.png");
+        (HttpResponseMessage response, byte[] _) missing = await server.FetchColdAsync("/invoice-3p/thumb-99.png");
 
         using (missing.response)
         {
             missing.response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
-    }
-
-    /// <summary>
-    /// One request on a client that has never made another. A fresh handler per call, so nothing a
-    /// previous response carried — a connection, a cached entry, a cookie — can be what makes the
-    /// next one succeed.
-    /// </summary>
-    private static async Task<(HttpResponseMessage Response, byte[] Body)> FetchAsync(
-        LocalAssetServer server,
-        string path)
-    {
-        using var handler = new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false };
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
-
-        HttpResponseMessage response = await client.GetAsync(new Uri(server.Origin, path));
-        return (response, await response.Content.ReadAsByteArrayAsync());
     }
 
     private static string CacheHeader(HttpResponseMessage response) =>
