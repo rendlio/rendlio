@@ -440,10 +440,15 @@ internal sealed class SfntGlyphSource
     /// </para>
     /// <para>
     /// A record whose components end <em>exactly</em> at its own end is well-formed, so the bound is
-    /// inclusive and not one byte tighter. That is not a cautious reading: it is the common case in
-    /// the faces FS-06 §2 bundles, and tightening it refuses Carlito on its first composite —
-    /// measured, and held there by
-    /// <c>The_component_bound_refuses_no_composite_the_bundled_faces_carry</c>.
+    /// inclusive and not one byte tighter. That is not a cautious reading: 641 of the 4955 composites
+    /// the faces FS-06 §2 bundles carry end exactly there, and every one of the 641 is Caladea's —
+    /// 164, 155, 164 and 158 over its four faces, which are short-<c>loca</c> and unpadded. Carlito
+    /// has none at all: its records are padded to a four-byte boundary, so all 4151 of its composites
+    /// end slack. Tightening this to <c>&gt;=</c> therefore refuses Caladea and leaves Carlito
+    /// untouched — measured, and held from both sides by
+    /// <c>The_component_bound_refuses_no_composite_the_bundled_faces_carry</c>, which sweeps the
+    /// bundle, and by <c>A_composite_whose_components_end_exactly_at_the_record_end_is_kept</c>,
+    /// which states the rule on a synthetic record so it does not rest on which faces §2 bundles.
     /// </para>
     /// </remarks>
     /// <param name="glyphId">The glyph being walked, for the exception text.</param>

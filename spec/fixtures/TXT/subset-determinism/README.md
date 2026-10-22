@@ -4,9 +4,10 @@
 has something to do: a ligature (one cluster, two characters, one glyph — §11.6's lead-glyph rule),
 whose glyph is **composite** over three glyphs no shaped run ever names (§11.3), an accented letter
 that is a second composite and the only retained mapping above U+007F (§11.4), and a space whose
-`glyf` entry is empty in the source font to begin with. Every glyph it retains is **hinted** in the
-vendored face — 383 bytes of program across the six records the closure keeps — so §11.2's rule that
-a retained record drops its program has something to remove here rather than nothing.
+`glyf` entry is empty in the source font to begin with. Every glyph it retains that has a record at
+all is **hinted** in the vendored face — 479 bytes of program across eight of the nine records the
+closure keeps, the space being the ninth and empty — so §11.2's rule that a retained record drops its
+program has something to remove here rather than nothing.
 
 **Feature ids** — `F-TXT-subset`.
 
