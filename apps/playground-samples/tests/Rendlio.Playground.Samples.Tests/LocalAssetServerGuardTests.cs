@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 
 namespace Rendlio.Playground.Samples.Tests;
@@ -236,6 +237,64 @@ public sealed class LocalAssetServerGuardTests
     }
 
     [Fact]
+    public async Task A_connection_the_server_cannot_answer_costs_only_itself()
+    {
+        // The OTHER way one connection used to be able to end a row, and the one no row above
+        // reaches. A_connection_that_says_nothing_costs_only_itself covers the accept loop being
+        // HELD; this covers it being ENDED. Before RE-548 that loop answered connections inline and
+        // caught IOException alone, so an exception of any other shape unwound out of the loop
+        // itself and retired the server for every later fetch of a row that had already passed its
+        // earlier ones — seventeen assets in, on a row that fetches fifty-eight.
+        //
+        // "%00" is such a shape and it arrives from the wire: LocalAssetServer unescapes the
+        // request path before combining it with the root, and Path.GetFullPath refuses a path
+        // carrying a null character with an ArgumentException. ServeAsync's catch does not name
+        // that type and does not have to — the task boundary is what contains it, which is the
+        // point of the row.
+        using var scratch = ScratchDirectory.For("guard-fault");
+        await File.WriteAllTextAsync(Path.Combine(scratch.Path, "a.json"), "{}");
+
+        using var server = LocalAssetServer.Start(scratch.Path);
+
+        using var unanswerable = new TcpClient();
+        await unanswerable.ConnectAsync(IPAddress.Loopback, server.Origin.Port);
+
+        using NetworkStream wire = unanswerable.GetStream();
+        await wire.WriteAsync(Encoding.ASCII.GetBytes("GET /%00 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        await wire.FlushAsync();
+
+        // The row's own premise, measured rather than assumed. This request has to be one the
+        // server FAULTS on; if a later change answers it — a 404, a 400, anything with a status
+        // line — the shape is no longer exercised and a row that stayed green on that would be
+        // pinning nothing. That is the trap RE-548 was caught by twice, so the premise gets an
+        // assertion of its own rather than a comment.
+        string answer = await WhateverArrivesAsync(wire);
+
+        answer.StartsWith("HTTP/", StringComparison.Ordinal).ShouldBeFalse(
+            "this request is answered rather than faulted on, so it no longer exercises an "
+            + "exception leaving a connection — give this row one that does, or delete it");
+
+        // And the server is still the row's server, with this end of the faulted connection still
+        // open: it accepts, reads, finds and serves.
+        (HttpResponseMessage response, byte[] body) fetched = await server.FetchColdAsync("/a.json");
+
+        using (fetched.response)
+        {
+            fetched.response.StatusCode.ShouldBe(
+                HttpStatusCode.OK,
+                "a connection this server could not answer ended its accept loop, so the fetch "
+                + "after it was never accepted and waited out the client's deadline");
+            fetched.body.ShouldBe(
+                Encoding.ASCII.GetBytes("{}"),
+                "the fetch after the fault was answered out of the tree rather than from nowhere");
+        }
+
+        server.Served.ShouldBe(
+            1,
+            "exactly the healthy fetch was served — the faulted connection never reached a body");
+    }
+
+    [Fact]
     public void The_runner_config_beside_the_assembly_caps_how_much_of_the_box_this_suite_takes()
     {
         // xUnit reads this file from beside the ASSEMBLY, so that is where this test reads it: a
@@ -258,5 +317,37 @@ public sealed class LocalAssetServerGuardTests
             "a quarter of the box, so four runs of this suite still fit on one — the sibling lane's "
             + "measured number on this same box, adopted rather than re-derived. It is a co-tenancy "
             + "decision and not the fix for the deadline; LocalAssetServer.RequestTimeout says so.");
+    }
+
+    /// <summary>
+    /// Whatever the server puts on a connection before it lets go of it, or nothing.
+    /// </summary>
+    /// <remarks>
+    /// Bounded by the fixture's own deadline rather than by a number invented here, which is the
+    /// whole subject of RE-548: a fresh wall-clock constant next to a socket is how a busy box gets
+    /// reported as this lane's correctness. Cancellation is deliberately NOT caught — a read that
+    /// waits out that deadline means the server neither answered nor let go, and that is a red with
+    /// a cause rather than an absence of response.
+    /// </remarks>
+    /// <param name="wire">The connection to read.</param>
+    /// <returns>The first bytes the server sent, decoded, or the empty string.</returns>
+    private static async Task<string> WhateverArrivesAsync(Stream wire)
+    {
+        using var bound = new CancellationTokenSource(LocalAssetServer.RequestTimeout);
+
+        byte[] buffer = new byte[64];
+
+        try
+        {
+            int got = await wire.ReadAsync(buffer, bound.Token);
+            return Encoding.ASCII.GetString(buffer, 0, got);
+        }
+        catch (Exception exception) when (exception is IOException or SocketException)
+        {
+            // The server letting go reaches this end as an end-of-stream when nothing of the
+            // request is unread and as a reset when something is. Neither is a response, which is
+            // the only thing this read is asked.
+            return string.Empty;
+        }
     }
 }
