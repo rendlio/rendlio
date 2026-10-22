@@ -148,18 +148,35 @@ internal static class StagingLeg
                 throw Unreachable(null, "it answered " + (int)response.StatusCode);
             }
 
-            using var body = JsonDocument.Parse(
-                await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            string text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
-            string? service = body.RootElement.TryGetProperty("service", out JsonElement named)
-                ? named.GetString()
-                : null;
-
-            if (service != Endpoints.HealthEndpoint.ServiceName)
+            JsonDocument body;
+            try
             {
-                // A base URL that answers /health with somebody else's health document is the
-                // failure this probe is really for: it is the shape a copy-pasted hostname takes.
-                throw Unreachable(null, $"its /health names '{service}' rather than '{Endpoints.HealthEndpoint.ServiceName}'");
+                body = JsonDocument.Parse(text);
+            }
+            catch (JsonException failure)
+            {
+                // ROUND 2 [Low]: a 200 carrying something that is not a health document is exactly
+                // the case this probe's message was written for — an ingress error page, a login
+                // redirect that resolved, a CDN's own 200. Unguarded, the operator got a raw
+                // JsonException from a helper they have never heard of instead of the sentence
+                // naming the variable.
+                throw Unreachable(failure, "it answered 200 with something that is not JSON");
+            }
+
+            using (body)
+            {
+                string? service = body.RootElement.TryGetProperty("service", out JsonElement named)
+                    ? named.GetString()
+                    : null;
+
+                if (service != Endpoints.HealthEndpoint.ServiceName)
+                {
+                    // A base URL that answers /health with somebody else's health document is the
+                    // failure this probe is really for: it is the shape a copy-pasted hostname takes.
+                    throw Unreachable(null, $"its /health names '{service}' rather than '{Endpoints.HealthEndpoint.ServiceName}'");
+                }
             }
         }
     }

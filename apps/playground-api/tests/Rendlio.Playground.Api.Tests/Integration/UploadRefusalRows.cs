@@ -103,11 +103,6 @@ public sealed class PlayOversized11MbTests(ServiceEmulator emulator)
     }
 
     /// <remarks>
-    /// A plain <see cref="FactAttribute"/> and not a <see cref="ServiceFactAttribute"/>: this one
-    /// asks a constant, so it is one of the two assertions in this suite that must still run on a
-    /// leg with no emulator — <c>tools/linux-gate</c>'s, where every other row here skips.
-    /// </remarks>
-    /// <remarks>
     /// One of the three rows that carry the promote gate's DEPLOYED leg (see <see cref="StagingLeg"/>).
     /// FS-16 §3.1 puts the Content-Length cap at step 2, ABOVE the rate check at step 3 and the
     /// Turnstile call at step 5 — so this is the one upload refusal a caller with no valid token can
@@ -133,6 +128,11 @@ public sealed class PlayOversized11MbTests(ServiceEmulator emulator)
             .ShouldBe("file_too_large", playground.ToString());
     }
 
+    /// <remarks>
+    /// A plain <see cref="FactAttribute"/> and not a <see cref="ServiceFactAttribute"/>: this one
+    /// asks a constant, so it is one of the two assertions in this suite that must still run on a
+    /// leg with no emulator — <c>tools/linux-gate</c>'s, where every other row here skips.
+    /// </remarks>
     [Fact]
     public void Play_oversized_11mb_the_cap_is_the_number_FS_16_states()
     {

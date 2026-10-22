@@ -61,9 +61,9 @@ Three rows, and `StagingLegTests` checks them against the attribute in BOTH dire
 
 | row | why the deployed leg can ask it |
 |---|---|
-| play-samples-gallery | `GET /v1/samples` is ungated by construction — and on a promote it is the *more* interesting leg, because the URLs depend on the `PLAY_SAMPLES_BASE_URL` that revision was given rather than on the committed document alone |
-| play-oversized-11mb | the Content-Length cap is step 2, above the rate check at step 3 and the Turnstile call at step 5, so it is reachable with no token and costs the service nothing but a header |
-| play-turnstile-invalid | a bad token is a bad token — and here Cloudflare answers rather than a stub, which makes this the one row the deployed leg asserts MORE strongly than the in-process one |
+| `play-samples-gallery` | `GET /v1/samples` is ungated by construction — and on a promote it is the *more* interesting leg, because the URLs depend on the `PLAY_SAMPLES_BASE_URL` that revision was given rather than on the committed document alone |
+| `play-oversized-11mb` | the Content-Length cap is step 2, above the rate check at step 3 and the Turnstile call at step 5, so it is reachable with no token and costs the service nothing but a header |
+| `play-turnstile-invalid` | a bad token is a bad token — and here Cloudflare answers rather than a stub, which makes this the one row the deployed leg asserts MORE strongly than the in-process one |
 
 A base that is not a bare `http(s)` authority — one carrying a path, a query, a fragment or user
 information — is **refused**, not ignored: a gate that fell back to the in-process leg because

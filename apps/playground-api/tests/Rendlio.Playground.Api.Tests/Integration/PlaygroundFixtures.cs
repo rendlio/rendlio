@@ -112,6 +112,17 @@ internal static class PlaygroundFixtures
     /// <summary>The row every fixture directory's README opens with.</summary>
     internal const string ReadmeHeading = "# FS-16 §13 fixture ";
 
+    /// <summary>The ledger README heading the human-readable row table lives under.</summary>
+    /// <remarks>
+    /// The ledger README has two jobs and each is pinned by a different test over a different
+    /// section, so both headings are named here rather than spelled twice: this one belongs to
+    /// <c>FixtureLedgerTests</c>, <see cref="PromoteGateHeading"/> to <c>StagingLegTests</c>.
+    /// </remarks>
+    internal const string RowTableHeading = "## The rows";
+
+    /// <summary>The ledger README heading the promote gate's two legs are described under.</summary>
+    internal const string PromoteGateHeading = "## The promote gate, and its two legs";
+
     /// <summary>The fifteen ids, in the order FS-16 §13 lists them.</summary>
     /// <remarks>
     /// Ordered rather than a set, because the ledger's README is generated against this order and a
@@ -162,4 +173,69 @@ internal static class PlaygroundFixtures
     internal static string ReadmeOf(string id) =>
         File.ReadAllText(Path.Combine(DirectoryOf(id), "README.md"))
             .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>The ledger's own README — the one a human reads, newlines normalised.</summary>
+    /// <returns>The text.</returns>
+    /// <exception cref="FileNotFoundException">The ledger has no README.</exception>
+    internal static string SuiteReadme() =>
+        File.ReadAllText(Path.Combine(Root, "README.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    /// <summary>How many times a row id is MENTIONED — that is, backticked — in some text.</summary>
+    /// <param name="text">The text, or a section of it.</param>
+    /// <param name="id">A member of <see cref="All"/>.</param>
+    /// <returns>The count.</returns>
+    /// <remarks>
+    /// Backticked because that is how this ledger's documents name a row, and because two tests count
+    /// these — <c>FixtureLedgerTests</c> over the row table, <c>StagingLegTests</c> over the deployed
+    /// leg's — so they must count the same thing. A bare id in prose is invisible to both, which is a
+    /// reason to write the backticks rather than to loosen the count: ROUND 2 [Medium] was exactly
+    /// that gap, three ids written bare in a section two tests believed they were pinning.
+    /// </remarks>
+    internal static int MentionsOf(string text, string id)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+
+        string needle = "`" + id + "`";
+        int count = 0;
+        int at = text.IndexOf(needle, StringComparison.Ordinal);
+
+        while (at >= 0)
+        {
+            count++;
+            at = text.IndexOf(needle, at + needle.Length, StringComparison.Ordinal);
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// The slice of a markdown document under one <c>##</c> heading, up to the next one.
+    /// </summary>
+    /// <param name="text">The document, newlines already normalised.</param>
+    /// <param name="heading">The heading line, e.g. <c>## The rows</c>.</param>
+    /// <returns>The section including its heading, or <see langword="null"/> when there is none.</returns>
+    /// <remarks>
+    /// A whole-file <c>ShouldContain</c> pins nothing when the string it looks for legitimately
+    /// appears twice, which is the shape both README guards had: the row table satisfied a claim the
+    /// prose above it was supposed to be making. Sectioning is what makes each half answerable on its
+    /// own.
+    /// </remarks>
+    internal static string? SectionOf(string text, string heading)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(heading);
+
+        int at = text.IndexOf("\n" + heading + "\n", StringComparison.Ordinal);
+        if (at < 0)
+        {
+            return null;
+        }
+
+        string rest = text[(at + 1)..];
+        int next = rest.IndexOf("\n## ", StringComparison.Ordinal);
+
+        return next < 0 ? rest : rest[..next];
+    }
 }

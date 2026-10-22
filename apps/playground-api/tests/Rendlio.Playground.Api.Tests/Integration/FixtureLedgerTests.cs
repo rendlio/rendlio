@@ -188,34 +188,47 @@ public sealed class FixtureLedgerTests
         }
     }
 
-    /// <summary>The heading the human-readable row table lives under.</summary>
-    private const string RowTableHeading = "\n## The rows\n";
-
     [Fact]
     public void The_suite_README_table_lists_every_row_exactly_once()
     {
         // The ledger a human reads. It is written by hand and this is what stops it drifting from
         // the ledger the runner reads.
         //
-        // Counted inside the TABLE and not over the whole file. The prose above it legitimately
-        // names a row more than once — the promote gate's deployed leg names the three it can ask,
-        // with a reason each — so a whole-file count would make the README's two jobs contradict
-        // each other, and the one that would have been dropped is this one.
-        string readme = File.ReadAllText(Path.Combine(PlaygroundFixtures.Root, "README.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        // Counted inside the TABLE and not over the whole file, because the promote gate's own
+        // section above it names three rows a second time — the three its deployed leg can ask, with
+        // a reason each — and those are BACKTICKED, so a whole-file count of one would fail on them.
+        // ROUND 2 [Medium]: that was the stated reason before it was a true one. Those three ids were
+        // written bare, the whole-file count was still one, and a guard had been narrowed for a
+        // reason the file did not support. The backticks are now in the file, which is what makes
+        // this narrowing true — and the second count below is what makes it SAFE.
+        string readme = PlaygroundFixtures.SuiteReadme();
 
-        int at = readme.IndexOf(RowTableHeading, StringComparison.Ordinal);
-        at.ShouldBeGreaterThanOrEqualTo(
-            0,
-            $"the suite README has no '{RowTableHeading.Trim()}' section, so there is no table to count");
+        string table = PlaygroundFixtures.SectionOf(readme, PlaygroundFixtures.RowTableHeading)
+            .ShouldNotBeNull(
+                $"the suite README has no '{PlaygroundFixtures.RowTableHeading}' section, so there "
+                + "is no table to count");
 
-        string table = readme[at..];
+        string promoteGate = PlaygroundFixtures.SectionOf(readme, PlaygroundFixtures.PromoteGateHeading)
+            .ShouldNotBeNull(
+                $"the suite README has no '{PlaygroundFixtures.PromoteGateHeading}' section, so the "
+                + "count below cannot tell an intended second mention from a stray one");
 
         foreach (string id in PlaygroundFixtures.All)
         {
-            Occurrences(table, "`" + id + "`").ShouldBe(
+            PlaygroundFixtures.MentionsOf(table, id).ShouldBe(
                 1,
                 $"{id} should appear in the suite README's row table exactly once");
+
+            // The whole file, expressed as the two sections that are allowed to name a row. This is
+            // what a narrowed count needs to stay honest: a mention that drifted into some third
+            // paragraph would otherwise be invisible to both halves, and either half could then be
+            // satisfied by prose the other one meant.
+            PlaygroundFixtures.MentionsOf(readme, id).ShouldBe(
+                1 + PlaygroundFixtures.MentionsOf(promoteGate, id),
+                $"{id} is mentioned in the suite README outside its row table and outside "
+                + $"'{PlaygroundFixtures.PromoteGateHeading}'. Those are the two sections a row may "
+                + "be named in — StagingLegTests owns the second and pins exactly which rows belong "
+                + "there");
         }
     }
 
@@ -286,18 +299,4 @@ public sealed class FixtureLedgerTests
                 Name: attribute.ConstructorArguments[0].Value as string ?? string.Empty,
                 Value: attribute.ConstructorArguments[1].Value as string ?? string.Empty)),
     ];
-
-    private static int Occurrences(string text, string needle)
-    {
-        int count = 0;
-        int at = text.IndexOf(needle, StringComparison.Ordinal);
-
-        while (at >= 0)
-        {
-            count++;
-            at = text.IndexOf(needle, at + needle.Length, StringComparison.Ordinal);
-        }
-
-        return count;
-    }
 }
