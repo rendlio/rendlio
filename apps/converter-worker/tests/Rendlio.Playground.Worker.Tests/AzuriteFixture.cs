@@ -4,6 +4,7 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Queues;
 using Docker.DotNet;
+using DotNet.Testcontainers.Builders;
 using Rendlio.Playground.Worker.Storage;
 using Testcontainers.Azurite;
 
@@ -147,8 +148,11 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// lose its own ten seconds — so the report came back
     /// <c>no Docker daemon answered in 1 attempt(s) over 120s</c> and a second attempt was never made at
     /// all. A budget one attempt can exhaust is a single-attempt deadline wearing a retry's name.
-    /// <see cref="StartCeiling"/> survives as a backstop that is checked only after this count, so it can
-    /// never pre-empt a retry that was still owed.</para>
+    /// <see cref="StartCeiling"/> survives as a backstop, and <see cref="AfterFailedAttempt"/> reads this
+    /// count before it — so a run that reaches six is always reported as six, and a run the backstop cut
+    /// short is always reported as cut short. What the ordering does NOT claim is that the backstop can
+    /// never fire first: on the box this item is about it can, and <see cref="StartCeiling"/>'s own
+    /// remarks do the arithmetic.</para>
     /// <para><b>Nothing bounds an attempt, only the number of them.</b> No cancellation token is passed
     /// to <c>AzuriteContainer.StartAsync</c>, deliberately: a first-ever start pulls the image, and
     /// killing a cold pull would be a failure this fixture invented rather than one it survived. An
@@ -162,11 +166,27 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <see cref="StartAttempts"/> has left.
     /// </summary>
     /// <remarks>
-    /// A backstop and nothing else — it is checked only AFTER the attempt count, so it can never be the
-    /// thing that stops a retry that was still owed one. Ten minutes, because the case it exists for is
-    /// not a busy box but a daemon that accepts and then never answers: every call there costs the
+    /// <para><b>A backstop, and it really can fire first.</b> Ten minutes, because the case it exists for
+    /// is not a busy box but a daemon that accepts and then never answers: every call there costs the
     /// 100-second <c>ClientOptions.Timeout</c> instead of the ten-second connect, and six attempts of
-    /// those would be a fixture that looks hung.
+    /// those would be a fixture that looks hung. It is read only after <see cref="StartAttempts"/>, and
+    /// <see cref="AfterFailedAttempt"/> is where that ordering lives — but the ordering decides which
+    /// bound is REPORTED, not whether this one can cut the count short. It can, and the measurement that
+    /// says so is this change's own: an attempt cost more than 120 seconds under three concurrent
+    /// solution-wide runs, and six of those overrun ten minutes somewhere around the fifth. The reports
+    /// say so in those words when it happens, because <c>3 of 6</c> with nothing after it reads exactly
+    /// like the wall-clock defect <see cref="StartAttempts"/> replaced.</para>
+    /// <para><b>Which is also why it is not larger.</b> <c>apps-ci.yml</c>'s <c>playground</c> job is
+    /// <c>timeout-minutes: 20</c>, and that budget also carries the restore, the build, the format gate,
+    /// the stub-CLI publish and the whole of <c>apps/apps.sln</c>. This ceiling plus
+    /// <see cref="ProbeDeadline"/> is 15 of those 20, and a job killed by its own timeout uploads no
+    /// results at all — strictly less legible than the red it would be replacing. That job is also the
+    /// one place CI meets this loop, because <c>apps-ci.yml</c> sets <see cref="ConnectionVariable"/>
+    /// nowhere: its Azurite service container serves the OTHER lanes, and this fixture starts its own.
+    /// Reachable there only in the accept-and-hang case — a missing daemon on <c>ubuntu-latest</c> is an
+    /// instant unix-socket refusal and six of those cost seconds — and
+    /// <see cref="AzuriteFixtureReportTests"/> holds the two numbers against that job's own, so raising
+    /// either one has to meet the budget here rather than discover it in a killed CI run.</para>
     /// </remarks>
     internal static readonly TimeSpan StartCeiling = TimeSpan.FromMinutes(10);
 
@@ -222,8 +242,19 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <para><b>A fresh container per attempt, not a fresh start of the same one.</b> Once
     /// <c>StartAsync</c> has created a container, Testcontainers holds its id and every later call goes
     /// to that id — so when the container is what went missing, re-starting the same object asks after
-    /// the same corpse and gets the same answer for the whole budget. Building costs nothing and touches
-    /// no daemon; the failed one is disposed first so a half-created container is not left behind.</para>
+    /// the same corpse and gets the same answer for the whole budget. The failed one is disposed first so
+    /// a half-created container is not left behind.</para>
+    /// <para><b>And <c>Build()</c> is INSIDE the try, which is not an aesthetic choice.</b> It was
+    /// outside it, on the belief — written into these remarks — that building costs nothing and touches
+    /// no daemon. Measured on a box whose Docker Desktop stopped mid-run, that is false:
+    /// <c>AzuriteBuilder.Build</c> calls <c>ContainerBuilder.Validate</c>, which reaches
+    /// <c>DockerEndpointAuthenticationProvider.IsAvailable</c> and PINGS the daemon, and the innermost
+    /// exception under the <see cref="DockerUnavailableException"/> it throws is the same
+    /// <c>TimeoutException</c> from <c>NamedPipeClientStream.ConnectInternal</c> this whole file is
+    /// about. Outside the try it escaped unwrapped: thirty rows came back with Testcontainers' own
+    /// "Docker is either not running or misconfigured", no retry, no
+    /// <see cref="ConnectionVariable"/> hint, and none of the five reports — which is precisely the
+    /// failure this fixture was rewritten to stop making, on the commonest path there is.</para>
     /// </remarks>
     /// <returns>The started container, which is also this fixture's <c>_container</c>.</returns>
     private async Task<AzuriteContainer> StartContainerAsync()
@@ -235,14 +266,19 @@ public sealed class AzuriteFixture : IAsyncLifetime
         while (true)
         {
             attempts++;
-            AzuriteContainer container = new AzuriteBuilder(AzuriteImage).Build();
-
-            // Published before it can fail, so DisposeAsync can still clean up whatever a failed
-            // attempt managed to create.
-            _container = container;
+            AzuriteContainer? container = null;
 
             try
             {
+                // Build() PINGS the daemon — measured, see the remarks — so it is an attempt like any
+                // other and belongs under this catch. Outside it, a stopped daemon left the loop with
+                // Testcontainers' own message and none of this fixture's.
+                container = new AzuriteBuilder(AzuriteImage).Build();
+
+                // Published before it can fail, so DisposeAsync can still clean up whatever a failed
+                // attempt managed to create.
+                _container = container;
+
                 // No token: the budget bounds how many attempts are made, never an attempt. See
                 // StartAttempts' remarks — a cold first run pulls the image inside this call.
                 await container.StartAsync().ConfigureAwait(false);
@@ -258,42 +294,87 @@ public sealed class AzuriteFixture : IAsyncLifetime
             }
 
             _container = null;
-            await DisposeQuietlyAsync(container).ConfigureAwait(false);
-
-            // The count FIRST, always. A ceiling checked before it could stop a retry that was still
-            // owed one, which is precisely the defect the count replaced.
-            if (attempts >= StartAttempts)
+            if (container is not null)
             {
-                throw Spent(last, attempts);
+                await DisposeQuietlyAsync(container, ceiling.Token).ConfigureAwait(false);
             }
 
-            try
+            // The one place either bound is read. See AfterFailedAttempt for why it is a method.
+            StartStep step = AfterFailedAttempt(attempts, ceiling.IsCancellationRequested);
+            if (step is not StartStep.Retry)
             {
-                await Task.Delay(StartBackoff, ceiling.Token).ConfigureAwait(false);
+                throw Spent(last, attempts, step);
             }
-            catch (OperationCanceledException)
-            {
-                throw Spent(last, attempts);
-            }
+
+            // Not cancellable, and it does not need to be: one second cannot meaningfully overrun a
+            // ten-minute backstop, and a second place that reads the ceiling is a second place the
+            // ordering above could be got wrong.
+            await Task.Delay(StartBackoff).ConfigureAwait(false);
         }
     }
 
-    /// <summary>The report for a start that ran out of attempts, chosen by what the last one said.</summary>
+    /// <summary>What <see cref="StartContainerAsync"/> does once an attempt has failed and been cleaned
+    /// up: try again, or stop and say which bound stopped it.</summary>
+    /// <remarks>
+    /// <para><b>A method, and not two <c>if</c>s in the loop, because the ORDER is the rule.</b> Reading
+    /// <see cref="StartCeiling"/> before <see cref="StartAttempts"/> is exactly the defect the count
+    /// replaced — a budget the first attempt could spend, reporting <c>answered in 1 attempt(s)</c> — and
+    /// inside a private loop that ordering was invisible: a later edit could swap the two lines with
+    /// every guard in this assembly still green. Pure and <c>internal</c>, so
+    /// <see cref="AzuriteFixtureReportTests"/> drives it directly, and
+    /// <c>(<see cref="StartAttempts"/>, ceilingReached: true)</c> is the row that pins the tie.</para>
+    /// <para><b>Why the count wins that tie.</b> A run that reached six attempts made all six, whatever
+    /// else expired while it did; reporting it as the backstop's doing would hide the fact the reader
+    /// needs — six consecutive failures — behind a clock that merely also ran out. The other way round is
+    /// news in its own right, and <see cref="Truncated"/> is where it is said.</para>
+    /// </remarks>
+    /// <param name="attempts">Attempts made so far, including the one that just failed.</param>
+    /// <param name="ceilingReached">Whether <see cref="StartCeiling"/> has expired.</param>
+    /// <returns>Whether to build another container, and if not, which bound ended the run.</returns>
+    internal static StartStep AfterFailedAttempt(int attempts, bool ceilingReached)
+    {
+        // The count FIRST, always.
+        if (attempts >= StartAttempts)
+        {
+            return StartStep.CountSpent;
+        }
+
+        return ceilingReached ? StartStep.CeilingReached : StartStep.Retry;
+    }
+
+    /// <summary>The report for a start that has ended, chosen by what the last attempt said.</summary>
     /// <param name="failure">The last attempt's failure.</param>
     /// <param name="attempts">How many were made.</param>
+    /// <param name="step">Which bound ended it, so the report can say whether all of them were made.</param>
     /// <returns>The report.</returns>
-    private static InvalidOperationException Spent(Exception failure, int attempts) =>
+    private static InvalidOperationException Spent(Exception failure, int attempts, StartStep step) =>
         failure is DockerContainerNotFoundException
-            ? Vanished(failure, attempts)
-            : NoDaemon(failure, attempts);
+            ? Vanished(failure, attempts, step)
+            : NoDaemon(failure, attempts, step);
 
     /// <summary>Disposes a container that never started, without letting the teardown become the news.</summary>
+    /// <remarks>
+    /// <para><b>Bounded by the same backstop the loop is, and that is not a formality.</b>
+    /// Testcontainers' <c>DisposeAsync</c> stops and removes the container over the very transport that
+    /// has just failed to reach it, and on a daemon that accepts and does not answer each of those calls
+    /// costs the 100-second <c>ClientOptions.Timeout</c>. Awaited unbounded inside the retry loop, six
+    /// teardowns could outlast the six attempts they exist to clean up after — the budget spent on the
+    /// cleanup rather than on the work.</para>
+    /// <para>An abandoned teardown keeps running, and is left to: the daemon that is not answering is
+    /// the only thing that could remove the container anyway. Its fault is observed either way, so one
+    /// cannot resurface later as an unobserved task exception in whatever row the host has reached by
+    /// then.</para>
+    /// </remarks>
     /// <param name="container">The failed attempt's container.</param>
-    private static async Task DisposeQuietlyAsync(AzuriteContainer container)
+    /// <param name="ceiling">The backstop, so a hung teardown cannot spend the retry budget.</param>
+    private static async Task DisposeQuietlyAsync(AzuriteContainer container, CancellationToken ceiling)
     {
+        Task teardown = container.DisposeAsync().AsTask();
+        _ = teardown.ContinueWith(static done => _ = done.Exception, TaskScheduler.Default);
+
         try
         {
-            await container.DisposeAsync().ConfigureAwait(false);
+            await teardown.WaitAsync(ceiling).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {
@@ -311,7 +392,12 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <c>NPipeTransportOptions.ConnectTimeout</c> allows it run out.
     /// <see cref="OperationCanceledException"/> is what the same starvation looks like on the socket
     /// transports the other operating systems use, and <see cref="IOException"/> is a connection that was
-    /// established and then dropped.</para>
+    /// established and then dropped. <see cref="DockerUnavailableException"/> joins them because it is
+    /// the same fact one layer up: it is what <c>AzuriteBuilder.Build</c>'s own daemon ping raises, and
+    /// the innermost exception under it — measured, on a box whose Docker Desktop stopped mid-run — is
+    /// that identical <c>TimeoutException</c> from <c>NamedPipeClientStream</c>. Its own wording ("Docker
+    /// is either not running or misconfigured") is the guess this fixture exists to replace with a
+    /// count.</para>
     /// <para><see cref="DockerContainerNotFoundException"/> is the second family and it is the daemon
     /// answering — which is why it is named one exception at a time rather than as
     /// <c>DockerApiException</c>. It says the container this fixture had just created was gone by the
@@ -327,6 +413,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
         return failure is TimeoutException
             or OperationCanceledException
             or IOException
+            or DockerUnavailableException
             or DockerContainerNotFoundException;
     }
 
@@ -545,8 +632,16 @@ public sealed class AzuriteFixture : IAsyncLifetime
             // triage RE-540 records to check a Docker daemon that was running the whole time.
             throw TooSlow(failure);
         }
-        catch (Exception failure) when (failure is RequestFailedException or AggregateException)
+        catch (Exception failure) when (failure is not OutOfMemoryException)
         {
+            // Everything that is not the deadline, and deliberately everything: it named
+            // RequestFailedException and AggregateException, which left the other way to fail this
+            // method — a malformed AZURITE_CONNECTION, where Blobs() throws FormatException before any
+            // request is made — escaping as a raw exception with no remedy and no mention of the
+            // variable that caused it. That is the same hole StartContainerAsync had at Build(), and it
+            // is the one this fixture exists to not have. The cost is that a fixture bug of this suite's
+            // own reads as "no Azurite answered" too; Quote() puts its type on the first line, which is
+            // what tells the two apart.
             throw NoEmulator(failure);
         }
     }
@@ -583,6 +678,33 @@ public sealed class AzuriteFixture : IAsyncLifetime
         + "  To take a Linux verdict on everything else, exclude these rows:"
         + " dotnet test --filter 'Storage!=" + AzuriteRows.Trait + "'.";
 
+    /// <summary>How many attempts were made, against how many were promised.</summary>
+    /// <param name="attempts">The number made.</param>
+    /// <returns>The phrase both spent-reports open with.</returns>
+    private static string Count(int attempts) =>
+        attempts.ToString(CultureInfo.InvariantCulture) + " of "
+        + StartAttempts.ToString(CultureInfo.InvariantCulture) + " attempt(s)";
+
+    /// <summary>What the reader needs when the backstop, and not the count, ended the run.</summary>
+    /// <remarks>
+    /// It exists because <c>3 of 6</c> with nothing after it reads exactly like the defect
+    /// <see cref="StartAttempts"/> replaced — a wall-clock budget one attempt could spend, reporting
+    /// <c>1 attempt(s)</c>. Those two are told apart here rather than left to the reader to tell apart,
+    /// which is the rule the other four reports were split under.
+    /// </remarks>
+    /// <param name="step">Which bound ended the run.</param>
+    /// <returns>The paragraph, or nothing at all when the count was spent.</returns>
+    private static string Truncated(StartStep step) =>
+        step is StartStep.CeilingReached
+            ? "  Fewer than the " + StartAttempts.ToString(CultureInfo.InvariantCulture)
+              + " promised, and deliberately: " + nameof(StartCeiling) + ", the "
+              + StartCeiling.TotalMinutes.ToString(CultureInfo.InvariantCulture)
+              + "-minute backstop, was reached with attempts still owed. The count is read before it ("
+              + nameof(AfterFailedAttempt) + "), so this is NOT a budget one attempt exhausted: it is"
+              + " attempts that each cost minutes, which is the finding rather than the noise — nothing"
+              + " here is answering fast enough for another try to help.\n"
+            : string.Empty;
+
     /// <summary>Nothing usable answered on the connection: the emulator is not there.</summary>
     /// <param name="failure">What the probe got back.</param>
     /// <returns>The report.</returns>
@@ -605,7 +727,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <returns>The report.</returns>
     internal static InvalidOperationException TooSlow(Exception failure) =>
         new(
-            "an Azurite was reachable and did not answer within " + ProbeDeadline.TotalSeconds
+            "an Azurite was reachable and did not answer within "
+            + ProbeDeadline.TotalSeconds.ToString(CultureInfo.InvariantCulture)
             + "s — " + Quote(failure) + "\n"
             + "  This is a DEADLINE, not a missing emulator and not a missing Docker daemon: a"
             + " connection with nothing behind it is refused in seconds and reports that instead. Two"
@@ -620,11 +743,13 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <summary>The daemon could not be reached in <see cref="StartAttempts"/> attempts.</summary>
     /// <param name="failure">The last attempt's failure.</param>
     /// <param name="attempts">How many were made.</param>
+    /// <param name="step">Which bound ended the run — see <see cref="Truncated"/>.</param>
     /// <returns>The report.</returns>
-    internal static InvalidOperationException NoDaemon(Exception failure, int attempts) =>
+    internal static InvalidOperationException NoDaemon(Exception failure, int attempts, StartStep step) =>
         new(
-            "no Docker daemon answered in " + attempts + " of " + StartAttempts
-            + " attempt(s), each building a fresh container — " + Quote(failure) + "\n"
+            "no Docker daemon answered in " + Count(attempts)
+            + ", each building a fresh container — " + Quote(failure) + "\n"
+            + Truncated(step)
             + "  This fixture starts an Azurite itself with Testcontainers, which needs one. There may"
             + " be none — inside tools/linux-gate's container, for instance, which mounts no docker"
             + " socket. But CHECK before assuming it: on Windows the client gives a named-pipe connect"
@@ -644,11 +769,17 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// </remarks>
     /// <param name="failure">The last attempt's failure.</param>
     /// <param name="attempts">How many fresh containers were built and lost.</param>
+    /// <param name="step">
+    /// Which bound ended the run. Only <see cref="StartStep.CountSpent"/> earns the word <c>all</c>:
+    /// three of six containers vanishing is the same news, and is not all of them.
+    /// </param>
     /// <returns>The report.</returns>
-    internal static InvalidOperationException Vanished(Exception failure, int attempts) =>
+    internal static InvalidOperationException Vanished(Exception failure, int attempts, StartStep step) =>
         new(
-            "the container this fixture created was gone before it answered, on all " + attempts
-            + " of " + StartAttempts + " attempt(s) — " + Quote(failure) + "\n"
+            "the container this fixture created was gone before it answered, on "
+            + (step is StartStep.CountSpent ? "all " : string.Empty) + Count(attempts)
+            + " — " + Quote(failure) + "\n"
+            + Truncated(step)
             + "  A Docker daemon was reachable and did what it was asked: each attempt built a FRESH"
             + " container and each one was removed by something that is not this fixture. Expect this"
             + " where several test hosts share one daemon — each host's Testcontainers session reaps"
@@ -671,6 +802,33 @@ public sealed class AzuriteFixture : IAsyncLifetime
             + " cannot bind, or no disk.\n"
             + NeverSkipped,
             failure);
+}
+
+/// <summary>
+/// What <see cref="AzuriteFixture"/> does after a container start has failed — and, when it stops,
+/// which of its two bounds is the one to report.
+/// </summary>
+/// <remarks>
+/// Three members rather than a <c>bool</c>, because the difference between the last two is the whole
+/// point of naming them: the same "3 of 6" means a run that made every attempt it promised in one case
+/// and a run the backstop cut short in the other, and the fixture's own history is that one message
+/// covering two causes costs more than the failure does.
+/// </remarks>
+internal enum StartStep
+{
+    /// <summary>Attempts remain and the backstop has not expired: build another fresh container.</summary>
+    Retry,
+
+    /// <summary>
+    /// All <see cref="AzuriteFixture.StartAttempts"/> were made, and every one of them failed.
+    /// </summary>
+    CountSpent,
+
+    /// <summary>
+    /// <see cref="AzuriteFixture.StartCeiling"/> expired with attempts still owed, which means each of
+    /// them cost minutes.
+    /// </summary>
+    CeilingReached,
 }
 
 /// <summary>
