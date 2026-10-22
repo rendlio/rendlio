@@ -772,7 +772,10 @@ internal static class TextFixtures
         ],
         SubsetDeterminism => [new(FontsSheet, [new(ShapedFamily, Text: SubsetText)])],
         VertAlignSuperSub =>
-            [.. VertAlignCells.Select(static cell => new FixtureRun(ShapedFamily, RichRuns: cell))],
+        [
+            new(FontsSheet,
+                [.. VertAlignCells.Select(static cell => new FixtureRun(ShapedFamily, RichRuns: cell))]),
+        ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
