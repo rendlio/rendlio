@@ -195,11 +195,24 @@ a stack of their own and say why: `play-rate-limit-11th` (the counter table IS i
 `play-killswitch-body` (it mutates a setting on a running server) and `play-poison-message` (it
 drives the dequeue ladder by hand).
 
-**The promote gate.** `--filter "Suite=integration"` selects exactly these rows, which is the
-selection an ops workflow uses to promote `play-staging` to `play-prod`. The wiring is the ops
-repo's — this repository has no subscription access and must not acquire one — and what lives here
-is the suite, its selector, and the test that keeps a row from falling outside the selector by
-accident.
+**The promote gate, and its two legs.** `--filter "Suite=integration"` selects exactly these rows,
+which is the selection an ops workflow uses to promote `play-staging` to `play-prod`. The wiring is
+the ops repo's — this repository has no subscription access and must not acquire one — and what
+lives here is the suite, its selector, and the test that keeps a row from falling outside the
+selector by accident.
+
+The gate has two questions and therefore two legs. The **in-process** leg is the whole table and
+answers "does this build satisfy §13"; it runs on every pull request. The **deployed** leg points the
+same selector at a base URL and answers "does the revision actually on staging still answer the way
+§13 says" — which no in-process composition can answer, because a suite that boots its own host is
+testing the assembly rather than the revision. It takes one environment variable carrying one base
+URL and **no credential**, which is a requirement rather than a nicety: CI here has no subscription
+access. The price of that is real and is written down rather than glossed — without a Turnstile token
+no upload can be accepted at a live service, so the deployed leg asks the three rows that refuse at
+or above FS-16 §3.1 step 5 and the other twelve skip with a reason saying what would make them run.
+`Integration/fixtures/README.md` carries the variable, the three rows and the argument for each; it
+is deliberately not repeated here, because that variable is the SUITE's and this file documents the
+ones the service reads.
 
 ---
 

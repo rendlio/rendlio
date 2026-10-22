@@ -107,6 +107,32 @@ public sealed class PlayOversized11MbTests(ServiceEmulator emulator)
     /// asks a constant, so it is one of the two assertions in this suite that must still run on a
     /// leg with no emulator — <c>tools/linux-gate</c>'s, where every other row here skips.
     /// </remarks>
+    /// <remarks>
+    /// One of the three rows that carry the promote gate's DEPLOYED leg (see <see cref="StagingLeg"/>).
+    /// FS-16 §3.1 puts the Content-Length cap at step 2, ABOVE the rate check at step 3 and the
+    /// Turnstile call at step 5 — so this is the one upload refusal a caller with no valid token can
+    /// still reach at a deployed service, and it costs that service nothing but a header.
+    /// <para>The in-process row above keeps the half this cannot ask: that nothing reached the queue.
+    /// A caller of a deployed playground cannot see its queue, and this suite must not acquire the
+    /// credential that would let it.</para>
+    /// </remarks>
+    [DeployedFact]
+    public async Task Play_oversized_11mb_is_413_file_too_large_at_the_service_under_test()
+    {
+        PlaygroundUnderTest playground = await emulator.PlaygroundAsync(
+            SharedStacks.Api,
+            SharedStacks.ApiOptions);
+
+        using HttpResponseMessage response = await playground.PostAsync(
+            ConversionHarness.Body(ConversionHarness.Workbook(ElevenMegabytes)));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge, playground.ToString());
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(response);
+        body.RootElement.GetProperty("error").GetProperty("code").GetString()
+            .ShouldBe("file_too_large", playground.ToString());
+    }
+
     [Fact]
     public void Play_oversized_11mb_the_cap_is_the_number_FS_16_states()
     {
@@ -151,6 +177,38 @@ public sealed class PlayTurnstileInvalidTests(ServiceEmulator emulator)
         stack.SiteVerify.Requests.Count.ShouldBe(asked + 1);
 
         (await Queue.DepthAsync(stack.ConversionsQueue)).ShouldBe(before, "no blob written, nothing queued");
+    }
+
+    /// <remarks>
+    /// One of the three rows that carry the promote gate's DEPLOYED leg (see <see cref="StagingLeg"/>),
+    /// and the one that leg asserts MORE strongly than the in-process one: there the refusal comes
+    /// from a stubbed transport, here it comes from Cloudflare. §13 says "mocked siteverify" because
+    /// a suite cannot mint a good token; it says nothing against letting a real service reject a bad
+    /// one, which needs no credential at all.
+    /// <para>The in-process row above keeps the two halves this cannot ask — that the endpoint was
+    /// really consulted, and that nothing reached the queue.</para>
+    /// </remarks>
+    [DeployedFact]
+    public async Task Play_turnstile_invalid_is_403_turnstile_failed_at_the_service_under_test()
+    {
+        PlaygroundUnderTest playground = await emulator.PlaygroundAsync(
+            SharedStacks.TurnstileFails,
+            SharedStacks.TurnstileFailsOptions);
+
+        using HttpResponseMessage response = await playground.PostAsync(
+            ConversionHarness.Body(StubCliBinary.ThreeSheetWorkbook()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, playground.ToString());
+
+        using JsonDocument body = await PlaygroundServer.BodyAsync(response);
+        body.RootElement.GetProperty("error").GetProperty("code").GetString()
+            .ShouldBe("turnstile_failed", playground.ToString());
+
+        // The refusal's discretion, on whichever service answered: a deployed one that echoed the
+        // token or Cloudflare's error code would be leaking it into every browser console.
+        string text = body.RootElement.ToString();
+        text.ShouldNotContain(ConversionHarness.Token, Case.Insensitive);
+        text.ShouldNotContain("invalid-input-response", Case.Insensitive);
     }
 }
 
@@ -211,11 +269,8 @@ public sealed class PlayKillswitchBodyTests(ServiceEmulator emulator)
         // server, and a shared composition would carry the flip into whatever ran next.
         await using ServiceStack stack = await ServiceStack.StartAsync(emulator);
 
-        using (HttpResponseMessage before = await stack.PostAsync(
-            ConversionHarness.Body(StubCliBinary.ThreeSheetWorkbook())))
-        {
-            before.StatusCode.ShouldBe(HttpStatusCode.Accepted);
-        }
+        // SubmitAsync registers the job for teardown; PostAsync does not. ROUND 1 [Medium].
+        await stack.SubmitAsync(StubCliBinary.ThreeSheetWorkbook());
 
         stack.Api.Configuration[PlaygroundSettings.EnabledKey] = "false";
 
