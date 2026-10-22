@@ -119,6 +119,28 @@ public sealed class PlayHappyBasicTests(ServiceEmulator emulator)
         stack.GrantsFor(jobId).ShouldAllBe(grant => grant.ExpiresAt == expected);
     }
 
+    /// <remarks>
+    /// A plain <see cref="FactAttribute"/>, like the cap in <c>play-oversized-11mb</c> and the
+    /// backstop in <c>play-timeout-file</c>: the hour is a constant, so this is one of the
+    /// assertions in this suite that still runs on a leg with no emulator.
+    /// </remarks>
+    [Fact]
+    public void Play_happy_basic_the_sas_expiry_is_the_hour_FS_16_names()
+    {
+        // The row above pins that every URL in one body carries ONE expiry and that it is the one
+        // the endpoint computed — but it derives its expectation from SasLifetime itself, so it is
+        // silent about the LENGTH. Measured rather than supposed: with SasLifetime cut to
+        // fifty-nine minutes, all four of this class's rows stay green.
+        //
+        // The hour is a contract with the caller (FAMILY-CONTRACTS: "result links die at 1h TTL by
+        // design"). Two assertions elsewhere in this assembly do pin it — ArtefactSasPolicyTests
+        // and LaneDocumentationTests — but neither class carries the suite trait, and the promote
+        // gate selects on that trait alone. So without this line a revision that shipped a
+        // five-minute SAS would pass the gate, which is the same failure the other two constant
+        // rows exist against.
+        JobStatusResolver.SasLifetime.ShouldBe(TimeSpan.FromHours(1));
+    }
+
     [ServiceFact]
     public async Task Play_happy_basic_the_upload_reaches_the_container_and_the_queue_names_it()
     {
