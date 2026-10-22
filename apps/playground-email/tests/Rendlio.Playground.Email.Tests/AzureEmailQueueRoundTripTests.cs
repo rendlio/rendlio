@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using Azure;
 using Azure.Storage.Queues;
@@ -200,11 +202,38 @@ public sealed class AzureEmailQueueRoundTripTests
         // timeout so a message cannot reappear while its own e-mail is in flight, and two executions
         // cannot notify one job. This is the half of that which is assertable in milliseconds — the
         // message does not come back at once.
+        //
+        // RE-561: THE PRODUCTION 90 s CONSTANT STAYS IN THE LOOP, and the observation is measured
+        // instead of assumed. The row used to ask the second time after several other service calls'
+        // worth of work, so whether it was still inside the lease depended on how fast the box was.
+        // Under two competing solution-wide runs the row itself took 153 s; the lease expired during it
+        // and the service handed the message back for the one reason that is not a defect in anything
+        // under test.
+        //
+        // Giving the row a lease of its own would have cured that and cost what the row is for: no row
+        // would drive the deployed number end to end any more. It is not even a cure — a box that turns
+        // a five-second row into 153 s outruns any fixed lease, and a SHORTER one is strictly more
+        // fragile. So the window is measured instead, and the two readings a redelivery can carry are
+        // separated by the measurement rather than conflated:
+        //
+        //   `window` runs from BEFORE the receive that took the lease to AFTER the receive that saw the
+        //   message come back, so it is an upper bound on that message's true lease age. A redelivery
+        //   inside it is therefore a PROOF that the lease did not hold — the defect this row exists to
+        //   catch — and it fails on the spot with the measurement in the message.
+        //
+        //   A redelivery at or past the lease proves nothing either way: the service did exactly what
+        //   the lease says, and this row simply never got its observation. So it is retaken rather than
+        //   reported, and at no cost in waiting — the redelivery IS a fresh lease and is already in hand.
+        //
+        // What the 90 s constant itself is, and why it is derived rather than picked, is pinned by
+        // StorageSettingsTests and HostCompositionTests; neither of those needs a service, so the
+        // number is not this row's to assert.
         string queue = _azurite.QueueName(nameof(Given_a_received_message_When_the_queue_is_asked_again_Then_the_lease_holds_it_invisible));
         QueueClient producer = await _azurite.SendAsync(queue, Messages.ProducerExample);
 
         var consumer = new AzureEmailQueue(_azurite.Queues(), queue, EmailJobSettings.VisibilityTimeout);
 
+        long asked = Stopwatch.GetTimestamp();
         QueueMessageLease? first = await consumer.ReceiveAsync(CancellationToken.None);
         first.ShouldNotBeNull();
 
@@ -212,21 +241,61 @@ public sealed class AzureEmailQueueRoundTripTests
         EmailJobMessage parsed = EmailJobMessageParser.Parse(first.Body);
         parsed.JobId.ShouldBe(Messages.JobId);
         parsed.Email.ShouldBe(Messages.Recipient);
+
+        // 1 on the FIRST hand-out, and asserted out here rather than inside the loop below: a retake is
+        // by definition a redelivery and the service counts it, so only this lease can read 1.
         first.DequeueCount.ShouldBe(1);
 
         // The half that makes the headline row's delete assertion mean something. A LEASED message still
         // counts as 1 — measured here rather than assumed from the service's documentation — so a 0 over
         // there can only be a delete, never an invisible message. Without this row, an emulator that
         // excluded leased messages from the count would make that assertion silently vacuous.
+        //
+        // Timing-free, and so left where it reads best: a message whose lease expired is still on the
+        // queue and still counts 1. It only widens the FIRST window, which a retake absorbs.
         (await AzuriteFixture.DepthAsync(producer)).ShouldBe(
             1,
             "a leased message must still be counted, or the delete assertions prove nothing");
 
-        (await consumer.ReceiveAsync(CancellationToken.None)).ShouldBeNull();
+        QueueMessageLease held = first;
+
+        for (int retake = 0; ; retake++)
+        {
+            long asking = Stopwatch.GetTimestamp();
+            QueueMessageLease? again = await consumer.ReceiveAsync(CancellationToken.None);
+            TimeSpan window = Stopwatch.GetElapsedTime(asked);
+
+            if (again is null)
+            {
+                // Observed: the lease held the message invisible.
+                break;
+            }
+
+            string measured = window.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture);
+            string lease = EmailJobSettings.VisibilityTimeout.TotalSeconds.ToString("F0", CultureInfo.InvariantCulture);
+
+            window.ShouldBeGreaterThanOrEqualTo(
+                EmailJobSettings.VisibilityTimeout,
+                $"the message was handed out again {measured} s into a {lease} s lease, which is inside it");
+
+            // A retake is two consecutive receives and nothing else, so exhausting this bound means the
+            // box could not complete two service calls inside the lease that many times running. That is
+            // no longer a slow box and a red is the honest answer — but it says which reading it is.
+            string attempts = Attempts.ToString(CultureInfo.InvariantCulture);
+
+            retake.ShouldBeLessThan(
+                Retakes,
+                $"the {lease} s lease expired before this row could observe it, {attempts} times running:"
+                    + " the box outran the lease, which is not a defect in the queue adapter");
+
+            held = again;
+            asked = asking;
+        }
 
         // And the lease really does authorise the delete, which is the other half of what the port claims
-        // about the pop receipt.
-        await consumer.DeleteAsync(first, CancellationToken.None);
+        // about the pop receipt. The lease CURRENTLY held, not the first one: a retaken message carries a
+        // fresh pop receipt and the first one's is stale, which the service refuses.
+        await consumer.DeleteAsync(held, CancellationToken.None);
         (await AzuriteFixture.DepthAsync(producer)).ShouldBe(0);
     }
 
@@ -322,6 +391,18 @@ public sealed class AzureEmailQueueRoundTripTests
         exitCode.ShouldBe(DrainOutcome.Failure);
         (await AzuriteFixture.DepthAsync(producer)).ShouldBe(1);
     }
+
+    /// <summary>
+    /// How many times the lease row may retake an observation the box outran before it gives up.
+    /// </summary>
+    /// <remarks>
+    /// Each retake is two consecutive receives and nothing else, so this bounds consecutive pathological
+    /// windows rather than total runtime, and it costs nothing on a box where the first one lands.
+    /// </remarks>
+    private const int Retakes = 3;
+
+    /// <summary>Observations the lease row takes before it reports the box, for its failure message.</summary>
+    private const int Attempts = Retakes + 1;
 
     /// <summary>A Postmark acceptance, as the provider's documented response shape.</summary>
     private const string Accepted =
