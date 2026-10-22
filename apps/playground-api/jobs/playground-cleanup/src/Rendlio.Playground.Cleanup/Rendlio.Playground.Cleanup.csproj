@@ -52,6 +52,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Rendlio.Playground.Cleanup.Tests" />
+    <!-- The FS-16 §13 play-ttl-cleanup row runs this sweeper against the same Azurite the API is
+         reading, so that "cleanup job deletes; subsequent GET -> 404" is one assertion rather than
+         two suites agreeing by hand. See apps/playground-api/tests/.../Integration/. -->
+    <InternalsVisibleTo Include="Rendlio.Playground.Api.Tests" />
   </ItemGroup>
 
 </Project>
