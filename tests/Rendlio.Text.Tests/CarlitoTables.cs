@@ -86,16 +86,26 @@ internal static class CarlitoTables
     internal static IReadOnlyList<ushort> FiLigatureComponents { get; } = [75, 193, 2781];
 
     /// <summary>
-    /// The bytes of hinting program each glyph FS-06 §11's fixture retains carries in the vendored
-    /// file: the <c>fi</c> ligature and the two letters its cell draws, plus gid 0 and the three
-    /// components the ligature's closure adds.
+    /// The bytes of hinting program six of the glyphs FS-06 §11's fixture retains carry in the
+    /// vendored file: gid 0, the <c>fi</c> ligature, the accented letter, and the three components
+    /// the ligature's closure adds.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Read out of the face's own <c>glyf</c> records, in the stance this whole class takes. Every
     /// one of them is non-zero, which is what makes FS-06 §11.2's instruction rule falsifiable on
     /// this face rather than vacuously satisfied — and together they are roughly half the bytes of
     /// the outlines the fixture's subset keeps. The space (gid 2) is absent rather than zero: its
     /// <c>glyf</c> entry is empty in the source, so it has no record to carry a program in.
+    /// </para>
+    /// <para>
+    /// Six of the eight programs the closure keeps, not all eight: the accented letter is itself
+    /// composite, and the two components <em>its</em> closure adds — gid 59 at 72 bytes and gid 172
+    /// at 24 — are not named here, so this dictionary sums to 383 where the closure's nine records
+    /// carry 479. Nothing above depends on the total; what the omission costs is that those two are
+    /// the only retained programs no case asserts are dropped, on the path the ligature's own three
+    /// components already pin.
+    /// </para>
     /// </remarks>
     internal static IReadOnlyDictionary<ushort, int> HintingProgramBytes { get; } =
         new Dictionary<ushort, int>
