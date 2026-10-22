@@ -214,16 +214,24 @@ jobs:
       # PLAY_* family: that is the services' operational namespace, and this is the suite's own
       # configuration, like CLI_UNDER_TEST.
       #
-      # The §13 suite needs no variable at all here: it skips only when no emulator answers AND the
-      # run is not GITHUB_ACTIONS, so on this runner it can only run or go red — AzuriteGuardTests
-      # and FixtureLedgerTests, neither of which needs an emulator, are what hold that. It also runs
-      # the real CLI as a child process and finds it beside this solution's build output, which is
-      # why nothing here has to point PLAY_CLI_CONVERT at the published stub the way the step above
-      # points CLI_UNDER_TEST.
+      # PLAYGROUND_API_REQUIRE_INTEGRATION is the same pairing again, for the FS-16 §13 suite. On
+      # THIS runner it is belt and braces — GITHUB_ACTIONS already forbids those rows a skip — but
+      # it is not decoration, because the variable also has to work, and the only way to know it
+      # does is for a run to set it. What it buys here is the failure MESSAGE: a service container
+      # that never came up reds IntegrationSuiteGuardTests naming the emulator, instead of fifteen
+      # rows failing one at a time on whatever each happened to touch first. The variable exists
+      # for the promote-gate invocation, which is an ops workflow this repository cannot see and
+      # cannot assume sets GITHUB_ACTIONS; Integration/fixtures/README.md documents it there.
+      # Deliberately not in the PLAY_* family, for the reason given above.
+      #
+      # The §13 suite needs nothing else: it runs the real CLI as a child process and finds it
+      # beside this solution's build output, which is why nothing here has to point
+      # PLAY_CLI_CONVERT at the published stub the way the step above points CLI_UNDER_TEST.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub
           CLEANUP_REQUIRE_STORAGE: '1'
+          PLAYGROUND_API_REQUIRE_INTEGRATION: '1'
         run: |
           CLI_UNDER_TEST="$GITHUB_WORKSPACE/artifacts/stub/rendlio"
           test -x "$CLI_UNDER_TEST" || {

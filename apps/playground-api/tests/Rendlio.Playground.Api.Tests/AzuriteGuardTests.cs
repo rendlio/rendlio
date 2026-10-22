@@ -53,8 +53,10 @@ public sealed class AzuriteGuardTests
     public void The_live_decision_is_the_same_rule_the_guard_pins()
     {
         // SkipReason is written to read RunsInCi first, so a CI run never spends discovery on a
-        // twenty-second probe whose answer cannot change the outcome. That makes it a second
-        // spelling of SkipReasonFor, and this is what stops the two drifting apart.
+        // probe whose answer cannot change the outcome — a saving that grew from twenty seconds to
+        // AzuriteStorage.ProbeDeadline's five minutes when the deadline was raised. That ordering
+        // makes SkipReason a second spelling of SkipReasonFor, and this is what stops the two
+        // drifting apart.
         AzuriteStorage.SkipReason.ShouldBe(
             AzuriteStorage.SkipReasonFor(AzuriteStorage.IsReachable, AzuriteStorage.RunsInCi));
     }

@@ -41,14 +41,36 @@ internal static class CleanupJob
     /// <param name="credential">The identity the deployed shape authenticates with.</param>
     /// <param name="time">The clock the TTL threshold is measured from.</param>
     /// <param name="log">Where the run's counts go — stdout, in the container.</param>
+    /// <param name="sweep">
+    /// Which containers to sweep. <see langword="null"/> — the only value the deployed job ever
+    /// passes — means <see cref="PlaygroundContainers.Swept"/>.
+    /// </param>
     /// <param name="cancellationToken">Cancelled on SIGTERM.</param>
     /// <returns>The process exit code.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// <para><b><paramref name="sweep"/> is a parameter and never a setting, which is the whole of
+    /// why it is safe.</b> <see cref="PlaygroundContainers"/> argues that the container list must be
+    /// "code that a reviewer reads" because the blast radius of this process is a delete, and the
+    /// hazard it names is a third container arriving "by a typo in a Bicep parameter". Nothing here
+    /// widens that: <see cref="CleanupSettings"/> gained no key, no environment variable reaches this
+    /// argument, and <c>Program.cs</c> — the entry point the image runs — passes none, which
+    /// <c>EntryPointTests</c> holds by launching the real process over the real names.</para>
+    /// <para><b>What it is for.</b> A container-wide sweep on a clock past the TTL deletes every blob
+    /// in the container, not merely the caller's — the names never enter into it. That is correct in
+    /// production and indiscriminate in a test: driven over <c>uploads</c> and <c>results</c> it
+    /// empties whatever a parallel test assembly, or a developer's own local playground, is holding
+    /// there. So the suite that has to watch this job actually delete something hands it containers
+    /// it owns, and the real names are pinned where pinning them costs nobody their data —
+    /// <c>PlaygroundContainerTests</c> on the list itself and <c>EntryPointTests</c> on the deployed
+    /// shape.</para>
+    /// </remarks>
     internal static async Task<int> RunAsync(
         Func<string, string?> readEnvironment,
         TokenCredential credential,
         TimeProvider time,
         TextWriter log,
+        IReadOnlyList<string>? sweep = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(readEnvironment);
@@ -88,7 +110,7 @@ internal static class CleanupJob
                 $"start ttlMinutes={settings.Ttl.TotalMinutes:0} auth={(settings.UsesManagedIdentity ? "managed-identity" : "connection-string")} threshold={Format(BlobTtlCleaner.Threshold(time.GetUtcNow(), settings.Ttl))}")));
 
             CleanupOutcome outcome = await cleaner
-                .SweepAsync(PlaygroundContainers.Swept, settings.Ttl, cancellationToken)
+                .SweepAsync(sweep ?? PlaygroundContainers.Swept, settings.Ttl, cancellationToken)
                 .ConfigureAwait(false);
 
             Report(outcome, log);

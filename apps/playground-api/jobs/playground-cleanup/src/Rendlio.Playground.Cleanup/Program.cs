@@ -39,4 +39,4 @@ return await CleanupJob.RunAsync(
     new DefaultAzureCredential(),
     TimeProvider.System,
     Console.Out,
-    cancellation.Token).ConfigureAwait(false);
+    cancellationToken: cancellation.Token).ConfigureAwait(false);

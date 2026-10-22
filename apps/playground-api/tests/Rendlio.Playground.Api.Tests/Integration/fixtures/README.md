@@ -25,12 +25,25 @@ swap day does. With no emulator the rows skip with the command that unskips them
 `GITHUB_ACTIONS`, where they never skip, because `apps-ci.yml` runs Azurite as a service container
 and a job that answered a broken emulator with a skip would report green over tests that never ran.
 
+**`PLAYGROUND_API_REQUIRE_INTEGRATION=1` turns a skipped row into a failed run.** Set it wherever
+this suite is being used as a gate rather than offered to a developer. `GITHUB_ACTIONS` already
+covers `apps-ci.yml`, but it does not cover the ops workflow that promotes a revision, and it does
+not cover a hand-run — and the hole is not theoretical: a probe that lapsed under load once skipped
+**all fifteen rows against an emulator that was answering throughout**, and the run exited `0`.
+`IntegrationSuiteGuardTests` is what fails instead, naming the emulator rather than leaving fifteen
+absent rows to be noticed in a count. The reachability probe's own budget is five minutes for the
+same reason — three service calls (blob, queue, table) on a box that may be carrying several
+solution-wide test runs at once.
+
 ## The promote gate, and its two legs
 
 `--filter "Suite=integration"` selects exactly these rows and nothing else. That is the selection the
 ops workflow uses for `play-staging` → `play-prod`: the suite is the gate, and a row that is not
 inside the filter is a row the gate does not run — which `FixtureLedgerTests` is what stops happening
-by accident.
+by accident. The ledger and both guard classes carry the trait themselves, for the same reason: a
+check the gate's own filter excludes is a check the gate never makes. **Set
+`PLAYGROUND_API_REQUIRE_INTEGRATION=1` on this invocation** — the filter decides which rows are
+selected, and only that variable decides whether they are allowed to skip.
 
 The gate has two questions to ask, and they need two legs.
 
@@ -45,6 +58,7 @@ assembly rather than the revision.
 
 ```bash
 PLAY_IT_BASE_URL=https://api-staging.rendlio.com \
+PLAYGROUND_API_REQUIRE_INTEGRATION=1 \
   dotnet test apps/apps.sln --filter "Suite=integration"
 ```
 

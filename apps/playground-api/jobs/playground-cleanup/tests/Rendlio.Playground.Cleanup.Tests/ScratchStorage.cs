@@ -13,12 +13,16 @@ namespace Rendlio.Playground.Cleanup.Tests;
 /// survives, 61 is deleted, a rewrite refuses the delete, a second run deletes nothing — run
 /// against containers no other process shares. Two runs on one machine, or a developer's own
 /// playground scratch, cannot influence each other's counts.</para>
-/// <para><b>And why one row does not.</b> The container names themselves are a contract
-/// (<see cref="PlaygroundContainers"/>), and a suite that only ever swept prefixed copies could
-/// pass against names production never uses. <see cref="CleanupJobTests"/> therefore drives the job
-/// end to end over the real <c>uploads</c> / <c>results</c> / <c>samples</c> names, which is the
-/// FS-16 §13 <c>play-ttl-cleanup</c> row; it takes its isolation from the blob names instead, which
-/// are GUID job ids.</para>
+/// <para><b>Every row that DELETES uses them, including the one that drives the whole job.</b> The
+/// container names themselves are a contract (<see cref="PlaygroundContainers"/>) and a suite that
+/// only ever swept prefixed copies could pass against names production never uses — so the real
+/// names are asserted, but by the rows that need no deletion to assert them:
+/// <see cref="PlaygroundContainerTests"/> on the list, and <see cref="EntryPointTests"/> and
+/// <see cref="CleanupJobTests"/> on runs whose clock puts the threshold before any blob that could
+/// exist. What may never run over an unprefixed container is a sweep on a clock PAST the TTL: it
+/// lists the container and deletes by age, so the GUID job ids that isolate a row from a sequential
+/// reader isolate it from nothing at all — it takes a parallel test assembly's fixtures and a
+/// developer's own local playground with it.</para>
 /// <para>Nothing here creates or deletes an unprefixed container: one may be holding a blob a
 /// developer's own local playground put there a minute ago.</para>
 /// </remarks>
