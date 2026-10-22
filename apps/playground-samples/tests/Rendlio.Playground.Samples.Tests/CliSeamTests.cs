@@ -39,15 +39,34 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
     /// </remarks>
     private const string SleepVariable = "PLAY_STUB_SLEEP_MS";
 
-    /// <summary>How long the hook is asked to sleep for.</summary>
+    /// <summary>
+    /// How long the hook is asked to sleep for — the row's whole budget for telling the two
+    /// answers apart, and the wall clock it costs to run.
+    /// </summary>
     private const int SleepMilliseconds = 3000;
 
     /// <summary>
-    /// The band the two measurements are separated by. A stub conversion is tens of milliseconds
-    /// and a hooked one is at least three seconds, so half of the sleep is a threshold neither a
-    /// loaded machine nor a coarse timer can walk across.
+    /// How far a measurement may drift from its own control before this row reads it as slept:
+    /// half the sleep, either side of a line the run draws at <c>awake + this</c>.
     /// </summary>
-    private const int ThresholdMilliseconds = SleepMilliseconds / 2;
+    /// <remarks>
+    /// <para><b>Not a deadline, though it used to be one.</b> The row asserted that every scrubbed
+    /// conversion finished inside 1,500 ms of wall clock, reasoning that a stub conversion costs
+    /// tens of milliseconds while a hooked one costs at least three seconds. The first half of that
+    /// is a statement about an idle box and it stops being true on a loaded one: a conversion that
+    /// was never slept measured 1,783 ms beside other solution-wide runs, and the row reported the
+    /// load as a stripping failure (RE-562). A bigger constant is not the fix — this number is the
+    /// row's discriminator and not its patience, so widening it weakens exactly what the row
+    /// proves, and narrowing it reddens more often.</para>
+    /// <para><b>A separation instead, around a line the run measures for itself.</b> The row runs
+    /// the same conversion twice as an inherited child, once with the hook set and once without,
+    /// and compares everything against the second — what this box charges, right now, for the work
+    /// a scrubbed conversion also does. The box's speed is then on both sides of every inequality
+    /// and cancels: what has to hold is that four children a few seconds apart do not drift half a
+    /// sleep from one another, not that any of them is quick. The starvation behind the 1,783 ms
+    /// moves the line by as much as it moves the measurements.</para>
+    /// </remarks>
+    private const int SeparationMilliseconds = SleepMilliseconds / 2;
 
     [Fact]
     public void An_inherited_lane_variable_never_reaches_the_binary_under_test()
@@ -60,19 +79,27 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
         using var scratch = ScratchDirectory.For("seam-environment");
         string? previous = Environment.GetEnvironmentVariable(SleepVariable);
 
-        long inherited;
+        long awake;
+        long sleeping;
         long[] scrubbed;
         try
         {
+            // The two controls FIRST and back to back, and between them they are what make the row
+            // both non-vacuous and indifferent to how loaded this box is. Ordinary child processes
+            // of this one — same binary, same C1 vector, the first sample the gallery converts,
+            // environment inherited by both — with the variable as their only difference. So
+            // `awake` is what the work a scrubbed conversion also does costs HERE, measured seconds
+            // away from it, and `sleeping` is that same work plus the hook. Without the pair, "the
+            // generated reports are fast" would be satisfied by a variable that never did
+            // anything, and "fast" would be a claim about the machine rather than about the seam.
+            Environment.SetEnvironmentVariable(SleepVariable, null);
+            awake = InheritedRunTotalMs(scratch.Child("awake"));
+
             Environment.SetEnvironmentVariable(
                 SleepVariable,
                 SleepMilliseconds.ToString(CultureInfo.InvariantCulture));
 
-            // The control FIRST, and it is what makes the row non-vacuous: an ordinary child
-            // process of this one — same binary, same C1 vector, environment inherited — really
-            // does behave differently because of the variable. Without it, "the generated reports
-            // are fast" would be satisfied by a variable that never did anything.
-            inherited = InheritedRunTotalMs(scratch.Child("inherited"));
+            sleeping = InheritedRunTotalMs(scratch.Child("sleeping"));
             scrubbed = GeneratedTotalsMs(scratch.Child("out"));
         }
         finally
@@ -80,19 +107,28 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
             Environment.SetEnvironmentVariable(SleepVariable, previous);
         }
 
-        inherited.ShouldBeGreaterThan(
-            ThresholdMilliseconds,
-            $"a child that inherited this process's environment ignored {SleepVariable}, so this "
-            + "row proves nothing about stripping it");
+        // One line, drawn where this run's own measurements put the work, with the two answers
+        // required to land on opposite sides of it.
+        long dividingLine = awake + SeparationMilliseconds;
+
+        sleeping.ShouldBeGreaterThanOrEqualTo(
+            dividingLine,
+            $"an inherited child needed {sleeping} ms with {SleepVariable} set and {awake} ms "
+            + $"without it — inside the {SeparationMilliseconds} ms that separates the two answers, "
+            + "so the hook did not fire and this row proves nothing about stripping it");
 
         foreach (long total in scrubbed)
         {
             total.ShouldBeLessThan(
-                ThresholdMilliseconds,
-                $"{SleepVariable} was exported in this process and reached the conversion anyway. "
-                + "CliRunner strips the RENDLIO_* and PLAY_* families precisely so an inherited "
-                + "variable cannot change what a released gallery was converted with — and the one "
-                + "that matters is a licence, which would take W9001 off every sample.");
+                dividingLine,
+                $"a generated conversion measured {total} ms, past the {dividingLine} ms line and "
+                + $"so nearer the inherited child that had {SleepVariable} set ({sleeping} ms) than "
+                + $"the one that did not ({awake} ms). Elapsed time is all that was measured, and it "
+                + "has two readings: this box drifted more than half a sleep between children "
+                + "seconds apart, or CliRunner stopped stripping the RENDLIO_* and PLAY_* families. "
+                + "It strips them so an inherited variable cannot change what a released gallery "
+                + "was converted with — and the one that matters is a licence, which would take "
+                + "W9001 off every sample.");
         }
 
         scrubbed.Length.ShouldBe(SampleSet.All.Count);
@@ -134,8 +170,9 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
 
     /// <summary>
     /// Converts one sample in a child process that inherits this one's environment, and reports
-    /// what the CLI measured. Deliberately NOT through <see cref="CliRunner"/>: this is the
-    /// behaviour the runner exists to prevent.
+    /// what the CLI measured. Deliberately NOT through <see cref="CliRunner"/>: inheriting is the
+    /// behaviour the runner exists to prevent, so a control that went through it would measure the
+    /// runner instead of the box.
     /// </summary>
     /// <param name="directory">Where the child writes.</param>
     /// <returns><c>timings.totalMs</c> from the report it wrote.</returns>
