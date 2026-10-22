@@ -24,6 +24,16 @@
 # repo's Bicep points a revision at it. The push is gated on a push to `main`; a pull request builds
 # the image and pushes nothing.
 #
+# THE FS-16 SECTION 13 PROMOTE GATE IS A TRAIT, NOT A JOB. The service integration suite lives in
+# apps/playground-api/tests/Rendlio.Playground.Api.Tests/Integration/ and every one of its rows
+# carries the trait `Suite=integration`; an ops workflow promoting play-staging to play-prod selects
+# on it and runs the same rows against the deployed base. That wiring is NOT here and cannot be:
+# promoting a revision needs subscription access this repository does not have and must not acquire
+# (see the paragraph above). What is here is the suite itself, running unselected as part of the
+# `playground` job's whole-solution `dotnet test`, so that the gate's own contents are reviewed on
+# every pull request before anything is promoted with them. Nothing in this file narrows a leg —
+# apps/cli-conformance's RealLegRosterTests fails the build if the stub leg ever acquires a filter.
+#
 # Why each lane brings a standalone solution rather than a solution filter on rendlio.sln:
 # apps/README.md, "[B2-OPEN-6]". Short version — a .slnf can only filter projects that are already
 # members of rendlio.sln, and that membership would drag every apps project into the engine's
@@ -210,13 +220,6 @@ jobs:
       # the real CLI as a child process and finds it beside this solution's build output, which is
       # why nothing here has to point PLAY_CLI_CONVERT at the published stub the way the step above
       # points CLI_UNDER_TEST.
-      #
-      # THE PROMOTE GATE IS THIS SUITE, SELECTED BY TRAIT. An ops workflow moving play-staging to
-      # play-prod runs `dotnet test apps/apps.sln --filter "Suite=integration"` — the same rows, the
-      # same assertions. That wiring lives in Rendlio/ops, because promoting a revision needs
-      # subscription access this repository does not have and must not acquire (see the header). No
-      # separate step here: on a pull request the rows run as part of the solution, which is what
-      # makes the gate's own contents reviewed before anything is promoted with them.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub

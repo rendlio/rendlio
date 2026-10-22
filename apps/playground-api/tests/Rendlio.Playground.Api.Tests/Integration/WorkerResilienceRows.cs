@@ -30,22 +30,21 @@ namespace Rendlio.Playground.Api.Tests.Integration;
 [Trait(PlaygroundFixtures.RowTraitName, PlaygroundFixtures.PoisonMessage)]
 public sealed class PlayPoisonMessageTests(ServiceEmulator emulator)
 {
+    /// <summary>How many messages this row will take off the shared queue looking for its own.</summary>
+    /// <remarks>
+    /// A bound rather than a loop: the shared consumer-less stack is only written by the rows in this
+    /// collection, so one is the normal answer and a runaway would mean something else is producing.
+    /// </remarks>
+    private const int MaxSharedQueueDrain = 8;
+
     [ServiceFact]
     public async Task Play_poison_message_retires_on_the_fourth_dequeue_and_deletes_the_message()
     {
-        // Its own queue and its own two stacks: this row drives the dequeue ladder BY HAND, so a
-        // consumer sharing the queue would take the message out from under it.
+        // Its own QUEUE, because this row drives the dequeue ladder by hand and a consumer sharing
+        // the queue would take the message out from under it.
         string queue = await emulator.CreateQueueAsync("poison");
-        string jobId;
 
-        // The producer half: one real message, then the stack goes away so nothing consumes it while
-        // the lease is being cycled below.
-        await using (ServiceStack producer = await ServiceStack.StartAsync(
-            emulator,
-            new ServiceStackOptions { ConversionsQueue = queue }))
-        {
-            jobId = await producer.SubmitAsync(StubCliBinary.ThreeSheetWorkbook());
-        }
+        string jobId = await ProduceOntoAsync(emulator, queue);
 
         await CycleLeaseAsync(queue, WorkerSettings.DefaultPoisonDequeues);
 
@@ -78,14 +77,8 @@ public sealed class PlayPoisonMessageTests(ServiceEmulator emulator)
         // poisoned everything. Three dequeues is the threshold itself — FS-16 §4 says "dequeueCount
         // > 3", so the third is still a working job and the fourth is not.
         string queue = await emulator.CreateQueueAsync("poison-below");
-        string jobId;
 
-        await using (ServiceStack producer = await ServiceStack.StartAsync(
-            emulator,
-            new ServiceStackOptions { ConversionsQueue = queue }))
-        {
-            jobId = await producer.SubmitAsync(StubCliBinary.ThreeSheetWorkbook());
-        }
+        string jobId = await ProduceOntoAsync(emulator, queue);
 
         await CycleLeaseAsync(queue, WorkerSettings.DefaultPoisonDequeues - 1);
 
@@ -102,6 +95,60 @@ public sealed class PlayPoisonMessageTests(ServiceEmulator emulator)
             + " is the threshold, and FS-16 §4 retires on the one after it");
 
         consumer.Metrics.Conversions.ShouldNotContain(ConversionStatuses.Poison);
+    }
+
+    /// <summary>
+    /// Puts one real FS-16 §4 message on a queue of this row's own, produced by the real ladder.
+    /// </summary>
+    /// <param name="emulator">The storage this collection shares.</param>
+    /// <param name="queue">The queue the message must end up on.</param>
+    /// <returns>The job the message names.</returns>
+    /// <remarks>
+    /// <para><b>Produced on the shared consumer-less stack and then MOVED.</b> FS-16 §4's poison
+    /// check happens after parsing, so a hand-written message would take the <c>unusable</c> path
+    /// instead and this row would silently be about something else — it has to be a real one. But it
+    /// also has to sit on a queue no consumer is watching, and a stack of this row's own to produce
+    /// it was two more hosts per assertion than any other row here opened; that row was also the one
+    /// that intermittently lost a POST to a hundred-second stall. So the message is made by the real
+    /// ladder on the stack that is already up, and relocated by reading its body off one queue and
+    /// writing it to another.</para>
+    /// <para>Relocating is not weakening: what the poison ladder reads is the message BODY and the
+    /// service's own <c>dequeueCount</c>, and the body is the one the API composed, byte for byte.
+    /// The receive here is what takes it off the shared queue, so no consumer of that stack — there
+    /// is none — and no later assertion sees it.</para>
+    /// </remarks>
+    private static async Task<string> ProduceOntoAsync(ServiceEmulator emulator, string queue)
+    {
+        ServiceStack producer = await emulator.SharedAsync(SharedStacks.Api, SharedStacks.ApiOptions);
+        string jobId = await producer.SubmitAsync(StubCliBinary.ThreeSheetWorkbook());
+
+        QueueClient source = ServiceEmulator.Queues().GetQueueClient(producer.ConversionsQueue);
+        string body = string.Empty;
+
+        // The shared queue may hold other rows' messages, so take until this job's turns up rather
+        // than assuming it is first. Each one taken is deleted: nothing else consumes that queue.
+        for (int taken = 0; taken < MaxSharedQueueDrain && body.Length == 0; taken++)
+        {
+            Response<QueueMessage[]> received = await source
+                .ReceiveMessagesAsync(maxMessages: 1, visibilityTimeout: TimeSpan.FromMinutes(1))
+                .ConfigureAwait(false);
+
+            QueueMessage message = received.Value.ShouldHaveSingleItem(
+                "the message the ladder just enqueued should still be on the shared queue");
+
+            await source.DeleteMessageAsync(message.MessageId, message.PopReceipt).ConfigureAwait(false);
+
+            string candidate = message.Body.ToString();
+            if (candidate.Contains("\"jobId\":\"" + jobId + "\"", StringComparison.Ordinal))
+            {
+                body = candidate;
+            }
+        }
+
+        body.ShouldNotBeEmpty($"job {jobId}'s message never came off {producer.ConversionsQueue}");
+
+        await ServiceEmulator.Queues().GetQueueClient(queue).SendMessageAsync(body).ConfigureAwait(false);
+        return jobId;
     }
 
     /// <summary>

@@ -102,8 +102,13 @@ public sealed class PlayOversized11MbTests(ServiceEmulator emulator)
             "the cap is above step 10, so a refused body never reaches the container or the queue");
     }
 
-    [ServiceFact]
-    public async Task Play_oversized_11mb_the_cap_is_the_number_FS_16_states()
+    /// <remarks>
+    /// A plain <see cref="FactAttribute"/> and not a <see cref="ServiceFactAttribute"/>: this one
+    /// asks a constant, so it is one of the two assertions in this suite that must still run on a
+    /// leg with no emulator — <c>tools/linux-gate</c>'s, where every other row here skips.
+    /// </remarks>
+    [Fact]
+    public void Play_oversized_11mb_the_cap_is_the_number_FS_16_states()
     {
         // The 11 MB above is a size a caller picks; this is the boundary the service promises, and it
         // is the one thing a retuned constant would move without any row noticing.
