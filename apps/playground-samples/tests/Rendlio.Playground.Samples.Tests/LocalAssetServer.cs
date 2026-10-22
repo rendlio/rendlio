@@ -76,9 +76,9 @@ internal sealed class LocalAssetServer : IDisposable
     /// two rows in <see cref="ColdCacheRenderTests"/> - which were, of the 81 rows this assembly had
     /// when that was measured, the only two that made an HTTP request. (It has 88 now, and five of
     /// them do: the guard rows below added three.) The same five runs with the spinners gone: 405
-    /// executions, no
-    /// failure, slowest such row 1.9 seconds. That is the whole shape of the defect - the rows are
-    /// green whenever the box is quiet, and the load is the only variable.</para>
+    /// executions, no failure, slowest such row 1.9 seconds. That is the whole shape of the
+    /// defect - the rows are green whenever the box is quiet, and the load is the only
+    /// variable.</para>
     /// <para><b>And the load does not have to be arranged.</b> Two further cells of the same matrix
     /// reddened the same two rows with no spinners running at all, on a box that was merely busy
     /// with another solution-wide run - a single run of this assembly, alone on the command
@@ -213,11 +213,22 @@ internal sealed class LocalAssetServer : IDisposable
     /// connection has been answered and closed - or <see langword="null"/> if it has accepted none.
     /// </summary>
     /// <remarks>
-    /// The happens-before a row needs to read <see cref="HalfClosed"/>, and nothing else: awaiting a
-    /// task publishes everything that task did before completing, so it is an ordering rather than a
-    /// deadline and it cannot expire on a busy box. Deliberately the LAST connection rather than all
-    /// of them - a row may leave a peer connected on purpose (a silent one, to prove it costs only
-    /// itself), and a property that waited for every connection would hang on exactly that row.
+    /// <para>The happens-before a row needs to read <see cref="HalfClosed"/>, and nothing else:
+    /// awaiting a task publishes everything that task did before completing, so it is an ordering
+    /// rather than a deadline and it cannot expire on a busy box.</para>
+    /// <para><b>Published before the connection is served, not after.</b> This is a
+    /// <see cref="TaskCompletionSource"/> stored while the accept loop still holds the connection
+    /// to itself, so the assignment is strictly earlier than the first byte of any response - the
+    /// same causal argument <see cref="AcceptedLimits"/> makes for itself, and the reason a row
+    /// whose fetch has returned cannot read this as <see langword="null"/>. Published after the
+    /// serving task had already started, it raced the response it exists to order: that is this
+    /// item's own defect once more with the sign flipped, and it is measured (RE-548 review round
+    /// 2) - it did not fire in 3,100 executions under load, and it failed the half-close row every
+    /// time on a missing task rather than on the half-close once any delay sat between the two
+    /// statements.</para>
+    /// <para>Deliberately the LAST connection rather than all of them - a row may leave a peer
+    /// connected on purpose (a silent one, to prove it costs only itself), and a property that
+    /// waited for every connection would hang on exactly that row.</para>
     /// </remarks>
     internal Task? LastAnswered => Volatile.Read(ref _lastAnswered);
 
@@ -327,15 +338,43 @@ internal sealed class LocalAssetServer : IDisposable
             // retired the server for the remaining eighteen fetches of a row that had already
             // passed seventeen. A task boundary settles both: a connection can now only cost
             // itself.
-            var answering = Task.Run(() => ServeAsync(client, cancellationToken), CancellationToken.None);
+            //
+            // The task a row awaits is published BEFORE this connection is served, never after. A
+            // fetch cannot return until this server has written a response, and nothing is written
+            // until the serving task runs, so an assignment made here is strictly earlier than
+            // anything a row can observe - the same causal argument AcceptedLimits makes for
+            // itself. Made after the work had started it raced the response instead of ordering it,
+            // and a row then failed on the missing task rather than on the half-close it exists to
+            // assert. A TaskCompletionSource rather than the serving task, which does not exist yet
+            // here and which ServeAsync cannot name from inside itself; its continuations run
+            // asynchronously so that awaiting this cannot resume a row on a connection's thread.
+            // Volatile because this write and the read in LastAnswered are on different threads with
+            // no await between them to order the reference itself - unlike everything the connection
+            // DID, which awaiting the task publishes.
+            var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Volatile.Write(ref _lastAnswered, answered.Task);
+
+            var answering = Task.Run(
+                async () =>
+                {
+                    try
+                    {
+                        await ServeAsync(client, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        // Completed after ServeAsync's task is, so after AnswerAsync's finally has
+                        // assigned HalfClosed and the using has closed the socket: awaiting it
+                        // publishes both. In a finally rather than after the await so a connection
+                        // that faulted still releases the row - the fault itself stays on the task
+                        // Dispose waits for.
+                        answered.SetResult();
+                    }
+                },
+                CancellationToken.None);
 
             _answering.Add(answering);
-
-            // Published here rather than inside ServeAsync, which cannot name its own task. Volatile
-            // because this write and the read in LastAnswered are on different threads with no await
-            // between them to order the reference itself - unlike everything the task DID, which
-            // awaiting it publishes.
-            Volatile.Write(ref _lastAnswered, answering);
         }
     }
 
