@@ -1,3 +1,4 @@
+using System.Net;
 using System.Reflection;
 
 namespace Rendlio.Playground.Api.Tests.Integration;
@@ -107,16 +108,117 @@ public sealed class StagingLegTests
         StagingLeg.InProcessSkipReason.ShouldBe(StagingLeg.SkipReasonFor(StagingLeg.IsConfigured));
     }
 
+    /// <remarks>
+    /// The probe's three response-shaped refusals — a status, a body that is not JSON, a body that is
+    /// somebody else's — measured at the transport rather than left as a code path nobody has run. The
+    /// fourth, nothing behind the base at all, is the <c>[Fact]</c> below. No base URL is needed and
+    /// none is used: <see cref="StagingLeg.ProbeAsync"/> takes the client, which is what lets these be
+    /// asserted on either leg and on a machine with neither.
+    /// </remarks>
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "{}", "it answered 404")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "{}", "it answered 503")]
+
+    // A 200 that is not a health document at all: an ingress error page, a login page that resolved,
+    // a CDN's own answer. ROUND 2 [Low] — the parse below this branch was unguarded, so the one case
+    // the probe's message was written for surfaced a raw JsonException instead of the message.
+    [InlineData(HttpStatusCode.OK, "<html><body>502 Bad Gateway</body></html>", "not JSON")]
+    [InlineData(HttpStatusCode.OK, "", "not JSON")]
+
+    // Somebody else's health document, which is the shape a copy-pasted hostname takes — a shared
+    // ingress answering /health for whichever service is in front.
+    [InlineData(HttpStatusCode.OK, "{\"service\":\"licence-service\",\"status\":\"ok\"}", "names 'licence-service'")]
+    [InlineData(HttpStatusCode.OK, "{\"status\":\"ok\"}", "names ''")]
+    public async Task A_health_route_that_is_not_this_service_fails_saying_which(
+        HttpStatusCode status,
+        string body,
+        string expected)
+    {
+        using var handler = new StubHealthHandler(status, body);
+        using HttpClient client = handler.CreateClient();
+
+        InvalidOperationException failure =
+            await Should.ThrowAsync<InvalidOperationException>(() => StagingLeg.ProbeAsync(client));
+
+        // The sentence an operator has to be able to act on: what is wrong, which variable named the
+        // thing that is wrong, and what unsets it.
+        failure.Message.ShouldContain("did not answer its health route", Case.Sensitive);
+        failure.Message.ShouldContain(expected, Case.Sensitive);
+        failure.Message.ShouldContain(StagingLeg.BaseUrlVariable, Case.Sensitive);
+
+        handler.Asked.ShouldBe([Endpoints.HealthEndpoint.Path]);
+    }
+
+    [Fact]
+    public async Task A_base_with_nothing_behind_it_fails_at_the_probe_and_not_at_the_first_row()
+    {
+        // The fourth branch, and the one a promote gate meets most often: a staging revision that is
+        // not running, or a hostname that resolves to nothing. Without the probe this arrives as a
+        // connection failure attributed to whichever row xUnit happened to schedule first.
+        using var handler = new StubHealthHandler(HttpStatusCode.OK, "{}")
+        {
+            Fails = new HttpRequestException("connection refused"),
+        };
+        using HttpClient client = handler.CreateClient();
+
+        InvalidOperationException failure =
+            await Should.ThrowAsync<InvalidOperationException>(() => StagingLeg.ProbeAsync(client));
+
+        failure.Message.ShouldContain("did not answer its health route", Case.Sensitive);
+        failure.Message.ShouldContain(StagingLeg.BaseUrlVariable, Case.Sensitive);
+
+        // The transport's own failure is kept as the cause rather than swallowed for a tidier
+        // message: "connection refused" and "no such host" are different problems for the operator.
+        failure.InnerException.ShouldBeOfType<HttpRequestException>();
+    }
+
+    [Fact]
+    public async Task The_probe_accepts_the_health_document_this_service_emits()
+    {
+        // Composed from the service's own constant rather than typed out, so a renamed service name
+        // cannot leave this passing while the probe refuses every real deployment.
+        using var handler = new StubHealthHandler(
+            HttpStatusCode.OK,
+            $"{{\"service\":\"{Endpoints.HealthEndpoint.ServiceName}\",\"status\":\"ok\",\"version\":\"1.2.3\"}}");
+        using HttpClient client = handler.CreateClient();
+
+        await StagingLeg.ProbeAsync(client);
+
+        handler.Asked.ShouldBe([Endpoints.HealthEndpoint.Path]);
+    }
+
     [Fact]
     public void Exactly_the_rows_the_ledger_names_carry_the_deployed_leg()
     {
         // Both directions. A row that quietly acquired a [DeployedFact] would be asserting against a
         // deployed service something a caller without a credential cannot actually reach; a row that
         // quietly lost one would shrink the promote gate's deployed leg with nothing saying so.
+        Type[] carryingTypes =
+        [
+            .. typeof(PlaygroundFixtures).Assembly.GetTypes().Where(HasDeployedFact),
+        ];
+
+        // ROUND 2 [Low]: the mapping below is class → ALL of that class's row traits, so a class
+        // claiming two rows and holding one [DeployedFact] would report the deployed leg for both
+        // while running it for one. Every class here claims exactly one row — which is what makes
+        // the mapping exact rather than only exact today.
+        string[] ambiguous =
+        [
+            .. carryingTypes
+                .Select(type => (type.Name, Rows: RowsOf(type)))
+                .Where(claim => claim.Rows.Length != 1)
+                .Select(claim => $"{claim.Name} claims {claim.Rows.Length} rows")
+                .Order(StringComparer.Ordinal),
+        ];
+
+        ambiguous.ShouldBeEmpty(
+            "a class holding a [DeployedFact] must claim exactly one FS-16 §13 row, because which "
+            + "rows the promote gate's deployed leg asks is read off the class rather than off the "
+            + "method");
+
         string[] carrying =
         [
-            .. typeof(PlaygroundFixtures).Assembly.GetTypes()
-                .Where(HasDeployedFact)
+            .. carryingTypes
                 .SelectMany(RowsOf)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
@@ -155,14 +257,39 @@ public sealed class StagingLegTests
     {
         // The other half: a seam nobody can find is a seam nobody uses, and this is the file an
         // operator wiring the promote gate reads.
-        string readme = File.ReadAllText(Path.Combine(PlaygroundFixtures.Root, "README.md"))
-            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        //
+        // ROUND 2 [Medium]: this looked for each row's backticked id over the WHOLE file, which the
+        // `## The rows` table satisfies for all fifteen — so the "and the rows it selects" half of
+        // the name asserted nothing at all, and would have passed unchanged had the section below
+        // named the wrong three rows or none of them. Scoped to the promote gate's own section, and
+        // counted in both directions, both halves of the name now bite.
+        string section = PlaygroundFixtures
+            .SectionOf(PlaygroundFixtures.SuiteReadme(), PlaygroundFixtures.PromoteGateHeading)
+            .ShouldNotBeNull(
+                $"the fixtures README has no '{PlaygroundFixtures.PromoteGateHeading}' section, "
+                + "which is where an operator wiring the promote gate reads what its two legs are");
 
-        readme.ShouldContain(StagingLeg.BaseUrlVariable, Case.Sensitive);
+        section.ShouldContain(StagingLeg.BaseUrlVariable, Case.Sensitive);
 
         foreach (string row in DeployedRows)
         {
-            readme.ShouldContain("`" + row + "`", Case.Sensitive, row);
+            PlaygroundFixtures.MentionsOf(section, row).ShouldBe(
+                1,
+                $"{row} carries the deployed leg, and this section is where that is written down "
+                + "for a human — backticked, which is what both README counts look for");
+        }
+
+        // And the other twelve are not named there in ANY form, backticked or bare. A section that
+        // named a row the attribute does not carry would document a reach the gate has not got,
+        // which is the same drift as a missing one pointing the other way.
+        foreach (string row in PlaygroundFixtures.All.Except(DeployedRows, StringComparer.Ordinal))
+        {
+            section.ShouldNotContain(
+                row,
+                Case.Sensitive,
+                $"{row} does not carry the deployed leg — a caller with no credential cannot reach "
+                + $"it — so naming it under '{PlaygroundFixtures.PromoteGateHeading}' would claim a "
+                + "reach the promote gate has not got");
         }
     }
 
@@ -178,4 +305,48 @@ public sealed class StagingLegTests
                 && (attribute.ConstructorArguments[0].Value as string) == PlaygroundFixtures.RowTraitName)
             .Select(attribute => attribute.ConstructorArguments[1].Value as string ?? string.Empty),
     ];
+
+    /// <summary>
+    /// A transport answering <c>/health</c> with one fixed response, recording what was asked.
+    /// </summary>
+    /// <param name="status">The status to answer with.</param>
+    /// <param name="body">The body to answer with, JSON or otherwise.</param>
+    /// <remarks>
+    /// Substituted at the transport and not by faking the probe, for the same reason
+    /// <c>StubSiteVerifyHandler</c> is: the branch under test reads a status, a body and a member of
+    /// that body, and a fake that returned a verdict would exercise none of them. No media type is
+    /// set, deliberately — the probe must decide on the bytes, because an ingress error page arrives
+    /// labelled however that ingress feels like labelling it.
+    /// </remarks>
+    private sealed class StubHealthHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        /// <summary>Every path this handler was asked for, in order.</summary>
+        internal List<string> Asked { get; } = [];
+
+        /// <summary>When set, every request fails at the transport instead of answering.</summary>
+        internal Exception? Fails { get; init; }
+
+        /// <summary>A client bound the way <see cref="StagingLeg.CreateClient"/> binds one.</summary>
+        /// <returns>The client. The caller owns it.</returns>
+        internal HttpClient CreateClient() =>
+            new(this, disposeHandler: false) { BaseAddress = new Uri("https://api-staging.rendlio.com") };
+
+        /// <inheritdoc />
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            Asked.Add(request.RequestUri?.AbsolutePath ?? "(none)");
+
+            // Yielded rather than answered on the calling thread: a probe that only ever met a
+            // synchronous handler would not be exercising the continuation a real socket forces.
+            await Task.Yield();
+
+            return Fails is null ? Answer() : throw Fails;
+        }
+
+        /// <summary>The one response this handler was built to give. The caller owns it.</summary>
+        private HttpResponseMessage Answer() => new(status) { Content = new StringContent(body) };
+    }
 }
