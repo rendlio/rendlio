@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using Azure;
 using Docker.DotNet;
+using DotNet.Testcontainers.Builders;
 
 namespace Rendlio.Playground.Worker.Tests;
 
@@ -20,9 +21,10 @@ namespace Rendlio.Playground.Worker.Tests;
 /// <see cref="AzuriteFixture.InitializeAsync"/>, and every one of them read as "no emulator" while an
 /// emulator was reachable and a Docker daemon was up with six containers on it. Two causes, neither
 /// visible from the message: a thirty-second probe deadline, and a ten-second named-pipe connect two
-/// layers below Testcontainers that no builder exposes.
-/// and the bounds below are pinned as numbers, and the reports as five different things to go and look at — a fixture that fails is
-/// cheap, and a fixture that fails while naming the wrong cause is not.</para>
+/// layers below Testcontainers that no builder exposes. So the bounds are pinned below as numbers, the
+/// order the two start bounds are read in is pinned as a decision, and the reports are pinned as five
+/// different things to go and look at — a fixture that fails is cheap, and a fixture that fails while
+/// naming the wrong cause is not.</para>
 /// </remarks>
 public sealed class AzuriteFixtureReportTests
 {
@@ -50,12 +52,60 @@ public sealed class AzuriteFixtureReportTests
         // happened. A count cannot be exhausted by the thing it is counting.
         AzuriteFixture.StartAttempts.ShouldBe(6);
 
-        // The ceiling is a backstop and must never be able to pre-empt the count. It cannot be
-        // asserted structurally from out here, so what is pinned is the margin that makes it moot:
-        // six attempts against a daemon that is merely absent cost six ten-second connects.
+        // The backstop, pinned as the number its own remarks argue and NOT as a margin over the count.
+        // An earlier version of this row asserted 600s > 10s * 6 and called that "the margin that makes
+        // the ordering moot" — which the measurement in the line above disproves: an attempt that cost
+        // more than 120 seconds makes six of them overrun ten minutes, so the backstop CAN stop this
+        // loop short of six. What protects the count is the order the two are read in, and that is
+        // pinned on its own below rather than implied by arithmetic that does not hold.
         AzuriteFixture.StartCeiling.ShouldBe(TimeSpan.FromMinutes(10));
-        AzuriteFixture.StartCeiling.ShouldBeGreaterThan(
-            TimeSpan.FromSeconds(10) * AzuriteFixture.StartAttempts);
+    }
+
+    [Fact]
+    public void Given_an_attempt_has_failed_When_both_bounds_are_up_Then_the_count_is_the_one_that_reports()
+    {
+        // The ordering, which used to live inside a private loop where nothing could see it. Reversing
+        // those two lines reintroduces Round 2's "answered in 1 attempt(s)" — a run stopped by a clock
+        // and reported as a spent count — and before this row every guard in the file stayed green
+        // while it did.
+        AzuriteFixture.AfterFailedAttempt(AzuriteFixture.StartAttempts, ceilingReached: true)
+            .ShouldBe(StartStep.CountSpent);
+        AzuriteFixture.AfterFailedAttempt(AzuriteFixture.StartAttempts, ceilingReached: false)
+            .ShouldBe(StartStep.CountSpent);
+
+        // And the case the count does not cover, which is a real one on this box: attempts still owed
+        // and the backstop out. It stops, and it says which bound stopped it.
+        AzuriteFixture.AfterFailedAttempt(attempts: 1, ceilingReached: true)
+            .ShouldBe(StartStep.CeilingReached);
+        AzuriteFixture.AfterFailedAttempt(AzuriteFixture.StartAttempts - 1, ceilingReached: true)
+            .ShouldBe(StartStep.CeilingReached);
+
+        // The ordinary path, which is every attempt but the last.
+        AzuriteFixture.AfterFailedAttempt(attempts: 1, ceilingReached: false).ShouldBe(StartStep.Retry);
+        AzuriteFixture.AfterFailedAttempt(AzuriteFixture.StartAttempts - 1, ceilingReached: false)
+            .ShouldBe(StartStep.Retry);
+    }
+
+    [Fact]
+    public void Given_the_two_start_bounds_When_they_are_added_up_Then_they_fit_the_CI_job_that_runs_them()
+    {
+        // apps-ci.yml's `playground` job is the one place CI meets this loop: the workflow sets
+        // AZURITE_CONNECTION nowhere, so its Azurite service container serves the other lanes and this
+        // fixture starts its own through a real daemon. That job's budget also carries the restore, the
+        // build, the format gate, the stub-CLI publish and the whole of apps/apps.sln — and a job killed
+        // by its own timeout uploads no test results at all, which is strictly less legible than the red
+        // it would be replacing. Read from the workflow rather than copied into a comment here, because
+        // a copy is the thing that goes stale.
+        TimeSpan budget = JobTimeout("playground");
+        TimeSpan worst = AzuriteFixture.StartCeiling + AzuriteFixture.ProbeDeadline;
+
+        worst.ShouldBeLessThan(
+            budget,
+            $"AzuriteFixture can now spend {worst.TotalMinutes} minutes inside InitializeAsync, and the "
+            + $"apps-ci.yml 'playground' job that runs it is timeout-minutes: {budget.TotalMinutes} — "
+            + "which also has to cover the restore, the build, the format gate, the stub-CLI publish "
+            + "and every other row in apps/apps.sln. Raising either bound means raising that budget in "
+            + "the same commit; a job killed by its own timeout uploads no results at all.");
     }
 
     [Fact]
@@ -70,6 +120,16 @@ public sealed class AzuriteFixtureReportTests
         AzuriteFixture.IsWorthAnotherAttempt(new TaskCanceledException()).ShouldBeTrue();
         AzuriteFixture.IsWorthAnotherAttempt(new OperationCanceledException()).ShouldBeTrue();
         AzuriteFixture.IsWorthAnotherAttempt(new IOException("connection reset")).ShouldBeTrue();
+
+        // And the same fact one layer up. AzuriteBuilder.Build() pings the daemon, so it raises this
+        // where StartAsync would have raised the TimeoutException above — measured on a box whose
+        // Docker Desktop stopped mid-run: thirty rows failed with Testcontainers' own "Docker is either
+        // not running or misconfigured" and none of this fixture's five reports, because Build() was
+        // outside the retry loop's try. It is inside it now, and this is the row that keeps it there.
+        AzuriteFixture.IsWorthAnotherAttempt(
+            new DockerUnavailableException(
+                "Failed to connect to Docker endpoint at 'npipe://./pipe/docker_engine'."))
+            .ShouldBeTrue();
     }
 
     [Fact]
@@ -134,7 +194,7 @@ public sealed class AzuriteFixtureReportTests
         // The two reports where there is nothing to talk to. Asserted per report, not over the file:
         // the landmark occurs in both, so a whole-suite search is satisfied by either one.
         AzuriteFixture.NoEmulator(Cause).Message.ShouldContain(RemedyLandmark);
-        AzuriteFixture.NoDaemon(Cause, attempts: AzuriteFixture.StartAttempts).Message.ShouldContain(RemedyLandmark);
+        Spent(AzuriteFixture.NoDaemon).Message.ShouldContain(RemedyLandmark);
     }
 
     [Fact]
@@ -145,7 +205,7 @@ public sealed class AzuriteFixtureReportTests
         // on it, and the message asked the reader to go and start one.
         AzuriteFixture.TooSlow(Cause).Message.ShouldNotContain(RemedyLandmark);
         AzuriteFixture.Refused(Cause, attempts: 1).Message.ShouldNotContain(RemedyLandmark);
-        AzuriteFixture.Vanished(Cause, attempts: AzuriteFixture.StartAttempts).Message.ShouldNotContain(RemedyLandmark);
+        Spent(AzuriteFixture.Vanished).Message.ShouldNotContain(RemedyLandmark);
     }
 
     [Fact]
@@ -162,7 +222,7 @@ public sealed class AzuriteFixtureReportTests
     [Fact]
     public void Given_the_attempts_are_spent_When_it_is_reported_Then_the_report_names_them_and_the_pipe()
     {
-        string message = AzuriteFixture.NoDaemon(Cause, attempts: 6).Message;
+        string message = Spent(AzuriteFixture.NoDaemon).Message;
 
         // Both numbers come off the code, so a report that says "1 attempt(s)" when six were promised
         // is legible as the defect it was rather than as load.
@@ -176,7 +236,7 @@ public sealed class AzuriteFixtureReportTests
     [Fact]
     public void Given_every_container_was_removed_When_it_is_reported_Then_the_report_says_who_did_not_do_it()
     {
-        string message = AzuriteFixture.Vanished(Cause, attempts: AzuriteFixture.StartAttempts).Message;
+        string message = Spent(AzuriteFixture.Vanished).Message;
 
         message.ShouldContain("all 6 of 6 attempt");
         message.ShouldContain("FRESH");
@@ -188,11 +248,90 @@ public sealed class AzuriteFixtureReportTests
         message.ShouldContain(AzuriteFixture.ConnectionVariable);
     }
 
+    [Fact]
+    public void Given_the_backstop_ended_the_run_When_it_is_reported_Then_it_does_not_read_as_a_spent_count()
+    {
+        // "3 of 6" is the shape of the defect Round 2 found — a wall-clock budget one attempt could
+        // spend, reporting "1 attempt(s)" — so a report that stops short has to say WHY it stopped
+        // short, or the next reader re-triages a bug that is already fixed.
+        foreach (InvalidOperationException report in new[]
+        {
+            CutShort(AzuriteFixture.NoDaemon),
+            CutShort(AzuriteFixture.Vanished),
+        })
+        {
+            FirstLine(report.Message).ShouldContain(Attempts(TruncatedAt));
+            report.Message.ShouldContain(nameof(AzuriteFixture.StartCeiling));
+            report.Message.ShouldContain("NOT a budget one attempt exhausted");
+        }
+
+        // And the word the count earns and the backstop does not: three of six is not all of them.
+        FirstLine(CutShort(AzuriteFixture.Vanished).Message)
+            .ShouldContain("on " + Attempts(TruncatedAt));
+        FirstLine(Spent(AzuriteFixture.Vanished).Message)
+            .ShouldContain("on all " + Attempts(AzuriteFixture.StartAttempts));
+
+        // A spent count is the ordinary ending and says nothing about a backstop at all.
+        Spent(AzuriteFixture.NoDaemon).Message.ShouldNotContain(nameof(AzuriteFixture.StartCeiling));
+    }
+
+    [Fact]
+    public async Task Given_a_connection_that_never_parses_When_the_fixture_probes_Then_it_is_still_reported()
+    {
+        // The one row here that runs the fixture rather than its reports, and it still needs no emulator
+        // and no daemon: a connection string this malformed fails inside BlobServiceClient's constructor
+        // before any request is made. It used to escape ProbeAsync as a raw FormatException — the catch
+        // named RequestFailedException and AggregateException — so a developer who mistyped
+        // AZURITE_CONNECTION got a parser's message that never mentioned the variable.
+        //
+        // Setting a process-wide variable is safe here and is not novel: the assembly is serial by
+        // AssemblyInfo, and two rows in this suite already do it to prove the worker's child environment
+        // is built rather than inherited. Restored in the finally either way, because the collection
+        // fixture reads this same variable.
+        string? original = Environment.GetEnvironmentVariable(AzuriteFixture.ConnectionVariable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(AzuriteFixture.ConnectionVariable, "not-a-connection");
+
+            // Not disposed: nothing was created, and DisposeAsync would build a client from the same
+            // unparseable string.
+            AzuriteFixture fixture = new();
+            InvalidOperationException report =
+                await Should.ThrowAsync<InvalidOperationException>(fixture.InitializeAsync);
+
+            FirstLine(report.Message).ShouldContain(nameof(FormatException));
+            report.Message.ShouldContain(AzuriteFixture.ConnectionVariable);
+            report.Message.ShouldContain(NeverSkippedLandmark);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AzuriteFixture.ConnectionVariable, original);
+        }
+    }
+
     /// <summary>
     /// The failure every report is built from here — the measured one, verbatim.
     /// <c>NamedPipeClientStream.ConnectAsync</c> gives no other detail than this.
     /// </summary>
     private static TimeoutException Cause => new("The operation has timed out.");
+
+    /// <summary>Where the backstop is made to stop a run: three attempts in, three still owed.</summary>
+    private const int TruncatedAt = 3;
+
+    /// <summary>A report from a run that made every attempt it promised.</summary>
+    /// <param name="report">The fixture member that builds it.</param>
+    /// <returns>The report, built from <see cref="Cause"/>.</returns>
+    private static InvalidOperationException Spent(
+        Func<Exception, int, StartStep, InvalidOperationException> report) =>
+        report(Cause, AzuriteFixture.StartAttempts, StartStep.CountSpent);
+
+    /// <summary>A report from a run the backstop stopped with attempts still owed.</summary>
+    /// <param name="report">The fixture member that builds it.</param>
+    /// <returns>The report, built from <see cref="Cause"/>.</returns>
+    private static InvalidOperationException CutShort(
+        Func<Exception, int, StartStep, InvalidOperationException> report) =>
+        report(Cause, TruncatedAt, StartStep.CeilingReached);
 
     /// <summary>Every report the fixture can raise, so a row can make one claim about all of them.</summary>
     /// <returns>Each report with the member name that produced it.</returns>
@@ -200,11 +339,80 @@ public sealed class AzuriteFixtureReportTests
     {
         yield return (nameof(AzuriteFixture.NoEmulator), AzuriteFixture.NoEmulator(Cause));
         yield return (nameof(AzuriteFixture.TooSlow), AzuriteFixture.TooSlow(Cause));
-        yield return (nameof(AzuriteFixture.NoDaemon), AzuriteFixture.NoDaemon(Cause, attempts: AzuriteFixture.StartAttempts));
-        yield return (nameof(AzuriteFixture.Vanished), AzuriteFixture.Vanished(Cause, attempts: AzuriteFixture.StartAttempts));
+        yield return (nameof(AzuriteFixture.NoDaemon), Spent(AzuriteFixture.NoDaemon));
+        yield return (nameof(AzuriteFixture.Vanished), Spent(AzuriteFixture.Vanished));
         yield return (nameof(AzuriteFixture.Refused), AzuriteFixture.Refused(Cause, attempts: 1));
     }
 
     private static string FirstLine(string message) =>
         message.Split('\n', 2, StringSplitOptions.None)[0];
+
+    /// <summary>The phrase the two spent-reports count with.</summary>
+    /// <remarks>
+    /// Spelled out here rather than shared with the fixture, whose own is private: a guard that built
+    /// the string from the expression the report uses would pass whatever that expression became.
+    /// </remarks>
+    /// <param name="attempts">How many were made.</param>
+    /// <returns>The phrase.</returns>
+    private static string Attempts(int attempts) =>
+        attempts.ToString(CultureInfo.InvariantCulture) + " of "
+        + AzuriteFixture.StartAttempts.ToString(CultureInfo.InvariantCulture) + " attempt(s)";
+
+    /// <summary>
+    /// <c>.github/workflows/apps-ci.yml</c>, walked up from this assembly's output rather than taken
+    /// from a compile-time path, so the row works from any working directory. Same walk
+    /// <see cref="WorkerImageTests"/> makes for the image contract, and the same reason.
+    /// </summary>
+    private static string Workflow
+    {
+        get
+        {
+            // bin/<Configuration>/<TFM>/ is pinned repo-wide by Directory.Build.props (FS-00 §5), so
+            // the layout above this assembly is known: apps/<lane>/tests/<project>/bin/<c>/<tfm>.
+            DirectoryInfo directory = new(AppContext.BaseDirectory);
+            for (int up = 0; up < 7 && directory.Parent is not null; up++)
+            {
+                directory = directory.Parent;
+            }
+
+            string workflow = Path.Combine(directory.FullName, ".github", "workflows", "apps-ci.yml");
+            File.Exists(workflow).ShouldBeTrue(
+                $"Expected the repo root seven directories above '{AppContext.BaseDirectory}', and "
+                + $"apps-ci.yml under it; looked at '{workflow}'.");
+
+            return workflow;
+        }
+    }
+
+    /// <summary>The <c>timeout-minutes</c> one job in <c>apps-ci.yml</c> gives itself.</summary>
+    /// <param name="job">The job's key, at YAML job indentation.</param>
+    /// <returns>That job's budget.</returns>
+    private static TimeSpan JobTimeout(string job)
+    {
+        string[] lines = File.ReadAllLines(Workflow);
+
+        int header = Array.FindIndex(lines, line => line == "  " + job + ":");
+        header.ShouldNotBe(-1, $"apps-ci.yml has no '{job}:' job at job indentation.");
+
+        // Sliced to the next job at the same indentation, so another job's budget further down the
+        // file cannot be read as this one's.
+        int next = Array.FindIndex(lines, header + 1, IsJobHeader);
+        string[] body = lines[header..(next < 0 ? lines.Length : next)];
+
+        string[] budgets =
+            [.. body.Where(line => line.Trim().StartsWith("timeout-minutes:", StringComparison.Ordinal))];
+        budgets.Length.ShouldBe(1, $"apps-ci.yml's '{job}' job should declare one timeout-minutes.");
+
+        return TimeSpan.FromMinutes(
+            int.Parse(budgets[0].Split(':')[1].Trim(), CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Whether a line opens a job: two spaces of indentation, a key, and not a comment.</summary>
+    /// <param name="line">A line of the workflow.</param>
+    /// <returns>Whether it is a job header.</returns>
+    private static bool IsJobHeader(string line) =>
+        line.Length > 3
+        && line.StartsWith("  ", StringComparison.Ordinal)
+        && line[2] is not (' ' or '#')
+        && line.EndsWith(':');
 }

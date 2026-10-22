@@ -746,7 +746,7 @@ message:
 |---|---|---|---|
 | `AzuriteFixture.ProbeDeadline` | 30 s, argued nowhere | **5 min** | the probe is two metadata GETs against loopback, so every second past the first is scheduler; 30 s is ample on an idle box and not on a contended one |
 | `AzuriteFixture.StartAttempts` | *did not exist* | **6 fresh containers** | `Docker.DotNet.NPipe`'s `ConnectTimeout` gives a named-pipe connect **ten seconds**, and that is a clock no builder exposes — so the lever is another attempt, not a longer one |
-| `AzuriteFixture.StartCeiling` | *did not exist* | **10 min**, backstop only | checked *after* the count, so it can never stop a retry that was still owed one |
+| `AzuriteFixture.StartCeiling` | *did not exist* | **10 min**, backstop only | read *after* the count, so which bound is blamed is never in doubt — it can still cut a run short, and when it does the report says so in those words |
 
 **The second bound is a count and not a clock, and that is a measured correction rather than a
 preference.** It was written as a two-minute wall-clock budget first, and under three concurrent
@@ -754,6 +754,19 @@ solution-wide runs the budget was spent *entirely by the first attempt* — `Sta
 daemon calls and each can lose its own ten seconds — so the report came back `no Docker daemon
 answered in 1 attempt(s) over 120s` and a second attempt was never made. A budget one attempt can
 exhaust is a single-attempt deadline wearing a retry's name.
+
+**Which leaves the backstop able to fire first, and that is written down rather than argued away.**
+Six attempts of the measured 120-plus seconds each overrun ten minutes somewhere around the fifth, so
+`StartCeiling` can and does end a run with attempts still owed. What the ordering buys is not that
+this cannot happen but that it is never *reported* as something else: `AzuriteFixture.AfterFailedAttempt`
+is the one place either bound is read, it reads the count first, and a run the backstop truncated says
+so — because `3 of 6` with nothing after it reads exactly like the wall-clock defect above. That
+ordering is now a pure `internal` function precisely so a guard can drive it; when it lived inside the
+private retry loop, reversing two lines reintroduced the defect with every test still green.
+`StartCeiling` also bounds the teardown of a failed attempt, which goes over the same starved transport
+and could otherwise spend the budget it exists to clean up after. And the two bounds together are held
+against the CI job that runs them: `apps-ci.yml`'s `playground` job is `timeout-minutes: 20`, 15 of
+which these two can now consume, and a job killed by its own timeout uploads no test results at all.
 
 **And the obvious fix would have been the wrong one.** Testcontainers' own wait strategy carries
 `Timeout = 01:00:00`, so an hour was never reached and lifting it would have changed nothing. Each
