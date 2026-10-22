@@ -102,8 +102,19 @@ public sealed class FontSubsetter
     /// <returns>The per-font handoffs, in <c>IrFontId</c> order.</returns>
     /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
     /// <exception cref="FormatException">
+    /// <para>
     /// A resolved face cannot be read as an sfnt, carries neither outline flavour's tables, lacks a
     /// table FS-06 §11.2 retains, or does not define a gid a shaped run named.
+    /// </para>
+    /// <para>
+    /// <b>This refusal lands late.</b> Subsetting is the last thing FS-06 does, so a face that
+    /// resolved, measured an MDW and shaped a whole workbook can still be refused here — and by a
+    /// stricter reading of its own <c>cmap</c> than resolution used, because
+    /// <c>SfntCharacterMap.Mappings</c> walks a whole subtable where a lookup only had to answer
+    /// for the code points it was asked about. FS-06 §11 states no fallback for it and this front
+    /// invents none, so the throw carries no <c>ReportBuilder</c> entry: the caller owns what a
+    /// conversion that has otherwise finished does about it (FS-12's error path).
+    /// </para>
     /// </exception>
     public IReadOnlyList<FontSubset> SubsetAll(GlyphUsage usage, ReportLocation location)
     {
@@ -178,8 +189,12 @@ public sealed class FontSubsetter
                 nameof(font));
         }
 
+        // The digest is decoded before the table surgery runs: both are functions of this face
+        // alone, so the order is invisible in the result, and a boundary that has already found the
+        // input invalid should say so rather than subset a font first.
+        byte[] digest = DigestBytes(font.SourceSha256, nameof(font));
         byte[] subsetBytes = SfntSubsetWriter.Write(font.FontBytes, retained);
-        string tag = SubsetTag(DigestBytes(font.SourceSha256, nameof(font)), retained);
+        string tag = SubsetTag(digest, retained);
 
         // FS-09 §6, at the moment of decision: a subset that was produced is a rendered occurrence
         // of F-TXT-subset. Nothing here is an approximation — FS-06 §11.3's size cost is a stated

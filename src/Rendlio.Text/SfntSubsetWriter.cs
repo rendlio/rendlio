@@ -30,6 +30,13 @@ namespace Rendlio.Text;
 /// from the same numbers FS-03 laid out with.
 /// </para>
 /// <para>
+/// <b>What no glyph brings with it.</b> Its hinting program. §11.2's table set has no <c>fpgm</c>,
+/// <c>prep</c> or <c>cvt&#160;</c> in it, and those three are what a glyph program is written
+/// against; FS-06's scope table puts font hinting <b>Out</b> and FS-07 §11 renders text with
+/// <c>Hinting=None</c> so that PNG geometry stays identical to the PDF outlines. The removal is in
+/// <see cref="SfntGlyphSource.OutlineWithoutInstructions"/>, which states the whole reading.
+/// </para>
+/// <para>
 /// <b>Determinism.</b> No clock, no environment, no hash-order iteration: the retained set arrives
 /// ascending, glyphs are written in gid order, <c>cmap</c> segments in code-point order,
 /// <c>name</c> records in the order the format requires with the source's own record order breaking
@@ -128,7 +135,8 @@ internal static class SfntSubsetWriter
     /// </exception>
     /// <exception cref="SfntFormatException">
     /// The source cannot be read as an sfnt, carries neither outline flavour's tables, lacks a
-    /// table FS-06 §11.2 retains, or names a glyph it does not define.
+    /// table FS-06 §11.2 retains, names a glyph it does not define, or carries a retained
+    /// <c>glyf</c> record that ends inside its own contour, instruction or component fields.
     /// </exception>
     internal static byte[] Write(ReadOnlyMemory<byte> fontFile, IReadOnlyList<ushort> retainedGids)
     {
@@ -232,6 +240,15 @@ internal static class SfntSubsetWriter
     /// id and draws nothing, which is not what "retained" means.
     /// </para>
     /// <para>
+    /// Each retained record is written without its hinting program
+    /// (<see cref="SfntGlyphSource.OutlineWithoutInstructions"/>): §11.2's table set has no
+    /// <c>fpgm</c>, <c>prep</c> or <c>cvt&#160;</c>, so a program carried over would <c>CALL</c>
+    /// into definitions the subset no longer has. FS-06's scope table puts font hinting <b>Out</b>
+    /// and FS-07 §11 renders with <c>Hinting=None</c> to keep PNG geometry identical to the PDF
+    /// outlines, so the unhinted outline is the one both fronts are specified to draw. Contours,
+    /// components and ids are untouched.
+    /// </para>
+    /// <para>
     /// Each outline is padded to a four-byte boundary. The glyph parser derives its own extent from
     /// <c>numberOfContours</c>, so trailing zeros are never read; what the padding buys is that
     /// every outline starts aligned, which the format's short <c>loca</c> requires and every
@@ -262,7 +279,7 @@ internal static class SfntSubsetWriter
                 continue;
             }
 
-            ReadOnlyMemory<byte> outline = glyphs.Outline((ushort)glyphId);
+            ReadOnlyMemory<byte> outline = glyphs.OutlineWithoutInstructions((ushort)glyphId);
             glyf.Write(outline.Span);
             glyf.Pad(Aligned(outline.Length) - outline.Length);
         }
@@ -808,6 +825,13 @@ internal static class SfntSubsetWriter
         count <= 0 ? 0 : BitOperations.Log2((uint)count);
 
     /// <summary>A starting capacity for the rebuilt <c>glyf</c>: what the retained outlines occupy.</summary>
+    /// <remarks>
+    /// Measured on the source's records, so it is an upper bound rather than the exact length —
+    /// <see cref="WriteOutlines"/> writes each one without its hinting program
+    /// (<see cref="SfntGlyphSource.OutlineWithoutInstructions"/>). A capacity that over-reserves
+    /// costs one allocation's slack; one that under-reserved would cost a copy, and neither is
+    /// visible in the bytes.
+    /// </remarks>
     /// <param name="closure">The retained closure.</param>
     /// <param name="glyphs">The source's outline index.</param>
     /// <returns>The capacity.</returns>

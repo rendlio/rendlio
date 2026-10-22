@@ -4,7 +4,9 @@
 has something to do: a ligature (one cluster, two characters, one glyph — §11.6's lead-glyph rule),
 whose glyph is **composite** over three glyphs no shaped run ever names (§11.3), an accented letter
 that is a second composite and the only retained mapping above U+007F (§11.4), and a space whose
-`glyf` entry is empty in the source font to begin with.
+`glyf` entry is empty in the source font to begin with. Every glyph it retains is **hinted** in the
+vendored face — 383 bytes of program across the six records the closure keeps — so §11.2's rule that
+a retained record drops its program has something to remove here rather than nothing.
 
 **Feature ids** — `F-TXT-subset`.
 
@@ -15,9 +17,13 @@ deviation from faithful rendering.
 
 **Open items** — `OPEN-14` (which string wins when two clusters of one document reach one gid with
 different ones). This fixture does **not** reach it: its four characters produce three clusters and
-three distinct lead glyphs, so no gid is contested. The row's own executable pin is
+three distinct lead glyphs, so no gid is contested. The row's own executable pins are
 `FontSubsetterTests.A_gid_two_clusters_disagree_about_takes_the_shortest_string_FS06_OPEN14`, which
-builds the collision deliberately.
+builds the collision deliberately, and
+`FontSubsetterTests.The_fi_ligature_is_the_case_where_shortest_wins_is_the_worse_extraction_FS06_OPEN14`,
+which pins the counterexample on **this fixture's own ligature**: gid 67 is reached both by U+FB01
+and by `f`+`i`, so a workbook spelling it both ways keeps the presentation form. This fixture spells
+it once, which is why the row stays out of its subject.
 
 ## What is in here
 
@@ -26,7 +32,7 @@ builds the collision deliberately.
 | `input.xlsx` | one sheet, one cell `A1`, whose style names `Carlito` and whose text is `fi é` |
 
 **No `expected.*` golden, deliberately.** What this fixture pins is a SHA-256 and six letters, both
-constants in `tests/Rendlio.Text.Tests/SubsetFixtureTests.cs`. A committed 24 KiB subset would say
+constants in `tests/Rendlio.Text.Tests/SubsetFixtureTests.cs`. A committed 23 KiB subset would say
 the same thing in a form the regeneration switch could rewrite underneath the assertion that reads
 it — and the point of the two constants is that the Windows run and the Ubuntu run assert against
 *the same two values*, which a file each side regenerates cannot do.
@@ -53,10 +59,10 @@ residues mod 26 are 11, 22, 19, 3, 10, 21 — spells **`LWTDKV`**. Computed with
 this repository: `Fs06SubsetContractTests.The_implementation_computes_the_tag_this_file_reads_out_of_the_clause`
 holds the same formula against the implementation over a second, unrelated pair of operands.
 
-### The subset's SHA-256: `ef035f1958db7adde4ceaa3bb7fd5f83a8c132e0cab53665816846b8b81a3b3d`
+### The subset's SHA-256: `21a2eb36df3841987dd8dcf7ca1967790ec872faa76aa1b9e0b959656f013908`
 
 **This one is not an oracle**, and the test that reads it says so. Nothing outside this repository
-knows what these 23 940 bytes should be. It is a change detector and — run on two operating systems
+knows what these 23 460 bytes should be. It is a change detector and — run on two operating systems
 against one constant — the win-x64 ↔ linux-x64 cross-compare FS-07 §8 asks for and ADR-001's swap
 criterion 3 is measured on. What makes the bytes *right* is everything else in the two suites:
 
@@ -98,8 +104,9 @@ letters. Both are in this fixture and both are asserted.
 | subsets to the pinned bytes and tag | the two constants above, in one pass of §1 → §6 → §11 |
 | two emissions are byte-identical | the double-emission compare of FS-07 §8, over the fixture |
 | retains gid 0 and the three glyphs the cell draws | §11.1, against `CarlitoTables`' own gids |
-| unused entries empty, retained ids kept | §11.3 — glyph 3 (`A`) and 61 (`f`) are real outlines the cell does not draw, and are empty at their own ids; the retained ones are the source's bytes plus four-byte alignment padding |
+| unused entries empty, retained ids kept | §11.3 — glyph 3 (`A`) and 61 (`f`) are real outlines the cell does not draw, and are empty at their own ids; the retained ones are the source's bytes **without their hinting programs**, plus four-byte alignment padding |
 | the ligature keeps its components | §11.3's closure, on the glyph this text exists to reach |
+| the glyphs arrive unhinted | §11.2 — no `fpgm`, `prep` or `cvt ` in the subset, and no `instructionLength` or `WE_HAVE_INSTRUCTIONS` left on any retained record; the source's per-glyph program sizes are pinned in `CarlitoTables`, so the drop is measured rather than vacuous |
 | `cmap` round-trips the original code points | §11.4 — three disjoint segments and a terminator; no format 12, because nothing retained is above the BMP |
 | `name` ids 1/2/6 only, `post` v3.0 | §11.2 — Carlito declares ids 0–14, and three survive |
 | the handoff maps the cluster to its lead glyph | §11.6 — `"fi"` on glyph 67, `" "` on 2, `"é"` on 2007 |

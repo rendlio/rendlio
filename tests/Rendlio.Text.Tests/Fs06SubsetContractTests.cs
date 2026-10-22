@@ -7,13 +7,16 @@ namespace Rendlio.Text.Tests;
 /// arithmetic.
 /// <para>
 /// §11 is a cross-front binary-format seam: FS-06 produces the subset and the six-letter tag,
-/// FS-07 §1's <c>IPdfEmitter.EmbedFont</c> takes both as parameters and derives neither. Both
-/// sides of that seam are Markdown today — <c>src/Rendlio.Text</c> is empty, and FS-07's emitter
-/// is week-5 work — so nothing in the build stops the handoff record and the call it feeds from
-/// drifting apart before either is written. That is the situation
-/// <c>Fs02SeamContractTests</c> names in its own summary: a seam that drifts before the code
-/// lands is not a documentation nit, it is a wrong implementation. These tests are FS-06's
-/// counterpart, in the shape <c>SandboxPolicyContractTests</c> already uses for FS-06 §1.
+/// FS-07 §1's <c>IPdfEmitter.EmbedFont</c> takes both as parameters and derives neither. <b>Half
+/// of that seam now has code behind it</b> — <c>FontSubsetter</c> ships §11, and
+/// <see cref="The_implementation_computes_the_tag_this_file_reads_out_of_the_clause"/> and
+/// <see cref="The_implementation_refuses_the_operand_widths_the_clause_forecloses"/> hold it
+/// against the clause this file read independently. FS-07's emitter is still week-5 work, so its
+/// half is prose alone and nothing in the build stops the two documents from drifting apart
+/// before it is written. That is the situation <c>Fs02SeamContractTests</c> names in its own
+/// summary: a seam that drifts before the code lands is not a documentation nit, it is a wrong
+/// implementation. These tests are FS-06's counterpart, in the shape
+/// <c>SandboxPolicyContractTests</c> already uses for FS-06 §1.
 /// </para>
 /// <para>
 /// The arithmetic half matters because §11.5's tag is the front's determinism obligation — the
@@ -68,9 +71,11 @@ public sealed class Fs06SubsetContractTests
 
     /// <summary>
     /// The tag §11.5 yields for <see cref="SourceSha256Hex"/> and <see cref="RetainedGids"/>.
-    /// Computed by this file's own reading of the clause, not copied from an implementation —
-    /// there is no implementation yet. When <c>Rendlio.Text</c> ships §11, its tag for these
-    /// inputs is this string or one of them is wrong.
+    /// Computed by this file's own reading of the clause, and written down before any
+    /// implementation existed to copy it from —
+    /// <see cref="The_implementation_computes_the_tag_this_file_reads_out_of_the_clause"/> is the
+    /// assertion that <c>FontSubsetter</c>, written from the same prose afterwards, agrees. If they
+    /// ever disagree, §11.5 is the oracle.
     /// </summary>
     private const string PinnedTag = "PJVFKX";
 
@@ -149,6 +154,36 @@ public sealed class Fs06SubsetContractTests
         // The determinism rule the whole clause exists to serve, and the one RENDLIO002 enforces
         // once there is code to enforce it against.
         subsetting.ShouldContain("Content-derived, never random");
+    }
+
+    [Fact]
+    public void The_retained_table_rule_says_what_becomes_of_a_glyphs_hinting_program()
+    {
+        // §11.2 lists the tables a subset keeps, and for a while said nothing about the bytes
+        // inside a record it keeps. That silence was a decision made only by the absence of code:
+        // a glyph program CALLs FDEFs from `fpgm` and reads control values from `cvt `, neither of
+        // which is in the retained list, so carrying one over leaves references the subset cannot
+        // satisfy and a rendering that depends on how forgiving the viewer is. The clause now
+        // states the answer, and this is what keeps it stated.
+        string subsetting = Section(Doc(Fs06), "## 11. Subsetting contract");
+
+        subsetting.ShouldContain(
+            "drops its hinting program",
+            customMessage:
+                "FS-06 §11.2 no longer says what a retained glyf record does with its hinting "
+                + "program. The subset keeps no fpgm, prep or cvt , so the two readings — carry it "
+                + "or remove it — differ in whether the embedded font references tables that are "
+                + "not in the file, and the answer cannot live only in src/Rendlio.Text.");
+
+        foreach (string field in (string[])["instructionLength", "WE_HAVE_INSTRUCTIONS"])
+        {
+            subsetting.ShouldContain(
+                field,
+                customMessage:
+                    $"FS-06 §11.2 no longer names {field}. The two record shapes carry a program "
+                    + "in different fields, so a clause that named neither would leave one of them "
+                    + "to be guessed at.");
+        }
     }
 
     [Fact]

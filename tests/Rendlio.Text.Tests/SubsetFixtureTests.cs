@@ -49,7 +49,18 @@ public sealed class SubsetFixtureTests
     /// bytes right.
     /// </remarks>
     private const string PinnedSubsetSha256 =
-        "ef035f1958db7adde4ceaa3bb7fd5f83a8c132e0cab53665816846b8b81a3b3d";
+        "21a2eb36df3841987dd8dcf7ca1967790ec872faa76aa1b9e0b959656f013908";
+
+    /// <summary>
+    /// How many bytes those subset bytes are.
+    /// </summary>
+    /// <remarks>
+    /// The fixture's <c>README.md</c> quotes this number, and until it was pinned here nothing held
+    /// the two together — a digest that moved took the prose's byte count with it silently. It is
+    /// the same kind of value as <see cref="PinnedSubsetSha256"/> and no more of an oracle: what it
+    /// catches is a change nobody described.
+    /// </remarks>
+    private const int PinnedSubsetLength = 23_460;
 
     /// <summary>
     /// The retained gid set this fixture's cell produces: the space, the <c>fi</c> ligature and the
@@ -62,6 +73,10 @@ public sealed class SubsetFixtureTests
     public void The_fixtures_cell_subsets_to_the_pinned_bytes_and_the_pinned_tag()
     {
         FontSubset subset = SubsetTheFixture();
+
+        subset.SubsetBytes.Length.ShouldBe(
+            PinnedSubsetLength,
+            customMessage: "The subset's size moved, and the fixture's README quotes it.");
 
         Sha256(subset.SubsetBytes.ToArray()).ShouldBe(
             PinnedSubsetSha256,
@@ -142,6 +157,32 @@ public sealed class SubsetFixtureTests
                 CarlitoBytes,
                 component,
                 "it is a component of the retained fi ligature");
+        }
+    }
+
+    [Fact]
+    public void The_fixtures_glyphs_arrive_unhinted_and_reference_no_table_the_subset_dropped()
+    {
+        // FS-06 §11.2's instruction rule on the fixture's own cell. Carlito hints every glyph this
+        // subset retains, and the subset keeps no fpgm, prep or cvt  — so a program carried over
+        // would CALL into definitions that are not in the file. What the embedded font draws is the
+        // unhinted outline, which is what FS-07 §11's Hinting=None already draws in PNG and what
+        // FS-06's scope table puts hinting Out for.
+        byte[] subset = SubsetTheFixture().SubsetBytes.ToArray();
+
+        SubsetFaces.Tags(CarlitoBytes).ShouldContain("fpgm", "the premise: the source face is hinted");
+        SubsetFaces.Tags(subset).ShouldNotContain("fpgm");
+        SubsetFaces.Tags(subset).ShouldNotContain("prep");
+        SubsetFaces.Tags(subset).ShouldNotContain("cvt ");
+
+        foreach (ushort gid in CarlitoTables.HintingProgramBytes.Keys)
+        {
+            SubsetFaces.InstructionBytes(SubsetFaces.Outline(CarlitoBytes, gid)).ShouldBe(
+                CarlitoTables.HintingProgramBytes[gid],
+                $"glyph {gid} is hinted in the vendored face");
+            SubsetFaces.InstructionBytes(SubsetFaces.Outline(subset, gid)).ShouldBe(
+                0,
+                $"glyph {gid} keeps its outline and loses its program");
         }
     }
 
@@ -231,7 +272,7 @@ public sealed class SubsetFixtureTests
     {
         // REG004's two files. There is deliberately no expected.* golden beside them: what this
         // fixture pins is a SHA-256 and six letters, both constants in this file, so a committed
-        // subset would be a 24 KiB binary saying the same thing — and one that a regeneration switch
+        // subset would be a 23 KiB binary saying the same thing — and one that a regeneration switch
         // could quietly rewrite underneath the assertion that reads it.
         Directory.GetFiles(TextRepoPaths.Fixture(TextFixtures.SubsetDeterminism))
             .Select(Path.GetFileName)

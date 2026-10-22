@@ -164,6 +164,94 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
+    public void A_retained_simple_glyph_keeps_its_outline_and_drops_its_hinting_program()
+    {
+        // §11.2's instruction rule, on the record shape that carries a program in its own header.
+        // The subset has no fpgm, prep or cvt , so a program carried over would CALL definitions
+        // and read control values that are not in the file — undefined at rasterization time, and
+        // FS-06's scope table puts hinting Out while FS-07 §11 draws with Hinting=None precisely to
+        // keep raster geometry identical to the PDF outlines.
+        byte[] source = SubsetFaces.TrueTypeHinted();
+        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+
+        // The premise, measured rather than assumed: this glyph really is hinted, and the face
+        // really does declare the three tables its program is written against. Without this the
+        // assertions below pass on a face that never had a program to lose.
+        SubsetFaces.InstructionBytes(SubsetFaces.Outline(source, SubsetFaces.SimpleGid))
+            .ShouldBe(SubsetFaces.SimpleProgram.Length);
+        SubsetFaces.Tags(source).ShouldContain("fpgm");
+
+        SubsetFaces.InstructionBytes(SubsetFaces.Outline(subset, SubsetFaces.SimpleGid)).ShouldBe(0);
+        SubsetFaces.ShouldRetainOutline(subset, source, SubsetFaces.SimpleGid, "the document draws it");
+
+        // And the three tables went with them, so nothing in the subset references what nothing in
+        // the subset defines.
+        SubsetFaces.Tags(subset).ShouldBe(TrueTypeTables);
+        SubsetFaces.Table(subset, "glyf").AsSpan().IndexOf(SubsetFaces.SimpleProgram.AsSpan())
+            .ShouldBe(-1, "no retained record kept the program's bytes anywhere");
+    }
+
+    [Fact]
+    public void A_retained_composite_glyph_drops_its_program_and_keeps_every_component_id()
+    {
+        // The other record shape: a composite carries its program after the last component, flagged
+        // by WE_HAVE_INSTRUCTIONS rather than by a length field. Clearing the flag is half of the
+        // removal — a record that dropped the bytes and kept the flag would send a reader past its
+        // own end — and §11.3's "original gids survive" has to hold through the rewrite, because a
+        // composite's component ids live in the bytes being edited.
+        byte[] source = SubsetFaces.TrueTypeHinted();
+        byte[] subset = Subset(source, [0, SubsetFaces.CompositeGid]);
+
+        SubsetFaces.InstructionBytes(SubsetFaces.Outline(source, SubsetFaces.CompositeGid))
+            .ShouldBe(SubsetFaces.CompositeProgram.Length);
+
+        byte[] retained = SubsetFaces.Outline(subset, SubsetFaces.CompositeGid);
+        SubsetFaces.InstructionBytes(retained).ShouldBe(0);
+        SubsetFaces.ShouldRetainOutline(subset, source, SubsetFaces.CompositeGid, "the document draws it");
+
+        // Read out of the record's own bytes rather than through the helper: the two component
+        // records are six bytes each after the ten-byte header, the first still says MORE_COMPONENTS
+        // and the last says only ARGS_ARE_XY_VALUES — WE_HAVE_INSTRUCTIONS cleared.
+        BinaryPrimitives.ReadUInt16BigEndian(retained.AsSpan(10)).ShouldBe((ushort)0x0022);
+        BinaryPrimitives.ReadUInt16BigEndian(retained.AsSpan(12))
+            .ShouldBe(SubsetFaces.FirstComponentGid);
+        BinaryPrimitives.ReadUInt16BigEndian(retained.AsSpan(16)).ShouldBe((ushort)0x0002);
+        BinaryPrimitives.ReadUInt16BigEndian(retained.AsSpan(18))
+            .ShouldBe(SubsetFaces.SecondComponentGid);
+
+        // The closure still runs on the rewritten record, and its components are unhinted too.
+        foreach (ushort component in (ushort[])[SubsetFaces.FirstComponentGid, SubsetFaces.SecondComponentGid])
+        {
+            SubsetFaces.ShouldRetainOutline(subset, source, component, "the retained composite draws it");
+            SubsetFaces.InstructionBytes(SubsetFaces.Outline(subset, component)).ShouldBe(0);
+        }
+    }
+
+    [Fact]
+    public void The_vendored_faces_retained_glyphs_lose_the_programs_the_subset_has_no_tables_for()
+    {
+        // The same rule on the real face the golden path uses. Every glyph this fixture retains is
+        // hinted in the vendored file — the ligature, the letters, and the three components the
+        // closure adds — so the drop is measurable rather than vacuous, and it is roughly half the
+        // bytes of the outlines the subset keeps. Unlike §11.3's accepted size cost, which buys id
+        // preservation, these bytes buy nothing an embedded subset can use.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+        ushort[] hinted = [.. CarlitoTables.HintingProgramBytes.Keys];
+
+        hinted.ToDictionary(
+                static gid => gid,
+                gid => SubsetFaces.InstructionBytes(SubsetFaces.Outline(CarlitoBytes, gid)))
+            .ShouldBe(CarlitoTables.HintingProgramBytes);
+
+        foreach (ushort gid in hinted)
+        {
+            SubsetFaces.InstructionBytes(SubsetFaces.Outline(subset, gid)).ShouldBe(
+                0,
+                $"glyph {gid} keeps its outline and loses its program");
+        }
+    }
+
+    [Fact]
     public void The_retained_name_table_carries_ids_1_2_and_6_only()
     {
         // §11.2's "name (IDs 1, 2, 6 only)". The synthetic face interleaves two ids it does not
@@ -537,6 +625,74 @@ public sealed class FontSubsetterTests
             usage.Add(run.ShapeText(first));
             usage.Add(run.ShapeText(second));
             return usage.GidToUnicode(0)[CarlitoTables.SmallEAcute];
+        }
+    }
+
+    [Fact]
+    public void The_fi_ligature_is_the_case_where_shortest_wins_is_the_worse_extraction_FS06_OPEN14()
+    {
+        // FS-06 OPEN-14's counterexample, and the reason its row no longer claims shortest-wins is
+        // also the better extraction. Carlito reaches gid 67 two ways: U+FB01 straight out of its
+        // cmap, one character, and f + i through GSUB, two. Nothing between them normalises —
+        // FS-06 §6.1's filter touches C0 alone — so a workbook carrying both spellings keeps the
+        // presentation form, and FS-07 §7 would then extract "fi" (U+FB01) from text a reader typed
+        // as two letters. That is the outcome §11.6's ligature-safe lead-glyph rule exists to
+        // prevent; it is reachable, and it is pinned here so the row's discovery task is scoped
+        // from something executable rather than from a claim.
+        //
+        // This is NOT an assertion that the rule is right. It is an assertion that the rule's cost
+        // is this, and that the cost does not move without a test saying so.
+        string presentationForm = char.ConvertFromUtf32(CarlitoTables.FiLigatureCodePoint);
+
+        using (var run = new ShaperRun(TestOptions.Default))
+        {
+            run.ShapeText(presentationForm).Ops.ShouldHaveSingleItem().Glyphs
+                .ShouldHaveSingleItem().Gid
+                .ShouldBe(
+                    CarlitoTables.FiLigature,
+                    "the premise: Carlito's cmap maps U+FB01 onto the same glyph GSUB builds from f + i");
+        }
+
+        Both("fi", presentationForm).ShouldBe(presentationForm);
+        Both(presentationForm, "fi").ShouldBe(presentationForm);
+
+        static string Both(string first, string second)
+        {
+            using var run = new ShaperRun(TestOptions.Default);
+            var usage = new GlyphUsage();
+            usage.Add(run.ShapeText(first));
+            usage.Add(run.ShapeText(second));
+            return usage.GidToUnicode(0)[CarlitoTables.FiLigature];
+        }
+    }
+
+    [Fact]
+    public void No_cluster_the_shaper_produces_is_empty_so_no_gid_maps_to_the_empty_string()
+    {
+        // The premise GlyphUsage.Record's floor is written against. Shortest-wins would give every
+        // gid an empty string if one ever reached it, which is a ToUnicode entry that says nothing
+        // about a glyph the document really drew — strictly worse than the partial answer OPEN-14
+        // settles for. ShapedCluster declares TextLength "never zero" and TextShaper.ClustersOf
+        // clamps an out-of-range HarfBuzz cluster to keep it that way; this holds the shaper to it
+        // over the shapes that reach the clamp — a ligature, a composed mark, a surrogate pair, and
+        // a run the §6.1 filter shortened.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        foreach (string text in (string[])["fi", "e\u0301x", "A\U0001F600B", "a\u0001b", TextFixtures.SubsetText])
+        {
+            ShapedLine line = run.Shape(ShapedRuns.Of(text));
+            foreach (ShapedRun shaped in line.Runs)
+            {
+                shaped.Clusters.ShouldAllBe(cluster => cluster.TextLength > 0, text);
+            }
+
+            usage.Add(line);
+        }
+
+        foreach (int fontId in usage.FontIds)
+        {
+            usage.GidToUnicode(fontId).Values.ShouldAllBe(static text => text.Length > 0);
         }
     }
 
