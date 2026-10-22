@@ -1,5 +1,6 @@
 using HarfBuzzSharp;
 using Rendlio.Ir;
+using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Text;
@@ -34,10 +35,18 @@ namespace Rendlio.Text;
 /// wrong way round, and the report says so at the moment the decision is made (FS-00 §3 R2).
 /// </para>
 /// <para>
+/// <b>§7 is here too.</b> A <c>vertAlign</c> run's effective size is the size §6.6's formula scales
+/// its glyphs by and the size the emitted <c>IrTextOp.SizePt</c> carries, and its shifted baseline is
+/// that op's <c>YBaselinePt</c> — both of them fields of the op this stage builds, which is why the
+/// reduction happens here rather than in a pass over ops that had already been emitted at the wrong
+/// size. <see cref="VertAlignGeometry"/> holds the three provisional factors (FS-06 OPEN-4) and
+/// <see cref="ShapedLine.RunPlacements"/> hands the pair on to §8.
+/// </para>
+/// <para>
 /// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment, baseline
 /// placement and rotation are FS-03's: the input is one segment FS-03 has already broken, and the
-/// output is in the segment's own coordinates (<see cref="ShapedLine"/>). Super/subscript (§7),
-/// underline and strikethrough (§8) and vertical text (§9) consume what this hands back.
+/// output is in the segment's own coordinates (<see cref="ShapedLine"/>). Underline and
+/// strikethrough (§8) and vertical text (§9) consume what this hands back.
 /// </para>
 /// <para>
 /// <b>One instance per conversion, and it owns unmanaged memory.</b> Each face is opened once and
@@ -163,7 +172,10 @@ public sealed class TextShaper : IDisposable
     /// is.
     /// </exception>
     /// <exception cref="ArgumentException">A run carries no text, no font key, or no family.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A run's size is not a finite number greater than zero.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A run's size is not a finite number greater than zero, or its <c>vertAlign</c> is not a defined
+    /// value.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
     public ShapedLine Shape(IReadOnlyList<StyledRun> runs, ReportLocation location)
     {
@@ -196,7 +208,10 @@ public sealed class TextShaper : IDisposable
     /// segment or run is.
     /// </exception>
     /// <exception cref="ArgumentException">A run carries no text, no font key, or no family.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A run's size is not a finite number greater than zero.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A run's size is not a finite number greater than zero, or its <c>vertAlign</c> is not a defined
+    /// value.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
     public ShapedCell ShapeCell(IReadOnlyList<IReadOnlyList<StyledRun>> segments, ReportLocation location)
     {
@@ -213,6 +228,7 @@ public sealed class TextShaper : IDisposable
             int missing = 0;
             CjkCoverage cjk = default;
             bool rightToLeft = false;
+            bool vertAligned = false;
             foreach (IReadOnlyList<StyledRun> segment in segments)
             {
                 (ShapedLine line, CjkCoverage segmentCjk) = ShapeSegment(segment, location);
@@ -220,15 +236,16 @@ public sealed class TextShaper : IDisposable
                 missing += line.MissingGlyphCount;
                 cjk = cjk.Merge(segmentCjk);
                 rightToLeft |= line.ContainsRightToLeft;
+                vertAligned |= DrewAVertAlignRun(segment, line);
             }
 
-            // Both are per-cell aggregates, so neither can be written where its decision is made:
-            // §6.3's answer is settled per run and §6.7's count is complete only here. Called in
-            // the FS's own step order, which nothing observable turns on — ReportBuilder orders
-            // warnings by severity, then code, then location, so W5004 precedes W5005 in the report
-            // whichever way round they were recorded.
+            // All three are per-cell aggregates, so none can be written where its decision is made:
+            // §6.3's answer and §7's are settled per run and §6.7's count is complete only here.
+            // Called in the FS's own step order, which nothing observable turns on — ReportBuilder
+            // orders warnings by severity, then code, then location, so W5004 precedes W5005 in the
+            // report whichever way round they were recorded.
             ReportBidi(rightToLeft, location);
-            Report(missing, location);
+            Report(missing, vertAligned, location);
             ReportCjk(cjk, location);
             return new ShapedCell(lines, missing, rightToLeft);
         }
@@ -255,17 +272,39 @@ public sealed class TextShaper : IDisposable
     }
 
     /// <summary>
-    /// FS-06 §6.7's report for one cell, and the feature entry that goes with it.
+    /// FS-06 §6.7's report for one cell, and the feature entries that go with it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The entry is recorded either way. FS-09 §6 makes <c>rendered</c> what a decision that went
     /// the FS's way owes, and FS-09 §3's convert-mode filter drops it from a conversion report, so
     /// a faithful cell costs a reader nothing and <c>--diagnose</c> can still say the pipeline ran.
     /// <c>approximated</c> rather than <c>unsupported</c> when glyphs are missing: the text IS
     /// drawn, with a documented deviation, which is FS-09 §3's definition of that status.
+    /// </para>
+    /// <para>
+    /// <c>F-TXT-vertalign</c> is <c>rendered</c> and never <c>approximated</c>, on a cell that drew
+    /// at least one super/subscript run. The engine does exactly what FS-06 §7 states — reduce by
+    /// <c>2/3</c>, shift by the stated fraction of the original size — so there is no deviation from
+    /// the spec to declare; that §7's own factors are provisional pending OPEN-4's measurement is a
+    /// property of the specification, not of this conversion, and the same reading FS-06 §6.5 already
+    /// takes with OPEN-3's unverified feature set and §5 with OPEN-2's padding. A status that said
+    /// otherwise would tell a user their workbook had been approximated by every open question in
+    /// the FS.
+    /// </para>
+    /// <para>
+    /// The two are independent: a cell can lose glyphs in a superscript run, and then it carries
+    /// §6.7's <c>approximated</c> for the shaping and §7's <c>rendered</c> for the placement, which
+    /// is what each of them actually did.
+    /// </para>
     /// </remarks>
-    private void Report(int missingGlyphCount, ReportLocation location)
+    private void Report(int missingGlyphCount, bool vertAligned, ReportLocation location)
     {
+        if (vertAligned)
+        {
+            _report.Add(Features.F_TXT_Vertalign, FeatureStatus.Rendered, location);
+        }
+
         if (missingGlyphCount == 0)
         {
             _report.Add(Features.F_TXT_Shaping, FeatureStatus.Rendered, location);
@@ -380,6 +419,29 @@ public sealed class TextShaper : IDisposable
         _report.Add(Features.F_TXT_Cjk, FeatureStatus.Unsupported, location, UncoveredCjkDetail);
     }
 
+    /// <summary>
+    /// Whether one shaped segment actually drew a run FS-06 §7 moved — what <c>F-TXT-vertalign</c>'s
+    /// occurrence is counted on.
+    /// </summary>
+    /// <remarks>
+    /// The emitted ops rather than the styled runs, because a run whose text FS-06 §6.1 filtered away
+    /// contributes no glyphs at all: recording a <c>rendered</c> occurrence for it would put a
+    /// location in the report where nothing was placed. <see cref="ShapedRun.StyledRunIndex"/> is
+    /// what maps an op back to the run whose <c>vertAlign</c> asked for it.
+    /// </remarks>
+    private static bool DrewAVertAlignRun(IReadOnlyList<StyledRun> segment, ShapedLine line)
+    {
+        foreach (ShapedRun shaped in line.Runs)
+        {
+            if (segment[shaped.StyledRunIndex].VertAlign != VertAlignKind.Baseline)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Shapes one visual line segment, and watches it for FS-06 §10's five scripts.</summary>
     private (ShapedLine Line, CjkCoverage Cjk) ShapeSegment(
         IReadOnlyList<StyledRun> runs,
@@ -388,6 +450,7 @@ public sealed class TextShaper : IDisposable
         List<IrTextOp> ops = [];
         List<ShapedRun> shapedRuns = [];
         double[] runAdvancesPt = new double[runs.Count];
+        var runPlacements = new RunPlacement[runs.Count];
         double penPt = 0.0;
         int missing = 0;
         CjkCoverage cjk = default;
@@ -397,7 +460,14 @@ public sealed class TextShaper : IDisposable
         {
             StyledRun run = runs[index];
 
-            // FS-06 §6.1 first, and once: every offset below — the script spans, the font spans,
+            // FS-06 §7, before anything is measured: the effective size is what §6.6's formula
+            // scales by, so the reduction has to be settled before the first advance is computed.
+            // Filled for every run, including one filtering is about to empty — see
+            // ShapedLine.RunPlacements.
+            RunPlacement placement = VertAlignGeometry.PlacementOf(run.VertAlign, run.SizePt);
+            runPlacements[index] = placement;
+
+            // FS-06 §6.1 next, and once: every offset below — the script spans, the font spans,
             // the cluster map and IR text.unicode — indexes this string and not the stored one.
             string text = TextFilter.Filter(run.Text);
             if (text.Length == 0)
@@ -433,7 +503,7 @@ public sealed class TextShaper : IDisposable
                         continue;
                     }
 
-                    ShapedRun shaped = Emit(fontRun, run, index, penPt);
+                    ShapedRun shaped = Emit(fontRun, run, placement, index, penPt);
                     ops.Add(shaped.Op);
                     shapedRuns.Add(shaped);
 
@@ -449,17 +519,25 @@ public sealed class TextShaper : IDisposable
             }
         }
 
-        return (new ShapedLine(ops, runAdvancesPt, penPt, missing, rightToLeft, shapedRuns), cjk);
+        return (new ShapedLine(ops, runAdvancesPt, runPlacements, penPt, missing, rightToLeft, shapedRuns), cjk);
     }
 
     /// <summary>
     /// FS-06 §6 step 6 for one shaped (script, font, style) run: turn HarfBuzz's design-unit output
     /// into an IR <c>text</c> op and its cluster map.
     /// </summary>
-    private ShapedRun Emit(FontRun fontRun, StyledRun run, int runIndex, double penPt)
+    /// <remarks>
+    /// <paramref name="placement"/> rather than <paramref name="run"/> is what the geometry is built
+    /// from — FS-06 §7's effective size and shifted baseline, which for a run §7 did not move are the
+    /// run's own size and <c>0.0</c>. So there is one expression per field and no branch on
+    /// <c>vertAlign</c> here at all; the branch is <see cref="VertAlignGeometry.PlacementOf"/>'s, once
+    /// per styled run.
+    /// </remarks>
+    private ShapedRun Emit(FontRun fontRun, StyledRun run, RunPlacement placement, int runIndex, double penPt)
     {
         ShapedGlyphs shaped = fontRun.Glyphs;
         double unitsPerEm = FontFor(fontRun.Font).UnitsPerEm;
+        double sizePt = placement.EffectiveSizePt;
 
         List<IrGlyph> glyphs = new(shaped.Count);
         for (int index = 0; index < shaped.Count; index++)
@@ -469,27 +547,30 @@ public sealed class TextShaper : IDisposable
             // FS-06 §6.6's formula, written in its own order: hb_advance / upem × sizePt, and the
             // offsets likewise. Folding the two factors into one scale is not the same arithmetic —
             // floating-point multiplication is not associative — and the FS states the formula once,
-            // the same reason FS-06 §4's MDW is written out longhand.
+            // the same reason FS-06 §4's MDW is written out longhand. The sizePt in it is FS-06 §7's
+            // effective size, which is what "glyphs shaped at the reduced size" comes to when
+            // HarfBuzz's own scale is the em square (ShapingFont).
             //
             // dy is negated because the two coordinate systems disagree about it and only about it:
             // HarfBuzz measures a glyph offset with +y UP, and the IR is +y DOWN (FS-00 §6). The
             // sign is applied to the design-unit integer so that a zero offset stays +0.
             glyphs.Add(new IrGlyph(
                 (ushort)shaped.Infos[index].Codepoint,
-                position.XAdvance / unitsPerEm * run.SizePt,
-                position.XOffset / unitsPerEm * run.SizePt,
-                -position.YOffset / unitsPerEm * run.SizePt));
+                position.XAdvance / unitsPerEm * sizePt,
+                position.XOffset / unitsPerEm * sizePt,
+                -position.YOffset / unitsPerEm * sizePt));
         }
 
         var op = new IrTextOp(
             fontRun.Font.IrFontId,
-            run.SizePt,
+            sizePt,
             run.Rgba,
             penPt,
 
-            // The segment's own baseline. FS-03 adds the cell origin and the baseline it computed;
-            // see ShapedLine for the convention and for who consumes it.
-            0.0,
+            // The segment's own baseline, with FS-06 §7's shift off it. FS-03 adds the cell origin
+            // and the baseline it computed; see ShapedLine for the convention and for who consumes
+            // it.
+            placement.YBaselinePt,
 
             // LTR for every run at M1 (FS-06 §6.5). §6.3's M1 rule renders right-to-left text in
             // logical order with dir = ltr, so a script that reads the other way is still ltr here
@@ -809,6 +890,20 @@ public sealed class TextShaper : IDisposable
                         nameof(segments),
                         run.SizePt,
                         "A styled run's font size must be a finite number greater than zero.");
+                }
+
+                // Here rather than where FS-06 §7 reads it, because this call runs before anything
+                // has been shaped or recorded: an undefined value caught inside the loop over
+                // segments would already have put ops in one list and a feature occurrence in the
+                // report for the segments before it, and a partial report is worse than a refusal
+                // (FS-00 §10). VertAlignGeometry.PlacementOf refuses it too, for an internal caller
+                // that has no boundary of its own.
+                if (!Enum.IsDefined(run.VertAlign))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(segments),
+                        run.VertAlign,
+                        "A styled run's vertAlign must be one of the three ST_VerticalAlignRun values (FS-01 §5).");
                 }
             }
         }

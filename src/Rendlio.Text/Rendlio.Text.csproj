@@ -38,6 +38,16 @@
          W5xxx recorded through ReportBuilder at the moment of decision (FS-00 §3 R2, FS-09 §6).
          Also a leaf library. -->
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+    <!-- FS-06 §6's styled-run tuple carries `vertAlign`, and FS-06 §7 is what reads it, so
+         StyledRun.VertAlign is Rendlio.Model's VertAlignKind — the ST_VerticalAlignRun enum FS-01
+         §5/§6.4 already owns and the rich-text reader already produces. A second enum spelling one
+         OOXML token would be the thing FontEnums.cs's own FontScheme remark warns against: the same
+         fact with two encodings, and two readers free to disagree about which means what.
+         Explicit rather than left to flow through Rendlio.Ooxml below: the type is in a PUBLIC
+         signature of this assembly, and a public surface resting on somebody else's reference
+         breaks in a place that does not name the cause. Rendlio.Model is upstream of this project
+         in pipeline order, so FS-00 §4's downward rule holds — the same argument as Ooxml's. -->
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
     <!-- FS-06 §1's sandbox paragraph: whichever code assembles the font sources for steps 1–2
          reads SandboxPolicy.AllowsUserFontDirectories / AllowsSystemFonts rather than inferring
          them from the options, because RENDLIO_FONTS_DIR arrives from the environment and an

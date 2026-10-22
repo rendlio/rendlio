@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Rendlio.Harness;
+using Rendlio.Model;
 
 namespace Rendlio.Text.Tests;
 
@@ -70,12 +71,41 @@ internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs)
 /// Whether the run gets a cell. <see langword="false"/> contributes the <c>font</c> and <c>xf</c>
 /// records and nothing in the sheet, for a style table that has to declare a face no cell selects.
 /// </param>
+/// <param name="RichRuns">
+/// The rich-text runs the cell carries instead of a single string, for a fixture whose subject is
+/// what several differently-styled runs of one cell do (FS-01 §5, §6.4; FS-02 rich text).
+/// <see langword="null"/> — every fixture but <see cref="TextFixtures.VertAlignSuperSub"/> — writes
+/// <see cref="Text"/> as one <c>&lt;t&gt;</c> instead.
+/// </param>
 internal sealed record FixtureRun(
     string Family,
     bool Bold = false,
     bool Italic = false,
     string? Text = null,
-    bool Cell = true);
+    bool Cell = true,
+    IReadOnlyList<FixtureRichRun>? RichRuns = null);
+
+/// <summary>
+/// One rich-text run inside a fixture cell's inline string: an <c>&lt;r&gt;</c> with its own
+/// <c>rPr</c> (FS-01 §5, §6.4).
+/// </summary>
+/// <remarks>
+/// Every run states its own <c>sz</c>, so what size a run asks for never depends on the
+/// <c>cellXfs</c> entry its cell selects — which matters for FS-06 §7, whose baseline shift is a
+/// fraction of the size <b>this run</b> asked for and not of the cell's or the segment's.
+/// </remarks>
+/// <param name="Text">The run's characters.</param>
+/// <param name="SizePt">
+/// The size its <c>rPr/sz</c> states — the original size, before FS-06 §7's reduction.
+/// </param>
+/// <param name="VertAlign">
+/// What its <c>rPr/vertAlign</c> says. <see cref="VertAlignKind.Baseline"/> writes no
+/// <c>vertAlign</c> element at all, which is how a workbook spells a run on the baseline.
+/// </param>
+internal sealed record FixtureRichRun(
+    string Text,
+    double SizePt,
+    VertAlignKind VertAlign = VertAlignKind.Baseline);
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/TXT/*</c>: the workbooks, and the purpose-built faces
@@ -146,6 +176,12 @@ internal static class TextFixtures
     /// identical on win-x64 and linux-x64.
     /// </summary>
     internal const string SubsetDeterminism = "TXT/subset-determinism";
+
+    /// <summary>
+    /// FS-06 §7's three factors — the <c>2/3</c> scale and the two baseline shifts — over rich-text
+    /// runs in the x² / H₂O pattern, at one size and at two.
+    /// </summary>
+    internal const string VertAlignSuperSub = "TXT/vertalign-super-sub";
 
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
@@ -366,6 +402,30 @@ internal static class TextFixtures
     /// </remarks>
     internal const string SubsetText = "fi é";
 
+    /// <summary>
+    /// The size every run of <see cref="VertAlignSuperSub"/>'s first two cells asks for — the
+    /// "known size" FS-06 §7's fixture is built at, and the one the style table's own <c>sz</c>
+    /// states.
+    /// </summary>
+    /// <remarks>
+    /// 11 pt because it is Excel's default and because the three factors land on numbers a reader
+    /// can check by hand: <c>2/3 × 11 = 7.3333…</c>, <c>0.33 × 11 = 3.63</c>, <c>0.25 × 11 = 2.75</c>.
+    /// </remarks>
+    internal const double VertAlignSizePt = 11.0;
+
+    /// <summary>
+    /// The second size <see cref="VertAlignSuperSub"/>'s third cell asks for, beside runs at
+    /// <see cref="VertAlignSizePt"/>.
+    /// </summary>
+    /// <remarks>
+    /// A super/subscript run at this size next to a baseline run at <see cref="VertAlignSizePt"/> is
+    /// what makes "shifts computed from the <b>original</b> run size" (FS-06 §7) falsifiable against
+    /// a shaper that took the size off the wrong run: <c>0.33 × 24 = 7.92</c> and
+    /// <c>0.33 × 11 = 3.63</c> are not each other, and 24 is chosen so the reduced size
+    /// <c>2/3 × 24</c> is exactly 16 pt and can be read off the golden without arithmetic.
+    /// </remarks>
+    internal const double VertAlignSecondSizePt = 24.0;
+
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
 
@@ -455,7 +515,56 @@ internal static class TextFixtures
         RtlDetectM1,
         ShapeKernLiga,
         SubsetDeterminism,
+        VertAlignSuperSub,
     ];
+
+    /// <summary>
+    /// <see cref="VertAlignSuperSub"/>'s first cell: <c>x</c> on the baseline and a superscript
+    /// <c>2</c> after it, both at <see cref="VertAlignSizePt"/> — the x² of FS-06 §7's fixture row.
+    /// </summary>
+    internal static IReadOnlyList<FixtureRichRun> SuperscriptCell { get; } =
+    [
+        new("x", VertAlignSizePt),
+        new("2", VertAlignSizePt, VertAlignKind.Superscript),
+    ];
+
+    /// <summary>
+    /// <see cref="VertAlignSuperSub"/>'s second cell: H₂O — a subscript between two baseline runs, so
+    /// the shift is measured against a baseline that is stated on both sides of it and the pen is
+    /// shown to carry on at the reduced width.
+    /// </summary>
+    internal static IReadOnlyList<FixtureRichRun> SubscriptCell { get; } =
+    [
+        new("H", VertAlignSizePt),
+        new("2", VertAlignSizePt, VertAlignKind.Subscript),
+        new("O", VertAlignSizePt),
+    ];
+
+    /// <summary>
+    /// <see cref="VertAlignSuperSub"/>'s third cell: the mixed-size pair — both directions at
+    /// <see cref="VertAlignSecondSizePt"/>, each next to a baseline run at
+    /// <see cref="VertAlignSizePt"/>.
+    /// </summary>
+    /// <remarks>
+    /// One segment carrying two sizes is the point. FS-06 §7's shifts are fractions of the size the
+    /// shifted run itself asked for, and a segment where every run agreed about size could not tell
+    /// that apart from a shift taken off the first run's size, the cell's, or the segment's.
+    /// </remarks>
+    internal static IReadOnlyList<FixtureRichRun> MixedSizeCell { get; } =
+    [
+        new("x", VertAlignSizePt),
+        new("2", VertAlignSecondSizePt, VertAlignKind.Superscript),
+        new("H", VertAlignSizePt),
+        new("2", VertAlignSecondSizePt, VertAlignKind.Subscript),
+    ];
+
+    /// <summary>
+    /// <see cref="VertAlignSuperSub"/>'s three cells, in sheet order — one declaration read by both
+    /// the workbook generator and the assertions, so the bytes and the golden cannot describe
+    /// different runs.
+    /// </summary>
+    internal static IReadOnlyList<IReadOnlyList<FixtureRichRun>> VertAlignCells { get; } =
+        [SuperscriptCell, SubscriptCell, MixedSizeCell];
 
     /// <summary>
     /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
@@ -515,15 +624,15 @@ internal static class TextFixtures
     /// had to be proven not to answer before the substitution could be read as §3's.
     /// </para>
     /// <para>
-    /// Empty for the two FS-06 §6 fixtures and for <see cref="SubsetDeterminism"/> for the
-    /// neighbouring reason: all three are about what the bundled set does — with text, and with
-    /// its own tables — so a face beside any of them would be a face that had to be proven not to
-    /// answer before the result could be read as the bundled font's. For <see cref="RtlDetectM1"/>
-    /// that has a second edge: a face covering Hebrew and Arabic would make the fixture's
-    /// right-to-left cells draw, and the thing under test is the detection, which happens before
-    /// any font is asked anything. It matters most for the subsetting fixture, because that one
-    /// pins the subset's SHA-256 — a different face answering the request would move the digest
-    /// rather than fail an assertion about text.
+    /// Empty for the two FS-06 §6 fixtures, for <see cref="VertAlignSuperSub"/> and for
+    /// <see cref="SubsetDeterminism"/> for the neighbouring reason: all four are about what the
+    /// bundled set does — with text, and with its own tables — so a face beside any of them would
+    /// be a face that had to be proven not to answer before the result could be read as the bundled
+    /// font's. For <see cref="RtlDetectM1"/> that has a second edge: a face covering Hebrew and
+    /// Arabic would make the fixture's right-to-left cells draw, and the thing under test is the
+    /// detection, which happens before any font is asked anything. It matters most for the
+    /// subsetting fixture, because that one pins the subset's SHA-256 — a different face answering
+    /// the request would move the digest rather than fail an assertion about text.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -539,6 +648,7 @@ internal static class TextFixtures
         RtlDetectM1 => [],
         ShapeKernLiga => [],
         SubsetDeterminism => [],
+        VertAlignSuperSub => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
@@ -567,6 +677,15 @@ internal static class TextFixtures
     /// four cells are FS-06 §6.3's four cases — Hebrew (Bidi_Class R), Arabic (AL), a mixed cell
     /// with two right-to-left runs in it, and a Latin control that must stay silent — and one
     /// family across all four is what makes the difference between them the text and nothing else.
+    /// </para>
+    /// <para>
+    /// <see cref="VertAlignSuperSub"/> asks for one family three times, once per cell, and each of
+    /// its three runs carries a <see cref="FixtureRun.RichRuns"/> list instead of a string: the cell
+    /// is what FS-06 §7's assertions are about, and one <c>font</c>/<c>xf</c> pair per cell is what
+    /// keeps the existing run → cell → <c>cellXfs</c> index mapping true without a second rule for
+    /// which style a rich cell selects. Three identical Carlito records is what a workbook whose
+    /// three cells share a base format may state, and each rich run states its own <c>sz</c>
+    /// regardless.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -652,6 +771,8 @@ internal static class TextFixtures
             ]),
         ],
         SubsetDeterminism => [new(FontsSheet, [new(ShapedFamily, Text: SubsetText)])],
+        VertAlignSuperSub =>
+            [.. VertAlignCells.Select(static cell => new FixtureRun(ShapedFamily, RichRuns: cell))],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
@@ -1068,12 +1189,74 @@ internal static class TextFixtures
             int xf = firstRun + index + 1;
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<row r="{row}"><c r="A{row}" s="{xf}" t="inlineStr"><is><t>{CellText(runs[index])}</t></is></c></row>""");
+                $"""<row r="{row}"><c r="A{row}" s="{xf}" t="inlineStr">{InlineString(runs[index])}</c></row>""");
         }
 
         xml.Append("</sheetData></worksheet>");
         return xml.ToString();
     }
+
+    /// <summary>
+    /// One cell's inline string: a single <c>&lt;t&gt;</c>, or the <c>&lt;r&gt;</c> sequence a
+    /// rich-text cell carries (FS-01 §5, §6.4).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The <c>rPr</c> children are written in Excel's own order for a rich run — the toggle first,
+    /// then <c>sz</c>, <c>color</c>, <c>rFont</c>, <c>family</c> — for the reason
+    /// <see cref="Styles"/>'s <c>font</c> order is what it is: the point of these packages is that
+    /// Excel has no reason to repair them (<c>spec/fixtures/README.md</c> §3). <c>CT_RPrElt</c> is an
+    /// unbounded choice and would admit any order, so this is Excel-faithfulness rather than schema
+    /// compliance.
+    /// </para>
+    /// <para>
+    /// A <see cref="VertAlignKind.Baseline"/> run writes no <c>vertAlign</c> element. An absent one
+    /// is how a workbook says "on the baseline", and writing <c>val="baseline"</c> instead would make
+    /// the fixture assert against the one spelling Excel does not use — while
+    /// <c>RichTextReader</c>'s reading of an explicit <c>baseline</c> token is FS-01's fixture to
+    /// pin, not this one's.
+    /// </para>
+    /// </remarks>
+    /// <param name="run">The run whose cell this is.</param>
+    /// <returns>The <c>is</c> element.</returns>
+    private static string InlineString(FixtureRun run)
+    {
+        if (run.RichRuns is null)
+        {
+            return "<is><t>" + CellText(run) + "</t></is>";
+        }
+
+        var xml = new StringBuilder("<is>");
+        foreach (FixtureRichRun rich in run.RichRuns)
+        {
+            xml.Append("<r><rPr>");
+            if (rich.VertAlign != VertAlignKind.Baseline)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<vertAlign val="{VertAlignToken(rich.VertAlign)}"/>""");
+            }
+
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<sz val="{rich.SizePt}"/><color theme="1"/><rFont val="{run.Family}"/><family val="2"/>""");
+            xml.Append(CultureInfo.InvariantCulture, $"</rPr><t>{rich.Text}</t></r>");
+        }
+
+        xml.Append("</is>");
+        return xml.ToString();
+    }
+
+    /// <summary>The <c>ST_VerticalAlignRun</c> token one <see cref="VertAlignKind"/> is spelled as.</summary>
+    /// <param name="vertAlign">The kind.</param>
+    /// <returns>The token.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The kind has no token of its own here.</exception>
+    private static string VertAlignToken(VertAlignKind vertAlign) => vertAlign switch
+    {
+        VertAlignKind.Superscript => "superscript",
+        VertAlignKind.Subscript => "subscript",
+        _ => throw new ArgumentOutOfRangeException(nameof(vertAlign), vertAlign, null),
+    };
 
     /// <summary>
     /// What one run's cell says: whatever the run spells out, else the style alone for the two

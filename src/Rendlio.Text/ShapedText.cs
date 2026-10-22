@@ -1,4 +1,5 @@
 using Rendlio.Ir;
+using Rendlio.Model;
 
 namespace Rendlio.Text;
 
@@ -8,13 +9,18 @@ namespace Rendlio.Text;
 /// <remarks>
 /// <para>
 /// FS-06 §6 writes the run tuple as <c>(text, FontKey, sizePt, rgba, vertAlign, underline,
-/// strike)</c>. The last three are carried by the runs FS-02 produces and are consumed by FS-06 §7
-/// (super/subscript) and §8 (underline and strikethrough), neither of which is this type's business:
-/// §7 shapes a <c>vertAlign</c> run by handing this shaper a run whose <see cref="SizePt"/> is
-/// already the reduced one and then shifting the baseline itself, and §8 draws its rectangles from
-/// the run widths <see cref="ShapedLine.RunAdvancesPt"/> hands back. So the shaping input carries
-/// what shaping reads and nothing else; a field this stage would ignore would be a surface two
-/// changes could disagree about.
+/// strike)</c>. <see cref="VertAlign"/> is here because FS-06 §7 is shaping's own step: the effective
+/// size it reduces to is the size the glyphs are scaled by and the size the emitted
+/// <c>IrTextOp.SizePt</c> carries, so a producer that pre-reduced <see cref="SizePt"/> instead would
+/// have to hand over the original size as well — §7's baseline shift is a fraction of it — and two
+/// sizes on one run is a pair two callers can disagree about. <c>underline</c> and <c>strike</c> are
+/// not here: FS-06 §8 draws rectangles from what this stage hands back
+/// (<see cref="ShapedLine.RunAdvancesPt"/> and <see cref="ShapedLine.RunPlacements"/>) and needs
+/// nothing of them while glyphs are being placed.
+/// </para>
+/// <para>
+/// <see cref="SizePt"/> is always the size the workbook asked for. FS-06 §7's reduction is the
+/// shaper's, and what it came to per run is <see cref="ShapedLine.RunPlacements"/>.
 /// </para>
 /// <para>
 /// <see cref="Text"/> is the text as the workbook stores it. FS-06 §6.1's filtering is applied by
@@ -23,9 +29,21 @@ namespace Rendlio.Text;
 /// </remarks>
 /// <param name="Text">The run's text, as stored. May be empty; may not be <see langword="null"/>.</param>
 /// <param name="Font">The family and style the style record asks for (FS-01 §6).</param>
-/// <param name="SizePt">The em size in points. Finite and greater than zero.</param>
+/// <param name="SizePt">
+/// The em size in points, as the workbook asked for it — never pre-reduced. Finite and greater than
+/// zero.
+/// </param>
 /// <param name="Rgba">The run's colour as <c>0xRRGGBBAA</c>, already resolved to sRGB (FS-08 §4).</param>
-public sealed record StyledRun(string Text, FontKey Font, double SizePt, uint Rgba);
+/// <param name="VertAlign">
+/// What the run's <c>vertAlign</c> says (FS-01 §5, §6.4). <see cref="VertAlignKind.Baseline"/> — the
+/// default, and what an absent <c>vertAlign</c> resolves to — leaves FS-06 §7 with nothing to do.
+/// </param>
+public sealed record StyledRun(
+    string Text,
+    FontKey Font,
+    double SizePt,
+    uint Rgba,
+    VertAlignKind VertAlign = VertAlignKind.Baseline);
 
 /// <summary>
 /// One cluster of a shaped run: the characters HarfBuzz treated as inseparable, and the glyphs it
@@ -85,19 +103,50 @@ internal sealed class ShapedRun
 }
 
 /// <summary>
-/// What FS-06 §6 hands back for one visual line segment: the ops to paint, the width of each styled
-/// run, and — internally — the cluster maps §8 and FS-07 read.
+/// Where and at what size one styled run's glyphs were drawn — FS-06 §7's answer for that run, and
+/// FS-06 §8's input.
+/// </summary>
+/// <remarks>
+/// <para>
+/// FS-06 §7's last bullet is why this is a pair and not two unrelated numbers: "underline/strike
+/// geometry for such runs uses the reduced size's metrics at the shifted baseline". §8's formulas are
+/// written as <c>|UnderlinePos| × sizePt</c> and <c>yB + pos</c>, and for a super/subscript run the
+/// <c>sizePt</c> in them is <see cref="EffectiveSizePt"/> and the <c>yB</c> is
+/// <see cref="YBaselinePt"/> — so a decoration that read <see cref="StyledRun.SizePt"/> and the
+/// segment baseline instead would draw a full-size rule through empty space above a subscript.
+/// </para>
+/// <para>
+/// A <see cref="VertAlignKind.Baseline"/> run's placement is its own size at
+/// <c>0.0</c>: §7 makes no change to it, and the value is stated rather than left absent so that §8
+/// reads one expression for every run.
+/// </para>
+/// </remarks>
+/// <param name="EffectiveSizePt">
+/// The size the run's glyphs were shaped at and the size its <c>IrTextOp.SizePt</c> carries —
+/// <c>2/3 × sizePt</c> for a super/subscript run (FS-06 §7), the run's own size otherwise.
+/// </param>
+/// <param name="YBaselinePt">
+/// The run's baseline in the segment's own coordinates: FS-06 §7's shifted baseline, negative for a
+/// superscript because the IR's y grows downwards (FS-00 §6), and <c>0.0</c> — the segment's own
+/// baseline — for a run §7 did not move.
+/// </param>
+public readonly record struct RunPlacement(double EffectiveSizePt, double YBaselinePt);
+
+/// <summary>
+/// What FS-06 §6 hands back for one visual line segment: the ops to paint, the width and placement of
+/// each styled run, and — internally — the cluster maps §8 and FS-07 read.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Coordinates are line-relative.</b> <c>IrTextOp.XPt</c> is the pen's offset from the start of
-/// this segment and <c>IrTextOp.YBaselinePt</c> is 0, the segment's own baseline. FS-06 §6 closes
-/// by saying that rotated text is not handled here and that "FS-06's contract is to shape
-/// horizontally and hand back glyphs + metrics" — so the consumer that turns these into page
-/// coordinates is <b>FS-03</b>, which owns the cell rect, the text insets, the horizontal and
-/// vertical alignment and the baseline, and for rotated text the coordinate mechanism of FS-08.
-/// Translating an op is adding the segment origin to <c>XPt</c> and the baseline to
-/// <c>YBaselinePt</c>; nothing else about an op changes.
+/// this segment, and <c>IrTextOp.YBaselinePt</c> is measured from the segment's own baseline —
+/// <c>0</c>, or FS-06 §7's shift off it for a super/subscript run. FS-06 §6 closes by saying that
+/// rotated text is not handled here and that "FS-06's contract is to shape horizontally and hand
+/// back glyphs + metrics" — so the consumer that turns these into page coordinates is <b>FS-03</b>,
+/// which owns the cell rect, the text insets, the horizontal and vertical alignment and the
+/// baseline, and for rotated text the coordinate mechanism of FS-08. Translating an op is adding the
+/// segment origin to <c>XPt</c> and the baseline to <c>YBaselinePt</c>; nothing else about an op
+/// changes, and a §7 shift survives that addition because it is already relative.
 /// </para>
 /// <para>
 /// The ops are in paint order and the glyphs inside each are in visual order, which for M1's
@@ -109,6 +158,7 @@ public sealed class ShapedLine
     internal ShapedLine(
         IReadOnlyList<IrTextOp> ops,
         IReadOnlyList<double> runAdvancesPt,
+        IReadOnlyList<RunPlacement> runPlacements,
         double advancePt,
         int missingGlyphCount,
         bool containsRightToLeft,
@@ -116,6 +166,7 @@ public sealed class ShapedLine
     {
         Ops = ops;
         RunAdvancesPt = runAdvancesPt;
+        RunPlacements = runPlacements;
         AdvancePt = advancePt;
         MissingGlyphCount = missingGlyphCount;
         ContainsRightToLeft = containsRightToLeft;
@@ -143,6 +194,19 @@ public sealed class ShapedLine
     /// FS-06 OPEN-6 and is §8's question, not this one's.
     /// </remarks>
     public IReadOnlyList<double> RunAdvancesPt { get; }
+
+    /// <summary>
+    /// The size and baseline each styled run was drawn at — FS-06 §7 applied, in the caller's own
+    /// order.
+    /// </summary>
+    /// <remarks>
+    /// Index-aligned with the styled runs the caller passed, like <see cref="RunAdvancesPt"/>, and
+    /// filled for every one of them: a placement is a function of the run's <c>vertAlign</c> and its
+    /// size alone, so a run that filtering emptied still has the one it would have been drawn at
+    /// rather than a hole its reader has to interpret. FS-06 §8 is the consumer §7's last bullet
+    /// names.
+    /// </remarks>
+    public IReadOnlyList<RunPlacement> RunPlacements { get; }
 
     /// <summary>The whole segment's advance width in points — the sum of <see cref="RunAdvancesPt"/>.</summary>
     public double AdvancePt { get; }
