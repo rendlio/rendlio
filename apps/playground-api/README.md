@@ -173,9 +173,11 @@ emulator: `tools/linux-gate`'s container mounts no Docker socket and runs this s
 Testcontainers rung would paint that mandatory gate red on every later change here. Same
 emulator either way; only who starts it differs. `Integration/fixtures/README.md` carries both.
 
-**Two rows run behind a stub hook until swap day** — `play-hostile-zipbomb` (`PLAY_STUB_EXIT=4`) and
-`play-timeout-file` (`PLAY_STUB_SLEEP_MS`) — because the FS-01 fixtures they name live under
-`spec/fixtures/SEC/`, which this lane may not read from. The hooks reach the child through
+**Two rows run behind a stub CLI hook until swap day** — `play-hostile-zipbomb` and
+`play-timeout-file` — because the FS-01 fixtures they name live under `spec/fixtures/SEC/`, which
+this lane may not read from. The hooks are the two CONFORMANCE.md §3 documents, and they are named
+in those rows' own READMEs rather than here: they are the CLI's, not settings this service reads,
+and `LaneDocumentationTests` holds this file to the ones it does. They reach the child through
 `CliRunner`'s environment parameter and never through this process's environment: the deployed
 worker scrubs `PLAY_*` out of every child by design, and its own suite asserts that it does. Each of
 those two READMEs carries a `## Swap day` section, and `FixtureLedgerTests` checks that no other row

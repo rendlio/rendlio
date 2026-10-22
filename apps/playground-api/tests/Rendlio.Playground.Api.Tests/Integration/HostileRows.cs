@@ -157,7 +157,12 @@ public sealed class PlayTimeoutFileTests(ServiceEmulator emulator)
         stack.Metrics.Conversions.ShouldContain(JobErrorCodes.Timeout);
     }
 
-    [ServiceFact]
+    /// <remarks>
+    /// A plain <see cref="FactAttribute"/>, like the cap in <c>play-oversized-11mb</c>: the numbers
+    /// below are constants, so this is one of the two assertions in this suite that still run on a
+    /// leg with no emulator.
+    /// </remarks>
+    [Fact]
     public void Play_timeout_file_the_deployed_backstop_is_the_ninety_seconds_the_row_names()
     {
         // Not a reading of a run: the number the row quotes is a property of the deployed worker, and
