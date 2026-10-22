@@ -83,9 +83,24 @@ public sealed class FontSubsetterTests
 
     /// <summary>
     /// <c>ARGS_ARE_XY_VALUES</c> alone: the same truncation with no program promised, which is the
-    /// shape that raises nothing at all today.
+    /// shape that raised nothing at all before the walk was bounded.
     /// </summary>
     private const int TruncatedArgsWithoutProgram = 0x0002;
+
+    /// <summary>
+    /// <c>ARGS_ARE_XY_VALUES | WE_HAVE_A_SCALE</c>: 8-bit placement arguments <i>and</i> a one-word
+    /// scale, so a record carrying its two argument bytes and nothing after them ends inside the
+    /// transform rather than inside the arguments. The only shape that reaches the second arm of the
+    /// refusal's field arithmetic, and the only one a bound written over the arguments alone still
+    /// walks past.
+    /// </summary>
+    private const int TruncatedScaleAfterArguments = 0x000A;
+
+    /// <summary>
+    /// The bytes of placement argument and transform present after the component's glyph index in
+    /// the well-formed shapes — <c>dx</c> and <c>dy</c>, one byte each.
+    /// </summary>
+    private const int XyArgumentBytes = 2;
 
     // ---- Rule 1: per IrFontId, over the union of the whole document; gid 0 always retained ----
 
@@ -1086,6 +1101,67 @@ public sealed class FontSubsetterTests
     }
 
     [Fact]
+    public void A_composite_that_ends_inside_its_transform_is_refused_and_says_so()
+    {
+        // The three refusals above all stop inside the placement arguments: their record is fourteen
+        // bytes, its component header ends at fourteen, and every flags word they use promises at
+        // least two argument bytes that are not there. So a bound written over `header + 4 +
+        // arguments` alone — the arithmetic the widest case appears to ask for, since its sixteen-bit
+        // arguments already overrun on their own — turns all three green while still walking past
+        // this record by two. FS-06 §11.2's measurement is the whole component: arguments and
+        // transform together.
+        //
+        // This is the record that separates the two. It carries its dx and dy in full and then stops,
+        // with WE_HAVE_A_SCALE promising a scale word after them, so the arguments fit and the
+        // transform does not. It is also the only case that reaches the second arm of the refusal's
+        // own field arithmetic, which re-derives `header + 4 + arguments > outline.Length` to decide
+        // which field to name — untaken by every other face in this suite, and therefore free to be
+        // wrong.
+        byte[] face = TrueTypeWithTruncatedComposite(
+            TruncatedScaleAfterArguments,
+            placementBytes: XyArgumentBytes);
+
+        FormatException refusal = Should.Throw<FormatException>(
+            () => Subset(face, [0, TruncatedCompositeGid]));
+
+        refusal.Message.ShouldContain(
+            "transform",
+            customMessage: "the record ends inside the transform, not inside the arguments");
+        refusal.Message.ShouldNotContain(
+            "placement arguments",
+            customMessage: "naming the field the record does carry sends the reader to the wrong one");
+    }
+
+    [Fact]
+    public void A_composite_whose_components_end_exactly_at_the_record_end_is_kept()
+    {
+        // The bound has to be inclusive, and this is the case that says so on a face rather than on a
+        // comment. Same builder and the same flags word as the silent refusal two tests up
+        // (ARGS_ARE_XY_VALUES, no transform, no program); the only thing that moves is that the two
+        // bytes those flags promise are now in the record. The component's last field therefore ends
+        // at exactly the record's own end, which is well-formed — so the verdict flips from refusal
+        // to acceptance on the record's length alone, which is the whole content of `>` rather than
+        // `>=`.
+        //
+        // The_component_bound_refuses_no_composite_the_bundled_faces_carry covers this too, but only
+        // through whichever vendored faces happen to be short-loca and unpadded: Caladea's records
+        // end exactly, Carlito's are padded and end slack. That makes the inclusiveness of the bound
+        // a property of FS-06 §2's current bundle rather than of the walk. Here it is neither
+        // bundle-dependent nor slow, and it states the rule where it cannot drift.
+        byte[] face = TrueTypeWithTruncatedComposite(
+            TruncatedArgsWithoutProgram,
+            placementBytes: XyArgumentBytes);
+
+        byte[] subset = Subset(face, [0, TruncatedCompositeGid]);
+
+        // Kept, not merely tolerated: the record came over whole, so the walk measured it and the
+        // writer copied it rather than emptying a glyph it could not read.
+        SubsetFaces.Outline(subset, TruncatedCompositeGid).ShouldBe(
+            SubsetFaces.Outline(face, TruncatedCompositeGid),
+            "the well-formed composite is carried byte for byte");
+    }
+
+    [Fact]
     public void The_component_bound_refuses_no_composite_the_bundled_faces_carry()
     {
         // The other side of the three refusals above. What they ask of the component walk is a bound
@@ -1215,21 +1291,26 @@ public sealed class FontSubsetterTests
     }
 
     /// <summary>
-    /// A face whose one composite record stops immediately after its component's glyph index, so
-    /// every field its flags promise after that — the placement arguments, and the transform when it
-    /// asks for one — is not in it.
+    /// A face whose one composite record stops <paramref name="placementBytes"/> after its
+    /// component's glyph index, so whatever its flags promise beyond that — the placement arguments,
+    /// and the transform when it asks for one — is not in it.
     /// </summary>
     /// <remarks>
     /// <para>
     /// Built with a hand-written <c>loca</c> rather than through
     /// <see cref="SyntheticSfnt.Outlines"/>, because that helper pads every record to a four-byte
     /// boundary — and the padding is precisely what would make the missing fields readable again and
-    /// the record well-formed after all. The entry is 14 bytes and <c>loca</c> says 14.
+    /// the record well-formed after all. The entry is <c>14 + placementBytes</c> and <c>loca</c> says
+    /// the same.
     /// </para>
     /// <para>
-    /// The record's length does not depend on <paramref name="componentFlags"/>: the flags are the
-    /// only thing that moves, and what they move is how far past 14 bytes the component walk's
-    /// arithmetic lands. That is what makes the three shapes one face builder rather than three.
+    /// Both arguments move independently, and separating them is the point: with
+    /// <paramref name="placementBytes"/> at zero the flags alone decide how far past its own end the
+    /// walk's arithmetic lands, and with the flags held still the length alone decides whether the
+    /// record is malformed at all. The second is what
+    /// <see cref="A_composite_whose_components_end_exactly_at_the_record_end_is_kept"/> and
+    /// <see cref="A_truncated_composite_promising_no_program_is_refused_rather_than_carried"/> are:
+    /// one flags word, two lengths, opposite verdicts.
     /// </para>
     /// </remarks>
     /// <param name="componentFlags">
@@ -1237,8 +1318,13 @@ public sealed class FontSubsetterTests
     /// that is told another record follows refuses on the next iteration's own bounds check, which is
     /// the path that already works.
     /// </param>
+    /// <param name="placementBytes">
+    /// How many bytes of the placement arguments and transform are actually present after the
+    /// component header. Must be even, so the record stays expressible in the short <c>loca</c>
+    /// below.
+    /// </param>
     /// <returns>The font file.</returns>
-    private static byte[] TrueTypeWithTruncatedComposite(int componentFlags)
+    private static byte[] TrueTypeWithTruncatedComposite(int componentFlags, int placementBytes = 0)
     {
         byte[] notdef = SyntheticSfnt.SimpleGlyph(100);
         byte[] truncated =
@@ -1247,7 +1333,8 @@ public sealed class FontSubsetterTests
             0x00, 0x00, 0x00, 0x00, // xMin, yMin
             0x01, 0xF4, 0x01, 0xF4, // xMax, yMax
             (byte)((componentFlags >> 8) & 0xFF), (byte)(componentFlags & 0xFF),
-            0x00, 0x00,             // glyphIndex = 0 — and then nothing, where dx and dy belong
+            0x00, 0x00,             // glyphIndex = 0 — and then dx and dy, as far as they go
+            .. new byte[placementBytes],
         ];
 
         int second = (notdef.Length + 3) & ~3;
