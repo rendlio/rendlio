@@ -1085,6 +1085,78 @@ public sealed class FontSubsetterTests
                 customMessage: "the refusal has to name the field it ran out of");
     }
 
+    [Fact]
+    public void The_component_bound_refuses_no_composite_the_bundled_faces_carry()
+    {
+        // The other side of the three refusals above. What they ask of the component walk is a bound
+        // it did not have, and the thing a new bound must not do is refuse a well-formed record —
+        // which every other subset in this suite is too narrow to say, because it retains a handful
+        // of gids whose closure reaches a few dozen composites. Here every glyph each face defines
+        // is retained, so every composite record in FS-06 §2's eight bundled faces is walked,
+        // measured and written.
+        //
+        // The counts are pinned per face because "nothing threw" is equally what a sweep that walked
+        // no composite at all would report. They are counted here off each source record's own
+        // numberOfContours, and they were measured out of the vendored files by a reader outside this
+        // project — 4955 records over the eight, of which the 1387 of Carlito Regular are the figure
+        // SfntGlyphSource's own remarks quote. Carlito BoldItalic is the row worth reading twice: it
+        // ships fully decomposed and carries none, which is why no single face can stand in for the
+        // bundle here.
+        Dictionary<string, int> composites = [];
+
+        foreach (BundledFontFace face in BundledFonts.Faces)
+        {
+            byte[] source = face.ReadBytes();
+            ushort glyphCount = SfntHorizontalMetrics.Read(SfntFont.Read(source)).GlyphCount;
+            byte[] subset = Subset(
+                source,
+                [.. Enumerable.Range(0, glyphCount).Select(static id => (ushort)id)]);
+
+            IReadOnlyList<uint> sourceLoca = SubsetFaces.Loca(source);
+            IReadOnlyList<uint> subsetLoca = SubsetFaces.Loca(subset);
+            byte[] glyf = SubsetFaces.Table(source, "glyf");
+            int walked = 0;
+
+            subsetLoca.Count.ShouldBe(glyphCount + 1, face.ResourceName);
+            for (int glyphId = 0; glyphId < glyphCount; glyphId++)
+            {
+                if (sourceLoca[glyphId + 1] == sourceLoca[glyphId])
+                {
+                    continue;
+                }
+
+                // Every record the source had came over as a record of its own, so the sweep really
+                // did carry the whole face rather than empty the glyphs it could not measure.
+                subsetLoca[glyphId + 1].ShouldBeGreaterThan(
+                    subsetLoca[glyphId],
+                    $"{face.ResourceName} glyph {glyphId} lost its outline");
+
+                if (BinaryPrimitives.ReadInt16BigEndian(glyf.AsSpan((int)sourceLoca[glyphId])) < 0)
+                {
+                    walked++;
+                }
+            }
+
+            composites[face.ResourceName[FontResourcePrefix.Length..]] = walked;
+        }
+
+        // In the manifest's own order, which BundledFonts.Faces is pinned to elsewhere.
+        composites.ShouldBe(new Dictionary<string, int>
+        {
+            ["Carlito-Regular.ttf"] = 1387,
+            ["Carlito-Bold.ttf"] = 1400,
+            ["Carlito-Italic.ttf"] = 1364,
+            ["Carlito-BoldItalic.ttf"] = 0,
+            ["Caladea-Regular.ttf"] = 189,
+            ["Caladea-Bold.ttf"] = 189,
+            ["Caladea-Italic.ttf"] = 213,
+            ["Caladea-BoldItalic.ttf"] = 213,
+        });
+    }
+
+    /// <summary>Where the bundled faces live in the assembly, as the four sibling suites name it.</summary>
+    private const string FontResourcePrefix = "Rendlio.Text.Assets.Fonts.";
+
     /// <summary>The vendored Carlito Regular's bytes — the face FS-06 §2 bundles and §6 shapes with.</summary>
     private static byte[] CarlitoBytes { get; } = BundledFonts.Faces
         .Single(static face =>

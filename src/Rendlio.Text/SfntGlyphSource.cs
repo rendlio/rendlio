@@ -305,6 +305,10 @@ internal sealed class SfntGlyphSource
     /// face that set it elsewhere would otherwise leave a subset claiming a program it does not
     /// carry. The truncation happens only when some component claimed one, so a composite with no
     /// program keeps its bytes exactly — including whatever padding the source font put after it.
+    /// The offset it truncates at is inside the record because
+    /// <see cref="WalkComponents"/> refuses one whose components measure past it, which is what
+    /// makes the difference between the two branches a matter of bytes kept rather than of whether
+    /// the record was checked at all.
     /// </remarks>
     /// <param name="glyphId">The glyph being rewritten, for the exception text.</param>
     /// <param name="outline">The record.</param>
@@ -418,9 +422,29 @@ internal sealed class SfntGlyphSource
     /// program, if the last component's flags say there is one.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The components are walked for their glyph ids and their flags, but every field has to be
     /// measured to find the next record, which is what the flag arithmetic below is for. One walk
     /// serves both readers of this table so the two can never disagree about where a record ends.
+    /// </para>
+    /// <para>
+    /// The bound is on the whole component record and not only on the four bytes this walk
+    /// <em>reads</em>. The placement arguments and the transform are measured rather than read, so a
+    /// record that ends inside them would otherwise be walked without complaint and leave a cursor
+    /// past the record's own extent — which <see cref="CompositeWithoutInstructions"/> slices to
+    /// when some component promised a program, and which nothing catches at all when none did: the
+    /// truncated record is then copied into the subset, and the writer's alignment padding lands
+    /// where the missing arguments belong. Both are a malformed record leaving this front where
+    /// every caller above it documents a refusal, so the measurement is checked at the point it is
+    /// made.
+    /// </para>
+    /// <para>
+    /// A record whose components end <em>exactly</em> at its own end is well-formed, so the bound is
+    /// inclusive and not one byte tighter. That is not a cautious reading: it is the common case in
+    /// the faces FS-06 §2 bundles, and tightening it refuses Carlito on its first composite —
+    /// measured, and held there by
+    /// <c>The_component_bound_refuses_no_composite_the_bundled_faces_carry</c>.
+    /// </para>
     /// </remarks>
     /// <param name="glyphId">The glyph being walked, for the exception text.</param>
     /// <param name="outline">The composite record.</param>
@@ -429,8 +453,14 @@ internal sealed class SfntGlyphSource
     /// Where to append each component's <c>flags</c> offset within the record, or
     /// <see langword="null"/>.
     /// </param>
-    /// <returns>The offset one past the last component record.</returns>
-    /// <exception cref="SfntFormatException">The record ends before its component list does.</exception>
+    /// <returns>
+    /// The offset one past the last component record, which is at or before
+    /// <paramref name="outline"/>'s own end.
+    /// </returns>
+    /// <exception cref="SfntFormatException">
+    /// The record ends before its component list does — inside a component header, or inside the
+    /// placement arguments or the transform that a component's flags declare.
+    /// </exception>
     private static int WalkComponents(
         ushort glyphId,
         ReadOnlySpan<byte> outline,
@@ -450,20 +480,30 @@ internal sealed class SfntGlyphSource
             int flags = BinaryPrimitives.ReadUInt16BigEndian(outline[cursor..]);
             into?.Add(BinaryPrimitives.ReadUInt16BigEndian(outline[(cursor + 2)..]));
             flagOffsets?.Add(cursor);
+            int header = cursor;
             cursor += 4;
 
-            cursor += (flags & ArgsAreWords) != 0 ? 4 : 2;
-            if ((flags & HaveTwoByTwo) != 0)
+            int arguments = (flags & ArgsAreWords) != 0 ? 4 : 2;
+            int transform = (flags & HaveTwoByTwo) != 0
+                ? 8
+                : (flags & HaveXAndYScale) != 0
+                    ? 4
+                    : (flags & HaveScale) != 0
+                        ? 2
+                        : 0;
+
+            cursor += arguments + transform;
+            if (cursor > outline.Length)
             {
-                cursor += 8;
-            }
-            else if ((flags & HaveXAndYScale) != 0)
-            {
-                cursor += 4;
-            }
-            else if ((flags & HaveScale) != 0)
-            {
-                cursor += 2;
+                string field = header + 4 + arguments > outline.Length
+                    ? "placement arguments"
+                    : "transform";
+                throw new SfntFormatException(
+                    $"The composite record of glyph {glyphId} is {outline.Length} bytes and ends "
+                    + $"inside the {field} of the component at offset {header}: its flags "
+                    + $"0x{flags:X4} put {arguments} bytes of arguments and {transform} of "
+                    + $"transform after the component header, ending the record at offset "
+                    + $"{cursor}.");
             }
 
             if ((flags & MoreComponents) == 0)
