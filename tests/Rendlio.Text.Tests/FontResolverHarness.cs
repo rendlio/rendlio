@@ -100,6 +100,12 @@ internal sealed class ShaperRun : IDisposable
     /// <summary>The resolver it shares with the rest of the run.</summary>
     internal FontResolver Resolver => _run.Resolver;
 
+    /// <summary>
+    /// The accumulator behind <see cref="Report"/>, so a third stage of the same run — FS-06 §11's
+    /// subsetter — records into the very same one the resolver and the shaper do.
+    /// </summary>
+    internal ReportBuilder Builder => _run.Builder;
+
     /// <summary>The report as it stands now, in Diagnose mode.</summary>
     internal CompatibilityReport Report => _run.Report;
 

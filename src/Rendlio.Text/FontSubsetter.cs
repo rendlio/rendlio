@@ -1,0 +1,289 @@
+using System.Security.Cryptography;
+using Rendlio.Report;
+
+namespace Rendlio.Text;
+
+/// <summary>
+/// FS-06 §11: the deterministic glyph-subsetting contract FS-07 consumes. One resolved face and one
+/// document's glyph usage in, one <see cref="FontSubset"/> out — subset bytes, the §11.5 tag, the
+/// retained gid set and the <c>gid → unicode string</c> map.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Where this sits.</b> FS-06 §1 resolves the faces (<see cref="FontResolver"/>), §6 shapes runs
+/// against them (<see cref="TextShaper"/>) and hands back the gids and cluster maps a
+/// <see cref="GlyphUsage"/> accumulates, and this type turns the pair into the per-font handoff
+/// FS-07 §1's <c>IPdfEmitter.EmbedFont</c> takes. It emits no PDF objects: the embedded font
+/// stream, the <c>ToUnicode</c> CMap, the <c>CIDSet</c> and the <c>.notdef</c> outline rule are
+/// FS-07 §4/§7 and stay there.
+/// </para>
+/// <para>
+/// <b>Usage, in the order FS-07 §1 plays it.</b> One accumulator per conversion, fed as cells are
+/// shaped; one subsetter at the end, walked in <c>IrFontId</c> order:
+/// </para>
+/// <code>
+/// var usage = new GlyphUsage();
+/// foreach (ShapedCell cell in shapedCells) { usage.Add(cell); }
+///
+/// var subsetter = new FontSubsetter(resolver, report);
+/// foreach (FontSubset subset in subsetter.SubsetAll(usage, location))
+/// {
+///     emitter.EmbedFont(
+///         subset.IrFontId, subset.SubsetBytes, subset.SubsetTag, subset.UsedGids, subset.GidToUnicode);
+/// }
+/// </code>
+/// <para>
+/// <b>Determinism is the product feature here.</b> The tag is content-derived from the font's own
+/// digest and the retained gid list and never random (RENDLIO002); the bytes are written by
+/// <see cref="SfntSubsetWriter"/>, which reads nothing but the input bytes. Two emissions of one
+/// document produce identical bytes and an identical tag, and so do win-x64 and linux-x64 —
+/// <c>spec/fixtures/TXT/subset-determinism</c> pins both halves against the same constants
+/// (FS-07 §8; ADR-001 swap criterion 3).
+/// </para>
+/// <para>
+/// <b>Thread safety.</b> Stateless beyond the resolver and report it is given, both of which take
+/// their own locks, so an instance may be used from several threads. Nothing is cached: a subset is
+/// produced once per font per conversion, at the end, so a cache would hold megabytes to save a
+/// call that is never made twice.
+/// </para>
+/// </remarks>
+public sealed class FontSubsetter
+{
+    /// <summary>Letters in FS-06 §11.5's tag.</summary>
+    internal const int TagLength = 6;
+
+    /// <summary>The alphabet size FS-06 §11.5's formula reduces each digest byte modulo.</summary>
+    private const int TagAlphabetSize = 26;
+
+    /// <summary>Bytes in a SHA-256 digest — the width FS-06 §11.5's first operand is pinned to.</summary>
+    private const int Sha256Length = 32;
+
+    private readonly FontResolver _fonts;
+    private readonly ReportBuilder _report;
+
+    /// <summary>
+    /// Creates a subsetter for one conversion.
+    /// </summary>
+    /// <param name="fonts">
+    /// The conversion's font resolver (FS-06 §1). Its <c>Faces</c> list, in <c>IrFontId</c> order,
+    /// is what <see cref="SubsetAll"/> walks — the same list FS-08 §3's <c>fonts[]</c> is built
+    /// from, so a subset and an IR font record can never disagree about which face an id names.
+    /// </param>
+    /// <param name="report">
+    /// The run's accumulator. Every subset records <c>F-TXT-subset</c> as <c>rendered</c> at the
+    /// moment it is produced (FS-09 §6).
+    /// </param>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    public FontSubsetter(FontResolver fonts, ReportBuilder report)
+    {
+        ArgumentNullException.ThrowIfNull(fonts);
+        ArgumentNullException.ThrowIfNull(report);
+        _fonts = fonts;
+        _report = report;
+    }
+
+    /// <summary>
+    /// Subsets every resolved face, in <c>IrFontId</c> order (FS-06 §11.1).
+    /// </summary>
+    /// <remarks>
+    /// Index-aligned with <c>FontResolver.ToIrFonts()</c>, which is FS-08 §3's <c>fonts[]</c>: entry
+    /// <c>i</c> of the result is the subset of <c>fonts[i]</c>, and its
+    /// <see cref="FontSubset.IrFontId"/> is <c>i</c>. That is what makes FS-07 §1's playback rule —
+    /// "<c>EmbedFont</c> for every <c>DocumentIr.fonts[]</c> entry in array order" — a walk of this
+    /// list. A face nothing painted is included with gid 0 alone rather than skipped, because
+    /// FS-07 embeds per <c>fonts[]</c> entry and a gap would shift every id after it.
+    /// </remarks>
+    /// <param name="usage">The document's accumulated glyph usage.</param>
+    /// <param name="location">
+    /// Where the report should say the subsetting happened. Subsetting is a whole-document step, so
+    /// the caller that owns the document owns the location; this front never invents one (FS-09 §2
+    /// admits a sheet-less location for a workbook-wide finding).
+    /// </param>
+    /// <returns>The per-font handoffs, in <c>IrFontId</c> order.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException">
+    /// A resolved face cannot be read as an sfnt, carries neither outline flavour's tables, lacks a
+    /// table FS-06 §11.2 retains, or does not define a gid a shaped run named.
+    /// </exception>
+    public IReadOnlyList<FontSubset> SubsetAll(GlyphUsage usage, ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(usage);
+        ArgumentNullException.ThrowIfNull(location);
+
+        IReadOnlyList<ResolvedFont> faces = _fonts.Faces;
+        var subsets = new List<FontSubset>(faces.Count);
+        foreach (ResolvedFont face in faces)
+        {
+            subsets.Add(Subset(face, usage, location));
+        }
+
+        return subsets;
+    }
+
+    /// <summary>
+    /// Subsets one resolved face over the document's glyph usage (FS-06 §11).
+    /// </summary>
+    /// <param name="font">The face, as FS-06 §1 resolved it.</param>
+    /// <param name="usage">The document's accumulated glyph usage.</param>
+    /// <param name="location">Where the report should say the subsetting happened.</param>
+    /// <returns>The handoff FS-07 §1's <c>EmbedFont</c> takes.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="font"/> carries no font bytes, or a <c>SourceSha256</c> that is not 64
+    /// lowercase hex digits — FS-06 §11.5's first operand is the 32 digest bytes that spelling
+    /// stands for, so a face that cannot supply them cannot be tagged.
+    /// </exception>
+    /// <exception cref="FormatException">
+    /// The face cannot be read as an sfnt, carries neither outline flavour's tables, lacks a table
+    /// FS-06 §11.2 retains, or does not define a gid a shaped run named.
+    /// </exception>
+    public FontSubset Subset(ResolvedFont font, GlyphUsage usage, ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(usage);
+        ArgumentNullException.ThrowIfNull(location);
+
+        return Subset(
+            font,
+            usage.RetainedGids(font.IrFontId),
+            usage.GidToUnicode(font.IrFontId),
+            location);
+    }
+
+    /// <summary>
+    /// Subsets one face over a retained gid set and a gid map supplied directly, rather than through
+    /// a <see cref="GlyphUsage"/>.
+    /// </summary>
+    /// <remarks>
+    /// The core the public overload delegates to. Internal because the accumulator is the only thing
+    /// in this project that knows what FS-06 §11.1's union is, so a public route around it would be
+    /// a second answer to "which gids did this document use"; the suites reach it to subset synthetic
+    /// faces that no shaper can produce runs against.
+    /// </remarks>
+    /// <param name="font">The face, as FS-06 §1 resolved it.</param>
+    /// <param name="retained">FS-06 §11.5's retained gid set, ascending.</param>
+    /// <param name="gidToUnicode">FS-06 §11.6's map, ascending by gid.</param>
+    /// <param name="location">Where the report should say the subsetting happened.</param>
+    /// <returns>The handoff FS-07 §1's <c>EmbedFont</c> takes.</returns>
+    internal FontSubset Subset(
+        ResolvedFont font,
+        IReadOnlyList<ushort> retained,
+        IReadOnlyDictionary<ushort, string> gidToUnicode,
+        ReportLocation location)
+    {
+        if (font.FontBytes.Length == 0)
+        {
+            throw new ArgumentException(
+                "The resolved face carries no font bytes, so there is nothing to subset.",
+                nameof(font));
+        }
+
+        byte[] subsetBytes = SfntSubsetWriter.Write(font.FontBytes, retained);
+        string tag = SubsetTag(DigestBytes(font.SourceSha256, nameof(font)), retained);
+
+        // FS-09 §6, at the moment of decision: a subset that was produced is a rendered occurrence
+        // of F-TXT-subset. Nothing here is an approximation — FS-06 §11.3's size cost is a stated
+        // choice of the contract rather than a deviation from faithful rendering, so it carries no
+        // warning and FS-06's W5xxx table has no code for one.
+        _report.Add(Features.F_TXT_Subset, FeatureStatus.Rendered, location);
+
+        return new FontSubset(font.IrFontId, subsetBytes, tag, retained, gidToUnicode);
+    }
+
+    /// <summary>
+    /// FS-06 §11.5's formula, verbatim:
+    /// <c>tag = concat over i in 0..5 of char('A' + SHA256(sourceSha256Bytes ∥
+    /// sortedGidListBigEndian)[i] mod 26)</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Both operands are pinned by §11.5 itself and are not re-decided here.</b>
+    /// <paramref name="sourceSha256Bytes"/> is the 32 raw digest bytes, <em>not</em> the UTF-8 of
+    /// <c>ResolvedFont.SourceSha256</c>'s hex text; <paramref name="retainedGids"/> is the retained
+    /// gid set — the used gids plus the always-retained gid 0 of §11.1 — ascending, each gid two
+    /// bytes big-endian. Each of the three foreclosed readings produces a different six-letter tag
+    /// from the same font and the same glyphs, which is why the clause fixes them: a tag derived two
+    /// ways is two tags, and FS-07 receives it rather than deriving it.
+    /// </para>
+    /// <para>
+    /// Content-derived and never random (RENDLIO002). The digest is the only randomness-shaped thing
+    /// in the expression and it is a function of the font file's bytes.
+    /// </para>
+    /// </remarks>
+    /// <param name="sourceSha256Bytes">The 32 raw digest bytes of the source font file.</param>
+    /// <param name="retainedGids">The retained gid set, ascending.</param>
+    /// <returns>The six-letter tag, drawn from <c>A</c>–<c>Z</c>.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="sourceSha256Bytes"/> is not 32 bytes long.</exception>
+    internal static string SubsetTag(byte[] sourceSha256Bytes, IReadOnlyList<ushort> retainedGids)
+    {
+        ArgumentNullException.ThrowIfNull(sourceSha256Bytes);
+        ArgumentNullException.ThrowIfNull(retainedGids);
+        if (sourceSha256Bytes.Length != Sha256Length)
+        {
+            throw new ArgumentException(
+                $"FS-06 §11.5's first operand is the {Sha256Length} raw digest bytes; this one is "
+                + $"{sourceSha256Bytes.Length}.",
+                nameof(sourceSha256Bytes));
+        }
+
+        byte[] message = new byte[Sha256Length + (retainedGids.Count * sizeof(ushort))];
+        sourceSha256Bytes.CopyTo(message, 0);
+        for (int index = 0; index < retainedGids.Count; index++)
+        {
+            int at = Sha256Length + (index * sizeof(ushort));
+            message[at] = (byte)(retainedGids[index] >> 8);
+            message[at + 1] = (byte)(retainedGids[index] & 0xFF);
+        }
+
+        Span<byte> hash = stackalloc byte[Sha256Length];
+        SHA256.HashData(message, hash);
+
+        Span<char> tag = stackalloc char[TagLength];
+        for (int index = 0; index < TagLength; index++)
+        {
+            tag[index] = (char)('A' + (hash[index] % TagAlphabetSize));
+        }
+
+        return new string(tag);
+    }
+
+    /// <summary>
+    /// The 32 digest bytes a <c>ResolvedFont.SourceSha256</c> spells.
+    /// </summary>
+    /// <remarks>
+    /// FS-06 §1 defines that member as the lowercase hex of the font file's SHA-256, and FS-08 §3
+    /// carries the same string into the IR. Parsed rather than recomputed, so the tag's first
+    /// operand and the IR's <c>fonts[].sourceSha256</c> are provably the same digest: hashing the
+    /// bytes again here would put a second answer to one question in the pipeline.
+    /// </remarks>
+    /// <param name="sourceSha256">The lowercase-hex digest.</param>
+    /// <param name="parameterName">The public parameter to blame.</param>
+    /// <returns>The digest bytes.</returns>
+    /// <exception cref="ArgumentException">The string is not 64 lowercase hex digits.</exception>
+    private static byte[] DigestBytes(string sourceSha256, string parameterName)
+    {
+        if (sourceSha256 is null || sourceSha256.Length != Sha256Length * 2)
+        {
+            throw new ArgumentException(
+                $"ResolvedFont.SourceSha256 must be the {Sha256Length * 2} lowercase hex digits of a "
+                + "SHA-256 digest; FS-06 §11.5 hashes the bytes it spells.",
+                parameterName);
+        }
+
+        foreach (char character in sourceSha256)
+        {
+            if (character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f'))
+            {
+                throw new ArgumentException(
+                    $"ResolvedFont.SourceSha256 carries '{character}', which is not a lowercase hex "
+                    + "digit. FS-06 §1 states the member as lowercase hex and FS-08 §3 carries that "
+                    + "spelling into the IR, so an uppercase or malformed digest is a producer "
+                    + "defect rather than a spelling to accept.",
+                    parameterName);
+            }
+        }
+
+        return Convert.FromHexString(sourceSha256);
+    }
+}

@@ -141,6 +141,12 @@ internal static class TextFixtures
     /// </summary>
     internal const string RtlDetectM1 = "TXT/rtl-detect-m1";
 
+    /// <summary>
+    /// FS-06 §11's subsetting contract — the subset bytes and the §11.5 tag, pinned by digest and
+    /// identical on win-x64 and linux-x64.
+    /// </summary>
+    internal const string SubsetDeterminism = "TXT/subset-determinism";
+
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
 
@@ -329,6 +335,37 @@ internal static class TextFixtures
     /// </remarks>
     internal const string ControlText = "Control";
 
+    /// <summary>
+    /// The text <see cref="SubsetDeterminism"/>'s cell carries: a standard ligature, a space and a
+    /// precomposed accented letter.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every character is chosen for something FS-06 §11 has to get right, and all three were read
+    /// out of Carlito's own tables rather than out of a shaped result — the fixture's
+    /// <c>README.md</c> records where each came from.
+    /// </para>
+    /// <list type="bullet">
+    /// <item>
+    /// <c>fi</c> is one cluster of two characters, so §11.6's "the whole cluster string to its lead
+    /// glyph" has something to do. Its glyph, 67, is also <b>composite</b> over glyphs 2781, 75 and
+    /// 193 — none of which any shaped run names — so §11.3's closure is exercised by the golden
+    /// path and a subset that emptied those components would paint nothing where the cell has
+    /// letters.
+    /// </item>
+    /// <item>
+    /// The space is glyph 2, whose <c>glyf</c> entry is empty in the source font: the one case where
+    /// a retained glyph and an emptied one look the same in the rebuilt table, and correctly so.
+    /// </item>
+    /// <item>
+    /// <c>é</c> is glyph 2007, a second composite, and the only retained mapping above U+007F — so
+    /// §11.4's rebuilt <c>cmap</c> has three non-adjacent code points to segment rather than one
+    /// run.
+    /// </item>
+    /// </list>
+    /// </remarks>
+    internal const string SubsetText = "fi é";
+
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
 
@@ -410,8 +447,14 @@ internal static class TextFixtures
         ResolveFontsDir,
         ResolveFsTypeRestricted,
         ResolveMetricSubst,
+        CjkDetect,
+        ResolveAptos,
+        ResolveFontsDir,
+        ResolveFsTypeRestricted,
+        ResolveMetricSubst,
         RtlDetectM1,
         ShapeKernLiga,
+        SubsetDeterminism,
     ];
 
     /// <summary>
@@ -472,12 +515,15 @@ internal static class TextFixtures
     /// had to be proven not to answer before the substitution could be read as §3's.
     /// </para>
     /// <para>
-    /// Empty for the two FS-06 §6 fixtures for the neighbouring reason: they are about what the
-    /// bundled set does with text, so a face beside either would be a face that had to be proven
-    /// not to answer before the result could be read as the bundled font's. For
-    /// <see cref="RtlDetectM1"/> that has a second edge — a face covering Hebrew and Arabic would
-    /// make the fixture's right-to-left cells draw, and the thing under test is the detection,
-    /// which happens before any font is asked anything.
+    /// Empty for the two FS-06 §6 fixtures and for <see cref="SubsetDeterminism"/> for the
+    /// neighbouring reason: all three are about what the bundled set does — with text, and with
+    /// its own tables — so a face beside any of them would be a face that had to be proven not to
+    /// answer before the result could be read as the bundled font's. For <see cref="RtlDetectM1"/>
+    /// that has a second edge: a face covering Hebrew and Arabic would make the fixture's
+    /// right-to-left cells draw, and the thing under test is the detection, which happens before
+    /// any font is asked anything. It matters most for the subsetting fixture, because that one
+    /// pins the subset's SHA-256 — a different face answering the request would move the digest
+    /// rather than fail an assertion about text.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -492,6 +538,7 @@ internal static class TextFixtures
         ResolveAptos => [],
         RtlDetectM1 => [],
         ShapeKernLiga => [],
+        SubsetDeterminism => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
@@ -604,6 +651,7 @@ internal static class TextFixtures
                 new(ShapedFamily, Bold: true, Cell: false),
             ]),
         ],
+        SubsetDeterminism => [new(FontsSheet, [new(ShapedFamily, Text: SubsetText)])],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
@@ -1036,9 +1084,10 @@ internal static class TextFixtures
     /// in <c>spec/excel-verdicts.json</c>. The step-1 fixtures read "Regular" and "Bold", and
     /// spelling the family into them would move the hash — a re-probe on a machine with desktop
     /// Excel for a change that alters nothing either fixture asserts.
-    /// The two FS-06 §6 fixtures spell their text out for the stronger reason that the text is the
-    /// thing under test, so a derived name would leave §6 nothing to shape and §6.3 nothing to
-    /// detect.
+    /// The two FS-06 §6 fixtures spell their text out, and <see cref="SubsetDeterminism"/> reads
+    /// <see cref="SubsetText"/>, for the stronger reason that the text is the thing under test: a
+    /// derived name would leave §6 nothing to shape, §6.3 nothing to detect, and FS-06 §11 a glyph
+    /// set nobody chose.
     /// </remarks>
     /// <param name="run">The run.</param>
     /// <returns>The cell's text.</returns>

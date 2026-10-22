@@ -1,0 +1,868 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using HarfBuzzSharp;
+using Rendlio.Report;
+using SkiaSharp;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// FS-06 §11's six rules, each against the thing it is a rule about: the tables the subset carries,
+/// the ids it keeps, the code points it maps, the tag it derives, and the four members it hands
+/// FS-07 §1's <c>EmbedFont</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The bundled Carlito carries the golden path — its <c>fi</c> ligature is composite over three
+/// glyphs no shaped run names, which is what makes §11.3's closure falsifiable on a real face — and
+/// <see cref="SubsetFaces"/> reaches the three claims the eight vendored faces cannot: a format 12
+/// <c>cmap</c>, a CFF flavour, and a <c>name</c> table with records outside the retained ids.
+/// </para>
+/// <para>
+/// Nothing here reads the subset back through <c>SfntFont</c> alone.
+/// <see cref="SubsetFaces.Table"/> is a second, throwaway reader, and the two validity assertions
+/// hand the bytes to HarfBuzz and to SkiaSharp — the two engines that will actually be asked to
+/// open them — because a subset only this project can parse is not a font.
+/// </para>
+/// </remarks>
+public sealed class FontSubsetterTests
+{
+    /// <summary>The location every subset in this suite is attributed to.</summary>
+    private static ReportLocation Location => TestLocations.Cell;
+
+    /// <summary>
+    /// The second bundled family (FS-06 §2), for the assertions whose subject is that two
+    /// <c>IrFontId</c>s are subsetted apart. A different file, not a different style of one.
+    /// </summary>
+    private const string SerifFamily = "Caladea";
+
+    /// <summary>The ten tables FS-06 §11.2 retains from a TrueType-flavoured face, ascending by tag.</summary>
+    private static readonly string[] TrueTypeTables =
+        ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name", "post"];
+
+    /// <summary>
+    /// The retained set of the fixture's text against the bundled Carlito: the space, the <c>fi</c>
+    /// ligature and the precomposed <c>é</c>, plus the gid 0 FS-06 §11.1 always retains.
+    /// </summary>
+    /// <remarks>
+    /// Read out of Carlito's own <c>cmap</c> and <c>GSUB</c>, not captured from the shaper — the same
+    /// stance <see cref="CarlitoTables"/> takes, and the reason
+    /// <see cref="The_retained_set_is_the_shaped_gids_plus_gid_0"/> can hold the shaper to them.
+    /// </remarks>
+    private static readonly ushort[] FixtureRetainedGids =
+        [CarlitoTables.Notdef, CarlitoTables.Space, CarlitoTables.FiLigature, CarlitoTables.SmallEAcute];
+
+    // ---- Rule 1: per IrFontId, over the union of the whole document; gid 0 always retained ----
+
+    [Fact]
+    public void Gid_0_is_retained_even_for_a_face_nothing_drew_in()
+    {
+        // FS-06 §11.1's "gid 0 always retained", at its sharpest: a face that was resolved and never
+        // painted still subsets, and to exactly one glyph. FS-07 §1 calls EmbedFont for every
+        // DocumentIr.fonts[] entry, so this is not a hypothetical shape.
+        var usage = new GlyphUsage();
+
+        usage.RetainedGids(0).ShouldBe([(ushort)0]);
+        usage.FontIds.ShouldBeEmpty();
+        usage.GidToUnicode(0).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_retained_set_is_the_union_over_the_whole_document_not_the_cell()
+    {
+        // §11.1 subsets "over the union of gids used in the whole document". Two cells of one
+        // conversion, each drawing glyphs the other does not: the union is what a subset is taken
+        // over, and a per-cell reading would produce two smaller ones.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.ShapeText("A"));
+        usage.Add(run.ShapeText("V"));
+
+        usage.RetainedGids(0).ShouldBe(
+            [CarlitoTables.Notdef, CarlitoTables.CapitalA, CarlitoTables.CapitalV]);
+    }
+
+    [Fact]
+    public void The_retained_set_is_the_shaped_gids_plus_gid_0()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.ShapeText(TextFixtures.SubsetText));
+
+        usage.RetainedGids(0).ShouldBe(FixtureRetainedGids);
+    }
+
+    [Fact]
+    public void Each_IrFontId_is_subsetted_separately()
+    {
+        // "Subset per IrFontId": two faces in one conversion keep two accumulations, and neither
+        // borrows the other's bytes or its tag. Two bundled families rather than two styles of one,
+        // so the faces really are two different files.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.Shape(ShapedRuns.Of("A", ShapedRuns.BundledFamily)));
+        usage.Add(run.Shape(ShapedRuns.Of("A", SerifFamily)));
+
+        usage.FontIds.ShouldBe([0, 1]);
+
+        IReadOnlyList<FontSubset> subsets = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location);
+
+        subsets.Count.ShouldBe(2);
+        subsets[0].SubsetTag.ShouldNotBe(subsets[1].SubsetTag);
+        subsets[0].SubsetBytes.ToArray().ShouldNotBe(subsets[1].SubsetBytes.ToArray());
+        foreach (FontSubset subset in subsets)
+        {
+            subset.UsedGids.Count.ShouldBe(2, "one letter plus the always-retained gid 0");
+            subset.UsedGids[0].ShouldBe((ushort)0);
+        }
+    }
+
+    [Fact]
+    public void SubsetAll_is_index_aligned_with_the_IR_fonts_list()
+    {
+        // FS-07 §1's playback rule is "EmbedFont for every DocumentIr.fonts[] entry in array order",
+        // and FS-08 §3's fonts[] is FontResolver.ToIrFonts(). A face nothing painted must therefore
+        // still produce an entry, in its own slot: a gap would shift every id after it and FS-07
+        // would embed one face's bytes under another's id.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.Shape(ShapedRuns.Of("A", ShapedRuns.BundledFamily)));
+        run.Resolver.Resolve(new FontKey("Caladea", Bold: false, Italic: false), Location);
+
+        var subsetter = new FontSubsetter(run.Resolver, run.Builder);
+        IReadOnlyList<FontSubset> subsets = subsetter.SubsetAll(usage, Location);
+
+        subsets.Select(static subset => subset.IrFontId).ShouldBe([0, 1]);
+        subsets.Count.ShouldBe(run.Resolver.ToIrFonts().Count);
+        subsets[1].UsedGids.ShouldBe([(ushort)0], "the face nothing painted keeps gid 0 alone");
+    }
+
+    // ---- Rule 2: the retained table set, exactly ----
+
+    [Fact]
+    public void The_subset_carries_exactly_the_tables_FS06_retains()
+    {
+        // §11.2's list, and nothing beside it: Carlito ships GDEF, GPOS, GSUB, cvt , fpgm, gasp and
+        // prep too, and every one of them is shaping or hinting data that an embedded font is never
+        // asked for. Ascending by tag, which the format requires of the directory.
+        byte[] subset = Subset(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Tags(subset).ShouldBe(TrueTypeTables);
+    }
+
+    [Fact]
+    public void The_subset_of_a_vendored_face_drops_its_shaping_and_hinting_tables()
+    {
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        SubsetFaces.Tags(subset).ShouldBe(TrueTypeTables);
+    }
+
+    [Fact]
+    public void The_retained_name_table_carries_ids_1_2_and_6_only()
+    {
+        // §11.2's "name (IDs 1, 2, 6 only)". The synthetic face interleaves two ids it does not
+        // retain — 0 and 4 — between the three it does, so dropping a contiguous tail would fail.
+        byte[] subset = Subset(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Names(subset).ShouldBe(
+        [
+            (1, SubsetFaces.Family),
+            (2, SubsetFaces.Subfamily),
+            (6, SubsetFaces.PostScriptName),
+        ]);
+    }
+
+    [Fact]
+    public void The_retained_post_table_is_version_3_0_and_keeps_the_faces_own_metrics()
+    {
+        // §11.2's "post (version 3.0)" — the version that declares no glyph names. The four fields
+        // that survive are the ones FS-06 §5 measures underline geometry from, so a consumer of the
+        // subset reads the numbers the layout was computed with.
+        byte[] source = SubsetFaces.TrueType();
+        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+
+        byte[] post = SubsetFaces.Table(subset, "post");
+        post.Length.ShouldBe(32);
+        BinaryPrimitives.ReadUInt32BigEndian(post).ShouldBe(0x0003_0000u);
+        post[4..16].ShouldBe(SubsetFaces.Table(source, "post")[4..16]);
+        post[16..].ShouldAllBe(static value => value == 0);
+    }
+
+    [Fact]
+    public void A_format_12_subtable_is_added_only_when_a_retained_mapping_is_above_the_BMP()
+    {
+        // §11.2's "cmap (format 4, plus 12 if any retained mapping >U+FFFF)". Both halves: the
+        // subtable appears when it is needed and does not when it is not.
+        const int Supplementary = 0x1_0041;
+
+        byte[] withSupplementary = Subset(
+            SubsetFaces.TrueTypeAboveBmp(Supplementary),
+            [0, SubsetFaces.SimpleGid]);
+        byte[] bmpOnly = Subset(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Cmap(withSupplementary).Keys.Order().ShouldBe([4, 12]);
+        SubsetFaces.Cmap(bmpOnly).Keys.ShouldBe([4]);
+
+        // The format 12 subtable carries every mapping, not only the supplementary one: a reader
+        // that prefers format 12 — this project's own SfntCharacterMap does — would otherwise see a
+        // repertoire missing its BMP half.
+        SubsetFaces.Cmap(withSupplementary)[12].ShouldBe(new Dictionary<int, ushort>
+        {
+            [SubsetFaces.SimpleCodePoint] = SubsetFaces.SimpleGid,
+            [Supplementary] = SubsetFaces.SimpleGid,
+        });
+
+        SubsetFaces.Cmap(withSupplementary)[4].ShouldBe(new Dictionary<int, ushort>
+        {
+            [SubsetFaces.SimpleCodePoint] = SubsetFaces.SimpleGid,
+        });
+    }
+
+    // ---- Rule 3: no gid renumbering; unused glyf entries empty ----
+
+    [Fact]
+    public void Unused_glyf_entries_are_empty_and_the_retained_ones_keep_their_original_gids()
+    {
+        // §11.3, both halves in one assertion: glyph 3's outline is byte-identical to the source's
+        // at glyph 3, and glyph 5 — which nothing retains — is an empty entry rather than a
+        // renumbered absence.
+        byte[] source = SubsetFaces.TrueType();
+        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Loca(subset).Count.ShouldBe(SubsetFaces.GlyphCount + 1);
+        SubsetFaces.Outline(subset, SubsetFaces.SimpleGid)
+            .ShouldBe(SubsetFaces.Outline(source, SubsetFaces.SimpleGid));
+        SubsetFaces.Outline(subset, SubsetFaces.UnusedGid).ShouldBeEmpty();
+        SubsetFaces.Outline(subset, 0).ShouldBe(SubsetFaces.Outline(source, 0));
+    }
+
+    [Fact]
+    public void A_retained_composite_glyph_keeps_the_glyphs_it_is_drawn_out_of()
+    {
+        // The rule §11.3's "unused glyf entries become empty" turns on: a component of a retained
+        // composite is not unused. Without the closure the composite keeps its id and its record,
+        // every structural assertion above still passes, and the glyph paints nothing.
+        byte[] source = SubsetFaces.TrueType();
+        byte[] subset = Subset(source, [0, SubsetFaces.CompositeGid]);
+
+        SubsetFaces.Outline(subset, SubsetFaces.CompositeGid)
+            .ShouldBe(SubsetFaces.Outline(source, SubsetFaces.CompositeGid));
+        SubsetFaces.Outline(subset, SubsetFaces.FirstComponentGid)
+            .ShouldBe(SubsetFaces.Outline(source, SubsetFaces.FirstComponentGid));
+        SubsetFaces.Outline(subset, SubsetFaces.SecondComponentGid)
+            .ShouldBe(SubsetFaces.Outline(source, SubsetFaces.SecondComponentGid));
+
+        // Still not the whole font: the glyph nothing retains is still empty.
+        SubsetFaces.Outline(subset, SubsetFaces.UnusedGid).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_vendored_ligatures_components_survive_although_no_shaped_run_names_them()
+    {
+        // The same rule on the real face the golden path uses. Carlito's fi ligature is composite
+        // over glyphs 2781, 75 and 193; the shaper never emits any of the three, so a subset without
+        // the closure would draw a blank where the fixture's cell says "fi".
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        foreach (ushort component in CarlitoTables.FiLigatureComponents)
+        {
+            SubsetFaces.Outline(subset, component).ShouldNotBeEmpty(
+                $"glyph {component} is a component of the retained fi ligature");
+        }
+    }
+
+    [Fact]
+    public void The_closure_is_not_in_the_retained_set_the_tag_hashes()
+    {
+        // The other side of the closure: it changes which outlines survive and must not change the
+        // tag or the usedGids FS-07 receives. §11.5 defines the hashed list as "the used gids plus
+        // the always-retained gid 0", so a face's choice to build a glyph out of components is
+        // invisible to it.
+        FontSubset subset = SubsetFace(SubsetFaces.TrueType(), [0, SubsetFaces.CompositeGid]);
+
+        subset.UsedGids.ShouldBe([(ushort)0, SubsetFaces.CompositeGid]);
+        subset.SubsetTag.ShouldBe(
+            FontSubsetter.SubsetTag(Digest(SubsetFaces.TrueType()), [0, SubsetFaces.CompositeGid]));
+    }
+
+    [Fact]
+    public void maxp_hhea_hmtx_and_OS2_are_the_sources_so_every_original_gid_still_measures()
+    {
+        // §11.3 keeps original ids, so glyph N of the subset is glyph N of the source — which means
+        // maxp.numGlyphs may not shrink and hmtx may not be re-indexed. FS-07 builds its /W array
+        // from these numbers and FS-03 laid the text out with them.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        foreach (string tag in (string[])["maxp", "hhea", "hmtx", "OS/2"])
+        {
+            SubsetFaces.Table(subset, tag).ShouldBe(
+                SubsetFaces.Table(CarlitoBytes, tag),
+                $"'{tag}' is retained verbatim");
+        }
+    }
+
+    [Fact]
+    public void The_subsets_loca_is_long_format_and_head_says_so()
+    {
+        // One rule for the index width, so one answer for the bytes: "short while it fits" would
+        // make the same font and the same glyphs produce two files. The synthetic source is
+        // short-format, so this is a change the subset makes rather than a property it inherits.
+        byte[] source = SubsetFaces.TrueType();
+        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+
+        BinaryPrimitives.ReadInt16BigEndian(SubsetFaces.Table(source, "head").AsSpan(50)).ShouldBe((short)0);
+        BinaryPrimitives.ReadInt16BigEndian(SubsetFaces.Table(subset, "head").AsSpan(50)).ShouldBe((short)1);
+        SubsetFaces.Table(subset, "loca").Length.ShouldBe((SubsetFaces.GlyphCount + 1) * 4);
+    }
+
+    // ---- Rule 4: the retained cmap maps every retained gid's original code points ----
+
+    [Fact]
+    public void The_retained_cmap_maps_every_retained_gids_original_code_points_and_nothing_else()
+    {
+        // §11.4, both directions. The source maps three glyphs; a subset over one of them maps that
+        // one's code point and drops the other two, so text extraction works for what was drawn and
+        // claims nothing about what was not.
+        byte[] subset = Subset(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort>
+        {
+            [SubsetFaces.SimpleCodePoint] = SubsetFaces.SimpleGid,
+        });
+    }
+
+    [Fact]
+    public void The_vendored_faces_retained_cmap_round_trips_the_original_code_points()
+    {
+        // The same rule on the real face, where the three retained mappings are far apart — U+0020,
+        // U+00E9 and U+FB01 — so the rebuilt table has three disjoint segments and a terminator
+        // rather than one run.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort>
+        {
+            [' '] = CarlitoTables.Space,
+            [CarlitoTables.SmallEAcuteCodePoint] = CarlitoTables.SmallEAcute,
+            [CarlitoTables.FiLigatureCodePoint] = CarlitoTables.FiLigature,
+        });
+    }
+
+    [Fact]
+    public void Adjacent_code_points_with_non_adjacent_glyphs_reach_the_glyph_array_encoding()
+    {
+        // Format 4 has two ways to describe a segment, and the writer picks between them: an idDelta
+        // when one delta covers the whole run of consecutive code points, and a glyphIdArray slot
+        // when none does. Every other face here is arithmetic over each of its runs, so without this
+        // one the second branch would ship unexercised — which in a binary writer is where a
+        // silently corrupt table hides. U+0041 → glyph 5 and U+0042 → glyph 3 is a two-code-point
+        // run that no single delta covers.
+        byte[] subset = Subset(
+            SubsetFaces.TrueTypeShuffled(),
+            [0, SubsetFaces.SimpleGid, SubsetFaces.UnusedGid]);
+
+        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort>
+        {
+            [SubsetFaces.SimpleCodePoint] = SubsetFaces.UnusedGid,
+            [SubsetFaces.CompositeCodePoint] = SubsetFaces.SimpleGid,
+        });
+
+        // The branch really was taken: the segment carries a non-zero idRangeOffset, and a glyph
+        // array to point into. Read out of the subtable rather than inferred, so the assertion above
+        // cannot pass through the delta path and still look right.
+        Format4RangeOffsets(subset).ShouldContain(
+            static offset => offset != 0,
+            "no segment used the glyphIdArray, so the delta path described a run it cannot");
+
+        // And it still round-trips through this front's own reader.
+        var characters = SfntCharacterMap.Read(SfntFont.Read(subset));
+        characters.GlyphId(SubsetFaces.SimpleCodePoint).ShouldBe(SubsetFaces.UnusedGid);
+        characters.GlyphId(SubsetFaces.CompositeCodePoint).ShouldBe(SubsetFaces.SimpleGid);
+        characters.GlyphId(SubsetFaces.UnusedCodePoint).ShouldBe((ushort)0);
+    }
+
+    [Fact]
+    public void The_retained_cmap_is_readable_through_the_same_reader_that_wrote_its_source()
+    {
+        // The subset's cmap has to answer gid(c) the way the source's did for the code points it
+        // kept, and this front's own reader is what will be asked. Round-tripping through it also
+        // pins the format 4 encoding choice — delta or glyph array — against a decoder that did not
+        // write it.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+        var characters = SfntCharacterMap.Read(SfntFont.Read(subset));
+
+        characters.Format.ShouldBe(4);
+        characters.GlyphId(' ').ShouldBe(CarlitoTables.Space);
+        characters.GlyphId(CarlitoTables.SmallEAcuteCodePoint).ShouldBe(CarlitoTables.SmallEAcute);
+        characters.GlyphId(CarlitoTables.FiLigatureCodePoint).ShouldBe(CarlitoTables.FiLigature);
+        characters.GlyphId('A').ShouldBe((ushort)0, "a code point the subset did not retain");
+    }
+
+    [Fact]
+    public void The_cmap_walk_and_the_cmap_lookup_agree_on_the_vendored_face()
+    {
+        // Mappings() is a second traversal of the subtable GlyphId() binary-searches, and FS-06 §11.4
+        // is only correct if the two answer the same question. Asserted over the whole retained
+        // repertoire rather than a sample: the walk reports a mapping, the lookup is asked for it.
+        var font = SfntFont.Read(CarlitoBytes);
+        var characters = SfntCharacterMap.Read(font);
+        HashSet<ushort> everyGlyph = [.. Enumerable.Range(0, ushort.MaxValue + 1).Select(static id => (ushort)id)];
+
+        IReadOnlyList<(int CodePoint, ushort GlyphId)> mappings = characters.Mappings(everyGlyph);
+
+        mappings.ShouldNotBeEmpty();
+        mappings.Select(static mapping => mapping.CodePoint).ShouldBeInOrder();
+        foreach ((int codePoint, ushort glyphId) in mappings)
+        {
+            characters.GlyphId(codePoint).ShouldBe(glyphId, $"U+{codePoint:X4}");
+        }
+    }
+
+    // ---- Rule 5: the subset tag ----
+
+    [Fact]
+    public void The_tag_is_the_FS06_11_5_formula_over_the_faces_digest_and_the_retained_list()
+    {
+        FontSubset subset = SubsetFace(SubsetFaces.TrueType(), [0, SubsetFaces.SimpleGid]);
+
+        subset.SubsetTag.ShouldBe(
+            FontSubsetter.SubsetTag(Digest(SubsetFaces.TrueType()), [0, SubsetFaces.SimpleGid]));
+        subset.SubsetTag.Length.ShouldBe(6);
+        subset.SubsetTag.ShouldAllBe(static character => character >= 'A' && character <= 'Z');
+    }
+
+    [Fact]
+    public void The_tag_moves_when_the_glyph_set_moves_and_when_the_font_does()
+    {
+        // Both operands are load-bearing. Same font, one more glyph: a different tag, so two
+        // documents that used the same face differently cannot collide on a PDF BaseFont prefix.
+        // Different font, same glyphs: a different tag too.
+        string oneGlyph = FontSubsetter.SubsetTag(Digest(SubsetFaces.TrueType()), [0]);
+        string twoGlyphs = FontSubsetter.SubsetTag(
+            Digest(SubsetFaces.TrueType()),
+            [0, SubsetFaces.SimpleGid]);
+        string otherFont = FontSubsetter.SubsetTag(Digest(SubsetFaces.Cff()), [0]);
+
+        new[] { oneGlyph, twoGlyphs, otherFont }.Distinct(StringComparer.Ordinal).Count().ShouldBe(3);
+    }
+
+    [Fact]
+    public void The_tag_refuses_a_digest_that_is_not_the_lowercase_hex_FS06_1_states()
+    {
+        // FS-06 §11.5's first operand is the bytes ResolvedFont.SourceSha256 spells, so a face
+        // carrying a digest in another spelling has no tag rather than a plausible one — the
+        // uppercase reading and the raw reading are different bytes and therefore different tags.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText("A"));
+
+        ResolvedFont face = run.Resolver.GetFace(0);
+        var subsetter = new FontSubsetter(run.Resolver, run.Builder);
+
+        Should.Throw<ArgumentException>(() => subsetter.Subset(
+            face with { SourceSha256 = face.SourceSha256.ToUpperInvariant() },
+            usage,
+            Location));
+        Should.Throw<ArgumentException>(() => subsetter.Subset(
+            face with { SourceSha256 = "not a digest" },
+            usage,
+            Location));
+    }
+
+    // ---- Rule 6: the handoff record ----
+
+    [Fact]
+    public void The_handoff_carries_the_four_members_EmbedFont_takes_beside_the_font_id()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText(TextFixtures.SubsetText));
+
+        FontSubset subset = new FontSubsetter(run.Resolver, run.Builder)
+            .SubsetAll(usage, Location)
+            .ShouldHaveSingleItem();
+
+        subset.IrFontId.ShouldBe(0);
+        subset.SubsetBytes.Length.ShouldBeGreaterThan(0);
+        subset.SubsetTag.Length.ShouldBe(6);
+        subset.UsedGids.ShouldBe(FixtureRetainedGids);
+        subset.GidToUnicode.Keys.ShouldBe(
+            [CarlitoTables.Space, CarlitoTables.FiLigature, CarlitoTables.SmallEAcute]);
+    }
+
+    [Fact]
+    public void A_multi_character_cluster_maps_its_whole_string_to_its_lead_glyph()
+    {
+        // §11.6's ligature-safe rule. "fi" is two characters and one glyph, so the map has to carry
+        // both characters against that glyph or a PDF's ToUnicode would extract "f" and lose the i.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.ShapeText("fi"));
+
+        usage.GidToUnicode(0).ShouldBe(new Dictionary<ushort, string>
+        {
+            [CarlitoTables.FiLigature] = "fi",
+        });
+    }
+
+    [Fact]
+    public void A_gid_two_clusters_disagree_about_takes_the_shortest_string_FS06_OPEN14()
+    {
+        // FS-06 OPEN-14. §6.4's own example: Carlito's cmap maps no U+0301, yet Carlito draws
+        // e + U+0301 as the one composed glyph U+00E9 also maps to. So one gid is reached by a
+        // one-character cluster and a two-character one, and §11.6 states the rule per cluster
+        // rather than per document. The documented tiebreak is shortest-then-ordinal, which is a
+        // property of the strings and not of the order the cells were shaped in.
+        using var run = new ShaperRun(TestOptions.Default);
+
+        ushort decomposedLead = run.ShapeText("é").Ops.ShouldHaveSingleItem().Glyphs[0].Gid;
+        decomposedLead.ShouldBe(
+            CarlitoTables.SmallEAcute,
+            "the premise: Carlito composes e + U+0301 into the glyph U+00E9 maps to");
+
+        // Both orders of arrival, and the same answer from each.
+        Both("é", "é").ShouldBe("é");
+        Both("é", "é").ShouldBe("é");
+
+        static string Both(string first, string second)
+        {
+            using var run = new ShaperRun(TestOptions.Default);
+            var usage = new GlyphUsage();
+            usage.Add(run.ShapeText(first));
+            usage.Add(run.ShapeText(second));
+            return usage.GidToUnicode(0)[CarlitoTables.SmallEAcute];
+        }
+    }
+
+    [Fact]
+    public void The_handoff_map_enumerates_ascending_by_gid()
+    {
+        // FS-07 §7 writes a ToUnicode CMap out of this map, and a deterministic PDF needs a
+        // deterministic order. Ascending by gid rather than by insertion, so the order is the map's
+        // own property and FS-07 does not have to sort to be deterministic.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+
+        usage.Add(run.ShapeText("VA fi"));
+
+        usage.GidToUnicode(0).Keys.ShouldBeInOrder();
+        usage.RetainedGids(0).ShouldBeInOrder();
+    }
+
+    [Fact]
+    public void A_subset_records_F_TXT_subset_as_rendered()
+    {
+        // FS-09 §6, at the moment of decision. Nothing about §11 is an approximation — §11.3's size
+        // cost is a stated choice of the contract, not a deviation from faithful rendering — so
+        // there is no warning beside it and FS-06's W5xxx table has no code for one.
+        using var run = new ShaperRun(TestOptions.Default);
+        var usage = new GlyphUsage();
+        usage.Add(run.ShapeText("A"));
+
+        new FontSubsetter(run.Resolver, run.Builder).SubsetAll(usage, Location);
+
+        run.Feature(Features.F_TXT_Subset, FeatureStatus.Rendered).ShouldNotBeNull();
+        run.Report.Warnings.ShouldBeEmpty();
+    }
+
+    // ---- Validity: the subset still parses, in the engines that will be asked ----
+
+    [Fact]
+    public void The_subset_opens_in_HarfBuzz_and_resolves_its_retained_code_points()
+    {
+        // A subset only this project can read is not a font. HarfBuzz parses the offset table, the
+        // directory, head and maxp to open a face at all, and the retained cmap to turn a character
+        // into a glyph — so this is FS-06 §11.4's round trip through one of the two engines that
+        // will actually be asked, rather than through a reader in this repository.
+        //
+        // The ligature is deliberately reached by its own code point rather than by shaping "fi":
+        // §11.2 retains no GSUB, so the subset draws f and i as themselves and that is correct. What
+        // the subset does still answer is U+FB01, which its rebuilt cmap kept.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        using var face = ShapingFont.Open(subset);
+
+        face.UnitsPerEm.ShouldBe(CarlitoTables.UnitsPerEm);
+
+        ShapedGlyphs ligature = face.Shape("ﬁ", Script.Latin);
+        ligature.Count.ShouldBe(1);
+        ligature.Infos[0].Codepoint.ShouldBe((uint)CarlitoTables.FiLigature);
+
+        ShapedGlyphs accented = face.Shape("é", Script.Latin);
+        accented.Count.ShouldBe(1);
+        accented.Infos[0].Codepoint.ShouldBe((uint)CarlitoTables.SmallEAcute);
+    }
+
+    [Fact]
+    public void The_subset_opens_in_SkiaSharp_and_still_names_its_family_and_resolves_its_glyphs()
+    {
+        // The other engine, and the one that reads the tables §11 rebuilt rather than only the ones
+        // it copied: the family comes out of the retained `name` table and the glyph ids out of the
+        // retained `cmap`.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        using MemoryStream stream = new(subset, writable: false);
+        using var typeface = SKTypeface.FromStream(stream);
+
+        typeface.ShouldNotBeNull("SkiaSharp could not open the subset");
+        typeface.FamilyName.ShouldBe(ShapedRuns.BundledFamily);
+        typeface.GlyphCount.ShouldBe(CarlitoTables.GlyphCount);
+
+        using var font = new SKFont(typeface);
+        font.GetGlyph(CarlitoTables.FiLigatureCodePoint).ShouldBe(CarlitoTables.FiLigature);
+        font.GetGlyph(CarlitoTables.SmallEAcuteCodePoint).ShouldBe(CarlitoTables.SmallEAcute);
+    }
+
+    [Fact]
+    public void Every_table_checksum_and_head_checkSumAdjustment_follow_the_formats_own_procedure()
+    {
+        // The format's five steps: the field is zero while each table's checksum is entered in the
+        // directory, then the whole file is summed, then 0xB1B0AFBA minus that sum is stored. The
+        // head table's directory checksum is deliberately the one computed with the field zeroed,
+        // which is what makes the last assertion the shape it is.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        foreach (string tag in SubsetFaces.Tags(subset))
+        {
+            byte[] table = SubsetFaces.Table(subset, tag);
+            uint expected = tag == "head" ? ChecksumWithZeroedAdjustment(table) : SubsetFaces.Checksum(table);
+            SubsetFaces.DeclaredChecksum(subset, tag).ShouldBe(expected, tag);
+        }
+
+        SubsetFaces.Checksum(subset).ShouldBe(0xB1B0_AFBAu);
+    }
+
+    [Fact]
+    public void The_subset_parses_through_this_projects_own_reader_and_measures()
+    {
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+        var metrics = SfntHorizontalMetrics.Read(SfntFont.Read(subset));
+
+        metrics.UnitsPerEm.ShouldBe((ushort)CarlitoTables.UnitsPerEm);
+        metrics.GlyphCount.ShouldBe((ushort)CarlitoTables.GlyphCount);
+        metrics.AdvanceWidth(CarlitoTables.FiLigature).ShouldBe((ushort)CarlitoTables.AdvanceFiLigature);
+        metrics.AdvanceWidth(CarlitoTables.Notdef).ShouldBe((ushort)CarlitoTables.AdvanceNotdef);
+    }
+
+    [Fact]
+    public void The_subset_is_smaller_than_the_face_it_came_from()
+    {
+        // Not a size promise — §11.3 accepts the cost of keeping original ids and says so — but the
+        // one number that shows the surgery happened at all. Carlito's glyf is 503 KiB of 613 KiB.
+        byte[] subset = SubsetCarlito(FixtureRetainedGids);
+
+        subset.Length.ShouldBeLessThan(CarlitoBytes.Length / 4);
+    }
+
+    // ---- The CFF flavour: FS-06 §11.2's "keep the analogous CFF/hmtx set" ----
+
+    [Fact]
+    public void A_CFF_flavoured_face_keeps_its_CFF_table_unmodified()
+    {
+        // The M1 reading, stated here as an executable claim: there is no CFF analogue of §11.3's
+        // empty-glyf-without-renumbering that is both simple and safe, so the outlines are kept
+        // whole — deterministic, valid, size cost accepted, the same trade §11.3 already makes for
+        // TrueType. The wrapper around them is the rest of §11.2's set, with cmap, name and post
+        // rebuilt exactly as on the TrueType path.
+        byte[] source = SubsetFaces.Cff();
+        byte[] subset = Subset(source, [0, SubsetFaces.SimpleGid]);
+
+        SubsetFaces.Tags(subset).ShouldBe(
+            ["CFF ", "OS/2", "cmap", "head", "hhea", "hmtx", "maxp", "name", "post"]);
+        SubsetFaces.Table(subset, "CFF ").ShouldBe(SubsetFaces.CffPayload);
+        BinaryPrimitives.ReadUInt32BigEndian(subset).ShouldBe(SyntheticSfnt.OpenTypeCffVersion);
+        SubsetFaces.Names(subset).Select(static record => record.NameId).ShouldBe([1, 2, 6]);
+        SubsetFaces.Cmap(subset)[4].ShouldBe(new Dictionary<int, ushort>
+        {
+            [SubsetFaces.SimpleCodePoint] = SubsetFaces.SimpleGid,
+        });
+    }
+
+    [Fact]
+    public void A_face_with_no_outlines_at_all_is_refused()
+    {
+        // Neither flavour's tables, so there is nothing to subset and nothing to guess. The synthetic
+        // metrics face is the shape FS-06 §5's suites use, which is why it is worth saying that §11
+        // does not accept it.
+        byte[] noOutlines = SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("cmap", SyntheticSfnt.Cmap((
+                SyntheticSfnt.WindowsPlatform,
+                SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(
+                    (SubsetFaces.SimpleCodePoint, SubsetFaces.SimpleCodePoint, SubsetFaces.SimpleGid))))),
+            ("head", SyntheticSfnt.Head(SubsetFaces.UnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(SubsetFaces.GlyphCount)),
+            ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502, 503, 504, 505)),
+            ("maxp", SyntheticSfnt.Maxp(SubsetFaces.GlyphCount)));
+
+        Should.Throw<FormatException>(() => Subset(noOutlines, [0]))
+            .Message.ShouldContain("no outlines to subset");
+    }
+
+    // ---- Determinism ----
+
+    [Fact]
+    public void Subsetting_the_same_face_over_the_same_gids_twice_produces_the_same_bytes()
+    {
+        SubsetCarlito(FixtureRetainedGids).ShouldBe(SubsetCarlito(FixtureRetainedGids));
+    }
+
+    [Fact]
+    public void Subsetting_reads_no_culture()
+    {
+        // FS-00 §3 R4: the output is a function of the input bytes and the options alone. The tag is
+        // the part most exposed to a culture — it is characters derived from numbers — so both halves
+        // are pinned under the two cultures that break a careless conversion.
+        byte[] invariant = SubsetCarlito(FixtureRetainedGids);
+        string tag = FontSubsetter.SubsetTag(Digest(CarlitoBytes), FixtureRetainedGids);
+
+        foreach (string culture in (string[])[TestCultures.CommaDecimal, TestCultures.TurkishI])
+        {
+            TestCultures.In(culture, () =>
+            {
+                SubsetCarlito(FixtureRetainedGids).ShouldBe(invariant, culture);
+                FontSubsetter.SubsetTag(Digest(CarlitoBytes), FixtureRetainedGids).ShouldBe(tag, culture);
+            });
+        }
+    }
+
+    // ---- Argument and font-defect refusals ----
+
+    [Fact]
+    public void A_gid_the_face_does_not_define_is_refused()
+    {
+        Should.Throw<FormatException>(() => Subset(SubsetFaces.TrueType(), [0, SubsetFaces.GlyphCount]))
+            .Message.ShouldContain("maxp.numGlyphs");
+    }
+
+    [Fact]
+    public void A_retained_set_that_is_empty_or_out_of_order_is_refused()
+    {
+        // The order is part of the contract rather than a convenience: §11.5 hashes the list
+        // ascending, so a caller that handed it over unsorted would get a tag for a list nobody has.
+        Should.Throw<ArgumentException>(() => Subset(SubsetFaces.TrueType(), []));
+        Should.Throw<ArgumentException>(() => Subset(SubsetFaces.TrueType(), [3, 0]));
+        Should.Throw<ArgumentException>(() => Subset(SubsetFaces.TrueType(), [0, 3, 3]));
+    }
+
+    [Fact]
+    public void The_public_boundary_refuses_null_and_a_face_with_no_bytes()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        var subsetter = new FontSubsetter(run.Resolver, run.Builder);
+        var usage = new GlyphUsage();
+        ResolvedFont face = run.Resolver.Resolve(
+            new FontKey(ShapedRuns.BundledFamily, Bold: false, Italic: false),
+            Location);
+
+        Should.Throw<ArgumentNullException>(() => new FontSubsetter(null!, run.Builder));
+        Should.Throw<ArgumentNullException>(() => new FontSubsetter(run.Resolver, null!));
+        Should.Throw<ArgumentNullException>(() => subsetter.SubsetAll(null!, Location));
+        Should.Throw<ArgumentNullException>(() => subsetter.SubsetAll(usage, null!));
+        Should.Throw<ArgumentNullException>(() => subsetter.Subset(null!, usage, Location));
+        Should.Throw<ArgumentNullException>(() => usage.Add((ShapedCell)null!));
+        Should.Throw<ArgumentNullException>(() => usage.Add((ShapedLine)null!));
+        Should.Throw<ArgumentOutOfRangeException>(() => usage.RetainedGids(-1));
+        Should.Throw<ArgumentOutOfRangeException>(() => usage.GidToUnicode(-1));
+
+        Should.Throw<ArgumentException>(() => subsetter.Subset(
+            face with { FontBytes = [] },
+            usage,
+            Location));
+    }
+
+    /// <summary>The vendored Carlito Regular's bytes — the face FS-06 §2 bundles and §6 shapes with.</summary>
+    private static byte[] CarlitoBytes { get; } = BundledFonts.Faces
+        .Single(static face =>
+            face.Family == ShapedRuns.BundledFamily && !face.Bold && !face.Italic)
+        .ReadBytes();
+
+    /// <summary>Subsets one font file directly through the writer FS-06 §11.2–§11.4 is about.</summary>
+    /// <param name="fontFile">The source font file.</param>
+    /// <param name="retainedGids">The retained gid set, ascending.</param>
+    /// <returns>The subset font file.</returns>
+    private static byte[] Subset(byte[] fontFile, ushort[] retainedGids) =>
+        SfntSubsetWriter.Write(fontFile, retainedGids);
+
+    /// <summary>Subsets the vendored Carlito Regular.</summary>
+    /// <param name="retainedGids">The retained gid set, ascending.</param>
+    /// <returns>The subset font file.</returns>
+    private static byte[] SubsetCarlito(ushort[] retainedGids) => Subset(CarlitoBytes, retainedGids);
+
+    /// <summary>
+    /// Subsets one synthetic face through the public boundary, so the handoff record is the thing
+    /// under test rather than the writer beneath it.
+    /// </summary>
+    /// <param name="fontFile">The source font file.</param>
+    /// <param name="retainedGids">The retained gid set, ascending.</param>
+    /// <returns>The handoff.</returns>
+    private static FontSubset SubsetFace(byte[] fontFile, ushort[] retainedGids)
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+        var face = new ResolvedFont(
+            0,
+            new FontKey(SubsetFaces.Family, Bold: false, Italic: false),
+            SubsetFaces.Family,
+            UsedBold: false,
+            UsedItalic: false,
+            FontSource.UserDir,
+            SubstitutionReason: null,
+            fontFile,
+            Convert.ToHexString(SHA256.HashData(fontFile)).ToLowerInvariant());
+
+        return new FontSubsetter(run.Resolver, run.Builder)
+            .Subset(face, retainedGids, new SortedDictionary<ushort, string>(), Location);
+    }
+
+    /// <summary>The 32 digest bytes of one font file — FS-06 §11.5's pinned first operand.</summary>
+    /// <param name="fontFile">The font file.</param>
+    /// <returns>The digest bytes.</returns>
+    private static byte[] Digest(byte[] fontFile) => SHA256.HashData(fontFile);
+
+    /// <summary>
+    /// A <c>head</c> table's checksum with <c>checkSumAdjustment</c> zeroed — the value the format's
+    /// procedure says belongs in the directory.
+    /// </summary>
+    /// <param name="head">The table bytes.</param>
+    /// <returns>The checksum.</returns>
+    private static uint ChecksumWithZeroedAdjustment(byte[] head)
+    {
+        byte[] zeroed = [.. head];
+        BinaryPrimitives.WriteUInt32BigEndian(zeroed.AsSpan(8), 0);
+        return SubsetFaces.Checksum(zeroed);
+    }
+
+    /// <summary>
+    /// The <c>idRangeOffset</c> of every segment of a subset's format 4 subtable — zero for a delta
+    /// segment, non-zero for one that points into the glyph array.
+    /// </summary>
+    /// <param name="subset">The subset font file.</param>
+    /// <returns>One offset per segment, in segment order.</returns>
+    private static List<int> Format4RangeOffsets(byte[] subset)
+    {
+        byte[] cmap = SubsetFaces.Table(subset, "cmap");
+
+        // The first encoding record's subtable, which the writer always files under platform 3 /
+        // encoding 1 and always writes as format 4.
+        int subtable = (int)BinaryPrimitives.ReadUInt32BigEndian(cmap.AsSpan(8));
+        BinaryPrimitives.ReadUInt16BigEndian(cmap.AsSpan(subtable)).ShouldBe((ushort)4);
+
+        int segmentCount = BinaryPrimitives.ReadUInt16BigEndian(cmap.AsSpan(subtable + 6)) / 2;
+        int rangeOffsets = subtable + 14 + (6 * segmentCount) + 2;
+
+        var offsets = new List<int>(segmentCount);
+        for (int segment = 0; segment < segmentCount; segment++)
+        {
+            offsets.Add(BinaryPrimitives.ReadUInt16BigEndian(cmap.AsSpan(rangeOffsets + (segment * 2))));
+        }
+
+        return offsets;
+    }
+}

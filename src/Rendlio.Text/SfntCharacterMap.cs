@@ -164,6 +164,159 @@ internal readonly struct SfntCharacterMap
         };
     }
 
+    /// <summary>
+    /// Every code point of the chosen subtable that maps to one of <paramref name="glyphIds"/>, in
+    /// ascending code-point order — FS-06 §11.4's "every retained gid's original code point(s)".
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>The chosen subtable, not the union of them.</b> A font routinely ships several Unicode
+    /// subtables describing the same mapping, and <see cref="Read"/> already states which one this
+    /// front reads and why (FS-06 §4's preference rule). Enumerating a different set here would put
+    /// a second answer to <c>gid(c)</c> in one assembly: a code point this walk found in a subtable
+    /// <see cref="GlyphId"/> does not read would reach the subset's <c>cmap</c> while the shaper
+    /// never saw it.
+    /// </para>
+    /// <para>
+    /// <b>The walk and the lookup agree by construction.</b> Both formats index by an ascending,
+    /// non-overlapping range list, and <see cref="GlyphId"/> binary-searches for the <em>first</em>
+    /// range that ends at or above the code point — so a malformed subtable whose ranges overlap
+    /// resolves a shared code point to the earlier range. This walk clamps each range's start past
+    /// the previous range's end, which reproduces that exactly, rather than reporting a mapping the
+    /// lookup would never return. Strictly ascending range ends are required outright, because the
+    /// binary search has no meaning without them and admitting them would leave the walk unbounded.
+    /// </para>
+    /// <para>
+    /// A zero glyph id is skipped: in a <c>cmap</c> zero means "no glyph", which is the format's own
+    /// rule and the one <see cref="GlyphId"/> applies. So gid 0 — retained by FS-06 §11.1 in every
+    /// subset — contributes no code point unless the font deliberately maps one to it.
+    /// </para>
+    /// </remarks>
+    /// <param name="glyphIds">The glyph ids to report mappings for.</param>
+    /// <returns>Ascending <c>(code point, glyph id)</c> pairs; empty when no subtable is eligible.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="glyphIds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="SfntFormatException">
+    /// The subtable's range ends do not ascend strictly, it is malformed, or it names a glyph id
+    /// above 65535.
+    /// </exception>
+    internal IReadOnlyList<(int CodePoint, ushort GlyphId)> Mappings(IReadOnlySet<ushort> glyphIds)
+    {
+        ArgumentNullException.ThrowIfNull(glyphIds);
+
+        List<(int CodePoint, ushort GlyphId)> mappings = [];
+        if (glyphIds.Count == 0)
+        {
+            return mappings;
+        }
+
+        switch (_format)
+        {
+            case Format4:
+                WalkFormat4(glyphIds, mappings);
+                break;
+            case Format12:
+                WalkFormat12(glyphIds, mappings);
+                break;
+            default:
+                break;
+        }
+
+        return mappings;
+    }
+
+    private void WalkFormat4(IReadOnlySet<ushort> glyphIds, List<(int CodePoint, ushort GlyphId)> mappings)
+    {
+        int segmentCount = _cmap.ReadUInt16(_subtable + 6) / 2;
+        int endCodes = _subtable + 14;
+        int startCodes = endCodes + (segmentCount * 2) + 2;
+        int idDeltas = startCodes + (segmentCount * 2);
+        int idRangeOffsets = idDeltas + (segmentCount * 2);
+
+        int previousEnd = -1;
+        for (int segment = 0; segment < segmentCount; segment++)
+        {
+            int end = _cmap.ReadUInt16(endCodes + (segment * 2));
+            if (end <= previousEnd)
+            {
+                throw new SfntFormatException(
+                    $"The format 4 cmap subtable's segment {segment} ends at U+{end:X4}, at or below "
+                    + $"the U+{previousEnd:X4} of the segment before it; the ends must ascend.");
+            }
+
+            // The segment's own start is what the glyph-array index is measured from, so it is read
+            // once and the clamp lives beside it rather than inside the arithmetic.
+            int segmentStart = _cmap.ReadUInt16(startCodes + (segment * 2));
+            int start = Math.Max(segmentStart, previousEnd + 1);
+            previousEnd = end;
+
+            short delta = _cmap.ReadInt16(idDeltas + (segment * 2));
+            int rangeOffset = _cmap.ReadUInt16(idRangeOffsets + (segment * 2));
+
+            for (int codePoint = start; codePoint <= end; codePoint++)
+            {
+                ushort glyph;
+                if (rangeOffset == 0)
+                {
+                    glyph = (ushort)(codePoint + delta);
+                }
+                else
+                {
+                    int slot = idRangeOffsets + (segment * 2) + rangeOffset
+                        + ((codePoint - segmentStart) * 2);
+                    ushort stored = _cmap.ReadUInt16(slot);
+                    glyph = stored == 0 ? (ushort)0 : (ushort)(stored + delta);
+                }
+
+                if (glyph != 0 && glyphIds.Contains(glyph))
+                {
+                    mappings.Add((codePoint, glyph));
+                }
+            }
+        }
+    }
+
+    private void WalkFormat12(IReadOnlySet<ushort> glyphIds, List<(int CodePoint, ushort GlyphId)> mappings)
+    {
+        int groupCount = (int)_cmap.ReadUInt32(_subtable + 12);
+        int groups = _subtable + 16;
+
+        long previousLast = -1;
+        for (int index = 0; index < groupCount; index++)
+        {
+            int group = groups + (index * 12);
+            long first = _cmap.ReadUInt32(group);
+            long last = _cmap.ReadUInt32(group + 4);
+            uint startGlyph = _cmap.ReadUInt32(group + 8);
+
+            if (last <= previousLast)
+            {
+                throw new SfntFormatException(
+                    $"The format 12 cmap subtable's group {index} ends at U+{last:X4}, at or below "
+                    + $"the U+{previousLast:X4} of the group before it; the ends must ascend.");
+            }
+
+            long groupFirst = first;
+            first = Math.Max(first, previousLast + 1);
+            previousLast = last;
+
+            for (long codePoint = first; codePoint <= Math.Min(last, MaxCodePoint); codePoint++)
+            {
+                long glyph = startGlyph + (codePoint - groupFirst);
+                if (glyph > ushort.MaxValue)
+                {
+                    throw new SfntFormatException(
+                        $"The format 12 cmap subtable maps U+{codePoint:X4} to glyph {glyph}; a font "
+                        + "has at most 65536 glyphs.");
+                }
+
+                if (glyph != 0 && glyphIds.Contains((ushort)glyph))
+                {
+                    mappings.Add(((int)codePoint, (ushort)glyph));
+                }
+            }
+        }
+    }
+
     private static bool IsUnicodeEncoding(int platform, int encoding) =>
         platform switch
         {

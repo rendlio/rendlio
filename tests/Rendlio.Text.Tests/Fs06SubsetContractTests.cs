@@ -161,6 +161,28 @@ public sealed class Fs06SubsetContractTests
     }
 
     [Fact]
+    public void The_implementation_computes_the_tag_this_file_reads_out_of_the_clause()
+    {
+        // The sentence above this suite's own <see cref="PinnedTag"/> said what would happen once
+        // `Rendlio.Text` shipped §11: its tag for these inputs is this string or one of them is
+        // wrong. This is that assertion. It is deliberately two independent expressions of one
+        // clause — this file's <see cref="Tag"/> was written from the prose before any
+        // implementation existed, and `FontSubsetter.SubsetTag` was written from the prose after —
+        // so agreement here is agreement about §11.5 and not a capture of either.
+        FontSubsetter.SubsetTag(RawDigestBytes(), RetainedGids).ShouldBe(PinnedTag);
+    }
+
+    [Fact]
+    public void The_implementation_refuses_the_operand_widths_the_clause_forecloses()
+    {
+        // §11.5's first operand is 32 bytes because it is a SHA-256 digest. The hex-text reading it
+        // forecloses is 64 bytes long, so handing those bytes over is the mistake the clause names,
+        // and it is refused rather than hashed into a plausible six letters.
+        Should.Throw<ArgumentException>(() => FontSubsetter.SubsetTag(HexTextBytes(), RetainedGids))
+            .Message.ShouldContain("32 raw digest bytes");
+    }
+
+    [Fact]
     public void Each_rejected_reading_of_the_operands_yields_a_different_tag()
     {
         // §11.5 justifies pinning with "a tag derived two ways is two tags". This is that
