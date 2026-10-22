@@ -49,6 +49,45 @@ internal static class CarlitoTables
     /// <summary><c>.notdef</c> — the placeholder FS-06 §6.7 counts.</summary>
     internal const ushort Notdef = 0;
 
+    /// <summary><c>cmap</c>: U+00E9 LATIN SMALL LETTER E WITH ACUTE.</summary>
+    /// <remarks>
+    /// Also what <c>e</c> + U+0301 shapes to — the face composes the pair into this one glyph, which
+    /// is the case FS-06 §6.4 uses to explain why its coverage test is over shaped clusters rather
+    /// than characters, and the case FS-06 OPEN-14's tiebreak exists for.
+    /// </remarks>
+    internal const ushort SmallEAcute = 2007;
+
+    /// <summary>The code point <see cref="SmallEAcute"/> is mapped from — its only one.</summary>
+    internal const int SmallEAcuteCodePoint = 0x00E9;
+
+    /// <summary>
+    /// The code point <see cref="FiLigature"/> is mapped from: U+FB01 LATIN SMALL LIGATURE FI, its
+    /// only one.
+    /// </summary>
+    /// <remarks>
+    /// Worth naming because it is what makes FS-06 §11.4 and §11.6 complementary rather than
+    /// redundant: the retained <c>cmap</c> lets the glyph extract as U+FB01, and the §11.6
+    /// <c>gid → unicode</c> map is what makes it extract as <c>f</c> + <c>i</c>.
+    /// </remarks>
+    internal const int FiLigatureCodePoint = 0xFB01;
+
+    /// <summary><c>maxp.numGlyphs</c> — the count FS-06 §11.3's kept ids are indices into.</summary>
+    internal const int GlyphCount = 2783;
+
+    /// <summary>
+    /// The glyphs <see cref="FiLigature"/> is a composite of, read out of its <c>glyf</c> record's
+    /// component list.
+    /// </summary>
+    /// <remarks>
+    /// No <c>cmap</c> maps any of the three and no shaped run ever names one, so they are exactly
+    /// the glyphs a subset that skipped FS-06 §11.3's composite closure would empty — leaving the
+    /// ligature's id and record in place and painting nothing.
+    /// </remarks>
+    internal static IReadOnlyList<ushort> FiLigatureComponents { get; } = [75, 193, 2781];
+
+    /// <summary><c>hmtx</c> advance of <see cref="SmallEAcute"/>.</summary>
+    internal const int AdvanceSmallEAcute = 1019;
+
     /// <summary><c>hmtx</c> advance of <see cref="CapitalA"/>, before kerning.</summary>
     internal const int AdvanceA = 1185;
 

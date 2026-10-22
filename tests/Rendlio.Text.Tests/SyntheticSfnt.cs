@@ -597,6 +597,132 @@ internal static class SyntheticSfnt
         return name.ToArray();
     }
 
+    /// <summary>
+    /// A format 12 subtable: each group maps a contiguous code-point range onto a contiguous glyph
+    /// range. The format needed above U+FFFF, and the one FS-06 §11.2 adds beside format 4 when a
+    /// retained mapping is up there.
+    /// </summary>
+    /// <remarks>
+    /// No terminating group: unlike format 4, format 12 describes exactly what it lists. Groups must
+    /// be given ascending and non-overlapping, as the format requires.
+    /// </remarks>
+    /// <param name="groups">First and last code point, and the glyph the first maps to.</param>
+    /// <returns>The subtable bytes.</returns>
+    internal static byte[] SegmentedCoverageSubtable(params (int First, int Last, int StartGlyph)[] groups)
+    {
+        Writer subtable = new();
+        subtable.UInt16(12);
+        subtable.UInt16(0);                                 // reserved
+        subtable.UInt32((uint)(16 + (groups.Length * 12))); // length
+        subtable.UInt32(0);                                 // language
+        subtable.UInt32((uint)groups.Length);
+        foreach ((int first, int last, int startGlyph) in groups)
+        {
+            subtable.UInt32((uint)first);
+            subtable.UInt32((uint)last);
+            subtable.UInt32((uint)startGlyph);
+        }
+
+        return subtable.ToArray();
+    }
+
+    /// <summary>
+    /// A simple glyph outline with one square contour, whose only purpose is to be a distinguishable
+    /// number of bytes that FS-06 §11.3 either keeps or empties.
+    /// </summary>
+    /// <remarks>
+    /// A real TrueType outline: <c>numberOfContours</c> 1, the bounding box, one end point, no
+    /// instructions, four on-curve points as 8-bit deltas. Written out rather than faked because
+    /// <c>SfntGlyphSource</c> reads <c>numberOfContours</c> to tell a composite from a simple glyph,
+    /// and a rasterizer that reloads the subset reads the rest.
+    /// </remarks>
+    /// <param name="size">The square's side in design units, which also makes each glyph distinct.</param>
+    /// <returns>The outline record.</returns>
+    internal static byte[] SimpleGlyph(int size)
+    {
+        Writer glyph = new();
+        glyph.Int16(1);                 // numberOfContours
+        glyph.Int16(0);                 // xMin
+        glyph.Int16(0);                 // yMin
+        glyph.Int16(size);              // xMax
+        glyph.Int16(size);              // yMax
+        glyph.UInt16(3);                // endPtsOfContours[0] — four points
+        glyph.UInt16(0);                // instructionLength
+        glyph.Bytes([0x01, 0x01, 0x01, 0x01]);      // flags: on-curve, x and y as 16-bit signed
+        glyph.Int16(0);
+        glyph.Int16(size);
+        glyph.Int16(0);
+        glyph.Int16(-size);             // x deltas
+        glyph.Int16(0);
+        glyph.Int16(0);
+        glyph.Int16(size);
+        glyph.Int16(0);                 // y deltas
+        return glyph.ToArray();
+    }
+
+    /// <summary>
+    /// A composite glyph outline drawn out of other glyphs — the shape FS-06 §11.3's retained
+    /// closure exists for.
+    /// </summary>
+    /// <param name="components">The component glyph ids, placed at the origin.</param>
+    /// <returns>The outline record.</returns>
+    internal static byte[] CompositeGlyph(params ushort[] components)
+    {
+        Writer glyph = new();
+        glyph.Int16(-1);                // numberOfContours < 0 — composite
+        glyph.Int16(0);
+        glyph.Int16(0);
+        glyph.Int16(500);
+        glyph.Int16(500);
+        for (int index = 0; index < components.Length; index++)
+        {
+            // ARGS_ARE_XY_VALUES (0x0002), plus MORE_COMPONENTS (0x0020) on all but the last. The
+            // arguments are 8-bit because ARG_1_AND_2_ARE_WORDS is not set, which is the branch
+            // SfntGlyphSource's component walk has to measure correctly.
+            glyph.UInt16(index == components.Length - 1 ? 0x0002 : 0x0022);
+            glyph.UInt16(components[index]);
+            glyph.Bytes([0, 0]);        // dx, dy
+        }
+
+        return glyph.ToArray();
+    }
+
+    /// <summary>
+    /// A <c>glyf</c> table and the short-format <c>loca</c> that indexes it, over one outline per
+    /// glyph.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Short format, matching the <c>indexToLocFormat</c> of 0 that <see cref="Head(ushort)"/>
+    /// writes, so the pair drops into a synthetic face with no patching. The format stores half of
+    /// each offset, which the four-byte alignment below keeps expressible. The vendored Carlito is
+    /// long-format, so between them the two <c>loca</c> widths <c>SfntGlyphSource</c> reads are both
+    /// exercised — a synthetic face that mirrored the vendored one would leave one of them unread.
+    /// </para>
+    /// <para>
+    /// An empty outline is an empty entry, which is how a real font spells a space and how FS-06
+    /// §11.3 spells an unused glyph.
+    /// </para>
+    /// </remarks>
+    /// <param name="outlines">One outline record per glyph, in glyph-id order.</param>
+    /// <returns>The two tables.</returns>
+    internal static (byte[] Glyf, byte[] Loca) Outlines(params byte[][] outlines)
+    {
+        Writer glyf = new();
+        Writer loca = new();
+        int cursor = 0;
+        foreach (byte[] outline in outlines)
+        {
+            loca.UInt16(cursor / 2);
+            glyf.Bytes(outline);
+            glyf.Pad(Aligned(outline.Length) - outline.Length);
+            cursor += Aligned(outline.Length);
+        }
+
+        loca.UInt16(cursor / 2);
+        return (glyf.ToArray(), loca.ToArray());
+    }
+
     /// <summary>A Windows-platform BMP <c>name</c> record's string bytes: UTF-16BE.</summary>
     /// <param name="text">The string.</param>
     /// <returns>The encoded bytes.</returns>
