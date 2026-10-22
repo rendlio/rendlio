@@ -338,14 +338,16 @@ public sealed class VertAlignTests
     }
 
     [Fact]
-    public void A_superscript_run_that_lost_its_glyph_carries_both_entries()
+    public void A_superscript_run_that_lost_its_glyph_carries_one_entry_per_decision()
     {
         using var run = new ShaperRun(TestOptions.Default);
 
-        // The two decisions are independent and each says what it did: §6.4's chain could not draw
-        // U+4E2D with anything, so §6.7 reports the shaping as approximated and warns; §7 placed the
-        // run exactly where the FS says, so it reports rendered. A status that collapsed the two
-        // would attribute one stage's deviation to the other.
+        // The three decisions are independent and each says what it did: §6.4's chain could not draw
+        // U+4E2D with anything, so §6.7 reports the shaping as approximated and warns; §10 reports the
+        // same character as an uncovered script, which is a statement about what the resolved fonts
+        // cover and settles nothing about either of the others; §7 placed the run exactly where the FS
+        // says, so it reports rendered. A status that collapsed any two of them would attribute one
+        // stage's deviation to another.
         ShapedLine line = run.Shape(ShapedRuns.Of("\u4E2D", vertAlign: VertAlignKind.Superscript));
 
         IrTextOp op = line.Ops.ShouldHaveSingleItem();
@@ -357,6 +359,7 @@ public sealed class VertAlignTests
         run.Warnings(TextWarnings.MissingGlyphs).ShouldHaveSingleItem();
         run.FeatureEntries.ShouldBe(
         [
+            (Features.F_TXT_Cjk, FeatureStatus.Unsupported),
             (Features.F_TXT_Resolution, FeatureStatus.Rendered),
             (Features.F_TXT_Shaping, FeatureStatus.Approximated),
             (Features.F_TXT_Vertalign, FeatureStatus.Rendered),
