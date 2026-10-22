@@ -63,6 +63,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Playground.Api\Rendlio.Playground.Api.csproj" />
+    <!-- The FS-16 §13 service integration suite (Integration/) runs the REAL FS-16 §4 consumer and
+         the REAL §6 retention sweep beside the API, over one Azurite, so that a row asserts the
+         deployed composition rather than a copy of it. Both are sibling lane projects and neither
+         adds a package id to this project's graph: the worker's are Azure.Storage.* and the
+         OpenTelemetry trio, the cleanup job's is Azure.Storage.Blobs, and every one of those is
+         already here — directly or centrally-transitively — through the API. So the licence gate's
+         projects-only rows for this directory are unchanged, and packages.lock.json gains project
+         entries rather than package ones. -->
+    <ProjectReference Include="..\..\..\converter-worker\src\Rendlio.Playground.Worker\Rendlio.Playground.Worker.csproj" />
+    <ProjectReference Include="..\..\jobs\playground-cleanup\src\Rendlio.Playground.Cleanup\Rendlio.Playground.Cleanup.csproj" />
   </ItemGroup>
 
 </Project>

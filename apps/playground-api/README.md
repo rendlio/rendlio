@@ -140,6 +140,65 @@ hard failure would leave every future work item's mandatory gate red for a reaso
 caused. `apps-ci.yml`'s `playground` job runs Azurite as a service container, and `AzuriteGuardTests`
 — which needs no emulator itself — fails if a CI run could ever produce a skip.
 
+### The FS-16 §13 service integration suite
+
+`Integration/` under this suite is the **service integration suite**: all fifteen FS-16 §13 fixture
+rows, driven end to end against one real Azurite — the real API on a loopback port, the real §4
+consumer beside it, the real CLI as a child process, real blobs in the §6 containers, a real message
+on the §4 queue, and the §3.2 status route read back over HTTP.
+
+```bash
+docker run --rm -p 10000-10002:10000-10002 mcr.microsoft.com/azure-storage/azurite:3.34.0
+dotnet test apps/apps.sln --filter "Suite=integration"
+```
+
+Three things are substituted and nothing else is: Cloudflare's siteverify (an
+`HttpMessageHandler`, because §13 says "mocked siteverify"), the SAS **minter** (Azurite issues a
+user-delegation key only in OAuth mode, so a real signature stays the staging leg's — B2-18/B2-20),
+and the §7 `emails` port (the worker has no Azure adapter for it yet). Every other layer is the
+deployed one, composed by `PlaygroundApiHost.Build` and `WorkerHost.Build` themselves.
+
+`Integration/fixtures/<fixture-id>/README.md` is the ledger — one directory per row, carrying the
+row quoted verbatim and the argument for how the suite drives it. `FixtureLedgerTests` fails the
+build if a row has no directory, a directory has no row, a row has no test class, or a test class
+sits outside the `Suite=integration` filter or outside the collection that owns the emulator. It
+needs no emulator itself, which is the point: those are the assertions that must still hold on the
+day storage is missing.
+
+**Two deviations from the B2 plan, recorded rather than silent.** FS-16 §13 puts the fixtures at
+`playground/tests/fixtures/`, a path the FS-00 §4 monorepo layout does not have — this tree is the
+documented fallback, inside the lane directory and CODEOWNERS-covered, with the fixture ids kept
+exactly. And the plan said "Testcontainers/Azurite" where this suite takes an **already-running**
+emulator: `tools/linux-gate`'s container mounts no Docker socket and runs this same solution, so a
+Testcontainers rung would paint that mandatory gate red on every later change here. Same
+emulator either way; only who starts it differs. `Integration/fixtures/README.md` carries both.
+
+**Two rows run behind a stub hook until swap day** — `play-hostile-zipbomb` (`PLAY_STUB_EXIT=4`) and
+`play-timeout-file` (`PLAY_STUB_SLEEP_MS`) — because the FS-01 fixtures they name live under
+`spec/fixtures/SEC/`, which this lane may not read from. The hooks reach the child through
+`CliRunner`'s environment parameter and never through this process's environment: the deployed
+worker scrubs `PLAY_*` out of every child by design, and its own suite asserts that it does. Each of
+those two READMEs carries a `## Swap day` section, and `FixtureLedgerTests` checks that no other row
+claims one.
+
+**Sharing, and why it is not laziness.** A row's assertions share one composed stack
+(`SharedStacks`), because a stack is two hosts plus a set of Azure SDK clients whose connections
+live until the process ends. Building one per assertion put forty-six of them against one emulator
+and the run degraded until a POST that normally answers in milliseconds stalled past the caller's
+hundred-second timeout — measured: nineteen minutes and three lost rows, against two minutes for the
+same forty-six assertions afterwards. What a §13 row varies is the INPUT, not the composition, so
+the sharing costs no coverage; what it does cost is that anything counted has to be counted per JOB,
+which is what `ServiceStack.GrantsFor` and `RecordingEmailQueue.BodiesFor` are for. Three rows keep
+a stack of their own and say why: `play-rate-limit-11th` (the counter table IS its subject),
+`play-killswitch-body` (it mutates a setting on a running server) and `play-poison-message` (it
+drives the dequeue ladder by hand).
+
+**The promote gate.** `--filter "Suite=integration"` selects exactly these rows, which is the
+selection an ops workflow uses to promote `play-staging` to `play-prod`. The wiring is the ops
+repo's — this repository has no subscription access and must not acquire one — and what lives here
+is the suite, its selector, and the test that keeps a row from falling outside the selector by
+accident.
+
 ---
 
 ## Running it locally

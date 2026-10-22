@@ -209,8 +209,25 @@
           "Rendlio.Playground.Telemetry": "[1.0.0, )"
         }
       },
+      "rendlio.playground.cleanup": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Storage.Blobs": "[12.29.1, )"
+        }
+      },
       "rendlio.playground.telemetry": {
         "type": "Project"
+      },
+      "rendlio.playground.worker": {
+        "type": "Project",
+        "dependencies": {
+          "Azure.Storage.Blobs": "[12.29.1, )",
+          "Azure.Storage.Queues": "[12.27.1, )",
+          "OpenTelemetry": "[1.18.0, )",
+          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.18.0, )",
+          "OpenTelemetry.Extensions.Hosting": "[1.18.0, )",
+          "Rendlio.Playground.Telemetry": "[1.0.0, )"
+        }
       },
       "Azure.Data.Tables": {
         "type": "CentralTransitive",

@@ -130,14 +130,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests) and for the
-    # FS-16 §6 retention job's storage rows (apps/playground-api/jobs/playground-cleanup). Same
-    # image and same ports as the licence-service job above, which is what
+    # Azurite for the FS-16 §6 read tests (BlobJobStoreTests, JobStatusAzuriteTests), for the
+    # FS-16 §6 retention job's storage rows (apps/playground-api/jobs/playground-cleanup), and for
+    # the FS-16 §13 service integration suite. The ports are Azurite's defaults, which is what
     # `UseDevelopmentStorage=true` resolves to, so the suite needs no configuration here.
     #
-    # Both take the emulator as given rather than starting their own — a Testcontainers rung would
-    # need a Docker daemon, which tools/linux-gate's SDK image does not have, and that gate runs
-    # the same solution.
+    # All three take the emulator as given rather than starting their own — a Testcontainers rung
+    # would need a Docker daemon, which tools/linux-gate's SDK image does not have, and that gate
+    # runs the same solution.
     #
     # It stays true that this workflow needs NO secret and NO azure/login: an emulator is local, and
     # nothing in the suite may reach a cloud endpoint. What the emulator canNOT do is issue a user
@@ -145,8 +145,11 @@ jobs:
     # carrying oid/tid), so the SAS *signature* is not exercised here — its policy is asserted
     # without a network in UserDelegationSasTests, and acceptance is B2-18/B2-20's.
     #
-    # The blob port is the only one this lane uses today; all three are mapped so the next lane-B
-    # test that needs a queue does not also have to change CI.
+    # ALL THREE PORTS ARE LIVE AS OF THE §13 SUITE, and were mapped ahead of it for exactly this
+    # reason: 10000 is the §6 containers, 10001 the §4 conversions and §7 emails queues, and 10002
+    # the §8.2 rate-limit counter table. An emulator serving only blobs would let the suite past its
+    # skip and then fail every queue row on a raw RequestFailedException, which is why
+    # ServiceEmulator's probe asks all three rather than inheriting AzuriteStorage's blob-only one.
     services:
       azurite:
         image: mcr.microsoft.com/azure-storage/azurite:3.34.0
@@ -192,13 +195,28 @@ jobs:
       # this leg does not run is a row nothing runs. `RealLegRosterTests` asserts the same thing
       # from inside — nothing may skip when KIND=stub — so a green count here is a complete one.
       #
-      # It is the whole SOLUTION, so this step also runs the playground API's fixture suite and the
-      # cleanup job's. CLEANUP_REQUIRE_STORAGE is the same argument as the roster above, aimed at
-      # the other skip mechanism in this solution: the cleanup suite's storage rows skip when no
-      # Azurite answers, and this variable makes `StorageCoverageTests` fail the run instead — so
-      # a service container that failed to start cannot leave the FS-16 §6 semantics unasserted
-      # behind a green tick. Deliberately not in the PLAY_* family: that is the services'
-      # operational namespace, and this is the suite's own configuration, like CLI_UNDER_TEST.
+      # It is the whole SOLUTION, so this step also runs the playground API's fixture suite, the
+      # FS-16 §13 service integration suite and the cleanup job's rows. CLEANUP_REQUIRE_STORAGE is
+      # the same argument as the roster above, aimed at the other skip mechanism in this solution:
+      # the cleanup suite's storage rows skip when no Azurite answers, and this variable makes
+      # `StorageCoverageTests` fail the run instead — so a service container that failed to start
+      # cannot leave the FS-16 §6 semantics unasserted behind a green tick. Deliberately not in the
+      # PLAY_* family: that is the services' operational namespace, and this is the suite's own
+      # configuration, like CLI_UNDER_TEST.
+      #
+      # The §13 suite needs no variable at all here: it skips only when no emulator answers AND the
+      # run is not GITHUB_ACTIONS, so on this runner it can only run or go red — AzuriteGuardTests
+      # and FixtureLedgerTests, neither of which needs an emulator, are what hold that. It also runs
+      # the real CLI as a child process and finds it beside this solution's build output, which is
+      # why nothing here has to point PLAY_CLI_CONVERT at the published stub the way the step above
+      # points CLI_UNDER_TEST.
+      #
+      # THE PROMOTE GATE IS THIS SUITE, SELECTED BY TRAIT. An ops workflow moving play-staging to
+      # play-prod runs `dotnet test apps/apps.sln --filter "Suite=integration"` — the same rows, the
+      # same assertions. That wiring lives in Rendlio/ops, because promoting a revision needs
+      # subscription access this repository does not have and must not acquire (see the header). No
+      # separate step here: on a pull request the rows run as part of the solution, which is what
+      # makes the gate's own contents reviewed before anything is promoted with them.
       - name: CLI conformance suite (stub leg)
         env:
           CLI_UNDER_TEST_KIND: stub

@@ -92,6 +92,13 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Rendlio.Playground.Worker.Tests" />
+    <!-- The FS-16 §13 service integration suite (apps/playground-api/tests/.../Integration/) composes
+         this worker beside the API against one Azurite, through WorkerHost.Build and its documented
+         ICliRunner / WorkerSettings seams. It lives in the API's test project rather than in one of
+         its own because a new project directory under either lane root would have to be named in
+         every one of the 44 spec/dependency-policy.json rows this lane's pin group serves
+         (tools/licence-gate.Tests), and spec/ is the engine's tree (apps/README.md rule 1). -->
+    <InternalsVisibleTo Include="Rendlio.Playground.Api.Tests" />
   </ItemGroup>
 
 </Project>
