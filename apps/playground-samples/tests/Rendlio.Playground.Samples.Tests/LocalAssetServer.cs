@@ -74,8 +74,8 @@ internal sealed class LocalAssetServer : IDisposable
     /// five runs</b>, every one of them <c>TaskCanceledException: the configured HttpClient.Timeout
     /// of 30 seconds elapsing</c>, not one of them an assertion, and every one of them one of the
     /// two rows in <see cref="ColdCacheRenderTests"/> - which were, of the 81 rows this assembly had
-    /// when that was measured, the only two that made an HTTP request. (It has 88 now, and five of
-    /// them do: the guard rows below added three.) The same five runs with the spinners gone: 405
+    /// when that was measured, the only two that made an HTTP request. (It has 89 now, and six of
+    /// them do: the guard rows below added four.) The same five runs with the spinners gone: 405
     /// executions, no failure, slowest such row 1.9 seconds. That is the whole shape of the
     /// defect - the rows are green whenever the box is quiet, and the load is the only
     /// variable.</para>
