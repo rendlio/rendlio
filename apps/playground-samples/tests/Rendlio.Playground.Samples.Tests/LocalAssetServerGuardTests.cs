@@ -159,7 +159,19 @@ public sealed class LocalAssetServerGuardTests
         // unread is a reset, which the peer meets as "forcibly closed by the remote host" while it
         // is reading a response the server had already written — 160 seconds into a whole-solution
         // run, once (LocalAssetServer.RequestTimeout has it). Deleting the Shutdown call costs
-        // nothing on a quiet box, which is exactly why it is counted.
+        // nothing on a quiet box, which is exactly why it is recorded.
+        //
+        // Wait for the connection FIRST, and note that this is an ordering and not a deadline. The
+        // half-close happens after the last body byte, and a Content-Length response completes on
+        // that byte — so the fetch above can return while the server's continuation is still short
+        // of the assignment, and reading it here without this await reports a missing half-close
+        // that is present and correct. That failure is this row's own subject with the sign
+        // flipped, and it is measured: LocalAssetServer.HalfClosed has the numbers.
+        Task answered = server.LastAnswered.ShouldNotBeNull(
+            "the server answered the fetch above, so it accepted a connection to wait for");
+
+        await answered;
+
         server.HalfClosed.ShouldBe(
             SocketShutdown.Send,
             "the connection that served the fetch above was closed without its sending half being "
@@ -203,9 +215,21 @@ public sealed class LocalAssetServerGuardTests
                 + "followed it was never accepted");
         }
 
-        // And the silent one really was still connected while that happened — otherwise this row
-        // would pass against the very serial loop it exists to forbid.
-        silent.Connected.ShouldBeTrue("the silent peer hung up, so nothing was being held open");
+        // And that the silent peer was still being held — without this the row would pass in the
+        // one case it exists to exclude. Give the server a read deadline (the regression
+        // The_only_clock_that_may_end_a_fetch_in_this_fixture_is_the_clients forbids) and it closes
+        // the silent connection when that fires; a serial loop then reaches the fetch, the
+        // assertion above passes, and the two guard rows cover for each other.
+        //
+        // Poll rather than TcpClient.Connected, which is a flag cached as of the last I/O on the
+        // socket: no I/O ever happens on this one after ConnectAsync, so Connected reads true
+        // whatever the server has since done to the connection. SelectRead goes to the socket and
+        // is true when there is data OR an end-of-stream pending, so false is the actual claim here
+        // — nothing sent, and nothing closed from the other end.
+        silent.Client.Poll(0, SelectMode.SelectRead).ShouldBeFalse(
+            "the server closed the silent peer instead of holding it, so this row proves nothing "
+            + "about a connection costing only itself");
+        silent.Client.Available.ShouldBe(0, "the silent peer was sent something, so it is not silent");
     }
 
     [Fact]

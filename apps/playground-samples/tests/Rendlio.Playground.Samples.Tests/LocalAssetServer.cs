@@ -38,12 +38,14 @@ namespace Rendlio.Playground.Samples.Tests;
 /// of the box. It is a co-tenancy decision and <b>not</b> the fix for anything - say so plainly,
 /// because the measurement in <see cref="RequestTimeout"/> says the same: the two rows that redden
 /// under load redden capped and uncapped alike, and the deadline is what stopped them. What the cap
-/// is for: xUnit's default is one collection per core, four of this assembly's ten collections
-/// generate a gallery by spawning the CLI six times, and this project's boxes routinely run several
-/// of these suites at once, one per worktree. A quarter is what the sibling lane arrived at by
-/// measurement on this same box, and it is the same number here so that one number moves when the
-/// box changes. On this 24-core box it takes 8 concurrent collections down to 6 and so changes
-/// almost nothing; where it bites is a small runner, and that is the point - 4 cores resolve to 1.
+/// is for: xUnit's default is one collection per core, and four of this assembly's nine
+/// collections generate a gallery by spawning the CLI six times - the shared one behind
+/// <see cref="GeneratedGallery"/>, plus <c>CommandLineTests</c>, <c>DeterminismTests</c> and
+/// <c>PlaceholderMarkingTests</c>. This project's boxes routinely run several of these suites at
+/// once, one per worktree. A quarter is what the sibling lane arrived at by measurement on
+/// this same box, and it is the same number here so that one number moves when the box changes. On
+/// this 24-core box it takes those nine concurrent collections down to six and so changes almost
+/// nothing; where it bites is a small runner, and that is the point - 4 cores resolve to 1.
 /// It was NOT measured to remove a failure in this assembly, and nothing here claims it was.</para>
 /// </remarks>
 internal sealed class LocalAssetServer : IDisposable
@@ -71,8 +73,10 @@ internal sealed class LocalAssetServer : IDisposable
     /// 24-core Windows box also carrying 32 spinning processes: <b>ten failures, spread across all
     /// five runs</b>, every one of them <c>TaskCanceledException: the configured HttpClient.Timeout
     /// of 30 seconds elapsing</c>, not one of them an assertion, and every one of them one of the
-    /// two rows in <see cref="ColdCacheRenderTests"/> - which are the only two of this assembly's 81
-    /// that make an HTTP request. The same five runs with the spinners gone: 405 executions, no
+    /// two rows in <see cref="ColdCacheRenderTests"/> - which were, of the 81 rows this assembly had
+    /// when that was measured, the only two that made an HTTP request. (It has 88 now, and five of
+    /// them do: the guard rows below added three.) The same five runs with the spinners gone: 405
+    /// executions, no
     /// failure, slowest such row 1.9 seconds. That is the whole shape of the defect - the rows are
     /// green whenever the box is quiet, and the load is the only variable.</para>
     /// <para><b>And the load does not have to be arranged.</b> Two further cells of the same matrix
@@ -170,10 +174,14 @@ internal sealed class LocalAssetServer : IDisposable
     /// Read by <c>LocalAssetServerGuardTests</c> off a server that has really answered a request,
     /// rather than off a <see cref="TcpClient"/> the guard built itself: what regresses is this
     /// class assigning one of them, and a guard that inspected its own socket would survive that
-    /// unchanged. Written once per accepted connection and read after a single request, so the
-    /// publication is ordered by the await that request completes on. Connections are answered
-    /// concurrently, so on a server that has taken more than one this is whichever landed last -
-    /// which is why the row that reads it makes exactly one request.
+    /// unchanged.
+    /// <para><b>Why this one needs no <see cref="LastAnswered"/> and
+    /// <see cref="HalfClosed"/> does.</b> This is assigned BEFORE the response exists, so a caller
+    /// holding a response is holding proof that the assignment already happened - the fetch itself
+    /// is the ordering. <see cref="HalfClosed"/> is assigned AFTER the last body byte and has no
+    /// such luck; its remarks carry its own argument rather than borrowing this one. Connections are
+    /// answered concurrently, so on a server that has taken more than one this is whichever landed
+    /// last - which is why the row that reads it makes exactly one request.</para>
     /// </remarks>
     internal (int Receive, int Send, LingerOption? Linger)? AcceptedLimits { get; private set; }
 
@@ -185,12 +193,36 @@ internal sealed class LocalAssetServer : IDisposable
     /// The guard's own check that the graceful shutdown in <see cref="AnswerAsync"/> is still there
     /// and still on the sending half. A deleted or misdirected <c>Shutdown</c> costs nothing on a
     /// quiet box and reappears as a reset on a loaded one, which is the shape of regression a green
-    /// run cannot see - so what was actually done is recorded rather than left to be noticed. Read
-    /// after a single request, for the reason <see cref="AcceptedLimits"/> gives.
+    /// run cannot see - so what was actually done is recorded rather than left to be noticed.
+    /// <para><b>Await <see cref="LastAnswered"/> before reading this. Nothing else orders it.</b>
+    /// The assignment happens after the last body byte is on the wire, and a response carrying
+    /// <c>Content-Length</c> completes on that byte - it waits for no FIN, and
+    /// <c>Connection: close</c> does not make it wait either. So a fetch can return, and a row can
+    /// read this, while the server's own continuation has not reached the assignment yet: the value
+    /// is then <see langword="null"/> and the row reports a missing half-close that is present and
+    /// correct. Measured (RE-548 review round): 3 nulls in ~2,180 reads on a quiet box, and
+    /// <b>every single read</b> once any delay sits in that window - which is exactly what "the
+    /// continuation waited for a pool thread" means on the box this fixture is about. That is this
+    /// item's own defect with the sign flipped, so the ordering is a real
+    /// <see cref="Task"/> to await and never a poll with a number in it.</para>
     /// </remarks>
     internal SocketShutdown? HalfClosed { get; private set; }
 
+    /// <summary>
+    /// The connection this server accepted most recently, as a task that completes when that
+    /// connection has been answered and closed - or <see langword="null"/> if it has accepted none.
+    /// </summary>
+    /// <remarks>
+    /// The happens-before a row needs to read <see cref="HalfClosed"/>, and nothing else: awaiting a
+    /// task publishes everything that task did before completing, so it is an ordering rather than a
+    /// deadline and it cannot expire on a busy box. Deliberately the LAST connection rather than all
+    /// of them - a row may leave a peer connected on purpose (a silent one, to prove it costs only
+    /// itself), and a property that waited for every connection would hang on exactly that row.
+    /// </remarks>
+    internal Task? LastAnswered => Volatile.Read(ref _lastAnswered);
+
     private int _served;
+    private Task? _lastAnswered;
 
     /// <summary>Starts a server over a directory.</summary>
     /// <param name="root">The directory to serve.</param>
@@ -218,7 +250,11 @@ internal sealed class LocalAssetServer : IDisposable
     /// <para>A factory rather than a shared client, and that is the row's meaning rather than
     /// tidiness: "from a cold cache" is a claim about a first-time visitor, so nothing a previous
     /// response carried - a connection, a cached entry, a cookie - may be what makes the next
-    /// request succeed. Disposing the returned client disposes the handler with it.</para>
+    /// request succeed.</para>
+    /// <para><b>The caller owns the handler, and only the caller.</b> <see cref="HttpClient"/>'s
+    /// one-argument constructor would dispose it too, so this passes <c>disposeHandler: false</c>
+    /// and there is exactly one owner rather than two disposals that happen to be idempotent. Why
+    /// the handler is a separate factory at all: <see cref="NewColdHandler"/>.</para>
     /// <para><b>It is also what closes the third clock</b>, the one neither
     /// <see cref="RequestTimeout"/> nor <see cref="ShutdownPatience"/> names.
     /// <see cref="HttpClient"/> pools connections, so between two requests on one client a socket
@@ -233,7 +269,7 @@ internal sealed class LocalAssetServer : IDisposable
     /// <param name="handler">The handler from <see cref="NewColdHandler"/>.</param>
     /// <returns>The client, to be disposed by the caller.</returns>
     internal static HttpClient NewColdClient(HttpClientHandler handler) =>
-        new(handler) { Timeout = RequestTimeout };
+        new(handler, disposeHandler: false) { Timeout = RequestTimeout };
 
     /// <summary>
     /// The handler a cold fetch goes through: nothing kept between requests, and nowhere else to
@@ -243,7 +279,9 @@ internal sealed class LocalAssetServer : IDisposable
     /// Separate from <see cref="NewColdClient"/> so that each is disposed by its own
     /// <c>using</c> at the call site, which is what the two of them looked like before the deadline
     /// became a decision worth naming, and what CA2000 asks for rather than a handover it cannot
-    /// see. The two flags are what make the coldness explicit instead of incidental: this server
+    /// see. The call site's <c>using</c> is the ONLY disposal of the handler - that is what
+    /// <see cref="NewColdClient"/>'s <c>disposeHandler: false</c> is for. The two flags are what
+    /// make the coldness explicit instead of incidental: this server
     /// sets no cookie and answers no redirect, so a client that would follow either is a client
     /// whose result does not depend on the tree being complete.
     /// </remarks>
@@ -289,7 +327,15 @@ internal sealed class LocalAssetServer : IDisposable
             // retired the server for the remaining eighteen fetches of a row that had already
             // passed seventeen. A task boundary settles both: a connection can now only cost
             // itself.
-            _answering.Add(Task.Run(() => ServeAsync(client, cancellationToken), CancellationToken.None));
+            var answering = Task.Run(() => ServeAsync(client, cancellationToken), CancellationToken.None);
+
+            _answering.Add(answering);
+
+            // Published here rather than inside ServeAsync, which cannot name its own task. Volatile
+            // because this write and the read in LastAnswered are on different threads with no await
+            // between them to order the reference itself - unlike everything the task DID, which
+            // awaiting it publishes.
+            Volatile.Write(ref _lastAnswered, answering);
         }
     }
 
@@ -441,16 +487,24 @@ internal sealed class LocalAssetServer : IDisposable
     {
         _stopping.Cancel();
         _listener.Stop();
+        // Two waits, two catches, deliberately: the accept loop ends by having its listener stopped
+        // from under it, and a connection still being answered ends by having its socket closed from
+        // under it - both are exit paths rather than failures, but a fault carried by the first must
+        // not stop the second from being observed at all.
         try
         {
             _accepting.Wait(ShutdownPatience);
+        }
+        catch (AggregateException)
+        {
+        }
+
+        try
+        {
             Task.WaitAll([.. _answering], ShutdownPatience);
         }
         catch (AggregateException)
         {
-            // The accept loop ends by having its listener stopped from under it, and a connection
-            // still being answered ends by having its socket closed from under it; both are exit
-            // paths, not failures.
         }
 
         _stopping.Dispose();
