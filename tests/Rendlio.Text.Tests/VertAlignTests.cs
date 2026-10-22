@@ -447,4 +447,220 @@ public sealed class VertAlignTests
             return ShapedIr.Canonical(run.Resolver, run.Shape(ShapedRuns.OfCell(TextFixtures.MixedSizeCell)));
         }
     }
+
+    [Fact]
+    public void A_shifted_run_in_an_earlier_segment_is_recorded_when_the_last_one_has_none()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The occurrence is the cell's, so it accumulates across the segments and the last segment's
+        // answer is not the cell's. A wrapped cell whose exponent falls on an earlier line than its
+        // last would otherwise lose the entry outright — no `rendered`, no `approximated`, nothing —
+        // and a decision that went the FS's way and then went unrecorded is what FS-09 §6 exists to
+        // stop. The sibling below states the same claim the other way round, because a reader who
+        // only had one of the two could not tell an accumulation from an overwrite.
+        run.Shaper.ShapeCell(
+            [
+                ShapedRuns.OfCell(TextFixtures.SuperscriptCell),
+                [ShapedRuns.Of("H"), ShapedRuns.Of("O")],
+            ],
+            TestLocations.Cell);
+
+        FeatureEntry entry = run.Feature(Features.F_TXT_Vertalign, FeatureStatus.Rendered).ShouldNotBeNull();
+        entry.Count.ShouldBe(1);
+        entry.Locations.ShouldBe([TestLocations.Cell]);
+    }
+
+    [Fact]
+    public void A_shifted_run_in_a_later_segment_is_recorded_when_the_first_one_has_none()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        run.Shaper.ShapeCell(
+            [
+                [ShapedRuns.Of("H"), ShapedRuns.Of("O")],
+                ShapedRuns.OfCell(TextFixtures.SubscriptCell),
+            ],
+            TestLocations.Cell);
+
+        run.Feature(Features.F_TXT_Vertalign, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Each_segment_of_a_wrapped_cell_carries_its_own_placements()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // One list per segment, and each one the segment's own: the placements are indexed by the
+        // position of a run inside its segment, so a cell wrapped into three of them has three
+        // independent lists and not one the last segment left behind. The empty segment is here
+        // because FS-06 §6 admits one and the list is index-aligned with the runs the caller passed
+        // — no runs is no placements, rather than a shape §8 has to special-case.
+        ShapedCell cell = run.Shaper.ShapeCell(
+            [
+                ShapedRuns.OfCell(TextFixtures.SuperscriptCell),
+                ShapedRuns.OfCell(TextFixtures.MixedSizeCell),
+                [],
+            ],
+            TestLocations.Cell);
+
+        cell.Lines[0].RunPlacements.ShouldBe(
+        [
+            new RunPlacement(SizePt, 0.0),
+            new RunPlacement(
+                VertAlignGeometry.ScaleFactor * SizePt,
+                -(VertAlignGeometry.SuperscriptShiftFactor * SizePt)),
+        ]);
+
+        cell.Lines[1].RunPlacements.ShouldBe(
+        [
+            new RunPlacement(SizePt, 0.0),
+            new RunPlacement(
+                VertAlignGeometry.ScaleFactor * SecondSizePt,
+                -(VertAlignGeometry.SuperscriptShiftFactor * SecondSizePt)),
+            new RunPlacement(SizePt, 0.0),
+            new RunPlacement(
+                VertAlignGeometry.ScaleFactor * SecondSizePt,
+                VertAlignGeometry.SubscriptShiftFactor * SecondSizePt),
+        ]);
+
+        cell.Lines[2].RunPlacements.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Every_op_of_a_shifted_run_that_a_script_change_split_carries_the_one_placement()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // FS-06 §6.2 cuts a styled run at a script change, so one shifted run can become several
+        // ops — and §7 is a property of the run, not of the subrun. Latin then Cyrillic, both
+        // covered by the bundled Carlito, is the shortest text that reaches the split.
+        ShapedLine line = run.Shape(ShapedRuns.Of("A\u0434", vertAlign: VertAlignKind.Superscript));
+
+        double reduced = VertAlignGeometry.ScaleFactor * SizePt;
+        double shift = -(VertAlignGeometry.SuperscriptShiftFactor * SizePt);
+
+        line.Ops.Count.ShouldBe(2);
+        line.Ops.Select(static op => op.SizePt).ShouldBe([reduced, reduced]);
+        line.Ops.Select(static op => op.YBaselinePt).ShouldBe([shift, shift]);
+
+        // And the pen stepped at the reduced width between them, which is the half of "shaped at the
+        // reduced size" that IrTextOp.SizePt alone does not state: an op carrying the reduced size
+        // after a full-size advance would put the second subrun a whole third of an em too far right.
+        line.Ops[1].XPt.ShouldBe(CarlitoTables.Pt(CarlitoTables.AdvanceA, reduced));
+        line.Ops[1].XPt.ShouldNotBe(CarlitoTables.Pt(CarlitoTables.AdvanceA));
+
+        // One styled run in, so one advance and one placement out however many ops it became.
+        line.RunAdvancesPt.ShouldHaveSingleItem()
+            .ShouldBe(line.Ops.Sum(static op => op.Glyphs.Sum(static glyph => glyph.AdvPt)));
+        line.RunPlacements.ShouldHaveSingleItem().ShouldBe(new RunPlacement(reduced, shift));
+    }
+
+    [Fact]
+    public void Every_op_of_a_shifted_run_that_hopped_the_font_chain_carries_the_one_placement()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        // The other way a shifted run splits: the fixture face covers the ten digits and nothing
+        // else, so FS-06 §6.4 re-resolves the "A" down the chain and the two ops are drawn with two
+        // different faces. Worth its own row beside the script split because the size a glyph is
+        // scaled by is divided by *that face's* unitsPerEm — so a reduction taken from the face
+        // rather than from the run would go wrong here and nowhere else.
+        ShapedLine line = run.Shape(
+            ShapedRuns.Of("5A", TextFixtures.SansFamily, vertAlign: VertAlignKind.Subscript));
+
+        double reduced = VertAlignGeometry.ScaleFactor * SizePt;
+        double shift = VertAlignGeometry.SubscriptShiftFactor * SizePt;
+
+        line.Ops.Count.ShouldBe(2);
+        line.Ops[1].FontId.ShouldNotBe(line.Ops[0].FontId);
+        line.Ops.Select(static op => op.SizePt).ShouldBe([reduced, reduced]);
+        line.Ops.Select(static op => op.YBaselinePt).ShouldBe([shift, shift]);
+        line.RunPlacements.ShouldHaveSingleItem().ShouldBe(new RunPlacement(reduced, shift));
+    }
+
+    [Fact]
+    public void The_boundary_and_the_geometry_agree_about_which_values_exist()
+    {
+        // Two refusals guard one enum and they do not refuse the same set: the boundary admits
+        // whatever Enum.IsDefined admits, and PlacementOf answers for three named values and throws
+        // for the rest. So a fourth ST_VerticalAlignRun member added upstream in Rendlio.Model would
+        // pass the boundary, reach the shaping loop, and throw from inside it — after the segments
+        // before it had already put ops in a list and an occurrence in the report, which is the exact
+        // partial report the boundary check was moved out of the loop to prevent. This is what makes
+        // that addition red here instead, in the assembly that would have to grow the case.
+        Enum.GetValues<VertAlignKind>().ShouldBe(
+            [VertAlignKind.Baseline, VertAlignKind.Superscript, VertAlignKind.Subscript]);
+
+        foreach (VertAlignKind vertAlign in Enum.GetValues<VertAlignKind>())
+        {
+            VertAlignGeometry.PlacementOf(vertAlign, SizePt).EffectiveSizePt.ShouldBeGreaterThan(0.0);
+        }
+
+        // And Baseline is the zero, which is what StyledRun's own default argument and the fixture
+        // declaration's both spell as "this run says nothing about vertical alignment".
+        default(VertAlignKind).ShouldBe(VertAlignKind.Baseline);
+        new StyledRun("2", new FontKey(ShapedRuns.BundledFamily, Bold: false, Italic: false), SizePt, 0u)
+            .VertAlign.ShouldBe(VertAlignKind.Baseline);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(-1)]
+    public void Both_refusals_name_the_value_they_refused(int undefined)
+    {
+        // The value in the exception, not just the type of it: an ArgumentOutOfRangeException whose
+        // ActualValue was the size or the text would send a caller looking at the wrong member of a
+        // run it built correctly. The negative row is here because Enum.IsDefined is the only thing
+        // standing between a cast integer and the switch, and a negative one is the cast that a
+        // range check written as an upper bound would wave through.
+        //
+        // The two refusals are told apart by their parameter, which is the only thing that
+        // distinguishes them from outside: they carry the same value and the same sentence, so a
+        // boundary that had stopped refusing would still look like a refusal — the geometry's, one
+        // step further in, thrown from inside the shaping loop.
+        var vertAlign = (VertAlignKind)undefined;
+        using var run = new ShaperRun(TestOptions.Default);
+
+        ArgumentOutOfRangeException boundary = Should.Throw<ArgumentOutOfRangeException>(
+            () => run.Shaper.ShapeCell([[ShapedRuns.Of("2", vertAlign: vertAlign)]], TestLocations.Cell));
+
+        boundary.ParamName.ShouldBe("segments");
+        boundary.ActualValue.ShouldBe(vertAlign);
+        boundary.Message.ShouldContain("ST_VerticalAlignRun");
+
+        ArgumentOutOfRangeException geometry = Should.Throw<ArgumentOutOfRangeException>(
+            () => VertAlignGeometry.PlacementOf(vertAlign, SizePt));
+
+        geometry.ParamName.ShouldBe("vertAlign");
+        geometry.ActualValue.ShouldBe(vertAlign);
+        geometry.Message.ShouldContain("ST_VerticalAlignRun");
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(-1)]
+    public void A_refused_vertAlign_leaves_the_earlier_segments_unresolved_and_unreported(int undefined)
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // What moving the check out of the loop actually bought, stated as the property rather than
+        // as the throw: the bad value is in the LAST segment, so a boundary that had let it through
+        // would have resolved a font for "x" and placed its op before the geometry refused one
+        // segment later — and FS-00 §10's objection is to the half-built report that leaves behind,
+        // not to the exception. `Features` is the observable: FS-06 §1 records its entry through the
+        // resolver's own mechanism, the moment a face answers.
+        //
+        // Both casts, because they are refused by different amounts of the guard. A range check
+        // written as an upper bound — `(int)vertAlign > 2` — still turns 99 away at the boundary and
+        // sends -1 all the way to VertAlignGeometry, so the 99 row alone cannot see it go.
+        Should.Throw<ArgumentOutOfRangeException>(() => run.Shaper.ShapeCell(
+            [[ShapedRuns.Of("x")], [ShapedRuns.Of("2", vertAlign: (VertAlignKind)undefined)]],
+            TestLocations.Cell));
+
+        run.Report.Features.ShouldBeEmpty();
+        run.Report.Warnings.ShouldBeEmpty();
+        run.Report.Fonts.Substitutions.ShouldBeEmpty();
+    }
 }
