@@ -67,6 +67,26 @@ public sealed class FontSubsetterTests
     /// </summary>
     private const ushort TruncatedCompositeGid = 1;
 
+    /// <summary>
+    /// <c>ARGS_ARE_XY_VALUES | WE_HAVE_INSTRUCTIONS</c>: 8-bit placement arguments and a hinting
+    /// program promised, so two bytes are missing from the record and the walk overshoots by two.
+    /// </summary>
+    private const int TruncatedArgsWithProgram = 0x0102;
+
+    /// <summary>
+    /// <c>ARG_1_AND_2_ARE_WORDS | ARGS_ARE_XY_VALUES | WE_HAVE_A_TWO_BY_TWO |
+    /// WE_HAVE_INSTRUCTIONS</c>: the widest overshoot the component walk admits — 16-bit arguments
+    /// (four bytes) and a 2×2 transform (eight) promised after the header, so twelve bytes are
+    /// missing rather than two.
+    /// </summary>
+    private const int TruncatedTransformWithProgram = 0x0183;
+
+    /// <summary>
+    /// <c>ARGS_ARE_XY_VALUES</c> alone: the same truncation with no program promised, which is the
+    /// shape that raises nothing at all today.
+    /// </summary>
+    private const int TruncatedArgsWithoutProgram = 0x0002;
+
     // ---- Rule 1: per IrFontId, over the union of the whole document; gid 0 always retained ----
 
     [Fact]
@@ -1011,7 +1031,53 @@ public sealed class FontSubsetterTests
         // Reachable rather than hypothetical: FS-06 §1's resolution reads `name`, `OS/2` and `head`
         // and never walks glyf, so a face like this passes step 1 in silence, measures an MDW, shapes
         // a whole workbook, and is only opened here — at the last step of §11.
-        byte[] face = TrueTypeWithTruncatedComposite();
+        byte[] face = TrueTypeWithTruncatedComposite(TruncatedArgsWithProgram);
+
+        Should.Throw<FormatException>(() => Subset(face, [0, TruncatedCompositeGid]))
+            .Message.ShouldContain(
+                "component",
+                customMessage: "the refusal has to name the field it ran out of");
+    }
+
+    [Fact]
+    public void The_widest_component_overshoot_is_refused_by_the_same_rule_as_the_narrowest()
+    {
+        // The same walk, at the far end of its own arithmetic. WalkComponents steps over the
+        // placement arguments and then the optional transform, bounding neither, so the cursor it
+        // returns can be twelve bytes past the record rather than two: 16-bit arguments are four
+        // bytes and a 2×2 transform is eight.
+        //
+        // This case is here because the narrow one does not pin the rule. A fix that bounded the
+        // placement arguments alone — the field the first failure points at — would still read past
+        // this record by eight bytes, and the suite would go green on a defect that had only been
+        // narrowed. What FS-06 §11.2 requires is that a composite's components be measured, and the
+        // measurement is the whole record.
+        byte[] face = TrueTypeWithTruncatedComposite(TruncatedTransformWithProgram);
+
+        Should.Throw<FormatException>(() => Subset(face, [0, TruncatedCompositeGid]))
+            .Message.ShouldContain(
+                "component",
+                customMessage: "the refusal has to name the field it ran out of");
+    }
+
+    [Fact]
+    public void A_truncated_composite_promising_no_program_is_refused_rather_than_carried()
+    {
+        // The silent half of the same defect, and the half no exception type describes. The strip in
+        // CompositeWithoutInstructions slices to the walk's end only when some component set
+        // WE_HAVE_INSTRUCTIONS, so a record that ends inside its placement arguments and promises no
+        // program raises nothing at all: the closure walks it, the writer copies it, and the subset
+        // carries a malformed composite whose dx and dy a rasterizer then reads out of the alignment
+        // padding the writer happened to put after it. A subset that embeds bytes the format does not
+        // define is the one outcome FS-06 §11's "the subset must still parse" rules out.
+        //
+        // Three doc comments in this change promise the refusal, and not one of them conditions it on
+        // the flag: SfntSubsetWriter.Write refuses "a retained glyf record that ends inside its own
+        // contour, instruction or component fields", and AppendComponents and WalkComponents both
+        // refuse a record that "ends before its component list does" — which this record does.
+        // Bounding the whole record inside the walk satisfies all three at once; validating the slice
+        // in CompositeWithoutInstructions satisfies only the shapes that carry a program.
+        byte[] face = TrueTypeWithTruncatedComposite(TruncatedArgsWithoutProgram);
 
         Should.Throw<FormatException>(() => Subset(face, [0, TruncatedCompositeGid]))
             .Message.ShouldContain(
@@ -1077,17 +1143,30 @@ public sealed class FontSubsetterTests
     }
 
     /// <summary>
-    /// A face whose one composite record stops immediately after its component's glyph index, so the
-    /// two placement arguments its flags promise are not in it.
+    /// A face whose one composite record stops immediately after its component's glyph index, so
+    /// every field its flags promise after that — the placement arguments, and the transform when it
+    /// asks for one — is not in it.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Built with a hand-written <c>loca</c> rather than through
     /// <see cref="SyntheticSfnt.Outlines"/>, because that helper pads every record to a four-byte
     /// boundary — and the padding is precisely what would make the missing fields readable again and
     /// the record well-formed after all. The entry is 14 bytes and <c>loca</c> says 14.
+    /// </para>
+    /// <para>
+    /// The record's length does not depend on <paramref name="componentFlags"/>: the flags are the
+    /// only thing that moves, and what they move is how far past 14 bytes the component walk's
+    /// arithmetic lands. That is what makes the three shapes one face builder rather than three.
+    /// </para>
     /// </remarks>
+    /// <param name="componentFlags">
+    /// The component record's <c>flags</c> word. <c>MORE_COMPONENTS</c> must not be in it — a walk
+    /// that is told another record follows refuses on the next iteration's own bounds check, which is
+    /// the path that already works.
+    /// </param>
     /// <returns>The font file.</returns>
-    private static byte[] TrueTypeWithTruncatedComposite()
+    private static byte[] TrueTypeWithTruncatedComposite(int componentFlags)
     {
         byte[] notdef = SyntheticSfnt.SimpleGlyph(100);
         byte[] truncated =
@@ -1095,7 +1174,7 @@ public sealed class FontSubsetterTests
             0xFF, 0xFF,             // numberOfContours = -1 — composite
             0x00, 0x00, 0x00, 0x00, // xMin, yMin
             0x01, 0xF4, 0x01, 0xF4, // xMax, yMax
-            0x01, 0x02,             // ARGS_ARE_XY_VALUES | WE_HAVE_INSTRUCTIONS, no MORE_COMPONENTS
+            (byte)((componentFlags >> 8) & 0xFF), (byte)(componentFlags & 0xFF),
             0x00, 0x00,             // glyphIndex = 0 — and then nothing, where dx and dy belong
         ];
 
