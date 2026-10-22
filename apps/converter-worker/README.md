@@ -736,6 +736,55 @@ asking the service would be reporting on nothing. `AzuriteFixture` starts its ow
 `Testcontainers.Azurite` (needing a running Docker daemon), unless **`AZURITE_CONNECTION`** is set in
 the environment, in which case it uses that connection and starts nothing.
 
+**Getting to that emulator is bounded twice, and RE-540 made both bounds decisions.** Under
+three concurrent solution-wide runs on Windows this assembly used to come back with thirty failures in
+two runs of four, in both arms, and every one of them read as *no emulator* while an emulator was
+reachable and a daemon was up with six containers on it. Two causes, neither of them visible from the
+message:
+
+| bound | was | is | why |
+|---|---|---|---|
+| `AzuriteFixture.ProbeDeadline` | 30 s, argued nowhere | **5 min** | the probe is two metadata GETs against loopback, so every second past the first is scheduler; 30 s is ample on an idle box and not on a contended one |
+| `AzuriteFixture.StartAttempts` | *did not exist* | **6 fresh containers** | `Docker.DotNet.NPipe`'s `ConnectTimeout` gives a named-pipe connect **ten seconds**, and that is a clock no builder exposes — so the lever is another attempt, not a longer one |
+| `AzuriteFixture.StartCeiling` | *did not exist* | **10 min**, backstop only | checked *after* the count, so it can never stop a retry that was still owed one |
+
+**The second bound is a count and not a clock, and that is a measured correction rather than a
+preference.** It was written as a two-minute wall-clock budget first, and under three concurrent
+solution-wide runs the budget was spent *entirely by the first attempt* — `StartAsync` makes many
+daemon calls and each can lose its own ten seconds — so the report came back `no Docker daemon
+answered in 1 attempt(s) over 120s` and a second attempt was never made. A budget one attempt can
+exhaust is a single-attempt deadline wearing a retry's name.
+
+**And the obvious fix would have been the wrong one.** Testcontainers' own wait strategy carries
+`Timeout = 01:00:00`, so an hour was never reached and lifting it would have changed nothing. Each
+attempt builds a **fresh** container — once `StartAsync` has created one, Testcontainers holds its id,
+so re-starting the same object asks after the same corpse for every attempt left — and nothing is
+passed to `StartAsync` as a cancellation token, because a first-ever start pulls the image and killing
+a cold pull would be a failure the fixture invented rather than one it survived.
+
+A start failure is retried only when a second ask could go differently: the transport shapes
+(`TimeoutException`, `OperationCanceledException`, `IOException`), plus
+`DockerContainerNotFoundException` — the container was created and was gone by the time the wait
+strategy read its logs. That last one is the daemon *answering*, which is why the predicate names one
+exception rather than `DockerApiException` wholesale: every other daemon answer (no such image, a port
+it cannot bind) says the same thing again and is reported at once.
+
+And the failure **reports** are five now, not one: `NoEmulator`, `TooSlow`, `NoDaemon`, `Vanished` and
+`Refused` say five different things about what to go and look at, and each leads with the inner
+exception's own type and message instead of burying it under a remedy for a different problem. Only
+the two where there is genuinely nothing to talk to carry the *start an emulator* remedy — sending a
+reader to start one that was already running is what the single message cost.
+
+`Vanished` earned its place the hard way and is worth knowing about before you run several suites at
+once: under three concurrent solution-wide runs, one run's thirty failures were entirely this shape —
+a daemon reachable throughout, containers created and then removed by something that was not this
+fixture. Expect it where several test hosts share one Docker daemon, since each host's Testcontainers
+session reaps what it owns when it exits. The cheap answers are to run fewer at once, or to set
+`AZURITE_CONNECTION` so no run has to create anything.
+
+`AzuriteFixtureReportTests` pins all of it, carries no trait, and so runs on the `linux-gate` leg
+below as well.
+
 **`AZURITE_CONNECTION` and not `PLAY_STORAGE_EMULATOR`, deliberately.** The `PLAY_*` name is a live
 configuration key for *both* Lane B services and `Host.CreateApplicationBuilder` reads environment
 variables, so exporting it to point this fixture somewhere silently changes what every other row in the
