@@ -52,6 +52,21 @@ public sealed class FontSubsetterTests
     private static readonly ushort[] FixtureRetainedGids =
         [CarlitoTables.Notdef, CarlitoTables.Space, CarlitoTables.FiLigature, CarlitoTables.SmallEAcute];
 
+    /// <summary>The retained composite of <see cref="CyclicComposites"/> — the one a subset asks for.</summary>
+    private const ushort CycleFirstGid = 1;
+
+    /// <summary>The composite <see cref="CycleFirstGid"/> points at, which points back at it.</summary>
+    private const ushort CycleSecondGid = 2;
+
+    /// <summary><c>maxp.numGlyphs</c> of <see cref="CyclicComposites"/>: gid 0 and the two composites.</summary>
+    private const int CyclicGlyphCount = 3;
+
+    /// <summary>
+    /// The composite of <see cref="TrueTypeWithTruncatedComposite"/> — the record that ends inside
+    /// its own component fields.
+    /// </summary>
+    private const ushort TruncatedCompositeGid = 1;
+
     // ---- Rule 1: per IrFontId, over the union of the whole document; gid 0 always retained ----
 
     [Fact]
@@ -934,6 +949,76 @@ public sealed class FontSubsetterTests
             Location));
     }
 
+    // ---- Malformed composites: the two records the closure and the strip have to survive ----
+
+    [Fact]
+    public void A_composite_reference_cycle_closes_instead_of_recursing_for_ever()
+    {
+        // SfntGlyphSource.Closure's contract says a font whose composite references form a cycle
+        // "terminates instead of overflowing the stack", and that such a font is not refused — its
+        // records are copied verbatim, so the subset says what the source said. Nothing held that
+        // claim, and the failure it describes is the one kind this project cannot report: a
+        // StackOverflowException cannot be caught, so a malformed face reached through --fonts-dir
+        // would kill the process at the last step of a conversion that had otherwise finished.
+        //
+        // Both shapes of the cycle are here. The self-reference is the one a single glyph can carry.
+        foreach ((byte[] face, ushort[] closure, string shape) in ((byte[], ushort[], string)[])
+        [
+            (CyclicComposites(CycleSecondGid), [0, CycleFirstGid, CycleSecondGid], "1 → 2 → 1"),
+            (CyclicComposites(CycleFirstGid), [0, CycleFirstGid], "1 → 1"),
+        ])
+        {
+            byte[] subset = Subset(face, [0, CycleFirstGid]);
+
+            // Every glyph the cycle reaches keeps the source's record, program-stripped and padded:
+            // §11.3's answer to a malformed record is the bytes the source shipped, not a repair.
+            foreach (ushort glyphId in closure)
+            {
+                SubsetFaces.ShouldRetainOutline(subset, face, glyphId, $"the cycle {shape} reaches it");
+            }
+
+            // And nothing beyond the closure rode along, so terminating did not mean retaining
+            // everything: the self-reference case leaves glyph 2 empty at its own id.
+            foreach (ushort glyphId in Enumerable
+                .Range(0, CyclicGlyphCount)
+                .Select(static id => (ushort)id)
+                .Except(closure))
+            {
+                SubsetFaces.Outline(subset, glyphId).ShouldBeEmpty($"the cycle {shape} does not reach it");
+            }
+
+            // And the file is still a font, so the cycle was carried rather than patched around: the
+            // reader that will be asked opens it and counts the glyphs the source had.
+            SfntHorizontalMetrics.Read(SfntFont.Read(subset)).GlyphCount.ShouldBe(
+                (ushort)CyclicGlyphCount,
+                shape);
+        }
+    }
+
+    [Fact]
+    public void A_composite_record_that_ends_inside_its_own_component_fields_is_refused_as_a_format_defect()
+    {
+        // The component walk measures every field of a component record to find the next one, and it
+        // bounds-checks the four bytes it reads rather than the ones it steps over — so a record
+        // whose last component promises placement arguments it does not carry ends past its own
+        // extent. SfntGlyphSource.OutlineWithoutInstructions documents that case as an
+        // SfntFormatException ("the record ends inside ... a composite's component list"), and
+        // FontSubsetter.Subset publishes it to callers as a FormatException. That is the assertion
+        // here, because the type is the contract: FS-12's error path is what a conversion refuses
+        // through, and a defect in a user-supplied face that surfaced as some other exception would
+        // reach it as a crash rather than as a refusal.
+        //
+        // Reachable rather than hypothetical: FS-06 §1's resolution reads `name`, `OS/2` and `head`
+        // and never walks glyf, so a face like this passes step 1 in silence, measures an MDW, shapes
+        // a whole workbook, and is only opened here — at the last step of §11.
+        byte[] face = TrueTypeWithTruncatedComposite();
+
+        Should.Throw<FormatException>(() => Subset(face, [0, TruncatedCompositeGid]))
+            .Message.ShouldContain(
+                "component",
+                customMessage: "the refusal has to name the field it ran out of");
+    }
+
     /// <summary>The vendored Carlito Regular's bytes — the face FS-06 §2 bundles and §6 shapes with.</summary>
     private static byte[] CarlitoBytes { get; } = BundledFonts.Faces
         .Single(static face =>
@@ -951,6 +1036,100 @@ public sealed class FontSubsetterTests
     /// <param name="retainedGids">The retained gid set, ascending.</param>
     /// <returns>The subset font file.</returns>
     private static byte[] SubsetCarlito(ushort[] retainedGids) => Subset(CarlitoBytes, retainedGids);
+
+    /// <summary>
+    /// A face whose composite references form a cycle: glyph <see cref="CycleSecondGid"/> is drawn
+    /// out of <see cref="CycleFirstGid"/>, and <see cref="CycleFirstGid"/> is drawn out of whichever
+    /// glyph the caller names.
+    /// </summary>
+    /// <remarks>
+    /// Malformed on purpose, and no font tool would emit it — which is exactly why the closure's
+    /// termination claim needs a face built by hand. Naming glyph <see cref="CycleSecondGid"/> makes
+    /// the two-glyph cycle; naming <see cref="CycleFirstGid"/> makes the self-reference, and leaves
+    /// glyph <see cref="CycleSecondGid"/> outside the closure so that "it terminated" and "it
+    /// retained everything" cannot be confused.
+    /// </remarks>
+    /// <param name="firstComponent">The glyph <see cref="CycleFirstGid"/> is drawn out of.</param>
+    /// <returns>The font file.</returns>
+    private static byte[] CyclicComposites(ushort firstComponent)
+    {
+        (byte[] glyf, byte[] loca) = SyntheticSfnt.Outlines(
+            SyntheticSfnt.SimpleGlyph(100),                 // 0 — .notdef, a real outline
+            SyntheticSfnt.CompositeGlyph(firstComponent),    // 1
+            SyntheticSfnt.CompositeGlyph(CycleFirstGid));    // 2
+
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
+            ("cmap", SyntheticSfnt.Cmap((
+                SyntheticSfnt.WindowsPlatform,
+                SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(
+                    (SubsetFaces.SimpleCodePoint, SubsetFaces.SimpleCodePoint, CycleFirstGid))))),
+            ("glyf", glyf),
+            ("head", SyntheticSfnt.Head(SubsetFaces.UnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(CyclicGlyphCount)),
+            ("hmtx", SyntheticSfnt.Hmtx(500, 501, 502)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp(CyclicGlyphCount)),
+            ("name", SubsetFaces.Name()),
+            ("post", SyntheticSfnt.Post()));
+    }
+
+    /// <summary>
+    /// A face whose one composite record stops immediately after its component's glyph index, so the
+    /// two placement arguments its flags promise are not in it.
+    /// </summary>
+    /// <remarks>
+    /// Built with a hand-written <c>loca</c> rather than through
+    /// <see cref="SyntheticSfnt.Outlines"/>, because that helper pads every record to a four-byte
+    /// boundary — and the padding is precisely what would make the missing fields readable again and
+    /// the record well-formed after all. The entry is 14 bytes and <c>loca</c> says 14.
+    /// </remarks>
+    /// <returns>The font file.</returns>
+    private static byte[] TrueTypeWithTruncatedComposite()
+    {
+        byte[] notdef = SyntheticSfnt.SimpleGlyph(100);
+        byte[] truncated =
+        [
+            0xFF, 0xFF,             // numberOfContours = -1 — composite
+            0x00, 0x00, 0x00, 0x00, // xMin, yMin
+            0x01, 0xF4, 0x01, 0xF4, // xMax, yMax
+            0x01, 0x02,             // ARGS_ARE_XY_VALUES | WE_HAVE_INSTRUCTIONS, no MORE_COMPONENTS
+            0x00, 0x00,             // glyphIndex = 0 — and then nothing, where dx and dy belong
+        ];
+
+        int second = (notdef.Length + 3) & ~3;
+        byte[] glyf = new byte[second + truncated.Length];
+        notdef.CopyTo(glyf, 0);
+        truncated.CopyTo(glyf, second);
+
+        // Short format, matching the indexToLocFormat of 0 that SyntheticSfnt.Head writes, so every
+        // offset is stored halved. Both are even, so both are expressible.
+        byte[] loca =
+        [
+            0, 0,
+            (byte)((second / 2) >> 8), (byte)((second / 2) & 0xFF),
+            (byte)((glyf.Length / 2) >> 8), (byte)((glyf.Length / 2) & 0xFF),
+        ];
+
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(fsType: 0, fsSelection: 0x0040)),
+            ("cmap", SyntheticSfnt.Cmap((
+                SyntheticSfnt.WindowsPlatform,
+                SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(
+                    (SubsetFaces.SimpleCodePoint, SubsetFaces.SimpleCodePoint, TruncatedCompositeGid))))),
+            ("glyf", glyf),
+            ("head", SyntheticSfnt.Head(SubsetFaces.UnitsPerEm)),
+            ("hhea", SyntheticSfnt.Hhea(2)),
+            ("hmtx", SyntheticSfnt.Hmtx(500, 501)),
+            ("loca", loca),
+            ("maxp", SyntheticSfnt.Maxp(2)),
+            ("name", SubsetFaces.Name()),
+            ("post", SyntheticSfnt.Post()));
+    }
 
     /// <summary>
     /// Subsets one synthetic face through the public boundary, so the handoff record is the thing
