@@ -166,7 +166,10 @@ public sealed class LocalAssetServerGuardTests
         // that byte — so the fetch above can return while the server's continuation is still short
         // of the assignment, and reading it here without this await reports a missing half-close
         // that is present and correct. That failure is this row's own subject with the sign
-        // flipped, and it is measured: LocalAssetServer.HalfClosed has the numbers.
+        // flipped, and it is measured: LocalAssetServer.HalfClosed has the numbers. The task to
+        // await is itself published before the connection is served rather than after, so a fetch
+        // that has returned makes the null below unreachable rather than merely unlikely —
+        // LocalAssetServer.LastAnswered carries that argument and what it cost to learn it.
         Task answered = server.LastAnswered.ShouldNotBeNull(
             "the server answered the fetch above, so it accepted a connection to wait for");
 
