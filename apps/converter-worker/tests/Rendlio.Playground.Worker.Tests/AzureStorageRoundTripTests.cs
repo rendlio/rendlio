@@ -585,12 +585,7 @@ internal sealed class TempWorkRoot : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        // The process id keeps two concurrent `dotnet test` runs on one machine apart without a clock
-        // or a random source, exactly as WorkerScenario does it.
-        string path = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(),
-            "rendlio-worker-tests",
-            string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}-{name}"));
+        string path = ScratchPaths.WorkRoot(name);
 
         if (Directory.Exists(path))
         {

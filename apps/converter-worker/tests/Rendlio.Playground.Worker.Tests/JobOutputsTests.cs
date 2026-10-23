@@ -788,7 +788,7 @@ internal sealed class ScratchJob : IDisposable
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        _root = Path.Combine(Path.GetTempPath(), "rendlio-worker-tests", $"{Environment.ProcessId}-{name}");
+        _root = ScratchPaths.WorkRoot(name);
         if (Directory.Exists(_root))
         {
             Directory.Delete(_root, recursive: true);

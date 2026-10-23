@@ -219,12 +219,7 @@ internal sealed class WorkerScenario : IDisposable
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        // The process id keeps two concurrent `dotnet test` runs on one machine apart without a clock
-        // or a random source; the name keeps concurrent rows in one run apart.
-        string workRoot = Path.Combine(
-            Path.GetTempPath(),
-            "rendlio-worker-tests",
-            string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}-{name}"));
+        string workRoot = ScratchPaths.WorkRoot(name);
 
         if (Directory.Exists(workRoot))
         {
