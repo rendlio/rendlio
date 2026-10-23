@@ -385,10 +385,14 @@ public sealed class PlatformSensitivityGateTests
                 + "chain this test reads is not there to read. Re-read the block, not the anchor.");
 
         string opensOn = beforeFail[..opener].TrimEnd();
+
+        // The last LINE of it, for the message only: a fixed-width tail straddles the newline above
+        // and prints the previous Write-Host's ending instead of the opener being complained about.
+        string openerLine = opensOn[(opensOn.LastIndexOf('\n') + 1)..].Trim();
         Assert.True(
             opensOn.EndsWith("else", StringComparison.Ordinal),
             $"The block that prints '{FailVerdict}' in {GateScript} opens on "
-                + $"'{(opensOn.Length <= 40 ? opensOn : opensOn[^40..])}{{', not on an `else`. PASS / "
+                + $"'{openerLine} {{', not on an `else`. PASS / "
                 + "DID NOT RUN / FAIL are one if/elseif/else chain, and the banner has to be the branch "
                 + "LEFT when the other two do not match — otherwise one exit code prints two verdicts, "
                 + "which is RE-569 with its own fix sitting in the file above it.");
