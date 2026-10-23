@@ -223,15 +223,14 @@
          evaluation and diffed, and the delta was one id in — DnsClient itself — with no version
          moved anywhere. So its whole transitive closure is the id, and one policy row covers it.
 
-         Pinned ahead of the Lane B PR that references it, because a Lane B change set may not
-         admit a package (apps/README.md "Dependencies"). Unlike the Azure.Identity pin above,
-         this one moves no lock entry: the id is in no lane graph today, so there is nothing to
-         rewrite from Transitive to CentralTransitive and no NU1004 to answer — the three lane
-         lock files are byte-identical with this pin in place, and the lane PR that adds the
-         PackageReference is what regenerates them. That also leaves it in the position
-         ADR-009 §Licence check records for an unreferenced pin: it is in no lock file, so the
-         gate's nuspec cross-check does not reach it (that check reads nuspecs for resolved
-         packages, not for pins) and its evidence is a hand reading until the reference lands.
+         Pinned ahead of the Lane B change set that references it, because a Lane B change set
+         may not admit a package (apps/README.md "Dependencies"). That change set is RE-545: it
+         wrote Rendlio.Commerce.Core's DnsMxRecordLookup, the rule 4a query itself, and added
+         the PackageReference with it. The id is Direct in that project and CentralTransitive in
+         the Functions and Tests graphs, and it moved no resolved version anywhere. So it is no
+         longer in the position ADR-009 §Licence check records for an unreferenced pin: it now
+         resolves in all three lane lock files, which is where the gate's nuspec cross-check
+         picks it up on every build rather than its evidence resting on a hand reading.
 
          Note for whoever edits this comment next: a literal double hyphen anywhere in it is
          MSB4024 and MSBuild drops this whole file, so the gate flag is named in prose above
