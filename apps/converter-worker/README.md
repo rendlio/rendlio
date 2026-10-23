@@ -697,6 +697,22 @@ back `done`/exit 1.
 The suite is **serial** (`AssemblyInfo.cs`): several rows start a child process and two set
 process-wide environment variables, and the whole thing runs in seconds.
 
+**The scratch directory is budgeted against a Windows limit rather than merely composed, and
+`ScratchPaths` is the one place that does it.** A row's work root is
+`{temp}/rendlio-worker-tests/{pid}-{row name}`, and the child is launched in `{workRoot}/{jobId}`
+beneath it — a working directory `CreateProcess` refuses past **258** characters (measured: 258
+starts, 259 does not), while `Directory.CreateDirectory` is long-path aware and creates it regardless.
+What that pair produces is a `Win32Exception` "The directory name is invalid" quoting a directory
+that is sitting on disk, which reads as a directory nobody created; it is not, and the launch is what
+failed. Row names here run to 118 characters, so the cap is reachable: against an 87-character
+`Path.GetTempPath()` — the length of a developer's own temp directory — seven rows composed a per-job
+directory over it, the two that launch a child from it failed, and `AzureStorageRoundTripTests`'
+headline row landed on exactly 258, red on the next six-digit process id. So an over-budget name is
+cut to fit and given a digest of the whole name, which keeps two rows cut to the same prefix in two
+directories; a name that fits is used verbatim, which is every row but those seven. `ScratchPathsTests`
+holds the arithmetic and launches a real child under a deliberately over-length name. Setting a short
+`TEMP` before measuring this lane is no longer needed.
+
 **The publisher is opt-in per row** (`WorkerScenario.Create(publish: true)`), and the default is a
 no-op `IJobOutputs`. A convert job with the real publisher starts a *second* child process for the
 step 5 thumbnails, and the rows that are about steps 1–4 and 9 should not pay for one they do not
