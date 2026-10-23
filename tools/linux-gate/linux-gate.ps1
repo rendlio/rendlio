@@ -189,8 +189,35 @@ $exit = $LASTEXITCODE
 # A probe is not a verdict on a scope — it never built one — so it does not get a scope's wording.
 $what = if ($Probe) { 'the probe' } else { "$Target ($Configuration) on Linux" }
 
+# The exit codes that mean the container never ran what it was handed, so the run has no verdict of
+# any kind to give. 125 is `docker run` itself refusing before a container exists — a `--volume`
+# spec the daemon will not parse, an image it cannot pull, no disk to unpack it into. 126 and 127
+# are the container up but unable to invoke or find its command, which from here is an `/src` that
+# mounted EMPTY: a bind mount some daemons accept and populate with nothing, leaving `bash` no
+# `/src/tools/linux-gate/run-inside.sh` to start. Under `-Probe` the same two mean the probe's own
+# command is not in the image. Nothing in `run-inside.sh` reaches these three: its failures are
+# `dotnet`'s exit 1 and its own `exit 1` on a copy that did not work.
+#
+# Keeping them out of the `else` below is the whole point of this branch. RE-569 was every scope of
+# this gate exiting 125 on `invalid volume specification` with the divergence banner printed
+# underneath it — a docker argument bug wearing the costume of the finding this directory exists to
+# produce. A contributor who believes that banner reports a divergence that is not there; the likelier
+# reading is the worse one, that the gate is merely broken and the diff can be handed on unmeasured,
+# which is the hole b156759c was opened by and this gate was built to close. A run that never
+# started is not a divergence and it is not a pass, so it says so by name — and still leaves `$exit`
+# non-zero, because "no verdict" is not permission to hand the diff on.
+$DidNotStart = @(125, 126, 127)
+
 if ($exit -eq 0) {
     Write-Host "linux-gate: PASS — $what"
+}
+elseif ($DidNotStart -contains $exit) {
+    Write-Host "linux-gate: DID NOT RUN ($exit) — no verdict on $what."
+    Write-Host 'linux-gate: nothing was measured, so this is NOT a divergence and NOT a pass. 125 is the'
+    Write-Host '            daemon refusing the run itself (a --volume spec it will not parse, an image it'
+    Write-Host '            cannot pull); 126/127 are the container unable to invoke the command it was'
+    Write-Host '            given — for the gate, an /src that mounted empty. docker''s own message is'
+    Write-Host '            above. Fix the invocation and re-run: nothing has been tested on Linux yet.'
 }
 else {
     Write-Host "linux-gate: FAIL ($exit) — $what"

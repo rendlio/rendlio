@@ -223,6 +223,71 @@ public sealed class PlatformSensitivityGateTests
         }
     }
 
+    /// <summary>
+    /// A run docker never started is not a divergence, and the gate may not say it is.
+    /// <para>
+    /// The banner below is the gate's whole claim, which is exactly why it has to be unreachable
+    /// from a run that measured nothing. RE-569 was every scope of this gate exiting 125 on
+    /// <c>invalid volume specification</c> — the daemon refusing a <c>--volume</c> spec before a
+    /// container existed — with "a failure here that Windows does not reproduce is the divergence
+    /// this gate exists to find" printed underneath it. A contributor who believes that line reports a
+    /// divergence that is not there; the likelier reading is the worse one, that the tool is merely
+    /// broken and the diff can be handed on with no Linux verdict at all, which is the hole
+    /// <c>b156759c</c> was opened by and this gate was built to close.
+    /// </para>
+    /// <para>
+    /// Asserted as text, because the gate is a PowerShell script this suite cannot execute — the
+    /// same line every other test in this file draws. What that buys is the ORDERING, which is the
+    /// structural half of the contract: the codes are classified inside the verdict block and ahead
+    /// of the banner, so the banner is what is left in the trailing <c>else</c>. The behaviour
+    /// itself is measured in <c>tools/linux-gate/README.md</c> §2.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void A_run_docker_never_started_is_not_reported_as_a_divergence()
+    {
+        const string Banner = "is the divergence this gate exists to find";
+        const string Captured = "$exit = $LASTEXITCODE";
+
+        string script = File.ReadAllText(
+            Path.Combine(RepoRoot(), GateScript.Replace('/', Path.DirectorySeparatorChar)));
+
+        // Self-check and anti-duplication pin in one: everything below is about ONE banner, so a
+        // reworded banner makes the lot vacuous, and a second copy is a second path to a divergence
+        // claim that this test would not be guarding.
+        int banners = script.Split(Banner).Length - 1;
+        Assert.True(
+            banners == 1,
+            $"Expected exactly one divergence banner in {GateScript}, found {banners}. Each one is a "
+                + "path that can claim a platform divergence, and this test guards the window ahead "
+                + "of the first.");
+
+        int captured = script.IndexOf(Captured, StringComparison.Ordinal);
+        Assert.True(
+            captured >= 0,
+            $"{GateScript} no longer captures the container's exit code as '{Captured}', which is "
+                + "where this test anchors the verdict block. Re-read the block rather than the anchor.");
+
+        // The verdict block: everything between capturing the container's exit code and the banner.
+        string verdict = script[captured..script.IndexOf(Banner, StringComparison.Ordinal)];
+
+        // The three codes docker reserves for "your command never ran": 125, the daemon refusing
+        // `docker run` outright; 126 and 127, the container up but unable to invoke or find what it
+        // was handed, which from here is an /src that mounted empty. None of the three is a
+        // statement about Linux, so none of them may fall through to the banner.
+        foreach (string code in new[] { "125", "126", "127" })
+        {
+            Assert.Contains(code, verdict, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("DID NOT RUN", verdict, StringComparison.Ordinal);
+
+        // And the run still fails. A verdict of "nothing was measured" that exited 0 would read as
+        // a pass to every caller that checks the code rather than the wording — the one way this
+        // change could be worse than the banner it replaces.
+        Assert.Contains("exit $exit", script, StringComparison.Ordinal);
+    }
+
     private static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
