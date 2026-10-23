@@ -29,6 +29,20 @@ public sealed class ConversionLadderTests
     /// <summary>A body one byte over FS-16 §3.1 step 2's cap, before the multipart envelope.</summary>
     private const int OverTheCap = (int)UploadForm.MaxRequestBytes + 1;
 
+    /// <summary>
+    /// A workbook big enough that a withheld body stays withheld when the answer is a refusal.
+    /// </summary>
+    /// <remarks>
+    /// Measured, and the reason is the CLIENT's and not this service's:
+    /// <see cref="SocketsHttpHandler"/> suppresses the body of an <c>Expect: 100-continue</c> request
+    /// when the answer is an error only above a size threshold of its own — at the harness's default
+    /// 512-byte workbook (about 900 bytes on the wire) it sends the body regardless, and at about
+    /// 2 KB it does not. That it is the client's choice was settled by removing the server's drain
+    /// entirely: the 900-byte body was still sent, so nothing here had asked for it. A row asserting
+    /// what the SERVER asks for therefore has to sit above the threshold, where every real upload is.
+    /// </remarks>
+    private const int AboveTheClientsSendAnywayThreshold = 4096;
+
     [Fact]
     public async Task Step_1_a_closed_playground_answers_503_and_touches_nothing()
     {
@@ -48,6 +62,48 @@ public sealed class ConversionLadderTests
 
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         await ShouldCarryCode(response, "temporarily_disabled");
+
+        harness.SiteVerify.Requests.ShouldBeEmpty();
+        harness.Uploads.Count.ShouldBe(0);
+        harness.Queue.Messages.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Step_1_refuses_a_client_that_waits_for_100_continue_without_asking_for_the_body()
+    {
+        // The whole argument for draining THIS rung rests here. §8.3 makes the kill switch an
+        // incident lever, and the cheapest possible refusal is much of the point of a lever — a
+        // closed playground that asked every caller for their upload before saying no would be doing
+        // the work it was closed to avoid. It does not ask: Kestrel emits the `100 Continue` on the
+        // first read of a body and only while nothing of the response has been written, so a rung
+        // that answers before it drains can never ask for what it has already refused, and a rung
+        // that drained first always would.
+        //
+        // Beside step 1 rather than with the drain rows, because the property is this rung's: it is
+        // what makes reading a refused upload acceptable on an incident lever at all, and until
+        // RE-564 it was only ever prose. The row below measures the same order on the same helper for
+        // step 2, which is where RE-549 needed it; one green twin on another rung is not this claim.
+        //
+        // Nothing here is a duration — the flag says whether the body was asked for, not how long
+        // anything took. Under the deployed data rate, because a caller who stops sending is the
+        // whole shape and the fixture nulls the only thing that drops one: see
+        // ConversionHarness.DeployedRequestBodyDataRate and PostWithheldAsync. And over a body above
+        // AboveTheClientsSendAnywayThreshold, because below it the client sends what it was never
+        // asked for and the row would be measuring SocketsHttpHandler rather than this ladder.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync(
+            also: ConversionHarness.DeployedRequestBodyDataRate,
+            settings: [(PlaygroundSettings.EnabledKey, "false")]);
+
+        WithheldPost post = await harness.PostWithheldAsync(
+            ConversionHarness.Body(ConversionHarness.Workbook(AboveTheClientsSendAnywayThreshold)));
+
+        using HttpResponseMessage response = post.Response;
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        await ShouldCarryCode(response, "temporarily_disabled");
+
+        post.BodyWasSent.ShouldBeFalse(
+            "a caller who waits to be told whether to send must be refused without sending");
 
         harness.SiteVerify.Requests.ShouldBeEmpty();
         harness.Uploads.Count.ShouldBe(0);
