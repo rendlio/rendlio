@@ -250,6 +250,15 @@ public sealed class PlatformSensitivityGateTests
     /// its own fix still in the file. So the chain's single head is pinned alongside the ordering:
     /// reaching the did-not-start branch has to mean NOT reaching the banner.
     /// </para>
+    /// <para>
+    /// Two more assertions are here because a mutation walked around the first version of its
+    /// neighbour, and both cells live in the matrix rather than in this prose. The set is read out of
+    /// its assignment AND counted, because <c>IndexOf</c> takes the first occurrence and an example
+    /// of the set written into the comment block above the branch supplies one. And the banner's
+    /// branch is pinned to open on an <c>else</c>, because the chain-head count reads column 0: the
+    /// same second <c>if</c> indented four spaces left the count at 1 while the script printed both
+    /// verdicts on 125.
+    /// </para>
     /// </summary>
     [Fact]
     public void A_run_docker_never_started_is_not_reported_as_a_divergence()
@@ -292,6 +301,18 @@ public sealed class PlatformSensitivityGateTests
             $"{GateScript} no longer declares the did-not-start codes as '{SetOpens}...)' inside the "
                 + "verdict block. That set is this test's subject: re-read it, not the anchor.");
 
+        // And exactly one of them, for the reason the banner count above gives: `IndexOf` takes the
+        // FIRST occurrence in the window, and the comment block that explains these three codes sits
+        // exactly where an illustrative `$DidNotStart = @(125, 126, 127)` would be written next.
+        // Measured on this file — that line added to the comment, the real set narrowed to `@(125)`
+        // — and every other assertion here stays green, because the comment's copy is the one read.
+        int declarations = verdict.Split(SetOpens).Length - 1;
+        Assert.True(
+            declarations == 1,
+            $"Expected exactly one '{SetOpens}...)' in the verdict block of {GateScript}, found "
+                + $"{declarations}. This test reads the first, so a second — an example in the comment "
+                + "block above the branch, say — stands in for the set the script actually uses.");
+
         members += SetOpens.Length;
         string[] codes = verdict[members..verdict.IndexOf(')', members)]
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -332,6 +353,45 @@ public sealed class PlatformSensitivityGateTests
                 + $"{chainHeads}. PASS / DID NOT RUN / FAIL are one if/elseif/else chain so that a run "
                 + "docker never started cannot also print the divergence banner; a second chain lets "
                 + "both fire on one exit code.");
+
+        // That count reads column 0, which is the shape this file has and not the shape the contract
+        // needs: indent the same second `if ($exit -ne 0) {` by four spaces and the count stays at 1
+        // while the script still prints both verdicts on 125. Measured, on this file. So the banner's
+        // branch is pinned from the other end as well — the last block opened before the FAIL line
+        // has to be an `else`, which is what "the branch that is LEFT when the other two miss" looks
+        // like in text and what a second chain's `if (...)` cannot be. Deliberately whitespace- and
+        // newline-agnostic: the keyword carries the meaning, the layout does not. Untrimming this to
+        // `line.TrimStart().StartsWith("if ")` instead was measured first and reds the BASELINE —
+        // `if (-not $Probe) {` inside the else block is a legitimate nested `if`.
+        const string FailVerdict = "linux-gate: FAIL";
+        int fails = script.Split(FailVerdict).Length - 1;
+        Assert.True(
+            fails == 1,
+            $"Expected exactly one '{FailVerdict}' in {GateScript}, found {fails}. This test reads the "
+                + "first as the banner branch's opener; a second is a second way to reach a divergence "
+                + "claim.");
+
+        int fail = script.IndexOf(FailVerdict, StringComparison.Ordinal);
+        Assert.True(
+            fail > captured,
+            $"'{FailVerdict}' now precedes '{Captured}' in {GateScript}, so there is no verdict block "
+                + "between them left to read. Re-read the block rather than the anchor.");
+
+        string beforeFail = script[captured..fail];
+        int opener = beforeFail.LastIndexOf('{');
+        Assert.True(
+            opener > 0,
+            $"No block opens between '{Captured}' and '{FailVerdict}' in {GateScript}, so the verdict "
+                + "chain this test reads is not there to read. Re-read the block, not the anchor.");
+
+        string opensOn = beforeFail[..opener].TrimEnd();
+        Assert.True(
+            opensOn.EndsWith("else", StringComparison.Ordinal),
+            $"The block that prints '{FailVerdict}' in {GateScript} opens on "
+                + $"'{(opensOn.Length <= 40 ? opensOn : opensOn[^40..])}{{', not on an `else`. PASS / "
+                + "DID NOT RUN / FAIL are one if/elseif/else chain, and the banner has to be the branch "
+                + "LEFT when the other two do not match — otherwise one exit code prints two verdicts, "
+                + "which is RE-569 with its own fix sitting in the file above it.");
 
         // And the run still fails. A verdict of "nothing was measured" that exited 0 would read as
         // a pass to every caller that checks the code rather than the wording — the one way this
