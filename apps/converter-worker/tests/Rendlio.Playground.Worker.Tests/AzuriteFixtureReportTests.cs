@@ -3,6 +3,7 @@ using System.Net;
 using Azure;
 using Docker.DotNet;
 using DotNet.Testcontainers.Builders;
+using Rendlio.Testing;
 
 namespace Rendlio.Playground.Worker.Tests;
 
@@ -310,11 +311,127 @@ public sealed class AzuriteFixtureReportTests
         }
     }
 
+    [Fact]
+    public async Task Given_a_probe_that_loses_its_transport_When_it_is_reported_Then_the_engine_is_named_at_most_once()
+    {
+        // ROUND 1 [Medium]: the probe used a WATCHED client, so on a box with no engine the same
+        // 60-word paragraph landed in one message twice — once inside the failure NoEmulator quotes
+        // onto its first line, and once appended three lines below — and cost a second engine probe
+        // to produce the copy. For a change whose whole deliverable is what a red says, that was the
+        // deliverable regressing.
+        //
+        // A ceiling, not an equality, and deliberately: what the paragraph SAYS depends on this box's
+        // engine, which is not a test input. Where the engine answers this row is vacuous — one copy
+        // of nothing is still nothing. Where it does not, which is every run inside tools/linux-gate,
+        // the count is exactly what separates the fix from the defect. That leg is mandatory for a
+        // diff touching apps/**, so this is checked on the platform that can see it.
+        //
+        // And it was checked BOTH ways rather than left to that leg: with DOCKER_HOST pointed at a
+        // dead endpoint, so the engine reads as silent on this box too, the row is green as written
+        // and red the moment ProbeAsync's clients go back through Watched(). It is not a row that
+        // only ever asserts about nothing.
+        ContainerEngine.Report(ContainerEngine.WindowsEndpoint, answeredOnce: true)
+            .ShouldContain(EngineLandmark);
+        ContainerEngine.Report(ContainerEngine.WindowsEndpoint, answeredOnce: false)
+            .ShouldContain(EngineLandmark);
+
+        string? original = Environment.GetEnvironmentVariable(AzuriteFixture.ConnectionVariable);
+
+        try
+        {
+            // Same reasoning as the row above about setting a process-wide variable: this assembly is
+            // serial by AssemblyInfo, and it is restored in the finally either way.
+            Environment.SetEnvironmentVariable(AzuriteFixture.ConnectionVariable, ConnectionTo(RefusedPort));
+
+            // Not disposed: nothing was created, and DisposeAsync would talk to the same dead port.
+            AzuriteFixture fixture = new();
+            InvalidOperationException report =
+                await Should.ThrowAsync<InvalidOperationException>(fixture.InitializeAsync);
+
+            // The NoEmulator branch, named rather than assumed: TooSlow is also an
+            // InvalidOperationException and would satisfy everything below while proving nothing,
+            // since a deadline is not a lost transport and never reaches the policy at all.
+            FirstLine(report.Message).ShouldStartWith("no Azurite answered on this connection");
+
+            Occurrences(report.Message, EngineLandmark).ShouldBeLessThanOrEqualTo(
+                1,
+                "the report appends the engine paragraph itself, so the probe must not hand it one"
+                + " that already carries a copy:\n" + report.Message);
+
+            // The other half, and the one that catches it on the way in rather than by counting: the
+            // failure the probe collected has to be the SDK's own, not ContainerEnginePolicy's. xUnit
+            // prints the inner exception under the outer one, so a paragraph here is read twice even
+            // when the outer message holds only one.
+            report.InnerException.ShouldNotBeNull().Message.ShouldNotContain(EngineLandmark);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AzuriteFixture.ConnectionVariable, original);
+        }
+    }
+
     /// <summary>
     /// The failure every report is built from here — the measured one, verbatim.
     /// <c>NamedPipeClientStream.ConnectAsync</c> gives no other detail than this.
     /// </summary>
     private static TimeoutException Cause => new("The operation has timed out.");
+
+    /// <summary>The phrase both engine wordings open with, whichever of the two a box produces.</summary>
+    private const string EngineLandmark = "THE CONTAINER ENGINE";
+
+    /// <summary>A loopback port nothing serves, standing in for an emulator's port after it goes.</summary>
+    /// <remarks>
+    /// <para>A fixed low port, not an ephemeral one a listener just released, and that is measured
+    /// rather than tidy: a port released a moment ago is not reliably answered with an RST on this
+    /// box's class. Windows filtered the SYN instead, and one attempt then cost the OS connect
+    /// timeout — 20.7 s for a single no-retry call, timed. A listener that accepted and hung up on
+    /// every caller was worse still, at 4 m 30 s. Port 1 refuses.</para>
+    /// <para>What is left is the blob probe's four attempts and the SDK's exponential backoff
+    /// between them (the queue probe never runs, since the blob one throws first): about 6 s of
+    /// backoff everywhere, plus whatever a refused connect costs the box. That is under a
+    /// millisecond on a plain machine and about 7 s each here, which is why this row is ~34 s on
+    /// this box and a few seconds in <c>apps-ci</c>. It is the box, not the row.</para>
+    /// </remarks>
+    private const int RefusedPort = 1;
+
+    /// <summary>
+    /// A well-formed emulator connection naming a loopback port, so a probe against it fails in the
+    /// transport rather than in a constructor.
+    /// </summary>
+    /// <remarks>
+    /// Both services on the one port, since neither is going to answer. The key is a base64 string
+    /// that decodes to nothing in particular: it has to PARSE, and it is never checked, because the
+    /// connection is gone before there is anything to check it. Azurite's own published development
+    /// key would work and is deliberately not used — this row does not need one.
+    /// </remarks>
+    /// <param name="port">The port to name, which nothing is serving.</param>
+    /// <returns>The connection string.</returns>
+    private static string ConnectionTo(int port)
+    {
+        string endpoint = "http://127.0.0.1:"
+            + port.ToString(CultureInfo.InvariantCulture)
+            + "/devstoreaccount1";
+
+        return "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=bm90LWEta2V5;"
+            + "BlobEndpoint=" + endpoint + ";QueueEndpoint=" + endpoint + ";";
+    }
+
+    /// <summary>How many times one phrase occurs in a message.</summary>
+    /// <param name="message">The message to count in.</param>
+    /// <param name="phrase">The phrase to count.</param>
+    /// <returns>The count.</returns>
+    private static int Occurrences(string message, string phrase)
+    {
+        int found = 0;
+        for (int at = message.IndexOf(phrase, StringComparison.Ordinal);
+            at >= 0;
+            at = message.IndexOf(phrase, at + phrase.Length, StringComparison.Ordinal))
+        {
+            found++;
+        }
+
+        return found;
+    }
 
     /// <summary>Where the backstop is made to stop a run: three attempts in, three still owed.</summary>
     private const int TruncatedAt = 3;
