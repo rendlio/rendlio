@@ -3,6 +3,7 @@ using System.Runtime.ExceptionServices;
 using Azure;
 using Azure.Storage.Queues;
 using Rendlio.Playground.Email.Storage;
+using Rendlio.Testing;
 using Testcontainers.Azurite;
 
 namespace Rendlio.Playground.Email.Tests;
@@ -149,6 +150,12 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// </remarks>
     public async Task InitializeAsync()
     {
+        // Before either path: it latches whether the engine was answering when this suite reached
+        // it, which is the only thing that lets Unreachable tell an engine that WENT AWAY from one
+        // that was never started. Once per assembly — this is a collection fixture — and it is one
+        // connect, never an API call.
+        ContainerEngine.Observe();
+
         string? configured = Environment.GetEnvironmentVariable(ConnectionVariable);
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -418,6 +425,14 @@ public sealed class AzuriteFixture : IAsyncLifetime
             options.Retry.MaxRetries = 0;
         }
 
+        // Every client this fixture hands out, because the shape it names is the one no report
+        // above can reach: the fixture provisions perfectly, minutes of rows pass, the engine then
+        // dies and takes the emulator's published port with it, and individual rows fail with
+        // nothing but the Azure SDK on the stack. Measured — and in the same leg it took rows in
+        // two other lanes with it. It changes nothing that passes and no exception type; see
+        // ContainerEnginePolicy.
+        ContainerEnginePolicy.AddTo(options);
+
         return new QueueServiceClient(ConnectionString, options);
     }
 
@@ -473,6 +488,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
             "the storage-backed rows need a reachable Azurite. These tests are NOT skipped when storage"
             + " is missing: AzureEmailQueue and EmailStorageClients have no other coverage, so a suite"
             + " that went green without asking the service would be reporting on nothing.\n"
+            + Engine()
             + Tried(attempts)
             + "  This fixture starts one itself with Testcontainers, which needs a running Docker"
             + " daemon. If there is none — inside tools/linux-gate's container, for instance, which"
@@ -494,6 +510,21 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// One attempt means <see cref="ConnectionVariable"/> named the emulator: a connection string
     /// somebody set either answers or does not, and saying "tried three times" there would be false.
     /// </remarks>
+    /// <summary>The container engine's own state, when it is what failed. Empty when it is not.</summary>
+    /// <remarks>
+    /// <para>An engine that goes away mid-run does not arrive here as itself. It arrives as three
+    /// attempts that could not reach a daemon, or as Testcontainers' own cleanup sidecar vanishing
+    /// mid-readiness followed by two probe deadlines — and that second shape is exactly what a retry
+    /// that did not work looks like, so it reads as this fixture's own mechanism failing when the box
+    /// was fifteen minutes from losing its engine entirely. Measured over twelve solution-wide legs
+    /// (<c>docs/internal/test-results</c> — RE-550).</para>
+    /// <para>Empty whenever the engine answers, which is every ordinary failure: no daemon at all
+    /// under <c>tools/linux-gate</c>, an emulator nobody started, ports already held. Those reports
+    /// keep their own remedy and it still leads.</para>
+    /// </remarks>
+    /// <returns>The sentence, or an empty string.</returns>
+    private static string Engine() => ContainerEngine.Note() ?? string.Empty;
+
     private static string Tried(int attempts) =>
         attempts == 1
             ? "  " + ConnectionVariable + " is set, so that is the emulator that was asked, once.\n"

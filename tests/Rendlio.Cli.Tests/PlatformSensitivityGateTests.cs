@@ -36,6 +36,26 @@ public sealed class PlatformSensitivityGateTests
     private static readonly string[] GateScopes =
         ["rendlio.sln", "apps/apps.sln", "apps/licence-service/Rendlio.Commerce.sln"];
 
+    /// <summary>The §6 subsection that carries the container-engine outage and its regime limit.</summary>
+    private const string EngineHeading = "When the container engine goes away";
+
+    /// <summary>The shared diagnostic that subsection sends a reader to.</summary>
+    private const string EngineSource = "apps/testing/ContainerEngine.cs";
+
+    /// <summary>
+    /// Every suite <see cref="EngineSource"/> claims to be compiled into. All five Lane B test
+    /// projects, which is the claim the file itself makes and the reason it is not a project.
+    /// </summary>
+    private static readonly string[] EngineConsumers =
+    [
+        "apps/converter-worker/tests/Rendlio.Playground.Worker.Tests/Rendlio.Playground.Worker.Tests.csproj",
+        "apps/licence-service/tests/Rendlio.Commerce.Tests/Rendlio.Commerce.Tests.csproj",
+        "apps/playground-api/jobs/playground-cleanup/tests/Rendlio.Playground.Cleanup.Tests/"
+            + "Rendlio.Playground.Cleanup.Tests.csproj",
+        "apps/playground-api/tests/Rendlio.Playground.Api.Tests/Rendlio.Playground.Api.Tests.csproj",
+        "apps/playground-email/tests/Rendlio.Playground.Email.Tests/Rendlio.Playground.Email.Tests.csproj",
+    ];
+
     [Fact]
     public void No_workflow_runs_on_a_windows_or_macos_runner()
     {
@@ -148,6 +168,52 @@ public sealed class PlatformSensitivityGateTests
         // the case it was written for is a checklist nobody will trust the rest of.
         Assert.Contains("Uri.TryCreate", checklist, StringComparison.Ordinal);
         Assert.Contains("b156759c", checklist, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_container_engine_subsection_survives_and_the_diagnostic_it_names_is_wired_everywhere()
+    {
+        // The second half of the same asymmetry §6 is about, and it cost an hour before it was
+        // written down: the container engine every apps/ storage row reaches its emulator through
+        // stops under sustained load, and the loss arrives as three unrelated-looking failures. The
+        // prose is a contract for the same reason the checklist above is — nothing in the build would
+        // notice it being dropped — so the same three things are pinned: that it is still there, that
+        // the recovery it publishes is still in it, and that everything it points at exists.
+        string root = RepoRoot();
+        string checklist = File.ReadAllText(
+            Path.Combine(root, DevelopmentDoc.Replace('/', Path.DirectorySeparatorChar)));
+
+        Assert.Contains("### " + EngineHeading, checklist, StringComparison.Ordinal);
+
+        // The recovery, which is the one line a reader needs at 2am and the one nobody could derive.
+        Assert.Contains("rdctl shutdown", checklist, StringComparison.Ordinal);
+
+        string source = Path.Combine(root, EngineSource.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(
+            File.Exists(source),
+            $"{EngineSource} is missing, but {DevelopmentDoc} §6 tells a reader that is what puts the"
+                + " engine's own state on a failed storage row.");
+
+        // Both directions, so the pointer cannot dangle either way: the diagnostic sends a reader to
+        // that subsection by name, and a renamed heading has to fail here rather than in a message
+        // nobody reads until something has already gone wrong.
+        string diagnostic = File.ReadAllText(source);
+        Assert.Contains(EngineHeading, diagnostic, StringComparison.Ordinal);
+        Assert.Contains(DevelopmentDoc, diagnostic, StringComparison.Ordinal);
+
+        // And the claim that makes it shared rather than copied. A lane that dropped the link would
+        // still build, still pass, and quietly stop naming the engine on its own reds — which is the
+        // whole failure this replaced, one suite at a time.
+        foreach (string consumer in EngineConsumers)
+        {
+            string project = Path.Combine(root, consumer.Replace('/', Path.DirectorySeparatorChar));
+
+            Assert.True(File.Exists(project), $"{consumer} does not exist.");
+            Assert.Contains(
+                "ContainerEngine.cs",
+                File.ReadAllText(project),
+                StringComparison.Ordinal);
+        }
     }
 
     private static string RepoRoot()

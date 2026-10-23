@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using Azure;
 using Azure.Storage.Blobs;
 using Rendlio.Playground.Api.Jobs;
+using Rendlio.Testing;
 
 namespace Rendlio.Playground.Api.Tests;
 
@@ -154,11 +155,37 @@ internal static class AzuriteStorage
     internal static BlobServiceClient Service() => Client.Value;
 
     private static readonly Lazy<BlobServiceClient> Client = new(
-        () => new BlobServiceClient(ConnectionString, new BlobClientOptions(BlobJobStore.ServiceVersion)),
+        Build,
         LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>The one client, with the policy that names a lost container engine on it.</summary>
+    /// <remarks>
+    /// <para><b>The failure shape the skip decision above cannot reach.</b> <see cref="SkipReason"/>
+    /// is computed once, at discovery, and it was right at the time: an emulator answered, so the
+    /// storage rows ran. Measured on a box whose container engine then died mid-run, that is exactly
+    /// how this lane loses rows — the emulator's published port goes away underneath tests that
+    /// already started, they fail their assertions, and nothing on the stack is a fixture. The
+    /// policy is what puts the engine's own state on that red.</para>
+    /// <para>Nothing about the skip rule changes, deliberately: <see cref="SkipReasonFor"/> stays a
+    /// function of its two inputs and <c>AzuriteGuardTests</c> keeps pinning it in the shape it
+    /// already does. An engine that was absent from the start is what that message is already about,
+    /// and this is about one that was not.</para>
+    /// </remarks>
+    /// <returns>The client.</returns>
+    private static BlobServiceClient Build()
+    {
+        var options = new BlobClientOptions(BlobJobStore.ServiceVersion);
+        ContainerEnginePolicy.AddTo(options);
+        return new BlobServiceClient(ConnectionString, options);
+    }
 
     private static bool Reach()
     {
+        // Latches whether the container engine was answering when this suite reached storage.
+        // Without a baseline, an engine that goes away mid-run cannot be told from one that was
+        // never there, and this lane's emulator is normally a container.
+        ContainerEngine.Observe();
+
         using var timeout = new CancellationTokenSource(ProbeDeadline);
 
         try

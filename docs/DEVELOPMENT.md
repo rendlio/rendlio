@@ -120,6 +120,49 @@ and the image is the SDK image rather than the runner's. It says one thing, whic
 Windows gates cannot: this scope builds and its tests pass on Linux.
 `tools/linux-gate/README.md` carries the mechanics and the caveats.
 
+### When the container engine goes away
+
+Every storage-backed row under `apps/` reaches its emulator through a container engine — Rancher
+Desktop's WSL engine on this project's boxes, not Docker Desktop, which is why `docker.exe` resolves
+under `C:\Program Files\Rancher Desktop\`. **That engine stops under sustained load, and when it
+does it takes rows in unrelated lanes with it.** Measured over twelve solution-wide legs: two
+concurrent `dotnet test apps/apps.sln` runs, three pairs per round, and the engine went down twice —
+about 21 minutes into round one and about 31 minutes into round two. Both times the npipe
+`//./pipe/docker_engine` was simply absent and both WSL distributions (`rancher-desktop`,
+`rancher-desktop-data`) reported `Stopped`. It does not self-heal: the app's own processes were up
+while `rdctl list-settings` answered `Error: connection refused`.
+
+**Cause is open and is deliberately not asserted.** Several builds share the box, so a sibling
+restarting Rancher Desktop fits the evidence as well as WSL falling over under load does.
+
+**The regime limit, which is the part to read before choosing an acceptance criterion.** An
+acceptance criterion of the form *"run the solution-wide suite under a competing solution-wide run,
+N times in a row"* **does not complete on this box** — both rounds above got two pairs in before
+losing the engine, so eight of the twelve legs had no verdict to give. RE-550, RE-540 and RE-561 all
+carry a criterion in that shape; do not spend an hour rediscovering this. What is sustainable, and
+what the same evidence shows is *stronger*:
+
+- **One solution-wide run**, plus a **targeted loop** on the scope under test — repetition where it
+  is cheap, breadth once.
+- **A same-process control** beats a repeat. In those twelve legs an unfixed sibling copy was red in
+  12 of 12 while the fixed lane was perfect in every leg the engine survived: contention was present
+  and demonstrably hitting something, which is what a repeat is trying to establish.
+- **Probe the engine before and after every leg** and log it (`docker version`, container count). It
+  is what makes attribution a fact instead of a guess, and it is two seconds.
+
+**Recognising it, when a red has already happened.** One event arrives as three unrelated-looking
+failures: `Failed to connect to Docker endpoint` from provisioning; a
+`DockerContainerNotFoundException` out of Testcontainers' own `ResourceReaper` followed by probe
+deadlines, which reads exactly like a retry that did not work; and — the expensive one —
+`No connection could be made because the target machine actively refused it` on individual rows in
+several lanes at once, long after provisioning succeeded, with no fixture on the stack. All three
+now say so themselves: `apps/testing/ContainerEngine.cs` is compiled into all five Lane B suites and
+puts one sentence on the failure naming the engine. `apps/testing/README.md` has the rest.
+
+**Recovering it.** `rdctl shutdown`, then relaunch `Rancher Desktop.exe`; the engine answered again
+in 30-50 s both times. Re-run the whole assembly afterwards — a red measured across the outage is
+not a verdict, and neither is a green one.
+
 ## 7. Team topology
 
 - The maintainer is the **steward** of every front (engine areas, harness, playground, site): review, OPEN-item arbitration, and gate evidence.
