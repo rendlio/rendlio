@@ -271,14 +271,37 @@ public sealed class PlatformSensitivityGateTests
         // The verdict block: everything between capturing the container's exit code and the banner.
         string verdict = script[captured..script.IndexOf(Banner, StringComparison.Ordinal)];
 
+        // The set is READ OUT of its assignment rather than searched for in the window, because
+        // searching cannot fail here: the window explains all three codes in the comment block above
+        // the branch and prints them again in the guidance the branch itself writes. Measured both
+        // ways on this file — with the set narrowed to `@(125)`, which is 126 and 127 handed straight
+        // back to the banner, a Contains for "126" over the window stays green, and stays green with
+        // the comment lines stripped out as well, because "126/127" is inside a Write-Host.
+        const string SetOpens = "$DidNotStart = @(";
+        int members = verdict.IndexOf(SetOpens, StringComparison.Ordinal);
+        Assert.True(
+            members >= 0,
+            $"{GateScript} no longer declares the did-not-start codes as '{SetOpens}...)' inside the "
+                + "verdict block. That set is this test's subject: re-read it, not the anchor.");
+
+        members += SetOpens.Length;
+        string[] codes = verdict[members..verdict.IndexOf(')', members)]
+            .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
         // The three codes docker reserves for "your command never ran": 125, the daemon refusing
-        // `docker run` outright; 126 and 127, the container up but unable to invoke or find what it
-        // was handed, which from here is an /src that mounted empty. None of the three is a
-        // statement about Linux, so none of them may fall through to the banner.
-        foreach (string code in new[] { "125", "126", "127" })
-        {
-            Assert.Contains(code, verdict, StringComparison.Ordinal);
-        }
+        // `docker run` outright; 127, the container up and unable to FIND what it was handed, which
+        // from here is an /src that mounted empty; 126, found and not invocable. None of the three is
+        // a statement about Linux, so none of them may fall through to the banner.
+        Assert.True(
+            codes is ["125", "126", "127"],
+            $"Expected the did-not-start set to be exactly 125, 126, 127 — found ["
+                + $"{string.Join(", ", codes)}]. A code dropped from it goes back under the divergence "
+                + "banner, which is the whole of RE-569; a code added to it buries a verdict the "
+                + "container did reach, and needs its own case in the comment block above the set.");
+
+        // And the branch tests that set, so it cannot be left behind as a declaration nothing reads
+        // while the codes fall through to the banner regardless.
+        Assert.Contains("$DidNotStart -contains $exit", verdict, StringComparison.Ordinal);
 
         Assert.Contains("DID NOT RUN", verdict, StringComparison.Ordinal);
 
