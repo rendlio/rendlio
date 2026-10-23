@@ -734,6 +734,45 @@ become a property of the client's serialiser. `MultipartReader` rather than `Rea
 same reason plus one more — the form reader buffers to disk past a threshold, which would put a
 caller's workbook in the container's filesystem on the way to the blob it is going to anyway.
 
+### Every refusal that leaves body on the wire answers first, then reads what it refused
+
+The five-second window above is not step 2's problem; it belongs to every rung that answers **before
+the body has been read to its end**, and there are four of them: the kill switch, both halves of step
+2, the §8.2 rate check, and the `501` below rung 3. All but one have read *none* of the body when they
+decide — step 2's stream half is the exception, and it has read the cap with the tail still coming.
+Each writes its envelope, flushes it, and then drains what it refused
+(`UploadLadder.AnswerThenDrainAsync`). Measured
+on all four — the other three the same way step 2 was, by posting a legal under-cap upload whose tail
+arrives after the window and watching the answer go:
+
+```
+System.Net.Http.HttpRequestException : Error while copying content to a stream.
+---- System.IO.IOException : Unable to write data to the transport connection: An existing
+     connection was forcibly closed by the remote host..
+```
+
+**Draining does not undo what those rungs promise, because they promise not to read the upload
+*before* answering.** They still don't. A drain spends no rate-limit quota, calls no siteverify,
+writes no blob, sends no message and keeps no byte — the bytes go into one reused chunk and are
+dropped, so "nothing is stored and nothing is enqueued above step 10" is exactly as true as it was.
+What changes is only whether the answer already on the wire survives to be read.
+
+**Why the kill switch is drained too**, when §8.3 makes it an abuse-response lever and the cheapest
+possible refusal is the obvious thing to want during an incident. The bytes cross the wire either
+way: the framework reads them too, it just gives up after five seconds and resets. What the switch
+closes is *new work* — the blob, the queue message, the worker, the conversion — and it has never
+been a connection-count lever, which is why `GET /v1/samples` and `/health` stay open through it and
+why §8.1's Cloudflare rule is the layer that sheds load. The cheap refusal is not lost either: the
+answer goes out before Kestrel would emit `100 Continue`, so a client that asks before it uploads is
+still refused without sending a byte. And this rung's 503 is the one carrying `killSwitch: true` —
+the island's cue to fall back to the §3.3 gallery (FS-17 §6) — which a reset connection delivers to
+nobody. A lever whose user-visible half only worked for callers who had already finished uploading
+would be the more expensive of the two.
+
+**On the rate check the loss was worse still**, because there the envelope is not the whole answer:
+`Retry-After` says when to come back, and a caller who got a reset socket instead could not tell "out
+of quota until the hour turns" from "the site is down".
+
 ### Turnstile — step 5
 
 A form POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify` carrying `secret`,

@@ -249,7 +249,7 @@ internal readonly record struct UploadForm(
     }
 
     /// <summary>
-    /// Reads and throws away what is left of the body of a request FS-16 §3.1 step 2 has already
+    /// Reads and throws away what is left of the body of a request the FS-16 §3.1 ladder has already
     /// refused, so that the refusal can be handed over on a connection that is still healthy.
     /// </summary>
     /// <param name="request">The request. What remains of its body is consumed and discarded.</param>
@@ -271,8 +271,9 @@ internal readonly record struct UploadForm(
     /// <c>IOException: An existing connection was forcibly closed by the remote host</c> at the
     /// caller, which is not a status code and cannot be told apart from the site being down.</para>
     /// <para><b>Five seconds is shorter than a 10 MB upload.</b> That is why this matters beyond a
-    /// loaded test box: step 2's <c>Content-Length</c> half answers before a byte of the body is
-    /// read, so the whole declared body is what has to drain — and on any ordinary uplink it does not
+    /// loaded test box: every rung above §3.1's parse answers before a byte of the body is read — the
+    /// kill switch, step 2's <c>Content-Length</c> half, the rate check and the 501 — so on all of
+    /// them the whole declared body is what has to drain, and on any ordinary uplink it does not
     /// arrive inside five seconds. Draining here puts the same work inside the request, where the
     /// limit that applies is <c>MinRequestBodyDataRate</c> — a RATE, which drops a peer that has
     /// stopped talking and cannot mistake a slow caller for a dead one. The wall clock was the whole
@@ -295,9 +296,10 @@ internal readonly record struct UploadForm(
     /// above, which trips first for anything genuinely abusive and arrives here as an exception.
     /// Nothing is held either way — the bytes go into one reused chunk and are dropped.</para>
     /// <para><b>Called after the refusal is on the wire, not before.</b> The caller keeps the early
-    /// 413 they already got; what this adds is that the connection carrying it survives long enough
-    /// for them to read it. <c>UploadLadder.FileTooLargeAsync</c> is where that order is fixed, and
-    /// has the measurement for why it is that way round.</para>
+    /// answer they already got; what this adds is that the connection carrying it survives long
+    /// enough for them to read it. <c>UploadLadder.AnswerThenDrainAsync</c> is where that order is
+    /// fixed for all four rungs that need it, and has the measurement for why it is that way
+    /// round.</para>
     /// <para><b>Nothing here is worth failing a request over</b>, which is why it swallows rather
     /// than propagates. The response is already committed by the time this is called, so there is no
     /// answer left to change; a fault would only turn a request that was answered correctly into an
