@@ -798,6 +798,20 @@ strategy read its logs. That last one is the daemon *answering*, which is why th
 exception rather than `DockerApiException` wholesale: every other daemon answer (no such image, a port
 it cannot bind) says the same thing again and is reported at once.
 
+**The probe, by contrast, is not retried at all, and RE-576 is where that was settled rather than
+assumed.** One crossed probe fails every row in the collection at once — thirty of them — so *ask
+again* is the obvious lever. It is already pulled one layer down: neither of the option factories the
+probe's two clients are built from touches `RetryOptions`, so each GET gets `Azure.Core`'s default
+policy — several tries, each under the SDK's own per-try `NetworkTimeout` — and all of them run inside
+the one `ProbeDeadline` token, which is the shorter of the two clocks and therefore the one that
+decides. A retry at the *fixture* level could only open a fresh token after this one expired, which is
+twice the deadline wearing a retry's name — the mirror of the mistake the second bound records, and one
+the CI budget above cannot take. The difference between the two bounds is what an attempt is: a fresh
+container start is a fresh race against a ten-second clock this code cannot set, where two probe
+attempts differ in nothing at all — same connection string, same two GETs, same loaded box. Both halves
+are held by a guard, because an argument that rests on an *absent* line needs a row that can see the
+line is still absent.
+
 And the failure **reports** are five now, not one: `NoEmulator`, `TooSlow`, `NoDaemon`, `Vanished` and
 `Refused` say five different things about what to go and look at, and each leads with the inner
 exception's own type and message instead of burying it under a remedy for a different problem. Only

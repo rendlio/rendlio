@@ -119,6 +119,22 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// round trip through a booting Kestrel, where this is one GET against a process that is already up.
     /// It is paid once per assembly run, not once per row: <see cref="AzuriteSuite"/> is a collection
     /// fixture.</para>
+    /// <para><b>And there is no retry around it, which is the third thing this bound had to settle.</b>
+    /// One crossed probe fails every row in the collection at once — thirty of them — so "ask again" is
+    /// the obvious lever, and it is the wrong one twice over. It already asks again: neither
+    /// <see cref="BlobOptions"/> nor <see cref="QueueOptions"/> touches <c>RetryOptions</c>, so each of
+    /// the two GETs gets <c>Azure.Core</c>'s own default policy — several tries, each under the SDK's own
+    /// per-try <c>NetworkTimeout</c> — and all of them run inside this one token, which is the shorter of
+    /// the two bounds and therefore the one that decides. A retry at THIS level could only open a fresh
+    /// token after this one expired, which is twice this number wearing a retry's name: the mirror image
+    /// of the mistake <see cref="StartAttempts"/> records, and one the budget cannot take, because
+    /// <see cref="StartCeiling"/> plus this is already 15 of the <c>playground</c> job's 20 minutes.</para>
+    /// <para><b>Which is not a general preference for deadlines over retries</b> — the sibling bound is a
+    /// count, and the difference is what an attempt is. <see cref="StartAttempts"/> retries because one
+    /// attempt carries a ten-second clock two layers down that this file cannot set and a fresh attempt
+    /// really is a fresh race. The probe has no clock but this one, and two of its attempts differ in
+    /// nothing: same connection string, same two GETs, same loaded box. So the lever here is the number,
+    /// and it is this one. <see cref="AzuriteFixtureReportTests"/> holds both halves of that.</para>
     /// </remarks>
     internal static readonly TimeSpan ProbeDeadline = TimeSpan.FromMinutes(5);
 
@@ -563,17 +579,24 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
     /// <summary>The blob options the rows' client and <see cref="ProbeAsync"/>'s are both built from.</summary>
     /// <remarks>
-    /// One factory rather than two literals, so the version pin above cannot drift between the
+    /// <para>One factory rather than two literals, so the version pin above cannot drift between the
     /// client a row holds and the one the fixture probes with. The ONLY difference between them is
-    /// <see cref="Watched{TOptions}"/>, which is a difference of one line and is the point.
+    /// <see cref="Watched{TOptions}"/>, which is a difference of one line and is the point.</para>
+    /// <para><c>internal</c> for the same reason <see cref="AfterFailedAttempt"/> is: what it leaves
+    /// ALONE is load-bearing. <see cref="ProbeDeadline"/>'s remarks argue that the probe needs no retry
+    /// of its own because <c>RetryOptions</c> here is <c>Azure.Core</c>'s untouched default, and an
+    /// argument resting on an absent line needs a guard that can see the line is still absent —
+    /// <see cref="AzuriteFixtureReportTests"/> reads these two rather than reconstructing them, because
+    /// a reconstruction would stay green through exactly the edit that breaks the claim.</para>
     /// </remarks>
     /// <returns>The options.</returns>
-    private static BlobClientOptions BlobOptions() => new(StorageClients.BlobServiceVersion);
+    internal static BlobClientOptions BlobOptions() => new(StorageClients.BlobServiceVersion);
 
     /// <summary>The queue options the rows' client and <see cref="ProbeAsync"/>'s are both built from.</summary>
+    /// <remarks><c>internal</c> for the reason <see cref="BlobOptions"/> gives.</remarks>
     /// <param name="base64">Whether to base64-encode the body, as in <see cref="Queues"/>.</param>
     /// <returns>The options.</returns>
-    private static QueueClientOptions QueueOptions(bool base64) =>
+    internal static QueueClientOptions QueueOptions(bool base64) =>
         new(StorageClients.QueueServiceVersion)
         {
             MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,

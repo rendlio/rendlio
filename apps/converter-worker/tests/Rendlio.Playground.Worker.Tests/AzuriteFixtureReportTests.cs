@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Azure;
+using Azure.Core;
 using Docker.DotNet;
 using DotNet.Testcontainers.Builders;
 using Rendlio.Testing;
@@ -42,6 +43,51 @@ public sealed class AzuriteFixtureReportTests
         // replaced it is only defensible with the argument in AzuriteFixture.ProbeDeadline's remarks —
         // so an edit that shortens it has to go and disagree with that argument first.
         AzuriteFixture.ProbeDeadline.ShouldBe(TimeSpan.FromMinutes(5));
+    }
+
+    /// <summary>
+    /// Why the probe is a bare deadline where its sibling bound is a retry count.
+    /// </summary>
+    /// <remarks>
+    /// <para>RE-576 asked it as a question, because one crossed probe fails every row in the collection
+    /// at once — thirty of them — which makes "ask again" the obvious lever. The answer is that the probe
+    /// already asks again one layer down, and that answer lives in what
+    /// <see cref="AzuriteFixture.BlobOptions"/> and <see cref="AzuriteFixture.QueueOptions"/> leave
+    /// ALONE. An argument resting on an absent line needs a row that can see the line is still absent:
+    /// set <c>Retry.MaxRetries = 0</c> on either factory — which other suites under <c>apps/</c> do
+    /// deliberately, for reasons of their own — and <see cref="AzuriteFixture.ProbeDeadline"/>'s
+    /// paragraph stops being true while it stays exactly where it is.</para>
+    /// <para>Hermetic, like every other row in this file: these are plain options objects and reading
+    /// their defaults contacts nothing, so this runs on the leg with no emulator and no daemon.</para>
+    /// </remarks>
+    [Fact]
+    public void Given_the_probe_When_it_is_not_retried_Then_the_transport_beneath_it_already_was()
+    {
+        // The probe's OWN options — the factories ProbeAsync builds its two clients from — and not a
+        // reconstruction of them, which would stay green through the one edit that breaks the claim.
+        RetryOptions blobs = AzuriteFixture.BlobOptions().Retry;
+        RetryOptions queues = AzuriteFixture.QueueOptions(base64: true).Retry;
+
+        blobs.MaxRetries.ShouldBeGreaterThan(
+            0,
+            "ProbeDeadline argues the probe needs no retry of its own BECAUSE the transport repeats the"
+            + " request inside the deadline — a client that never repeats one makes that argument false");
+        queues.MaxRetries.ShouldBeGreaterThan(0, "the probe GETs queues as well as blobs");
+
+        // And the half that makes THIS fixture's number the one that decides. Each of those tries runs
+        // under the SDK's own per-try clock, so a single GET that is accepted and never answered costs
+        // at least (MaxRetries + 1) x NetworkTimeout before Azure.Core gives up — and the probe makes
+        // two such GETs under one token. Asserted as the relationship rather than as either number,
+        // because the claim is which clock ends the probe, not what the SDK's defaults happen to be.
+        TimeSpan transport = (blobs.MaxRetries + 1) * blobs.NetworkTimeout;
+
+        AzuriteFixture.ProbeDeadline.ShouldBeLessThan(
+            transport,
+            $"the transport under ONE probe GET can spend {transport.TotalSeconds}s of its own before it"
+            + " gives up, so a ProbeDeadline past that hands the outcome to Azure.Core's clock: the probe"
+            + " would end in a RequestFailedException reported as NoEmulator — 'no Azurite answered' —"
+            + " against an emulator that was reachable the whole time, which is the exact defect TooSlow"
+            + " was split out to stop making");
     }
 
     [Fact]
