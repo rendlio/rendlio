@@ -191,12 +191,13 @@ $what = if ($Probe) { 'the probe' } else { "$Target ($Configuration) on Linux" }
 
 # The exit codes that mean the container never ran what it was handed, so the run has no verdict of
 # any kind to give. 125 is `docker run` itself refusing before a container exists — a `--volume`
-# spec the daemon will not parse, an image it cannot pull, no disk to unpack it into. 126 and 127
-# are the container up but unable to invoke or find its command, which from here is an `/src` that
-# mounted EMPTY: a bind mount some daemons accept and populate with nothing, leaving `bash` no
-# `/src/tools/linux-gate/run-inside.sh` to start. Under `-Probe` the same two mean the probe's own
-# command is not in the image. Nothing in `run-inside.sh` reaches these three: its failures are
-# `dotnet`'s exit 1 and its own `exit 1` on a copy that did not work.
+# spec the daemon will not parse, an image it cannot pull, no disk to unpack it into. 127 is the
+# container up and unable to FIND what it was handed — either no `bash` in the image, or a `bash`
+# that started and found no `/src/tools/linux-gate/run-inside.sh` to open, which is what an `/src`
+# that mounted EMPTY looks like: a bind mount some daemons accept and populate with nothing. 126 is
+# the narrower found-but-not-invocable. Under `-Probe` both mean the probe's own command is not in
+# the image. Nothing in `run-inside.sh` reaches these three: its failures are `dotnet`'s exit 1 and
+# its own `exit 1` on a copy that did not work.
 #
 # Keeping them out of the `else` below is the whole point of this branch. RE-569 was every scope of
 # this gate exiting 125 on `invalid volume specification` with the divergence banner printed
