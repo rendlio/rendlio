@@ -61,8 +61,24 @@ the WSL2 backend, on this box). The script fails with a named reason when either
    `tools/test-gate check` over the TRX set afterwards — CONTRIBUTING.md's two-command rule holds inside
    the container as much as outside it.
 
-The container's exit code is the script's exit code, and the last line is `PASS` or `FAIL` with the
-scope named.
+The container's exit code is the script's exit code, and the last line is one of three verdicts with
+the scope named: `PASS`, `FAIL`, or `DID NOT RUN`.
+
+`DID NOT RUN` is the one to read carefully, because it is the one that is **neither**. It is printed
+for docker's three "your command never ran" codes — 125, the daemon refusing `docker run` before a
+container exists; 126 and 127, the container up but unable to invoke or find what it was given,
+which from here is an `/src` that mounted empty. A run that never started measured nothing, so it
+has no verdict to give in either direction, and the script says which of the three it is by name
+rather than calling it a `FAIL`. It still exits non-zero: *no verdict* is not permission to hand the
+diff on, and a caller checking `$LASTEXITCODE` must stay red.
+
+That distinction is load-bearing rather than cosmetic. `FAIL` carries the line "a failure here that
+Windows does not reproduce is the divergence this gate exists to find" — the gate's whole claim —
+and a docker argument bug printing it underneath is that claim wearing the wrong costume. RE-569 was
+every scope of this gate at exit 125 on `invalid volume specification` doing exactly that: a contributor
+reading it reports a divergence that is not there, or, worse and likelier, concludes the tool is
+broken and hands the diff on with no Linux verdict at all — which is the hole the gate exists to
+close. So the banner is reachable only from a run that actually built something.
 
 ## 3. Nothing writes into the checkout
 
