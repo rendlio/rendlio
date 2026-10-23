@@ -56,7 +56,10 @@ public sealed class AzuriteFixtureReportTests
     /// ALONE. An argument resting on an absent line needs a row that can see the line is still absent:
     /// set <c>Retry.MaxRetries = 0</c> on either factory — which other suites under <c>apps/</c> do
     /// deliberately, for reasons of their own — and <see cref="AzuriteFixture.ProbeDeadline"/>'s
-    /// paragraph stops being true while it stays exactly where it is.</para>
+    /// paragraph stops being true while it stays exactly where it is. A <c>NetworkTimeout</c> cut on
+    /// either factory does the same thing more quietly, which is why the budget below is taken per
+    /// client and not once: the probe makes two GETs, and the deadline is only the clock that ends it
+    /// while it is the shorter one for BOTH of them.</para>
     /// <para>Hermetic, like every other row in this file: these are plain options objects and reading
     /// their defaults contacts nothing, so this runs on the leg with no emulator and no daemon.</para>
     /// </remarks>
@@ -79,15 +82,37 @@ public sealed class AzuriteFixtureReportTests
         // at least (MaxRetries + 1) x NetworkTimeout before Azure.Core gives up — and the probe makes
         // two such GETs under one token. Asserted as the relationship rather than as either number,
         // because the claim is which clock ends the probe, not what the SDK's defaults happen to be.
-        TimeSpan transport = (blobs.MaxRetries + 1) * blobs.NetworkTimeout;
+        //
+        // Both of them, and not for symmetry's sake: these are two different options objects, and the
+        // deadline only decides the probe if it is under BOTH budgets. A NetworkTimeout shortened on the
+        // queue factory alone leaves the blob arithmetic untouched, so a blob-only assertion stays green
+        // while the SECOND of the probe's two GETs is being ended by Azure.Core's clock instead — the
+        // very substitution the message below is about, happening on the half nobody was looking at.
+        ShouldOutlastTheProbeDeadline(blobs, "blob");
+        ShouldOutlastTheProbeDeadline(queues, "queue");
+    }
+
+    /// <summary>
+    /// Holds <see cref="AzuriteFixture.ProbeDeadline"/> under one probe client's own transport budget.
+    /// </summary>
+    /// <remarks>
+    /// Taken per client rather than once, because the probe's two GETs are built from two different
+    /// factories and the deadline is only the deciding clock while it is under both of their budgets.
+    /// </remarks>
+    /// <param name="retry">The retry options of one of the probe's two clients.</param>
+    /// <param name="which">Which of the two, so a failure names the factory to go and read.</param>
+    private static void ShouldOutlastTheProbeDeadline(RetryOptions retry, string which)
+    {
+        TimeSpan transport = (retry.MaxRetries + 1) * retry.NetworkTimeout;
 
         AzuriteFixture.ProbeDeadline.ShouldBeLessThan(
             transport,
-            $"the transport under ONE probe GET can spend {transport.TotalSeconds}s of its own before it"
-            + " gives up, so a ProbeDeadline past that hands the outcome to Azure.Core's clock: the probe"
-            + " would end in a RequestFailedException reported as NoEmulator — 'no Azurite answered' —"
-            + " against an emulator that was reachable the whole time, which is the exact defect TooSlow"
-            + " was split out to stop making");
+            "the transport under ONE probe " + which + " GET can spend "
+            + transport.TotalSeconds.ToString(CultureInfo.InvariantCulture)
+            + "s of its own before it gives up, so a ProbeDeadline past that hands the outcome to"
+            + " Azure.Core's clock: the probe would end in a RequestFailedException reported as"
+            + " NoEmulator — 'no Azurite answered' — against an emulator that was reachable the whole"
+            + " time, which is the exact defect TooSlow was split out to stop making");
     }
 
     [Fact]
