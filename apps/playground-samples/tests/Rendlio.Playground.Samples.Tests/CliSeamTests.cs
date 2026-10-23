@@ -159,7 +159,7 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
 
         // One line: where this run's own control puts the work, half a sleep up, and never below
         // the floor a slept conversion would have to clear anyway.
-        long dividingLine = Math.Max(awake + SeparationMilliseconds, SleptFloorMilliseconds);
+        long dividingLine = DividingLine(awake);
 
         foreach (long total in scrubbed)
         {
@@ -176,6 +176,88 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
         }
 
         scrubbed.Length.ShouldBe(SampleSet.All.Count);
+    }
+
+    /// <summary>
+    /// The line refuses the fastest conversion a leaked sleep could possibly produce, at every
+    /// control the floor governs.
+    /// </summary>
+    /// <remarks>
+    /// The row above costs two three-second sleeps and a whole gallery, and it only ever asks this
+    /// question at the one <c>awake</c> the box happened to hand it — on an idle runner, always the
+    /// easy end. These are the same arithmetic with the measurement taken out, so the awkward
+    /// controls get asked too and a later edit to either constant is answered in microseconds
+    /// instead of waiting for a loaded runner to disagree.
+    /// </remarks>
+    /// <param name="awake">A control the un-hooked child could plausibly measure.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(43)]
+    [InlineData(78)]
+    [InlineData(1450)]
+    public void A_leaked_sleep_is_refused_at_every_control_the_floor_governs(long awake)
+    {
+        // The least a slept conversion can measure is the floor, whatever the box is doing, so
+        // while the line is still drawn there the row catches a broken strip with no assumption
+        // about load at all. 1450 is the widest control that holds for: SleptFloor - Separation.
+        // Measured, not argued — with the strip disabled in CliRunner the row reds at 3,080 ms
+        // against this 2,950 ms line, and 78 ms is the control it drew that line from (RE-562).
+        DividingLine(awake).ShouldBeLessThanOrEqualTo(
+            SleptFloorMilliseconds,
+            $"a control of {awake} ms lifts the line to {DividingLine(awake)} ms, past the "
+            + $"{SleptFloorMilliseconds} ms a slept conversion can come in at — so a leaked "
+            + $"{SleepVariable} would be admitted by this row rather than caught by it");
+    }
+
+    /// <summary>
+    /// A conversion that was never slept is admitted at the loads that used to redden this row.
+    /// </summary>
+    /// <param name="awake">What the run's own control measured.</param>
+    /// <param name="total">What a scrubbed conversion measured in the same run.</param>
+    [Theory]
+    [InlineData(43, 111)]
+    [InlineData(1783, 1783)]
+    [InlineData(1200, 1783)]
+    [InlineData(50, 1783)]
+    [InlineData(2500, 2900)]
+    public void A_conversion_that_was_never_slept_is_admitted(long awake, long total)
+    {
+        // 1,783 ms is the measurement that put RE-562 here: a conversion that was never slept, on a
+        // box carrying other solution-wide runs, refused by a flat 1,500 ms line and reported as a
+        // stripping failure. Three of these rows carry it, because how much of that load the
+        // control also saw is the whole question. Sustained (1783) the line moves with it; partial
+        // (1200) and a burst that arrived after the control was taken (50) it does not, and there
+        // the floor is what admits the run — which is the case a separation alone would still red.
+        total.ShouldBeLessThan(
+            DividingLine(awake),
+            $"a conversion measuring {total} ms beside a {awake} ms control is this box being slow, "
+            + $"not {SleepVariable} reaching the child: a sleep would have added "
+            + $"{SleepMilliseconds} ms to it");
+    }
+
+    /// <summary>
+    /// The sleep, the floor and the separation still stand in the order that makes the line sound.
+    /// </summary>
+    [Fact]
+    public void The_floor_sits_under_the_sleep_and_over_the_separation()
+    {
+        // Two orderings, and the row above goes unsound the moment either is edited away — in
+        // opposite directions, which is why they are pinned together rather than left to the one
+        // arrangement of constants that happens to be checked in.
+        SleptFloorMilliseconds.ShouldBeLessThan(
+            SleepMilliseconds,
+            "the floor is at or above the sleep it is derived from, so a slept conversion that lost "
+            + "a platform timer tick measures under it and gets read as a hook that never fired");
+
+        SleepGranularityMilliseconds.ShouldBeGreaterThan(
+            16,
+            "the margin is under one Windows platform timer tick, which is the largest non-load "
+            + "loss sitting between Thread.Sleep returning and the stub reading its stopwatch");
+
+        SeparationMilliseconds.ShouldBeLessThan(
+            SleptFloorMilliseconds,
+            "no control is small enough for the line to be drawn at the floor, so every run is back "
+            + "to bounding its conversions by a single control sample taken seconds earlier");
     }
 
     [Fact]
@@ -211,6 +293,15 @@ public sealed class CliSeamTests(GeneratedGallery gallery)
 
         reports.ShouldBe(SampleSet.All.Count);
     }
+
+    /// <summary>
+    /// The line one run draws under its own load: a separation above what this box charged for the
+    /// work a scrubbed conversion also does, and never below the floor a slept one has to clear.
+    /// </summary>
+    /// <param name="awake">What this run's un-hooked control measured.</param>
+    /// <returns>The measurement a scrubbed conversion has to come in under.</returns>
+    private static long DividingLine(long awake) =>
+        Math.Max(awake + SeparationMilliseconds, SleptFloorMilliseconds);
 
     /// <summary>
     /// Converts one sample in a child process that inherits this one's environment, and reports
