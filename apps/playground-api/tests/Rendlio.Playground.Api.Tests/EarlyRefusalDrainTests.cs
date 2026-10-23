@@ -143,7 +143,7 @@ public sealed class EarlyRefusalDrainTests
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await ShouldCarryCode(response, "missing_field");
 
-        harness.SiteVerify.Requests.ShouldBeEmpty("step 4 is decided below step 5, never above it");
+        harness.SiteVerify.Requests.ShouldBeEmpty("step 4 is decided above step 5, so no token is verified");
         harness.Uploads.Count.ShouldBe(0);
         harness.Queue.Messages.ShouldBeEmpty();
     }

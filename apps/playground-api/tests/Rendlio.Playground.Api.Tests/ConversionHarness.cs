@@ -422,7 +422,9 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// usable boundary is refused off that header alone, with the body untouched, so the only client
     /// that can see whether its <c>400</c> survives is one whose body is still arriving. Composing a
     /// <see cref="MultipartBody"/> whose content type is not multipart would say the opposite of
-    /// what such a row means.
+    /// what such a row means. The pause, where it sits and the multiplier it uses are
+    /// <see cref="PostSlowlyAsync"/>'s remarks — this is the same client with the body's shape left
+    /// to the caller, exactly as <see cref="PostRawAsync"/> is to <see cref="PostAsync"/>.
     /// </remarks>
     internal async Task<HttpResponseMessage> PostRawSlowlyAsync(
         string contentType,
