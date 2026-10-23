@@ -50,3 +50,20 @@ The measured incident behind it is recorded in this project's test-results notes
 (`docs/internal/test-results` — RE-550), sections "The twelve legs", "Attribution" and "The engine
 went down twice". The recovery, and the verification regime that avoids meeting it at all, are in
 `docs/DEVELOPMENT.md` §6, "When the container engine goes away".
+
+## The one rule for wiring it into a sixth helper
+
+There are two seams, and they must not be put on the same call:
+
+- **`ContainerEngine.Note()`** goes on a helper's own failure reports, which are the paths where the
+  helper is on the stack and owns the message.
+- **`ContainerEnginePolicy`** goes on the clients a helper hands to **rows**, which are the paths
+  where nothing but the Azure SDK is on the stack and there is no report to append to.
+
+A helper's own reachability probe is the first kind, never the second — it has a report waiting for
+it. Give a probe a watched client and the same 60-word paragraph is printed twice for one event:
+once inside the failure the report quotes onto its first line, once appended below it, plus a second
+engine probe to produce the copy. That regressed the whole deliverable and was caught in review; the
+two Testcontainers fixtures now build their probe clients from the same options factories as their
+row clients, minus the policy, which is the line `apps/playground-api/jobs/…/Azurite.cs` drew first.
+`Rendlio.Playground.Worker.Tests.AzuriteFixtureReportTests` pins it.

@@ -152,6 +152,42 @@ public sealed class ContainerEngineTests
     }
 
     [Fact]
+    public void Given_a_silence_already_measured_When_the_note_is_asked_again_Then_the_endpoint_is_not_asked()
+    {
+        // ROUND 1 [Medium]: the cache Note()'s remarks describe, which it did not have. The absent
+        // endpoint both measured outages took is free to ask about — it is a file-system question —
+        // but the DEGRADING one is not: an engine still publishing its pipe and no longer accepting
+        // on it costs the full ConnectDeadline every time, so a leg losing sixty rows paid two
+        // minutes of probes on top of a run that was already failing.
+        int asked = 0;
+
+        EngineReach Ask()
+        {
+            asked++;
+            return EngineReach.Silent;
+        }
+
+        ContainerEngine.Owed(cached: true, Ask).ShouldBeTrue();
+        asked.ShouldBe(0);
+
+        // And the first time, which is the one that must cost a probe: the whole question is the
+        // state right now, and a run that provisioned twenty minutes ago has nothing to say about it.
+        ContainerEngine.Owed(cached: false, Ask).ShouldBeTrue();
+        asked.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Given_an_endpoint_that_is_not_silent_When_the_note_is_asked_Then_nothing_is_owed()
+    {
+        // Answering and Unknown are both "no sentence", and for different reasons: one is an engine
+        // with nothing to answer for, the other is an endpoint nothing was measured about. Returning
+        // false for either is also what keeps them OUT of the cache, since Note() writes the latch
+        // only after this has said yes.
+        ContainerEngine.Owed(cached: false, () => EngineReach.Answering).ShouldBeFalse();
+        ContainerEngine.Owed(cached: false, () => EngineReach.Unknown).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Given_a_service_that_answered_When_the_failure_is_classified_Then_it_is_not_a_lost_transport()
     {
         // A status is the service talking. A row asserting on a 404 or a 409 must keep seeing exactly
@@ -235,6 +271,10 @@ public sealed class ContainerEngineTests
         Should.Throw<ArgumentException>(() => ContainerEngine.Report(string.Empty, answeredOnce: true));
         Should.Throw<ArgumentNullException>(() => ContainerEngine.LostTheTransport(null!));
         Should.Throw<ArgumentNullException>(() => ContainerEnginePolicy.AddTo(null!));
+
+        // cached: true, so the guard is reached even though the argument would never be called. A
+        // guard that only fired on the path that uses its argument is one a caller finds later.
+        Should.Throw<ArgumentNullException>(() => ContainerEngine.Owed(cached: true, null!));
     }
 
     private static string Loopback(int port) =>

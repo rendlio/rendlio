@@ -389,7 +389,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// consequence of.
     /// </param>
     /// <returns>The client.</returns>
-    public QueueServiceClient Queues(bool base64 = true) => Client(base64, retries: true);
+    public QueueServiceClient Queues(bool base64 = true) => Client(base64, retries: true, watched: true);
 
     /// <summary>
     /// The same client with the transport forbidden from repeating a request, for the rows that count
@@ -411,9 +411,9 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// so as itself instead of as a wrong number.</para>
     /// </remarks>
     /// <returns>The client.</returns>
-    public QueueServiceClient QueuesWithoutRetries() => Client(base64: true, retries: false);
+    public QueueServiceClient QueuesWithoutRetries() => Client(base64: true, retries: false, watched: true);
 
-    private QueueServiceClient Client(bool base64, bool retries)
+    private QueueServiceClient Client(bool base64, bool retries, bool watched)
     {
         var options = new QueueClientOptions(EmailStorageClients.QueueServiceVersion)
         {
@@ -425,13 +425,23 @@ public sealed class AzuriteFixture : IAsyncLifetime
             options.Retry.MaxRetries = 0;
         }
 
-        // Every client this fixture hands out, because the shape it names is the one no report
-        // above can reach: the fixture provisions perfectly, minutes of rows pass, the engine then
+        // Every client this fixture hands to a ROW, because the shape it names is the one no report
+        // below can reach: the fixture provisions perfectly, minutes of rows pass, the engine then
         // dies and takes the emulator's published port with it, and individual rows fail with
         // nothing but the Azure SDK on the stack. Measured — and in the same leg it took rows in
         // two other lanes with it. It changes nothing that passes and no exception type; see
         // ContainerEnginePolicy.
-        ContainerEnginePolicy.AddTo(options);
+        //
+        // ROUND 1 [Medium]: and NOT the client ProbeAsync uses, which is what `watched` is for. A
+        // probe has Unreachable waiting for it, and Unreachable already appends Engine() — so a
+        // watched probe put the same paragraph on the inner exception xUnit prints underneath it,
+        // and paid a second engine probe to produce the copy. The policy belongs to the callers
+        // with no fixture on the stack, which is the rows and only the rows; the Cleanup lane's
+        // Azurite.Probe() drew the same line first.
+        if (watched)
+        {
+            ContainerEnginePolicy.AddTo(options);
+        }
 
         return new QueueServiceClient(ConnectionString, options);
     }
@@ -464,16 +474,23 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
     /// <summary>Asks the queue service one question, and lets the answer stand as it came.</summary>
     /// <remarks>
-    /// It throws what the service threw rather than <see cref="Unreachable"/>: this is one step of an
-    /// attempt now, so a probe that fails is a failure to be retried and collected, and a probe that
-    /// wrapped its own would put that message inside itself once per attempt.
-    /// <see cref="InitializeAsync"/> is the single place a failure becomes the one with the fix in it.
+    /// <para>It throws what the service threw rather than <see cref="Unreachable"/>: this is one step
+    /// of an attempt now, so a probe that fails is a failure to be retried and collected, and a probe
+    /// that wrapped its own would put that message inside itself once per attempt.
+    /// <see cref="InitializeAsync"/> is the single place a failure becomes the one with the fix in
+    /// it.</para>
+    /// <para>Unwatched, for the same reason: <see cref="Unreachable"/> is that place and it already
+    /// appends <see cref="Engine"/>, so a probe carrying <see cref="ContainerEnginePolicy"/> would
+    /// hand it a failure whose own message is the engine paragraph — printed again by xUnit under
+    /// the report that just appended it.</para>
     /// </remarks>
     private async Task ProbeAsync()
     {
         using var timeout = new CancellationTokenSource(ProbeDeadline);
 
-        await Queues().GetPropertiesAsync(timeout.Token).ConfigureAwait(false);
+        await Client(base64: true, retries: true, watched: false)
+            .GetPropertiesAsync(timeout.Token)
+            .ConfigureAwait(false);
     }
 
     /// <summary>The failure the rows are given, with what was tried and what fixes it.</summary>
@@ -505,11 +522,6 @@ public sealed class AzuriteFixture : IAsyncLifetime
             + " dotnet test --filter 'Storage!=" + AzuriteRows.Trait + "'.",
             failure);
 
-    /// <summary>The line that says how hard the fixture tried, which differs by which path it took.</summary>
-    /// <remarks>
-    /// One attempt means <see cref="ConnectionVariable"/> named the emulator: a connection string
-    /// somebody set either answers or does not, and saying "tried three times" there would be false.
-    /// </remarks>
     /// <summary>The container engine's own state, when it is what failed. Empty when it is not.</summary>
     /// <remarks>
     /// <para>An engine that goes away mid-run does not arrive here as itself. It arrives as three
@@ -525,6 +537,11 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// <returns>The sentence, or an empty string.</returns>
     private static string Engine() => ContainerEngine.Note() ?? string.Empty;
 
+    /// <summary>The line that says how hard the fixture tried, which differs by which path it took.</summary>
+    /// <remarks>
+    /// One attempt means <see cref="ConnectionVariable"/> named the emulator: a connection string
+    /// somebody set either answers or does not, and saying "tried three times" there would be false.
+    /// </remarks>
     private static string Tried(int attempts) =>
         attempts == 1
             ? "  " + ConnectionVariable + " is set, so that is the emulator that was asked, once.\n"

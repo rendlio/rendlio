@@ -209,10 +209,17 @@ public sealed class PlatformSensitivityGateTests
             string project = Path.Combine(root, consumer.Replace('/', Path.DirectorySeparatorChar));
 
             Assert.True(File.Exists(project), $"{consumer} does not exist.");
-            Assert.Contains(
-                "ContainerEngine.cs",
-                File.ReadAllText(project),
-                StringComparison.Ordinal);
+
+            // ROUND 1 [Low]: the Include and the file name on ONE line, not both somewhere in the
+            // file. Every one of these csproj files also names ContainerEngine.cs in the comment
+            // above the item, so a lane that dropped the <Compile Include> and kept the comment
+            // satisfied a whole-file search — which is the exact regression this row is here for.
+            Assert.True(
+                File.ReadLines(project).Any(line =>
+                    line.Contains("<Compile Include", StringComparison.Ordinal)
+                    && line.Contains("ContainerEngine.cs", StringComparison.Ordinal)),
+                $"{consumer} does not compile in {EngineSource}, so that lane no longer names the"
+                    + " container engine on its own storage reds.");
         }
     }
 

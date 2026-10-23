@@ -547,8 +547,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// not speak.
     /// </remarks>
     /// <returns>The client.</returns>
-    public BlobServiceClient Blobs() => new(ConnectionString, Watched(new BlobClientOptions(
-        StorageClients.BlobServiceVersion)));
+    public BlobServiceClient Blobs() => new(ConnectionString, Watched(BlobOptions()));
 
     /// <summary>
     /// A queue client that encodes exactly as the API's producer does, for the rows that play the
@@ -560,20 +559,34 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// </param>
     /// <returns>The client.</returns>
     public QueueServiceClient Queues(bool base64 = true) =>
-        new(
-            ConnectionString,
-            Watched(new QueueClientOptions(StorageClients.QueueServiceVersion)
-            {
-                MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,
-            }));
+        new(ConnectionString, Watched(QueueOptions(base64)));
+
+    /// <summary>The blob options the rows' client and <see cref="ProbeAsync"/>'s are both built from.</summary>
+    /// <remarks>
+    /// One factory rather than two literals, so the version pin above cannot drift between the
+    /// client a row holds and the one the fixture probes with. The ONLY difference between them is
+    /// <see cref="Watched{TOptions}"/>, which is a difference of one line and is the point.
+    /// </remarks>
+    /// <returns>The options.</returns>
+    private static BlobClientOptions BlobOptions() => new(StorageClients.BlobServiceVersion);
+
+    /// <summary>The queue options the rows' client and <see cref="ProbeAsync"/>'s are both built from.</summary>
+    /// <param name="base64">Whether to base64-encode the body, as in <see cref="Queues"/>.</param>
+    /// <returns>The options.</returns>
+    private static QueueClientOptions QueueOptions(bool base64) =>
+        new(StorageClients.QueueServiceVersion)
+        {
+            MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,
+        };
 
     /// <summary>
     /// Adds the policy that makes a row which lost its transport say whether the engine is still
     /// there, and hands the options back.
     /// </summary>
     /// <remarks>
-    /// <para><b>Every client this fixture hands out, because this is the failure shape no report
-    /// above can reach.</b> The five of them are about provisioning; the one that costs most is not.
+    /// <para><b>Every client this fixture hands to a ROW, because this is the failure shape no
+    /// report above can reach.</b> The five of them are about provisioning; the one that costs most
+    /// is not.
     /// Measured: the fixture provisioned perfectly, minutes of rows passed, the engine then died and
     /// took the emulator's published port with it, and rows in THREE lanes at once failed with
     /// <c>No connection could be made because the target machine actively refused it</c> and nothing
@@ -581,6 +594,13 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// its pipeline is the last place a sentence can still be attached to it.</para>
     /// <para>It changes nothing that passes, and no exception type: see
     /// <see cref="ContainerEnginePolicy"/>.</para>
+    /// <para>ROUND 1 [Medium]: and NOT <see cref="ProbeAsync"/>'s clients, which is why the options
+    /// factories above exist to be shared rather than this being applied inside them. A probe has
+    /// <see cref="NoEmulator"/> waiting for it, <see cref="NoEmulator"/> quotes the failure AND
+    /// appends <see cref="Engine"/> — so a watched probe put the whole engine paragraph into one
+    /// message twice, three lines apart, and paid a second engine probe to produce the copy. The
+    /// policy is for the callers with no fixture on the stack, which is the rows and only the rows;
+    /// the Cleanup lane's <c>Azurite.Probe()</c> drew the same line first.</para>
     /// </remarks>
     /// <typeparam name="TOptions">The client options type.</typeparam>
     /// <param name="options">The options to add it to.</param>
@@ -648,6 +668,12 @@ public sealed class AzuriteFixture : IAsyncLifetime
     }
 
     /// <summary>Fails with the command that fixes it if nothing answers on the connection.</summary>
+    /// <remarks>
+    /// Unwatched clients, deliberately — see <see cref="Watched{TOptions}"/>. Both reports this
+    /// method raises already append <see cref="Engine"/>, and <see cref="NoEmulator"/> quotes the
+    /// failure into its own first line as well, so a probe carrying
+    /// <see cref="ContainerEnginePolicy"/> printed the engine paragraph twice in one message.
+    /// </remarks>
     private async Task ProbeAsync()
     {
         using var timeout = new CancellationTokenSource(ProbeDeadline);
@@ -657,8 +683,12 @@ public sealed class AzuriteFixture : IAsyncLifetime
             // Blobs AND queues, in one probe: Azurite serves them on different ports, so an emulator
             // started with only one answering would give the round-trip row a raw
             // RequestFailedException instead of the message below.
-            await Blobs().GetPropertiesAsync(timeout.Token).ConfigureAwait(false);
-            await Queues().GetPropertiesAsync(timeout.Token).ConfigureAwait(false);
+            await new BlobServiceClient(ConnectionString, BlobOptions())
+                .GetPropertiesAsync(timeout.Token)
+                .ConfigureAwait(false);
+            await new QueueServiceClient(ConnectionString, QueueOptions(base64: true))
+                .GetPropertiesAsync(timeout.Token)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException failure)
         {
@@ -671,10 +701,10 @@ public sealed class AzuriteFixture : IAsyncLifetime
         {
             // Everything that is not the deadline, and deliberately everything: it named
             // RequestFailedException and AggregateException, which left the other way to fail this
-            // method — a malformed AZURITE_CONNECTION, where Blobs() throws FormatException before any
-            // request is made — escaping as a raw exception with no remedy and no mention of the
-            // variable that caused it. That is the same hole StartContainerAsync had at Build(), and it
-            // is the one this fixture exists to not have. The cost is that a fixture bug of this suite's
+            // method — a malformed AZURITE_CONNECTION, where the blob client throws FormatException
+            // before any request is made — escaping as a raw exception with no remedy and no mention of
+            // the variable that caused it. That is the same hole StartContainerAsync had at Build(), and
+            // it is the one this fixture exists to not have. The cost is that a fixture bug of this suite's
             // own reads as "no Azurite answered" too; Quote() puts its type on the first line, which is
             // what tells the two apart.
             throw NoEmulator(failure);

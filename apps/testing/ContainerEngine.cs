@@ -86,12 +86,18 @@ internal static class ContainerEngine
     /// <summary>Set once the engine has been seen answering at any point in this process.</summary>
     private static int _answeredOnce;
 
+    /// <summary>Set once the endpoint has been found silent, which is what <see cref="Note"/> caches.</summary>
+    private static int _wentSilent;
+
     /// <summary>The endpoint this process's containers are reached through.</summary>
     internal static string Endpoint { get; } =
         Resolve(Environment.GetEnvironmentVariable(HostVariable), OperatingSystem.IsWindows());
 
     /// <summary>Whether the engine has answered at least once in this process.</summary>
     internal static bool AnsweredOnce => Volatile.Read(ref _answeredOnce) != 0;
+
+    /// <summary>Whether the endpoint has been found silent at least once in this process.</summary>
+    private static bool WentSilent => Volatile.Read(ref _wentSilent) != 0;
 
     /// <summary>
     /// Which endpoint a run reaches its containers through, given the environment and the platform.
@@ -135,21 +141,51 @@ internal static class ContainerEngine
     /// One sentence naming the engine as the cause, or <see langword="null"/> when it is not.
     /// </summary>
     /// <remarks>
-    /// <para>Probed rather than cached, because the whole question is the state right now: a run
-    /// that provisioned twenty minutes ago and is failing rows now is exactly the case this exists
-    /// for. A silent answer IS cached — an engine that has gone is gone, mid-run recovery is not a
-    /// case worth optimising, and without the cache a leg losing sixty rows would pay sixty
-    /// probes.</para>
+    /// <para>Probed rather than answered from <see cref="Observe"/>'s baseline, because the whole
+    /// question is the state right now: a run that provisioned twenty minutes ago and is failing
+    /// rows now is exactly the case this exists for.</para>
+    /// <para>A silent answer IS cached, and only a silent one. An engine that has gone is gone —
+    /// mid-run recovery is not a case worth optimising, and the sentence stays true across a
+    /// recovery anyway, since what it tells the reader is to restore the engine and re-run the whole
+    /// assembly. What the cache buys is the DEGRADING engine, which is one of the three measured
+    /// shapes and the only expensive one: an engine still publishing its pipe and no longer
+    /// accepting on it costs a full <see cref="ConnectDeadline"/> per probe, so without this a leg
+    /// losing sixty rows would add two minutes to a run that is already failing. (An endpoint that
+    /// is simply absent — the shape both measured outages took — is free either way, for the
+    /// reason <see cref="Reach"/> gives.)</para>
     /// <para>Returns <see langword="null"/> for <see cref="EngineReach.Unknown"/> as well as for a
-    /// healthy engine. A caller appending this is adding a fact to a report, and an unmeasured
-    /// endpoint has no fact to add — the report it would have been appended to is still the one
-    /// that was going to be printed.</para>
+    /// healthy engine, and caches neither. A caller appending this is adding a fact to a report,
+    /// and an unmeasured endpoint has no fact to add — the report it would have been appended to is
+    /// still the one that was going to be printed.</para>
     /// </remarks>
     /// <returns>The sentence, or <see langword="null"/>.</returns>
-    internal static string? Note() =>
-        Reach(Endpoint, ConnectDeadline) == EngineReach.Silent
-            ? Report(Endpoint, AnsweredOnce)
-            : null;
+    internal static string? Note()
+    {
+        if (!Owed(WentSilent, static () => Reach(Endpoint, ConnectDeadline)))
+        {
+            return null;
+        }
+
+        Volatile.Write(ref _wentSilent, 1);
+        return Report(Endpoint, AnsweredOnce);
+    }
+
+    /// <summary>Whether a sentence is owed, given what is cached and what the endpoint says.</summary>
+    /// <remarks>
+    /// Separated from <see cref="Note"/> for the reason <see cref="Report"/> is: the property worth
+    /// pinning — that a cached silence costs no second probe — cannot be observed through the real
+    /// endpoint, because a box whose engine answers never caches anything and a box whose engine is
+    /// gone would need it back to show the difference.
+    /// </remarks>
+    /// <param name="cached">Whether the endpoint has already been found silent.</param>
+    /// <param name="ask">What to ask when it has not.</param>
+    /// <returns>Whether the endpoint counts as silent.</returns>
+    internal static bool Owed(bool cached, Func<EngineReach> ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+
+        return cached || ask() == EngineReach.Silent;
+    }
 
     /// <summary>The sentence itself, as a function of what was measured.</summary>
     /// <remarks>
