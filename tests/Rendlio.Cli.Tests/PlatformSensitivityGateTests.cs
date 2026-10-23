@@ -242,6 +242,14 @@ public sealed class PlatformSensitivityGateTests
     /// of the banner, so the banner is what is left in the trailing <c>else</c>. The behaviour
     /// itself is measured in <c>tools/linux-gate/README.md</c> §2.
     /// </para>
+    /// <para>
+    /// Ordering alone does not deliver the contract, which was measured rather than reasoned: with
+    /// the banner's trailing <c>else</c> rewritten as a second <c>if ($exit -ne 0)</c> — valid
+    /// PowerShell, the classification still ahead of the banner — exit 125 prints
+    /// <c>DID NOT RUN</c> and then the divergence banner underneath it, which is RE-569 back with
+    /// its own fix still in the file. So the chain's single head is pinned alongside the ordering:
+    /// reaching the did-not-start branch has to mean NOT reaching the banner.
+    /// </para>
     /// </summary>
     [Fact]
     public void A_run_docker_never_started_is_not_reported_as_a_divergence()
@@ -304,6 +312,26 @@ public sealed class PlatformSensitivityGateTests
         Assert.Contains("$DidNotStart -contains $exit", verdict, StringComparison.Ordinal);
 
         Assert.Contains("DID NOT RUN", verdict, StringComparison.Ordinal);
+
+        // And the branch EXCLUDES the banner rather than merely preceding it. Everything above pins
+        // that the classification exists and comes first; none of it pins that entering it means the
+        // banner is not also entered. Measured on this file: with the banner's trailing `else`
+        // rewritten as a second `if ($exit -ne 0)` — three characters, zero parse errors, every
+        // assertion above still green — driving the committed block at $exit = 125 prints
+        // `DID NOT RUN (125)` and then `FAIL (125)` with the divergence banner under it, which is
+        // the whole of RE-569 with its own fix sitting in the file above. One verdict per run means
+        // one chain, and one chain has exactly one head: a second statement-level `if` here is a
+        // second block the same exit code can fall into.
+        string[] verdictLines = script[captured..].Split('\n');
+        int chainHeads = verdictLines.Count(line =>
+            line.StartsWith("if ", StringComparison.Ordinal)
+            || line.StartsWith("if(", StringComparison.Ordinal));
+        Assert.True(
+            chainHeads == 1,
+            $"Expected exactly one statement-level `if` after '{Captured}' in {GateScript}, found "
+                + $"{chainHeads}. PASS / DID NOT RUN / FAIL are one if/elseif/else chain so that a run "
+                + "docker never started cannot also print the divergence banner; a second chain lets "
+                + "both fire on one exit code.");
 
         // And the run still fails. A verdict of "nothing was measured" that exited 0 would read as
         // a pass to every caller that checks the code rather than the wording — the one way this
