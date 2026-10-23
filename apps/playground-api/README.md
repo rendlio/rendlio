@@ -736,14 +736,17 @@ caller's workbook in the container's filesystem on the way to the blob it is goi
 
 ### Every refusal that leaves body on the wire answers first, then reads what it refused
 
-The five-second window above is not step 2's problem; it belongs to every rung that answers **before
-the body has been read to its end**, and there are four of them: the kill switch, both halves of step
-2, the §8.2 rate check, and the `501` below rung 3. All but one have read *none* of the body when they
-decide — step 2's stream half is the exception, and it has read the cap with the tail still coming.
-Each writes its envelope, flushes it, and then drains what it refused
-(`UploadLadder.AnswerThenDrainAsync`). Measured
-on all four — the other three the same way step 2 was, by posting a legal under-cap upload whose tail
-arrives after the window and watching the answer go:
+The five-second window above is not step 2's problem; it belongs to every rung that **can** answer
+before the body has been read to its end, and there are five of them: the kill switch, both halves of
+step 2, the §8.2 rate check, the `501` below rung 3, and step 4's `missing_field`. Four of them have
+read *none* of the body when they decide. Step 2's stream half has read the cap with the tail still
+coming. Step 4 is the one that gets there by more than one road, and the reason the count is five
+rather than four: it sits *below* the parse, so its body looks spent by the time it decides — but a
+request that is not a multipart form at all is refused off its `Content-Type` alone with the whole
+declared body untouched, because that header is where the boundary comes from and there is nothing to
+parse without one. Each of the five writes its envelope, flushes it, and then drains what it refused
+(`UploadLadder.AnswerThenDrainAsync`). Measured on all five — the four others the same way step 2
+was, by posting an under-cap upload whose tail arrives after the window and watching the answer go:
 
 ```
 System.Net.Http.HttpRequestException : Error while copying content to a stream.
@@ -772,6 +775,13 @@ would be the more expensive of the two.
 **On the rate check the loss was worse still**, because there the envelope is not the whole answer:
 `Retry-After` says when to come back, and a caller who got a reset socket instead could not tell "out
 of quota until the hour turns" from "the site is down".
+
+**Step 4 drains on every road into it**, not only on the one that leaves body outstanding. A test of
+which parse outcome had consumed the body would be a second standing claim about
+`UploadForm.ReadAsync` — and that claim being wrong once is precisely why this rung went unnoticed
+while the four above it were fixed: its own documentation said "its body is consumed", which was never
+true of a request carrying no boundary. A body already read to its end ends the drain on its first
+read, so the road is not something the drain has to know.
 
 ### Turnstile — step 5
 

@@ -392,19 +392,47 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// <para>The pause sits immediately before the body's last bytes —
     /// <see cref="TrailingTailContent"/> has why it is there and not spread across the body — and it
     /// is <see cref="AutomaticDrainWindow"/> times 2.4, which is the margin that constant's remarks
-    /// measured. <b>These two rows are the slowest in the assembly and deliberately so:</b> the
-    /// defect they pin is a clock, the only way to reach a clock is to wait past it, and twelve
-    /// seconds twice is what that costs. Shortening it does not make the rows faster, it makes them
-    /// stop failing on a service that is broken.</para>
+    /// measured. <b>Every row that posts through this is among the slowest in the assembly and
+    /// deliberately so:</b> the defect they pin is a clock, the only way to reach a clock is to wait
+    /// past it, and about twelve seconds apiece is what that costs. The cost is per row and stated
+    /// that way on purpose, so adding one does not silently falsify a count written here.
+    /// Shortening the margin does not make the rows faster, it makes them stop failing on a service
+    /// that is broken.</para>
     /// </remarks>
-    internal async Task<HttpResponseMessage> PostSlowlyAsync(
+    internal Task<HttpResponseMessage> PostSlowlyAsync(
         MultipartBody body,
+        string address = Address,
+        bool chunked = false,
+        string path = PlaygroundEndpoints.ConversionsPath) =>
+        PostRawSlowlyAsync(body.ContentType, body.Bytes, address, chunked, path);
+
+    /// <summary>
+    /// Posts an arbitrary slow body, for the cases that are not a multipart form at all —
+    /// <see cref="PostSlowlyAsync"/> is to this what <see cref="PostAsync"/> is to
+    /// <see cref="PostRawAsync"/>.
+    /// </summary>
+    /// <param name="contentType">The <c>Content-Type</c> to declare.</param>
+    /// <param name="bytes">The body.</param>
+    /// <param name="address">The caller's address.</param>
+    /// <param name="chunked">Whether to send it with <c>Transfer-Encoding: chunked</c>.</param>
+    /// <param name="path">Which ladder to post to.</param>
+    /// <returns>The response. The caller owns it.</returns>
+    /// <remarks>
+    /// The step-4 rung needs this shape and no other: a request whose <c>Content-Type</c> carries no
+    /// usable boundary is refused off that header alone, with the body untouched, so the only client
+    /// that can see whether its <c>400</c> survives is one whose body is still arriving. Composing a
+    /// <see cref="MultipartBody"/> whose content type is not multipart would say the opposite of
+    /// what such a row means.
+    /// </remarks>
+    internal async Task<HttpResponseMessage> PostRawSlowlyAsync(
+        string contentType,
+        byte[] bytes,
         string address = Address,
         bool chunked = false,
         string path = PlaygroundEndpoints.ConversionsPath)
     {
-        using var content = new TrailingTailContent(body.Bytes, AutomaticDrainWindow * 2.4);
-        content.Headers.TryAddWithoutValidation("Content-Type", body.ContentType);
+        using var content = new TrailingTailContent(bytes, AutomaticDrainWindow * 2.4);
+        content.Headers.TryAddWithoutValidation("Content-Type", contentType);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
         {

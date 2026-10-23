@@ -43,15 +43,19 @@ namespace Rendlio.Playground.Api.Endpoints;
 /// also the whole of what <c>play-diagnose-privacy</c> asks of the POST side: step 10 writes one
 /// blob, and this ladder has no other port to write through.</para>
 /// <para><b>A refusal that leaves body on the wire answers first, and then reads what it
-/// refused.</b> There are four — the kill switch, both halves of step 2, the rate check, and the 501
-/// below rung 3 — and not one of them has read the caller's body to its end when it decides. All but
-/// one have read none of it at all; step 2's stream half is the exception, and it has read the cap
-/// with the tail still coming. Each would otherwise hand its answer to the framework's five-second
-/// drain of an unread body and lose it to the abort that follows. One shape for all four
-/// (<see cref="AnswerThenDrainAsync"/>, which carries the measurement and the argument), because
-/// "which refusals actually reach a caller who is still uploading" is not a property any of them
-/// should have separately. Every other rung is decided after the parse has consumed the body, so
-/// there the question does not arise.</para>
+/// refused.</b> There are five rungs that CAN answer with body still outstanding — the kill switch,
+/// both halves of step 2, the rate check, the 501 below rung 3, and step 4's <c>missing_field</c>.
+/// Four of them have read none of the caller's body at all when they decide. Step 2's stream half
+/// has read the cap with the tail still coming. Step 4 is the one that reaches its answer by more
+/// than one road, and the reason the count is not four: after a parse that walked every section
+/// there is nothing left to read, but a request that was never a multipart form is refused off its
+/// <c>Content-Type</c> alone with the whole declared body untouched, and a body the reader could not
+/// finish leaves an arbitrary remainder. Each of the five would otherwise hand its answer to the
+/// framework's five-second drain of an unread body and lose it to the abort that follows. One shape
+/// for all of them (<see cref="AnswerThenDrainAsync"/>, which carries the measurement and the
+/// argument), because "which refusals actually reach a caller who is still uploading" is not a
+/// property any of them should have separately. Steps 5 to 8 are reached only through a parse that
+/// walked every section, so there the question does not arise.</para>
 /// <para><b>The caller's filename dies here.</b> Step 6 reads its extension and step 10 does not
 /// receive it: <see cref="IUploadStore.UploadAsync"/> takes a job identifier and bytes, and the §4
 /// message has nowhere to put one. §3.1 step 10 is explicit — "the original filename is NOT
@@ -209,7 +213,24 @@ internal static partial class UploadLadder
             // ladder it means "not a workbook" (steps 6 and 7), and reusing it here would make two
             // different failures indistinguishable to the island. Recorded as an FS-16 [OPEN].
             metrics.UploadRejected(null);
-            return ApiErrors.MissingFieldResult();
+
+            // And that second road is why this rung drains, which at first glance it cannot need to:
+            // step 4 sits BELOW the parse, so its body reads as already spent. On the road where
+            // there was no form it is not. UploadForm.ReadAsync takes the multipart boundary off
+            // `Content-Type` and gives up there — before the reader is constructed, before a byte is
+            // touched — so this 400 is decided with the WHOLE declared body outstanding and lost the
+            // same five-second window as the four rungs above it. Measured under RE-564, the same
+            // reset, on a well-formed multipart body whose declaration carried no boundary.
+            //
+            // Drained on every road into this rung rather than on a test of `form.Outcome`, because
+            // the road is not something the drain has to know: a body already read to its end ends
+            // the drain on its first read, at the cost of that read. A discriminator here would be a
+            // second standing claim about which outcomes consume the body — and that claim being
+            // wrong once is why this rung was missed.
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.MissingFieldResult(),
+                cancellationToken).ConfigureAwait(false);
         }
 
         // ── Step 5. Turnstile siteverify ──────────────────────────────────────────────────────
@@ -362,9 +383,9 @@ internal static partial class UploadLadder
     /// <c>An existing connection was forcibly closed by the remote host</c>, which is not a status
     /// code and cannot be told apart from the site being down. Five seconds is shorter than an
     /// ordinary upload, so on these rungs that is the usual case and not an edge: measured on all
-    /// four — RE-549 on step 2, RE-564 on the kill switch, the rate check and the 501 — each
-    /// losing its envelope to the same window, with Kestrel naming it in its own log
-    /// (<c>RequestBodyDrainTimedOut</c>).</para>
+    /// five — RE-549 on step 2, RE-564 on the kill switch, the rate check, the 501 and step 4's
+    /// unparsed road — each losing its envelope to the same window, with Kestrel naming it in its own
+    /// log (<c>RequestBodyDrainTimedOut</c>).</para>
     /// <para><b>It does not contradict what those rungs say about not reading the upload.</b> They
     /// each answer WITHOUT reading it and still do — this reads afterwards, not before. A drain
     /// spends no rate-limit quota, calls no upstream, writes no blob, sends no message and keeps no

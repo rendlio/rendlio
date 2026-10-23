@@ -7,10 +7,11 @@ using Rendlio.Playground.Api.Tests.Fakes;
 namespace Rendlio.Playground.Api.Tests;
 
 /// <summary>
-/// The three refusals the FS-16 §3.1 ladder decides ABOVE its multipart parse — the kill switch, the
-/// §8.2 rate check, and the <c>501 not_implemented</c> a revision with no storage answers — asked the
-/// one question their rows in <see cref="ConversionLadderTests"/> cannot: whether the caller still
-/// HAS the answer when the exchange ends.
+/// The refusals the FS-16 §3.1 ladder can decide with the caller's body still on the wire — the kill
+/// switch, the §8.2 rate check, the <c>501 not_implemented</c> a revision with no storage answers,
+/// and step 4's <c>missing_field</c> on the road where there was no form to parse — asked the one
+/// question their rows in <see cref="ConversionLadderTests"/> cannot: whether the caller still HAS
+/// the answer when the exchange ends.
 /// </summary>
 /// <remarks>
 /// <para><b>Every row here is a clock, and that is why they are slow.</b> A rung that answers before
@@ -22,19 +23,20 @@ namespace Rendlio.Playground.Api.Tests;
 /// after that window — <see cref="ConversionHarness.PostSlowlyAsync"/> carries the measured
 /// multiplier. Shortening it would not make these rows faster, it would make them stop failing on a
 /// service that is broken.</para>
-/// <para><b>Why a class of its own rather than three more rows beside their rungs.</b> The rows in
+/// <para><b>Why a class of its own rather than more rows beside their rungs.</b> The rows in
 /// <see cref="ConversionLadderTests"/> that these mirror are the fast ones: they post a body that has
 /// already arrived in full, because <c>ByteArrayContent</c> over loopback hands it over in one write,
-/// and they assert the status code and what the rung did not touch. These three cost twelve seconds
-/// each and xUnit runs one CLASS at a time on a thread, so beside their rungs they would be
-/// thirty-six seconds added to the assembly's longest class instead of thirty-six seconds spent
-/// alongside it. Step 2's twin — <c>Step_2_answers_a_caller_who_is_still_sending_when_it_answers</c> —
-/// stays where RE-549 wrote it, beside the rung it belongs to.</para>
+/// and they assert the status code and what the rung did not touch. Every row here costs twelve
+/// seconds and xUnit runs one CLASS at a time on a thread, so beside their rungs their sum would be
+/// ADDED to the assembly's longest class instead of spent alongside it. Step 2's twin —
+/// <c>Step_2_answers_a_caller_who_is_still_sending_when_it_answers</c> — stays where RE-549 wrote it,
+/// beside the rung it belongs to.</para>
 /// <para><b>The bodies are small, and the mechanism does not care.</b> What reaches the five-second
 /// window is a body the handler did not finish reading, not a big one: sixty-four bytes outstanding
 /// for twelve seconds is the same unread body as eight megabytes outstanding for twelve seconds, and
 /// costs the suite nothing to send. Step 2's rows are over the cap because their rung is about the
-/// cap; these three refuse a perfectly legal upload and so send one.</para>
+/// cap; the rows here refuse an upload that is under it, and the step-4 row refuses one that is
+/// well-formed as well — what its rung rejects is the declaration, not the bytes.</para>
 /// </remarks>
 public sealed class EarlyRefusalDrainTests
 {
@@ -115,6 +117,35 @@ public sealed class EarlyRefusalDrainTests
         await ShouldCarryCode(response, "not_implemented");
 
         harness.SiteVerify.Requests.ShouldBeEmpty("the 501 is decided above step 5");
+    }
+
+    [Fact]
+    public async Task Step_4_a_body_the_parse_never_touched_answers_a_caller_who_is_still_sending()
+    {
+        // The fifth rung, and the one that hides: step 4 is BELOW the parse, so it reads as a rung
+        // whose body is spent by the time it decides — and on one road into it, it is not.
+        // UploadForm.ReadAsync takes the multipart boundary off `Content-Type` and gives up there
+        // when there is none, before the reader is constructed and before a byte of the body is
+        // touched; the ladder then answers 400 `missing_field` with the whole declared body still on
+        // the wire. Same five-second window, same reset, same lost envelope as the four above it.
+        //
+        // The declaration is unusable and the body is not: what the server has on the socket is a
+        // perfectly well-formed upload it has decided not to read. `application/json` is the other
+        // road into the same line of ReadAsync and is covered fast by
+        // ConversionLadderTests.Step_4_a_body_that_is_not_multipart_at_all_is_400_missing_field —
+        // one line of code does not need two twelve-second rows.
+        await using ConversionHarness harness = await ConversionHarness.StartAsync();
+
+        using HttpResponseMessage response = await harness.PostRawSlowlyAsync(
+            "multipart/form-data",
+            ConversionHarness.Body(ConversionHarness.Workbook()).Bytes);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await ShouldCarryCode(response, "missing_field");
+
+        harness.SiteVerify.Requests.ShouldBeEmpty("step 4 is decided below step 5, never above it");
+        harness.Uploads.Count.ShouldBe(0);
+        harness.Queue.Messages.ShouldBeEmpty();
     }
 
     private static async Task ShouldCarryCode(HttpResponseMessage response, string code)

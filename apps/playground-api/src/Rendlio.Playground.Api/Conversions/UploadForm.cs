@@ -116,7 +116,12 @@ internal readonly record struct UploadForm(
     /// Reads the three FS-16 §3.1 fields out of the request body, streaming, and stops the moment
     /// more than <see cref="MaxRequestBytes"/> has arrived.
     /// </summary>
-    /// <param name="request">The request. Its body is consumed.</param>
+    /// <param name="request">
+    /// The request. Its body is consumed — except when it is not a multipart form at all, which is
+    /// decided off <c>Content-Type</c> before a byte of it is touched, and except when the reader
+    /// gives up part-way. Both come back as <see cref="UploadFormOutcome.NotMultipart"/>, and both
+    /// leave body on the wire for the rung above to drain.
+    /// </param>
     /// <param name="cancellationToken">Abandons the read when the caller hangs up.</param>
     /// <returns>What arrived, or why nothing did.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
@@ -272,8 +277,9 @@ internal readonly record struct UploadForm(
     /// caller, which is not a status code and cannot be told apart from the site being down.</para>
     /// <para><b>Five seconds is shorter than a 10 MB upload.</b> That is why this matters beyond a
     /// loaded test box: every rung above §3.1's parse answers before a byte of the body is read — the
-    /// kill switch, step 2's <c>Content-Length</c> half, the rate check and the 501 — so on all of
-    /// them the whole declared body is what has to drain, and on any ordinary uplink it does not
+    /// kill switch, step 2's <c>Content-Length</c> half, the rate check and the 501 — and so does
+    /// step 4 itself when <see cref="ReadAsync"/> found no boundary to parse with. On all of them the
+    /// whole declared body is what has to drain, and on any ordinary uplink it does not
     /// arrive inside five seconds. Draining here puts the same work inside the request, where the
     /// limit that applies is <c>MinRequestBodyDataRate</c> — a RATE, which drops a peer that has
     /// stopped talking and cannot mistake a slow caller for a dead one. The wall clock was the whole
@@ -298,7 +304,7 @@ internal readonly record struct UploadForm(
     /// <para><b>Called after the refusal is on the wire, not before.</b> The caller keeps the early
     /// answer they already got; what this adds is that the connection carrying it survives long
     /// enough for them to read it. <c>UploadLadder.AnswerThenDrainAsync</c> is where that order is
-    /// fixed for all four rungs that need it, and has the measurement for why it is that way
+    /// fixed for all five rungs that need it, and has the measurement for why it is that way
     /// round.</para>
     /// <para><b>Nothing here is worth failing a request over</b>, which is why it swallows rather
     /// than propagates. The response is already committed by the time this is called, so there is no
