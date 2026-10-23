@@ -159,6 +159,12 @@ internal sealed class ConversionHarness : IAsyncDisposable
     /// <param name="utcNow">The clock.</param>
     /// <param name="secret">The Turnstile secret, or null for a revision that has none.</param>
     /// <param name="also">Anything else the test wants registered — a rate-limit counter table.</param>
+    /// <param name="storagePorts">
+    /// Whether the ladder's step 10 and step 11 ports are registered at all. False is a revision with
+    /// no storage account — the ladder then finds neither and answers <c>501 not_implemented</c>
+    /// below rung 3, which is the local loop's ordinary state. No <c>PLAY_STORAGE_*</c> setting is
+    /// involved either way: the harness composes those ports itself and this decides whether it does.
+    /// </param>
     /// <param name="settings">Extra configuration entries, highest precedence.</param>
     /// <returns>The running harness.</returns>
     internal static async Task<ConversionHarness> StartAsync(
@@ -168,6 +174,7 @@ internal sealed class ConversionHarness : IAsyncDisposable
         string utcNow = DefaultClock,
         string? secret = TestSecret,
         Action<IServiceCollection>? also = null,
+        bool storagePorts = true,
         params (string Key, string? Value)[] settings)
     {
         var harness = new ConversionHarness(
@@ -197,8 +204,12 @@ internal sealed class ConversionHarness : IAsyncDisposable
                 null,
                 services =>
                 {
-                    services.AddSingleton(harness.UploadStore);
-                    services.AddSingleton(harness.JobQueue);
+                    if (storagePorts)
+                    {
+                        services.AddSingleton(harness.UploadStore);
+                        services.AddSingleton(harness.JobQueue);
+                    }
+
                     services.AddSingleton<TimeProvider>(new TestClock(utcNow));
 
                     // The seam is the PRIMARY handler of the verifier's named client, so the shipped

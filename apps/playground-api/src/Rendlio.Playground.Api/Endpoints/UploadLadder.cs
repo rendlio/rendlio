@@ -42,6 +42,16 @@ namespace Rendlio.Playground.Api.Endpoints;
 /// and <c>play-turnstile-invalid</c> assert ("nothing enqueued or stored", "no blob written"). It is
 /// also the whole of what <c>play-diagnose-privacy</c> asks of the POST side: step 10 writes one
 /// blob, and this ladder has no other port to write through.</para>
+/// <para><b>A refusal that leaves body on the wire answers first, and then reads what it
+/// refused.</b> There are four — the kill switch, both halves of step 2, the rate check, and the 501
+/// below rung 3 — and not one of them has read the caller's body to its end when it decides. All but
+/// one have read none of it at all; step 2's stream half is the exception, and it has read the cap
+/// with the tail still coming. Each would otherwise hand its answer to the framework's five-second
+/// drain of an unread body and lose it to the abort that follows. One shape for all four
+/// (<see cref="AnswerThenDrainAsync"/>, which carries the measurement and the argument), because
+/// "which refusals actually reach a caller who is still uploading" is not a property any of them
+/// should have separately. Every other rung is decided after the parse has consumed the body, so
+/// there the question does not arise.</para>
 /// <para><b>The caller's filename dies here.</b> Step 6 reads its extension and step 10 does not
 /// receive it: <see cref="IUploadStore.UploadAsync"/> takes a job identifier and bytes, and the §4
 /// message has nowhere to put one. §3.1 step 10 is explicit — "the original filename is NOT
@@ -87,12 +97,21 @@ internal static partial class UploadLadder
 
         // ── Step 1. Kill switch ───────────────────────────────────────────────────────────────
         // First and staying first, on both routes. §8.3 makes it an incident-response lever, and a
-        // lever that spent a caller's rate-limit quota or read their upload before answering would
-        // be a lever with side effects.
+        // lever that spent a caller's rate-limit quota or read their upload BEFORE answering would be
+        // a lever with side effects. It still does neither: it answers, and then reads what it
+        // refused, which spends nothing and keeps nothing.
+        //
+        // This rung's answer is the one that carries `killSwitch: true` — the island's cue to fall
+        // back to the §3.3 gallery (FS-17 §6) — and a reset socket carries no body at all, so without
+        // the drain that cue reached only callers whose upload had already finished.
         if (KillSwitch.IsClosed(configuration))
         {
             metrics.UploadRejected(UploadRejectionReasons.Disabled);
-            return ApiErrors.TemporarilyDisabledResult();
+
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.TemporarilyDisabledResult(),
+                cancellationToken).ConfigureAwait(false);
         }
 
         // ── Step 2. Content-Length over the cap ───────────────────────────────────────────────
@@ -103,11 +122,13 @@ internal static partial class UploadLadder
         {
             metrics.UploadRejected(UploadRejectionReasons.Size);
 
-            // This rung is the one that answers before a byte of the body is read, so it is the one
-            // whose answer the caller loses if the server does not finish reading what it just
-            // refused: the framework's automatic drain gives that five seconds and then resets the
-            // connection, and no ordinary uplink delivers 10 MB in five seconds.
-            return await FileTooLargeAsync(context, cancellationToken).ConfigureAwait(false);
+            // This half answers before a byte of the body is read, so the WHOLE declared body is what
+            // has to drain — and no ordinary uplink delivers 10 MB inside the five seconds the
+            // framework's own drain allows before it resets the connection.
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.FileTooLargeResult(),
+                cancellationToken).ConfigureAwait(false);
         }
 
         // ── Step 3. Per-IP rate check (FS-16 §8.2) ────────────────────────────────────────────
@@ -127,7 +148,17 @@ internal static partial class UploadLadder
         if (!decision.IsAllowed)
         {
             metrics.UploadRejected(UploadRejectionReasons.Rate);
-            return ApiErrors.RateLimitedResult(decision.RetryAfterSeconds);
+
+            // The rung where losing the envelope costs the caller the most, because on this one the
+            // envelope is not the whole answer: `Retry-After` says when to come back, and a reset
+            // socket carries neither it nor the code. A caller who is out of quota until the hour
+            // turns would be unable to tell that from the site being down — the argument RE-549
+            // accepted for `file_too_large`, on the rung that refuses far more callers. The quota is
+            // spent by the line above whatever happens next; the drain adds nothing to it.
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.RateLimitedResult(decision.RetryAfterSeconds),
+                cancellationToken).ConfigureAwait(false);
         }
 
         // Not a §3.1 rung: the revision has no storage account, so steps 10 and 11 have nowhere to
@@ -140,7 +171,16 @@ internal static partial class UploadLadder
         if (uploads is null || queue is null)
         {
             StorageNotConfigured(logger);
-            return ApiErrors.NotImplementedResult();
+
+            // And then read, which costs them nothing they were not already sending — the "for
+            // nothing" above is about the ORDER, and the order is kept. Without this the revisions
+            // that answer 501 most often, the local loop and one whose storage setting is missing,
+            // answer it with a reset socket instead — which sends whoever is looking at the network
+            // rather than at PLAY_STORAGE_ACCOUNT.
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.NotImplementedResult(),
+                cancellationToken).ConfigureAwait(false);
         }
 
         // ── Step 4. Multipart parse ───────────────────────────────────────────────────────────
@@ -155,7 +195,10 @@ internal static partial class UploadLadder
             // And the same answer-then-drain, for the same reason. Here the reader has already spent
             // the cap, so what is left is the allowance and the framework's five seconds would
             // usually have been enough — "usually" being the word this removes.
-            return await FileTooLargeAsync(context, cancellationToken).ConfigureAwait(false);
+            return await AnswerThenDrainAsync(
+                context,
+                ApiErrors.FileTooLargeResult(),
+                cancellationToken).ConfigureAwait(false);
         }
 
         if (!form.HasFile || string.IsNullOrWhiteSpace(form.TurnstileToken))
@@ -299,35 +342,61 @@ internal static partial class UploadLadder
     }
 
     /// <summary>
-    /// Step 2's refusal, written and flushed BEFORE the body it refused is drained.
+    /// A refusal decided with body still on the wire, written and flushed BEFORE that body is
+    /// drained.
     /// </summary>
     /// <param name="context">The request being refused.</param>
+    /// <param name="refusal">The FS-16 §3 envelope this rung answers with.</param>
     /// <param name="cancellationToken">The request's own token.</param>
     /// <returns>
     /// An empty result. The response has already been written by the time this returns, so there is
     /// nothing left for the framework to execute.
     /// </returns>
     /// <remarks>
-    /// <para><b>Why this rung writes its own response instead of returning one.</b> The 413 has to be
-    /// on the wire before the drain begins, and the drain has to happen before the handler returns.
-    /// A result returned from here is executed only after the handler returns, so the two cannot both
-    /// be true unless the writing is done here — and the order is not cosmetic: it is what a caller
-    /// who has not finished sending gets to read. <see cref="UploadForm.DrainAsync"/> has the
-    /// measurement and the bound; the short version is that the framework's own drain of an unread
-    /// body is on a five-second fuse and a 10 MB upload is not a five-second thing.</para>
-    /// <para><b>Both orders were measured, and this is the one that keeps a promise the other
-    /// broke.</b> Draining first and answering after also survives the reset — but it makes a caller
-    /// send their whole rejected upload before hearing anything, and an
-    /// <c>Expect: 100-continue</c> client that would have been refused without sending a byte is
-    /// asked for all 10 MB first. Answering first costs nothing and keeps that.</para>
-    /// <para>The flush is explicit because a buffered response is not a delivered one, and delivery
-    /// is the entire subject of this method.</para>
+    /// <para><b>Every rung that answers before reading the body needs this, and for one reason.</b> A
+    /// handler that returns without having read the whole body leaves the rest of it on the socket,
+    /// and the framework drains that remainder afterwards under a wall clock of its own that is not
+    /// configurable and is not a member of <c>KestrelServerLimits</c> — <b>five seconds</b>, after
+    /// which it ABORTS the connection. The response has already been delivered by then; the reset
+    /// takes it away, and what the caller is left holding is
+    /// <c>An existing connection was forcibly closed by the remote host</c>, which is not a status
+    /// code and cannot be told apart from the site being down. Five seconds is shorter than an
+    /// ordinary upload, so on these rungs that is the usual case and not an edge: measured on all
+    /// four — RE-549 on step 2, RE-564 on the kill switch, the rate check and the 501 — each
+    /// losing its envelope to the same window, with Kestrel naming it in its own log
+    /// (<c>RequestBodyDrainTimedOut</c>).</para>
+    /// <para><b>It does not contradict what those rungs say about not reading the upload.</b> They
+    /// each answer WITHOUT reading it and still do — this reads afterwards, not before. A drain
+    /// spends no rate-limit quota, calls no upstream, writes no blob, sends no message and keeps no
+    /// byte: what it reads goes into one reused chunk and is dropped. Every "nothing is stored and
+    /// nothing is enqueued" claim on this ladder is exactly as true as it was, and so is step 1's
+    /// "a lever with side effects", which is what that sentence is about. What changes is only
+    /// whether the answer already on the wire survives long enough to be read.</para>
+    /// <para><b>The argument against, and why it does not carry.</b> §8.3 makes step 1 an
+    /// incident-response lever, and the cheapest possible refusal has an obvious appeal during an
+    /// incident: a closed playground that reads every caller's upload looks like it is doing the work
+    /// it was closed to avoid. But the bytes cross the wire either way — the framework reads them
+    /// too, it just gives up at five seconds — and what the switch closes is NEW WORK: the blob, the
+    /// queue message, the worker, the conversion. It has never been a connection-count lever, which
+    /// is why §3.3's gallery and <c>/health</c> stay open through it and why §8.1's Cloudflare rule is
+    /// the layer that sheds load. Nor is the cheap refusal lost: the answer goes out before Kestrel
+    /// would emit <c>100 Continue</c>, so a client that ASKS before it uploads is still refused
+    /// without sending a byte.</para>
+    /// <para><b>Answer first, then drain, and both orders were measured.</b> Draining first also
+    /// survives the reset — but it makes every caller send their whole rejected upload before hearing
+    /// anything, and it asks the waiting client above for all 10 MB. That order is also why this
+    /// writes the response rather than returning it: a result RETURNED from a rung is executed only
+    /// after the handler returns, so the answer could not precede the drain. The flush is explicit
+    /// because a buffered response is not a delivered one, and delivery is the entire subject.</para>
+    /// <para><see cref="UploadForm.DrainAsync"/> has how far the read goes and whose ceiling it
+    /// deliberately leaves alone.</para>
     /// </remarks>
-    private static async Task<IResult> FileTooLargeAsync(
+    private static async Task<IResult> AnswerThenDrainAsync(
         HttpContext context,
+        IResult refusal,
         CancellationToken cancellationToken)
     {
-        await ApiErrors.FileTooLargeResult().ExecuteAsync(context).ConfigureAwait(false);
+        await refusal.ExecuteAsync(context).ConfigureAwait(false);
         await context.Response.Body.FlushAsync(cancellationToken).ConfigureAwait(false);
         await UploadForm.DrainAsync(context.Request, cancellationToken).ConfigureAwait(false);
 

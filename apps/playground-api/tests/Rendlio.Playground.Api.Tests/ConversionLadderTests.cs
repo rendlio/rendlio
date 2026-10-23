@@ -30,10 +30,17 @@ public sealed class ConversionLadderTests
     private const int OverTheCap = (int)UploadForm.MaxRequestBytes + 1;
 
     [Fact]
-    public async Task Step_1_a_closed_playground_answers_503_and_reads_nothing()
+    public async Task Step_1_a_closed_playground_answers_503_and_touches_nothing()
     {
-        // The gate stays above everything, including the body: a closed playground answers a
-        // perfectly valid upload without touching storage, the queue or siteverify.
+        // The gate stays above everything: a closed playground answers a perfectly valid upload
+        // without touching storage, the queue or siteverify, which is what the three assertions
+        // below have always been about.
+        //
+        // Renamed from "…and reads nothing", which stopped being true (RE-564). This rung now
+        // answers first and then drains what it refused, because a 503 the caller loses to a reset
+        // socket is not an answer at all — and this rung's 503 is the one carrying the island's
+        // `killSwitch` cue. EarlyRefusalDrainTests is where that is measured. Reading and discarding
+        // spends nothing and keeps nothing, so not one claim this row makes has changed.
         await using ConversionHarness harness = await ConversionHarness.StartAsync(
             settings: [(PlaygroundSettings.EnabledKey, "false")]);
 
