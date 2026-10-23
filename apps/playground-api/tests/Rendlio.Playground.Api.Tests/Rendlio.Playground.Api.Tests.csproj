@@ -62,6 +62,16 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      Shared source, not a project reference and not a copy: apps/testing/README.md says why there
+      is no csproj there. This is the same mechanism tests/Rendlio.Harness uses to put one
+      FakeTimeProvider into four M1 suites. It adds no package - ContainerEngine.cs is BCL plus the
+      Azure.Core that Azure.Storage.Blobs above already brings.
+    -->
+    <Compile Include="..\..\..\testing\ContainerEngine.cs" Link="ContainerEngine.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Playground.Api\Rendlio.Playground.Api.csproj" />
     <!-- The FS-16 §13 service integration suite (Integration/) runs the REAL FS-16 §4 consumer and
          the REAL §6 retention sweep beside the API, over one Azurite, so that a row asserts the

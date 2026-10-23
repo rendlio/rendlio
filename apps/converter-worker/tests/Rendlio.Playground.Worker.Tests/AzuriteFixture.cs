@@ -1,11 +1,13 @@
 using System.Globalization;
 using Azure;
+using Azure.Core;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Queues;
 using Docker.DotNet;
 using DotNet.Testcontainers.Builders;
 using Rendlio.Playground.Worker.Storage;
+using Rendlio.Testing;
 using Testcontainers.Azurite;
 
 namespace Rendlio.Playground.Worker.Tests;
@@ -216,8 +218,16 @@ public sealed class AzuriteFixture : IAsyncLifetime
     public string ConnectionString { get; private set; } = string.Empty;
 
     /// <summary>Starts or finds an emulator, and fails loudly with the fix if it cannot.</summary>
+    /// <remarks>
+    /// <see cref="ContainerEngine.Observe"/> first, and before either path: it latches whether the
+    /// engine was answering when this suite reached it, which is the only thing that lets a report
+    /// below tell an engine that WENT AWAY from one that was never started. Asked once per assembly
+    /// — this is a collection fixture — and it is one connect, never an API call.
+    /// </remarks>
     public async Task InitializeAsync()
     {
+        ContainerEngine.Observe();
+
         string? configured = Environment.GetEnvironmentVariable(ConnectionVariable);
         if (!string.IsNullOrWhiteSpace(configured))
         {
@@ -537,8 +547,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
     /// not speak.
     /// </remarks>
     /// <returns>The client.</returns>
-    public BlobServiceClient Blobs() =>
-        new(ConnectionString, new BlobClientOptions(StorageClients.BlobServiceVersion));
+    public BlobServiceClient Blobs() => new(ConnectionString, Watched(new BlobClientOptions(
+        StorageClients.BlobServiceVersion)));
 
     /// <summary>
     /// A queue client that encodes exactly as the API's producer does, for the rows that play the
@@ -552,10 +562,35 @@ public sealed class AzuriteFixture : IAsyncLifetime
     public QueueServiceClient Queues(bool base64 = true) =>
         new(
             ConnectionString,
-            new QueueClientOptions(StorageClients.QueueServiceVersion)
+            Watched(new QueueClientOptions(StorageClients.QueueServiceVersion)
             {
                 MessageEncoding = base64 ? QueueMessageEncoding.Base64 : QueueMessageEncoding.None,
-            });
+            }));
+
+    /// <summary>
+    /// Adds the policy that makes a row which lost its transport say whether the engine is still
+    /// there, and hands the options back.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Every client this fixture hands out, because this is the failure shape no report
+    /// above can reach.</b> The five of them are about provisioning; the one that costs most is not.
+    /// Measured: the fixture provisioned perfectly, minutes of rows passed, the engine then died and
+    /// took the emulator's published port with it, and rows in THREE lanes at once failed with
+    /// <c>No connection could be made because the target machine actively refused it</c> and nothing
+    /// but the Azure SDK on the stack. A row that fails that way is holding a client from here, so
+    /// its pipeline is the last place a sentence can still be attached to it.</para>
+    /// <para>It changes nothing that passes, and no exception type: see
+    /// <see cref="ContainerEnginePolicy"/>.</para>
+    /// </remarks>
+    /// <typeparam name="TOptions">The client options type.</typeparam>
+    /// <param name="options">The options to add it to.</param>
+    /// <returns><paramref name="options"/>.</returns>
+    private static TOptions Watched<TOptions>(TOptions options)
+        where TOptions : ClientOptions
+    {
+        ContainerEnginePolicy.AddTo(options);
+        return options;
+    }
 
     /// <summary>
     /// Puts a workbook where a message's <c>inputBlob</c> will find it — the API's own step 10, played
@@ -660,6 +695,21 @@ public sealed class AzuriteFixture : IAsyncLifetime
     private static string Quote(Exception failure) =>
         failure.GetType().Name + ": " + failure.Message;
 
+    /// <summary>The container engine's own state, on the reports where it is the news.</summary>
+    /// <remarks>
+    /// <para>Appended to all five rather than to one, because an engine that goes away is not a
+    /// shape any of them can recognise from an exception. The SAME outage arrives here as a daemon
+    /// that could not be reached, as a container that vanished mid-readiness, and as an emulator
+    /// port that refuses — three reports below, sending a reader three different places about a box
+    /// where only one thing happened. Measured over twelve solution-wide legs and recorded in this
+    /// project's test-results notes (<c>docs/internal/test-results</c> — RE-550).</para>
+    /// <para>Empty whenever the engine is answering, which is every ordinary failure: an emulator
+    /// nobody started, ports already held, an image that will not pull. Those reports are unchanged
+    /// and their own remedies still lead.</para>
+    /// </remarks>
+    /// <returns>The sentence, or an empty string when the engine is not what failed.</returns>
+    private static string Engine() => ContainerEngine.Note() ?? string.Empty;
+
     /// <summary>Why these rows fail instead of skipping. True of every report below.</summary>
     private const string NeverSkipped =
         "  These tests are NOT skipped when storage is missing: AzureJobQueue and AzureJobBlobStore have"
@@ -711,6 +761,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
     internal static InvalidOperationException NoEmulator(Exception failure) =>
         new(
             "no Azurite answered on this connection — " + Quote(failure) + "\n"
+            + Engine()
             + "  The storage-backed rows need one, and they need blobs AND queues.\n"
             + NeverSkipped + "\n"
             + Remedy,
@@ -730,6 +781,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
             "an Azurite was reachable and did not answer within "
             + ProbeDeadline.TotalSeconds.ToString(CultureInfo.InvariantCulture)
             + "s — " + Quote(failure) + "\n"
+            + Engine()
             + "  This is a DEADLINE, not a missing emulator and not a missing Docker daemon: a"
             + " connection with nothing behind it is refused in seconds and reports that instead. Two"
             + " things reach this line. Either the box is loaded past what "
@@ -749,6 +801,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
         new(
             "no Docker daemon answered in " + Count(attempts)
             + ", each building a fresh container — " + Quote(failure) + "\n"
+            + Engine()
             + Truncated(step)
             + "  This fixture starts an Azurite itself with Testcontainers, which needs one. There may"
             + " be none — inside tools/linux-gate's container, for instance, which mounts no docker"
@@ -779,6 +832,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
             "the container this fixture created was gone before it answered, on "
             + (step is StartStep.CountSpent ? "all " : string.Empty) + Count(attempts)
             + " — " + Quote(failure) + "\n"
+            + Engine()
             + Truncated(step)
             + "  A Docker daemon was reachable and did what it was asked: each attempt built a FRESH"
             + " container and each one was removed by something that is not this fixture. Expect this"
@@ -797,6 +851,7 @@ public sealed class AzuriteFixture : IAsyncLifetime
         new(
             "a Docker daemon answered and the container did not start, on attempt " + attempts
             + " — " + Quote(failure) + "\n"
+            + Engine()
             + "  Not retried: the daemon replied, so the reply is the fact. " + AzuriteImage
             + " is the image, and the usual answers are a registry it cannot pull from, a port it"
             + " cannot bind, or no disk.\n"

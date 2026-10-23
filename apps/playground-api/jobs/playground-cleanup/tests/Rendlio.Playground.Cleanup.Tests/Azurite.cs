@@ -1,5 +1,6 @@
 using Azure;
 using Azure.Storage.Blobs;
+using Rendlio.Testing;
 
 namespace Rendlio.Playground.Cleanup.Tests;
 
@@ -59,11 +60,27 @@ internal static class Azurite
     /// default is ahead of every released Azurite, so a client built without it 400s — and a suite
     /// that pinned its own would be reading containers over a protocol the job does not speak.
     /// </remarks>
-    internal static BlobServiceClient Service() =>
-        new(ConnectionString, new BlobClientOptions(BlobTtlCleaner.ServiceVersion));
+    internal static BlobServiceClient Service()
+    {
+        var options = new BlobClientOptions(BlobTtlCleaner.ServiceVersion);
+
+        // The failure shape SkipReason cannot reach. It is computed once, at discovery, and it is
+        // right at the time: an emulator answered, so these rows run rather than skip. Measured on a
+        // box whose container engine then died mid-run, that is exactly how this lane loses rows —
+        // the emulator's published port goes away underneath tests that already started, the fourteen
+        // skips are gone because nothing skipped, and nine rows fail their assertions with nothing on
+        // the stack that knows why. The policy puts the engine's own state on that red.
+        ContainerEnginePolicy.AddTo(options);
+
+        return new BlobServiceClient(ConnectionString, options);
+    }
 
     private static string? Probe()
     {
+        // Latches whether the container engine was answering when this suite reached storage, so
+        // that an engine which goes away mid-run can be told from one that was never there.
+        ContainerEngine.Observe();
+
         // One attempt and a short ceiling: this runs at xUnit discovery, and the answer on a machine
         // with no emulator is "connection refused" immediately. Retrying it would only make an
         // absent Azurite cost twenty seconds before every skipped row.
@@ -86,7 +103,8 @@ internal static class Azurite
                 + " mcr.microsoft.com/azure-storage/azurite:3.34.0\n"
                 + $"  or point {CleanupSettings.StorageConnectionKey} at an emulator already"
                 + $" running. CI needs none of this, and sets {RequireStorageKey} so that a run"
-                + " without one is red rather than green.";
+                + " without one is red rather than green."
+                + (ContainerEngine.Note() is { } engine ? "\n" + engine : string.Empty);
         }
     }
 }
