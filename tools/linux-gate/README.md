@@ -141,6 +141,13 @@ hand-rolled `docker run` cannot build an empty tree either. A form the daemon re
 the next one tried; no form working is a named `throw`, not a `FAIL` line — a mount that never
 happened is not a divergence, and must not be reported as one.
 
+The probe's container says which of the three it hit, because an exit code cannot: it echoes a
+sentinel and then one `missing:<path>` line per path it cannot find. So "no container at all" — an
+image that will not pull, this box's DNS flake, a typo in `-Image` — reads differently from "the spec
+was accepted and the mount came up EMPTY", and the second names the path. The `throw` names the
+checkout *and* the bundle, because either can be the unmountable half and docker validates whichever
+volume it reaches first: measured, one run's rejection names the checkout and the next names the pem.
+
 **The cache is a named docker volume** (`rendlio-linux-gate-nuget`), not a bind mount of the host's
 `~/.nuget/packages`: a Linux container writing into the cache every other run on this box restores
 from is a shared-state risk taken for a speed gain, and a bind-mounted Windows directory is the
