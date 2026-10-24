@@ -268,9 +268,17 @@ foreach ($form in @('drive-letter', 'wsl-automount')) {
 
     # One sentence per cause, because the wrong one sends the reader to the wrong file — which is
     # the failure this work item was filed about, one level up.
+    #
+    # The first says what happened and NOT what it was not. An earlier version added "so this is the
+    # daemon or the image rather than the mount", and that clause is false on the path that actually
+    # fires here: the sentinel is missing because docker refused the volume spec, which IS the mount.
+    # It also prints directly above a PASS — the drive-letter candidate always loses on this box — so
+    # it is the one line every contributor who runs the gate reads, and it read as ruling out the mount
+    # immediately before docker said the mount was the problem. Do not reintroduce a contrast clause
+    # here: the other two branches name themselves, so the three causes stay distinct without one,
+    # and docker's own text is already on this line.
     $why = if (-not $ran) {
-        "the container never ran, so this is the daemon or the image rather than the mount " +
-            "(exit ${code}): $answer"
+        "the container never ran (exit ${code}): $answer"
     }
     elseif ($missing.Count -gt 0) {
         'the spec was accepted and the mount came up EMPTY — nothing at ' + ($missing -join ', ')
