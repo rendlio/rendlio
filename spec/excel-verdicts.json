@@ -689,6 +689,70 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-10pt.xlsx",
+      "sha256": "1432da751a0e2b5f582133f49c1c6ae8dec64dd40717e9152db9de514d9c3b3c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 10 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12.9 pt that is the reading (258 twips, and 30 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-12pt.xlsx",
+      "sha256": "d8073cbd49065e5f7b0e871bf1ab05b9cf820f8b81a0955d45542ee75de0cc10",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 12 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 15.9 pt that is the reading (318 twips, and 37 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-14pt.xlsx",
+      "sha256": "322ac1c522d352970535f07db11ae5618971647f934335adbd49f7c3fddb8e36",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 14 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 18.45 pt that is the reading (369 twips, and 43 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-18pt.xlsx",
+      "sha256": "bb00dbbc2315ca72e893eae7e5f25b262239084baa4c1bc1d1780cb544af859b",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 18 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 23.15 pt that is the reading (463 twips, and 54 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-24pt.xlsx",
+      "sha256": "68389e2be45ba363f09146221f0e9803c66debb48be43414b4fbfb9b9f6db85a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 24 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 30.9 pt that is the reading (618 twips, and 72 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-8pt.xlsx",
+      "sha256": "5c0917e1feb0a5236ae0ec76c71b7b67be4d82124dfd6a2f208c0ecd8915bcd4",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 8 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 10.75 pt that is the reading (215 twips, and 25 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input-9pt.xlsx",
+      "sha256": "37780d86701fa74794ba268b5606fdb7227ae91971a7e5958b91c601652ad95a",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 9 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 12 pt that is the reading (240 twips, and 28 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/TXT/default-row-height-excel-sweep/input.xlsx",
+      "sha256": "d39c75368bfbf6d7b4fe509a15cc29a3f6d307a0c7fae5832349d4005b5bc0ce",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/default-row-height-excel-sweep/README.md §The files — it is the 11 pt anchor member and carries the canonical name. Excel authored this workbook itself, under FS-06 OPEN-2's eight-size sweep (driver tools/oracle-probe/fs06-open-2.ps1, verb author), so its openability is not in question: these are Excel's own bytes re-opened by the same build. Its Normal cell style is Calibri 11 pt and its sheet states the sheetFormatPr/@defaultRowHeight of 14.6 pt that is the reading (292 twips, and 34 whole device pixels at the authoring display's 168 dpi). Re-authoring on a differently-scaled display legitimately changes both these bytes and this reading, which is the finding rather than a flake — docs/internal/oracle-probes/FS-06-open-2-row-padding.md §7. Probed with the probe verb; Excel opened it.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/metrics-default-row-height/input.xlsx",
       "sha256": "417ab8e849a1564e8d02874ebeb04665aa3729118995823dc93643dd938b59da",
       "verdict": "opens",
