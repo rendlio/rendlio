@@ -8,6 +8,8 @@ re-derive that output instead of trusting it.
 
 **Decisions measured so far:** FS-04 **OPEN-9** (classic-only `dataBar` defaults, resolved
 2026-10-07) — record: [`docs/internal/oracle-probes/FS-04-open-9.md`](../../docs/internal/oracle-probes/FS-04-open-9.md).
+FS-06 **OPEN-2** (default-row-height padding across Normal-font sizes, measured 2026-10-20, **still
+open**) — record: [`docs/internal/oracle-probes/FS-06-open-2-row-padding.md`](../../docs/internal/oracle-probes/FS-06-open-2-row-padding.md).
 
 ## 1. Why PowerShell scripts and not a `rendlio.sln` project
 
@@ -35,6 +37,15 @@ pwsh -File tools/oracle-probe/fs04-open-9.ps1 -Verb all
 | script | decision | verbs |
 |---|---|---|
 | `fs04-open-9.ps1` | FS-04 OPEN-9 — the five `DataBarSpec` members a classic-only `dataBar` has no stated value for | `export`, `model`, `calibrate`, `all` |
+| `fs06-open-2.ps1` | FS-06 OPEN-2 — what Excel stores as `sheetFormatPr/@defaultRowHeight` across Normal-style font sizes | `author`, `read`, `fonts`, `all` |
+
+`fs06-open-2.ps1` is the exception to "read the committed fixture bytes": the thing being measured
+*is* a workbook Excel authored, so `author` writes the eight and `read` re-derives the whole
+evidence table from the committed copies with no Excel in the loop. Run `read` to check the record's
+arithmetic on any box, including one with no Office. Its readings are **display-dependent** — Excel
+stores a whole number of device pixels at the authoring monitor's DPI — so re-authoring on a
+differently-scaled display legitimately produces different bytes; the record says so in §7 and the
+per-file SHA-256s are asserted against the committed bytes.
 
 `export` opens the fixture under the FS-13 §2.2 pinned settings, prints to PDF, inflates the page
 content streams and dumps the pattern/shading objects. `model` reads Excel's own resolved

@@ -1,0 +1,410 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+
+namespace Rendlio.Text.Tests;
+
+/// <summary>
+/// The evidence trail behind FS-06 OPEN-2's oracle sweep (RE-479) — eight workbooks desktop Excel
+/// authored, one per Normal-style font size, and what it stored in each as
+/// <c>sheetFormatPr/@defaultRowHeight</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The readings are the only reason FS-06 §5 says anything at all about how its derivation compares
+/// to Excel, and they live in three places that can drift apart: the committed bytes, the probe
+/// record <c>docs/internal/oracle-probes/FS-06-open-2-row-padding.md</c>, and the fixture README.
+/// This class is the double entry, on the model of
+/// <c>Rendlio.Ooxml.Tests.Fs04Open9ProbeEvidenceTests</c>.
+/// </para>
+/// <para>
+/// <b>Nothing here refits <c>ROW_PADDING_PX</c>, and that is the finding rather than an omission.</b>
+/// The sweep box was at 168 dpi and Excel stores a whole number of <em>device</em> pixels, so these
+/// readings are not on the 96-dpi pixel grid §5's rule is written in —
+/// <see cref="Every_reading_is_a_whole_number_of_device_pixels_at_the_authoring_dpi_FS06_OPEN2"/> is
+/// that claim, executed. The shipped constant is pinned where it always was, by
+/// <c>DefaultRowHeightTests.The_provisional_padding_is_two_pixels</c>.
+/// </para>
+/// <para>
+/// The one conclusion that survives any display is
+/// <see cref="The_derivation_cannot_distinguish_two_faces_with_one_summed_extent_FS06_OPEN2"/>:
+/// Excel gave Arial 52 device pixels and Times New Roman 53 at 18 pt, and §5's rule reads nothing
+/// that tells those two faces apart. That test asserts the second half — that the rule really
+/// cannot — from synthesised metrics carrying the two faces' real design numbers, because a test
+/// may not read <c>C:\Windows\Fonts</c>: FS-00 §3 R4 rules out an assertion whose answer depends on
+/// the host, and CI's Linux leg has neither face.
+/// </para>
+/// </remarks>
+public sealed class Fs06Open2ProbeEvidenceTests
+{
+    private const string Fixture = "TXT/default-row-height-excel-sweep";
+
+    private const string ProbeRecord = "docs/internal/oracle-probes/FS-06-open-2-row-padding.md";
+
+    private const string Fs06 = "docs/FS/FS-06-fonts-text.md";
+
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+
+    private const string FixtureReadme = "spec/fixtures/TXT/default-row-height-excel-sweep/README.md";
+
+    private const string Driver = "tools/oracle-probe/fs06-open-2.ps1";
+
+    /// <summary>
+    /// The display DPI the readings were taken at, which is part of the reading and not a property
+    /// of the box that happens to run this suite. Excel computes the default row height in whole
+    /// device pixels, so the same font and size store a different number from a differently-scaled
+    /// display — see the record §7.
+    /// </summary>
+    private const int AuthoringDpi = 168;
+
+    /// <summary>The spreadsheetml main namespace, which none of these parts declare a prefix for.</summary>
+    private static readonly XNamespace Main =
+        "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    /// <summary>
+    /// One row of the record's §6 table, and the whole of what the sweep measured: the Normal-style
+    /// font size, the file Excel's answer for it is committed as, the answer itself in points, and
+    /// the integer device-pixel count §7's model says it is.
+    /// </summary>
+    private static readonly (double SizePt, string File, decimal StoredPt, int DevicePx)[] Readings =
+    [
+        (8.0, "input-8pt.xlsx", 10.75m, 25),
+        (9.0, "input-9pt.xlsx", 12m, 28),
+        (10.0, "input-10pt.xlsx", 12.9m, 30),
+        (11.0, "input.xlsx", 14.6m, 34),
+        (12.0, "input-12pt.xlsx", 15.9m, 37),
+        (14.0, "input-14pt.xlsx", 18.45m, 43),
+        (18.0, "input-18pt.xlsx", 23.15m, 54),
+        (24.0, "input-24pt.xlsx", 30.9m, 72),
+    ];
+
+    /// <summary>
+    /// A hash row of the record's §6 table: the fixture file and the SHA-256 the document says the
+    /// readings were taken from.
+    /// </summary>
+    private static readonly Regex HashRow = new(
+        @"^\|\s*`(?<file>input[-0-9a-z]*\.xlsx)`\s*\|\s*`(?<sha>[0-9a-f]{64})`\s*\|",
+        RegexOptions.Multiline);
+
+    [Fact]
+    public void The_probe_records_hashes_are_the_committed_fixtures_hashes()
+    {
+        // What makes a re-run meaningful. Re-authoring on a display at a different scale produces
+        // different bytes and different readings — legitimately, that being the finding — so the
+        // record has to identify the bytes its table describes. Without this it could go on citing
+        // measurements of files that no longer exist, and every other test here would still pass
+        // because they read whatever is committed.
+        MatchCollection rows = HashRow.Matches(TextRepoPaths.Doc(ProbeRecord));
+
+        rows.Count.ShouldBe(
+            Readings.Length,
+            $"{ProbeRecord} §6 must state one sha256 row per probe workbook.");
+
+        foreach (Match row in rows)
+        {
+            string file = row.Groups["file"].Value;
+            Sha256(TextRepoPaths.FixtureFile(Fixture, file)).ShouldBe(
+                row.Groups["sha"].Value,
+                $"{Fixture}/{file}: the committed bytes are not the ones {ProbeRecord} measured.");
+        }
+
+        // Set equality with the table this file carries, so a workbook added to the fixture or
+        // dropped from the record is caught rather than silently unmeasured.
+        rows.Select(row => row.Groups["file"].Value)
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(
+                Readings.Select(static reading => reading.File).Order(StringComparer.Ordinal),
+                $"{ProbeRecord} §6's hash table and this file's Readings table name different workbooks.");
+    }
+
+    [Fact]
+    public void Each_probe_workbook_states_the_Normal_font_its_name_claims()
+    {
+        // The inputs of the measurement, held to the bytes. Every number in this class is a reading
+        // OF a Normal style at a size, and the file name is the only thing that says which — so a
+        // workbook re-authored at the wrong size, or with the font set on a cell instead of on the
+        // style, would leave the whole table describing something else.
+        //
+        // Walked as markup and via the FS-01 §6.1 three-hop resolution, not "the first font":
+        // first-font is a property of how Excel happened to write these files, not of what the
+        // derivation is keyed to.
+        foreach ((double sizePt, string file, _, _) in Readings)
+        {
+            using ZipArchive package = ZipFile.OpenRead(TextRepoPaths.FixtureFile(Fixture, file));
+            XElement font = NormalStyleFont(ReadPart(package, "xl/styles.xml", file));
+
+            Attribute(font.Element(Main + "name"), "val").ShouldBe(
+                "Calibri",
+                $"{Fixture}/{file}: the Normal cell style's typeface (FS-01 §6.1).");
+            Attribute(font.Element(Main + "sz"), "val").ShouldBe(
+                sizePt.ToString("0.##", CultureInfo.InvariantCulture),
+                $"{Fixture}/{file}: the Normal cell style's font size.");
+        }
+    }
+
+    [Fact]
+    public void Each_probe_workbook_stores_the_reading_the_record_tables()
+    {
+        // The readings themselves, out of the committed packages. Read as the stored attribute and
+        // never as Excel's UI value: Worksheet.StandardHeight answers 10.8 where the package says
+        // 10.75 and 18.5 where it says 18.45, so four of these eight would be wrong off the object
+        // model. Parsed as decimal rather than double because the assertion is about an exact
+        // twentieth of a point and 12.9 is not a binary fraction.
+        foreach ((_, string file, decimal storedPt, _) in Readings)
+        {
+            StoredDefaultRowHeight(file).ShouldBe(
+                storedPt,
+                $"{Fixture}/{file}: sheetFormatPr/@defaultRowHeight. If this moved because the "
+                + $"fixture was re-authored, {ProbeRecord} §6 and {FixtureReadme} move with it — and "
+                + "note the DPI it was re-authored at, which is part of the reading.");
+        }
+    }
+
+    [Fact]
+    public void Every_reading_is_a_whole_number_of_device_pixels_at_the_authoring_dpi_FS06_OPEN2()
+    {
+        // The record §7's model, executed: storedPt = ceilToTwip(N × 72/dpi) for an integer N.
+        //
+        // This is the test that stops the eight readings being mistaken for a refutation of
+        // ROW_PADDING_PX. Excel rounded to a whole DEVICE pixel at 168 dpi, and 72/168 pt is not a
+        // whole 96-dpi pixel, so the padding these readings imply against FS-06 §5's 96-dpi grid is
+        // the difference between two grids. Evaluate the same model at 96 dpi and it collapses to
+        // N × 0.75 — a whole number of 96-dpi pixels, which is exactly §5's shape.
+        //
+        // Computed in integer arithmetic. The double form (N × 1440.0 / dpi) lands a hair either
+        // side of an integer for the N that divide exactly — 28 × 1440 / 168 gives
+        // 239.99999999999997 — and Math.Ceiling then answers 240 by luck rather than by rule.
+        foreach ((double sizePt, string file, decimal storedPt, int devicePx) in Readings)
+        {
+            int expectedTwips = ((devicePx * 1440) + AuthoringDpi - 1) / AuthoringDpi;
+
+            (storedPt * 20m).ShouldBe(
+                (decimal)expectedTwips,
+                $"{Fixture}/{file} at {sizePt} pt: {devicePx} device px at {AuthoringDpi} dpi is "
+                + $"{expectedTwips} twips, and the package stores {storedPt} pt. A reading that no "
+                + "integer pixel count reproduces would break the record §7's model, which is what "
+                + "explains why this sweep cannot measure a 96-dpi padding.");
+        }
+    }
+
+    [Fact]
+    public void The_padding_these_readings_imply_is_neither_two_nor_constant_FS06_OPEN2()
+    {
+        // OPEN-2's actual question, answered as far as these bytes can answer it: fit
+        // ROW_PADDING_PX per size and see whether one value serves. None does, and none is near 2.
+        //
+        // Asserted so that the record's central number cannot rot into prose, and stated as a
+        // SPREAD rather than as eight literals: the claim is "no constant fits", and a spread of
+        // zero is the only reading under which one would.
+        double[] implied = [.. Readings.Select(static reading =>
+            ((double)reading.StoredPt / 0.75) - LineHeightPx(reading.SizePt))];
+
+        double spread = implied.Max() - implied.Min();
+
+        spread.ShouldBeGreaterThan(
+            1.0,
+            "the padding FS-06 §5 would need to reproduce these readings varies by more than a "
+            + "whole pixel across the eight sizes, so no constant fits them. Read the record §7 "
+            + "before concluding anything about ROW_PADDING_PX from that: these readings are on a "
+            + "168-dpi device grid, and the constant is not refitted from them.");
+
+        implied.ShouldAllBe(
+            pad => pad < FontMeasurement.RowPaddingPx,
+            $"every implied padding is below the shipped {FontMeasurement.RowPaddingPx} px — the "
+            + "sweep's box stores SHORTER rows than §5 derives, not taller ones. If this direction "
+            + "ever flips, the record's §7 reasoning about which grid is which needs re-reading.");
+    }
+
+    [Fact]
+    public void The_derivation_cannot_distinguish_two_faces_with_one_summed_extent_FS06_OPEN2()
+    {
+        // The record §8, and the half of it that is a statement about THIS repo rather than about
+        // Excel. Arial declares hhea 1854/-434/67 and Times New Roman 1825/-443/87, both over a
+        // 2048 em; both take FS-06 §5's rule 1, and both sum to 2355 design units. So §5 derives
+        // one line height for them at every size — asserted here — while Excel gave them 52 and 53
+        // device pixels at 18 pt, 24 and 25 at 8 pt, 70 and 71 at 24 pt.
+        //
+        // A rule of the form f(lineHeight) + pad is a function of the line height, so one line
+        // height must give one row height. Therefore no value of ROW_PADDING_PX, constant across
+        // sizes or not, makes §5 reproduce Excel across families. That conclusion needs no display
+        // and no re-take, which is why it is the finding OPEN-2 now carries.
+        //
+        // Synthesised from the two faces' real design numbers rather than read from the installed
+        // fonts: FS-00 §3 R4 rules out an assertion whose answer depends on the host, and CI's
+        // Linux leg has neither face. The numbers themselves are evidence and live in the record.
+        FontMetrics arial = DesignMetrics(ascender: 1854, descender: -434, lineGap: 67);
+        FontMetrics times = DesignMetrics(ascender: 1825, descender: -443, lineGap: 87);
+
+        arial.Ascent.ShouldNotBe(times.Ascent, "the two faces really do differ in what they declare.");
+
+        foreach ((double sizePt, _, _, _) in Readings)
+        {
+            FontMeasurement.DefaultRowHeightPt(arial, sizePt).ShouldBe(
+                FontMeasurement.DefaultRowHeightPt(times, sizePt),
+                $"at {sizePt} pt: FS-06 §5 derives one row height for Arial and Times New Roman "
+                + "because it reads only their summed extent, which is 2355 for both. Excel does "
+                + "not agree with itself here — that is FS-06 OPEN-2 (b), a finding about the "
+                + "rule's shape. If this ever stops holding, §5's inputs changed and the record's "
+                + "§8 argument has to be re-derived.");
+        }
+    }
+
+    [Fact]
+    public void Every_document_in_the_trail_states_the_readings_the_bytes_carry()
+    {
+        // The record and the fixture README both table the eight readings in prose, where no
+        // compiler and no format gate can see them. A number wrong in either is not a typo: the
+        // record IS the evidence FS-06 §5 and FS-03 §3.1/OPEN-3 now cite, and the README is what a
+        // reader arriving at the workbooks first will believe.
+        foreach (string document in new[] { ProbeRecord, FixtureReadme })
+        {
+            string text = Normalised(TextRepoPaths.Doc(document));
+
+            foreach ((double sizePt, _, decimal storedPt, int devicePx) in Readings)
+            {
+                string twips = (storedPt * 20m).ToString("0.##", CultureInfo.InvariantCulture);
+
+                text.ShouldContain(
+                    twips,
+                    customMessage:
+                        $"{document} no longer states the {sizePt} pt reading in twips ({twips}).");
+                text.ShouldContain(
+                    devicePx.ToString(CultureInfo.InvariantCulture),
+                    customMessage:
+                        $"{document} no longer states the {sizePt} pt reading's device-pixel count "
+                        + $"({devicePx} at {AuthoringDpi} dpi).");
+            }
+        }
+    }
+
+    [Fact]
+    public void Both_FS_modules_and_the_probe_README_point_at_the_evidence()
+    {
+        // A record nothing links to is a record nobody reads. FS-06 §5 and its OPEN-2 row are what
+        // sent a reader here; FS-03's OPEN-3 shares the padding and therefore the evidence; and
+        // `tools/oracle-probe/README.md` is the index of which decisions have been measured at all.
+        Normalised(TextRepoPaths.Doc(Fs06)).ShouldContain(
+            Fixture,
+            customMessage: $"{Fs06} no longer names the fixture the OPEN-2 sweep is committed as.");
+
+        foreach (string document in new[] { Fs06, Fs03, "tools/oracle-probe/README.md", FixtureReadme })
+        {
+            Normalised(TextRepoPaths.Doc(document)).ShouldContain(
+                "FS-06-open-2-row-padding.md",
+                customMessage: $"{document} no longer links the probe record.");
+        }
+
+        File.Exists(Path.Combine(TextRepoPaths.Root, Driver.Replace('/', Path.DirectorySeparatorChar)))
+            .ShouldBeTrue(
+                $"{Driver} is the artifact that produced these readings; the oracle-probe README's "
+                + "standing rule is that a keep-worthy driver is committed, so the record's "
+                + "\"re-derive rather than trust\" claim depends on it existing.");
+    }
+
+    /// <summary>FS-06 §5's first line, in whole 96-dpi pixels, over the vendored Carlito's extent.</summary>
+    /// <param name="sizePt">The Normal style's font size in points.</param>
+    /// <returns>The line height in whole pixels.</returns>
+    private static double LineHeightPx(double sizePt) =>
+        Math.Ceiling(2500.0 / 2048.0 * sizePt * 96.0 / 72.0);
+
+    /// <summary>
+    /// Metrics carrying one face's declared <c>hhea</c> trio over a 2048 em, as FS-06 §5's rule 1
+    /// reads them. Only the three vertical ratios matter to the derivation; the rest are filler.
+    /// </summary>
+    /// <param name="ascender">The face's <c>hhea.ascender</c>, in design units.</param>
+    /// <param name="descender">The face's <c>hhea.descender</c>, negative, in design units.</param>
+    /// <param name="lineGap">The face's <c>hhea.lineGap</c>, in design units.</param>
+    /// <returns>The metrics record.</returns>
+    private static FontMetrics DesignMetrics(int ascender, int descender, int lineGap) =>
+        new(
+            Ascent: ascender / 2048.0,
+            Descent: -descender / 2048.0,
+            LineGap: Math.Max(0, lineGap) / 2048.0,
+            CapHeight: 0.7,
+            XHeight: 0.5,
+            UnderlinePos: -0.1,
+            UnderlineThickness: 0.05,
+            StrikePos: 0.25,
+            StrikeThickness: 0.05);
+
+    /// <summary>The stored <c>sheetFormatPr/@defaultRowHeight</c> of one probe workbook.</summary>
+    /// <param name="file">The workbook's name inside the fixture directory.</param>
+    /// <returns>The stored height in points.</returns>
+    /// <exception cref="InvalidOperationException">The sheet states no such attribute.</exception>
+    private static decimal StoredDefaultRowHeight(string file)
+    {
+        using ZipArchive package = ZipFile.OpenRead(TextRepoPaths.FixtureFile(Fixture, file));
+        XElement sheet = ReadPart(package, "xl/worksheets/sheet1.xml", file);
+
+        XElement format = sheet.Element(Main + "sheetFormatPr")
+            ?? throw new InvalidOperationException(
+                $"{Fixture}/{file}: no sheetFormatPr. These eight exist to say what Excel STORED, "
+                + "so the element has to be there — the fixture that omits it is the sibling "
+                + "TXT/metrics-default-row-height.");
+
+        string value = Attribute(format, "defaultRowHeight")
+            ?? throw new InvalidOperationException(
+                $"{Fixture}/{file}: sheetFormatPr states no @defaultRowHeight.");
+
+        return decimal.Parse(value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>One part of a package, as its root element.</summary>
+    /// <param name="package">The opened package.</param>
+    /// <param name="partName">The part's name inside it.</param>
+    /// <param name="file">The workbook's name, for the failure message.</param>
+    /// <returns>The part's root element.</returns>
+    /// <exception cref="InvalidOperationException">The package carries no such part.</exception>
+    private static XElement ReadPart(ZipArchive package, string partName, string file)
+    {
+        ZipArchiveEntry entry = package.GetEntry(partName)
+            ?? throw new InvalidOperationException(
+                $"{Fixture}/{file}: the package carries no '{partName}' part.");
+
+        using Stream content = entry.Open();
+        return XElement.Load(content);
+    }
+
+    /// <summary>
+    /// The <c>font</c> record the <c>Normal</c> cell style resolves to, walked the way FS-01 §6.1
+    /// resolves it: <c>cellStyles/cellStyle[@name='Normal']/@xfId</c> indexes <c>cellStyleXfs</c>,
+    /// whose <c>@fontId</c> indexes <c>fonts</c>.
+    /// </summary>
+    /// <param name="styles">The style part's root element.</param>
+    /// <returns>The Normal style's font record.</returns>
+    private static XElement NormalStyleFont(XElement styles)
+    {
+        XElement normal = styles.Element(Main + "cellStyles")!
+            .Elements(Main + "cellStyle")
+            .Single(style => Attribute(style, "name") == "Normal");
+
+        int styleXfIndex = int.Parse(Attribute(normal, "xfId")!, CultureInfo.InvariantCulture);
+        XElement styleXf = styles.Element(Main + "cellStyleXfs")!.Elements(Main + "xf").ElementAt(styleXfIndex);
+
+        int fontIndex = int.Parse(Attribute(styleXf, "fontId")!, CultureInfo.InvariantCulture);
+        return styles.Element(Main + "fonts")!.Elements(Main + "font").ElementAt(fontIndex);
+    }
+
+    /// <summary>One attribute's value, or <see langword="null"/> when the element does not state it.</summary>
+    /// <param name="element">The element, or <see langword="null"/> when it is absent.</param>
+    /// <param name="name">The attribute's local name — none of these are namespaced.</param>
+    /// <returns>The value, or <see langword="null"/>.</returns>
+    private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
+
+    /// <summary>
+    /// A document with every run of whitespace collapsed to one space, so a claim can be matched as
+    /// the words it is made of rather than as the line breaks a Markdown wrap happened to put in it.
+    /// </summary>
+    /// <param name="text">The document text.</param>
+    /// <returns>The normalised text.</returns>
+    private static string Normalised(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>The lower-case SHA-256 of a file, in the form every document in the trail writes.</summary>
+    /// <param name="path">The file's absolute path.</param>
+    /// <returns>The hash as 64 lower-case hex characters.</returns>
+    private static string Sha256(string path) =>
+        Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+}
