@@ -18,9 +18,9 @@
                 were produced by this verb and are the committed evidence.
       read    — re-derives the whole evidence table from the COMMITTED fixture bytes: stored
                 height, the FS-06 §5 derivation beside it, the implied padding, and the
-                device-pixel fit of §4 of the record. Needs no Excel, so the record's arithmetic
+                device-pixel fit of §7 of the record. Needs no Excel, so the record's arithmetic
                 is checkable on any box.
-      fonts   — the cross-family control: nine families at four sizes. This is the reading that
+      fonts   — the cross-family control: eight families at four sizes. This is the reading that
                 falsifies the SHAPE of §5's rule rather than the value of its constant, because
                 Arial and Times New Roman are identical in every field §5 reads and Excel gives
                 them different heights.
@@ -87,7 +87,7 @@ $XlOpenXMLWorkbook = 51
 
 # Carlito's summed vertical extent and em square, which are also real Calibri's under FS-06 §5's
 # rule 1: Calibri states hhea 1536/-512/452 and Carlito states 1950/-550/0, and both sum to 2500
-# design units over a 2048 em. See §5 of the record — it is why a Carlito-derived padding may be
+# design units over a 2048 em. See §9 of the record — it is why a Carlito-derived padding may be
 # compared against a Calibri-authored workbook at all.
 $SummedExtentDu = 2500
 $UnitsPerEm = 2048
@@ -215,7 +215,7 @@ function Get-Fs06LineHeightPx([double] $sizePt) {
     return [Math]::Ceiling((Get-Fs06LineHeightPt $sizePt) * 96.0 / 72.0)
 }
 
-# §4 of the record: the model that reproduces every reading taken so far. Excel stores a whole
+# §7 of the record: the model that reproduces every reading taken so far. Excel stores a whole
 # number of device pixels at the display DPI, converted to points and rounded UP to the next twip
 # (1/20 pt, which is the unit row heights are stored in). Returns the integer pixel count the
 # stored height implies, or $null when no integer count reproduces it — which is the shape of the
@@ -257,7 +257,7 @@ function Invoke-Read {
     $dpi = Get-DisplayDpi
     Write-Host ''
     Write-Host '=== read — the committed evidence, re-derived from the fixture bytes ===' -ForegroundColor Cyan
-    Write-Host "This box's display DPI is $dpi. The readings were TAKEN at 168 dpi (see the record §3)."
+    Write-Host "This box's display DPI is $dpi. The readings were TAKEN at 168 dpi (record §6; §7 is why it matters)."
     Write-Host ''
     Write-Host ('{0,6} {1,10} {2,7} {3,12} {4,7} {5,10} {6,8} {7,8}' -f `
             'sizePt', 'ExcelPt', 'twips', 'lineHeightPt', 'lhPx96', 'ExcelPx96', 'padPx96', 'devPx168')

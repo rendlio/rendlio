@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -58,6 +59,23 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// display — see the record §7.
     /// </summary>
     private const int AuthoringDpi = 168;
+
+    /// <summary>
+    /// The vendored Carlito's summed vertical extent in design units — <c>hhea</c> 1950 + 550 + 0,
+    /// which is real Calibri's too under FS-06 §5's rule 1 though the two faces reach it from
+    /// different trios (record §9). Named rather than inlined so that <see cref="LineHeightPx"/>
+    /// cannot go on describing itself as "over the vendored Carlito" after a revendoring moves the
+    /// face. What holds the face to these two numbers is <c>FontMetricsTests</c>, which reads them out
+    /// of the file, and <c>DefaultRowHeightTests</c> over <c>spec/fixtures/TXT/metrics-default-row-height</c>;
+    /// either of those reds first, and this pair is then the second place to look.
+    /// </summary>
+    private const double CarlitoSummedExtentDu = 2500.0;
+
+    /// <summary>
+    /// The vendored Carlito's <c>head.unitsPerEm</c> — the denominator of
+    /// <see cref="CarlitoSummedExtentDu"/>.
+    /// </summary>
+    private const double CarlitoUnitsPerEm = 2048.0;
 
     /// <summary>The spreadsheetml main namespace, which none of these parts declare a prefix for.</summary>
     private static readonly XNamespace Main =
@@ -303,11 +321,111 @@ public sealed class Fs06Open2ProbeEvidenceTests
                 + "\"re-derive rather than trust\" claim depends on it existing.");
     }
 
+    [Fact]
+    public void The_only_Excel_authored_workbooks_under_spec_fixtures_are_this_sweeps_FS06_OPEN2()
+    {
+        // Round 1 of this WI's review caught the probe record, both FS modules and this fixture's
+        // README citing four committed workbooks as an Excel-measured witness for §5's
+        // 20 px = 15.0 pt anchor. They are not Excel's. Three are the apps lane's playground
+        // samples — their own README says "no capture from a real Excel install", and the 15 is
+        // a string literal in the generator that rebuilds them — and `spec/excel-verdicts.json`
+        // declares the fourth hand-authored. A 15 that someone wrote into our own generator, read
+        // back out as an observation of Excel and promoted into two normative FS modules, is exactly
+        // the laundering CONTRIBUTING.md's "never guess Excel behavior" exists to stop, so the corrected
+        // claim is executed here rather than only written down.
+        //
+        // The discriminator is `docProps/app.xml` naming Microsoft Excel: an Excel save writes that
+        // part and a generator has no reason to. Scoped to `spec/fixtures/`, which is the engine's
+        // own surface and where a new Excel-authored fixture would land — walking the apps lane
+        // is not this suite's business (`apps/README.md` rule 1).
+        foreach ((_, string file, _, _) in Readings)
+        {
+            IsExcelAuthored(TextRepoPaths.FixtureFile(Fixture, file)).ShouldBeTrue(
+                $"{Fixture}/{file} carries no `docProps/app.xml` naming Microsoft Excel, so the "
+                + "record's claim that desktop Excel authored these eight is no longer supported by "
+                + "the bytes. Re-author with the driver's `-Verb author` rather than editing the "
+                + "record.");
+        }
+
+        string fixtures = Path.Combine(TextRepoPaths.Root, "spec", "fixtures");
+
+        Directory.EnumerateFiles(fixtures, "*", SearchOption.AllDirectories)
+            .Where(static path => Path.GetExtension(path) is ".xlsx" or ".xlsm")
+            .Where(IsExcelAuthored)
+            .Select(path => Path.GetRelativePath(fixtures, path).Replace(Path.DirectorySeparatorChar, '/'))
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(
+                Readings.Select(static reading => $"{Fixture}/{reading.File}").Order(StringComparer.Ordinal),
+                "the set of Excel-authored workbooks under spec/fixtures/ has moved. These eight are "
+                + "the only Excel readings of a default row height in this repository, and all eight "
+                + "were authored at 168 dpi — which is why the record says FS-06 §5's "
+                + "anchor is PREDICTED by §7's device-pixel model rather than observed. A ninth "
+                + "workbook here may well be the 96-dpi re-take OPEN-2 (a) is waiting for; if it is, "
+                + "the record §7, FS-06 §5 and FS-03 §3.1 all change with it.");
+
+        // The one declaration in this tree that says so in as many words, bound to its own row so a
+        // second occurrence elsewhere could not stand in for it.
+        using var ledger = JsonDocument.Parse(TextRepoPaths.Doc("spec/excel-verdicts.json"));
+
+        JsonElement row = ledger.RootElement.GetProperty("workbooks")
+            .EnumerateArray()
+            .Single(entry => entry.GetProperty("path").GetString()
+                == "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx");
+
+        string evidence = row.GetProperty("evidence").GetString()
+            ?? throw new InvalidOperationException(
+                "spec/excel-verdicts.json: the CF/data-bar-classic-defaults row states no evidence.");
+
+        evidence.ShouldContain(
+            "Hand-authored rather than Excel-written",
+            customMessage:
+                "spec/excel-verdicts.json no longer declares CF/data-bar-classic-defaults "
+                + "hand-authored. The probe record §7 cites that declaration as one of the "
+                + "four reasons the 20 px = 15.0 pt anchor has no Excel witness in this tree.");
+    }
+
+    /// <summary>
+    /// Whether a package carries Excel's own <c>docProps/app.xml</c>, naming <c>Microsoft Excel</c>
+    /// as the application that wrote it.
+    /// </summary>
+    /// <param name="path">The workbook's absolute path.</param>
+    /// <returns><see langword="true"/> when the package declares Excel as its application.</returns>
+    /// <remarks>
+    /// A package that will not open, or that carries no such part, answers <see langword="false"/>,
+    /// which is the wanted answer rather than a swallowed error: <c>spec/fixtures/</c> deliberately
+    /// holds workbooks that are not readable zips at all — <c>PARSE/encrypted-cfb</c>,
+    /// <c>SEC/not-a-zip</c> and their siblings — and none of them is Excel-authored either.
+    /// </remarks>
+    private static bool IsExcelAuthored(string path)
+    {
+        try
+        {
+            using ZipArchive package = ZipFile.OpenRead(path);
+
+            ZipArchiveEntry? entry = package.GetEntry("docProps/app.xml");
+            if (entry is null)
+            {
+                return false;
+            }
+
+            using Stream content = entry.Open();
+            return XElement.Load(content)
+                .Elements()
+                .Any(static element =>
+                    element.Name.LocalName == "Application" && element.Value == "Microsoft Excel");
+        }
+        catch (Exception exception)
+            when (exception is InvalidDataException or IOException or System.Xml.XmlException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>FS-06 §5's first line, in whole 96-dpi pixels, over the vendored Carlito's extent.</summary>
     /// <param name="sizePt">The Normal style's font size in points.</param>
     /// <returns>The line height in whole pixels.</returns>
     private static double LineHeightPx(double sizePt) =>
-        Math.Ceiling(2500.0 / 2048.0 * sizePt * 96.0 / 72.0);
+        Math.Ceiling(CarlitoSummedExtentDu / CarlitoUnitsPerEm * sizePt * 96.0 / 72.0);
 
     /// <summary>
     /// Metrics carrying one face's declared <c>hhea</c> trio over a 2048 em, as FS-06 §5's rule 1
