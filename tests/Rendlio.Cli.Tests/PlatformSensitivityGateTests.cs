@@ -29,6 +29,13 @@ public sealed class PlatformSensitivityGateTests
     private const string Workflows = ".github/workflows";
 
     /// <summary>
+    /// The repo-root file both halves of the gate look for to prove the checkout really is mounted
+    /// at <c>/src</c> — see <see cref="Both_halves_of_the_gate_prove_the_checkout_actually_mounted"/>
+    /// for why a bind mount that docker accepted is not yet a bind mount that carries anything.
+    /// </summary>
+    private const string MountMarker = "global.json";
+
+    /// <summary>
     /// The scopes the gate publishes, which are the three solutions CI builds. Same three, and
     /// that is the point: a scope the gate cannot resolve is an invocation line in two contributor docs
     /// that fails only for whoever types it next.
@@ -135,6 +142,38 @@ public sealed class PlatformSensitivityGateTests
 
             Assert.Contains(scope, script, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void Both_halves_of_the_gate_prove_the_checkout_actually_mounted()
+    {
+        string root = RepoRoot();
+
+        string host = File.ReadAllText(
+            Path.Combine(root, GateScript.Replace('/', Path.DirectorySeparatorChar)));
+        string container = File.ReadAllText(
+            Path.Combine(root, ContainerScript.Replace('/', Path.DirectorySeparatorChar)));
+
+        // `docker run --volume` hands the HOST half of the spec to the daemon, and the daemon here
+        // is a WSL distribution with no `C:\` of its own: a drive-letter path is refused outright
+        // (exit 125, before the container starts), which took the whole gate out on this box until
+        // RE-567. So the host path is translated to WSL's automount root, and the form is PROBED
+        // rather than inferred — because the failure mode next door is silent. An MSYS-style
+        // `/c/Users/…` is a spec this daemon ACCEPTS and populates with nothing, so a gate that
+        // guessed wrong would build an empty tree, and for a scope with nothing left to build that
+        // reads as a pass. Neither half may take the mount on trust.
+        Assert.Contains("/mnt/", host, StringComparison.Ordinal);
+
+        // The load-bearing assertion of the three: a marker that does not exist makes the host
+        // half reject every candidate form and the container half fail every run — loudly, but for
+        // a reason with nothing to do with the platform this gate is here to measure.
+        Assert.True(
+            File.Exists(Path.Combine(root, MountMarker)),
+            $"Both halves of the gate prove the mount landed by looking for '{MountMarker}' at the "
+                + "repo root, and there is no such file, so the gate cannot run at all.");
+
+        Assert.Contains(MountMarker, host, StringComparison.Ordinal);
+        Assert.Contains($"/src/{MountMarker}", container, StringComparison.Ordinal);
     }
 
     [Fact]

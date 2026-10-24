@@ -46,12 +46,16 @@ no project. Keep it under `/tmp` rather than the copy, so the repo's `Directory.
 in force over a throwaway.
 
 Requirements: PowerShell 7, and a `docker` daemon serving **Linux** containers (Rancher Desktop with
-the WSL2 backend, on this box). The script fails with a named reason when either is missing.
+the WSL2 backend, on this box). The script fails with a named reason when either is missing. Which
+form of host path that daemon will mount from is probed rather than assumed, so a daemon that
+translates Windows paths and one that does not both work — §4 has the four forms and what each one
+does here.
 
 ## 2. What a run does, in order
 
-1. Resolves the scope, checks `docker version --format '{{.Server.Os}}'` reports `linux`, and
-   exports the machine's trusted roots to a PEM under `TEMP` (§4).
+1. Resolves the scope, checks `docker version --format '{{.Server.Os}}'` reports `linux`, exports
+   the machine's trusted roots to a PEM under `TEMP`, and probes which host-path form this daemon
+   will actually mount those two paths from (§4).
 2. `docker run --rm` on `mcr.microsoft.com/dotnet/sdk:10.0`, with this checkout mounted
    **read-only** at `/src`, a named volume for the package cache, and that PEM.
 3. Inside (`run-inside.sh`): copies `/src` to `/work` minus build output and the uncommitted trees,
@@ -105,9 +109,37 @@ directory's own mtime changes under the read even though every one of those path
 Measured: the first engine-scope run died on exactly that, with nothing wrong with the copy. Exit 2
 and up still fails the run, and so does any failure of the extracting half.
 
-## 4. The cache, the certificates, the audit, the runtimes
+## 4. The mount, the cache, the certificates, the audit, the runtimes
 
-Five adjustments, each of which cost a red run to find.
+Six adjustments, each of which cost a red run to find.
+
+**The host path is translated for the daemon, and the mount is then proved from the inside.**
+`docker run --volume` hands the *host* half of the spec to the daemon, and the daemon here is
+Rancher Desktop's WSL distribution: a Linux daemon reached over `npipe:////./pipe/docker_engine`,
+which performs no Windows-path translation and has no `C:\` of its own. It refuses a drive-letter
+spec before the container starts, so the gate was **exit 125 on every scope** — the volume spec is
+built once, above, before the scope is used (RE-567). Docker Desktop translates and Rancher does
+not, which is why the form is decided per run rather than written down. Measured, one `docker run
+--volume <form>:/probe:ro … ls /probe/global.json` per form:
+
+| Host-path form | Result |
+|---|---|
+| `C:\Users\…` | exit 125, `invalid volume specification` |
+| `C:/Users/…` | exit 125, `invalid volume specification` — what the script passed until RE-567 |
+| `/c/Users/…`, the MSYS form | spec **accepted**, mount **empty**: `ls: cannot access '/probe/global.json'` |
+| `/mnt/c/Users/…`, WSL's automount root | exit 0, `global.json` readable |
+
+The third row is the whole reason the form is probed for **content** instead of being read off
+`docker info`'s `OperatingSystem` string, and the reason the MSYS form is not one of the candidates.
+A wrong guess there does not fail — it mounts nothing, and a gate whose `/src` is empty reports a
+red that says nothing about the platform, or, for a scope with nothing left to build, a pass. So:
+both host paths go through the one translation, the checkout's and the certificate bundle's; the
+probe asks for a **regular file** at each mount before the run starts, because a file bind mount the
+daemon cannot resolve comes up as a *directory*, which `run-inside.sh`'s `[ -f /host-roots.pem ]`
+would skip in silence; and `run-inside.sh` asks the same question again from the inside, so a
+hand-rolled `docker run` cannot build an empty tree either. A form the daemon rejects is printed and
+the next one tried; no form working is a named `throw`, not a `FAIL` line — a mount that never
+happened is not a divergence, and must not be reported as one.
 
 **The cache is a named docker volume** (`rendlio-linux-gate-nuget`), not a bind mount of the host's
 `~/.nuget/packages`: a Linux container writing into the cache every other run on this box restores
