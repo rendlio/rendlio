@@ -37,7 +37,7 @@ recorded four of these eight wrong.
 
 `lineHeightPt` is FS-06 §5's, from the vendored Carlito's summed extent 2500 over a 2048 em —
 which is also real Calibri's under §5's rule 1, though the two faces reach it from different
-numbers (§5 of the record). `padPx96` is what FS-06 §5's `ROW_PADDING_PX` would have to be for the
+numbers (§9 of the record). `padPx96` is what FS-06 §5's `ROW_PADDING_PX` would have to be for the
 rule to reproduce the reading.
 
 | size pt | Excel `@defaultRowHeight` | twips | `lineHeightPt` | `lineHeightPx` (96 dpi) | Excel px at 96 dpi | implied `padPx96` | device px at 168 dpi |
@@ -59,11 +59,13 @@ things have to be read together before the `padPx96` column means anything:
    box's 168 dpi. Excel stored a whole number of *device* pixels. At 96 dpi that same model
    predicts a whole number of 96-dpi pixels, i.e. an exact multiple of 0.75 pt, which is precisely
    the grid FS-06 §5 assumes; at 168 dpi it predicts multiples of 3/7 pt, and 14.6 is one.
-2. **So this box cannot see §5's anchor.** The anchor is `20 px = 15.0 pt`, and four Excel-written
-   workbooks already in this tree — `CF/data-bar-classic-defaults/input.xlsx` and the three
-   `apps/playground-samples/fixtures/*.xlsx` — carry `defaultRowHeight="15"` over a Normal style of
-   Calibri 11, which is that anchor, measured on 96-dpi boxes. This directory's `input.xlsx` reads
-   14.6 for the same font and size. The disagreement is the display, not the padding.
+2. **So this box cannot see §5's anchor.** The anchor is `20 px = 15.0 pt`, which is exactly what
+   the model above predicts at 96 dpi for the font and size this directory's `input.xlsx` reads
+   14.6 for at 168 dpi. The disagreement is the display, not the padding. It is a *prediction*,
+   though, and not a second reading: **no workbook in this repository is an Excel reading of a
+   default row height at 96 dpi.** Four committed files do state `defaultRowHeight="15"` at
+   Calibri 11 — three of them our own generator's output and one hand-authored per
+   `spec/excel-verdicts.json` — and §7 of the record is where they are weighed and set aside.
 
 What the sweep *did* settle is a question about the rule's **shape**, and that answer is
 DPI-independent: Arial and Times New Roman are identical in every field FS-06 §5 reads (both take
