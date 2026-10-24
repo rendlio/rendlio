@@ -149,10 +149,24 @@ public sealed class PlatformSensitivityGateTests
     {
         string root = RepoRoot();
 
-        string host = File.ReadAllText(
-            Path.Combine(root, GateScript.Replace('/', Path.DirectorySeparatorChar)));
-        string container = File.ReadAllText(
-            Path.Combine(root, ContainerScript.Replace('/', Path.DirectorySeparatorChar)));
+        // Comments stripped, and that is the shape of this test rather than a detail of it. Both
+        // halves of the gate explain the mount at length — `linux-gate.ps1` carries the four
+        // measured host-path forms as a comment table — so an assertion over the raw text is
+        // satisfied by the prose *describing* the fix and stays green when the fix itself is gone.
+        // Measured on the first version of this test: `/mnt/` had three occurrences in the script
+        // and exactly one was code, so deleting the translation and the probe left it passing.
+        string host = CodeOnly(File.ReadAllText(
+            Path.Combine(root, GateScript.Replace('/', Path.DirectorySeparatorChar))));
+        string container = CodeOnly(File.ReadAllText(
+            Path.Combine(root, ContainerScript.Replace('/', Path.DirectorySeparatorChar))));
+
+        // Self-checks, in the idiom this file already uses twice: a stripper that stopped stripping
+        // would put every assertion below back to being satisfiable by prose, and one that stripped
+        // everything would make them all vacuous the other way. Both of these strings live only in
+        // comments; `ConvertTo-MountPath` occurs only in code.
+        Assert.DoesNotContain(".SYNOPSIS", host, StringComparison.Ordinal);
+        Assert.DoesNotContain("invalid volume specification", host, StringComparison.Ordinal);
+        Assert.Contains("ConvertTo-MountPath", host, StringComparison.Ordinal);
 
         // `docker run --volume` hands the HOST half of the spec to the daemon, and the daemon here
         // is a WSL distribution with no `C:\` of its own: a drive-letter path is refused outright
@@ -162,11 +176,16 @@ public sealed class PlatformSensitivityGateTests
         // `/c/Users/…` is a spec this daemon ACCEPTS and populates with nothing, so a gate that
         // guessed wrong would build an empty tree, and for a scope with nothing left to build that
         // reads as a pass. Neither half may take the mount on trust.
-        Assert.Contains("/mnt/", host, StringComparison.Ordinal);
+        Assert.True(
+            host.Contains("/mnt/", StringComparison.Ordinal),
+            $"{GateScript} no longer builds a WSL automount host path. If the translation moved to "
+                + "another mechanism (`wslpath`, or a daemon that translates for itself) this "
+                + "assertion needs re-reading against it rather than deleting; if it was simply "
+                + "removed, the gate is back to exit 125 on a WSL daemon, which is RE-567.");
 
-        // The load-bearing assertion of the three: a marker that does not exist makes the host
-        // half reject every candidate form and the container half fail every run — loudly, but for
-        // a reason with nothing to do with the platform this gate is here to measure.
+        // The load-bearing one: a marker that does not exist makes the host half reject every
+        // candidate form and the container half fail every run — loudly, but for a reason with
+        // nothing to do with the platform this gate is here to measure.
         Assert.True(
             File.Exists(Path.Combine(root, MountMarker)),
             $"Both halves of the gate prove the mount landed by looking for '{MountMarker}' at the "
@@ -440,6 +459,42 @@ public sealed class PlatformSensitivityGateTests
         // a pass to every caller that checks the code rather than the wording — the one way this
         // change could be worse than the banner it replaces.
         Assert.Contains("exit $exit", script, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <paramref name="script"/> with its comments removed: PowerShell's <c>&lt;# … #&gt;</c> block
+    /// and every whole-line <c>#</c> comment, which covers both halves of the gate since a shell
+    /// script has only the latter. Narrow on purpose — a trailing inline comment survives, and
+    /// nothing asserted here needs it not to.
+    /// </summary>
+    private static string CodeOnly(string script)
+    {
+        List<string> code = [];
+        bool inBlock = false;
+
+        foreach (string line in script.Split('\n'))
+        {
+            string trimmed = line.Trim();
+
+            if (inBlock)
+            {
+                inBlock = !trimmed.EndsWith("#>", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (trimmed.StartsWith("<#", StringComparison.Ordinal))
+            {
+                inBlock = !trimmed.EndsWith("#>", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!trimmed.StartsWith('#'))
+            {
+                code.Add(line);
+            }
+        }
+
+        return string.Join('\n', code);
     }
 
     private static string RepoRoot()

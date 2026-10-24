@@ -221,7 +221,27 @@ foreach ($form in @('drive-letter', 'wsl-automount')) {
         $expected += '/probe-roots.pem'
     }
 
-    $mountProbe += @($Image, 'sh', '-c', (($expected | ForEach-Object { "test -f '$_'" }) -join ' && '))
+    # What the container is asked is deliberately not `test -f A && test -f B`, whose only output on
+    # failure is an exit code. THREE different things fail this probe, and an exit code tells them
+    # apart only by accident: the image could not be pulled, the daemon refused the spec, or the
+    # spec was accepted and the mount came up empty. The last is the one this whole change exists to
+    # make loud, and it is the one a bare `test` is silent about — so the container says that it ran
+    # at all, and then names each path it cannot find. `$p` and `$rc` are the shell's; the
+    # concatenation is single-quoted so PowerShell does not expand them out from under it.
+    #
+    # Built into its own variable first, and that is load-bearing rather than tidy: `,` binds
+    # TIGHTER than `+` in PowerShell, so writing the concatenation inline as the last element of
+    # `@($Image, 'sh', '-c', 'echo ' + $sentinel + …)` parses as `($Image,'sh','-c','echo ') +
+    # $sentinel + …` — an array of four with four more strings appended, i.e. five argv entries
+    # where one was meant. The container then runs `sh -c 'echo '`, which exits 0 with no output, so
+    # every form is rejected as "the container never ran" and the gate throws on a healthy box.
+    # Measured that way round before this line existed.
+    $sentinel = 'linux-gate-probe-ran'
+    $quoted = ($expected | ForEach-Object { "'$_'" }) -join ' '
+    $probeCommand = 'echo ' + $sentinel + '; rc=0; for p in ' + $quoted +
+        '; do [ -f "$p" ] || { echo "missing:$p"; rc=1; }; done; exit $rc'
+
+    $mountProbe += @($Image, 'sh', '-c', $probeCommand)
 
     $code = 1
     try {
@@ -230,28 +250,56 @@ foreach ($form in @('drive-letter', 'wsl-automount')) {
     }
     catch {
         # PowerShell 7.4 promotes a non-zero native exit to a terminating error under
-        # `$ErrorActionPreference = 'Stop'`, where this box's host only sets $LASTEXITCODE. The
-        # probe's answer is the same either way: this form is not the one.
+        # `$ErrorActionPreference = 'Stop'`, where this box's host only sets $LASTEXITCODE. Keep the
+        # real code when there is one: dropping it here would report `exit 1` for docker's own 125.
         $answer = "$_"
+        if ($LASTEXITCODE) {
+            $code = $LASTEXITCODE
+        }
     }
 
-    if ($code -eq 0) {
+    $missing = @([regex]::Matches($answer, 'missing:(\S+)') | ForEach-Object { $_.Groups[1].Value })
+    $ran = $answer.Contains($sentinel, [System.StringComparison]::Ordinal)
+
+    if ($code -eq 0 -and $ran -and $missing.Count -eq 0) {
         $MountForm = $form
         break
     }
 
-    $rejected += "a $form path (exit $code, $answer)"
+    # One sentence per cause, because the wrong one sends the reader to the wrong file — which is
+    # the failure this work item was filed about, one level up.
+    $why = if (-not $ran) {
+        "the container never ran, so this is the daemon or the image rather than the mount " +
+            "(exit ${code}): $answer"
+    }
+    elseif ($missing.Count -gt 0) {
+        'the spec was accepted and the mount came up EMPTY — nothing at ' + ($missing -join ', ')
+    }
+    else {
+        "exit ${code}: $answer"
+    }
+
+    $rejected += "$form — $why"
 }
 
 foreach ($rejection in $rejected) {
-    Write-Host "linux-gate: the daemon will not mount this checkout from $rejection"
+    Write-Host "linux-gate: host paths as $rejection"
 }
 
 if (-not $MountForm) {
-    throw 'no host-path form this script knows reaches the docker daemon''s filesystem, so the ' +
-        "checkout cannot be mounted at all. Tried '$RepoRoot' as a drive-letter path and as a WSL " +
-        'automount path; a non-default WSL automount root, or a checkout on a drive WSL does not ' +
-        'automount, looks like this. The rejections are printed above.'
+    # Both paths named, because either can be the unmountable half and nothing outside this script
+    # can tell which: TEMP can sit on a drive WSL does not automount while the checkout does not.
+    # The per-form lines above are what say which one, or that no container ran at all.
+    $probed = "the checkout at '$RepoRoot'"
+    if ($RootBundle) {
+        $probed += " and the exported root bundle at '$RootBundle'"
+    }
+
+    throw 'no host-path form this script knows reaches the docker daemon''s filesystem. The probe ' +
+        "mounts $probed, and both a drive-letter path and a WSL automount path were rejected — the " +
+        'lines above say which path was missing, or that the container never started. A ' +
+        'non-default WSL automount root, a checkout or a TEMP on a drive WSL does not automount, ' +
+        'and an image that cannot be pulled all arrive here.'
 }
 
 # The engine solution is the one scope that gets build.yml's companion restores and the test-gate
