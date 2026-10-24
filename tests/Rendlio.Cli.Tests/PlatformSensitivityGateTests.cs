@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+
 namespace Rendlio.Cli.Tests;
 
 /// <summary>
@@ -34,6 +37,48 @@ public sealed class PlatformSensitivityGateTests
     /// for why a bind mount that docker accepted is not yet a bind mount that carries anything.
     /// </summary>
     private const string MountMarker = "global.json";
+
+    /// <summary>
+    /// The pwsh harness <see cref="Translate"/> writes to a temp file and runs: it locates
+    /// <c>ConvertTo-MountPath</c> in the gate script through PowerShell's own parser, dot-sources
+    /// that one function, and prints a <c>form TAB host-path TAB mounted-path</c> line for every
+    /// pair of a ValidateSet form and a path to translate. Reading the forms off the parameter
+    /// rather than naming them here is what lets
+    /// <see cref="Every_host_path_form_the_gate_probes_is_one_the_wsl_daemon_can_find"/> hold a
+    /// form the script grows tomorrow to the same rule as the two it has today.
+    /// </summary>
+    private const string MountPathHarness = """
+        $ErrorActionPreference = 'Stop'
+
+        $gate = <GATE-SCRIPT>
+        $hostPaths = @(<HOST-PATHS>)
+
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($gate, [ref] $null, [ref] $parseErrors)
+        if ($parseErrors) { throw "the gate script does not parse: $($parseErrors[0])" }
+
+        $definition = $ast.Find({
+                param($node)
+                $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'ConvertTo-MountPath'
+            }, $true)
+        if (-not $definition) { throw 'ConvertTo-MountPath is not defined in the gate script.' }
+
+        . ([scriptblock]::Create($definition.Extent.Text))
+
+        $forms = @(
+            (Get-Command ConvertTo-MountPath).Parameters['Form'].Attributes |
+                Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
+                ForEach-Object { $_.ValidValues })
+        if (-not $forms) { throw 'ConvertTo-MountPath''s -Form parameter declares no ValidateSet.' }
+
+        foreach ($form in $forms) {
+            # Not $host, which is PowerShell's automatic host-UI object.
+            foreach ($hostPath in $hostPaths) {
+                "$form`t$hostPath`t" + (ConvertTo-MountPath -Path $hostPath -Form $form)
+            }
+        }
+        """;
 
     /// <summary>
     /// The scopes the gate publishes, which are the three solutions CI builds. Same three, and
@@ -193,6 +238,171 @@ public sealed class PlatformSensitivityGateTests
 
         Assert.Contains(MountMarker, host, StringComparison.Ordinal);
         Assert.Contains($"/src/{MountMarker}", container, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The translation RUN, not read. Every other assertion in this file is over text, which is
+    /// the right shape for a prose contract and the wrong one for arithmetic: <c>/mnt/c/…</c> and
+    /// <c>/mnt/C/…</c> are the same substring search and only one of them is a path WSL's
+    /// automount root has. So this dot-sources <c>ConvertTo-MountPath</c> out of the real script —
+    /// through PowerShell's own parser, so a rename fails here rather than silently matching
+    /// nothing — and checks what it returns against a table written out by hand. Derived
+    /// expectations would agree with any bug the two derivations share.
+    /// </summary>
+    [Fact]
+    public void Every_host_path_form_the_gate_probes_is_one_the_wsl_daemon_can_find()
+    {
+        // A checkout as the gate sees it, the same path already forward-slashed, a second drive
+        // (whose letter must come back lowercased — `/mnt/D` is not what WSL automounts), the
+        // exported root bundle, which is a FILE and the second of the two host paths RE-567 is
+        // about, and a path with spaces, since TEMP and the checkout can both carry them.
+        (string Host, string DriveLetter, string WslAutomount)[] cases =
+        [
+            (@"C:\Users\dev\source\repos\rendlio",
+                "C:/Users/dev/source/repos/rendlio",
+                "/mnt/c/Users/dev/source/repos/rendlio"),
+            ("C:/Users/dev/source/repos/rendlio",
+                "C:/Users/dev/source/repos/rendlio",
+                "/mnt/c/Users/dev/source/repos/rendlio"),
+            (@"D:\a\b",
+                "D:/a/b",
+                "/mnt/d/a/b"),
+            (@"C:\Users\dev\AppData\Local\Temp\rendlio-linux-gate-host-roots.pem",
+                "C:/Users/dev/AppData/Local/Temp/rendlio-linux-gate-host-roots.pem",
+                "/mnt/c/Users/dev/AppData/Local/Temp/rendlio-linux-gate-host-roots.pem"),
+            (@"C:\Program Files\one two\three",
+                "C:/Program Files/one two/three",
+                "/mnt/c/Program Files/one two/three"),
+        ];
+
+        List<(string Form, string Host, string Mounted)> translated =
+            Translate([.. cases.Select(entry => entry.Host)]);
+
+        // Self-check: an empty ValidateSet, or a harness that found the function and called it for
+        // nothing, would leave every assertion below iterating over no rows at all.
+        Assert.NotEmpty(translated);
+
+        // The silent one, asserted over EVERY form the script is willing to be handed rather than
+        // over the two it names today. An MSYS-style `/c/Users/…` is a spec this box's daemon
+        // ACCEPTS and populates with nothing, so a form that produced it would not fail: it would
+        // mount an empty tree, and for a scope with nothing left to build that reads as a pass.
+        string[] msys =
+        [
+            .. translated
+                .Where(row => row.Mounted.Length > 2
+                    && row.Mounted[0] == '/'
+                    && char.IsLetter(row.Mounted[1])
+                    && row.Mounted[2] == '/')
+                .Select(row => $"{row.Form}: '{row.Host}' -> '{row.Mounted}'"),
+        ];
+
+        Assert.True(
+            msys.Length == 0,
+            $"{GateScript} builds an MSYS-style single-letter host path: "
+                + string.Join("; ", msys)
+                + ". That form is not rejected by a WSL daemon — it is accepted and bind-mounts "
+                + "nothing, so the gate would build an empty tree and report a verdict about no "
+                + "code at all. RE-567 measured it; it must never be a candidate form.");
+
+        foreach ((string host, string driveLetter, string wslAutomount) in cases)
+        {
+            AssertMountPath(translated, "drive-letter", host, driveLetter);
+            AssertMountPath(translated, "wsl-automount", host, wslAutomount);
+        }
+    }
+
+    /// <summary>
+    /// Both host paths, and the marker before either is read. The checkout is the obvious one; the
+    /// exported root bundle is the one a fix reaches for second, and without <c>/host-roots.pem</c>
+    /// the container's restore dies <c>NU1900</c> against nuget.org on a TLS-intercepted box —
+    /// which reads as a dependency problem and is a trust-store one.
+    /// </summary>
+    [Fact]
+    public void Both_host_paths_the_gate_mounts_are_translated_and_the_marker_is_read_first()
+    {
+        string root = RepoRoot();
+        string[] host =
+        [
+            .. CodeOnly(File.ReadAllText(
+                Path.Combine(root, GateScript.Replace('/', Path.DirectorySeparatorChar)))).Split('\n'),
+        ];
+
+        string[] volumes = [.. host.Where(line => line.Contains("--volume", StringComparison.Ordinal))];
+
+        // Self-check: a script that no longer builds any `--volume` argument this way would make
+        // the scan below pass over nothing.
+        Assert.NotEmpty(volumes);
+
+        List<string> untranslated = [];
+        List<string> mounted = [];
+
+        foreach (string line in volumes)
+        {
+            foreach (string variable in new[] { "$RepoRoot", "$RootBundle" })
+            {
+                if (!line.Contains(variable, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                mounted.Add(variable);
+                if (!line.Contains("ConvertTo-MountPath", StringComparison.Ordinal))
+                {
+                    untranslated.Add($"{variable}: {line.Trim()}");
+                }
+            }
+        }
+
+        Assert.True(
+            untranslated.Count == 0,
+            $"{GateScript} hands a host path to `docker run --volume` without translating it: "
+                + string.Join(" | ", untranslated)
+                + ". A drive-letter path is refused outright by a WSL daemon (exit 125, before the "
+                + "container starts), which is RE-567 and took every scope of this gate out.");
+
+        foreach (string variable in new[] { "$RepoRoot", "$RootBundle" })
+        {
+            Assert.True(
+                mounted.Contains(variable),
+                $"No `--volume` line in {GateScript} mounts {variable} any more. Both host paths "
+                    + "need the translation, not just the checkout: the exported root bundle is "
+                    + "how the container gets this box's trusted roots, and a bundle whose host "
+                    + "side the daemon cannot find comes up as a DIRECTORY, which run-inside.sh's "
+                    + "`[ -f /host-roots.pem ]` then skips in silence.");
+        }
+
+        // The named package-cache volume is the negative control: `rendlio-linux-gate-nuget` is a
+        // docker volume rather than a path on this host, so translating it would be wrong. If the
+        // scan above ever starts matching it, the scan has stopped discriminating.
+        Assert.DoesNotContain(
+            volumes,
+            line => line.Contains(":/nuget", StringComparison.Ordinal)
+                && line.Contains("ConvertTo-MountPath", StringComparison.Ordinal));
+
+        string[] container =
+        [
+            .. CodeOnly(File.ReadAllText(
+                Path.Combine(root, ContainerScript.Replace('/', Path.DirectorySeparatorChar)))).Split('\n'),
+        ];
+
+        int marker = LineIndexOf(container, $"/src/{MountMarker}");
+        int copy = LineIndexOf(container, "tar -C /src");
+        int restore = LineIndexOf(container, "dotnet restore");
+
+        Assert.True(
+            marker >= 0,
+            $"{ContainerScript} no longer checks for /src/{MountMarker}, so a hand-rolled "
+                + "`docker run` against it can build an empty tree and call the result a platform "
+                + "verdict.");
+
+        foreach ((string what, int where) in new[] { ("the copy to /work", copy), ("the restore", restore) })
+        {
+            Assert.True(
+                where > marker,
+                $"{ContainerScript} reaches {what} at line {where} but only proves the mount landed "
+                    + $"at line {marker}. The marker check has to come first, or the failure the "
+                    + "reader sees is a missing solution rather than a missing mount.");
+        }
     }
 
     [Fact]
@@ -459,6 +669,139 @@ public sealed class PlatformSensitivityGateTests
         // a pass to every caller that checks the code rather than the wording — the one way this
         // change could be worse than the banner it replaces.
         Assert.Contains("exit $exit", script, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Asserts <paramref name="form"/> translated <paramref name="host"/> to
+    /// <paramref name="expected"/>, and that the gate still offers that form at all.
+    /// </summary>
+    private static void AssertMountPath(
+        IReadOnlyList<(string Form, string Host, string Mounted)> translated,
+        string form,
+        string host,
+        string expected)
+    {
+        (string Form, string Host, string Mounted)[] rows =
+            [.. translated.Where(row => row.Form == form && row.Host == host)];
+
+        Assert.True(
+            rows.Length == 1,
+            $"{GateScript} returned {rows.Length} translations of '{host}' as '{form}', not one. "
+                + "The form is read off the ValidateSet on ConvertTo-MountPath's -Form parameter, "
+                + $"so a renamed or dropped form arrives here. Forms offered: "
+                + string.Join(", ", translated.Select(row => row.Form).Distinct()));
+
+        Assert.True(
+            string.Equals(rows[0].Mounted, expected, StringComparison.Ordinal),
+            $"{GateScript} translates '{host}' as '{form}' to '{rows[0].Mounted}', not "
+                + $"'{expected}'. The daemon on this box is a WSL distribution with no drive "
+                + "letters of its own, so the host half of a `--volume` spec has to be a path it "
+                + "actually has; the drive letter is lowercased because /mnt/C is not /mnt/c.");
+    }
+
+    /// <summary>
+    /// Dot-sources <c>ConvertTo-MountPath</c> out of the gate script and calls it once per
+    /// (ValidateSet form, host path) pair, returning what it answered. The function is located
+    /// through PowerShell's own parser rather than by text, so it is the shipped definition that
+    /// runs and a rename fails loudly instead of matching nothing; the script around it — which
+    /// pulls an image and starts a container — never executes.
+    /// </summary>
+    private static List<(string Form, string Host, string Mounted)> Translate(string[] hostPaths)
+    {
+        string gate = Path.Combine(RepoRoot(), GateScript.Replace('/', Path.DirectorySeparatorChar));
+        string harness = Path.Combine(
+            Path.GetTempPath(),
+            $"linux-gate-mount-path-{Guid.NewGuid():N}.ps1");
+
+        // Both values are baked in as single-quoted PowerShell literals rather than passed as
+        // arguments: `pwsh -File` re-parses what follows the script name, and a checkout or a TEMP
+        // with a space in it is exactly the case this test carries a row for.
+        File.WriteAllText(
+            harness,
+            MountPathHarness
+                .Replace("<GATE-SCRIPT>", Literal(gate), StringComparison.Ordinal)
+                .Replace("<HOST-PATHS>", string.Join(", ", hostPaths.Select(Literal)), StringComparison.Ordinal));
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("pwsh")
+            {
+                WorkingDirectory = RepoRoot(),
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add("-NoProfile");
+            startInfo.ArgumentList.Add("-NonInteractive");
+            startInfo.ArgumentList.Add("-File");
+            startInfo.ArgumentList.Add(harness);
+
+            Process process;
+            try
+            {
+                process = Process.Start(startInfo)
+                    ?? throw new InvalidOperationException("Could not start 'pwsh'.");
+            }
+            catch (Win32Exception exception)
+            {
+                throw new InvalidOperationException(
+                    "pwsh is not on PATH, so the gate's own translation cannot be run here — and "
+                        + $"neither can the gate: {GateScript} opens `#Requires -Version 7`. Install "
+                        + "PowerShell 7 rather than deleting this test.",
+                    exception);
+            }
+
+            using (process)
+            {
+                // One short line per (form, path) pair and normally nothing on stderr, so draining
+                // them in turn before waiting cannot fill a pipe buffer.
+                string stdout = process.StandardOutput.ReadToEnd();
+                string stderr = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+
+                Assert.True(
+                    process.ExitCode == 0,
+                    $"Reading ConvertTo-MountPath out of {GateScript} failed "
+                        + $"(exit {process.ExitCode}).\nstdout: {stdout}\nstderr: {stderr}");
+
+                List<(string Form, string Host, string Mounted)> translated = [];
+                foreach (string line in stdout.Split('\n'))
+                {
+                    string[] fields = line.Trim('\r').Split('\t');
+                    if (fields.Length == 3)
+                    {
+                        translated.Add((fields[0], fields[1], fields[2]));
+                    }
+                }
+
+                return translated;
+            }
+        }
+        finally
+        {
+            File.Delete(harness);
+        }
+    }
+
+    /// <summary><paramref name="value"/> as a single-quoted PowerShell string literal.</summary>
+    private static string Literal(string value) =>
+        "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    /// <summary>
+    /// The index of the first line of <paramref name="lines"/> containing
+    /// <paramref name="needle"/>, or -1.
+    /// </summary>
+    private static int LineIndexOf(string[] lines, string needle)
+    {
+        for (int index = 0; index < lines.Length; index++)
+        {
+            if (lines[index].Contains(needle, StringComparison.Ordinal))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
