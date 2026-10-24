@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Rendlio.Cli.Tests;
 
@@ -37,6 +38,13 @@ public sealed class PlatformSensitivityGateTests
     /// for why a bind mount that docker accepted is not yet a bind mount that carries anything.
     /// </summary>
     private const string MountMarker = "global.json";
+
+    /// <summary>
+    /// How long the <see cref="Translate"/> harness may take before it is a hang rather than a slow
+    /// box. Same name and same ceiling as <c>FuzzProcessContractTests</c>, which spawns a child from
+    /// this same test tree; the call it bounds costs well under a second on both platforms.
+    /// </summary>
+    private const int PatienceMilliseconds = 120_000;
 
     /// <summary>
     /// The pwsh harness <see cref="Translate"/> writes to a temp file and runs: it locates
@@ -753,11 +761,33 @@ public sealed class PlatformSensitivityGateTests
 
             using (process)
             {
-                // One short line per (form, path) pair and normally nothing on stderr, so draining
-                // them in turn before waiting cannot fill a pipe buffer.
-                string stdout = process.StandardOutput.ReadToEnd();
-                string stderr = process.StandardError.ReadToEnd();
-                process.WaitForExit();
+                // Both pipes go to a reader BEFORE the wait, and the wait is bounded. Draining them
+                // in turn — ReadToEnd() on stdout, then on stderr, then an unbounded WaitForExit() —
+                // is the redirect-deadlock shape: a child that fills the stderr pipe while this
+                // thread sits inside stdout's ReadToEnd never exits, so stdout never closes and
+                // neither read returns. Ten short lines is not a plausible way to fill a pipe, so
+                // what is removed here is the shape and not a measured hang; the reason it is worth
+                // removing anyway is the failure it would produce. A child that hangs hangs the TEST
+                // HOST, and a stopped host is TRN003/004/005 — a whole-solution re-run that carries
+                // no verdict at all (CONTRIBUTING.md, tools/test-gate/README.md §"Why a host stops").
+                // Bounded, the same wedge is one red row that names this test and the pwsh it could
+                // not finish.
+                Task<string> outDrain = process.StandardOutput.ReadToEndAsync();
+                Task<string> errDrain = process.StandardError.ReadToEndAsync();
+
+                if (!process.WaitForExit(PatienceMilliseconds))
+                {
+                    process.Kill(entireProcessTree: true);
+                    Assert.Fail(
+                        $"pwsh reading ConvertTo-MountPath out of {GateScript} did not exit within "
+                            + PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
+                            + " ms and was killed. It costs well under a second on both platforms "
+                            + "this suite runs on, so the ceiling is a diagnosis and not a "
+                            + "measurement of anything.");
+                }
+
+                string stdout = outDrain.GetAwaiter().GetResult();
+                string stderr = errDrain.GetAwaiter().GetResult();
 
                 Assert.True(
                     process.ExitCode == 0,
