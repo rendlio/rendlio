@@ -30,6 +30,19 @@ probe="${5:-}"
 
 results='artifacts/linux-gate'
 
+# The mount, before anything reads it. `docker run --volume` hands the HOST half of the spec to the
+# daemon, and a host-path form the daemon ACCEPTS is not necessarily a host path the daemon can
+# find: an MSYS-style `/c/Users/...` against this box's WSL daemon is accepted and bind-mounts
+# nothing, so /src comes up empty and the build below fails on a solution that is not there - a red
+# that says nothing about the platform, from a gate that never mounted the tree. RE-567. linux-gate.ps1
+# probes the form for that reason and this is the same question asked from the inside, so that a
+# hand-rolled `docker run` against this script cannot build an empty tree either.
+if [ ! -f /src/global.json ]; then
+    printf 'linux-gate: /src does not carry global.json, so this is not the checkout mounted there.\n' >&2
+    printf 'linux-gate: the mount is what failed, not the tree - check the --volume host path form.\n' >&2
+    exit 1
+fi
+
 # The copy. Excluded: build output, because a Windows bin/obj carried in would be picked up as if
 # this container had produced it; the uncommitted trees .gitignore already keeps out; and .git,
 # which in a git worktree is a FILE pointing at a Windows path that does not exist here. Nothing

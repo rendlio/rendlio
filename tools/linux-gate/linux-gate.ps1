@@ -157,6 +157,103 @@ if ($serverOs -ne 'linux') {
         'containers — a Windows-container run would re-measure the platform this checkout is already on.'
 }
 
+# The host-path form the DAEMON takes. `docker run --volume` hands the host half of the spec to the
+# daemon, and the daemon on this box is Rancher Desktop's WSL distribution — a Linux daemon reached
+# over `npipe:////./pipe/docker_engine` which performs no Windows-path translation, so a
+# drive-letter path is not a path it has and it refuses the spec before the container starts. Docker
+# Desktop translates and Rancher does not, which is why the form is decided per run rather than
+# written down here: RE-567 was every scope of this gate at exit 125 on this box, the volume spec
+# being built once, above, before the scope is ever used.
+#
+# Measured, one `docker run --volume <form>:/probe:ro … ls /probe/global.json` per form:
+#
+#   C:\Users\…       exit 125, `invalid volume specification`
+#   C:/Users/…       exit 125, `invalid volume specification`  — what this script used to pass
+#   /c/Users/…       spec ACCEPTED, mount EMPTY: `ls: cannot access '/probe/global.json'`
+#   /mnt/c/Users/…   exit 0, `global.json` readable
+#
+# The third row is why the form is probed rather than read off `docker info`'s `OperatingSystem`
+# string, and why the MSYS form is not one of the candidates below. A wrong guess there does not
+# fail: it mounts nothing, and a gate whose /src is empty reports a red that says nothing about the
+# platform — or, for a scope narrow enough to have nothing to build, a pass. So what the probe
+# asserts is the CONTENT of each mount, never that docker accepted its spec.
+function ConvertTo-MountPath {
+    param(
+        [Parameter(Mandatory)] [string] $Path,
+        [Parameter(Mandatory)] [ValidateSet('drive-letter', 'wsl-automount')] [string] $Form
+    )
+
+    $slashed = $Path.Replace('\', '/')
+
+    # `/mnt/<drive>/<rest>`, WSL2's default automount root. Not `wslpath -a`, which is the same
+    # answer by way of a subprocess with an output encoding and a default distribution to get wrong;
+    # and because the form is probed rather than trusted, a box under a non-default `automount.root`
+    # fails loudly below instead of silently mounting the wrong thing.
+    if ($Form -eq 'wsl-automount' -and $slashed -match '^([A-Za-z]):/(.*)$') {
+        return "/mnt/$($Matches[1].ToLowerInvariant())/$($Matches[2])"
+    }
+
+    return $slashed
+}
+
+# Both host paths go through the one translation, and the probe checks both. The bundle matters as
+# much as the checkout: without `/host-roots.pem` the container's restore dies `NU1900` against
+# nuget.org on this TLS-intercepted box (§4 of the README), which reads as a dependency problem and
+# is a trust-store one. A file bind mount whose host side the daemon cannot find comes up as a
+# DIRECTORY, and `run-inside.sh`'s `[ -f /host-roots.pem ]` then skips it in silence — so `-f`, a
+# regular file, is what the probe asks for, of the bundle and of the marker alike.
+$MountForm = $null
+$rejected = @()
+
+foreach ($form in @('drive-letter', 'wsl-automount')) {
+    # Not `$probe`: PowerShell variable names are case-insensitive, so that is the -Probe PARAMETER,
+    # and being declared `[string]` it would take an assigned array by coercing it to one
+    # space-joined argument — a docker invocation of `docker 'run --rm --volume …'`, and the
+    # caller's probe command silently gone.
+    $mountProbe = @(
+        'run', '--rm',
+        '--volume', ((ConvertTo-MountPath -Path $RepoRoot -Form $form) + ':/probe:ro')
+    )
+    $expected = @('/probe/global.json')
+
+    if ($RootBundle) {
+        $mountProbe += @('--volume', ((ConvertTo-MountPath -Path $RootBundle -Form $form) + ':/probe-roots.pem:ro'))
+        $expected += '/probe-roots.pem'
+    }
+
+    $mountProbe += @($Image, 'sh', '-c', (($expected | ForEach-Object { "test -f '$_'" }) -join ' && '))
+
+    $code = 1
+    try {
+        $answer = ((& docker @mountProbe 2>&1) -join ' ').Trim()
+        $code = $LASTEXITCODE
+    }
+    catch {
+        # PowerShell 7.4 promotes a non-zero native exit to a terminating error under
+        # `$ErrorActionPreference = 'Stop'`, where this box's host only sets $LASTEXITCODE. The
+        # probe's answer is the same either way: this form is not the one.
+        $answer = "$_"
+    }
+
+    if ($code -eq 0) {
+        $MountForm = $form
+        break
+    }
+
+    $rejected += "a $form path (exit $code, $answer)"
+}
+
+foreach ($rejection in $rejected) {
+    Write-Host "linux-gate: the daemon will not mount this checkout from $rejection"
+}
+
+if (-not $MountForm) {
+    throw 'no host-path form this script knows reaches the docker daemon''s filesystem, so the ' +
+        "checkout cannot be mounted at all. Tried '$RepoRoot' as a drive-letter path and as a WSL " +
+        'automount path; a non-default WSL automount root, or a checkout on a drive WSL does not ' +
+        'automount, looks like this. The rejections are printed above.'
+}
+
 # The engine solution is the one scope that gets build.yml's companion restores and the test-gate
 # check afterwards. Both are scope-specific rather than universal: `spec/test-assemblies.json`
 # declares the ENGINE's assemblies, so test-gate over any other scope is TRN007 ("results for an
@@ -165,7 +262,7 @@ $Engine = if ($Target -eq $Targets['engine']) { '1' } else { '0' }
 
 $arguments = @(
     'run', '--rm',
-    '--volume', ($RepoRoot.Replace('\', '/') + ':/src:ro'),
+    '--volume', ((ConvertTo-MountPath -Path $RepoRoot -Form $MountForm) + ':/src:ro'),
     '--volume', "${NugetVolume}:/nuget",
     '--env', 'NUGET_PACKAGES=/nuget',
     '--env', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
@@ -173,7 +270,7 @@ $arguments = @(
 )
 
 if ($RootBundle) {
-    $arguments += @('--volume', ($RootBundle.Replace('\', '/') + ':/host-roots.pem:ro'))
+    $arguments += @('--volume', ((ConvertTo-MountPath -Path $RootBundle -Form $MountForm) + ':/host-roots.pem:ro'))
 }
 
 $arguments += @(
@@ -182,7 +279,7 @@ $arguments += @(
     $Target, $Configuration, $Filter, $Engine, $Probe
 )
 
-Write-Host "linux-gate: $Image"
+Write-Host "linux-gate: $Image, host paths as $MountForm"
 & docker @arguments
 $exit = $LASTEXITCODE
 
