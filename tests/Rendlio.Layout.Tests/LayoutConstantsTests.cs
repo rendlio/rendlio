@@ -1,0 +1,264 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Rendlio.Model;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// Every number in <see cref="LayoutConstants"/>, read back out of the FS-03 sentence that states it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Seven of the ten are provisional under an FS-03 OPEN row and must not be tuned, which makes the
+/// direction of these tests unusual and deliberate: they are not asserting that the values are
+/// <em>right</em> — nobody knows that yet, which is what the OPEN rows are for — but that they are
+/// the values FS-03 currently publishes. A constant nudged to make a golden IR or a rendered page
+/// look better is the exact failure CONTRIBUTING.md's first hard rule forbids, and it would otherwise leave
+/// no trace: the golden would agree with the nudge.
+/// </para>
+/// <para>
+/// So each value is parsed out of the document rather than duplicated here. A change that moves a
+/// number without moving FS-03's prose fails; so does an FS edit whose code has not followed; and a
+/// measurement that legitimately settles a row lands as one change to both, which is what the FS asks
+/// for.
+/// </para>
+/// </remarks>
+public sealed class LayoutConstantsTests
+{
+    private const string Fs03 = "docs/FS/FS-03-layout-print.md";
+    private const string ConstantsSource = "src/Rendlio.Layout/LayoutConstants.cs";
+
+    /// <summary>How many members of the class are provisional under an OPEN row.</summary>
+    private const int ProvisionalMembers = 7;
+
+    /// <summary>How many are FS-stated with no row questioning them.</summary>
+    private const int SettledMembers = 3;
+
+    /// <summary>
+    /// The marker each provisional member's remarks carry, with the OPEN number it cites. Both halves
+    /// are read: the count is a census of the class, and the numbers are checked against FS-03's own
+    /// register, so a citation cannot dangle and cannot quietly land on a neighbouring row.
+    /// </summary>
+    private static readonly Regex ProvisionalMarker = new(
+        @"Provisional under FS-03 OPEN-(?<number>[0-9]+), and may not be tuned",
+        RegexOptions.None);
+
+    /// <summary>The marker the FS-stated members carry instead.</summary>
+    private static readonly Regex SettledMarker = new(
+        @"FS-stated, not provisional",
+        RegexOptions.None);
+
+    /// <summary>An <c>Open decisions</c> row of FS-03: <c>| OPEN-n | question | discovery task |</c>.</summary>
+    private static readonly Regex OpenRow = new(
+        @"^\|\s*OPEN-(?<number>[0-9]+)\s*\|(?<question>[^|]*)\|(?<task>[^|]*)\|",
+        RegexOptions.Multiline);
+
+    [Fact]
+    public void EPS_is_the_tolerance_FS03_states_and_states_only_once()
+    {
+        // §1 fixes it as part of the determinism contract and §6.3 restates it in the algorithm that
+        // leans on it hardest. Both sites are read, and they have to agree: a pagination epsilon that
+        // differed from the module-wide one would move page breaks for one reason in one section.
+        string[] stated =
+        [
+            .. Regex.Matches(RepoPaths.Text(Fs03), @"EPS = (?<value>[0-9.]+) pt", RegexOptions.None)
+                .Select(static match => match.Groups["value"].Value)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        stated.ShouldHaveSingleItem();
+        LayoutConstants.Eps.ShouldBe(Number(stated[0]));
+
+        // Non-vacuity: the pattern has to have found the two sites, not one lucky one.
+        Regex.Count(RepoPaths.Text(Fs03), @"EPS = [0-9.]+ pt", RegexOptions.None)
+            .ShouldBeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public void The_gridline_colour_and_width_are_section_7s_provisional_pair()
+    {
+        // §7 states both in one sentence and OPEN-5 settles both with one measurement, which is why
+        // they are asserted together. §7 also names the member by its full C# spelling — "the
+        // constant lives in one place (LayoutConstants.GridlineRgba)" — so the document is making a
+        // claim about this code that the code can honour or break.
+        string gridlines = Section(RepoPaths.Text(Fs03), "## 7. ", "## 8. ");
+
+        Match colour = Regex.Match(
+            gridlines,
+            @"sRGB \((?<r>[0-9]+),(?<g>[0-9]+),(?<b>[0-9]+)\)",
+            RegexOptions.None);
+        colour.Success.ShouldBeTrue();
+
+        LayoutConstants.GridlineRgba.ShouldBe(Rgba.FromRgb(
+            Channel(colour, "r"),
+            Channel(colour, "g"),
+            Channel(colour, "b")));
+        LayoutConstants.GridlineRgba.IsOpaque.ShouldBeTrue();
+
+        Match width = Regex.Match(gridlines, @"width \*\*(?<value>[0-9.]+) pt\*\*", RegexOptions.None);
+        width.Success.ShouldBeTrue();
+        LayoutConstants.GridlineWidthPt.ShouldBe(Number(width.Groups["value"].Value));
+
+        gridlines.ShouldContain(
+            $"{nameof(LayoutConstants)}.{nameof(LayoutConstants.GridlineRgba)}",
+            customMessage: "FS-03 §7 names the single home of the gridline colour by its C# "
+                + "spelling; a rename here has to move the sentence too.");
+    }
+
+    [Fact]
+    public void The_two_cell_insets_are_the_numbers_section_8_1_prints()
+    {
+        // FS-stated, no OPEN row — but still the two numbers every content-layout child measures
+        // from, so an inner box that is 1 px narrower shifts every glyph on every page by the same
+        // amount, which is the kind of error a golden IR encodes rather than catches.
+        string innerBox = Section(RepoPaths.Text(Fs03), "### 8.1 ", "### 8.2 ");
+
+        Match horizontal = Regex.Match(
+            innerBox,
+            @"Horizontal text insets: \*\*(?<value>[0-9.]+) pt \((?<px>[0-9]+) px\) on each side\*\*",
+            RegexOptions.None);
+        horizontal.Success.ShouldBeTrue();
+        LayoutConstants.HorizontalTextInsetPt.ShouldBe(Number(horizontal.Groups["value"].Value));
+
+        Match vertical = Regex.Match(
+            innerBox,
+            @"Vertical insets: \*\*(?<value>[0-9.]+) pt \((?<px>[0-9]+) px\)\*\*",
+            RegexOptions.None);
+        vertical.Success.ShouldBeTrue();
+        LayoutConstants.VerticalTextInsetPt.ShouldBe(Number(vertical.Groups["value"].Value));
+
+        // §8.1 states each inset per side and then prints the doubled figure in the formula beside
+        // it. Both have to follow from the constant, or a child reading the formula and a child
+        // reading the sentence lay text out in different places.
+        innerBox.ShouldContain($"wIn = w − {Text(LayoutConstants.HorizontalTextInsetPt * 2)}");
+        innerBox.ShouldContain($"hIn = h − {Text(LayoutConstants.VerticalTextInsetPt * 2)}");
+    }
+
+    [Fact]
+    public void The_indent_unit_is_section_8_4s_multiple_of_the_space_advance()
+    {
+        // OPEN-2's row records competing hypotheses (2× space advance, 3× space advance, MDW-based),
+        // so the measurement may replace the form of this constant and not only its value. Until it
+        // does, §8.4's own warning applies: "do not silently trust the provisional value".
+        Match stated = Regex.Match(
+            Section(RepoPaths.Text(Fs03), "### 8.4 ", "### 8.5 "),
+            @"1 indent unit = (?<value>[0-9.]+) × the advance of U\+0020",
+            RegexOptions.None);
+
+        stated.Success.ShouldBeTrue();
+        LayoutConstants.IndentSpaceAdvances.ShouldBe(Number(stated.Groups["value"].Value));
+    }
+
+    [Fact]
+    public void The_auto_row_height_padding_and_quantum_come_out_of_section_3_2s_formula()
+    {
+        // §3.2 step 4 is one expression carrying both numbers, and OPEN-3 settles both, so they are
+        // read out of the expression itself rather than out of the prose gloss beside it.
+        Match formula = Regex.Match(
+            Section(RepoPaths.Text(Fs03), "### 3.2 ", "### 3.3 "),
+            @"RoundUpToMultipleOf\(\(contentH \+ (?<padding>[0-9.]+)\), (?<quantum>[0-9.]+)\)",
+            RegexOptions.None);
+
+        formula.Success.ShouldBeTrue();
+        LayoutConstants.AutoRowHeightPaddingPt.ShouldBe(Number(formula.Groups["padding"].Value));
+        LayoutConstants.AutoRowHeightQuantumPt.ShouldBe(Number(formula.Groups["quantum"].Value));
+    }
+
+    [Fact]
+    public void The_shrink_to_fit_floor_and_quantum_come_out_of_section_8_7_step_3()
+    {
+        // Both provisional under OPEN-4, both in the same step, and the floor is stated as a size
+        // rather than as a ratio — §8.7 step 2 searches a scale factor and step 3 bounds the result
+        // of applying it, so a floor read as a ratio would behave differently at every font size.
+        string shrink = Section(RepoPaths.Text(Fs03), "### 8.7 ", "### 8.8 ");
+
+        Match floor = Regex.Match(shrink, @"final size ≥ (?<value>[0-9.]+) pt", RegexOptions.None);
+        floor.Success.ShouldBeTrue();
+        LayoutConstants.ShrinkToFitFloorPt.ShouldBe(Number(floor.Groups["value"].Value));
+
+        Match quantum = Regex.Match(
+            shrink,
+            @"Quantize the final size \*\*down\*\* to (?<value>[0-9.]+) pt steps",
+            RegexOptions.None);
+        quantum.Success.ShouldBeTrue();
+        LayoutConstants.ShrinkToFitQuantumPt.ShouldBe(Number(quantum.Groups["value"].Value));
+    }
+
+    [Fact]
+    public void The_class_holds_ten_members_and_says_which_seven_are_provisional()
+    {
+        // The class documents its own arithmetic ("Seven of these ten values are provisional…"), and
+        // prose that counts is prose that goes stale the moment a member is added. So the counts are
+        // read off the type and off the file, and the sentence has to agree with both — which also
+        // makes it impossible to add a constant here without classifying it.
+        FieldInfo[] literals =
+        [
+            .. typeof(LayoutConstants)
+                .GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(static field => field.IsLiteral),
+        ];
+        PropertyInfo[] properties = typeof(LayoutConstants)
+            .GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+
+        int members = literals.Length + properties.Length;
+        members.ShouldBe(ProvisionalMembers + SettledMembers);
+
+        string source = RepoPaths.Text(ConstantsSource);
+        ProvisionalMarker.Count(source).ShouldBe(ProvisionalMembers);
+        SettledMarker.Count(source).ShouldBe(SettledMembers);
+
+        source.ShouldContain("Seven of these ten values are provisional");
+        source.ShouldContain("The other three");
+    }
+
+    [Fact]
+    public void Every_OPEN_row_the_class_cites_exists_and_FS03s_register_is_contiguous()
+    {
+        // A citation that dangles is a discovery task nobody can find; worse, a citation that has
+        // shifted by one lands on somebody else's row and reads as deliberate. FS-03's register is
+        // read as the oracle, and contiguity is what stops the next writer reusing a number.
+        MatchCollection rows = OpenRow.Matches(RepoPaths.Text(Fs03));
+        int[] numbers =
+        [
+            .. rows.Select(static row => int.Parse(row.Groups["number"].Value, CultureInfo.InvariantCulture))
+                .Order(),
+        ];
+
+        numbers.ShouldBe(Enumerable.Range(1, numbers.Length));
+
+        // Every row carries a question and a discovery task, or the OPEN mechanism is a parking lot.
+        foreach (Match row in rows)
+        {
+            row.Groups["question"].Value.Trim().ShouldNotBeEmpty();
+            row.Groups["task"].Value.Trim().ShouldNotBeEmpty();
+        }
+
+        int[] cited =
+        [
+            .. ProvisionalMarker.Matches(RepoPaths.Text(ConstantsSource))
+                .Select(static match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture))
+                .Distinct()
+                .Order(),
+        ];
+
+        cited.ShouldBe([2, 3, 4, 5]);
+        cited.Except(numbers).ShouldBeEmpty();
+    }
+
+    private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    private static byte Channel(Match match, string group) =>
+        byte.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
+
+    /// <summary>A point value as FS-03 prints it — invariant, and no trailing zeros.</summary>
+    private static string Text(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static string Section(string document, string from, string to)
+    {
+        int start = document.IndexOf(from, StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0, from);
+        int end = document.IndexOf(to, start, StringComparison.Ordinal);
+        return end < 0 ? document[start..] : document[start..end];
+    }
+}
