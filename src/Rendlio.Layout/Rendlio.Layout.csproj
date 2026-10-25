@@ -5,4 +5,45 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-03 §13's contract names a type from each of these four, so every reference is in a
+         PUBLIC signature of this assembly rather than an implementation detail — which is why
+         each is declared here explicitly instead of being left to flow in through another
+         reference. FS-00 §4 puts LAYOUT at stage 5 and makes Rendlio.Ir, Rendlio.Report and
+         Rendlio.NumberFormats leaf libraries, so all four edges point downward and none of them
+         can cycle.
+
+         Rendlio.Ir      — LayoutResult.Ir is the DocumentIr this stage produces (FS-00 §3 R1:
+                           the IR is the only interface the emitters see).
+         Rendlio.Model   — ILayoutEngine.Layout takes the WorkbookModel, and LayoutConstants'
+                           gridline colour is a Model Rgba (FS-00 §6: colours are resolved sRGB
+                           before they reach this stage).
+         Rendlio.Report  — FS-00 §3 R2 and FS-03 §1: every deviation decided here is written to
+                           the ReportBuilder at the moment of decision, so the accumulator is
+                           threaded in rather than returned.
+         Rendlio.NumberFormats
+                         — RenderOptions.Culture is FS-02's own CultureSpec. FS-03 §11.2's &D
+                           formats "per FS-02 short-date for the render culture", so the culture
+                           the layout stage carries has to be the one the format engine takes; a
+                           second representation of it would let the two disagree.
+
+         Deliberately NOT referenced: Rendlio.Text. FS-03 leans on FS-06 for MDW measurement
+         (§2.1), line heights (§3.2) and shaping (§8.5), but nothing in the §13 seam names a type
+         from it — §8.4's indent unit is carried here as a multiplier of the space advance, not as
+         a measurement — so the edge lands with the child that first needs it. -->
+    <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
+    <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
+    <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
+    <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- LayoutConstants is internal and stays internal: every value in it is provisional under an
+         FS-03 OPEN-n row, and a provisional number on a public surface is a number that cannot
+         move without being a breaking change. Its only consumers are the sibling FS-03 children
+         inside this assembly. The grant is what lets the values be pinned against the FS text
+         that states them — the same reason and the same shape as src/Rendlio.Text. -->
+    <InternalsVisibleTo Include="Rendlio.Layout.Tests" />
+  </ItemGroup>
+
 </Project>
