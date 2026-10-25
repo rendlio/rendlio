@@ -1,0 +1,81 @@
+{
+  "irVersion": "1.0",
+  "meta": {
+    "engineVersion": "0.0.0",
+    "sourceSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "deterministic": true,
+    "title": null
+  },
+  "fonts": [
+    {
+      "id": 0,
+      "family": "Carlito",
+      "weight": 400,
+      "italic": false,
+      "sourceSha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595"
+    }
+  ],
+  "images": [],
+  "pages": [
+    {
+      "widthPt": 1,
+      "heightPt": 1,
+      "ops": [
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#1a2b3cff",
+          "xPt": 18.5134,
+          "yBaselinePt": 17.9736,
+          "dir": "ltr",
+          "unicode": "é",
+          "glyphs": [
+            {
+              "gid": 2007,
+              "advPt": 5.4731,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#1a2b3cff",
+          "xPt": 19.5715,
+          "yBaselinePt": 31.4014,
+          "dir": "ltr",
+          "unicode": "f",
+          "glyphs": [
+            {
+              "gid": 61,
+              "advPt": 3.3569,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        },
+        {
+          "op": "text",
+          "fontId": 0,
+          "sizePt": 11,
+          "rgba": "#1a2b3cff",
+          "xPt": 19.9878,
+          "yBaselinePt": 44.8291,
+          "dir": "ltr",
+          "unicode": "i",
+          "glyphs": [
+            {
+              "gid": 98,
+              "advPt": 2.5244,
+              "dxPt": 0,
+              "dyPt": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

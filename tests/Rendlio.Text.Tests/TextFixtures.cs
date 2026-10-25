@@ -77,13 +77,21 @@ internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs)
 /// <see langword="null"/> — every fixture but <see cref="TextFixtures.VertAlignSuperSub"/> — writes
 /// <see cref="Text"/> as one <c>&lt;t&gt;</c> instead.
 /// </param>
+/// <param name="TextRotation">
+/// What the run's <c>cellXfs/xf/alignment/@textRotation</c> states, for a fixture whose subject is a
+/// rotation (FS-01 §5). <see langword="null"/> — every fixture but
+/// <see cref="TextFixtures.VerticalRotation255"/> — writes no <c>alignment</c> element and no
+/// <c>applyAlignment</c> at all, which is what keeps the other eight workbooks' committed bytes, and
+/// therefore their <c>spec/excel-verdicts.json</c> hashes, exactly where they were.
+/// </param>
 internal sealed record FixtureRun(
     string Family,
     bool Bold = false,
     bool Italic = false,
     string? Text = null,
     bool Cell = true,
-    IReadOnlyList<FixtureRichRun>? RichRuns = null);
+    IReadOnlyList<FixtureRichRun>? RichRuns = null,
+    int? TextRotation = null);
 
 /// <summary>
 /// One rich-text run inside a fixture cell's inline string: an <c>&lt;r&gt;</c> with its own
@@ -182,6 +190,12 @@ internal static class TextFixtures
     /// runs in the x² / H₂O pattern, at one size and at two.
     /// </summary>
     internal const string VertAlignSuperSub = "TXT/vertalign-super-sub";
+
+    /// <summary>
+    /// FS-06 §9's vertical stacking — one cell at <c>textRotation="255"</c> whose text is a
+    /// multi-code-point grapheme cluster followed by a pair that would ligate on a horizontal line.
+    /// </summary>
+    internal const string VerticalRotation255 = "TXT/vertical-255";
 
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
@@ -426,6 +440,76 @@ internal static class TextFixtures
     /// </remarks>
     internal const double VertAlignSecondSizePt = 24.0;
 
+    /// <summary>
+    /// The <c>alignment/@textRotation</c> FS-06 §9 is about: Excel's encoding for upright glyphs
+    /// stacked top to bottom, and the one value in <c>ST_TextRotation</c>'s 0–255 range that is not
+    /// an angle.
+    /// </summary>
+    internal const int VerticalTextRotation = 255;
+
+    /// <summary>
+    /// <see cref="VerticalRotation255"/>'s one cell: <c>e</c> + U+0301 COMBINING ACUTE ACCENT,
+    /// then <c>f</c>, then <c>i</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Three characters and three grapheme clusters are the two things FS-06 §9's fixture row has to
+    /// separate, and this text makes them disagree in both directions at once:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>
+    /// <b>Two code points, one cluster.</b> <c>e</c> + U+0301 is a single extended grapheme cluster
+    /// under UAX&#160;#29, and Carlito composes it into one glyph (2007, the same
+    /// <see cref="CarlitoTables.SmallEAcute"/> FS-06 §6.4's own explanation turns on). A segmentation
+    /// that walked code points would stack a bare <c>e</c> above a floating accent — two baselines
+    /// where §9 states one.
+    /// </item>
+    /// <item>
+    /// <b>Two clusters that would be one glyph.</b> <c>f</c> and <c>i</c> are separate clusters, and
+    /// on a horizontal line §6.5's <c>liga</c> turns them into <see cref="CarlitoTables.FiLigature"/>.
+    /// §9 says each cluster is shaped in isolation, so here they must not — which is a claim the same
+    /// two characters in <see cref="SubsetText"/> and <see cref="ShapedText"/> make the other way, in
+    /// the same font, in the same suite.
+    /// </item>
+    /// </list>
+    /// <para>
+    /// Written as escapes rather than as literal composed characters: FS-06 §6.1 normalises
+    /// nothing, so whether this text is U+0065 U+0301 or the single U+00E9 has to be a property of
+    /// the declaration and not of whatever normalisation form the source file happened to be saved in.
+    /// </para>
+    /// </remarks>
+    internal const string VerticalStackText = "\u0065\u0301\u0066\u0069";
+
+    /// <summary>
+    /// <see cref="VerticalRotation255"/>'s <c>stackTop</c> — FS-06 §9's, and a <b>caller input</b>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// §9 names <c>stackTop</c> and the stack axis and derives neither, because both come out of the
+    /// cell rect, the text insets and the alignment — all FS-03's, and FS-03 is not merged. So the
+    /// fixture supplies them, the way it supplies the size, and the ordering between the two fronts
+    /// is recorded in the fixture's <c>README.md</c>: when FS-03 reaches rotation it computes these
+    /// two numbers and this fixture's golden becomes a fragment of an end-to-end one.
+    /// </para>
+    /// <para>
+    /// The value is arbitrary, and deliberately not round: a golden whose first baseline had lost the
+    /// <c>stackTop</c> term entirely would still look plausible against a 0, and 7.5 pt is exact in
+    /// binary64 so nothing in the arithmetic below rounds.
+    /// </para>
+    /// </remarks>
+    internal const double VerticalStackTopPt = 7.5;
+
+    /// <summary>
+    /// <see cref="VerticalRotation255"/>'s stack axis — the vertical line each cluster is centred
+    /// on. A caller input, for the reason <see cref="VerticalStackTopPt"/> is.
+    /// </summary>
+    /// <remarks>
+    /// 21.25 pt: exact in binary64, different from <see cref="VerticalStackTopPt"/> so a golden that
+    /// swapped the two coordinates could not pass, and wide enough that every cluster's centred x
+    /// stays positive — the three advances at 11 pt are 5.47…, 3.35… and 2.52… pt.
+    /// </remarks>
+    internal const double VerticalAxisXPt = 21.25;
+
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
 
@@ -516,6 +600,7 @@ internal static class TextFixtures
         ShapeKernLiga,
         SubsetDeterminism,
         VertAlignSuperSub,
+        VerticalRotation255,
     ];
 
     /// <summary>
@@ -649,6 +734,7 @@ internal static class TextFixtures
         ShapeKernLiga => [],
         SubsetDeterminism => [],
         VertAlignSuperSub => [],
+        VerticalRotation255 => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
 
@@ -775,6 +861,11 @@ internal static class TextFixtures
         [
             new(FontsSheet,
                 [.. VertAlignCells.Select(static cell => new FixtureRun(ShapedFamily, RichRuns: cell))]),
+        ],
+        VerticalRotation255 =>
+        [
+            new(FontsSheet,
+                [new(ShapedFamily, Text: VerticalStackText, TextRotation: VerticalTextRotation)]),
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
@@ -1321,11 +1412,23 @@ internal static class TextFixtures
             """<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
         xml.Append(CultureInfo.InvariantCulture, $"""<cellXfs count="{fonts}">""");
         xml.Append("""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>""");
-        for (int fontId = 1; fontId < fonts; fontId++)
+        for (int index = 0; index < runs.Count; index++)
         {
+            // A run that states no rotation writes the empty `xf` element the other eight fixtures
+            // already carry, byte for byte — `applyAlignment` and the `alignment` child appear only
+            // where one is asked for, so those workbooks' committed hashes do not move.
+            int fontId = index + 1;
+            if (runs[index].TextRotation is not { } rotation)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<xf numFmtId="0" fontId="{fontId}" fillId="0" borderId="0" xfId="0" applyFont="1"/>""");
+                continue;
+            }
+
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<xf numFmtId="0" fontId="{fontId}" fillId="0" borderId="0" xfId="0" applyFont="1"/>""");
+                $"""<xf numFmtId="0" fontId="{fontId}" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment textRotation="{rotation}"/></xf>""");
         }
 
         xml.Append("</cellXfs>");
