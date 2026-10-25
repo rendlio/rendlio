@@ -279,6 +279,32 @@ public sealed class Fs03SeamContractTests
     }
 
     [Fact]
+    public void The_seam_takes_the_library_target_frameworks_FS00_pins_rather_than_opting_out()
+    {
+        // FS-00 §5: "The engine targets `net8.0;net10.0` (library)". src/Directory.Build.props applies
+        // that to every project under src/ unless the project sets $(RendlioSingleTargetProject) —
+        // two do, and both are documented exceptions (the CLI executable and the Roslyn analyzer).
+        //
+        // This is a seam six children compile against, and every one of them is a library that will
+        // multi-target. `dotnet new classlib` writes <TargetFramework>net10.0</TargetFramework>, which
+        // is why the props file clears it explicitly; a project file that reinstated it would keep
+        // building and keep passing its own tests, and would break at the moment the first net8.0
+        // consumer referenced it — in that consumer's build, not here. So the opt-out is pinned where
+        // the seam is, while the seam is still the only thing in the assembly.
+        var project = System.Xml.Linq.XDocument.Load(RepoPaths.File(LayoutProject));
+
+        foreach (string element in (string[])
+            ["TargetFramework", "TargetFrameworks", "RendlioSingleTargetProject"])
+        {
+            project.Descendants(element).ShouldBeEmpty(
+                $"'{LayoutProject}' sets <{element}>, which detaches it from FS-00 §5's "
+                + "net8.0;net10.0 library pin in src/Directory.Build.props.");
+        }
+
+        RepoPaths.Text(Fs00).ShouldContain("targets `net8.0;net10.0` (library)");
+    }
+
+    [Fact]
     public void The_seam_holds_no_clock_no_randomness_and_no_environment_read()
     {
         // FS-03 §1 and FS-00 §3 R4: layout is a pure function of (model, options). RENDLIO001/002

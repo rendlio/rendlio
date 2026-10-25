@@ -305,6 +305,165 @@ public sealed class LayoutSeamRecordTests
             .ParamName.ShouldBe("inputFileName");
     }
 
+    [Fact]
+    public void RenderOptions_equality_covers_all_four_of_its_members()
+    {
+        // The perturbation sweep above names RenderOptions as one of its two exclusions, because it
+        // is the one seam type that is not a positional record — it validates, so it has a
+        // hand-written constructor and four hand-written get-only properties. That is exactly the
+        // shape where a member can be left out of equality: the positional records get theirs from
+        // the compiler, this one gets it from the compiler agreeing that four backing fields exist.
+        // Add a fifth property with a field the constructor never assigns, or narrow one to a
+        // computed getter, and the type keeps compiling while two different option sets compare
+        // equal — which a child caching a layout by its options would then serve from cache.
+        //
+        // The sweep's own words: "an unperturbed member is a member whose equality is unasserted".
+        // Three of these four were unasserted; each is perturbed here on its own.
+        var baseline = new RenderOptions(
+            deterministic: false,
+            referenceDateTime: new DateTime(2026, 8, 28, 13, 45, 0, DateTimeKind.Utc),
+            culture: CultureSpec.EnUs,
+            inputFileName: "invoice.xlsx");
+
+        RenderOptions[] perturbed =
+        [
+            new(true, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName),
+            new(baseline.Deterministic, baseline.ReferenceDateTime.AddSeconds(1), baseline.Culture, baseline.InputFileName),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, EnGb, baseline.InputFileName),
+            new(baseline.Deterministic, baseline.ReferenceDateTime, baseline.Culture, baseline.InputFileName + "-perturbed"),
+        ];
+
+        perturbed.Length.ShouldBe(
+            typeof(RenderOptions).GetConstructors().ShouldHaveSingleItem().GetParameters().Length,
+            customMessage: "One perturbation per constructor parameter; a member added to "
+                + $"{nameof(RenderOptions)} needs one here rather than being left unasserted.");
+
+        string[] names =
+        [
+            .. typeof(RenderOptions).GetConstructors().Single().GetParameters()
+                .Select(static parameter => parameter.Name!),
+        ];
+
+        for (int index = 0; index < perturbed.Length; index++)
+        {
+            perturbed[index].ShouldNotBe(
+                baseline,
+                customMessage: $"{nameof(RenderOptions)}.{names[index]} does not take part in "
+                    + "equality: two instances differing only in it compared equal.");
+        }
+
+        // And the other direction, so the sweep is not passing because every construction differs:
+        // two built from the same four values are equal and hash alike.
+        var same = new RenderOptions(false, baseline.ReferenceDateTime, CultureSpec.EnUs, "invoice.xlsx");
+        same.ShouldBe(baseline);
+        same.GetHashCode().ShouldBe(baseline.GetHashCode());
+        ReferenceEquals(same, baseline).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Fit_mode_off_is_a_null_target_and_is_not_the_unconstrained_zero()
+    {
+        // §13 spells these two int? and §5.3 gives the two absent-ish readings different meanings,
+        // which is the whole reason the nullability is in the sketch: step 1 — "@fitToPage ≠ true:
+        // s = clamp(...). Done." — is fit mode OFF, where @fitToWidth has no meaning at all, and
+        // step 2's `0` is fit mode ON with that axis unconstrained. A child that read null as 0
+        // would run the fit search on a sheet whose file asked for a fixed scale.
+        //
+        // Six children construct this record and none of them can construct the off case wrongly if
+        // it is pinned; nothing else in the suite builds one, because the canonical vector above is
+        // in fit mode.
+        string scale = Section(RepoPaths.Text(Fs03), "### 5.3 ", "### 5.4 ");
+        scale.ShouldContain("@fitToPage` ≠ true");
+        scale.ShouldContain("`0` means that axis is unconstrained");
+
+        ResolvedPageSetup fitModeOff = FitTargets(null, null);
+
+        fitModeOff.FitToWidth.ShouldBeNull();
+        fitModeOff.FitToHeight.ShouldBeNull();
+
+        // The distinction the two FS sentences draw, as an assertion: off is not unconstrained.
+        fitModeOff.ShouldNotBe(FitTargets(0, 0));
+        fitModeOff.ShouldNotBe(FitTargets(1, 1));
+        FitTargets(0, 0).ShouldNotBe(FitTargets(1, 1));
+
+        // §5.3 keys the branch on one flag, so the pair is either both null or neither — stated in
+        // ResolvedPageSetup's own remarks. Nothing enforces it (the sketch is a plain record), so
+        // this pins that the type can express both halves of the pair and that they compare apart.
+        FitTargets(null, null).ShouldBe(fitModeOff);
+        FitTargets(1, null).ShouldNotBe(FitTargets(1, 1));
+    }
+
+    [Fact]
+    public void LayoutResults_IR_takes_part_in_equality_as_well_as_its_page_maps()
+    {
+        // The pairing test above perturbs PageMaps and leaves Ir fixed, so Ir's participation was
+        // unasserted — and it is the member that matters most: FS-00 §3 R1 sends Ir to the emitters
+        // and nothing else, so two results carrying different documents must never compare equal.
+        var meta = new IrMeta("0.0.0", new string('0', 64), true, null);
+        var first = new DocumentIr("1.0", meta, [], [], []);
+        var second = new DocumentIr("1.1", meta, [], [], []);
+        SheetPageMap[] maps = [new SheetPageMap(0, "Sheet1", true, 2)];
+
+        first.ShouldNotBe(second);
+        new LayoutResult(first, maps).ShouldNotBe(new LayoutResult(second, maps));
+        new LayoutResult(first, maps).ShouldBe(new LayoutResult(first, maps));
+    }
+
+    [Fact]
+    public void A_with_expression_off_the_shared_defaults_leaves_the_shared_instance_alone()
+    {
+        // HeaderFooterSpec.Defaults is one instance handed to every sheet whose headerFooter element
+        // is absent, and its own remarks send callers to a `with` expression when a sheet states
+        // some of the ten facts and not others. That advice is only safe because `with` copies —
+        // if any member ever became settable, the same advice would poison every later sheet in the
+        // workbook through a static, and the failure would appear in whichever sheet happened to be
+        // laid out afterwards rather than in the one that caused it.
+        HeaderFooterSpec defaults = HeaderFooterSpec.Defaults;
+
+        HeaderFooterSpec sheet = defaults with { OddHeader = "&LQ3 report", DifferentFirst = true };
+
+        sheet.OddHeader.ShouldBe("&LQ3 report");
+        sheet.DifferentFirst.ShouldBeTrue();
+        sheet.ScaleWithDoc.ShouldBeTrue();
+        sheet.AlignWithMargins.ShouldBeTrue();
+
+        HeaderFooterSpec.Defaults.ShouldBeSameAs(defaults);
+        HeaderFooterSpec.Defaults.OddHeader.ShouldBeEmpty();
+        HeaderFooterSpec.Defaults.DifferentFirst.ShouldBeFalse();
+        HeaderFooterSpec.Defaults.ShouldBe(new HeaderFooterSpec(
+            "", "", "", "", "", "", false, false, true, true));
+    }
+
+    /// <summary>
+    /// A second culture, differing from <see cref="CultureSpec.EnUs"/> in its tag alone. Built with
+    /// <c>with</c> rather than from scratch because <see cref="CultureSpec"/> compares its array
+    /// members by reference: sharing them is what makes the two instances differ in exactly the one
+    /// member this test is about.
+    /// </summary>
+    private static CultureSpec EnGb { get; } = CultureSpec.EnUs with { Bcp47 = "en-GB" };
+
+    /// <summary>
+    /// A <see cref="ResolvedPageSetup"/> that differs only in its two fit targets — everything else
+    /// is A4 portrait at 100%, so the comparisons above are about the pair and nothing else.
+    /// </summary>
+    private static ResolvedPageSetup FitTargets(int? width, int? height) => new(
+        PaperWPt: 595.28,
+        PaperHPt: 841.89,
+        Landscape: false,
+        ScalePercent: 100,
+        FitToWidth: width,
+        FitToHeight: height,
+        Margins: new MarginsPt(50.4, 50.5, 54.0, 54.5, 21.6, 21.7),
+        HCenter: false,
+        VCenter: false,
+        Order: PageOrder.DownThenOver,
+        PrintGridlines: false,
+        PrintHeadings: false,
+        Errors: ErrorDisplay.Displayed,
+        FirstPageNumber: 1,
+        UseFirstPageNumber: false,
+        Hf: HeaderFooterSpec.Defaults);
+
     private static object Construct(Type type, object?[] arguments) =>
         type.GetConstructors().Single().Invoke(arguments);
 
