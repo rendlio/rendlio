@@ -43,10 +43,19 @@ namespace Rendlio.Text;
 /// <see cref="ShapedLine.RunPlacements"/> hands the pair on to §8.
 /// </para>
 /// <para>
-/// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment, baseline
-/// placement and rotation are FS-03's: the input is one segment FS-03 has already broken, and the
-/// output is in the segment's own coordinates (<see cref="ShapedLine"/>). Underline and
-/// strikethrough (§8) and vertical text (§9) consume what this hands back.
+/// <b>And §9's vertical stacking.</b> <see cref="ShapeVertical"/> is the rotation-255 entry point:
+/// it splits a cell into grapheme clusters (<see cref="GraphemeSegmenter"/>) and runs each of them
+/// through the very pipeline above as a segment of its own, which is what makes §9's "shape each
+/// cluster in isolation" a property of the call graph rather than a claim about it. The three
+/// placements it then applies are <see cref="VerticalStackGeometry"/>'s.
+/// </para>
+/// <para>
+/// <b>What it does not do.</b> Wrapping, line breaking, cell rectangles, alignment and baseline
+/// placement are FS-03's: the horizontal input is one segment FS-03 has already broken, its output
+/// is in the segment's own coordinates (<see cref="ShapedLine"/>), and §9's stack top and axis are
+/// inputs FS-03 supplies (<see cref="VerticalStackOrigin"/>). Rotations 1–180 are FS-03's too — it
+/// computes the rotated baseline and this stage only shapes horizontally (§6, closing paragraph).
+/// Underline and strikethrough (§8) consume what this hands back.
 /// </para>
 /// <para>
 /// <b>One instance per conversion, and it owns unmanaged memory.</b> Each face is opened once and
@@ -60,8 +69,9 @@ namespace Rendlio.Text;
 /// <b>Determinism.</b> Nothing here reads the clock, the environment or a random source. The
 /// Unicode Script property comes from HarfBuzz's own tables rather than from ICU
 /// (<see cref="ScriptItemizer"/>), the shaping buffer is never handed the host's default language
-/// (<see cref="ShapingFont"/>), and every list is built in text order — so shaping the same runs
-/// twice produces byte-identical IR (FS-00 §3 R4).
+/// (<see cref="ShapingFont"/>), §9's cluster boundaries come from a UAX&#160;#29 implementation that
+/// is neither ICU nor host data (<see cref="GraphemeSegmenter"/>), and every list is built in text
+/// order — so shaping the same runs twice produces byte-identical IR (FS-00 §3 R4).
 /// </para>
 /// <para>
 /// <b>Thread safety.</b> Every public member takes one lock, for the reason
@@ -124,6 +134,14 @@ public sealed class TextShaper : IDisposable
     private readonly FontResolver _fonts;
     private readonly ReportBuilder _report;
     private readonly Dictionary<int, ShapingFont> _shapingFonts = [];
+
+    /// <summary>
+    /// FS-06 §5's metrics per <c>IrFontId</c>, read once per conversion — see
+    /// <see cref="MetricsFor"/>. Beside <see cref="_shapingFonts"/> and under the same lock, but not
+    /// disposable: a <see cref="FontMetrics"/> is nine numbers, where a
+    /// <see cref="ShapingFont"/> holds unmanaged memory.
+    /// </summary>
+    private readonly Dictionary<int, FontMetrics> _metrics = [];
 
     /// <summary>
     /// W5006's cadence, which is per sheet rather than per cell or per conversion (FS-06 §10) — so
@@ -248,6 +266,151 @@ public sealed class TextShaper : IDisposable
             Report(missing, vertAligned, location);
             ReportCjk(cjk, location);
             return new ShapedCell(lines, missing, rightToLeft);
+        }
+    }
+
+    /// <summary>
+    /// Stacks one cell's text upright, top to bottom — FS-06 §9's vertical text (Excel's rotation
+    /// encoding 255).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>§9's algorithm, in its own order.</b> The text is filtered (§6.1) and split into grapheme
+    /// clusters (<see cref="GraphemeSegmenter"/>); each cluster is shaped <em>in isolation</em>, as
+    /// its own segment through the same §6.2–§6.7 pipeline every horizontal run takes; the vertical
+    /// pitch is one <c>lineHeightPt(sizePt)</c> per cluster; each cluster is centred across the stack
+    /// axis by its own shaped advance; and cluster <c>k</c>'s baseline is
+    /// <c>stackTop + Ascent × sizePt + k × pitch</c>. The three placements are
+    /// <see cref="VerticalStackGeometry"/>'s.
+    /// </para>
+    /// <para>
+    /// <b>Isolation is structural, not asserted.</b> A cluster reaches HarfBuzz as a buffer holding
+    /// that cluster and nothing else, so §6.5's <c>kern</c> and <c>liga</c> have no neighbour to
+    /// reach — an <c>f</c> and an <c>i</c> that would ligate on a horizontal line cannot here, because
+    /// they are never in the same buffer. That is what §9's "no cross-cluster ligatures/kerning"
+    /// asks for, and it costs one shaping call per cluster instead of one per run.
+    /// </para>
+    /// <para>
+    /// <b>The input is the four things §9 names, not a <see cref="StyledRun"/>.</b> §9 is written
+    /// over text at one size in one font: its pitch and its first baseline are both functions of a
+    /// single <c>sizePt</c> and a single <c>Ascent</c>, so a stack of several differently-sized runs
+    /// has no baseline the FS states. Taking a <see cref="StyledRun"/> would also carry a
+    /// <c>vertAlign</c> into a formula with no shift term in it, and §9 says nothing about §7 — so
+    /// the type would be offering a parameter this section cannot honour. A rotated cell whose rich
+    /// text needs more than this is FS-03's to bring back to FS-06 when it reaches rotation; until
+    /// then the signature says exactly what §9 covers.
+    /// </para>
+    /// <para>
+    /// <b>Cell-scoped reporting, exactly as <see cref="ShapeCell"/>'s.</b> One stack is one cell, so
+    /// §6.7's missing-glyph count, §6.3's W5005 and §10's W5006 are aggregated over the whole stack
+    /// and written once — a cluster is a unit of layout, not a unit of reporting.
+    /// </para>
+    /// </remarks>
+    /// <param name="text">The cell's text, as stored. May be empty; may not be <see langword="null"/>.</param>
+    /// <param name="font">The family and style the style record asks for (FS-01 §6).</param>
+    /// <param name="sizePt">The em size in points. Finite and greater than zero.</param>
+    /// <param name="rgba">The text's colour as <c>0xRRGGBBAA</c>, already resolved to sRGB (FS-08 §4).</param>
+    /// <param name="origin">
+    /// FS-06 §9's <c>stackTop</c> and stack axis, in the caller's own coordinates — both inputs, and
+    /// neither derived here (see <see cref="VerticalStackOrigin"/>).
+    /// </param>
+    /// <param name="location">The cell — where the report should say this happened.</param>
+    /// <returns>The stacked clusters and the ops that draw them.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="text"/>, <paramref name="font"/> or <paramref name="location"/> is
+    /// <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentException"><paramref name="font"/> carries no family.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="sizePt"/> is not a finite number greater than zero, or
+    /// <paramref name="origin"/> carries a coordinate that is not finite.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The shaper has been disposed.</exception>
+    public ShapedVerticalText ShapeVertical(
+        string text,
+        FontKey font,
+        double sizePt,
+        uint rgba,
+        VerticalStackOrigin origin,
+        ReportLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(font);
+        ArgumentNullException.ThrowIfNull(location);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ValidateVertical(font, sizePt, origin);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            // FS-06 §6.1 once, before §9 cuts anything: the clusters, the ops' unicode and every
+            // offset this method returns all index THIS string. Filtering again inside ShapeSegment
+            // below changes nothing — it drops C0 controls and replaces U+0009, so a string it has
+            // already produced is a fixed point of it — which is what keeps a cluster's text the
+            // same characters after the round trip.
+            string filtered = TextFilter.Filter(text);
+            List<GraphemeCluster> clusters = GraphemeSegmenter.Segment(filtered);
+
+            // §9's pitch and first baseline are the stack's, not the cluster's: one sizePt and the
+            // Ascent of the font §1 resolved for the request. A cluster §6.4's chain later drew with
+            // a fallback face does not move them — see ShapedVerticalText.PitchPt.
+            FontMetrics metrics = MetricsFor(_fonts.Resolve(font, location));
+            double pitchPt = VerticalStackGeometry.PitchPt(metrics, sizePt);
+            double firstBaselinePt = VerticalStackGeometry.FirstBaselinePt(origin.StackTopPt, metrics, sizePt);
+
+            List<IrTextOp> ops = [];
+            List<StackedCluster> stacked = new(clusters.Count);
+            int missing = 0;
+            CjkCoverage cjk = default;
+            bool rightToLeft = false;
+
+            for (int index = 0; index < clusters.Count; index++)
+            {
+                GraphemeCluster cluster = clusters[index];
+                var run = new StyledRun(
+                    filtered.Substring(cluster.Start, cluster.Length),
+                    font,
+                    sizePt,
+                    rgba);
+
+                (ShapedLine line, CjkCoverage clusterCjk) = ShapeSegment([run], location);
+                missing += line.MissingGlyphCount;
+                cjk = cjk.Merge(clusterCjk);
+                rightToLeft |= line.ContainsRightToLeft;
+
+                double advancePt = line.AdvancePt;
+                double originXPt = VerticalStackGeometry.OriginXPt(origin.AxisXPt, advancePt);
+                double baselinePt = VerticalStackGeometry.BaselinePt(firstBaselinePt, index, pitchPt);
+                int firstOp = ops.Count;
+
+                foreach (IrTextOp op in line.Ops)
+                {
+                    // op.XPt is the pen's offset inside this cluster's own segment, so a cluster
+                    // §6.4 split across two faces keeps the second face's glyphs after the first's.
+                    // op.YBaselinePt is 0.0 by construction — the run above states no vertAlign, so
+                    // FS-06 §7 moved nothing — and §9's baseline replaces it outright rather than
+                    // being added to it.
+                    ops.Add(op with { XPt = originXPt + op.XPt, YBaselinePt = baselinePt });
+                }
+
+                stacked.Add(new StackedCluster(
+                    cluster.Start,
+                    cluster.Length,
+                    firstOp,
+                    ops.Count - firstOp,
+                    advancePt,
+                    originXPt,
+                    baselinePt));
+            }
+
+            // The same three per-cell reports ShapeCell writes, in the same order and for the same
+            // reasons; §9 adds one entry of its own.
+            ReportBidi(rightToLeft, location);
+            Report(missing, vertAligned: false, location);
+            ReportCjk(cjk, location);
+            ReportVerticalStack(ops.Count, location);
+            return new ShapedVerticalText(ops, stacked, pitchPt, missing);
         }
     }
 
@@ -417,6 +580,36 @@ public sealed class TextShaper : IDisposable
         }
 
         _report.Add(Features.F_TXT_Cjk, FeatureStatus.Unsupported, location, UncoveredCjkDetail);
+    }
+
+    /// <summary>
+    /// FS-06 §9's report for one vertical cell: <c>F-TXT-vertical</c>, <c>rendered</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>rendered</c> and never <c>approximated</c>, for the reason <c>F-TXT-vertalign</c> is: the
+    /// engine does what §9 states, term for term, and the section carries no provisional constant at
+    /// all — so there is no deviation to declare. FS-06's registry lists the feature at M1 with
+    /// status <c>rendered</c>, and FS-09 §3's convert-mode filter drops a faithful entry from a
+    /// conversion report, so a stacked cell costs a reader nothing and <c>--diagnose</c> can still
+    /// say the section ran.
+    /// </para>
+    /// <para>
+    /// <b>Only when something was drawn.</b> The occurrence is counted on emitted ops rather than on
+    /// the call, the way <see cref="DrewAVertAlignRun"/> counts §7's: a cell whose text §6.1 filtered
+    /// away, or whose every cluster was a default-ignorable no face has a glyph for, stacked nothing
+    /// — and a <c>rendered</c> row for it would put a location in the report where nothing was
+    /// placed.
+    /// </para>
+    /// </remarks>
+    /// <param name="opCount">How many ops the stack emitted.</param>
+    /// <param name="location">The cell.</param>
+    private void ReportVerticalStack(int opCount, ReportLocation location)
+    {
+        if (opCount > 0)
+        {
+            _report.Add(Features.F_TXT_Vertical, FeatureStatus.Rendered, location);
+        }
     }
 
     /// <summary>
@@ -849,6 +1042,64 @@ public sealed class TextShaper : IDisposable
         opened = ShapingFont.Open(font.FontBytes);
         _shapingFonts.Add(font.IrFontId, opened);
         return opened;
+    }
+
+    /// <summary>
+    /// The FS-06 §5 metrics of one <c>IrFontId</c>, read on first use.
+    /// </summary>
+    /// <remarks>
+    /// Cached for the reason <see cref="FontFor"/> is, and it matters more here: reading metrics
+    /// parses the whole font file, and FS-06 §9 needs an <c>Ascent</c> and a line height for every
+    /// stacked cell — so a sheet of rotated cells would otherwise re-parse one face per cell. The
+    /// record is immutable and the read is a pure function of the font's bytes, so a cached one and
+    /// a fresh one are the same answer (FS-00 §3 R4).
+    /// </remarks>
+    private FontMetrics MetricsFor(ResolvedFont font)
+    {
+        if (_metrics.TryGetValue(font.IrFontId, out FontMetrics? read))
+        {
+            return read;
+        }
+
+        read = FontMeasurement.ReadMetrics(font);
+        _metrics.Add(font.IrFontId, read);
+        return read;
+    }
+
+    /// <summary>
+    /// <see cref="ShapeVertical"/>'s boundary check — the same three questions
+    /// <see cref="Validate"/> asks of a styled run, plus FS-06 §9's own two inputs.
+    /// </summary>
+    /// <remarks>
+    /// The origin is checked for the reason the size is: a non-finite coordinate is not caught by
+    /// anything downstream — it is added to every baseline and every x — and the IR validator would
+    /// then report a non-finite value from a stage that had already returned successfully.
+    /// </remarks>
+    /// <param name="font">The family and style requested.</param>
+    /// <param name="sizePt">The em size in points.</param>
+    /// <param name="origin">FS-06 §9's stack top and stack axis.</param>
+    private static void ValidateVertical(FontKey font, double sizePt, VerticalStackOrigin origin)
+    {
+        if (string.IsNullOrWhiteSpace(font.Family))
+        {
+            throw new ArgumentException("A vertical stack's font request carries no family name.", nameof(font));
+        }
+
+        if (!double.IsFinite(sizePt) || sizePt <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(sizePt),
+                sizePt,
+                "A vertical stack's font size must be a finite number greater than zero.");
+        }
+
+        if (!double.IsFinite(origin.StackTopPt) || !double.IsFinite(origin.AxisXPt))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(origin),
+                origin,
+                "A vertical stack's top and axis must both be finite numbers (FS-06 §9).");
+        }
     }
 
     /// <summary>

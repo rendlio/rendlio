@@ -63,4 +63,30 @@ internal static class ShapedIr
     /// <returns>The canonical bytes — UTF-8, no BOM, LF endings, one trailing LF.</returns>
     internal static byte[] Canonical(FontResolver fonts, params ShapedLine[] lines) =>
         IrJson.WriteUtf8(Document(fonts, lines));
+
+    /// <summary>Builds the carrier document around one FS-06 §9 vertical stack.</summary>
+    /// <remarks>
+    /// A second overload rather than a conversion to <see cref="ShapedLine"/>, because the two are
+    /// not the same thing in the one way that matters to a golden: a segment's ops are
+    /// line-relative and a stack's are already in the caller's coordinates (FS-06 §9's
+    /// <c>stackTop</c> and axis are inputs), so a shim that wrapped one as the other would put a
+    /// translation nobody asked for between the shaper and the bytes.
+    /// </remarks>
+    /// <param name="fonts">The resolver whose faces the ops index.</param>
+    /// <param name="stack">The shaped stack, whose ops go on the one page in stack order.</param>
+    /// <returns>The document.</returns>
+    internal static DocumentIr Document(FontResolver fonts, ShapedVerticalText stack) =>
+        new(
+            IrJson.IrVersion,
+            new IrMeta(CarrierEngineVersion, EmptySha256, Deterministic: true, Title: null),
+            fonts.ToIrFonts(),
+            [],
+            [new IrPage(IrValidator.MinPageSidePt, IrValidator.MinPageSidePt, [.. stack.Ops])]);
+
+    /// <summary>Serializes one vertical stack's carrier document to canonical IR bytes.</summary>
+    /// <param name="fonts">The resolver whose faces the ops index.</param>
+    /// <param name="stack">The shaped stack.</param>
+    /// <returns>The canonical bytes — UTF-8, no BOM, LF endings, one trailing LF.</returns>
+    internal static byte[] Canonical(FontResolver fonts, ShapedVerticalText stack) =>
+        IrJson.WriteUtf8(Document(fonts, stack));
 }

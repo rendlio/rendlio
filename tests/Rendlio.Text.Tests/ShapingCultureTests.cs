@@ -126,7 +126,7 @@ public sealed class ShapingCultureTests
     /// The kerned pair and the ligature give advances that are not round numbers; the second run
     /// is a different script and a different style, so a second font id and a second set of
     /// metrics; the Han character is the missing-glyph path. Through
-    /// <see cref="ShapedIr.Canonical"/>, so what is compared is FS-08 §6's canonical form — the
+    /// <see cref="ShapedIr.Canonical(FontResolver, ShapedLine[])"/>, so what is compared is FS-08 §6's canonical form — the
     /// serializer a golden is written with — and not a rendering this test invented.
     /// </remarks>
     private static byte[] ShapeToCanonicalIr()

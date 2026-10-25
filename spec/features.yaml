@@ -190,7 +190,7 @@ features:
   - { id: F-TXT-system-fonts,     area: TXT, title: "opt-in system font lookup",                                milestone: M1,  fs: FS-06, fixtures: [TXT/resolve-fonts-dir] }
   - { id: F-TXT-underline,        area: TXT, title: "underline single/double/accounting variants",              milestone: M1,  fs: FS-06 }
   - { id: F-TXT-vertalign,        area: TXT, title: "superscript/subscript runs",                               milestone: M1,  fs: FS-06, fixtures: [TXT/vertalign-super-sub] }
-  - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06 }
+  - { id: F-TXT-vertical,         area: TXT, title: "vertical stacked text (rotation 255)",                     milestone: M1,  fs: FS-06, fixtures: [TXT/vertical-255] }
 
   # --- PDF (FS-07, FS-08, FS-14) ---
   - { id: F-PDF-17,             area: PDF, title: "PDF 1.7 baseline output",                              milestone: M1,  fs: FS-07 }

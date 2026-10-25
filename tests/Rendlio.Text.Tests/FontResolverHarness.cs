@@ -125,6 +125,32 @@ internal sealed class ShaperRun : IDisposable
     internal ShapedLine ShapeText(string text, string family = ShapedRuns.BundledFamily) =>
         Shape(ShapedRuns.Of(text, family));
 
+    /// <summary>
+    /// Stacks one cell's text vertically at <see cref="TestLocations.Cell"/> — FS-06 §9.
+    /// </summary>
+    /// <remarks>
+    /// The origin defaults to the fixture's own two numbers so that a unit assertion and the
+    /// fixture's golden are talking about the same stack, and the colour and size are
+    /// <see cref="ShapedRuns"/>' for the same reason its horizontal runs use them.
+    /// </remarks>
+    /// <param name="text">The cell's text, as stored.</param>
+    /// <param name="family">The family to request.</param>
+    /// <param name="sizePt">The em size the cell asks for.</param>
+    /// <param name="origin">FS-06 §9's stack top and stack axis.</param>
+    /// <returns>The shaped stack.</returns>
+    internal ShapedVerticalText ShapeVertical(
+        string text,
+        string family = ShapedRuns.BundledFamily,
+        double sizePt = ShapedRuns.SizePt,
+        VerticalStackOrigin? origin = null) =>
+        Shaper.ShapeVertical(
+            text,
+            new FontKey(family, Bold: false, Italic: false),
+            sizePt,
+            ShapedRuns.Rgba,
+            origin ?? ShapedRuns.StackOrigin,
+            TestLocations.Cell);
+
     /// <summary>Every warning of one code, in report order.</summary>
     /// <param name="code">The warning code.</param>
     /// <returns>The warnings.</returns>
@@ -161,6 +187,13 @@ internal static class ShapedRuns
     /// carrying a default instead of the run's would be visible in a golden.
     /// </summary>
     internal const uint Rgba = 0x1A2B3CFFu;
+
+    /// <summary>
+    /// The FS-06 §9 stack origin these suites stack at — the fixture's own two numbers, so a unit
+    /// assertion and <c>spec/fixtures/TXT/vertical-255</c>'s golden describe one stack.
+    /// </summary>
+    internal static VerticalStackOrigin StackOrigin { get; } =
+        new(TextFixtures.VerticalStackTopPt, TextFixtures.VerticalAxisXPt);
 
     /// <summary>One styled run.</summary>
     /// <param name="text">The text, as a workbook would store it.</param>
