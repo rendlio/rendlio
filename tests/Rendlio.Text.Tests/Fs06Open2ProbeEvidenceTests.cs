@@ -77,6 +77,32 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// </summary>
     private const double CarlitoUnitsPerEm = 2048.0;
 
+    /// <summary>
+    /// Arial's and Times New Roman's <em>shared</em> summed vertical extent in design units:
+    /// 1854 + 434 + 67 and 1825 + 443 + 87, both over a 2048 em. This equality is the whole of
+    /// record §8's argument and of the sentence FS-06 §5 now carries — "both sum to 2355 design
+    /// units over a 2048 em" — so
+    /// <see cref="The_derivation_cannot_distinguish_two_faces_with_one_summed_extent_FS06_OPEN2"/>
+    /// asserts it directly rather than only asserting what follows from it.
+    /// </summary>
+    /// <remarks>
+    /// The consequence alone is not a proxy for the premise. FS-06 §5 ceils the line height to a
+    /// whole pixel, so a face whose extent differs by a design unit or two still derives the same
+    /// row height at every size in <see cref="Readings"/> — measured: moving Times' <c>lineGap</c>
+    /// from 87 to 88 makes the two sums 2355 and 2356 and leaves the per-size equality loop green.
+    /// A trio mistyped here, or corrected in one document and not the other, would then read as a
+    /// demonstration of a claim the numbers no longer support.
+    /// </remarks>
+    private const double ArialTimesSummedExtentDu = 2355.0;
+
+    /// <summary>
+    /// The em <see cref="DesignMetrics"/> states its trios over, and the one both faces of record §8
+    /// declare. Not <see cref="CarlitoUnitsPerEm"/> under another name: that one is the vendored
+    /// face's and moves if the face is revendored, where this is a property of the two faces being
+    /// cited.
+    /// </summary>
+    private const double DesignUnitsPerEm = 2048.0;
+
     /// <summary>The spreadsheetml main namespace, which none of these parts declare a prefix for.</summary>
     private static readonly XNamespace Main =
         "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -257,6 +283,26 @@ public sealed class Fs06Open2ProbeEvidenceTests
 
         arial.Ascent.ShouldNotBe(times.Ascent, "the two faces really do differ in what they declare.");
 
+        // The premise, before what follows from it. §5's ceiling absorbs a design unit or two, so
+        // the per-size loop below stays green even where the two sums part company — see
+        // ArialTimesSummedExtentDu. Exact equality is right here rather than a tolerance: every
+        // term is a whole number of 2048ths, which is a dyadic rational and therefore exact in
+        // binary floating point, so a mistyped trio moves this by at least 1/2048 and never by a
+        // representation error.
+        double summedExtentEm = ArialTimesSummedExtentDu / DesignUnitsPerEm;
+
+        (arial.Ascent + arial.Descent + arial.LineGap).ShouldBe(
+            summedExtentEm,
+            $"Arial's hhea 1854/−434/67 must sum to {ArialTimesSummedExtentDu} design units over a "
+            + "2048 em — the number record §8 and FS-06 §5 both state, and the only reason §5 "
+            + "cannot tell this face from Times New Roman.");
+
+        (times.Ascent + times.Descent + times.LineGap).ShouldBe(
+            summedExtentEm,
+            $"Times New Roman's hhea 1825/−443/87 must sum to the same {ArialTimesSummedExtentDu} "
+            + "design units as Arial's. If the two ever part company, OPEN-2 (b) is no longer a "
+            + "finding about the rule's shape and record §8 has to be re-derived.");
+
         foreach ((double sizePt, _, _, _) in Readings)
         {
             FontMeasurement.DefaultRowHeightPt(arial, sizePt).ShouldBe(
@@ -276,24 +322,30 @@ public sealed class Fs06Open2ProbeEvidenceTests
         // compiler and no format gate can see them. A number wrong in either is not a typo: the
         // record IS the evidence FS-06 §5 and FS-03 §3.1/OPEN-3 now cite, and the README is what a
         // reader arriving at the workbooks first will believe.
+        //
+        // Matched as whole table ROWS and not as substrings of the document. A bare
+        // ShouldContain(devicePx) is worth nothing here: "25" occurs 46 times in the record — in
+        // 2500, in every sha256, in the years — so the device-pixel column, which is the single
+        // column §7's whole model rests on, could be wrong in every row and this test would pass.
+        // Measured, before this was tightened: moving the record's 18 pt row from 54 to 55 device
+        // px left the suite green, while the same edit to the README reddened it. Binding the four
+        // cells to each other removes the difference between the two documents.
         foreach (string document in new[] { ProbeRecord, FixtureReadme })
         {
-            string text = Normalised(TextRepoPaths.Doc(document));
-
-            foreach ((double sizePt, _, decimal storedPt, int devicePx) in Readings)
-            {
-                string twips = (storedPt * 20m).ToString("0.##", CultureInfo.InvariantCulture);
-
-                text.ShouldContain(
-                    twips,
-                    customMessage:
-                        $"{document} no longer states the {sizePt} pt reading in twips ({twips}).");
-                text.ShouldContain(
-                    devicePx.ToString(CultureInfo.InvariantCulture),
-                    customMessage:
-                        $"{document} no longer states the {sizePt} pt reading's device-pixel count "
-                        + $"({devicePx} at {AuthoringDpi} dpi).");
-            }
+            ReadingTable(TextRepoPaths.Doc(document), document).ShouldBe(
+                Readings.Select(static reading => (
+                    SizePt: reading.SizePt.ToString("0.##", CultureInfo.InvariantCulture),
+                    StoredPt: reading.StoredPt.ToString(CultureInfo.InvariantCulture),
+                    Twips: (reading.StoredPt * 20m).ToString("0.##", CultureInfo.InvariantCulture),
+                    DevicePx: reading.DevicePx.ToString(CultureInfo.InvariantCulture))),
+                $"{document}'s reading table no longer states the readings the committed bytes "
+                + "carry, row for row. The four bound columns are the size, Excel's stored "
+                + "@defaultRowHeight, that height in twips, and its device-pixel count at "
+                + $"{AuthoringDpi} dpi; the derived columns between them are checked by "
+                + $"{nameof(Every_reading_is_a_whole_number_of_device_pixels_at_the_authoring_dpi_FS06_OPEN2)} "
+                + $"and {nameof(The_padding_these_readings_imply_is_neither_two_nor_constant_FS06_OPEN2)}. "
+                + "If a fixture was re-authored, both documents move together — and note the DPI it "
+                + "was re-authored at, which is part of the reading.");
         }
     }
 
@@ -437,9 +489,9 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// <returns>The metrics record.</returns>
     private static FontMetrics DesignMetrics(int ascender, int descender, int lineGap) =>
         new(
-            Ascent: ascender / 2048.0,
-            Descent: -descender / 2048.0,
-            LineGap: Math.Max(0, lineGap) / 2048.0,
+            Ascent: ascender / DesignUnitsPerEm,
+            Descent: -descender / DesignUnitsPerEm,
+            LineGap: Math.Max(0, lineGap) / DesignUnitsPerEm,
             CapHeight: 0.7,
             XHeight: 0.5,
             UnderlinePos: -0.1,
@@ -510,6 +562,74 @@ public sealed class Fs06Open2ProbeEvidenceTests
     /// <param name="name">The attribute's local name — none of these are namespaced.</param>
     /// <returns>The value, or <see langword="null"/>.</returns>
     private static string? Attribute(XElement? element, string name) => element?.Attribute(name)?.Value;
+
+    /// <summary>
+    /// The eight readings as one document states them, out of the single Markdown table in it whose
+    /// header names both <c>twips</c> and <c>device px</c> — the record §6's table and the fixture
+    /// README's, which carry the same eight columns.
+    /// </summary>
+    /// <param name="text">The document text.</param>
+    /// <param name="document">The document's repo-relative path, for the failure messages.</param>
+    /// <returns>
+    /// The four bound cells of each data row, in the order the table writes them: the size, Excel's
+    /// stored height, that height in twips, and the device-pixel count. The derived columns between
+    /// twips and device px are deliberately not returned — they are arithmetic over these, and the
+    /// tests that own them recompute rather than compare text.
+    /// </returns>
+    /// <remarks>
+    /// The header is what locates the table, rather than a section number or a line offset: the
+    /// record has a second eight-column table of size-keyed numbers (§3's pad-5-versus-pad-2
+    /// comparison, whose second column is <c>lineHeightPt</c> and not a reading), so a parser keyed
+    /// on shape alone would silently measure the wrong one. Both headers are asserted unique.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">
+    /// The document carries no such table, or carries more than one.
+    /// </exception>
+    private static (string SizePt, string StoredPt, string Twips, string DevicePx)[] ReadingTable(
+        string text,
+        string document)
+    {
+        string[] lines = [.. text.Split('\n').Select(static line => line.Trim())];
+
+        int[] headers =
+        [
+            .. Enumerable.Range(0, lines.Length).Where(index =>
+                lines[index].StartsWith('|')
+                && lines[index].Contains("twips", StringComparison.Ordinal)
+                && lines[index].Contains("device px", StringComparison.Ordinal))
+        ];
+
+        if (headers.Length != 1)
+        {
+            throw new InvalidOperationException(
+                $"{document}: expected exactly one table whose header names both 'twips' and "
+                + $"'device px' — the eight readings — and found {headers.Length}.");
+        }
+
+        // Past the header and its `|---|` separator, then every row until the table ends.
+        return
+        [
+            .. lines.Skip(headers[0] + 2)
+                .TakeWhile(static line => line.StartsWith('|'))
+                .Select(line =>
+                {
+                    string[] cells =
+                    [
+                        .. line.Trim('|').Split('|').Select(static cell => cell.Trim())
+                    ];
+
+                    if (cells.Length < 4)
+                    {
+                        throw new InvalidOperationException(
+                            $"{document}: the reading table has a row of {cells.Length} cells; the "
+                            + "size, the stored height, the twips and the device pixels are four "
+                            + "distinct columns.");
+                    }
+
+                    return (cells[0], cells[1], cells[2], cells[^1]);
+                })
+        ];
+    }
 
     /// <summary>
     /// A document with every run of whitespace collapsed to one space, so a claim can be matched as
