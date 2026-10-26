@@ -24,7 +24,11 @@ public sealed class SidecarIntakeTests
     {
         using var corpus = new TestCorpus();
         WriteSidecar(corpus, "PUB-0001", Lf(Valid("PUB-0001")));
-        WriteSidecar(corpus, "PUB-0002", Crlf(Valid("PUB-0002")));
+        string windows = WriteSidecar(corpus, "PUB-0002", Crlf(Valid("PUB-0002")));
+
+        // Self-check: the whole point of writing these bytes by hand is that one of the two files
+        // really carries CR on disk. Normalised away, this test would pass having compared LF to LF.
+        File.ReadAllBytes(windows).ShouldContain((byte)'\r');
 
         ToolRun run = corpus.Validate();
 
@@ -61,7 +65,12 @@ public sealed class SidecarIntakeTests
         // Every Windows editor that offers "UTF-8" writes one. The repo's own tree forbids it
         // (RepoEncodingHygieneTests) and a sidecar is not in the repo's tree.
         using var corpus = new TestCorpus();
-        WriteSidecar(corpus, "PUB-0001", Lf(Valid("PUB-0001")), bom: true);
+        string sidecar = WriteSidecar(corpus, "PUB-0001", Lf(Valid("PUB-0001")), bom: true);
+
+        // Self-check, and the one this file's helper gets wrong most easily: GetBytes never emits a
+        // preamble, so a BOM that was asked for and not written leaves this test asserting that an
+        // ordinary sidecar validates — which four other tests already say.
+        File.ReadAllBytes(sidecar).Take(3).ShouldBe(Encoding.UTF8.GetPreamble());
 
         ToolRun run = corpus.Validate();
 
@@ -121,7 +130,12 @@ public sealed class SidecarIntakeTests
     /// Writes an entry whose sidecar bytes are exactly the ones given, past the LF-and-no-BOM
     /// normalisation <see cref="TestCorpus.Write"/> applies.
     /// </summary>
-    private static void WriteSidecar(TestCorpus corpus, string id, string sidecar, bool bom = false)
+    /// <param name="corpus">The tree to write into.</param>
+    /// <param name="id">The entry directory's name, which is also the id.</param>
+    /// <param name="sidecar">The sidecar text, line endings included.</param>
+    /// <param name="bom">Whether to prefix a UTF-8 byte-order mark.</param>
+    /// <returns>The path the sidecar was written to.</returns>
+    private static string WriteSidecar(TestCorpus corpus, string id, string sidecar, bool bom = false)
     {
         corpus.Write(CorpusScanner.PublicTierDirectory, id, sidecar: null, Workbook);
 
@@ -131,8 +145,13 @@ public sealed class SidecarIntakeTests
         byte[] body = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(sidecar);
         byte[] bytes = bom ? [.. Encoding.UTF8.GetPreamble(), .. body] : body;
 
-        File.WriteAllBytes(
-            Path.Combine(corpus.Root, CorpusScanner.PublicTierDirectory, id, CorpusScanner.SidecarFileName),
-            bytes);
+        string path = Path.Combine(
+            corpus.Root,
+            CorpusScanner.PublicTierDirectory,
+            id,
+            CorpusScanner.SidecarFileName);
+        File.WriteAllBytes(path, bytes);
+
+        return path;
     }
 }
