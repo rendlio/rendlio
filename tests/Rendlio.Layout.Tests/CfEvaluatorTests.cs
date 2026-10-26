@@ -61,6 +61,36 @@ public sealed class CfEvaluatorTests
     }
 
     [Fact]
+    public void The_pre_pass_is_handed_the_sheets_own_x14_carriers()
+    {
+        // The other half of the seam's contract. FS-01 §3 parses the x14 side into
+        // Sheet.ConditionalFormattingExtensions and hands it over unmerged, and §1's twin key is
+        // read off those carriers — so a Collect that passed an empty list would leave the merge
+        // child with nothing to match and no call site to blame. None of the four committed
+        // workbooks carries an extLst (asserted below, so this is not a test of an empty list
+        // against an empty list), which is why the carrier here is hand-built.
+        CfRunResult run = CfRun.Of(CfFixtureNames.PriorityStop);
+        run.Sheet.ConditionalFormattingExtensions.ShouldBeEmpty();
+
+        var twin = new CfRuleExtension(
+            Id: "{00000000-0000-0000-0000-000000000001}",
+            Type: CfRuleType.DataBar,
+            Ranges: [new CellRange(new CellRef(1, 2), new CellRef(4, 2))],
+            DataBar: null,
+            CarriesUnreadContent: false);
+        var spy = new RecordingTwinMerge();
+
+        var evaluator = CfEvaluator.Create(
+            run.Sheet with { ConditionalFormattingExtensions = [twin] },
+            run.Styles,
+            new ReportBuilder(CfWarnings.Messages),
+            spy);
+
+        spy.Twins.ShouldBe([twin]);
+        evaluator.Rules.Count.ShouldBe(19);
+    }
+
+    [Fact]
     public void Evaluating_the_same_sheet_twice_gives_identical_output()
     {
         // FS-00 §3 R4: "given identical input bytes + options, the IR is byte-identical". Compared
