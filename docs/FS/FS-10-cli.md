@@ -119,7 +119,7 @@ The `RENDLIO_MAX_*` rows of the FS-12 §5 registry **other than** `RENDLIO_TIMEO
 | `--reference-date` | `referenceDate` | string, `yyyy-MM-dd` |
 | `--deterministic` | `deterministic` | boolean |
 | `--timeout` | `timeoutSeconds` | integer seconds |
-| `--max-memory` | `maxMemoryMb` | integer megabytes, or `null` when no cap is in force (the row's *default* is OPEN-3's; this table fixes only the key and the value shape) |
+| `--max-memory`, `RENDLIO_MAX_MEMORY` | `maxMemoryBytes` | integer **bytes**, or `null` when no cap is in force. Bytes and not the flag's megabytes because `RENDLIO_MAX_MEMORY` is a byte count (FS-12 §5) and megabytes cannot carry it without rounding, which an echo of *effective* values may not do. The row's default is OPEN-3's; this table fixes the key and the value shape only |
 | `--license`, `RENDLIO_LICENSE` | `licenseMode` | `"licensed:<tier>"` \| `"evaluation"` (FS-15 §12) |
 | `RENDLIO_SANDBOX` | `sandbox` | boolean |
 
@@ -137,7 +137,7 @@ A row added to §2 is a row added to this table, in the same edit. Before first 
 For `rendlio sheets convert book.xlsm -o book.pdf --format pdfa --deterministic --reference-date 2026-08-19 --max-memory 512 --report report.json --quiet`:
 
 ```json
-{"culture":"en-US","deterministic":true,"dpi":150,"fontsDirs":[],"format":"pdfa","licenseMode":"evaluation","maxMemoryMb":512,"pages":"all","pngPattern":"{stem}-{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":null,"timeoutSeconds":300,"useSystemFonts":false}
+{"culture":"en-US","deterministic":true,"dpi":150,"fontsDirs":[],"format":"pdfa","licenseMode":"evaluation","maxMemoryBytes":536870912,"pages":"all","pngPattern":"{stem}-{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":null,"timeoutSeconds":300,"useSystemFonts":false}
 ```
 
 Both paths, the report destination and `--quiet` are absent — the three exclusion classes, visible in one line.
