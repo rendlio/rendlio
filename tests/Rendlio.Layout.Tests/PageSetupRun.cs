@@ -139,7 +139,7 @@ internal static class PageSetupRun
 
     /// <summary>The envelope a §5-only run ends with.</summary>
     /// <returns>The envelope.</returns>
-    private static ReportEnvelope Envelope() => new(
+    internal static ReportEnvelope Envelope() => new(
         new EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(new string('0', 64), 0, "input.xlsx"),
         new JsonObject { ["deterministic"] = true },
