@@ -35,6 +35,13 @@
          tests/Rendlio.Ooxml.Tests beside the package helpers (CfFixtures.cs); FS-04 owns what the
          workbooks are for, and that project owns how a package is put together. Same split as the
          TXT fixtures and tests/Rendlio.Text.Tests. -->
+    <!-- The LAY fixture tests assert FS-03 §5 against a committed workbook, so they need a real
+         parse to turn those bytes into a WorkbookModel. Rendlio.Ooxml is stage 1 and Rendlio.Layout
+         is stage 5 (FS-00 §4), so this reference runs DOWNWARD in pipeline order exactly as the
+         library's own do — the direction FS-00 §4 constrains. The library itself references
+         nothing of the sort and Fs03SeamContractTests keeps it that way; this edge exists only so
+         the fixture's input can be read the way the engine will read it, rather than re-implemented
+         here from the XML. -->
     <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 

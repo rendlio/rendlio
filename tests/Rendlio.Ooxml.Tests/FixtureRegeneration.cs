@@ -108,6 +108,18 @@ public sealed class FixtureRegeneration
             static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), TextFixtures.Build(fixture)));
 
     /// <summary>
+    /// The same opt-in for the FS-03 LAY fixtures. One workbook per directory, like the PARSE
+    /// generator. Their expectations live in <c>tests/Rendlio.Layout.Tests</c> — FS-03 owns what the
+    /// workbooks are for; this project owns only how a package is put together.
+    /// </summary>
+    [Fact]
+    public void Rewrites_the_LAY_fixtures_only_when_asked() =>
+        Rewrite(
+            LayoutFixtures.All,
+            LayoutFixtures.All,
+            static fixture => File.WriteAllBytes(RepoPaths.FixtureInput(fixture), LayoutFixtures.Build(fixture)));
+
+    /// <summary>
     /// Asserts a directory for every fixture in <c>present</c>, and under the opt-in rewrites the
     /// bytes of those in <c>writable</c> — the subset whose input belongs in the tree.
     /// </summary>

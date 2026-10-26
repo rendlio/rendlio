@@ -1,0 +1,146 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json.Nodes;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>
+/// Reads a committed LAY fixture the way the engine will — container guards, part graph, workbook
+/// model — and then resolves each of its sheets through FS-03 §5.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Two report builders, and that is the point.</b> The parse gets one and the resolution gets
+/// another, so an assertion about what §5 contributed cannot be satisfied — or spoiled — by an entry
+/// FS-01 recorded for the same workbook. Several of these tests assert <em>silence</em> (§5.5's four
+/// ignored attributes, §10's whole list), and a shared accumulator would make every one of them read
+/// the parse's faithful entries as their own.
+/// </para>
+/// <para>
+/// The parse is asserted too, but only for what it has to be for the layout claims to mean anything:
+/// the model has to have been built, and the fixture has to be ordinary input rather than one whose
+/// bytes the guards refused.
+/// </para>
+/// </remarks>
+internal sealed record LayoutFixtureRunResult(
+    WorkbookModel Workbook,
+    CompatibilityReport ParseReport,
+    IReadOnlyList<PageSetupRunResult> Sheets)
+{
+    /// <summary>One sheet's resolution, by the name the workbook gives it.</summary>
+    /// <param name="name">The sheet name.</param>
+    /// <returns>The outcome.</returns>
+    internal PageSetupRunResult Sheet(string name)
+    {
+        int index = Enumerable.Range(0, Workbook.Sheets.Count)
+            .Single(candidate => string.Equals(Workbook.Sheets[candidate].Name, name, StringComparison.Ordinal));
+
+        return Sheets[index];
+    }
+}
+
+/// <summary>Runs a committed LAY fixture end to end, from container bytes to resolved page setups.</summary>
+internal static class LayoutFixtureRun
+{
+    /// <summary>
+    /// The warning tables a run of one of these workbooks can need: FS-12's guards, FS-01's parse and
+    /// styles, FS-02's number formats, and FS-03's own. FS-11's is absent because nothing in the
+    /// parse can raise a W6xxx — <c>Rendlio.Ooxml</c> does not reference <c>Rendlio.Recalc</c> at all
+    /// — and a table carrying a code no code path emits would say nothing.
+    /// </summary>
+    internal static WarningMessageTable ParseMessages { get; } = SecurityWarnings.Messages
+        .Combine(ParseWarnings.Messages)
+        .Combine(NumberFormatMessages.Messages);
+
+    /// <summary>The absolute path of a fixture's committed <c>input.xlsx</c>.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The path.</returns>
+    internal static string InputPath(string fixture) => Path.Combine(
+        RepoPaths.Root,
+        "spec",
+        "fixtures",
+        fixture.Replace('/', Path.DirectorySeparatorChar),
+        "input.xlsx");
+
+    /// <summary>One part of a fixture's container, as text.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="part">The entry name, e.g. <c>xl/worksheets/sheet1.xml</c>.</param>
+    /// <returns>The part's content.</returns>
+    /// <remarks>
+    /// Reading the bytes directly, beside the parse rather than through it, is what makes a silence
+    /// assertion non-vacuous: "this attribute produced no report entry" says nothing unless the file
+    /// is known to state the attribute in the first place.
+    /// </remarks>
+    internal static string Part(string fixture, string part)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(InputPath(fixture));
+        ZipArchiveEntry entry = archive.GetEntry(part).ShouldNotBeNull($"{fixture} has no part '{part}'");
+
+        using Stream bytes = entry.Open();
+        using var text = new StreamReader(bytes, Encoding.UTF8);
+        return text.ReadToEnd();
+    }
+
+    /// <summary>Reads a fixture and resolves every sheet in it.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id, e.g. <c>LAY/paper-orientation</c>.</param>
+    /// <returns>The outcome.</returns>
+    internal static LayoutFixtureRunResult Read(string fixture)
+    {
+        string path = InputPath(fixture);
+
+        File.Exists(path).ShouldBeTrue(path);
+
+        byte[] container = File.ReadAllBytes(path);
+        var parse = new ReportBuilder(ParseMessages);
+        WorkbookModel workbook;
+
+        using (var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None))
+        using (var package = GuardedPackage.Open(path, governor))
+        {
+            var graph = OpcPartGraph.Build(package, governor, parse);
+            workbook = WorkbookReader.Read(package, graph, governor, parse);
+
+            // workbook.xml names the sheets; the print markup lives in each worksheet part, so the
+            // sheets have to be streamed as well or Sheet.Print is null for every one of them. Parts
+            // are matched to sheets by position among the worksheet relationships, the shortcut
+            // Rendlio.Ooxml.Tests' own WorksheetRun takes and for the same reason: FS-01 §4.1 has no
+            // member for the r:id that binds them. Sound for these fixtures, whose `sheets` order and
+            // worksheet relationships agree by construction.
+            var budget = UsedRangeBudget.For(ResourceLimits.Defaults);
+            List<OpcPart> parts =
+            [
+                .. graph.OfRole(PartRole.Worksheet)
+                    .Where(static part => part.Part is not null)
+                    .Select(static part => part.Part!),
+            ];
+
+            int at = 0;
+            List<Sheet> sheets = [];
+            foreach (Sheet sheet in workbook.Sheets)
+            {
+                sheets.Add(sheet.Kind == SheetKind.Worksheet && at < parts.Count
+                    ? WorksheetReader.Read(package, graph, governor, parse, budget, sheet, parts[at++])
+                    : sheet);
+            }
+
+            workbook = workbook with { Sheets = sheets };
+        }
+
+        return new LayoutFixtureRunResult(
+            workbook,
+            parse.Build(Envelope(container)),
+            [.. workbook.Sheets.Select(PageSetupRun.Resolve)]);
+    }
+
+    private static ReportEnvelope Envelope(byte[] container) => new(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(new string('0', 64), container.Length, "input.xlsx"),
+        new JsonObject { ["deterministic"] = true },
+        ReportMode.Diagnose,
+        PageCount: 0,
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero);
+}
