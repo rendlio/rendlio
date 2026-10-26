@@ -9,11 +9,20 @@ namespace Rendlio.Ooxml.Tests;
 /// tests read, and this type exists so they can be rebuilt and inspected rather than excavated.
 /// </summary>
 /// <remarks>
-/// <see cref="DataBarClassicDefaults"/> is an <b>oracle-probe input</b>, not a render fixture: its
-/// job is to be opened by licensed desktop Excel and printed, so the five FS-04 §1 attributes that
-/// only ever get a default on the <c>x14:dataBar</c> element can be observed on a classic
-/// <c>dataBar</c> that has no x14 twin. See
-/// <c>docs/internal/oracle-probes/FS-04-open-9.md</c> for the run and the readings.
+/// <para><see cref="DataBarClassicDefaults"/> is an <b>oracle-probe input</b>, not a render
+/// fixture: its job is to be opened by licensed desktop Excel and printed, so the five FS-04 §1
+/// attributes that only ever get a default on the <c>x14:dataBar</c> element can be observed on a
+/// classic <c>dataBar</c> that has no x14 twin. See
+/// <c>docs/internal/oracle-probes/FS-04-open-9.md</c> for the run and the readings.</para>
+/// <para>The other four are <b>evaluation</b> fixtures for FS-04 §3, §5.3 and the detection rows
+/// of §5 and §Scope. Their expectations live in <c>tests/Rendlio.Layout.Tests</c>, not here — FS-04
+/// owns what these workbooks are <em>for</em>, and this project owns only how a package is put
+/// together. Same split, and the same reason, as <see cref="TextFixtures"/> and
+/// <c>tests/Rendlio.Text.Tests</c>.</para>
+/// <para><b>No theme part in any of them.</b> None references a theme colour or a scheme font, so a
+/// theme would be a part nothing reads — and a hand-written theme is the single most expensive
+/// mistake this tree has made (<c>spec/fixtures/README.md</c> §3). <see cref="DataBarClassicDefaults"/>
+/// is the precedent: no theme part, opens cleanly.</para>
 /// </remarks>
 internal static class CfFixtures
 {
@@ -27,6 +36,36 @@ internal static class CfFixtures
 
     /// <summary>The sheet name <see cref="DataBarClassicDefaults"/> declares.</summary>
     internal const string DataBarSheet = "Bars";
+
+    /// <summary>
+    /// FS-04 §3 — priority order across blocks, <c>stopIfTrue</c> truncation, the one-per-kind
+    /// claiming of step 5, step 6's unresolvable <c>@dxfId</c>, and the merged-cell anchor.
+    /// </summary>
+    internal const string PriorityStop = "CF/priority-stop";
+
+    /// <summary>The sheet name <see cref="PriorityStop"/> declares.</summary>
+    internal const string PriorityStopSheet = "Rules";
+
+    /// <summary>FS-04 §5.3 — the four blank/error rule types against every value class.</summary>
+    internal const string BlanksErrors = "CF/blanks-errors";
+
+    /// <summary>The sheet name <see cref="BlanksErrors"/> declares.</summary>
+    internal const string BlanksErrorsSheet = "Cells";
+
+    /// <summary>FS-04 §5 — an <c>expression</c> rule, detected and reported rather than evaluated.</summary>
+    internal const string ExpressionDetect = "CF/expression-detect";
+
+    /// <summary>The sheet name <see cref="ExpressionDetect"/> declares.</summary>
+    internal const string ExpressionDetectSheet = "Expr";
+
+    /// <summary>
+    /// FS-04 §Scope — a <c>conditionalFormatting</c> block declaring <c>@pivot="1"</c>, whose rules
+    /// are skipped and reported.
+    /// </summary>
+    internal const string PivotDetect = "CF/pivot-detect";
+
+    /// <summary>The sheet name <see cref="PivotDetect"/> declares.</summary>
+    internal const string PivotDetectSheet = "Pivot";
 
     /// <summary>
     /// The fill every one of the four rules states, as an ARGB <c>@rgb</c>. Pure blue is picked so
@@ -83,7 +122,8 @@ internal static class CfFixtures
         ];
 
     /// <summary>Every fixture this generator can produce.</summary>
-    internal static IReadOnlyList<string> All => [DataBarClassicDefaults];
+    internal static IReadOnlyList<string> All =>
+        [DataBarClassicDefaults, PriorityStop, BlanksErrors, ExpressionDetect, PivotDetect];
 
     /// <summary>The four blocks' labels, in document order — what the write-up's tables key on.</summary>
     internal static IReadOnlyList<string> BlockLabels => [.. Blocks.Select(static block => block.Label)];
@@ -95,10 +135,21 @@ internal static class CfFixtures
     internal static byte[] Build(string fixture) => fixture switch
     {
         DataBarClassicDefaults => BuildDataBarClassicDefaults(),
+        PriorityStop => BuildPriorityStop(),
+        BlanksErrors => BuildBlanksErrors(),
+        ExpressionDetect => BuildExpressionDetect(),
+        PivotDetect => BuildPivotDetect(),
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, "Unknown CF fixture."),
     };
 
     private static byte[] BuildDataBarClassicDefaults() =>
+        Package(DataBarSheet, DataBarSheetXml(), MinimalStyles());
+
+    /// <summary>
+    /// The five-part package every CF fixture is: content types, package rels, a workbook naming
+    /// one sheet, the workbook's rels, the sheet, and the styles part its <c>@dxfId</c>s address.
+    /// </summary>
+    private static byte[] Package(string sheetName, string sheetXml, string stylesXml) =>
         TestPackage.Of(
         [
             ("[Content_Types].xml", TestPackage.ContentTypes(
@@ -106,19 +157,20 @@ internal static class CfFixtures
                 ("/xl/worksheets/sheet1.xml", TestPackage.WorksheetType),
                 ("/xl/styles.xml", StylesContentType))),
             ("_rels/.rels", TestPackage.Rels(Rel.Office("rId1", "officeDocument", "xl/workbook.xml"))),
-            ("xl/workbook.xml", Workbook()),
+            ("xl/workbook.xml", Workbook(sheetName)),
             ("xl/_rels/workbook.xml.rels", TestPackage.Rels(
                 Rel.Office("rId1", "worksheet", "worksheets/sheet1.xml"),
                 Rel.Office("rId2", "styles", "styles.xml"))),
-            ("xl/worksheets/sheet1.xml", DataBarSheetXml()),
-            ("xl/styles.xml", MinimalStyles()),
+            ("xl/worksheets/sheet1.xml", sheetXml),
+            ("xl/styles.xml", stylesXml),
         ]);
 
-    // TestPackage.Workbook() hard-codes the sheet name, and this workbook is opened by hand in
-    // Excel — a named sheet is what the probe's screenshots and its `oracle.json` refer to.
-    private static string Workbook() => string.Create(
+    // TestPackage.Workbook() hard-codes the sheet name, and these workbooks are opened by hand in
+    // Excel — a named sheet is what the probe's screenshots and its `oracle.json` refer to, and
+    // what the evaluation fixtures' report locations are asserted against.
+    private static string Workbook(string sheetName) => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{DataBarSheet}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{OfficeDocumentRelationships}"><sheets><sheet name="{sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
 
     private static string DataBarSheetXml()
     {
@@ -239,7 +291,276 @@ internal static class CfFixtures
     /// fill is stated on the rules as <c>@rgb</c>, so the package needs no theme part and the
     /// readings cannot depend on theme resolution.
     /// </summary>
-    private static string MinimalStyles() => string.Create(
+    private static string MinimalStyles(params string[] differentialFormats)
+    {
+        // CT_Stylesheet's sequence puts `dxfs` after `cellStyles`, which is what a desktop Excel
+        // schema check enforces and Rendlio's own depth-keyed walk does not — so the order is
+        // stated here rather than left to whichever reader is looking.
+        string dxfs = differentialFormats.Length == 0
+            ? string.Empty
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<dxfs count="{differentialFormats.Length}">{string.Concat(differentialFormats)}</dxfs>""");
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>{dxfs}</styleSheet>""");
+    }
+
+    /// <summary>
+    /// The five differential formats the evaluation fixtures claim facets through, in <c>dxfs</c>
+    /// index order. Between them they cover all eleven of FS-04 §6's facets exactly once, so a
+    /// claim recorded against the wrong facet cannot hide behind a second dxf that also claims it.
+    /// </summary>
+    /// <remarks>
+    /// <c>CT_Dxf</c>'s sequence is font, numFmt, fill, alignment, border, protection — stated in
+    /// that order below for the reason <see cref="MinimalStyles"/> gives.
+    /// </remarks>
+    private static readonly string[] FacetDxfs =
+    [
+        // 0 — font.bold + fill
+        """<dxf><font><b/></font><fill><patternFill patternType="solid"><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf>""",
+
+        // 1 — fill + border.left
+        """<dxf><fill><patternFill patternType="solid"><bgColor rgb="FFC6EFCE"/></patternFill></fill><border><left style="thin"><color rgb="FF9C0006"/></left></border></dxf>""",
+
+        // 2 — font.italic + font.color
+        """<dxf><font><i/><color rgb="FF9C0006"/></font></dxf>""",
+
+        // 3 — numFmt
+        """<dxf><numFmt numFmtId="165" formatCode="0.00"/></dxf>""",
+
+        // 4 — font.strike + font.underline + border.right/top/bottom
+        """<dxf><font><strike/><u val="single"/></font><border><right style="thin"/><top style="thin"/><bottom style="thin"/></border></dxf>""",
+    ];
+
+    /// <summary>
+    /// <see cref="PriorityStop"/> — FS-04 §3, one column per step it settles.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>A</b> is the priority column: three blocks state seven rules whose priorities
+    /// interleave across them, two of them tied at 2 so the document-order tie-break of step 2 is
+    /// falsifiable, and the <c>containsBlanks</c> at priority 3 carries <c>stopIfTrue</c> so a
+    /// blank cell truncates while a non-blank one runs the whole list. Its <c>expression</c> rule
+    /// sits at priority 1, where it would claim every facet if it matched — which is what makes
+    /// "an expression rule never matches, so it never truncates" something the fixture can
+    /// fail.</para>
+    /// <para><b>B</b> and <b>C</b> are step 5 and §3.4: two <c>dataBar</c>s and two
+    /// <c>colorScale</c>s over B, two <c>iconSet</c>s over C, each pair disagreeing about
+    /// <c>@showValue</c> so which one won is visible; the second bar and the first icon set carry
+    /// <c>stopIfTrue</c>, which ECMA-376 forbids there and §3.4 ignores, so the ordinary rule below
+    /// each of them must still match. <b>D</b> is step 6: a matching rule whose <c>@dxfId</c>
+    /// addresses no record, carrying <c>stopIfTrue</c>, so it truncates a rule that would have
+    /// claimed — "still evaluated for stopIfTrue purposes but applies no formatting" in one cell.
+    /// <b>F1:G1</b> is merged: G1 holds no cell of its own, so a rule evaluated against G1 rather
+    /// than against the anchor would read it as blank and match the opposite rule.</para>
+    /// </remarks>
+    private static byte[] BuildPriorityStop()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:G6"));
+        xml.Append("<sheetData>");
+        xml.Append("""<row r="1"><c r="B1"><v>0</v></c><c r="C1"><v>1</v></c><c r="D1"><v>3</v></c><c r="F1"><v>7</v></c></row>""");
+        xml.Append(
+            """<row r="2"><c r="A2" t="inlineStr"><is><t xml:space="preserve"></t></is></c><c r="B2"><v>5</v></c><c r="C2"><v>2</v></c><c r="D2"><v>4</v></c></row>""");
+        xml.Append(
+            """<row r="3"><c r="A3" t="inlineStr"><is><t xml:space="preserve">   </t></is></c><c r="B3"><v>10</v></c></row>""");
+        xml.Append("""<row r="4"><c r="A4" t="e"><v>#DIV/0!</v></c></row>""");
+        xml.Append("""<row r="5"><c r="A5"><v>5</v></c></row>""");
+        xml.Append("""<row r="6"><c r="A6" t="inlineStr"><is><t>x</t></is></c></row>""");
+        xml.Append("</sheetData>");
+        xml.Append("""<mergeCells count="1"><mergeCell ref="F1:G1"/></mergeCells>""");
+
+        // Block 1 and block 3 both state a rule at priority 2; block 1's comes first in document
+        // order and must therefore win every facet the two contest (§3 step 2's tie-break).
+        xml.Append("""<conditionalFormatting sqref="A1:A6">""");
+        xml.Append("""<cfRule type="expression" dxfId="4" priority="1"><formula>$A1&gt;0</formula></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="2"/>""");
+        xml.Append("""<cfRule type="containsErrors" dxfId="0" priority="7"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="A1:A6">""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="3" stopIfTrue="1"/>""");
+        xml.Append("""<cfRule type="notContainsErrors" dxfId="4" priority="6"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="A1:A6">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="2"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="4"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="B1:B4">""");
+        xml.Append(
+            """<cfRule type="dataBar" priority="10"><dataBar showValue="0"><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule>""");
+        xml.Append(
+            """<cfRule type="colorScale" priority="11"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFF8696B"/><color rgb="FF63BE7B"/></colorScale></cfRule>""");
+        xml.Append(
+            """<cfRule type="dataBar" priority="12" stopIfTrue="1"><dataBar showValue="1"><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/></dataBar></cfRule>""");
+        xml.Append(
+            """<cfRule type="colorScale" priority="13"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF000000"/></colorScale></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="14"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="C1:C3">""");
+        xml.Append(
+            """<cfRule type="iconSet" priority="20" stopIfTrue="1"><iconSet showValue="1"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
+        xml.Append(
+            """<cfRule type="iconSet" priority="21"><iconSet iconSet="3Flags" showValue="0"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet></cfRule>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="3" priority="22"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="D1:D2">""");
+        xml.Append(MissingDxfRule);
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="31"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="F1:G1">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="40"/>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="41"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(PriorityStopSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// The rule whose <c>@dxfId</c> addresses no <c>dxfs</c> record — <see cref="FacetDxfs"/> has
+    /// five, so 99 is out of range by a margin no later edit will close.
+    /// </summary>
+    private const string MissingDxfRule =
+        """<cfRule type="notContainsBlanks" dxfId="99" priority="30" stopIfTrue="1"/>""";
+
+    /// <summary>
+    /// <see cref="BlanksErrors"/> — FS-04 §5.3's four rule types over one column holding every
+    /// value class the section distinguishes.
+    /// </summary>
+    /// <remarks>
+    /// <para>The blank half turns on U+0020 <em>alone</em>: an empty inline string, one space and
+    /// three spaces are blank; a non-breaking space (U+00A0), a tab and <c>" a "</c> are not. Those
+    /// three are what separates §5.3's rule from <c>string.IsNullOrWhiteSpace</c>, which would
+    /// swallow all of them.</para>
+    /// <para>The error half carries all nine kinds FS-04 §2 names. Six of the nine are literals
+    /// desktop Excel will not load from a cached <c>t="e"</c> cell, which is why this workbook's
+    /// ledger verdict is a declared refusal rather than an accident — see its README and
+    /// <c>spec/fixtures/NUM/bool-error</c>, which is the same trade made for the same reason.
+    /// Dropping them would test §5.3's "any Error kind" against two thirds of the kinds.</para>
+    /// <para>None of the four rules carries <c>stopIfTrue</c>, so every cell runs the whole list
+    /// and the matched set is the answer to all four questions at once — which is what makes the
+    /// <c>not…</c> variants testable as exact negations rather than one at a time.</para>
+    /// </remarks>
+    private static byte[] BuildBlanksErrors()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:A21"));
+        xml.Append("<sheetData>");
+
+        // A1 is deliberately absent: FS-01 §4.1 makes a cell that is not there Blank, and §5.3's
+        // first clause is about exactly that cell.
+        xml.Append("""<row r="2"><c r="A2" t="inlineStr"><is><t xml:space="preserve"></t></is></c></row>""");
+        xml.Append("""<row r="3"><c r="A3" t="inlineStr"><is><t xml:space="preserve"> </t></is></c></row>""");
+        xml.Append("""<row r="4"><c r="A4" t="inlineStr"><is><t xml:space="preserve">   </t></is></c></row>""");
+        xml.Append("""<row r="5"><c r="A5" t="inlineStr"><is><t xml:space="preserve">&#160;</t></is></c></row>""");
+        xml.Append("""<row r="6"><c r="A6" t="inlineStr"><is><t xml:space="preserve">&#9;</t></is></c></row>""");
+        xml.Append("""<row r="7"><c r="A7" t="inlineStr"><is><t xml:space="preserve"> a </t></is></c></row>""");
+        xml.Append("""<row r="8"><c r="A8" t="inlineStr"><is><t>a</t></is></c></row>""");
+        xml.Append("""<row r="9"><c r="A9"><v>0</v></c></row>""");
+        xml.Append("""<row r="10"><c r="A10"><v>5</v></c></row>""");
+        xml.Append("""<row r="11"><c r="A11" t="b"><v>0</v></c></row>""");
+        xml.Append("""<row r="12"><c r="A12" t="b"><v>1</v></c></row>""");
+
+        int row = FirstErrorRow;
+        foreach (string literal in ErrorLiterals)
+        {
+            xml.Append(
+                CultureInfo.InvariantCulture,
+                $"""<row r="{row}"><c r="A{row}" t="e"><v>{literal}</v></c></row>""");
+            row++;
+        }
+
+        xml.Append("</sheetData>");
+
+        // One block per type, in §5.3's own order, each at its own priority and its own dxf — so
+        // the matched list for a cell reads directly as which of the four fired.
+        xml.Append("""<conditionalFormatting sqref="A1:A21">""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="0" priority="1"/>""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"/>""");
+        xml.Append("""<cfRule type="containsErrors" dxfId="3" priority="3"/>""");
+        xml.Append("""<cfRule type="notContainsErrors" dxfId="1" priority="4"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(BlanksErrorsSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>The first row of <see cref="BlanksErrors"/>'s error block.</summary>
+    internal const int FirstErrorRow = 13;
+
+    /// <summary>
+    /// The nine error literals FS-04 §2 lists, in that order — the rows from
+    /// <see cref="FirstErrorRow"/> down.
+    /// </summary>
+    internal static IReadOnlyList<string> ErrorLiterals =>
+        ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#SPILL!", "#CALC!"];
+
+    /// <summary>
+    /// <see cref="ExpressionDetect"/> — one <c>expression</c> rule and one ordinary rule over the
+    /// same cells, so "detected, reported, not applied" is separable from "the sheet's CF stopped
+    /// working".
+    /// </summary>
+    private static byte[] BuildExpressionDetect()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:A3"));
+        xml.Append(
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row></sheetData>""");
+
+        // Priority 1, so a matcher that evaluated the formula would claim before anything else
+        // could — and priority 2's claim is what shows it did not.
+        xml.Append("""<conditionalFormatting sqref="A1:A3">""");
+        xml.Append("""<cfRule type="expression" dxfId="0" priority="1"><formula>$A1&gt;1</formula></cfRule>""");
+        xml.Append("</conditionalFormatting>");
+        xml.Append("""<conditionalFormatting sqref="A1:A3">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="2" priority="2"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(ExpressionDetectSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// <see cref="PivotDetect"/> — a <c>@pivot="1"</c> block whose two rules are skipped, beside an
+    /// ordinary block on the neighbouring column whose rule is not.
+    /// </summary>
+    /// <remarks>
+    /// The pivot block's rules take priorities 1 and 2, ahead of the control at 3: a collector that
+    /// kept them would put them first in the sorted list and first in every claim, so the control's
+    /// claim is what shows the block was skipped rather than merely outranked.
+    /// </remarks>
+    private static byte[] BuildPivotDetect()
+    {
+        var xml = new StringBuilder();
+        xml.Append(SheetOpen("A1:B3"));
+        xml.Append(
+            """<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c><c r="B2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c><c r="B3"><v>3</v></c></row></sheetData>""");
+
+        xml.Append("""<conditionalFormatting pivot="1" sqref="A1:A3">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="0" priority="1"/>""");
+        xml.Append("""<cfRule type="containsBlanks" dxfId="2" priority="2"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("""<conditionalFormatting sqref="B1:B3">""");
+        xml.Append("""<cfRule type="notContainsBlanks" dxfId="1" priority="3"/>""");
+        xml.Append("</conditionalFormatting>");
+
+        xml.Append("</worksheet>");
+        return Package(PivotDetectSheet, xml.ToString(), MinimalStyles(FacetDxfs));
+    }
+
+    /// <summary>
+    /// The prologue every evaluation fixture's sheet shares: the root element and the three
+    /// children CT_Worksheet's sequence puts before <c>sheetData</c>.
+    /// </summary>
+    private static string SheetOpen(string dimension) => string.Create(
         CultureInfo.InvariantCulture,
-        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="{Main}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""");
+        $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="{Main}"><dimension ref="{dimension}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>""");
 }

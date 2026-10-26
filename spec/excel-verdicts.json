@@ -2,11 +2,43 @@
   "schemaVersion": 1,
   "workbooks": [
     {
+      "path": "spec/fixtures/CF/blanks-errors/input.xlsx",
+      "sha256": "a29d3e5b6ab7e54aee7f9cf5994ff49ee3ba3277ea246b5cda90fc6eabdcb886",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §4 and spec/fixtures/CF/blanks-errors/README.md §\"Excel verdict\" — two of the nine error kinds FS-04 §2 lists are literals this Excel will not load from a cached t=\"e\" cell (#SPILL!, #CALC!), each isolated by probing it alone against the other seven; every other construct in the package opens on its own, including the U+00A0 and tab inline strings the §5.3 blank test turns on. §5.3's error test is \"any Error kind\", so a fixture that dropped them would assert it against seven of the nine. Same trade, and the same two literals, as spec/fixtures/NUM/bool-error.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/CF/data-bar-classic-defaults/input.xlsx",
       "sha256": "bf213bdba325dc663e75d995ff5d60e5bb897a28cee6c6f73b0583803a922fd0",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "docs/internal/oracle-probes/FS-04-open-9.md — the OPEN-9 probe opened this workbook in desktop Excel and exported it to PDF, then read the same five classic dataBar defaults off the PDF content stream and off Excel's resolved object model; §3.2's 10/90 tripwire is the observation that Excel resolved the file on the classic element rather than injecting an x14 twin, which is only possible on a workbook it loaded. Hand-authored rather than Excel-written, because Excel writes the x14 twin by default and the twinless case is otherwise unreachable; driver tools/oracle-probe/fs04-open-9.ps1.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/expression-detect/input.xlsx",
+      "sha256": "a86a8f848ccab6dc2baf6fa7ffe534cf9257bed0f1d711a2a0d05386d942b8d2",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/expression-detect/README.md §\"Excel verdict\" — an ordinary hand-authored workbook whose only unusual property is an expression CF rule Rendlio does not evaluate at M1; nothing in it is meant to be refused, and Excel loads it without a repair prompt. It is also one of the two controls that exonerate the shared generator, package shape and styles.xml of the two CF fixtures Excel does refuse.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/pivot-detect/input.xlsx",
+      "sha256": "acb881e06deb4c0d9584821b90fcc077a4d007866af549d1a8a0877aa4038ca1",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §1 and spec/fixtures/CF/pivot-detect/README.md §\"Excel verdict\" — a conditionalFormatting block declaring @pivot=\"1\" on a sheet carrying no pivot table; nothing in it is meant to be refused, and Excel loads it without a repair prompt. The second of the two controls exonerating the shared scaffolding.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/CF/priority-stop/input.xlsx",
+      "sha256": "2712041271afa99b5d3a01466bf5a037a2803da29f3f8003da85bce1d710d89d",
+      "verdict": "refuses-by-design",
+      "unsafeToProbe": false,
+      "evidence": "the unpublished oracle-probe record FS-04-cf-evaluation-fixture-load §3 and spec/fixtures/CF/priority-stop/README.md §\"Excel verdict\" — leave-one-out over every construct in the package isolates one cause in both directions: the cfRule/@dxfId=99 that addresses no dxfs record. Correcting the index opens the file and removing the dxfs table opens it too, while removing the merged region, the tied priority, the dataBar/iconSet/colorScale rules, the expression rule, the error cell and the inline strings each leave the refusal standing. That index is FS-04 §3 step 6's own subject (W2504), so the refusal is declared rather than corrected.",
       "excelBuild": "16.0.20326"
     },
     {
