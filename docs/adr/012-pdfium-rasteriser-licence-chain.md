@@ -47,22 +47,94 @@ is a reason to revisit, not a reason to bump today.
 ## What is actually in the package — method
 
 OPEN-1 asks for the artefacts in *the package we pin*, not for pdfium's upstream documentation. Every
-row below was read from a downloaded `.nupkg` or from the shipped binary itself. To re-derive:
+row below was read from a downloaded `.nupkg` or from a shipped binary, and the probe that produced it
+is published here — the Consequences section makes this table the thing to re-read at every pdfium
+bump, and a table the next reader cannot re-derive is the FS-00 §5 licence record reduced back to one
+person's memory.
+
+**The three images do not retain the same evidence, so no single probe enumerates the set.**
+
+- **`osx-x64/libpdfium.dylib` keeps the linker's debug map** — one entry per object file and static
+  archive member linked in, 480 distinct paths under `out/obj/`. That is an object-level enumeration
+  and it is the strongest evidence here: `out/obj/third_party/<component>` names the vendored
+  components directly, and the only top-level object directories are `core`, `fpdfsdk`, `fxjs`,
+  `third_party` and `buildtools` — pdfium standalone plus its vendored tree, and nothing else.
+- **`linux-x64/libpdfium.so` is stripped of that map.** It retains exactly three `third_party/…`
+  assertion paths — `libc++`, `libc++abi`, `libjpeg_turbo` — and otherwise identifies components by
+  their own string tables and by mangled RTTI type names.
+- **`win-x64/pdfium.dll` retains `..\third_party\…` with backslashes**, two of them (`libc++` and
+  `abseil-cpp`), so a probe for `third_party/` returns 0 on that image: the PE is not stripped of
+  those paths, it writes them the other way round. Everything else there is a string probe.
+
+So the method is the Mach-O object list plus a per-component probe run against all three images, with
+`libpng`, HarfBuzz, Chromium `base` and PartitionAlloc as negative controls. The two halves agree
+component for component: the eight `out/obj/third_party/*` directories plus the two `libc++` archives
+(one row between them) are exactly the nine non-pdfium rows of the licence table below.
+
+Counts are `grep -aoF` occurrences over the whole file — no `strings`, so no binutils dependency and
+no question about which sections were scanned. They are counts for *these* images and will move at any
+bump; the present/absent marks are the load-bearing part.
 
 ```bash
+for rid in linux win32 macos; do
+  id=bblanchon.pdfium.$rid; ver=139.0.7215
+  curl -sLO "https://api.nuget.org/v3-flatcontainer/$id/$ver/$id.$ver.nupkg"
+  unzip -oq "$id.$ver.nupkg" -d "$rid"
+done
 curl -sLO https://api.nuget.org/v3-flatcontainer/pdftoimage/5.1.1/pdftoimage.5.1.1.nupkg
-unzip -o pdftoimage.5.1.1.nupkg -d pdftoimage-5.1.1   # PDFtoImage.nuspec carries the graph below
-curl -sLO https://api.nuget.org/v3-flatcontainer/bblanchon.pdfium.linux/139.0.7215/bblanchon.pdfium.linux.139.0.7215.nupkg
-unzip -o bblanchon.pdfium.linux.139.0.7215.nupkg -d pdfium-linux
-strings pdfium-linux/runtimes/linux-x64/native/libpdfium.so | grep -o 'third_party/[a-z0-9_+-]*' | sort -u
+unzip -oq pdftoimage.5.1.1.nupkg -d pdftoimage-5.1.1   # PDFtoImage.nuspec carries the NuGet graph
+lin=linux/runtimes/linux-x64/native/libpdfium.so
+win=win32/runtimes/win-x64/native/pdfium.dll
+mac=macos/runtimes/osx-x64/native/libpdfium.dylib
+
+grep -ao 'out/obj/third_party/[A-Za-z0-9_+.-]*' "$mac" | sort | uniq -c   # the object-level list
+grep -ao 'out/obj/[A-Za-z0-9_+./-]*' "$mac" | sort -u | wc -l             # 480 distinct objects
+grep -ao 'out/obj/[A-Za-z0-9_+.-]*/' "$mac" | cut -d/ -f3 | sort | uniq -c
+
+for probe in FPDF_ FREETYPE_PROPERTIES third_party/libjpeg_turbo 'libjpeg-turbo version' opj_ \
+             'incorrect header check' ucnv_ cmsCreateTransform agg_ absl 'libc++' \
+             libpng png_ harfbuzz partition_alloc PartitionRoot base/logging NOTREACHED; do
+  printf '%-30s' "$probe"
+  for f in "$lin" "$win" "$mac"; do printf ' %6d' "$(grep -aoF -e "$probe" "$f" | wc -l)"; done
+  echo
+done
 ```
 
-The `third_party/…` build paths retained in the ELF and Mach-O images are what identifies the bundled
-components; the Windows PE is stripped of them, so its column below is thinner. All three images are
-built from one `pdfium-binaries` commit (`c2d9784c571386d4bbb0581377fb3c8c4ef3aa69`) against one
-pdfium revision, so the component set is the union — the per-image differences are stripping
-artefacts, not different builds. `libpng` and HarfBuzz were probed for and are **not** present in
-139.0.7215.
+| Component | Probe (the count is the first one, unless the cell says otherwise) | lin | win | mac | Mach-O object directory |
+|---|---|--:|--:|--:|---|
+| pdfium core | `FPDF_`, `CPDF_` | 255 | 112 | 146 | `core/*`, `fpdfsdk/*`, `fxjs/*` |
+| FreeType | `FREETYPE_PROPERTIES`, `hinting-engine`, `no-stem-darkening` | 1 | 1 | 1 | `third_party/fx_freetype` ×17 |
+| libjpeg-turbo 3.1.0 | `third_party/libjpeg_turbo`; on the PE `libjpeg-turbo version` (→ `3.1.0 (build`) | 27 | 1 | 78 | `third_party/libjpeg_turbo` ×50 |
+| OpenJPEG | `opj_` | 260 | 26 | 261 | `third_party/fx_libopenjpeg` ×20 |
+| zlib | `incorrect header check` (`adler32` is 5 / 0 / 8) | 1 | 1 | 1 | `third_party/zlib` ×13 |
+| ICU | `ucnv_`, `ubidi_` — ELF only; the Mach-O carries the objects, not the strings | 13 | 0 | 0 | `third_party/icu` ×2, `libicuuc.a(icuuc_private/ucase.o)` |
+| Little CMS | `cmsCreateTransform` | 2 | 0 | 2 | `third_party/fx_lcms2` ×21 |
+| AGG | `agg_` | 9 | 0 | 18 | `third_party/fx_agg` ×5 |
+| Abseil | `absl` (mangled `…4absl…` on the ELF; `abseil` inside the PE's assertion paths) | 51 | 2 | 61 | `third_party/abseil-cpp` ×4 |
+| LLVM `libc++` / `libc++abi` | `libc++` | 54 | 51 | 162 | `buildtools/third_party/libc++{,abi}.a` |
+| `libpng` — **absent** | `libpng`, `png_` | 0 | 0 | 0 | — |
+| HarfBuzz — **absent** | `harfbuzz`, `hb_buffer` | 0 | 0 | 0 | — |
+| Chromium `base` / `build` — **absent** | `base/logging`, `base::internal`, `NOTREACHED`, `DCHECK` | 0 | 0 | 0 | — |
+| PartitionAlloc — **absent** | `partition_alloc`, `PartitionRoot`, `partition_page` | 0 | 0 | 0 | — |
+
+Three probes not to reach for, because each reads clean or dirty when it is not:
+
+- `icu` on its own matches inside **`perpendicular`**, which the Adobe glyph-name tables carry: it
+  reports 2 hits on a PE holding no ICU at all. Use `ucnv_`/`ubidi_`, or the Mach-O object list.
+- `PartitionAlloc` returns **109** on the ELF and 104 on the Mach-O, and every hit is pdfium's own
+  `FxPartitionAllocAllocator` type name inside a mangled RTTI string
+  (`…25FxPartitionAllocAllocatorIh…`). PartitionAlloc's own strings are 0 in all three images and no
+  `partition_alloc` object appears in the Mach-O list — the wrapper type keeps its name whether or
+  not that allocator was compiled in.
+- `chromium` returns 102 on the ELF, all of them either the clang/LLD version banner
+  (`chromium.googlesource.com/…/llvm-project`) or libjpeg-turbo's renamed `chromium_jpeg_*` entry
+  points. Neither is Chromium `base`.
+
+All three images are built from one `pdfium-binaries` commit
+(`c2d9784c571386d4bbb0581377fb3c8c4ef3aa69`) against one pdfium revision, so the component set is the
+**union** of the columns: a `–` is a difference in what an image retained, not a smaller build.
+FreeType is the clearest case — present in all three, but on the PE only its module-property strings
+survive, every `FT_*` symbol name having gone.
 
 ## The NuGet chain
 
@@ -89,25 +161,35 @@ this chain "Apache-2.0" and stop.
 ## Per-component licence table — what is compiled into the shipped natives
 
 `win` = `runtimes/win-x64/native/pdfium.dll`, `lin` = `runtimes/linux-x64/native/libpdfium.so`,
-`mac` = `runtimes/osx-x64/native/libpdfium.dylib`, all from the 139.0.7215 packages.
+`mac` = `runtimes/osx-x64/native/libpdfium.dylib`, all from the 139.0.7215 packages. A mark says the
+component was **identified in that image** by the probe the method section publishes for it; `–` says
+it was not identifiable there, which — one commit building all three — is an evidence-retention
+difference, not a smaller build. **The licence union is over the whole table, not per image.**
 
 | Component | win | lin | mac | Licence | Attribution / redistribution duty | Where discharged |
 |---|:--:|:--:|:--:|---|---|---|
 | pdfium core (The PDFium Authors; original code Foxit Software Inc.) | yes | yes | yes | `BSD-3-Clause` **and** `Apache-2.0` | binary redistribution must reproduce the copyright notice, the conditions and the disclaimer in accompanying materials; no endorsement use of the name | not triggered — see "Do we owe anything today" |
-| Chromium `base` / `build` | – | yes | yes | `BSD-3-Clause` | same as above | not triggered |
-| PartitionAlloc (Chromium allocator) | – | yes | yes | `BSD-3-Clause` | same as above | not triggered |
-| FreeType | – | yes | yes | `FTL` (BSD-style) or `GPL-2.0`, dual; pdfium takes FTL | FTL requires crediting "The FreeType Project" in the documentation of any distributed binary | not triggered |
+| FreeType | yes | yes | yes | `FTL` (BSD-style) or `GPL-2.0`, dual; pdfium takes FTL | FTL requires crediting "The FreeType Project" in the documentation of any distributed binary | not triggered |
 | libjpeg-turbo 3.1.0 (version string read from the binary) | yes | yes | yes | `IJG` + `BSD-3-Clause` + `Zlib` | notice + conditions reproduced on binary redistribution | not triggered |
 | OpenJPEG | yes | yes | yes | `BSD-2-Clause` | notice + conditions reproduced on binary redistribution | not triggered |
 | zlib | yes | yes | yes | `Zlib` | may not misrepresent origin; altered sources must be marked; notice not to be removed | not triggered |
-| ICU (`icudt` data + `ubidi_*`) | – | yes | – | `Unicode-3.0` (ICU licence) | permission notice reproduced in documentation of distributions | not triggered |
-| Little CMS (`lcms2`) | – | yes | yes | `MIT` | copyright + permission notice in all copies | not triggered |
+| ICU (`ucnv_*`/`ubidi_*` on the ELF; `libicuuc.a` in the Mach-O object list) | – | yes | yes | `Unicode-3.0` (ICU licence) | permission notice reproduced in documentation of distributions | not triggered |
+| Little CMS (`lcms2`; probe `cmsCreateTransform` — the literal `lcms2` fires on the Mach-O only) | – | yes | yes | `MIT` | copyright + permission notice in all copies | not triggered |
 | Anti-Grain Geometry (AGG 2.4, as vendored by pdfium) | – | yes | yes | permissive AGG (BSD-style) | notice retained | not triggered |
 | Abseil | yes | yes | yes | `Apache-2.0` | §4: pass on the licence, mark modified files, keep notices, carry `NOTICE` if present | not triggered |
 | LLVM `libc++` / `libc++abi` | yes | yes | yes | `Apache-2.0 WITH LLVM-exception` | Apache §4, relaxed by the LLVM exception for object-code redistribution | not triggered |
 
-**No `GPL`, `LGPL` or `MPL` notice text appears in any of the three binaries** — probed for
-explicitly, all three absent. Nothing here is outside `allowedLicences`
+**Probed for and not present in 139.0.7215:** `libpng`, HarfBuzz, Chromium `base` / `build` and
+PartitionAlloc. The first two are plainly absent. The last two are the two traps the method section
+names: every probe specific to either returns 0 in all three images and neither has an object in the
+Mach-O list, while the strings that suggested them are pdfium's own allocator *wrapper* type name and
+the clang banner. Both would be `BSD-3-Clause` if they were there — the grant the pdfium core row
+already carries — so their absence removes no duty from the union and their presence would add none.
+
+**No `GPL`, `LGPL` or `MPL` notice text appears in any of the three binaries** — `GNU General Public
+License`, `GNU Lesser General Public`, `Mozilla Public License`, `LGPL` and `GPLv` each return 0 on
+all three. That also corroborates the FreeType row: the `GPL-2.0` branch of its dual licence would
+have brought its text along. Nothing here is outside `allowedLicences`
 (`Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `MIT`, `OFL-1.1`) except the component-level
 `Unicode-3.0`, `Zlib`, `IJG` and `FTL` terms, which are permissive notice-only licences with no
 copyleft and no field-of-use restriction, reachable only inside a binary we do not redistribute.
@@ -135,9 +217,14 @@ No, and the reason is the scope, not the licences. Every duty above is a duty of
 
 - `tests/Rendlio.Harness` sets `IsPackable=false`, and the repo default in `Directory.Build.props` is
   `IsPackable=false` anyway, so it is in no `Rendlio.Sheets` / `Rendlio.Sheets.Tool` package.
-- **No project has a `ProjectReference` to it.** The nine projects that name `Rendlio.Harness` do so
-  through `<Using>` or a linked `<Compile Include="..\Rendlio.Harness\…" />`, neither of which puts a
-  package in their graph. The `projects-only` restriction is therefore exact, and the gate asserts it.
+- **No project has a `ProjectReference` to it** — measured across every `csproj`, `props` and
+  `targets` in the tree, and this is the load-bearing half. Four test projects consume harness
+  *source* instead: `Rendlio.Engine.Tests`, `Rendlio.NumberFormats.Tests` and `Rendlio.Ooxml.Tests`
+  through `<Using Include="Rendlio.Harness" />` alongside a linked
+  `<Compile Include="..\Rendlio.Harness\…" />`, and `Rendlio.Text.Tests` through the linked
+  `<Compile>` alone. A linked source file puts no package in the referrer's graph. Every other
+  mention of the harness in a project file is prose in a comment. The `projects-only` restriction is
+  therefore exact, and the gate asserts it.
 - It is in no CLI publish, no `ghcr.io/rendlio/sheets` image layer, and no release archive.
 
 pdfium reaches a developer's machine and a CI runner and stops there, which is use, not distribution.
