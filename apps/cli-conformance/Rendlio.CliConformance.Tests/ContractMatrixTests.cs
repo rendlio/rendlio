@@ -326,7 +326,7 @@ public sealed class ContractMatrixTests
             .ShouldBe(["report.json"]);
     }
 
-    // ---- T13: usage errors -> exit 3 each, four invocations ---------------------------------
+    // ---- T13: usage errors -> exit 3 each, five invocations ---------------------------------
 
     /// <summary>
     /// The five usage errors of row T13. Exit 3 covers both invalid input and invalid usage, and

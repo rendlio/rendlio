@@ -497,7 +497,7 @@ docker build -f apps/converter-worker/Dockerfile -t ghcr.io/rendlio/converter-wo
 
 # What CI then asks of it, in order, before anything is pushed:
 docker run --rm --entrypoint sh    ghcr.io/rendlio/converter-worker:dev -c 'id -u; command -v rendlio'
-docker run --rm --entrypoint rendlio ghcr.io/rendlio/converter-worker:dev version
+docker run --rm --entrypoint rendlio ghcr.io/rendlio/converter-worker:dev sheets version
 
 # The CLI seam, against the binary the image ships, at the path it ships it at.
 docker build -f apps/converter-worker/Dockerfile.conformance \
