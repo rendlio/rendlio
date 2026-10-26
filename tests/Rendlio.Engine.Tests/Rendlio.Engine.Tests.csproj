@@ -5,6 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- CanonicalOptionsTests forces de-DE, tr-TR and ar-SA to prove that the FS-10 §7.1 form is
+         culture-free — a thousands separator in a byte count, Arabic-Indic digits or a dotless 'i'
+         would each give the same run a different FS-07 §8.2 document ID per machine. The repo-wide
+         InvariantGlobalization would turn all three into the invariant culture and make the
+         assertions vacuous, so this project opts out, for the reason Rendlio.Ooxml.Tests and
+         Rendlio.Report.Tests do. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
