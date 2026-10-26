@@ -74,6 +74,20 @@ public sealed class WorkerImageTests
     private const string RebuildHeading = "### Rebuilding it";
 
     /// <summary>
+    /// The token that identifies the version probe in both files. <c>--entrypoint rendlio</c> makes
+    /// docker itself do the PATH lookup, which is what makes that one line a rehearsal of the
+    /// worker's own child-process invocation — and it is the only <c>docker run</c> in either file
+    /// that asks the CLI anything, every other one going through <c>--entrypoint sh</c>.
+    /// </summary>
+    private const string VersionProbe = "--entrypoint rendlio";
+
+    /// <summary>
+    /// How the publish spells the image it just built. The recipe spells a local <c>:dev</c> tag
+    /// instead, which is the one difference between the two lines that is deliberate.
+    /// </summary>
+    private const string WorkerTagVariable = "\"$WORKER_TAG\"";
+
+    /// <summary>
     /// What that caveat may not say while a project the build stage publishes declares packages.
     /// Each is keyed on the COLLECTIVE subject, which is exactly what made the sentence this
     /// replaces false: the stub CLI really does take none, so a claim about that one publish is
@@ -1132,6 +1146,57 @@ public sealed class WorkerImageTests
     }
 
     [Fact]
+    public void Given_the_recipe_quotes_the_publish_version_probe_When_both_are_read_Then_they_type_the_same_command()
+    {
+        // The recipe's second line is introduced as "What CI then asks of it, in order, before
+        // anything is pushed" — a verbatim quotation of a command in apps-publish.yml, and the
+        // usual two-file agreement with nothing comparing the two files. Measured: RE-642 moved the
+        // publish onto FS-10 §1's product segment (`sheets version`) and this copy kept the bare
+        // verb, so the line made two false claims at once — not what CI asks, and not a command the
+        // shipped binary answers — with the whole lane green. A reader following the recipe by hand
+        // gets exit 3 and no way to tell whether the image or the documentation is wrong.
+        //
+        // What is asserted is the command *after the image reference*: the reference itself
+        // differs on purpose (a local `:dev` tag here, `$WORKER_TAG` there), and everything after
+        // it is what the binary is actually asked, which is the half that has to agree.
+        string readme = File.ReadAllText(Path.Combine(LaneRoot, "README.md"));
+        string recipe = SectionWithCode(readme, RebuildHeading);
+
+        // Self-check, for the reason the caveat's own slice states it: Section stops at the first
+        // line beginning with '#', the recipe is a fenced block full of shell comments, and a
+        // fence-blind slice of this heading is three lines that contain no docker command at all.
+        recipe.Length.ShouldBeGreaterThan(
+            Section(readme, RebuildHeading).Length,
+            $"the '{RebuildHeading}' slice is no longer than a fence-blind one, so the recipe is "
+            + "not inside it and the quotation below is not being read.");
+
+        string documented = SingleCommand(
+            recipe,
+            VersionProbe,
+            $"the '{RebuildHeading}' recipe in apps/converter-worker/README.md");
+        string executed = SingleCommand(
+            PublishWorkflow,
+            VersionProbe,
+            ".github/workflows/apps-publish.yml");
+
+        string documentedCommand = CommandAfter(documented, $"{ImageName}:dev");
+        string executedCommand = CommandAfter(executed, WorkerTagVariable);
+
+        // Self-check on both extractions: two empty strings compare equal, and a line whose shape
+        // changed under the parser would report agreement by having read nothing off either side.
+        executedCommand.ShouldNotBeEmpty(
+            $"nothing follows {WorkerTagVariable} in the publish's version probe: {executed}");
+        documentedCommand.ShouldNotBeEmpty(
+            $"nothing follows the image reference in the recipe's version probe: {documented}");
+
+        documentedCommand.ShouldBe(
+            executedCommand,
+            $"the recipe says CI asks the image for '{documentedCommand}' and apps-publish.yml asks "
+            + $"it for '{executedCommand}'. One of them is not what the shipped binary answers, and "
+            + "the recipe is what a developer types by hand when the publish has already failed.");
+    }
+
+    [Fact]
     public void Given_the_determinism_paragraph_describes_another_task_When_it_is_read_Then_it_names_the_varying_input_and_counts_no_sources()
     {
         // This paragraph is the whole of what RE-413, which owns the irreproducibility, reads
@@ -1283,6 +1348,64 @@ public sealed class WorkerImageTests
     /// <returns>Its first line, trimmed.</returns>
     private static string FirstLine(string step) =>
         step.Split('\n')[0].Trim();
+
+    /// <summary>
+    /// The one executable line of a text that carries a token, comments excluded.
+    /// </summary>
+    /// <param name="text">A workflow, or a section of a Markdown document.</param>
+    /// <param name="token">What identifies the line.</param>
+    /// <param name="where">The file or section, for the message when there is not exactly one.</param>
+    /// <returns>The line, trimmed.</returns>
+    /// <remarks>
+    /// Exactly one, because both halves of the failure matter: none means the line this assertion
+    /// is about has been renamed out from under it, and two means the assertion would be reading
+    /// one of them and saying nothing about the other. The comment filter is
+    /// <see cref="Executable"/>'s — the publish explains this probe in a comment directly above it,
+    /// and prose that names a command is not the command.
+    /// </remarks>
+    private static string SingleCommand(string text, string token, string where) =>
+        Executable(text)
+            .Split('\n')
+            .Where(line => line.Contains(token, StringComparison.Ordinal))
+            .Select(line => line.Trim())
+            .ToArray()
+            .ShouldHaveSingleItem(
+                $"{where} should carry exactly one command containing '{token}'.");
+
+    /// <summary>
+    /// What a <c>docker run</c> line asks of the container: everything after the image reference,
+    /// up to the shell syntax that ends the command.
+    /// </summary>
+    /// <param name="line">The command line.</param>
+    /// <param name="image">How that line spells the image.</param>
+    /// <returns>The arguments, single-spaced.</returns>
+    /// <exception cref="InvalidOperationException">The line does not name that image.</exception>
+    /// <remarks>
+    /// A redirection, the close of a command substitution and a line continuation all belong to the
+    /// shell rather than to the container, so they stop the read: the publish wraps this probe in
+    /// <c>$( … 2>&amp;1)</c> and the README does not, and that difference is not a disagreement
+    /// about what the binary is asked.
+    /// </remarks>
+    private static string CommandAfter(string line, string image)
+    {
+        int at = line.IndexOf(image, StringComparison.Ordinal);
+
+        if (at < 0)
+        {
+            throw new InvalidOperationException(
+                $"'{line}' does not name the image as '{image}', so what it asks of the container "
+                + "cannot be read off it.");
+        }
+
+        return string.Join(
+            ' ',
+            line[(at + image.Length)..]
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .TakeWhile(token =>
+                    !token.Contains('>', StringComparison.Ordinal)
+                    && !token.StartsWith(')')
+                    && token != "\\"));
+    }
 
     /// <summary>
     /// The text with whole-line comments removed, so a header may name what it forbids.
