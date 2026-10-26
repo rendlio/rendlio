@@ -30,9 +30,16 @@ public sealed class CanonicalOptionsTests
     private static readonly Regex Backticked = new(@"`([^`]+)`", RegexOptions.None);
 
     /// <summary>
-    /// Options with every row moved off its default, so a key wired to the wrong property shows up
-    /// as two keys that move together rather than as a value that happens to be right.
+    /// Options with every row moved off its default at once — a run that exercises every value shape
+    /// the form can carry, for the tests that need one form rather than a comparison between two.
     /// </summary>
+    /// <remarks>
+    /// Deliberately <em>not</em> the shape that proves each key is wired to its own property: three
+    /// rows here (<c>deterministic</c>, <c>useSystemFonts</c>, <c>sandbox</c>) share a default and
+    /// share a moved value, so any permutation of the three leaves this form byte-identical. That is
+    /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/>'s job, and it moves one row at
+    /// a time for exactly this reason.
+    /// </remarks>
     private static ConvertOptions Distinct { get; } = new()
     {
         Format = OutputFormat.PdfA,
@@ -163,22 +170,68 @@ public sealed class CanonicalOptionsTests
     [Fact]
     public void Every_option_row_reaches_its_own_key_and_no_other()
     {
+        // One row moved per iteration, and the assertion is that EXACTLY one key differs from the
+        // default form and that it is that row's own key. Moving every row at once and checking only
+        // that each key changed would not deliver the "and no other" half of this name: three rows
+        // are booleans sharing a default and a moved value, so a `deterministic` <-> `sandbox`
+        // cross-wiring in CanonicalOptions.From would leave every key changed, every assertion green
+        // — and would key the FS-07 §8.2 document ID of a --deterministic run off the sandbox flag
+        // while the FS-09 §2 report was wrong about both. That is the one failure §7.1 exists to
+        // prevent, so it is the one this test has to be able to see.
         JsonObject defaults = CanonicalOptions.From(new ConvertOptions(), ResourceLimits.Defaults);
-        JsonObject moved = CanonicalOptions.From(Distinct, Capped);
+        List<string> covered = [];
 
-        // `recalculate` is the one row Distinct cannot move: RecalcMode has a single declared value
-        // at M1 (FS-11 §3.8), so `off` is both the default and the only value there is.
-        string[] unmovable = [CanonicalOptions.RecalculateKey];
-
-        foreach (string key in CanonicalOptions.Keys.Except(unmovable, StringComparer.Ordinal))
+        foreach ((string key, ConvertOptions options, ResourceLimits limits) in MovedRows())
         {
-            Text(moved, key).ShouldNotBe(
-                Text(defaults, key),
-                $"'{key}' did not change when its option did, so nothing is reading that option.");
+            covered.Add(key);
+
+            JsonObject moved = CanonicalOptions.From(options, limits);
+            string[] differing =
+            [
+                .. CanonicalOptions.Keys.Where(candidate => !string.Equals(
+                    Text(moved, candidate),
+                    Text(defaults, candidate),
+                    StringComparison.Ordinal)),
+            ];
+
+            differing.ShouldBe(
+                [key],
+                $"moving only the '{key}' row off its default should move only '{key}'. It moved "
+                + $"[{string.Join(", ", differing)}] — an empty list means nothing reads that "
+                + "option, and any other key means the row is wired to the wrong one.");
         }
 
-        Text(moved, CanonicalOptions.RecalculateKey)
-            .ShouldBe(Text(defaults, CanonicalOptions.RecalculateKey));
+        // `recalculate` is the one row that cannot be moved: RecalcMode has a single declared value
+        // at M1 (FS-11 §3.8), so `off` is both the default and the only value there is. Every other
+        // key must have had a turn, or a row silently drops out of this test when it is added.
+        covered.Order(StringComparer.Ordinal).ShouldBe(
+            CanonicalOptions.Keys
+                .Except([CanonicalOptions.RecalculateKey], StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal),
+            "MovedRows() must move every key of the form except `recalculate`.");
+    }
+
+    [Fact]
+    public void The_form_is_FS10_section_7_1s_own_worked_example()
+    {
+        // §7.1 ends in one line of JSON for one named command. Asserting it verbatim holds the key
+        // order, the integer formatting, the written nulls and the three exclusion classes against
+        // the FS text in a single comparison — and the FS is read here rather than copied, so the
+        // document stays the oracle the way CliGrammarContractTests keeps it for the grammar.
+        //
+        // Complements Every_option_row_reaches_its_own_key_and_no_other rather than replacing it:
+        // this example leaves `useSystemFonts` and `sandbox` both at false, so it cannot see a swap
+        // between those two.
+        var options = new ConvertOptions
+        {
+            Format = OutputFormat.PdfA,
+            Deterministic = true,
+            ReferenceDate = new DateOnly(2026, 8, 19),
+            LicenseMode = "evaluation",
+        };
+        ResourceLimits limits = ResourceLimits.Defaults with { MaxMemoryBytes = 512L * 1024L * 1024L };
+
+        CanonicalOptions.ToJson(options, limits).ShouldBe(Fs10WorkedExample());
     }
 
     [Fact]
@@ -287,14 +340,99 @@ public sealed class CanonicalOptionsTests
     }
 
     /// <summary>
-    /// A limits registry with both FS-12 §5 rows the form echoes moved off their defaults, so
-    /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/> can see each of them move.
+    /// A limits registry with both FS-12 §5 rows the form echoes moved off their defaults — the
+    /// companion to <see cref="Distinct"/>, so a form built from the two has no key at its default.
     /// </summary>
     private static ResourceLimits Capped { get; } = ResourceLimits.Defaults with
     {
         Timeout = TimeSpan.FromSeconds(60),
         MaxMemoryBytes = 512L * 1024L * 1024L,
     };
+
+    /// <summary>
+    /// Every movable row of the form, as the single change that moves it: the key the row must
+    /// reach, and a run that is the defaults with that one row moved and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The values are <see cref="Distinct"/>'s and <see cref="Capped"/>'s, one at a time. A row
+    /// added to §7.1 is a row added here, or
+    /// <see cref="Every_option_row_reaches_its_own_key_and_no_other"/>'s coverage check reddens.
+    /// </remarks>
+    private static IEnumerable<(string Key, ConvertOptions Options, ResourceLimits Limits)> MovedRows()
+    {
+        ResourceLimits defaults = ResourceLimits.Defaults;
+
+        yield return (CanonicalOptions.CultureKey, new ConvertOptions { Culture = "de-DE" }, defaults);
+        yield return (CanonicalOptions.DeterministicKey, new ConvertOptions { Deterministic = true }, defaults);
+        yield return (CanonicalOptions.DpiKey, new ConvertOptions { Dpi = 200 }, defaults);
+        yield return (
+            CanonicalOptions.FontsDirsKey,
+            new ConvertOptions { FontsDirs = ["/fonts/one", "/fonts/two"] },
+            defaults);
+        yield return (CanonicalOptions.FormatKey, new ConvertOptions { Format = OutputFormat.PdfA }, defaults);
+        yield return (
+            CanonicalOptions.LicenseModeKey,
+            new ConvertOptions { LicenseMode = "licensed:professional" },
+            defaults);
+        yield return (CanonicalOptions.PagesKey, new ConvertOptions { Pages = "2-3,7" }, defaults);
+        yield return (CanonicalOptions.PngPatternKey, new ConvertOptions { PngPattern = "p{page}.png" }, defaults);
+        yield return (
+            CanonicalOptions.ReferenceDateKey,
+            new ConvertOptions { ReferenceDate = new DateOnly(2026, 8, 19) },
+            defaults);
+        yield return (CanonicalOptions.SandboxKey, new ConvertOptions { Sandbox = true }, defaults);
+        yield return (CanonicalOptions.SheetsKey, new ConvertOptions { Sheets = ["Summary", "Data"] }, defaults);
+        yield return (CanonicalOptions.UseSystemFontsKey, new ConvertOptions { UseSystemFonts = true }, defaults);
+
+        // The two FS-12 §5 rows: moved on the registry the governor enforces, not on the options.
+        yield return (
+            CanonicalOptions.MaxMemoryBytesKey,
+            new ConvertOptions(),
+            defaults with { MaxMemoryBytes = Capped.MaxMemoryBytes });
+        yield return (
+            CanonicalOptions.TimeoutSecondsKey,
+            new ConvertOptions(),
+            defaults with { Timeout = Capped.Timeout });
+    }
+
+    /// <summary>
+    /// The one-line JSON object FS-10 §7.1 ends on: the first fenced <c>json</c> block after the
+    /// <c>### 7.1</c> heading.
+    /// </summary>
+    private static string Fs10WorkedExample()
+    {
+        string[] lines = File.ReadAllLines(
+            Path.Combine(RepoPaths.Root, "docs", "FS", Fs10),
+            Encoding.UTF8);
+
+        int start = Array.FindIndex(lines, line => line.StartsWith(FormHeading, StringComparison.Ordinal));
+        Assert.True(start >= 0, $"No '{FormHeading}' heading in {Fs10}.");
+
+        for (int index = start + 1; index < lines.Length; index++)
+        {
+            if (lines[index].StartsWith("## ", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            if (!lines[index].StartsWith("```json", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // §7.1 rule 6 makes the example one line with no insignificant whitespace, so a fence
+            // holding anything else is not the worked example this test means to read.
+            Assert.True(
+                index + 2 < lines.Length && lines[index + 2].StartsWith("```", StringComparison.Ordinal),
+                $"{Fs10} {FormHeading}'s json fence is not one line — rule 6 says the form has no "
+                    + "newlines, so either the example or this reader is wrong.");
+
+            return lines[index + 1];
+        }
+
+        Assert.Fail($"No fenced json block under '{FormHeading}' in {Fs10}.");
+        return string.Empty;
+    }
 
     /// <summary>One property of a form, as the JSON text of its value.</summary>
     private static string Text(JsonObject form, string key) =>

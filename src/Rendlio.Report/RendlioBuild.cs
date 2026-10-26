@@ -12,14 +12,15 @@ namespace Rendlio.Report;
 /// <remarks>
 /// <para>
 /// Engine-internal in the FS-09 §6 sense — a contract between this repo's projects, not part of
-/// the FS-14 public facade — and public in C# for one reason: three projects read it and none of
-/// them may acquire a project reference to do so. <see cref="Engine"/> is the FS-09 §2 report
-/// envelope's <c>engine</c> block (<c>Rendlio.Engine</c>), <see cref="Version"/> and
-/// <see cref="Commit"/> are the FS-10 §3 version banner (<c>Rendlio.Cli</c>), and
-/// <see cref="ReleaseDate"/> is FS-15 §7 item 2's perpetual-licence rule
-/// (<c>Rendlio.Licensing</c>). All three already see <c>Rendlio.Report</c>: FS-00 §4 makes it a
-/// leaf with no project references of its own, which is exactly what a value every layer needs
-/// requires.
+/// the FS-14 public facade — and public in C# for one reason: three projects read it, across
+/// layers. <see cref="Engine"/> is the FS-09 §2 report envelope's <c>engine</c> block
+/// (<c>Rendlio.Engine</c>), and <see cref="Version"/>, <see cref="Commit"/> and
+/// <see cref="ReleaseDate"/> are the FS-10 §3 version banner (<c>Rendlio.Cli</c>).
+/// </para>
+/// <para>
+/// Both already see <c>Rendlio.Report</c> — <c>Rendlio.Engine</c> directly and <c>Rendlio.Cli</c>
+/// through it — and FS-00 §4 makes <c>Rendlio.Report</c> a leaf with no project references of its
+/// own, so nothing can cycle back through it.
 /// </para>
 /// <para>
 /// Reflection, and deliberately: FS-15 §7 specifies an assembly attribute, and the values are

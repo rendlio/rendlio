@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace Rendlio.Cli.Tests;
@@ -25,6 +26,14 @@ public sealed class ReleaseDateStampPlumbingTests
 {
     /// <summary>The property <c>Directory.Build.props</c> derives and both stamps read.</summary>
     private const string Property = "RendlioReleaseDate";
+
+    /// <summary>
+    /// How long one <see cref="Evaluate"/> child may take before it is a hang rather than a slow box.
+    /// Same name and same ceiling as <c>PlatformSensitivityGateTests</c> and
+    /// <c>FuzzProcessContractTests</c>, which spawn children from this same test tree; a property
+    /// evaluation with no target costs a couple of seconds even cold.
+    /// </summary>
+    private const int PatienceMilliseconds = 120_000;
 
     /// <summary>
     /// The project that applies the strongly-typed attribute — the one project that can, because the
@@ -212,11 +221,32 @@ public sealed class ReleaseDateStampPlumbingTests
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException($"Could not start '{DotnetHost} msbuild'.");
 
-        // One short line on stdout and normally nothing on stderr, so draining them in turn before
-        // waiting cannot fill a pipe buffer.
-        string stdout = process.StandardOutput.ReadToEnd();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        // Both pipes go to a reader BEFORE the wait, and the wait is bounded. Draining them in turn
+        // — ReadToEnd() on stdout, then on stderr, then an unbounded WaitForExit() — is the
+        // redirect-deadlock shape: a child that fills the stderr pipe while this thread sits inside
+        // stdout's ReadToEnd never exits, so stdout never closes and neither read returns. `dotnet
+        // msbuild` does write to stderr (MSBUILD : error MSB1008 is one line it puts there), and one
+        // short line of stdout is not an argument for the shape: a child that hangs hangs the TEST
+        // HOST, and a stopped host is TRN003/004/005 — a whole-solution re-run that carries no
+        // verdict at all (CONTRIBUTING.md, tools/test-gate/README.md §"Why a host stops"). Bounded, the
+        // same wedge is one red row that names this test and the child it could not finish. Same
+        // shape as PlatformSensitivityGateTests.Translate, which spawns from this same project.
+        Task<string> outDrain = process.StandardOutput.ReadToEndAsync();
+        Task<string> errDrain = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit(PatienceMilliseconds))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail(
+                $"'{DotnetHost} msbuild {StampedProject} -getProperty:{Property}' with "
+                + $"SOURCE_DATE_EPOCH='{epoch}' did not exit within "
+                + PatienceMilliseconds.ToString(CultureInfo.InvariantCulture)
+                + " ms and was killed. Evaluating one property executes no targets, so the ceiling "
+                + "is a diagnosis and not a measurement of anything.");
+        }
+
+        string stdout = outDrain.GetAwaiter().GetResult();
+        string stderr = errDrain.GetAwaiter().GetResult();
 
         process.ExitCode.ShouldBe(
             0,
