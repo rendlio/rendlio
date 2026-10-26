@@ -1388,7 +1388,7 @@
     {
       "id": "bblanchon.PDFium.Win32",
       "licence": "Apache-2.0",
-      "evidence": "nuspec 139.0.7215: license type=expression value=Apache-2.0; copyright Benoît Blanchon 2017-2025; repository https://github.com/bblanchon/pdfium-binaries.git commit c2d9784c571386d4bbb0581377fb3c8c4ef3aa69. Read from the downloaded .nupkg. Same chain as the Linux entry — one pdfium-binaries commit builds all three — and the same component table in docs/adr/012-pdfium-rasteriser-licence-chain.md; the win-x64 PE is stripped of the third_party build paths, so the enumeration was taken from the ELF and Mach-O images. No GPL/LGPL/MPL notice text is present in the binary.",
+      "evidence": "nuspec 139.0.7215: license type=expression value=Apache-2.0; copyright Benoît Blanchon 2017-2025; repository https://github.com/bblanchon/pdfium-binaries.git commit c2d9784c571386d4bbb0581377fb3c8c4ef3aa69. Read from the downloaded .nupkg. Same chain as the Linux entry — one pdfium-binaries commit builds all three — and the same component table in docs/adr/012-pdfium-rasteriser-licence-chain.md; the win-x64 PE retains only two third_party paths and writes them with backslashes, so its column of that table comes from per-component string probes while the object-level enumeration comes from the macOS image's linker debug map — every probe and its hit count is published in the ADR's method section. No GPL/LGPL/MPL notice text is present in the binary.",
       "restriction": "projects-only",
       "projects": [
         "tests/Rendlio.Harness"
