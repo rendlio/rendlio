@@ -1,0 +1,158 @@
+using Rendlio.Model;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// FS-04 §5's dispatch: does one rule match one cell's cached value?
+/// </summary>
+/// <remarks>
+/// <para><b>Cached values only.</b> Nothing here evaluates a formula, however small — ADR-002 and
+/// FS-04 §5's disposition put every computed operand behind M4's recalc adapter. An
+/// <c>expression</c> rule is detected, reported (W2502) and never matched, which is why it also
+/// never truncates a cell's candidate list.</para>
+/// <para><b>What this child owns and what it declines.</b> §5.3's four blank/error types are
+/// implemented; the three visual kinds are dispatched on §5's own numeric predicate (see
+/// <see cref="MatchesVisual"/>); every remaining type belongs to a sibling of the FS-04 front and
+/// throws, naming it. The throws are unreachable in production until the §7 pipeline child wires a
+/// live conversion, because that child depends on every matcher.</para>
+/// </remarks>
+internal static class CfMatcher
+{
+    /// <summary>Whether <paramref name="rule"/> matches a cell holding <paramref name="value"/>.</summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="value">The cell's cached value — the anchor cell's, for a merged region (§3).</param>
+    /// <returns>Whether it matches.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
+    /// <exception cref="NotSupportedException">
+    /// The rule's type belongs to a sibling of the FS-04 front that has not landed. The message
+    /// names the section that owns it.
+    /// </exception>
+    internal static bool Matches(CfRule rule, CellValue value)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentNullException.ThrowIfNull(value);
+
+        return rule.Type switch
+        {
+            // §5.3, this child's: the four blank/error types, with the `not…` variants as exact
+            // negations. An Error cell IS matched by notContainsBlanks — §5.3 says so in the same
+            // breath, and it is the one place where reading "not blank" as "has content a user
+            // would call content" would silently differ.
+            CfRuleType.ContainsBlanks => IsBlank(value),
+            CfRuleType.NotContainsBlanks => !IsBlank(value),
+            CfRuleType.ContainsErrors => IsError(value),
+            CfRuleType.NotContainsErrors => !IsError(value),
+
+            // §5: "expression = M4 (unsupported + W2502 at M1, still detected and reported)". The
+            // rule stays in the sheet's sorted list and never matches, so it can neither claim a
+            // facet nor stopIfTrue-truncate a cell's candidates — which is what "rule not applied"
+            // means for a rule whose own truncation would otherwise be an effect.
+            CfRuleType.Expression => false,
+
+            // §5.8, §5.9 and §5.10 each state the same match predicate for their kind, and only
+            // the maths after it is a sibling's. See MatchesVisual.
+            CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet => MatchesVisual(value),
+
+            CfRuleType.CellIs => throw NotLanded(rule.Type, "§5.1 (cellIs operand grammar and comparison)"),
+            CfRuleType.ContainsText
+                or CfRuleType.NotContainsText
+                or CfRuleType.BeginsWith
+                or CfRuleType.EndsWith => throw NotLanded(rule.Type, "§5.2 (text rules)"),
+            CfRuleType.DuplicateValues or CfRuleType.UniqueValues =>
+                throw NotLanded(rule.Type, "§5.4 (duplicateValues/uniqueValues)"),
+            CfRuleType.Top10 => throw NotLanded(rule.Type, "§5.5 (top10)"),
+            CfRuleType.AboveAverage => throw NotLanded(rule.Type, "§5.6 (aboveAverage)"),
+            CfRuleType.TimePeriod => throw NotLanded(rule.Type, "§5.7 (timePeriod)"),
+            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Type, "Not an FS-04 §5 rule type."),
+        };
+    }
+
+    /// <summary>
+    /// §5.3's blank test: the cell is <see cref="CellValue.Blank"/>, or it is text consisting
+    /// solely of <c>U+0020</c> characters — the empty string included.
+    /// </summary>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>Whether §5.3 calls it blank.</returns>
+    /// <remarks>
+    /// <b>U+0020 and nothing else.</b> Not <see cref="string.IsNullOrWhiteSpace(string)"/>, which
+    /// would also swallow a tab, a non-breaking space and every other Unicode space separator —
+    /// none of which §5.3 names. A number, a boolean and an error are never blank whatever they
+    /// display as.
+    /// </remarks>
+    internal static bool IsBlank(CellValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        return value switch
+        {
+            CellValue.Blank => true,
+            CellValue.Text text => IsSpacesOnly(text.Value),
+            _ => false,
+        };
+    }
+
+    /// <summary>§5.3's error test: the cell's value is any error kind.</summary>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>Whether it is an error.</returns>
+    /// <remarks>
+    /// Every kind, including FS-01 §4.3's <see cref="CellError.Unknown"/>: §5.3 says "any Error
+    /// kind", and a literal outside §4.3's table is one the file wrote as <c>t="e"</c> and Rendlio
+    /// renders as its own text.
+    /// </remarks>
+    internal static bool IsError(CellValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value is CellValue.Error;
+    }
+
+    /// <summary>
+    /// The match predicate the three visual kinds share: the cell's cached value is a number.
+    /// </summary>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>Whether the kind applies to this cell.</returns>
+    /// <remarks>
+    /// <para>Stated once each by §5.8 ("only numeric cells receive a fill"), §5.9 (whose
+    /// <c>u(v)</c> is defined over a number) and §5.10 ("non-numeric cells get no icon"), so this
+    /// is FS text rather than an inference — and it is the whole of what §3 steps 4 and 5 need,
+    /// which are this child's: which rule of each kind wins a cell, and whether a
+    /// <c>stopIfTrue</c> on it is ignored.</para>
+    /// <para><b>The maths after the predicate is not here.</b> §4's cfvo resolution and its
+    /// W2505/W2501, §5.8's interpolation, §5.9's bar arithmetic and W2506, §5.10's threshold walk
+    /// and W2507/W2508 all belong to their own children of the front. A rule those sections would
+    /// refuse — a malformed cfvo, an unknown icon set — therefore still matches here and will stop
+    /// matching when the section that refuses it lands. Nothing downstream is misled in the
+    /// meantime: the plan slots this produces carry the rule and the value only, and no colour,
+    /// glyph or geometry is invented for them.</para>
+    /// </remarks>
+    internal static bool MatchesVisual(CellValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value is CellValue.Number;
+    }
+
+    /// <summary>The cached value as a number, when §5.8–§5.10's predicate holds.</summary>
+    /// <param name="value">The cell's cached value.</param>
+    /// <returns>The number, or <see langword="null"/>.</returns>
+    internal static double? AsNumber(CellValue value) =>
+        value is CellValue.Number number ? number.Value : null;
+
+    private static bool IsSpacesOnly(RichText text)
+    {
+        foreach (RichRun run in text.Runs)
+        {
+            foreach (char character in run.Text)
+            {
+                if (character != ' ')
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static NotSupportedException NotLanded(CfRuleType type, string owner) => new(
+        $"FS-04 {owner} owns the '{type}' matcher and has not landed. "
+        + "The §7 evaluation pipeline depends on every matcher, so no conversion reaches this.");
+}

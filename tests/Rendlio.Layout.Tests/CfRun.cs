@@ -1,0 +1,172 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Rendlio.Model;
+using Rendlio.Ooxml;
+using Rendlio.Report;
+
+namespace Rendlio.Layout.Tests;
+
+/// <summary>What one CF fixture's parse-then-evaluate produced.</summary>
+/// <param name="Sheet">The sheet, as FS-01 §4.1 built it.</param>
+/// <param name="Styles">The workbook's style table, which the <c>@dxfId</c>s address.</param>
+/// <param name="Evaluator">The FS-04 §3 evaluator over that sheet.</param>
+/// <param name="Report">
+/// The compat report, sealed in <see cref="ReportMode.Diagnose"/> so
+/// <see cref="FeatureStatus.Rendered"/> entries survive the FS-09 §3 convert-mode filter.
+/// </param>
+internal sealed record CfRunResult(
+    Sheet Sheet,
+    StyleTable Styles,
+    CfEvaluator Evaluator,
+    CompatibilityReport Report)
+{
+    internal IReadOnlyList<ReportWarning> Warnings => Report.Warnings;
+
+    internal IReadOnlyList<FeatureEntry> Features => Report.Features;
+
+    /// <summary>The sheet's rules in FS-04 §3 step 2's order.</summary>
+    internal IReadOnlyList<CfRule> Rules => Evaluator.Rules;
+
+    /// <summary>Resolved facets for one A1 address of the fixture's single sheet.</summary>
+    internal CfResolvedFacets At(string reference) => Evaluator.Evaluate(A1.Parse(reference));
+
+    /// <summary>The priorities of the rules that matched a cell, in the order they matched.</summary>
+    internal IReadOnlyList<int> MatchedPriorities(string reference) =>
+        [.. At(reference).Matched.Select(static rule => rule.Priority)];
+
+    /// <summary>The facets claimed for a cell, paired with the priority that claimed each.</summary>
+    internal IReadOnlyList<(CfFacet Facet, int Priority)> ClaimedBy(string reference) =>
+        [.. At(reference).Claims.Select(static claim => (claim.Facet, claim.Priority))];
+
+    internal int Count(string code) =>
+        Warnings.Count(warning => string.Equals(warning.Code, code, StringComparison.Ordinal));
+
+    /// <summary>The one warning carrying a code, failing the test when there is not exactly one.</summary>
+    internal ReportWarning Warning(string code) =>
+        Warnings.Where(warning => string.Equals(warning.Code, code, StringComparison.Ordinal))
+            .ToList()
+            .ShouldHaveSingleItem();
+
+    /// <summary>The feature entry for one id and status, failing the test when it is absent.</summary>
+    internal FeatureEntry Feature(string id, FeatureStatus status) =>
+        Features.Where(entry =>
+                string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status)
+            .ToList()
+            .ShouldHaveSingleItem();
+
+    internal bool HasFeature(string id, FeatureStatus status) =>
+        Features.Any(entry =>
+            string.Equals(entry.Id, id, StringComparison.Ordinal) && entry.Status == status);
+}
+
+/// <summary>
+/// Parses a committed CF fixture through the real FS-01 front and hands the sheet to FS-04 §3.
+/// </summary>
+/// <remarks>
+/// <para>The stages are the engine's, in the engine's order (FS-00 §3): walk the container, build
+/// the part graph, read the workbook, the theme, the styles and the shared strings, then stream the
+/// worksheet. Nothing is hand-built — a <see cref="Sheet"/> assembled in a test would assert FS-04
+/// against a model FS-01 never produced, which is the one thing a fixture exists to rule out.</para>
+/// <para>One sheet per fixture, so the runner takes the first worksheet part rather than threading
+/// the <c>r:id</c> that binds a sheet to its part; that is the same shortcut
+/// <c>Rendlio.Ooxml.Tests.WorksheetRun</c> takes and for the same reason.</para>
+/// </remarks>
+internal static class CfRun
+{
+    /// <summary>
+    /// The message tables a run of these fixtures composes: FS-12's guards, FS-01's parse and
+    /// style codes, FS-02's (FS-01 §6.3 can raise W2103 on ordinary input) and FS-04's own.
+    /// </summary>
+    internal static WarningMessageTable Messages { get; } = SecurityWarnings.Messages
+        .Combine(ParseWarnings.Messages)
+        .Combine(NumberFormatMessages.Messages)
+        .Combine(CfWarnings.Messages);
+
+    /// <summary>Parses a fixture and builds its evaluator.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <param name="twinMerge">FS-04 §1's pre-pass; the identity one when omitted.</param>
+    /// <returns>The outcome.</returns>
+    internal static CfRunResult Of(string fixture, ICfTwinMerge? twinMerge = null)
+    {
+        string path = LayoutRepoPaths.FixtureInput(fixture);
+        byte[] container = File.ReadAllBytes(path);
+        var builder = new ReportBuilder(Messages);
+
+        using var governor = new ResourceGovernor(ResourceLimits.Defaults, CancellationToken.None);
+        using var package = GuardedPackage.Open(path, governor);
+
+        var graph = OpcPartGraph.Build(package, governor, builder);
+        WorkbookModel workbook = WorkbookReader.Read(package, graph, governor, builder);
+        ResolvedTheme? theme = ThemeReader.Read(package, graph, governor, builder);
+        StyleTable styles = StyleTableReader.Read(package, graph, governor, builder, theme);
+
+        var strings = new RichTextReader(builder, theme, IndexedPalette.Default);
+        IReadOnlyList<RichText> table = SharedStringReader.Read(package, graph, governor, builder, strings);
+
+        OpcPart part = graph.OfRole(PartRole.Worksheet)
+            .Select(static entry => entry.Part)
+            .OfType<OpcPart>()
+            .ToList()
+            .ShouldHaveSingleItem();
+
+        Sheet sheet = WorksheetReader.Read(
+            package,
+            graph,
+            governor,
+            builder,
+            UsedRangeBudget.For(ResourceLimits.Defaults),
+            workbook.Sheets.ToList().ShouldHaveSingleItem(),
+            part,
+            theme,
+            palette: null,
+            table,
+            strings,
+            workbook.DateSystem);
+
+        var evaluator = CfEvaluator.Create(sheet, styles, builder, twinMerge);
+        return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)));
+    }
+
+    private static ReportEnvelope Envelope(byte[] container) => new(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(
+            Convert.ToHexString(SHA256.HashData(container)).ToLowerInvariant(),
+            container.Length,
+            "input.xlsx"),
+        new JsonObject { ["deterministic"] = true },
+
+        // Diagnose, so FS-09 §3's convert-mode filter does not drop `rendered` entries a later
+        // child of the FS-04 front may add. Same envelope choice as WorksheetRun's, for the same
+        // reason.
+        ReportMode.Diagnose,
+        PageCount: 0,
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero,
+        TerminalCondition.None);
+}
+
+/// <summary>Parsing an A1 address, so an assertion can say <c>"B7"</c> and not two ints.</summary>
+internal static class A1
+{
+    /// <summary>The address an A1 reference names.</summary>
+    /// <param name="reference">Column letters then a row number, e.g. <c>AA12</c>.</param>
+    /// <returns>The address.</returns>
+    /// <exception cref="FormatException">The text is not a bare A1 reference.</exception>
+    internal static CellRef Parse(string reference)
+    {
+        int at = 0;
+        int column = 0;
+        while (at < reference.Length && char.IsAsciiLetterUpper(reference[at]))
+        {
+            column = (column * 26) + (reference[at] - 'A' + 1);
+            at++;
+        }
+
+        if (at == 0 || at == reference.Length)
+        {
+            throw new FormatException($"'{reference}' is not an A1 reference.");
+        }
+
+        return new CellRef(int.Parse(reference[at..], System.Globalization.CultureInfo.InvariantCulture), column);
+    }
+}

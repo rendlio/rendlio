@@ -1,0 +1,286 @@
+using Rendlio.Model;
+using Rendlio.Report;
+
+namespace Rendlio.Layout;
+
+/// <summary>
+/// FS-04 §3's evaluation of one sheet's conditional formatting: the sheet's rules in priority
+/// order, and what they resolve to for any cell of it.
+/// </summary>
+/// <remarks>
+/// <para><b>Built once per sheet, queried per cell.</b> Everything a rule decides on its own —
+/// FS-04 §1's twin merge, §3 step 2's sort, §3 step 6's <c>@dxfId</c> resolution and the
+/// detect-only reporting of §5 and §Scope — happens in <see cref="Create"/>, so the per-cell path
+/// reads and never reports. That is also what keeps the report's counts equal to the number of
+/// <em>rules</em> in the file rather than to the number of cells they cover.</para>
+/// <para><b>Cached values only</b> (ADR-002). Nothing here recalculates, and no clock, network or
+/// random source is reachable from it (FS-00 §3 R3/R4, RENDLIO001/002) — the same sheet and style
+/// table give the same answer every time.</para>
+/// <para><b>Which cells to ask about is not this type's question.</b> FS-04 §7 iterates the
+/// sheet's <c>RenderedCells</c> — "cells on any printed page", which FS-03 §4 decides — and hidden
+/// rows and columns are excluded from rendering while their values still count in §4's statistics.
+/// This type answers for whatever address it is handed, which is what lets the §7 pipeline child
+/// and FS-03 §4.2(d)'s used-range trimming both use it.</para>
+/// </remarks>
+public sealed class CfEvaluator
+{
+    private readonly Sheet _sheet;
+    private readonly IReadOnlyList<CfCompiledRule> _rules;
+
+    private CfEvaluator(Sheet sheet, IReadOnlyList<CfCompiledRule> rules)
+    {
+        _sheet = sheet;
+        _rules = rules;
+        Rules = [.. rules.Select(static compiled => compiled.Rule)];
+    }
+
+    /// <summary>
+    /// The sheet's rules, ascending by <see cref="CfRule.Priority"/> and stable in document order
+    /// — §3 step 2's list, with the rules of any <c>@pivot="1"</c> block already skipped.
+    /// </summary>
+    public IReadOnlyList<CfRule> Rules { get; }
+
+    /// <summary>Builds the evaluator for one sheet.</summary>
+    /// <param name="sheet">The sheet, from the FS-01 §4.1 model.</param>
+    /// <param name="styles">The workbook's style table, for §3 step 6's <c>@dxfId</c> resolution.</param>
+    /// <param name="report">The run accumulator; W2502, W2504 and W2513 land here.</param>
+    /// <param name="twinMerge">
+    /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes
+    /// <see cref="CfIdentityTwinMerge"/>, which is the front's honest state until §1's child lands
+    /// — see that type's remarks.
+    /// </param>
+    /// <returns>The evaluator.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="sheet"/>, <paramref name="styles"/> or <paramref name="report"/> is null.
+    /// </exception>
+    public static CfEvaluator Create(
+        Sheet sheet,
+        StyleTable styles,
+        ReportBuilder report,
+        ICfTwinMerge? twinMerge = null)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(styles);
+        ArgumentNullException.ThrowIfNull(report);
+
+        IReadOnlyList<CfCompiledRule> rules = CfRuleCollection.Collect(
+            sheet,
+            styles,
+            report,
+            twinMerge ?? CfIdentityTwinMerge.Instance);
+
+        return new CfEvaluator(sheet, rules);
+    }
+
+    /// <summary>
+    /// §3 step 3's candidate list: the sorted rules whose range union contains the cell.
+    /// </summary>
+    /// <param name="cell">The address.</param>
+    /// <returns>The candidates, in priority order. Empty when no rule covers the cell.</returns>
+    public IReadOnlyList<CfRule> Candidates(CellRef cell) =>
+        [.. _rules.Where(compiled => CfRanges.Contains(compiled.Rule.Ranges, cell))
+            .Select(static compiled => compiled.Rule)];
+
+    /// <summary>
+    /// §3 steps 4–6 and §6 step 2 for one cell: which rules matched, which facets they claimed,
+    /// and the bar and icon it renders.
+    /// </summary>
+    /// <param name="cell">The address.</param>
+    /// <returns>
+    /// The resolved facets, or <see cref="CfResolvedFacets.None"/> when nothing matched.
+    /// </returns>
+    /// <exception cref="NotSupportedException">
+    /// A candidate rule's type belongs to a sibling of the FS-04 front that has not landed
+    /// (<see cref="CfMatcher.Matches"/>).
+    /// </exception>
+    public CfResolvedFacets Evaluate(CellRef cell)
+    {
+        // §3: "Merged cells: the rule is evaluated against the anchor cell's cached value" — the
+        // formatting then applies to the whole region, which is FS-03's paint and not this
+        // module's. A cell inside a merge holds no value of its own, so testing it directly would
+        // make every merged region past its anchor read as blank.
+        CellValue value = ValueAt(AnchorOf(cell));
+
+        List<CfRule>? matched = null;
+        List<CfFacetClaim>? claims = null;
+        HashSet<CfFacet>? claimed = null;
+        CfDataBarPlan? bar = null;
+        CfIconPlan? icon = null;
+
+        foreach (CfCompiledRule compiled in _rules)
+        {
+            CfRule rule = compiled.Rule;
+            if (!CfRanges.Contains(rule.Ranges, cell) || !CfMatcher.Matches(rule, value))
+            {
+                continue;
+            }
+
+            matched ??= [];
+            matched.Add(rule);
+
+            switch (rule.Type)
+            {
+                // §3 step 5: "at most one dataBar … per cell: the first matching rule of each kind
+                // in priority order wins; later rules of the same kind are ignored for C". A rule
+                // whose <dataBar> child is absent altogether states no bar to paint, so it takes
+                // no slot — FS-04 describes what a dataBar rule renders, never what an empty one
+                // reserves, and holding the slot for it would silently suppress a well-formed rule
+                // underneath.
+                case CfRuleType.DataBar:
+                    if (bar is null && rule.DataBar is DataBarSpec spec && CfMatcher.AsNumber(value) is double v)
+                    {
+                        bar = new CfDataBarPlan(rule, spec, v);
+                    }
+
+                    break;
+
+                case CfRuleType.IconSet:
+                    if (icon is null && rule.IconSet is IconSetSpec icons && CfMatcher.AsNumber(value) is double iv)
+                    {
+                        icon = new CfIconPlan(rule, icons, iv);
+                    }
+
+                    break;
+
+                // §6: "a matched colorScale claims the fill facet at its rule's priority" — the
+                // same facet a dxf's <fill> claims, so the two compete and "one colour-scale fill
+                // per cell" falls out of the claim set rather than needing a slot of its own. The
+                // colour is §5.8's interpolation, which is why the claim carries no dxf.
+                case CfRuleType.ColorScale:
+                    if (rule.ColorScale is not null)
+                    {
+                        Claim(ref claims, ref claimed, CfFacet.Fill, rule, dxf: null);
+                    }
+
+                    break;
+
+                // §6 step 2: "for each facet its dxf defines: if facet ∉ claimed → record the value
+                // and add facet to claimed". A rule with no dxf, and one whose @dxfId addressed no
+                // record (§3 step 6, already W2504), define no facet and fall through claiming
+                // nothing — while still counting as matched, which is what lets them stopIfTrue.
+                default:
+                    if (compiled.Dxf is DxfRecord dxf)
+                    {
+                        foreach (CfFacet facet in CfDxfFacets.Of(dxf))
+                        {
+                            Claim(ref claims, ref claimed, facet, rule, dxf);
+                        }
+                    }
+
+                    break;
+            }
+
+            // §3 step 4: "when a rule matches and has stopIfTrue=1, evaluation for C stops after
+            // that rule". §3.4: it is ignored on colorScale/dataBar/iconSet, which ECMA-376
+            // forbids it on — so a visual rule carrying the flag truncates nothing.
+            if (rule.StopIfTrue && !IsVisualKind(rule.Type))
+            {
+                break;
+            }
+        }
+
+        if (matched is null)
+        {
+            return CfResolvedFacets.None;
+        }
+
+        // §5.9's and §5.10's showValue, read off the bar and icon that actually won the cell.
+        bool suppressText = bar?.Bar.ShowValue == false || icon?.Icons.ShowValue == false;
+
+        return new CfResolvedFacets(matched, claims ?? (IReadOnlyList<CfFacetClaim>)[], bar, icon, suppressText);
+    }
+
+    /// <summary>Whether §3.4 ignores <c>stopIfTrue</c> on this rule type.</summary>
+    private static bool IsVisualKind(CfRuleType type) =>
+        type is CfRuleType.ColorScale or CfRuleType.DataBar or CfRuleType.IconSet;
+
+    private static void Claim(
+        ref List<CfFacetClaim>? claims,
+        ref HashSet<CfFacet>? claimed,
+        CfFacet facet,
+        CfRule rule,
+        DxfRecord? dxf)
+    {
+        claimed ??= [];
+        if (!claimed.Add(facet))
+        {
+            return;
+        }
+
+        claims ??= [];
+        claims.Add(new CfFacetClaim(facet, rule, dxf));
+    }
+
+    /// <summary>
+    /// The address whose cached value a rule is evaluated against: the top-left of the merged
+    /// range containing <paramref name="cell"/>, or the cell itself (§3).
+    /// </summary>
+    /// <remarks>
+    /// A linear scan of <see cref="Sheet.Merges"/>, which FS-01 §4.7 has already made
+    /// non-overlapping — so at most one range answers, and the first match is the answer. Scanned
+    /// rather than indexed because a merge may span a whole column, and materialising a cell → anchor
+    /// map would cost a million entries for one range.
+    /// </remarks>
+    private CellRef AnchorOf(CellRef cell)
+    {
+        foreach (CellRange merge in _sheet.Merges)
+        {
+            if (CfRanges.Contains(merge, cell))
+            {
+                return merge.From;
+            }
+        }
+
+        return cell;
+    }
+
+    /// <summary>
+    /// The cell's cached value, or <see cref="CellValue.Blank"/> where the sheet holds no such
+    /// cell — which FS-01 §4.1 makes the same thing as an empty one.
+    /// </summary>
+    /// <remarks>
+    /// Binary search over the sparse ascending rows and their sparse ascending cells (FS-01 §4.1),
+    /// rather than a dictionary built per sheet: FS-12 §5 caps a used range at four million cells,
+    /// and an index of that size would be paid for by every sheet whether or not it carries a
+    /// single CF rule.
+    /// </remarks>
+    private CellValue ValueAt(CellRef cell)
+    {
+        int at = BinarySearch(_sheet.Rows.Count, index => _sheet.Rows[index].Index1.CompareTo(cell.Row1));
+        if (at < 0)
+        {
+            return CellValue.Blank.Instance;
+        }
+
+        IReadOnlyList<Cell> cells = _sheet.Rows[at].Cells;
+        int column = BinarySearch(cells.Count, index => cells[index].Ref.Col1.CompareTo(cell.Col1));
+        return column < 0 ? CellValue.Blank.Instance : cells[column].Value;
+    }
+
+    /// <summary>Index of the entry <paramref name="compare"/> reports as equal, or −1.</summary>
+    private static int BinarySearch(int count, Func<int, int> compare)
+    {
+        int low = 0;
+        int high = count - 1;
+        while (low <= high)
+        {
+            int middle = low + ((high - low) / 2);
+            int order = compare(middle);
+            if (order == 0)
+            {
+                return middle;
+            }
+
+            if (order < 0)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return -1;
+    }
+}

@@ -5,6 +5,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <!-- CfTextFoldTests forces tr-TR, de-DE and el-GR to prove that FS-04 §5.1/§5.2/§5.4's fold
+         never reads the current culture — the Turkish dotted/dotless i is the one pair a
+         culture-aware comparer folds differently from StringComparer.OrdinalIgnoreCase, so it is
+         what makes the claim falsifiable. Under the repo-wide InvariantGlobalization every named
+         culture collapses to the invariant one (and in .NET 10 the constructor throws outright),
+         so the assertions could not run at all. Opted out here for the same reason and in the
+         same shape as Rendlio.Ooxml.Tests, Rendlio.Text.Tests and Rendlio.Report.Tests. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,6 +29,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Rendlio.Layout\Rendlio.Layout.csproj" />
+    <!-- The CF fixtures are workbooks, and FS-04 §3 evaluates the model FS-01 §3 produces — so
+         the expectations have to read the committed bytes through the real parse rather than
+         through a hand-built Sheet. The generator that writes those bytes stays in
+         tests/Rendlio.Ooxml.Tests beside the package helpers (CfFixtures.cs); FS-04 owns what the
+         workbooks are for, and that project owns how a package is put together. Same split as the
+         TXT fixtures and tests/Rendlio.Text.Tests. -->
+    <ProjectReference Include="..\..\src\Rendlio.Ooxml\Rendlio.Ooxml.csproj" />
   </ItemGroup>
 
 </Project>
