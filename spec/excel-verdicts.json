@@ -58,6 +58,22 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/paper-orientation/input.xlsx",
+      "sha256": "afc95c29eacb2fd7af63775d2c0e446ef400bd531a143d52e949bcca44cf4c7c",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/paper-orientation/README.md §Intent — four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid: paperSize 9 and 99 are both xsd:unsignedInt, paperWidth/paperHeight are ST_PositiveUniversalMeasure, and the §10 artefacts (tabColor, frozen pane, zoom, view type) are ordinary sheetView/sheetPr content. Nothing here is out of contract, so an open was expected and observed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/scale-clamp/input.xlsx",
+      "sha256": "058e52601be5e05d365bdccded7e3ebab0b25d532b27c091a49348efe813dd18",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/scale-clamp/README.md §Ground truth — three sheets state a pageSetup/@scale outside the 10-400 range Excel's own UI offers (500, 5, 500). CT_PageSetup/@scale is an xsd:unsignedInt with no facets, so the bytes stay schema-valid, and Excel 16.0.20326 opens the package with no repair prompt: the range is an application constraint, not a schema one.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/NUM/bool-error/input.xlsx",
       "sha256": "764f26ebe682039f11365d581093e845602045cf83fe5acc792cc299f07d46c1",
       "verdict": "refuses-by-design",
