@@ -240,6 +240,75 @@ public sealed class ConversionEngineTests
     }
 
     [Fact]
+    public void The_governor_is_disposed_when_the_run_ends()
+    {
+        // The entry point's own docs give this as one of the four mistakes it exists to make
+        // unrepeatable — "a governor not disposed leaves a timer armed" — and it is the one nothing
+        // else here would see: a run whose watchdog survived it would pass every other assertion in
+        // this file, and the leak would only show as a test host that grows a timer per conversion.
+        ResourceGovernor? governor = null;
+
+        ConversionEngine.Convert(
+            Request(),
+            (context, _) =>
+            {
+                governor = context.Governor;
+                return context.Envelope;
+            },
+            static _ => { });
+
+        governor.ShouldNotBeNull();
+        Should.Throw<ObjectDisposedException>(
+            () => _ = governor.Token,
+            "the governor the pipeline was handed is still usable after the run, so Convert did "
+            + "not dispose it: its watchdog timer and its linked token source are still alive.");
+    }
+
+    [Fact]
+    public void The_governor_is_disposed_when_the_pipeline_throws()
+    {
+        // The path a `using` exists for. FS-12 §10.3 unwinds a failed run through the protocol, and
+        // a governor released only on the success path is a leak on exactly the runs a host is most
+        // likely to repeat.
+        ResourceGovernor? governor = null;
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            Request(),
+            (context, _) =>
+            {
+                governor = context.Governor;
+                throw new InvalidOperationException("stage defect");
+            },
+            static _ => { });
+
+        outcome.Failure.ShouldBeOfType<InvalidOperationException>();
+        governor.ShouldNotBeNull();
+        Should.Throw<ObjectDisposedException>(() => _ = governor.Token);
+    }
+
+    [Fact]
+    public void The_console_entry_refuses_null_arguments_too()
+    {
+        // It installs FS-12 §9's handler before it validates anything, so the guards are worth
+        // asserting on this door as well as on Convert's: a null that got past here would leave a
+        // console handler behind on the way out.
+        Should.Throw<ArgumentNullException>(() => ConversionEngine.ConvertFromConsole(
+            null!,
+            static (context, _) => context.Envelope,
+            static _ => { }));
+
+        Should.Throw<ArgumentNullException>(() => ConversionEngine.ConvertFromConsole(
+            Request(),
+            null!,
+            static _ => { }));
+
+        Should.Throw<ArgumentNullException>(() => ConversionEngine.ConvertFromConsole(
+            Request(),
+            static (context, _) => context.Envelope,
+            null!));
+    }
+
+    [Fact]
     public void Null_arguments_are_refused()
     {
         Should.Throw<ArgumentNullException>(() => ConversionEngine.Convert(
