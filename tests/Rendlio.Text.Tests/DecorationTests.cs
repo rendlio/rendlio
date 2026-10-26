@@ -6,7 +6,8 @@ namespace Rendlio.Text.Tests;
 
 /// <summary>
 /// FS-06 §8 against the decorator directly: the geometry table over metrics no bundled face states,
-/// the boundary's refusals, the cases where nothing is drawn, and the report's per-cell cadence.
+/// the boundary's refusals, the cases where nothing is drawn, the report's per-cell cadence, the
+/// decoration <em>unit</em> FS-06 OPEN-15 leaves open, and the memo's lock.
 /// </summary>
 /// <remarks>
 /// <c>UnderlineFixtureTests</c> is the other half, over the committed workbook and the real Carlito.
@@ -64,6 +65,13 @@ public sealed class DecorationTests
 
     /// <summary>The colour every rule below carries.</summary>
     private const uint Rgba = 0x1A2B3CFFu;
+
+    /// <summary>How many threads the concurrency case decorates from.</summary>
+    /// <remarks>
+    /// The same 32 <c>ShapingCoverageTests.Shaping_one_cell_from_many_threads_is_the_shaping_of_one</c>
+    /// contends the shaper's lock with, so the two cases are read side by side.
+    /// </remarks>
+    private const int Threads = 32;
 
     /// <summary>The family <see cref="FlatStrikeFace"/> declares, which nothing in this tree ships.</summary>
     private const string FlatStrikeFamily = "Rendlio Fixture Flat Strike";
@@ -353,7 +361,7 @@ public sealed class DecorationTests
         // would be a rule under nothing, at a position no glyph established. The stance
         // TextShaper.ShapeSegment already takes for a shaped run that came back with no glyphs.
         ShapedLine line = run.Shaper.Shape(
-            [ShapedRuns.Of(""), ShapedRuns.Of("A")],
+            [ShapedRuns.Of("\u0001\u0002"), ShapedRuns.Of("A")],
             TestLocations.Cell);
 
         line.Ops.ShouldHaveSingleItem();
@@ -628,6 +636,336 @@ public sealed class DecorationTests
             metrics.UnderlineThickness * ShapedRuns.SizePt,
             DecorationGeometry.MinimumUnderlineThicknessPt));
     }
+
+    [Fact]
+    public void One_styled_run_two_faces_drew_takes_one_rule_measured_from_the_first_FS06_OPEN15()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        // FS-06 OPEN-15 case (a), which that row calls ordinary rather than hypothetical: the fixture
+        // face covers the ten digits and nothing else, so "5A" is ONE styled run that FS-06 §6.4 cut
+        // in two — "5" on the requested face, "A" on the M1 chain's last resort. §8 hangs its rects on
+        // "the corresponding TextRun" while its wRun is a styled run's advance, and the reading this
+        // front implements is the styled run: one rule over RunAdvancesPt, measured from the face that
+        // drew the first glyph. No committed workbook reaches it — the fixture resolves entirely
+        // through Carlito — so without this case that reading is a comment in TextDecorator and a row
+        // in FS-06.
+        ShapedLine line = run.Shape(ShapedRuns.Of("5A", TextFixtures.SansFamily));
+
+        line.Runs.Count.ShouldBe(2, "the split across two faces is this case's premise");
+        line.Runs.Select(static shaped => shaped.StyledRunIndex).ShouldBe([0, 0]);
+        line.RunAdvancesPt.ShouldHaveSingleItem();
+        line.Ops[1].FontId.ShouldNotBe(line.Ops[0].FontId);
+
+        // The two faces state different underline metrics — asserted rather than assumed, because a
+        // pair that agreed would let every assertion below pass whichever face had been read.
+        FontMetrics first = FontMeasurement.ReadMetrics(run.Resolver.GetFace(line.Ops[0].FontId));
+        FontMetrics second = FontMeasurement.ReadMetrics(run.Resolver.GetFace(line.Ops[1].FontId));
+        first.UnderlinePos.ShouldNotBe(second.UnderlinePos);
+        first.UnderlineThickness.ShouldNotBe(second.UnderlineThickness);
+        first.StrikeThickness.ShouldNotBe(second.StrikeThickness);
+
+        IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
+            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            TestLocations.Cell);
+
+        // One underline and one strike for the run, after both of its text ops — and not one of each
+        // per face, which is what the other reading of §8's sentence draws, with a visible step in the
+        // rule where the two faces meet.
+        ops.Count.ShouldBe(4);
+        ops[0].ShouldBeOfType<IrTextOp>();
+        ops[1].ShouldBeOfType<IrTextOp>();
+        ops[2].ShouldBeOfType<IrFillRectOp>();
+        ops[3].ShouldBeOfType<IrFillRectOp>();
+
+        List<IrRect> rules = [.. ops.OfType<IrFillRectOp>().Select(static rect => rect.Rect)];
+        foreach (IrRect rule in rules)
+        {
+            // Both rules span the whole styled run: the hopped glyphs are inside them, so the span is
+            // wider than the first shaped run's own advance.
+            rule.X.ShouldBe(line.Ops[0].XPt);
+            rule.W.ShouldBe(line.RunAdvancesPt[0]);
+            rule.W.ShouldBeGreaterThan(line.Ops[1].XPt - line.Ops[0].XPt);
+        }
+
+        // And measured from the FIRST face at every field §8 reads. StrikePos is deliberately not on
+        // this list: both faces state a quarter of the em, so the strike's y is the one number of the
+        // four that cannot tell them apart.
+        rules[0].Y.ShouldBe(Math.Abs(first.UnderlinePos) * ShapedRuns.SizePt);
+        rules[0].Y.ShouldNotBe(Math.Abs(second.UnderlinePos) * ShapedRuns.SizePt);
+        rules[0].H.ShouldBe(Floored(first.UnderlineThickness));
+        rules[0].H.ShouldNotBe(Floored(second.UnderlineThickness));
+        rules[1].H.ShouldBe(first.StrikeThickness * ShapedRuns.SizePt);
+        rules[1].H.ShouldNotBe(second.StrikeThickness * ShapedRuns.SizePt);
+
+        static double Floored(double thickness) => Math.Max(
+            thickness * ShapedRuns.SizePt,
+            DecorationGeometry.MinimumUnderlineThicknessPt);
+    }
+
+    [Fact]
+    public void Every_accounting_run_of_one_cell_draws_its_own_full_span_rule_FS06_OPEN15()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // FS-06 OPEN-15 case (b). The accounting span is the CELL's, so a cell whose two runs each ask
+        // for an accounting kind gets two rects over one box; the reading this front implements is the
+        // table read literally — the unit is the run, so the duplicate is emitted rather than deduped
+        // — and whether Excel draws one line or two is that row's second observation. Two colours,
+        // because that is the observation that can tell them apart on a page.
+        const uint firstRgba = 0x11223344u;
+        const uint secondRgba = 0xAABBCCDDu;
+        var font = new FontKey(ShapedRuns.BundledFamily, Bold: false, Italic: false);
+
+        ShapedLine line = run.Shaper.Shape(
+            [
+                new StyledRun("Ab", font, ShapedRuns.SizePt, firstRgba),
+                new StyledRun("cd", font, ShapedRuns.SizePt, secondRgba),
+            ],
+            TestLocations.Cell);
+
+        IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
+            new DecoratedSegment(
+                line,
+                [
+                    new RunDecoration(UnderlineKind.SingleAccounting, Strike: false),
+                    new RunDecoration(UnderlineKind.SingleAccounting, Strike: false),
+                ],
+                Span),
+            TestLocations.Cell);
+
+        // Interleaved per run even here, where the two rects cover the same box: paint order is a
+        // property of the list (FS-08 §3.1), and the second run's glyphs are painted after the first
+        // run's rule rather than under it.
+        ops.Count.ShouldBe(4);
+        ops[0].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(firstRgba);
+        ops[2].ShouldBeOfType<IrTextOp>().Rgba.ShouldBe(secondRgba);
+
+        IrFillRectOp firstRule = ops[1].ShouldBeOfType<IrFillRectOp>();
+        IrFillRectOp secondRule = ops[3].ShouldBeOfType<IrFillRectOp>();
+
+        // The same rectangle twice — neither run narrowed the span to its own advance — and each rect
+        // carries its own run's colour (§8's last sentence), which is what makes the duplicate
+        // observable rather than merely present.
+        firstRule.Rect.X.ShouldBe(Span.XPt);
+        firstRule.Rect.W.ShouldBe(Span.WidthPt);
+        firstRule.Rect.W.ShouldBeGreaterThan(line.AdvancePt);
+        secondRule.Rect.ShouldBe(firstRule.Rect);
+        firstRule.Rgba.ShouldBe(firstRgba);
+        secondRule.Rgba.ShouldBe(secondRgba);
+
+        // One cell, one occurrence, however many rules were in it (FS-09 §6).
+        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Each_segment_of_a_cell_is_decorated_over_its_own_span_and_returned_in_order()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The span is stated in the SEGMENT's coordinates and carried per segment, because a cell
+        // FS-03 wrapped and then centred gives its segments different origins over one content box.
+        // Three segments, three spans, three texts — so a stage that hoisted the first segment's span
+        // to the cell, or handed the op lists back in another order, is a different answer here rather
+        // than a plausible one.
+        CellContentSpan[] spans = [new(-9.0, 60.0), new(0.0, 70.0), new(25.0, 80.0)];
+        string[] texts = ["one", "two", "three"];
+
+        DecoratedSegment[] segments =
+        [
+            .. Enumerable.Range(0, spans.Length).Select(index => new DecoratedSegment(
+                run.ShapeText(texts[index]),
+                [new RunDecoration(UnderlineKind.SingleAccounting, Strike: false)],
+                spans[index])),
+        ];
+
+        IReadOnlyList<IReadOnlyList<IrOp>> decorated = run.Decorator.DecorateCell(segments, TestLocations.Cell);
+
+        decorated.Count.ShouldBe(spans.Length);
+        for (int index = 0; index < spans.Length; index++)
+        {
+            IReadOnlyList<IrOp> ops = decorated[index];
+
+            ops.Count.ShouldBe(2, texts[index]);
+            ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe(texts[index]);
+
+            IrRect rule = ops[1].ShouldBeOfType<IrFillRectOp>().Rect;
+            rule.X.ShouldBe(spans[index].XPt, texts[index]);
+            rule.W.ShouldBe(spans[index].WidthPt, texts[index]);
+        }
+
+        // And the cell is still one occurrence, three segments or not (FS-09 §6).
+        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void A_run_that_shaped_to_nothing_does_not_shift_the_runs_after_it()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The decorations are index-aligned with the STYLED runs, and the loop reads each shaped run's
+        // own StyledRunIndex rather than counting the groups it has walked. The two spellings part
+        // company only when a run in the MIDDLE shaped to nothing: a counting loop would hand the
+        // third run's rects to the second run's request — here an accounting rule over the whole
+        // content box, where §8 asks for a strike over "B" alone.
+        ShapedLine line = run.Shaper.Shape(
+            [ShapedRuns.Of("A"), ShapedRuns.Of("\u0001"), ShapedRuns.Of("B")],
+            TestLocations.Cell);
+
+        line.Ops.Count.ShouldBe(2, "FS-06 §6.1 strips the C0 control, so the middle run draws nothing");
+        line.RunAdvancesPt.Count.ShouldBe(3);
+
+        IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
+            new DecoratedSegment(
+                line,
+                [
+                    new RunDecoration(UnderlineKind.Single, Strike: false),
+                    new RunDecoration(UnderlineKind.DoubleAccounting, Strike: true),
+                    new RunDecoration(UnderlineKind.None, Strike: true),
+                ],
+                Span),
+            TestLocations.Cell);
+
+        ops.Count.ShouldBe(4);
+        ops[0].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("A");
+        ops[2].ShouldBeOfType<IrTextOp>().Unicode.ShouldBe("B");
+
+        // The first run's underline, below its baseline and over its own advance;
+        IrRect underline = ops[1].ShouldBeOfType<IrFillRectOp>().Rect;
+        underline.Y.ShouldBeGreaterThan(0.0);
+        underline.X.ShouldBe(line.Ops[0].XPt);
+        underline.W.ShouldBe(line.RunAdvancesPt[0]);
+
+        // and the third run's strike, above its baseline and over the third advance. The second run's
+        // two accounting rules are nowhere in the segment, and the span's own x is the tell — no rule
+        // this cell may carry starts there.
+        IrRect strike = ops[3].ShouldBeOfType<IrFillRectOp>().Rect;
+        strike.Y.ShouldBeLessThan(0.0);
+        strike.X.ShouldBe(line.Ops[1].XPt);
+        strike.W.ShouldBe(line.RunAdvancesPt[2]);
+
+        ops.OfType<IrFillRectOp>().ShouldNotContain(static rect => rect.Rect.X == Span.XPt);
+    }
+
+    [Fact]
+    public void The_geometry_refuses_an_undefined_underline_kind_where_it_switches()
+    {
+        List<IrOp> ops = [];
+
+        // TextDecorator.Validate refuses this at the public boundary and blames `segments`;
+        // DecorationGeometry refuses it again for an internal caller that has no boundary of its own,
+        // blaming the parameter that carries it — and it refuses before appending anything, so a
+        // refusal is a refusal rather than a half-decorated run.
+        Should.Throw<ArgumentOutOfRangeException>(() => DecorationGeometry.Append(
+            ops,
+            new RunDecoration((UnderlineKind)99, Strike: true),
+            Round,
+            new DecoratedRun(
+                XPt: 3.0,
+                AdvancePt: 40.0,
+                SizePt: SizePt,
+                YBaselinePt: 0.0,
+                Rgba: Rgba,
+                ContentSpan: Span)))
+            .ParamName.ShouldBe("decoration");
+
+        ops.ShouldBeEmpty("the strikethrough is not appended past the refusal either");
+    }
+
+    [Fact]
+    public void The_entries_name_the_cells_whose_rules_were_drawn()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // FS-09 §6 aggregates by (id, status) WITH locations, and that is what makes drawn-rather-than
+        // -asked-for matter at all: an entry taken from the request would send a reader to a cell to
+        // see a rule that is not there. Two cells, and only the first draws a strike.
+        run.Decorator.Decorate(
+            new DecoratedSegment(run.ShapeText("A"), [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            TestLocations.Cell);
+        run.Decorator.Decorate(
+            new DecoratedSegment(run.ShapeText("B"), [new RunDecoration(UnderlineKind.Double, Strike: false)], Span),
+            TestLocations.OtherCell);
+
+        FeatureEntry underline = run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull();
+        underline.Locations.ShouldBe([TestLocations.Cell, TestLocations.OtherCell]);
+        underline.LocationsTruncated.ShouldBeFalse();
+        underline.Detail.ShouldBeNull("FS-06 §8 states no detail for a faithful decoration");
+
+        run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered)
+            .ShouldNotBeNull()
+            .Locations.ShouldBe([TestLocations.Cell]);
+    }
+
+    [Fact]
+    public void Decorating_from_many_threads_is_the_decorating_of_one()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(TextFixtures.SansRegular);
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        // TextDecorator's contract says its one lock is for the FS-06 §5 metrics memo: a conversion
+        // that decorated sheets in parallel would otherwise fill one Dictionary from several threads,
+        // where a resize under a concurrent read is a corrupt bucket chain rather than a wrong number.
+        // Nothing else in this suite calls it from more than one thread, so without this the claim is
+        // only a comment — the shape GlyphUsageConcurrencyTests and
+        // ShapingCoverageTests.Shaping_one_cell_from_many_threads_is_the_shaping_of_one already give
+        // the front's other two locks.
+        //
+        // The texts reach two faces — the fixture face covers the digits and the M1 chain's last
+        // resort draws the rest — so the memo is contended both for one key and across two. Shaping
+        // itself happens up front and on one thread, as in those two suites: what is under test here
+        // is the decorator.
+        string[] texts = ["5", "50", "5A", "A"];
+        var decoration = new RunDecoration(UnderlineKind.Double, Strike: true);
+        ShapedLine[] lines = [.. texts.Select(text => run.Shape(ShapedRuns.Of(text, TextFixtures.SansFamily)))];
+
+        // The reference answers first, on their own run and one at a time.
+        using var alone = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+        string[] expected =
+        [
+            .. texts.Select(text => Describe(alone.Decorator.Decorate(
+                new DecoratedSegment(alone.Shape(ShapedRuns.Of(text, TextFixtures.SansFamily)), [decoration], Span),
+                TestLocations.Cell))),
+        ];
+
+        string[] results = new string[Threads];
+        Parallel.For(0, Threads, index => results[index] = Describe(run.Decorator.Decorate(
+            new DecoratedSegment(lines[index % lines.Length], [decoration], Span),
+            TestLocations.Cell)));
+
+        for (int index = 0; index < Threads; index++)
+        {
+            results[index].ShouldBe(
+                expected[index % texts.Length],
+                $"thread {index} decorated '{texts[index % texts.Length]}' differently");
+        }
+
+        // And nothing went missing from the report on the way: FS-09 §6 counts occurrences, every one
+        // of these calls is a cell, and all of them drew both kinds.
+        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(Threads);
+        run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(Threads);
+    }
+
+    /// <summary>One decorated op list as text — every number an op carries, in list order.</summary>
+    /// <remarks>
+    /// The shape <c>ShapingCoverageTests.Describe</c> takes for a shaped line, extended to the
+    /// <c>fillRect</c> ops §8 interleaves: a result that is nobody's is then one string comparison
+    /// away rather than a walk over two op lists.
+    /// </remarks>
+    /// <param name="ops">The ops.</param>
+    /// <returns>The description.</returns>
+    private static string Describe(IReadOnlyList<IrOp> ops) =>
+        string.Join(
+            "|",
+            ops.Select(static op => op switch
+            {
+                IrTextOp text => FormattableString.Invariant(
+                    $"t:{text.FontId}:{text.XPt}:{text.YBaselinePt}:{text.Unicode}"),
+                IrFillRectOp rule => FormattableString.Invariant(
+                    $"r:{rule.Rect.X}:{rule.Rect.Y}:{rule.Rect.W}:{rule.Rect.H}:{rule.Rgba}"),
+                _ => op.Op,
+            }));
 
     /// <summary>
     /// FS-06 §8's table for one decoration over <see cref="Round"/>, at a run 40 pt wide starting at
