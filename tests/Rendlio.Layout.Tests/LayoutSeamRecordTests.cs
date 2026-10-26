@@ -186,6 +186,74 @@ public sealed class LayoutSeamRecordTests
     }
 
     [Fact]
+    public void The_record_filter_matches_every_record_shape_and_no_hand_written_one()
+    {
+        // `IsRecord` is the whole width of what the census above is allowed to skip, and this
+        // assembly cannot exercise it: all fifteen of its exported records are `sealed record`
+        // CLASSES, so each arm of the predicate covers for the other. Measured — disabling either
+        // arm on its own, one at a time, leaves the assembly at 220/220. The shapes are therefore
+        // written out here, so the arm that only a record struct reaches has something that
+        // reaches it before the first record struct is declared rather than after.
+        IsRecord(typeof(RecordClass)).ShouldBeTrue(nameof(RecordClass));
+        IsRecord(typeof(DerivedRecordClass)).ShouldBeTrue(nameof(DerivedRecordClass));
+        IsRecord(typeof(SealedRecordClass)).ShouldBeTrue(nameof(SealedRecordClass));
+        IsRecord(typeof(RecordClassPrintingItself)).ShouldBeTrue(nameof(RecordClassPrintingItself));
+        IsRecord(typeof(RecordStruct)).ShouldBeTrue(nameof(RecordStruct));
+        IsRecord(typeof(ReadOnlyRecordStruct)).ShouldBeTrue(nameof(ReadOnlyRecordStruct));
+
+        IsRecord(typeof(NotARecordClass)).ShouldBeFalse(nameof(NotARecordClass));
+        IsRecord(typeof(NotARecordStruct)).ShouldBeFalse(nameof(NotARecordStruct));
+
+        // The four the narrowing actually drops, and the two kinds it must never drop.
+        IsRecord(typeof(CfTextFold)).ShouldBeFalse(nameof(CfTextFold));
+        IsRecord(typeof(CfEvaluator)).ShouldBeFalse(nameof(CfEvaluator));
+        IsRecord(typeof(CfWarning)).ShouldBeTrue(nameof(CfWarning));
+        IsRecord(typeof(SheetGrid)).ShouldBeTrue(nameof(SheetGrid));
+
+        // The compiler facts the two arms rest on, asserted rather than assumed, because they are
+        // the reason there are two. A record struct has no `with`-clone to generate, so `<Clone>$`
+        // is absent and only the second arm reaches it. `PrintMembers` survives a hand-written
+        // ToString — the compiler suppresses the synthesized ToString, not the member that feeds
+        // it — which is what lets the second arm carry every shape on its own. If a future
+        // compiler moves either fact, this says so here rather than by quietly widening what the
+        // census skips.
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        typeof(RecordStruct).GetMethod("<Clone>$", Any).ShouldBeNull();
+        typeof(RecordStruct).GetMethod("PrintMembers", Any).ShouldNotBeNull();
+        typeof(RecordClassPrintingItself).GetMethod("PrintMembers", Any).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Every_exported_type_the_record_filter_drops_is_one_no_canonical_vector_could_describe()
+    {
+        // Narrowing the filter to "is a record" rests entirely on the claim that what it stops
+        // requiring a vector from could never have supplied one: `GetConstructors().Single()` is
+        // unsatisfiable for a static class and for a class whose only constructor is private, so
+        // those four were unwritten because they were unwritable. As a comment that holds only
+        // until an exported plain class with a public constructor lands — it would be silently
+        // exempt from both equality sweeps, and nothing would say so. Asserted here, it has to be
+        // given a vector or argued for.
+        Type[] dropped =
+        [
+            .. typeof(ILayoutEngine).Assembly.GetExportedTypes()
+                .Where(static type => !type.IsInterface && !type.IsEnum && !IsRecord(type)),
+        ];
+
+        // Non-vacuity, without a hand-kept list of names: every FS-04 child publishes more of both
+        // kinds, so the set is asserted to be non-empty, never to be a particular four.
+        dropped.ShouldNotBeEmpty(
+            "the filter drops nothing at all, so the assertion below is vacuous — either every "
+            + "exported type is now a record, or IsRecord has started matching everything.");
+
+        dropped.Where(static type => type.GetConstructors().Length > 0)
+            .Select(static type => type.Name)
+            .ShouldBeEmpty(
+                "an exported non-record with a public constructor is skipped by the canonical-vector "
+                + "census for no stated reason. The narrowing skips types that COULD NOT bring a "
+                + "vector; this one could. Add it to Records, or say here why it is exempt.");
+    }
+
+    [Fact]
     public void SheetGrids_two_lists_compare_by_reference_as_every_record_collection_does()
     {
         // Not a defect and not fixable — it is what the compiler generates for a collection member —
@@ -510,6 +578,39 @@ public sealed class LayoutSeamRecordTests
         || type.GetMethod(
             "PrintMembers",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is not null;
+
+    // The shapes IsRecord is asserted against. They are declared here rather than reached for in
+    // the product assembly because that assembly holds only one of them: every exported record in
+    // Rendlio.Layout is a sealed record class, so nothing there separates the two arms. Private
+    // and nested, so they stay invisible to the reflection censuses above — those read
+    // typeof(ILayoutEngine).Assembly, never this one.
+    // Unsealed, and given a subtype so it stays that way: an unsealed record's PrintMembers is
+    // `protected virtual` where a sealed one's is `private`, and the predicate has to find both.
+    private record RecordClass(int First, string Second);
+
+    private sealed record DerivedRecordClass(int First, string Second, bool Third)
+        : RecordClass(First, Second);
+
+    private sealed record SealedRecordClass(int First, string Second);
+
+    private sealed record RecordClassPrintingItself(int First)
+    {
+        public override string ToString() => $"printed-by-hand:{First}";
+    }
+
+    private record struct RecordStruct(int First, string Second);
+
+    private readonly record struct ReadOnlyRecordStruct(int First, string Second);
+
+    private sealed class NotARecordClass
+    {
+        public int First { get; init; }
+    }
+
+    private struct NotARecordStruct
+    {
+        public int First { get; init; }
+    }
 
     /// <summary>
     /// A minimal <see cref="CfRule"/> as FS-01's reader produces one: <c>containsBlanks</c> is the
