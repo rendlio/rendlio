@@ -159,8 +159,8 @@ public sealed class NightlyWorkflowTests
     /// <summary>Every harness invocation in the workflow, in file order.</summary>
     private static List<HarnessStep> HarnessSteps()
     {
-        // The workflow writes one argument per line so a reviewer can read the command; it is only a
-        // command once the trailing backslashes are joined up, which is what the shell does with it.
+        // The workflow writes one argument per line so the command can be read a line at a time; it
+        // is only a command once the trailing backslashes are joined up, as the shell joins them.
         string joined = Regex.Replace(
             Read().Replace("\r\n", "\n", StringComparison.Ordinal),
             @"\\\n\s*",
