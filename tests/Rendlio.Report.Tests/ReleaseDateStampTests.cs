@@ -96,6 +96,45 @@ public sealed class ReleaseDateStampTests
     }
 
     [Fact]
+    public void A_well_formed_stamp_is_read_back_exactly_as_the_build_wrote_it()
+    {
+        // Also the control for the test below: it shows this fixture's stamp really is what
+        // ReadReleaseDate reads, so a refusal there is the malformed-value branch and not the
+        // absent-stamp one wearing its message.
+        RendlioBuild.ReadReleaseDate(new StampedAssembly("2026-08-19")).ShouldBe("2026-08-19");
+    }
+
+    [Fact]
+    public void A_stamp_that_is_not_an_iso_date_is_refused_rather_than_reinterpreted()
+    {
+        // ReadReleaseDate's second guard, and the one no assembly in this repo can reach:
+        // Directory.Build.props derives the value, so a malformed stamp means the derivation itself
+        // was edited. It matters because both readers of the date treat it as machine-written —
+        // the version banner prints it, and FS-09 §2 writes it
+        // into every report against a schema that validates the format. A lenient parse here would
+        // accept a value that fails downstream, in a place with no build to fail.
+        InvalidOperationException thrown = Should.Throw<InvalidOperationException>(
+            () => RendlioBuild.ReadReleaseDate(new StampedAssembly("19 August 2026")));
+
+        thrown.Message.ShouldContain("19 August 2026", Case.Sensitive, "the message has to name what it read.");
+        thrown.Message.ShouldContain(RendlioBuild.ReleaseDateFormat);
+    }
+
+    [Theory]
+    [InlineData("2026-8-19")]
+    [InlineData("2026/08/19")]
+    [InlineData("20260819")]
+    [InlineData("2026-08-19T00:00:00Z")]
+    [InlineData("")]
+    public void No_near_miss_spelling_of_the_date_is_accepted(string stamp)
+    {
+        // Exact, invariant, no styles — a single-digit month, a slash, a compact form and a
+        // timestamp are the four ways a hand-edited props file gets this nearly right, and each
+        // would reach the report as a value FS-09 §2's schema rejects.
+        Should.Throw<InvalidOperationException>(() => RendlioBuild.ReadReleaseDate(new StampedAssembly(stamp)));
+    }
+
+    [Fact]
     public void The_engine_identity_is_composed_from_the_stamp()
     {
         // One accessor, so a report and the FS-10 §3 version banner cannot disagree about which
@@ -129,5 +168,26 @@ public sealed class ReleaseDateStampTests
 
         RendlioBuild.Commit.ShouldBe(expected);
         RendlioBuild.UnknownCommit.ShouldBe("unknown");
+    }
+
+    /// <summary>An assembly carrying one FS-15 §7 stamp, whatever a build would have written.</summary>
+    /// <remarks>
+    /// <see cref="RendlioBuild.ReadReleaseDate"/> takes an <see cref="Assembly"/> and asks it for
+    /// one attribute, so an assembly that answers is the whole fixture. The alternatives are worse:
+    /// emitting a real assembly would compile one per case for a value that is read by reflection
+    /// either way, and stamping <em>this</em> assembly with a malformed date would leave a
+    /// deliberately broken build stamp on the output of every other test in the project.
+    /// </remarks>
+    /// <param name="date">The value the stamp carries.</param>
+    private sealed class StampedAssembly(string date) : Assembly
+    {
+        private static readonly Attribute[] None = [];
+
+        private readonly Attribute[] _stamp = [new RendlioReleaseDateAttribute(date)];
+
+        public override AssemblyName GetName() => new("Rendlio.Report.Tests.Stamped");
+
+        public override object[] GetCustomAttributes(Type attributeType, bool inherit) =>
+            attributeType == typeof(RendlioReleaseDateAttribute) ? _stamp : None;
     }
 }
