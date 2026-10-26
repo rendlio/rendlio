@@ -1,0 +1,59 @@
+# Rendlio Sheets differential harness — the pins a run is not allowed to choose for itself.
+# Read by `harness <verb>` (tests/Rendlio.Harness.Cli). Normative source: docs/FS/FS-13.
+#
+# NO SECRET EVER GOES IN THIS FILE. Not a storage key, not a SAS token, not a connection string.
+# The corpus containers are private and are reached with the workflow's federated OIDC identity
+# (.github/workflows/corpus-nightly.yml); this file is committed and the repo goes public at M2.
+#
+# YAML rather than JSON for one reason: every value below is a pin whose movement is a reviewed
+# procedure, and the comment saying so has to travel with the value.
+
+version: 1
+
+# FS-13 §2.3 — exactly one oracle build is current, stored as <build>-<channelCode> (e.g.
+# 16.0.19029.20144-MEC for Monthly Enterprise Channel). Scoring against any other build is HRN003.
+#
+# BOTH ARE DELIBERATELY UNSET. The rig is the operator's own licensed Windows 11 machine (§2.1, as
+# amended 2026-10-07) and is not registered yet: §2.1 registers the machine name, Windows build,
+# Excel build + channel, font-list hash, operator and date in docs/ops/oracle-rig.md, and these two
+# values are copied from that record. Writing FS-13's worked example here would make a fabricated
+# build number indistinguishable from a measured one — and the pin exists precisely so that a build
+# nobody checked cannot produce a score. The channel itself is FS-13 OPEN-2.
+#
+# Moving these is FS-13 §2.4: update on the rig, re-export the full corpus under the new build,
+# run the pipeline oracle-vs-oracle, review every file worse than band A, then move the pin.
+oracle:
+  build: null
+  channel: null
+
+# FS-13 §2.5 — the candidate is rendered once per profile and the scoreboard publishes both columns
+# side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.
+#   ms-fonts  mirrors a Windows user with the Office fonts installed
+#   ofl-only  mirrors a Linux/container user without them (ghcr.io/rendlio/sheets)
+fontProfiles:
+  - ms-fonts
+  - ofl-only
+
+# FS-13 §1.2 — repo-relative unless rooted. corpus/ and oracle/ are git-ignored: the corpus is
+# real-world workbooks we have no right to publish, and the oracle renders are real Excel output.
+paths:
+  corpus: corpus
+  oracle: oracle
+  runs: runs
+
+# The --reference-date every candidate render is given (FS-10 "Options"; FS-04 §5.7). It is stated
+# rather than defaulted because the harness contains no clock: a corpus scored against "today"
+# would change its own time-period conditional formatting overnight and every dated baseline with
+# it. 2000-01-01 is the value FS-04 §5.7 already anchors --deterministic runs to, and FS-13 §3
+# step 1 renders with --deterministic, so pinning it here states what the engine would do anyway.
+referenceDate: 2000-01-01
+
+# docs/RUBRIC.md owns the thresholds and the verdict bands; FS-13 owns the measurements. The rubric
+# is signed by all three steering members BEFORE any fidelity result exists, so that it can never be
+# adjusted to fit one — which is why the harness records the signature rather than assuming it.
+#
+# signedDate IS NULL: RUBRIC v1.0.0 §12 carries three blank signature rows as of 2026-10-20. No
+# scoring output may exist while it is null; the verb that emits scores is the one that enforces it.
+rubric:
+  version: 1.0.0
+  signedDate: null

@@ -1,0 +1,18 @@
+# DELIBERATELY BROKEN — see ../../README.md.
+# The double-quoted scalar on the title line is never closed, so the YAML scanner runs to
+# end-of-stream looking for its terminator. FS-13 §1.3: a sidecar that will not parse is HRN005,
+# the entry is excluded, the run fails. No other double quote appears below, so the failure is
+# unambiguously end-of-stream and not a scalar accidentally closed by a later quote.
+id: PUB-0001
+title: "quarterly-invoice-fr
+source:
+  kind: synthetic
+  origin: FS-13 section 1.3 worked example
+sha256: 0000000000000000000000000000000000000000000000000000000000000000
+sizeClass: S
+locale: fr-FR
+features:
+  - F-NUM-locale
+smoke: false
+addedDate: 2026-03-14
+notes: not reachable, the scan never returns from the title line

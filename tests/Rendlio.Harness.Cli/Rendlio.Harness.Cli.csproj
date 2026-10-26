@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tests/Rendlio.Harness.Cli — the `harness <verb>` front end of FS-13 §7.
+    Contract: README.md.
+
+    WHY A SEPARATE PROJECT FROM tests/Rendlio.Harness
+    That project is an xUnit assembly holding hostile-input byte factories, and its own csproj
+    records why it references no engine project. This one is an executable a workflow invokes, so
+    the two cannot be the same assembly without shipping a test suite inside the gate binary —
+    which is also why every tool under tools/ is a `tools/X` + `tools/X.Tests` pair rather than one
+    project holding both. `dotnet test tests/Rendlio.Harness` keeps working untouched.
+
+    CLUSTER: FAMILY-SHARED HARNESS. Everything here is format-agnostic measurement machinery. No
+    Excel specifics, no COM, and no compile-time dependency on the Excel-rig cluster
+    (`Rendlio.Harness.OracleRunner`, FS-13 §2.2) — ever. The dependency runs the other way: when
+    the rig runner needs the sidecar records or the HRN table, that is the point at which they are
+    lifted into a `Rendlio.Harness.<Part>` library, with its requirements in hand rather than
+    guessed at now.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
+    no network, no Process.Start, no clock, no randomness. Determinism is what lets two runs over
+    one corpus produce byte-identical output, and what makes a diagnostic copied out of a CI log
+    reproducible on a developer's box. The one quantity that needs a date — the reference date
+    candidate renders are anchored to (FS-04 §5.7) — is data in spec/harness-config.yaml, never
+    DateTime.Now.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Harness.Cli</RootNamespace>
+    <AssemblyName>harness</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The meta.yaml sidecars of FS-13 §1.3. Same pin, same ADR-004 licence check; the policy row
+         in spec/dependency-policy.json restricts YamlDotNet to not-in-src, which this is. -->
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- §1.3 rule 3 checks every feature tag against spec/features.yaml. That file is read with the
+         registry's own loader rather than a second yaml parser that could disagree with it — the
+         arrangement tools/sec-status already uses, and for the same reason. -->
+    <ProjectReference Include="..\..\tools\gen-features\gen-features.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

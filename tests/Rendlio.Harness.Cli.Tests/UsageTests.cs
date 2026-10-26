@@ -1,0 +1,214 @@
+using System.Globalization;
+
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// The FS-13 §7 grammar and the FS-13 §4.2 exit codes: all eight verbs parse and route, the seven
+/// that are not implemented say so under exit 2, and no invocation that judged nothing exits 0.
+/// </summary>
+public sealed class UsageTests
+{
+    /// <summary>The eight verbs of FS-13 §7, verbatim and in the FS's order.</summary>
+    private static readonly string[] Fs13VerbOrder =
+    [
+        "validate",
+        "coverage",
+        "oracle-export",
+        "rebaseline",
+        "score",
+        "run",
+        "competitors",
+        "export-benchmarks",
+    ];
+
+    /// <summary>The same eight, one per theory case.</summary>
+    public static TheoryData<string> Fs13Verbs
+    {
+        get
+        {
+            var data = new TheoryData<string>();
+            foreach (string verb in Fs13VerbOrder)
+            {
+                data.Add(verb);
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>The seven §7 verbs no build carries out yet, with a satisfying command line each.</summary>
+    public static TheoryData<string, string[]> UnimplementedVerbs =>
+        new()
+        {
+            { "coverage", ["coverage"] },
+            { "oracle-export", ["oracle-export"] },
+            { "oracle-export", ["oracle-export", "--build", "16.0.19029.20144"] },
+            { "rebaseline", ["rebaseline", "--old", "16.0.1-MEC", "--new", "16.0.2-MEC"] },
+            { "score", ["score", "--profile", "ms-fonts"] },
+            { "score", ["score", "--profile", "ofl-only", "--ids", "PUB-0001", "PUB-0002"] },
+            { "run", ["run", "--nightly"] },
+            { "competitors", ["competitors"] },
+            { "competitors", ["competitors", "--name", "libreoffice"] },
+            { "export-benchmarks", ["export-benchmarks"] },
+        };
+
+    [Fact]
+    public void The_verb_table_is_exactly_the_eight_verbs_fs13_names()
+    {
+        // The grammar is settled once, here. A ninth verb, or a renamed one, is an FS-13 §7 edit and
+        // has to redden this before it can be typed anywhere else.
+        Verbs.All.Select(verb => verb.Name).ShouldBe(Fs13VerbOrder, ignoreOrder: false);
+    }
+
+    [Theory]
+    [MemberData(nameof(Fs13Verbs))]
+    public void Every_fs13_verb_is_recognised_rather_than_unknown(string verb)
+    {
+        Verbs.Find(verb).ShouldNotBeNull(
+            $"'{verb}' is in FS-13 §7's table. A verb the dispatcher does not know answers 'unknown "
+                + "verb', which reads exactly like a typo and sends the reader looking for one.");
+    }
+
+    [Theory]
+    [MemberData(nameof(UnimplementedVerbs))]
+    public void An_unimplemented_verb_parses_routes_and_exits_two(string verb, string[] args)
+    {
+        ToolRun run = TestCorpus.Run([.. args, "--repo-root", TestCorpus.RepoRoot]);
+
+        // 2, not 1: FS-13 §4.2's gate failure means the corpus said no, and nothing here asked it.
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("harness " + verb + ": not implemented in this build");
+        run.Stdout.ShouldBeEmpty("a verb that did nothing must not write a verdict");
+    }
+
+    [Fact]
+    public void Validate_is_the_one_verb_this_build_implements()
+    {
+        Verbs.All.Where(verb => verb.Implemented).Select(verb => verb.Name).ShouldBe(["validate"]);
+    }
+
+    [Fact]
+    public void Help_writes_the_grammar_to_stdout_and_exits_zero()
+    {
+        ToolRun run = TestCorpus.Run("--help");
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldBeEmpty();
+        foreach (Verb verb in Verbs.All)
+        {
+            run.Stdout.ShouldContain(verb.Usage);
+        }
+
+        run.Stdout.ShouldContain("0 pass, 1 gate failure, 2 infrastructure error");
+    }
+
+    [Fact]
+    public void A_bare_invocation_writes_usage_to_stderr_and_exits_two()
+    {
+        ToolRun run = TestCorpus.Run();
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("usage: no verb given");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_unknown_verb_names_the_eight_that_exist()
+    {
+        ToolRun run = TestCorpus.Run("scoreboard");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("unknown verb 'scoreboard'");
+        run.Stderr.ShouldContain("export-benchmarks");
+    }
+
+    [Theory]
+    [InlineData("rebaseline")]
+    [InlineData("rebaseline --old 16.0.1-MEC")]
+    [InlineData("rebaseline --new 16.0.2-MEC")]
+    [InlineData("score")]
+    [InlineData("run")]
+    public void A_verb_missing_a_required_option_is_a_usage_error(string commandLine)
+    {
+        string[] args = commandLine.Split(' ');
+
+        ToolRun run = TestCorpus.Run(args);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("usage: '" + args[0] + "' requires ");
+    }
+
+    [Fact]
+    public void An_option_the_verb_does_not_take_is_a_usage_error()
+    {
+        ToolRun run = TestCorpus.Run("validate", "--profile", "ms-fonts");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("'validate' takes no option '--profile'");
+    }
+
+    [Fact]
+    public void An_option_swallowing_the_next_option_is_a_usage_error()
+    {
+        // `score --profile --ids a b` would otherwise score a font profile called "--ids".
+        ToolRun run = TestCorpus.Run("score", "--profile", "--ids", "PUB-0001");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("--profile requires a value, but the next argument is '--ids'");
+    }
+
+    [Fact]
+    public void A_repeated_option_is_a_usage_error()
+    {
+        ToolRun run = TestCorpus.Run("score", "--profile", "ms-fonts", "--profile", "ofl-only");
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("--profile was given twice");
+    }
+
+    [Fact]
+    public void A_list_option_collects_every_value_up_to_the_next_option()
+    {
+        CommandLine.Result parsed = CommandLine.Parse(
+            ["score", "--ids", "PUB-0001", "PUB-0002", "PUB-0003", "--profile", "ms-fonts"]);
+
+        parsed.UsageError.ShouldBeNull();
+        parsed.Invocation.ShouldNotBeNull();
+        parsed.Invocation.Values["--ids"].ShouldBe(["PUB-0001", "PUB-0002", "PUB-0003"]);
+        parsed.Invocation.Value("--profile").ShouldBe("ms-fonts");
+    }
+
+    [Fact]
+    public void The_nightly_switch_is_a_flag_and_not_a_value_carrier()
+    {
+        CommandLine.Result parsed = CommandLine.Parse(["run", "--nightly"]);
+
+        parsed.UsageError.ShouldBeNull();
+        parsed.Invocation.ShouldNotBeNull();
+        parsed.Invocation.Given("--nightly").ShouldBeTrue();
+        parsed.Invocation.Value("--nightly").ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_three_exit_codes_are_the_ones_fs13_defines_and_no_others()
+    {
+        // Pinned because the engine's ladder (FS-10 §4) collides with this one on 1 and 2 with
+        // different meanings, and a nightly workflow cannot tell them apart from the number alone.
+        Program.ExitPass.ShouldBe(0);
+        Program.ExitGateFailure.ShouldBe(1);
+        Program.ExitInfrastructure.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_repo_root_that_is_not_one_is_an_infrastructure_error()
+    {
+        string missing = Path.Combine(
+            Path.GetTempPath(),
+            "rh-not-a-repo-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+
+        ToolRun run = TestCorpus.Run("validate", "--repo-root", missing);
+
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Stderr.ShouldContain("could not locate the repo root");
+    }
+}

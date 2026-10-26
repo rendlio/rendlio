@@ -1,0 +1,184 @@
+using System.Globalization;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>How badly a <see cref="HrnCode"/> reads on a run: FS-13's Warning-codes "Severity" column.</summary>
+internal enum HrnSeverity
+{
+    /// <summary>Recorded, does not by itself fail the run.</summary>
+    Warn,
+
+    /// <summary>Fails the run — harness exit code 1 (FS-13 §4.2).</summary>
+    Error,
+}
+
+/// <summary>
+/// One row of FS-13's Warning-codes table: the code, its severity, and its message template
+/// verbatim from the FS.
+/// </summary>
+/// <param name="Id">The <c>HRN</c> code.</param>
+/// <param name="Severity">Whether an occurrence fails the run.</param>
+/// <param name="Template">
+/// The message template exactly as FS-13 writes it, placeholders included. Kept as data rather than
+/// interpolated at the call site so <c>Rendlio.Harness.Cli.Tests</c> can read the FS's own table and
+/// compare the two — the table is the contract, so drift between them has to be a test failure and
+/// not a discrepancy nobody looks for.
+/// </param>
+internal sealed record HrnCode(string Id, HrnSeverity Severity, string Template)
+{
+    /// <summary>The placeholder names the template carries, in the order they appear.</summary>
+    internal IReadOnlyList<string> Placeholders =>
+        [.. Template.Split('{').Skip(1).Select(part => part.Split('}')[0])];
+
+    /// <summary>
+    /// Renders the template by replacing each placeholder with the matching argument, positionally.
+    /// </summary>
+    /// <param name="arguments">One value per placeholder, in template order.</param>
+    /// <returns>The message body, without the code prefix.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is null.</exception>
+    /// <exception cref="ArgumentException">The count does not match the template's placeholders.</exception>
+    internal string Format(params string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        IReadOnlyList<string> placeholders = Placeholders;
+        if (arguments.Length != placeholders.Count)
+        {
+            throw new ArgumentException(
+                $"{Id} takes {placeholders.Count} argument(s) ({string.Join(", ", placeholders)}) "
+                    + $"but {arguments.Length} were given.",
+                nameof(arguments));
+        }
+
+        string message = Template;
+        for (int index = 0; index < placeholders.Count; index++)
+        {
+            message = message.Replace(
+                "{" + placeholders[index] + "}",
+                arguments[index],
+                StringComparison.Ordinal);
+        }
+
+        return message;
+    }
+}
+
+/// <summary>One occurrence of an <see cref="HrnCode"/> on a run.</summary>
+/// <param name="Code">The code.</param>
+/// <param name="Message">The rendered message body.</param>
+internal sealed record HarnessDiagnostic(HrnCode Code, string Message)
+{
+    /// <summary>The line a run writes, code first — the form every other gate in this repo uses.</summary>
+    internal string Line => Code.Id + ": " + Message;
+
+    /// <summary>Whether this occurrence fails the run (FS-13 §4.2 exit code 1).</summary>
+    internal bool IsError => Code.Severity == HrnSeverity.Error;
+}
+
+/// <summary>
+/// Every diagnostic the harness can emit, with its code — the whole of FS-13's Warning-codes table
+/// and nothing else.
+/// </summary>
+/// <remarks>
+/// <para><strong>Why all twelve are here before all twelve are reachable.</strong> The table is the
+/// contract, not a by-product of the code that happens to emit each row. FS-13 fixes the codes, the
+/// severities and the wording; a feature that lands later finds its row already written and cannot
+/// quietly invent a thirteenth spelling of a failure the FS already named. Adding a genuinely new
+/// code is an edit to FS-13's table in the same change, never a string appearing here first.</para>
+/// <para><strong>Why HRN and not W-anything.</strong> The <c>HRN</c> namespace sits deliberately
+/// outside the engine's <c>W1xxx</c>–<c>W9xxx</c> ranges (FS-00 §8). These are diagnostics about the
+/// measuring apparatus, not about a customer's workbook, and they must never reach a compat report:
+/// reusing an engine range would make that mistake possible by construction. Nothing in this project
+/// references <c>Rendlio.Report</c>, which is what keeps the separation structural.</para>
+/// </remarks>
+internal static class Hrn
+{
+    /// <summary>Excel COM export throws or times out twice (FS-13 §2.2 rule 1).</summary>
+    internal static readonly HrnCode OracleExportFailed =
+        new("HRN001", HrnSeverity.Error, "Oracle export failed for {id}: {comError}");
+
+    /// <summary>Scoring requested before the oracle baseline exists (FS-13 §2.3).</summary>
+    internal static readonly HrnCode OracleBaselineMissing =
+        new("HRN002", HrnSeverity.Warn, "Oracle baseline missing for {id} under build {build}; queued");
+
+    /// <summary>Runner or scorer sees a build other than the pinned one (FS-13 §2.3).</summary>
+    internal static readonly HrnCode OracleBuildNotPinned =
+        new("HRN003", HrnSeverity.Error, "Excel build {actual} does not match pinned baseline {expected}");
+
+    /// <summary>pdfium returns an error (FS-13 §3 step 2).</summary>
+    internal static readonly HrnCode RasterisationFailed =
+        new("HRN004", HrnSeverity.Error, "Rasterisation failed for {pdf} page {n}");
+
+    /// <summary>Sidecar validation failure (FS-13 §1.3).</summary>
+    internal static readonly HrnCode SidecarInvalid =
+        new("HRN005", HrnSeverity.Error, "meta.yaml missing or invalid for {path}: {reason}");
+
+    /// <summary>A feature tag that is not in the registry (FS-13 §1.3 rule 3).</summary>
+    internal static readonly HrnCode UnknownFeatureTag =
+        new("HRN006", HrnSeverity.Error, "Feature tag {featureId} in {id} not present in spec/features.yaml");
+
+    /// <summary>Fewer than three corpus files tag a feature (FS-13 §1.7).</summary>
+    internal static readonly HrnCode CoverageGap =
+        new("HRN007", HrnSeverity.Warn, "Coverage gap: {featureId} tagged in {n} corpus files (<3)");
+
+    /// <summary>A confidential file referenced outside the confidential paths (FS-13 §1.6).</summary>
+    internal static readonly HrnCode ConfidentialIsolationBreach =
+        new("HRN008", HrnSeverity.Error, "Confidential file {id} referenced outside confidential runner paths");
+
+    /// <summary>A competitor adapter reports a version other than the pinned one (FS-13 §6 rule 3).</summary>
+    internal static readonly HrnCode CompetitorVersionDrift =
+        new("HRN009", HrnSeverity.Warn, "Competitor {name} version drift: pinned {pinned}, found {actual}");
+
+    /// <summary>A written score.json fails its own schema check (FS-13 §3.1).</summary>
+    internal static readonly HrnCode ScoreSchemaInvalid =
+        new("HRN010", HrnSeverity.Error, "score.json schema validation failed for {id}: {reason}");
+
+    /// <summary>The oracle-vs-oracle diff of a re-baseline needs review (FS-13 §2.4 step 3).</summary>
+    internal static readonly HrnCode RebaselineReviewRequired =
+        new(
+            "HRN011",
+            HrnSeverity.Warn,
+            "Re-baseline diff: {n} files changed between {oldBuild} and {newBuild}; review required");
+
+    /// <summary>A feature exercised but not reported in the compat report (RUBRIC §8).</summary>
+    internal static readonly HrnCode HonestFlaggingFailure =
+        new("HRN012", HrnSeverity.Error, "Honest-flagging failure: {featureId} not reported in compat report of {id}");
+
+    /// <summary>The whole table, in code order. Every diagnostic the harness can emit comes from here.</summary>
+    internal static readonly IReadOnlyList<HrnCode> All =
+    [
+        OracleExportFailed,
+        OracleBaselineMissing,
+        OracleBuildNotPinned,
+        RasterisationFailed,
+        SidecarInvalid,
+        UnknownFeatureTag,
+        CoverageGap,
+        ConfidentialIsolationBreach,
+        CompetitorVersionDrift,
+        ScoreSchemaInvalid,
+        RebaselineReviewRequired,
+        HonestFlaggingFailure,
+    ];
+
+    /// <summary>HRN005 — a sidecar that is missing, unreadable, or violates a §1.3 rule.</summary>
+    /// <param name="path">The entry, named relative to the corpus root.</param>
+    /// <param name="reason">What is wrong, in one clause.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic Sidecar(string path, string reason) =>
+        new(SidecarInvalid, SidecarInvalid.Format(path, reason));
+
+    /// <summary>HRN006 — a feature tag absent from the registry.</summary>
+    /// <param name="featureId">The tag as written in the sidecar.</param>
+    /// <param name="id">The corpus id carrying it.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic UnknownTag(string featureId, string id) =>
+        new(UnknownFeatureTag, UnknownFeatureTag.Format(featureId, id));
+
+    /// <summary>HRN007 — a feature tagged by fewer than three corpus files.</summary>
+    /// <param name="featureId">The under-covered feature.</param>
+    /// <param name="count">How many files tag it.</param>
+    /// <returns>The diagnostic.</returns>
+    internal static HarnessDiagnostic Coverage(string featureId, int count) =>
+        new(CoverageGap, CoverageGap.Format(featureId, count.ToString(CultureInfo.InvariantCulture)));
+}

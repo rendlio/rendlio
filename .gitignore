@@ -11,6 +11,12 @@
 # would swallow *.xlsx globally.
 corpus/
 oracle-output/
+# The other two working trees spec/harness-config.yaml names (FS-13 §1.2): oracle/ holds the
+# build-keyed Excel oracle PDFs, runs/ the candidate renders and their score.json. Root-anchored so
+# neither pattern can swallow docs/internal/oracle-probes/ or a future source directory that happens
+# to be called one of these.
+/oracle/
+/runs/
 
 # ---- Build outputs ----------------------------------------------------------
 bin/

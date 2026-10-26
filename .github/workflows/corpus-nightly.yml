@@ -46,6 +46,18 @@
 # committed and reviewable). Exit code 0 = no file below its baseline band; non-zero =
 # at least one file dropped a band, which fails this workflow. score.json (per-file
 # bands + diff metrics; schema owned by the harness) is always uploaded as an artifact.
+#
+# The paths and pins the two harness steps below need are NOT flags on the command line:
+# they live in spec/harness-config.yaml (FS-13 §1.2) so a reviewer can see the pinned
+# oracle build, the active font profiles, the baseline paths and the fixed
+# --reference-date in a committed, commented file rather than in a shell line. Exit codes
+# are FS-13 §4.2 — 0 pass, 1 gate failure, 2 infrastructure error — and are deliberately
+# NOT the engine's FS-10 §4 ladder, which collides with them on 1 and 2.
+#
+# score.json is per file, at runs/<engineVersion>/<profile>/<id>/score.json (FS-13 §1.2);
+# the single aggregate under data/benchmarks/ is a separate verb, `export-benchmarks`
+# (FS-13 §5), and is committed rather than uploaded. So the whole runs/ tree is what this
+# workflow archives.
 
 name: corpus-nightly
 
@@ -129,35 +141,56 @@ jobs:
           fi
 
       - name: Build harness
-        run: dotnet build tests/Rendlio.Harness -c Release
+        run: dotnet build tests/Rendlio.Harness.Cli -c Release
 
+      # FS-13 §1.3: a missing or invalid sidecar is HRN005, the file is excluded and the run fails.
+      # Before scoring, not after: a corpus whose metadata does not describe it produces bands nobody
+      # can attribute, and the fetch above is exactly where a partial download shows up.
+      - name: Validate corpus sidecars
+        run: |
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            validate \
+            --corpus corpus
+
+      # The FS-13 §7 grammar, verbatim. Exit codes are FS-13 §4.2 and NOT the engine's FS-10 §4
+      # ladder: 0 pass, 1 gate failure (a file dropped a band), 2 infrastructure error.
+      #
+      # `run --nightly` is the whole of §4.2 — full corpus, both font profiles, baseline comparison
+      # against spec/corpus-baseline.json honouring spec/corpus-waivers.yaml. It reads those paths
+      # from spec/harness-config.yaml rather than taking them as flags, which is what keeps the pins
+      # reviewable in a committed file. The verb currently exits 2 ("not implemented"); it lands with
+      # the differential-pipeline and gate children of FS-13 §3/§4, at which point this workflow is
+      # already invoking it correctly.
       - name: Score corpus against RUBRIC bands
         run: |
-          mkdir -p artifacts
-          dotnet run --project tests/Rendlio.Harness -c Release --no-build -- \
-            score \
-            --corpus corpus \
-            --baseline spec/corpus-baseline.json \
-            --out artifacts/score.json
+          dotnet run --project tests/Rendlio.Harness.Cli -c Release --no-build -- \
+            run --nightly
 
+      # Counts only, never a file's contents. This job scores the confidential tier too, and
+      # FS-13 §1.6 keeps those files out of public CI logs, artefacts and the scoreboard —
+      # aggregates may include them as counts and nothing else.
       - name: Job summary
         if: always()
         run: |
-          if [ -f artifacts/score.json ]; then
-            {
-              echo '## Corpus nightly'
-              echo
-              echo '```json'
-              jq '{files: (.files | length), bands: (.bandCounts // empty), regressions: ((.regressions // []) | length)} // .' artifacts/score.json 2>/dev/null || head -c 2000 artifacts/score.json
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          public=$(find runs -path '*/PUB-*/score.json' -type f 2>/dev/null | wc -l)
+          confidential=$(find runs -path '*/CNF-*/score.json' -type f 2>/dev/null | wc -l)
+          {
+            echo '## Corpus nightly'
+            echo
+            echo "Per-file score.json written: $public public, $confidential confidential."
+            echo
+            echo 'Bands and regressions are in the artefact below; the aggregate the scoreboard'
+            echo 'reads is a separate verb (`export-benchmarks`, FS-13 §5) and is committed.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload score.json
+      # Public tier only, and only the score documents — never a candidate render. FS-13 §1.6:
+      # a confidential file may never appear in an artefact, and `runs/` holds both tiers side
+      # by side, so the glob and not the directory is what enforces it.
+      - name: Upload per-file scores (public tier)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: corpus-score
-          path: artifacts/score.json
+          path: runs/*/*/PUB-*/score.json
           if-no-files-found: warn
           retention-days: 90

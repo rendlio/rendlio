@@ -27,6 +27,10 @@
          loader rather than a second yaml parser, so the two tools can never disagree about what
          the registry says. -->
     <InternalsVisibleTo Include="sec-status" />
+    <!-- tests/Rendlio.Harness.Cli, for the same reason: FS-13 §1.3 rule 3 checks every corpus
+         feature tag against this registry, and a tag the harness rejected because its own parser
+         read the file differently would be indistinguishable from a genuine gap. -->
+    <InternalsVisibleTo Include="harness" />
   </ItemGroup>
 
 </Project>
