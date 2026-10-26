@@ -116,11 +116,10 @@ The `RENDLIO_MAX_*` rows of the FS-12 §5 registry **other than** `RENDLIO_TIMEO
 | `--fonts-dir`, `RENDLIO_FONTS_DIR` | `fontsDirs` | array of strings in FS-06 §1 resolution order; `[]` when none |
 | `--use-system-fonts` | `useSystemFonts` | boolean |
 | `--recalculate` | `recalculate` | `"off"` \| `"strict-v1"` |
-| `--reference-date` | `referenceDate` | string, `yyyy-MM-dd` |
+| `--reference-date` | `referenceDate` | string, `yyyy-MM-dd`. §2's `default = today UTC` is resolved **by the host, before the form is built** — engine code may not read a clock (FS-00 §3 R4), so the effective date has to arrive as a value. `null` therefore means only "the host has not resolved it"; in the report of a completed conversion it is a defect, because that run certainly used a reference date |
 | `--deterministic` | `deterministic` | boolean |
 | `--timeout` | `timeoutSeconds` | integer seconds |
 | `--max-memory`, `RENDLIO_MAX_MEMORY` | `maxMemoryBytes` | integer **bytes**, or `null` when no cap is in force. Bytes and not the flag's megabytes because `RENDLIO_MAX_MEMORY` is a byte count (FS-12 §5) and megabytes cannot carry it without rounding, which an echo of *effective* values may not do. The row's default is OPEN-3's; this table fixes the key and the value shape only |
-| `--license`, `RENDLIO_LICENSE` | `licenseMode` | `"licensed:<tier>"` \| `"evaluation"` (FS-15 §12) |
 | `RENDLIO_SANDBOX` | `sandbox` | boolean |
 
 A row added to §2 is a row added to this table, in the same edit. Before first public release that is an ordinary change; from first public release it moves the `--deterministic` document ID of an unchanged command line, so it is governed by §9.
