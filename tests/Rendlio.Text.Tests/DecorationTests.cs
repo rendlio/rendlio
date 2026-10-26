@@ -65,6 +65,18 @@ public sealed class DecorationTests
     /// <summary>The colour every rule below carries.</summary>
     private const uint Rgba = 0x1A2B3CFFu;
 
+    /// <summary>The family <see cref="FlatStrikeFace"/> declares, which nothing in this tree ships.</summary>
+    private const string FlatStrikeFamily = "Rendlio Fixture Flat Strike";
+
+    /// <summary>The file name it is written under.</summary>
+    private const string FlatStrikeFile = "RendlioFixtureFlatStrike-Regular.ttf";
+
+    /// <summary><c>.notdef</c> and one covered character.</summary>
+    private const ushort FlatStrikeGlyphCount = 2;
+
+    /// <summary>The glyph <c>A</c> maps to — the one above <c>.notdef</c>.</summary>
+    private const int FlatStrikeGlyph = 1;
+
     /// <summary>The four underline kinds and how many rules each draws.</summary>
     /// <returns>One row per kind.</returns>
     public static TheoryData<UnderlineKind, int> UnderlineKinds() => new()
@@ -218,6 +230,99 @@ public sealed class DecorationTests
 
         // A run of zero advance is the zero-width case for the other three kinds.
         Rects(new RunDecoration(UnderlineKind.Single, Strike: true), advancePt: 0.0).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_kinds_answered_are_the_kinds_drawn_and_not_the_kinds_asked_for()
+    {
+        // Both shapes below ask for an underline AND a strike, both draw exactly one rule, and they
+        // draw different ones — so "this run drew something" cannot stand in for either half, and
+        // neither can what the run asked for. This is the fact FS-06 §8's report is about.
+        //
+        // A face stating OS/2.yStrikeoutSize = 0: the underline is drawn, the strike is not.
+        Decorated(new RunDecoration(UnderlineKind.Single, Strike: true), metrics: Round with { StrikeThickness = 0.0 })
+            .Drawn.ShouldBe(new DrawnKinds(Underline: true, Strike: false));
+
+        // An accounting kind over the span a caller with no cell geometry passes: the mirror image.
+        foreach (UnderlineKind accounting in (ReadOnlySpan<UnderlineKind>)[
+            UnderlineKind.SingleAccounting,
+            UnderlineKind.DoubleAccounting])
+        {
+            Decorated(new RunDecoration(accounting, Strike: true), span: CellContentSpan.Unavailable)
+                .Drawn.ShouldBe(new DrawnKinds(Underline: false, Strike: true));
+        }
+
+        // A zero-advance run drops both however much it asked for, and a run asking for nothing
+        // draws nothing without any of that.
+        Decorated(new RunDecoration(UnderlineKind.Double, Strike: true), advancePt: 0.0)
+            .Drawn.ShouldBe(DrawnKinds.None);
+        Decorated(RunDecoration.None).Drawn.ShouldBe(DrawnKinds.None);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnderlineKinds))]
+    public void With_nothing_in_the_way_the_kinds_drawn_are_the_kinds_asked_for(UnderlineKind underline, int rules)
+    {
+        // The other side of the case above, so that it pins a distinction rather than a constant
+        // `false`: when every rule can paint, the answer is the request. Both halves, over all five
+        // kinds — and `rules > 0` is the same fact the row's count states, read the other way.
+        bool underlined = rules > 0;
+
+        Decorated(new RunDecoration(underline, Strike: false)).Drawn
+            .ShouldBe(new DrawnKinds(underlined, Strike: false));
+        Decorated(new RunDecoration(underline, Strike: true)).Drawn
+            .ShouldBe(new DrawnKinds(underlined, Strike: true));
+    }
+
+    [Fact]
+    public void A_cell_whose_strike_was_dropped_records_only_the_underline()
+    {
+        using TempFontDirectory directory = TempFontDirectory.Create().With(FlatStrikeFile, FlatStrikeFace());
+        using var run = new ShaperRun(TestOptions.WithFontsDirectory(directory.Path));
+
+        ShapedLine line = run.Shape(ShapedRuns.Of("A", FlatStrikeFamily));
+
+        // The face is the subject: a zero strikeout size, which FS-06 §5 passes through, against an
+        // underline thickness that is not zero. Asserted rather than assumed, because a resolution
+        // that had hopped to a bundled face instead would draw both rules and the rest of this test
+        // would be about Carlito.
+        FontMetrics metrics = FontMeasurement.ReadMetrics(run.Resolver.GetFace(line.Ops[0].FontId));
+        metrics.StrikeThickness.ShouldBe(0.0);
+        metrics.UnderlineThickness.ShouldBeGreaterThan(0.0);
+
+        IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
+            new DecoratedSegment(line, [new RunDecoration(UnderlineKind.Single, Strike: true)], Span),
+            TestLocations.Cell);
+
+        // One rule, and it is the underline: §8 puts it below the baseline where the strike would
+        // have been above it, so the sign of y says which of the two survived.
+        ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect.Y.ShouldBeGreaterThan(0.0);
+
+        // So the cell is underlined and not struck. An F-TXT-strike entry here would name a cell
+        // that FS-09 §6 says a strikethrough was rendered in, with no strike rect anywhere in it.
+        run.Feature(Features.F_TXT_Underline, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        run.FeatureEntries.ShouldNotContain((Features.F_TXT_Strike, FeatureStatus.Rendered));
+    }
+
+    [Fact]
+    public void A_cell_whose_accounting_rule_was_dropped_records_only_the_strike()
+    {
+        using var run = new ShaperRun(TestOptions.Default);
+
+        // The same seam from the other side, and this one needs no special face: the accounting span
+        // is an input (FS-03 §8.5 is what will compute it), and a caller that has none passes
+        // CellContentSpan.Unavailable. The strike spans the run's own advance, so it survives.
+        IReadOnlyList<IrOp> ops = run.Decorator.Decorate(
+            new DecoratedSegment(
+                run.ShapeText("A"),
+                [new RunDecoration(UnderlineKind.DoubleAccounting, Strike: true)],
+                CellContentSpan.Unavailable),
+            TestLocations.Cell);
+
+        ops.OfType<IrFillRectOp>().ShouldHaveSingleItem().Rect.Y.ShouldBeLessThan(0.0);
+
+        run.Feature(Features.F_TXT_Strike, FeatureStatus.Rendered).ShouldNotBeNull().Count.ShouldBe(1);
+        run.FeatureEntries.ShouldNotContain((Features.F_TXT_Underline, FeatureStatus.Rendered));
     }
 
     [Fact]
@@ -544,10 +649,28 @@ public sealed class DecorationTests
         double sizePt = SizePt,
         double advancePt = 40.0,
         CellContentSpan? span = null,
+        FontMetrics? metrics = null) =>
+        Decorated(decoration, sizePt, advancePt, span, metrics).Rects;
+
+    /// <summary>
+    /// The same call, with the answer the geometry gives about what it drew — the input to FS-06 §8's
+    /// report.
+    /// </summary>
+    /// <param name="decoration">What the run asks for.</param>
+    /// <param name="sizePt">The run's effective size.</param>
+    /// <param name="advancePt">The run's advance width.</param>
+    /// <param name="span">The accounting span.</param>
+    /// <param name="metrics">The face's metrics.</param>
+    /// <returns>The rects in paint order, and the kinds the geometry says it emitted.</returns>
+    private static (List<IrRect> Rects, DrawnKinds Drawn) Decorated(
+        RunDecoration decoration,
+        double sizePt = SizePt,
+        double advancePt = 40.0,
+        CellContentSpan? span = null,
         FontMetrics? metrics = null)
     {
         List<IrOp> ops = [];
-        DecorationGeometry.Append(
+        DrawnKinds drawn = DecorationGeometry.Append(
             ops,
             decoration,
             metrics ?? Round,
@@ -564,6 +687,53 @@ public sealed class DecorationTests
             op.ShouldBeOfType<IrFillRectOp>().Rgba.ShouldBe(Rgba);
         }
 
-        return [.. ops.Cast<IrFillRectOp>().Select(static rect => rect.Rect)];
+        return ([.. ops.Cast<IrFillRectOp>().Select(static rect => rect.Rect)], drawn);
+    }
+
+    /// <summary>
+    /// A face covering <c>A</c> whose <c>OS/2.yStrikeoutSize</c> is zero, so FS-06 §8's strike height
+    /// is zero at every size and the rule is dropped.
+    /// </summary>
+    /// <remarks>
+    /// Written here rather than in <c>TextFixtures</c> for the reason
+    /// <c>BidiDetectionTests.RtlFace</c> is: it is not a fixture, no committed workbook needs it, and
+    /// it exists for one assertion — that a run which asked for both decorations and drew only the
+    /// underline is reported as underlined and not as struck. No bundled face can stand in, because
+    /// all eight state a non-zero strikeout size, and FS-06 §5 gives that field no fallback (unlike
+    /// the cap- and x-heights), so a zero in the table is a zero in the metrics.
+    /// </remarks>
+    /// <returns>The font file.</returns>
+    private static byte[] FlatStrikeFace()
+    {
+        ushort[] advances = new ushort[FlatStrikeGlyphCount];
+        Array.Fill(advances, TextFixtures.Advance);
+
+        byte[] name = SyntheticSfnt.NameTable(
+            TextFixtures.WindowsName(1, FlatStrikeFamily),
+            TextFixtures.WindowsName(2, "Regular"),
+            TextFixtures.WindowsName(16, FlatStrikeFamily));
+
+        return SyntheticSfnt.Assemble(
+            SyntheticSfnt.TrueTypeVersion,
+            ("OS/2", SyntheticSfnt.Os2(
+                SyntheticSfnt.Os2VersionWithHeights,
+                windowsAscent: 800,
+                windowsDescent: 200,
+                strikeoutSize: 0,
+                strikeoutPosition: 250,
+                xHeight: 500,
+                capHeight: 700)),
+            ("cmap", SyntheticSfnt.Cmap((
+                SyntheticSfnt.WindowsPlatform,
+                SyntheticSfnt.WindowsBmpEncoding,
+                SyntheticSfnt.SegmentedSubtable(('A', 'A', FlatStrikeGlyph))))),
+            ("glyf", []),
+            ("head", SyntheticSfnt.Head(TextFixtures.UnitsPerEm, macStyle: 0)),
+            ("hhea", SyntheticSfnt.Hhea(FlatStrikeGlyphCount)),
+            ("hmtx", SyntheticSfnt.Hmtx(advances)),
+            ("loca", SyntheticSfnt.Loca(FlatStrikeGlyphCount)),
+            ("maxp", SyntheticSfnt.Maxp(FlatStrikeGlyphCount)),
+            ("name", name),
+            ("post", SyntheticSfnt.Post(underlinePosition: -100, underlineThickness: 50)));
     }
 }

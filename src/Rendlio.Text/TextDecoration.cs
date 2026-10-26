@@ -84,11 +84,25 @@ public readonly record struct CellContentSpan(double XPt, double WidthPt)
     /// at the segment origin.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Not a sentinel and not checked for. It is a real span of zero width, which draws nothing
     /// (<see cref="TextDecorator"/> emits no rect that would paint nothing), so a caller that passed
     /// it and then asked for <see cref="UnderlineKind.SingleAccounting"/> gets no rule rather than a
     /// wrong one — visible immediately, and not a silently mis-placed rule the way a defaulted
     /// guessed width would be.
+    /// </para>
+    /// <para>
+    /// <b>Visible on the page, and nowhere else: the report is silent too.</b> That pair records no
+    /// <c>F-TXT-underline</c> entry at all — the entry is about what was drawn, and nothing was
+    /// (<c>DrawnKinds</c>) — so a reader looking for a diagnostic will not find one, and this remark
+    /// is here so that nobody infers the diagnostic from the absence. It is deliberately not
+    /// invented here: FS-06 §8 states no rule for a caller who asks for an accounting kind without a
+    /// content box, and FS-06's W5xxx table has no code for it (FS-00 §8 closes that set). The pair
+    /// is a caller's contract violation rather than a property of a workbook, and the contract
+    /// belongs to whoever computes the span — FS-03 §8.5 — which has not merged. If it ever becomes
+    /// reachable from a real conversion, the report entry is that caller's to make at the moment it
+    /// decides it has no box (FS-00 §10), not this type's to guess at afterwards.
+    /// </para>
     /// </remarks>
     public static CellContentSpan Unavailable => default;
 }

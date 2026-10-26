@@ -1,5 +1,4 @@
 using Rendlio.Ir;
-using Rendlio.Model;
 using Rendlio.Report;
 
 namespace Rendlio.Text;
@@ -149,17 +148,15 @@ public sealed class TextDecorator
         lock (_gate)
         {
             List<IReadOnlyList<IrOp>> decorated = new(segments.Count);
-            bool underlined = false;
-            bool struck = false;
+            DrawnKinds drawn = DrawnKinds.None;
             foreach (DecoratedSegment segment in segments)
             {
-                (IReadOnlyList<IrOp> ops, DrawnKinds drawn) = DecorateSegment(segment);
+                (IReadOnlyList<IrOp> ops, DrawnKinds segmentDrawn) = DecorateSegment(segment);
                 decorated.Add(ops);
-                underlined |= drawn.Underline;
-                struck |= drawn.Strike;
+                drawn = drawn.Or(segmentDrawn);
             }
 
-            Report(underlined, struck, location);
+            Report(drawn, location);
             return decorated;
         }
     }
@@ -177,6 +174,14 @@ public sealed class TextDecorator
     /// says a cell was decorated, not how many rules were in it.
     /// </para>
     /// <para>
+    /// <b>And independent per kind even within one run</b>, which is what the argument being a
+    /// <see cref="DrawnKinds"/> from <c>DecorationGeometry.Append</c> rather than a re-reading of the
+    /// run's <see cref="RunDecoration"/> buys: a run asking for both, on a face whose strikeout size
+    /// is zero, draws its underline and no strike, and the entry it earns is
+    /// <c>F-TXT-underline</c> alone. FS-09 §6's <c>rendered</c> names the cell it happened in, so the
+    /// other reading would point a reader at a cell to see a rule that is not there.
+    /// </para>
+    /// <para>
     /// <b><c>rendered</c>, and not <c>approximated</c>, even though the accounting rows are
     /// provisional.</b> Two of <c>DecorationGeometry</c>'s constants are open under FS-06 OPEN-5, and
     /// FS-09 §3's <c>approximated</c> is for a conversion that deviated from the FS — not for a
@@ -192,17 +197,16 @@ public sealed class TextDecorator
     /// workbook costs a reader nothing and <c>--diagnose</c> can still say the rules were drawn.
     /// </para>
     /// </remarks>
-    /// <param name="underlined">Whether the cell drew at least one underline rule.</param>
-    /// <param name="struck">Whether the cell drew at least one strikethrough rule.</param>
+    /// <param name="drawn">Which kinds of rule the cell drew.</param>
     /// <param name="location">The cell.</param>
-    private void Report(bool underlined, bool struck, ReportLocation location)
+    private void Report(DrawnKinds drawn, ReportLocation location)
     {
-        if (underlined)
+        if (drawn.Underline)
         {
             _report.Add(Features.F_TXT_Underline, FeatureStatus.Rendered, location);
         }
 
-        if (struck)
+        if (drawn.Strike)
         {
             _report.Add(Features.F_TXT_Strike, FeatureStatus.Rendered, location);
         }
@@ -238,8 +242,7 @@ public sealed class TextDecorator
     {
         ShapedLine line = segment.Line;
         List<IrOp> ops = new(line.Ops.Count);
-        bool underlined = false;
-        bool struck = false;
+        DrawnKinds drawn = DrawnKinds.None;
 
         int index = 0;
         while (index < line.Runs.Count)
@@ -259,8 +262,11 @@ public sealed class TextDecorator
                 continue;
             }
 
-            int before = ops.Count;
-            DecorationGeometry.Append(
+            // What was asked for and what was drawn are not the same thing — a rule that would paint
+            // nothing is not emitted (DecorationGeometry.Rule) — and the report is about the second.
+            // So the answer comes back from the branch that appended the rect, per kind: this run may
+            // have drawn either half of what it asked for, and nothing visible from here says which.
+            drawn = drawn.Or(DecorationGeometry.Append(
                 ops,
                 decoration,
                 MetricsOf(first.Font),
@@ -270,18 +276,10 @@ public sealed class TextDecorator
                     SizePt: line.RunPlacements[styledRunIndex].EffectiveSizePt,
                     YBaselinePt: line.RunPlacements[styledRunIndex].YBaselinePt,
                     Rgba: first.Op.Rgba,
-                    ContentSpan: segment.ContentSpan));
-
-            // What was asked for and what was drawn are not the same thing — a rule that would paint
-            // nothing is not emitted (DecorationGeometry.Rule) — and the report is about the second.
-            if (ops.Count > before)
-            {
-                underlined |= decoration.Underline != UnderlineKind.None;
-                struck |= decoration.Strike;
-            }
+                    ContentSpan: segment.ContentSpan)));
         }
 
-        return (ops, new DrawnKinds(underlined, struck));
+        return (ops, drawn);
     }
 
     /// <summary>FS-06 §5's metrics of one face, read once per <c>IrFontId</c> per conversion.</summary>
@@ -391,9 +389,4 @@ public sealed class TextDecorator
                     $"Segment {index}'s accounting span has {member} = {value}: the span is a finite rectangle in the segment's own coordinates, and its width is a length (FS-00 §6)."));
         }
     }
-
-    /// <summary>Which kinds of rule one segment actually drew — what FS-06 §8's report is about.</summary>
-    /// <param name="Underline">Whether an underline rule was emitted.</param>
-    /// <param name="Strike">Whether a strikethrough rule was emitted.</param>
-    private readonly record struct DrawnKinds(bool Underline, bool Strike);
 }
