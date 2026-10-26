@@ -9,7 +9,7 @@
     { "assembly": "Rendlio.Harness", "framework": "net10.0", "minimumExecuted": 93 },
     { "assembly": "Rendlio.Harness.Cli.Tests", "framework": "net10.0", "minimumExecuted": 123 },
     { "assembly": "Rendlio.Ir.Tests", "framework": "net10.0", "minimumExecuted": 160 },
-    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 190 },
+    { "assembly": "Rendlio.Layout.Tests", "framework": "net10.0", "minimumExecuted": 220 },
     { "assembly": "Rendlio.Licensing.Tests", "framework": "net10.0", "minimumExecuted": 19 },
     { "assembly": "Rendlio.Model.Tests", "framework": "net10.0", "minimumExecuted": 496 },
     { "assembly": "Rendlio.NumberFormats.Tests", "framework": "net10.0", "minimumExecuted": 1389 },
