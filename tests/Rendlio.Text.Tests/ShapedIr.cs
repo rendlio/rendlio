@@ -89,4 +89,41 @@ internal static class ShapedIr
     /// <returns>The canonical bytes — UTF-8, no BOM, LF endings, one trailing LF.</returns>
     internal static byte[] Canonical(FontResolver fonts, ShapedVerticalText stack) =>
         IrJson.WriteUtf8(Document(fonts, stack));
+
+    /// <summary>
+    /// Builds the carrier document around op lists rather than shaped lines — FS-06 §8's output,
+    /// which is <c>text</c> ops and <c>fillRect</c> ops interleaved.
+    /// </summary>
+    /// <remarks>
+    /// A second entry point rather than a widened first one: <see cref="Document(FontResolver, ShapedLine[])"/>
+    /// takes
+    /// <see cref="ShapedLine"/> because §6's own output is text ops alone, and a caller that handed
+    /// it a decorated list would have flattened the very interleaving §8's paint order is about.
+    /// Everything outside <c>pages[0].ops</c> is the same carrier, for the same reasons.
+    /// </remarks>
+    /// <param name="fonts">The resolver whose faces the ops index.</param>
+    /// <param name="segments">The decorated segments, whose ops go on the one page in order.</param>
+    /// <returns>The document.</returns>
+    internal static DocumentIr DocumentOfOps(FontResolver fonts, params IReadOnlyList<IrOp>[] segments)
+    {
+        List<IrOp> ops = [];
+        foreach (IReadOnlyList<IrOp> segment in segments)
+        {
+            ops.AddRange(segment);
+        }
+
+        return new DocumentIr(
+            IrJson.IrVersion,
+            new IrMeta(CarrierEngineVersion, EmptySha256, Deterministic: true, Title: null),
+            fonts.ToIrFonts(),
+            [],
+            [new IrPage(IrValidator.MinPageSidePt, IrValidator.MinPageSidePt, ops)]);
+    }
+
+    /// <summary>Serializes the op-list carrier document to canonical IR bytes (FS-08 §6).</summary>
+    /// <param name="fonts">The resolver whose faces the ops index.</param>
+    /// <param name="segments">The decorated segments.</param>
+    /// <returns>The canonical bytes — UTF-8, no BOM, LF endings, one trailing LF.</returns>
+    internal static byte[] CanonicalOps(FontResolver fonts, params IReadOnlyList<IrOp>[] segments) =>
+        IrJson.WriteUtf8(DocumentOfOps(fonts, segments));
 }

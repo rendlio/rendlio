@@ -93,10 +93,23 @@ internal sealed class ShaperRun : IDisposable
     {
         _run = new ResolverRun(options);
         Shaper = new TextShaper(_run.Resolver, _run.Builder);
+        Decorator = new TextDecorator(_run.Builder);
     }
 
     /// <summary>The shaper under test.</summary>
     internal TextShaper Shaper { get; }
+
+    /// <summary>
+    /// FS-06 §8's stage over the same run, sharing the one <see cref="ReportBuilder"/> — so an
+    /// assertion can name a decoration rect, the run it decorates and the <c>F-TXT-underline</c>
+    /// entry beside it, all from one place.
+    /// </summary>
+    /// <remarks>
+    /// One per run, like the shaper, because <see cref="TextDecorator"/> memoises FS-06 §5's metrics
+    /// per <c>IrFontId</c> and a second one would restart the memo. Created eagerly rather than
+    /// lazily: it owns no unmanaged memory, so a suite that never touches it pays a dictionary.
+    /// </remarks>
+    internal TextDecorator Decorator { get; }
 
     /// <summary>The resolver it shares with the rest of the run.</summary>
     internal FontResolver Resolver => _run.Resolver;
@@ -220,6 +233,22 @@ internal static class ShapedRuns
     /// <returns>The runs, in the cell's own order.</returns>
     internal static StyledRun[] OfCell(IReadOnlyList<FixtureRichRun> cell) =>
         [.. cell.Select(static rich => Of(rich.Text, sizePt: rich.SizePt, vertAlign: rich.VertAlign))];
+
+    /// <summary>
+    /// What FS-06 §8 is to draw over one of those cells: the <c>u</c> and <c>strike</c> the same
+    /// declaration states, index-aligned with <see cref="OfCell"/>'s runs.
+    /// </summary>
+    /// <remarks>
+    /// A second projection of one declaration rather than a second declaration, for the reason
+    /// <see cref="OfCell"/> is one: the committed workbook, the runs the assertions shape and the
+    /// decorations they expect all come from <c>TextFixtures.UnderlineCells</c>, so no two of the
+    /// three can come to describe different cells. FS-01 §5 is what will produce the pair for real
+    /// once its rich-text reader is wired to this front; until then this is the seam.
+    /// </remarks>
+    /// <param name="cell">One of <c>TextFixtures.UnderlineCells</c>.</param>
+    /// <returns>The decorations, in the cell's own order.</returns>
+    internal static RunDecoration[] DecorationsOfCell(IReadOnlyList<FixtureRichRun> cell) =>
+        [.. cell.Select(static rich => new RunDecoration(rich.Underline, rich.Strike))];
 }
 
 /// <summary>The <c>features[]</c> shapes the faithful paths of FS-06 §1 produce.</summary>
