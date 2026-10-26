@@ -19,12 +19,15 @@ namespace Rendlio.Layout.Tests;
 /// the value was ever outside §5.1's contract.
 /// </para>
 /// <para>
-/// The repo builds with <c>InvariantGlobalization=true</c>, so the test host cannot construct
-/// <c>de-DE</c> — a clone of the invariant culture carrying a comma decimal separator, a dot group
-/// separator and a foreign negative sign is hostile in exactly the ways that matter and needs no
-/// ICU data. A consumer application without invariant globalization gets such a culture for real,
-/// and this is a library. The shape, and the self-check that stops it decaying into a no-op, are
-/// <c>Rendlio.Ir.Tests.IrCultureInvarianceTests</c>'.
+/// Two hostile cultures, because they catch different things. The <b>real</b> ones — the same
+/// <c>tr-TR</c>/<c>de-DE</c>/<c>el-GR</c> trio <c>CfTextFoldTests</c> forces, available here
+/// because this project opts out of the repo-wide <c>InvariantGlobalization</c> for that test —
+/// are the ICU build the Linux runner has and this box does not, which is row 3 of
+/// <c>docs/DEVELOPMENT.md</c> §6's platform checklist. The <b>synthetic</b> one is a clone of
+/// the invariant culture carrying a comma decimal separator, a dot group separator and a negative
+/// sign of <c>!</c>: no real locale spells a minus that way, which is exactly what makes a leaked
+/// sign visible in a warning message rather than merely plausible. The shape, and the self-check
+/// that stops it decaying into a no-op, are <c>Rendlio.Ir.Tests.IrCultureInvarianceTests</c>'.
 /// </para>
 /// </remarks>
 public sealed class PageSetupCultureInvarianceTests
@@ -177,11 +180,82 @@ public sealed class PageSetupCultureInvarianceTests
             .ShouldBe(210.0 * (72.0 / 25.4), tolerance: LayoutConstants.Eps);
     }
 
+    [Theory]
+    [InlineData("tr-TR")]
+    [InlineData("de-DE")]
+    [InlineData("el-GR")]
+    public void Section_5_resolves_the_same_under_a_real_foreign_culture(string culture)
+    {
+        // Real ICU rather than a hand-built NumberFormatInfo, because the ICU build on the Linux
+        // runner is not the one on this box — row 3 of §6's platform checklist — and because every
+        // value set §5 reads is compared with StringComparison.Ordinal. The sheet below states each
+        // of those in a spelling that is OUTSIDE its set by one letter's case, so a comparison that
+        // went culture-sensitive would land on a different member: `Landscape` would swap the page,
+        // `na` would blank an error cell, `OverThenDown` would reverse the emission order. tr-TR is
+        // where that is sharpest, its dotless ı parting i from I.
+        PrintSettings print = new(
+            FitToPage: null,
+            PageSetup: PageSetupRun.EmptyPageSetup with
+            {
+                PaperSize = 9,
+                PaperWidth = "8.5in",
+                PaperHeight = "11in",
+                Orientation = "Landscape",
+                Scale = 500,
+                Errors = "na",
+                PageOrder = "OverThenDown",
+                CellComments = "asDisplayed",
+            },
+            PrintOptions: null,
+            PageMargins: new PageMargins(0.25, 0.5, 1.0, 1.25, 0.125, 0.375),
+            HeaderFooter: null,
+            RowBreaks: [],
+            ColumnBreaks: []);
+
+        PageSetupRunResult invariant = PageSetupRun.Resolve(print);
+        PageSetupRunResult foreign = InCulture(culture, () => PageSetupRun.Resolve(print));
+
+        foreign.Setup.ShouldBe(invariant.Setup);
+        ReportShape.Of(foreign.Report).ShouldBe(ReportShape.Of(invariant.Report));
+
+        // Not vacuous: each spelling really is the out-of-set one, so each really did fall to the
+        // schema default OPEN-17 names rather than to the member it nearly spells.
+        invariant.Setup.Landscape.ShouldBeFalse();
+        invariant.Setup.Errors.ShouldBe(ErrorDisplay.Displayed);
+        invariant.Setup.Order.ShouldBe(PageOrder.DownThenOver);
+        invariant.Setup.PaperWPt.ShouldBe(612.0);
+    }
+
     /// <summary>Resolves a sheet whose only markup is one <c>pageSetup</c>.</summary>
     /// <param name="setup">The <c>pageSetup</c> element's attributes.</param>
     /// <returns>The outcome.</returns>
     private static PageSetupRunResult Resolve(PageSetup setup) =>
         PageSetupRun.Resolve(PageSetupRun.Print(setup));
+
+    /// <summary>Runs <paramref name="body"/> under a real named culture, then restores it.</summary>
+    /// <typeparam name="T">What the body produces.</typeparam>
+    /// <param name="culture">The culture name.</param>
+    /// <param name="body">The work to run under it.</param>
+    /// <returns>What the body produced.</returns>
+    private static T InCulture<T>(string culture, Func<T> body)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(culture);
+
+            // The control CfTextFoldTests needs for the same reason: under InvariantGlobalization
+            // setting the culture does nothing at all, and a test that then compares two identical
+            // runs passes forever. All three of these locales separate fractions with a comma.
+            1.5.ToString(CultureInfo.CurrentCulture).ShouldBe("1,5", customMessage: culture);
+
+            return body();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
 
     /// <summary>
     /// Runs <paramref name="body"/> with a comma-decimal current culture, then restores it.
