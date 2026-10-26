@@ -20,6 +20,13 @@ namespace Rendlio.Playground.Samples;
 /// </remarks>
 internal static class Invocations
 {
+    /// <summary>
+    /// The FS-10 §1 product segment every shape carries: the grammar is
+    /// <c>rendlio sheets &lt;command&gt;</c>, and the segment is "required in the documented
+    /// grammar" — one grammar for the dotnet tool, the archives and the container alike.
+    /// </summary>
+    internal const string ProductSegment = "sheets";
+
     /// <summary>C1 — every convert job (FS-16 §5 step 3).</summary>
     /// <param name="input">The workbook.</param>
     /// <param name="output">The document output path.</param>
@@ -27,7 +34,7 @@ internal static class Invocations
     /// <returns>The argument vector.</returns>
     internal static string[] C1(string input, string output, string report) =>
         [
-            "convert", input, "-o", output,
+            ProductSegment, "convert", input, "-o", output,
             "--deterministic",
             "--timeout", "60",
             "--max-memory", "3072",
@@ -40,7 +47,7 @@ internal static class Invocations
     /// <returns>The argument vector.</returns>
     internal static string[] C3(string input, string thumbnailDirectory) =>
         [
-            "convert", input, "-o", thumbnailDirectory,
+            ProductSegment, "convert", input, "-o", thumbnailDirectory,
             "--format", "png",
             "--dpi", "96",
             "--pages", "1-3",

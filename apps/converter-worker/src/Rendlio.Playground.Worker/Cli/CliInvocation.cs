@@ -17,11 +17,30 @@ namespace Rendlio.Playground.Worker.Cli;
 /// so a path containing a space or a quote is passed through rather than re-parsed. The double quotes
 /// CONFORMANCE.md row C3 shows around <c>"thumb-{page}.png"</c> are shell quoting in a document meant
 /// to be readable, not part of the value.</para>
+/// <para><b>Every vector opens with the FS-10 §1 product segment</b> (<see cref="ProductSegment"/>).
+/// FS-16 §5's own text (ops repository) still quotes the pre-A2 bare verb, and CONFORMANCE.md's
+/// header settles which one governs: "where this file and an FS disagree, the FS governs — FS-10 for
+/// the CLI contract". The amendment that catches FS-16's text up is the ops repository's to make
+/// (RE-642); until it lands this is the one place in the worker where the two texts differ, and it
+/// differs on purpose.</para>
 /// </remarks>
 internal static class CliInvocation
 {
     /// <summary>The <c>--png-pattern</c> token the CLI substitutes the page number for (FS-10 §2).</summary>
     private const string PageToken = "{page}";
+
+    /// <summary>
+    /// The product segment FS-10 §1 requires in the documented grammar:
+    /// <c>rendlio sheets &lt;command&gt;</c>.
+    /// </summary>
+    /// <remarks>
+    /// argv[0] is the binary — <see cref="WorkerSettings.ConvertCliKey"/> /
+    /// <see cref="WorkerSettings.DiagnoseCliKey"/> name it and
+    /// <see cref="System.Diagnostics.ProcessStartInfo.FileName"/> carries it — so this is the first
+    /// element of every vector below. It is typed the same way in the container, because the image's
+    /// ENTRYPOINT is that same bare binary: one grammar everywhere.
+    /// </remarks>
+    internal const string ProductSegment = "sheets";
 
     /// <summary>The FS-16 §5 step 3 <c>--timeout</c>: the engine's own wall-clock budget.</summary>
     internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
@@ -68,8 +87,8 @@ internal static class CliInvocation
 
     /// <summary>
     /// Row C1/C2 — every convert job:
-    /// <c>convert {in} -o {out} --deterministic --timeout 60 --max-memory 3072 --report {report}</c>,
-    /// plus <c>--format pdfa</c> when the job asked for it.
+    /// <c>sheets convert {in} -o {out} --deterministic --timeout 60 --max-memory 3072 --report
+    /// {report}</c>, plus <c>--format pdfa</c> when the job asked for it.
     /// </summary>
     /// <param name="input">The downloaded workbook.</param>
     /// <param name="output">Where the document goes.</param>
@@ -93,7 +112,7 @@ internal static class CliInvocation
 
         string[] c1 =
         [
-            ConvertVerb, input, "-o", output,
+            ProductSegment, ConvertVerb, input, "-o", output,
             "--deterministic",
             "--timeout", Seconds(timeout),
             "--max-memory", MaxMemoryMegabytes.ToString(CultureInfo.InvariantCulture),
@@ -104,7 +123,7 @@ internal static class CliInvocation
     }
 
     /// <summary>
-    /// Row C4 — diagnose jobs: <c>diagnose {in} --report {report}</c>.
+    /// Row C4 — diagnose jobs: <c>sheets diagnose {in} --report {report}</c>.
     /// </summary>
     /// <remarks>
     /// No <c>-o</c>, and that is a contract rather than an omission: FS-10 §3 says diagnose never
@@ -121,12 +140,13 @@ internal static class CliInvocation
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(report);
 
-        return [DiagnoseVerb, input, "--report", report];
+        return [ProductSegment, DiagnoseVerb, input, "--report", report];
     }
 
     /// <summary>
     /// Row C3 — thumbnails after a successful convert (FS-16 §5 step 5):
-    /// <c>convert {in} -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern thumb-{page}.png</c>.
+    /// <c>sheets convert {in} -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern
+    /// thumb-{page}.png</c>.
     /// </summary>
     /// <remarks>
     /// <para>A second <c>convert</c> invocation and not a flag on the first: <c>--format</c> takes one
@@ -163,7 +183,7 @@ internal static class CliInvocation
 
         return
         [
-            ConvertVerb, input, "-o", thumbnailDirectory,
+            ProductSegment, ConvertVerb, input, "-o", thumbnailDirectory,
             "--format", "png",
             "--dpi", dpi.ToString(CultureInfo.InvariantCulture),
             "--pages", pages,

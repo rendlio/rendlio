@@ -5,8 +5,8 @@ using System.Text.Json;
 namespace Rendlio.CliConformance.Tests;
 
 /// <summary>
-/// CONFORMANCE.md §2, executed. One row per test — T1..T12 and T14 as facts, T13's four usage
-/// errors as a theory: seventeen invocations of the binary under test, each one of the four §1
+/// CONFORMANCE.md §2, executed. One row per test — T1..T12 and T14 as facts, T13's five usage
+/// errors as a theory: eighteen invocations of the binary under test, each one of the four §1
 /// shapes verbatim with paths substituted, each with <c>RENDLIO_SANDBOX=1</c>.
 /// </summary>
 /// <remarks>
@@ -329,7 +329,7 @@ public sealed class ContractMatrixTests
     // ---- T13: usage errors -> exit 3 each, four invocations ---------------------------------
 
     /// <summary>
-    /// The four usage errors of row T13. Exit 3 covers both invalid input and invalid usage, and
+    /// The five usage errors of row T13. Exit 3 covers both invalid input and invalid usage, and
     /// only the former produces a report — so these are exempt from standing assertion 1 and
     /// assert the exemption rather than assuming it.
     /// </summary>
@@ -337,6 +337,7 @@ public sealed class ContractMatrixTests
     [Theory]
     [Trait("Row", "T13")]
     [InlineData("unknown-command")]
+    [InlineData("no-product-segment")]
     [InlineData("missing-output")]
     [InlineData("strict-v1")]
     [InlineData("unknown-sheet")]
@@ -349,9 +350,21 @@ public sealed class ContractMatrixTests
 
         string[] arguments = label switch
         {
-            "unknown-command" => ["transmogrify", input, "-o", output, "--report", reportPath],
+            // FS-10 §1: "Unknown command -> usage on stderr, exit 3", the command being what
+            // follows the product segment.
+            "unknown-command" =>
+                [Invocations.ProductSegment, "transmogrify", input, "-o", output, "--report", reportPath],
+            // The pre-A2 grammar, and the one usage error this row exists to keep failing. FS-10 §1
+            // leaves exactly two forms at the top level — the `sheets` segment and `--version` — so
+            // a bare verb is not a command line the documented grammar has, on either binary. Until
+            // RE-642 the whole suite spelled it, which would have made every row above fail on a
+            // usage error the day CLI_UNDER_TEST_KIND=real was armed; this is what stops it coming
+            // back one vector at a time.
+            "no-product-segment" =>
+                ["convert", input, "-o", output, "--deterministic", "--report", reportPath],
             // C1 without its -o: convert has no default output.
-            "missing-output" => ["convert", input, "--deterministic", "--report", reportPath],
+            "missing-output" =>
+                [Invocations.ProductSegment, "convert", input, "--deterministic", "--report", reportPath],
             // FS-10 §2: strict-v1 before the recalculation gate is exit 3, "not available in this
             // build" — never a silent fall back to off.
             "strict-v1" => [.. Invocations.C1(input, output, reportPath), "--recalculate", "strict-v1"],

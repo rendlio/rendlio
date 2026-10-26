@@ -20,7 +20,7 @@ internal static class ConformanceDocument
 {
     /// <summary>The heading of the §1 command matrix, verbatim.</summary>
     internal const string CommandMatrixHeading =
-        "## 1. The exact command matrix (FS-16 §5; syntax per FS-10 §2)";
+        "## 1. The exact command matrix (FS-16 §5; syntax per FS-10 §1–§2)";
 
     /// <summary>The heading of the §2 contract table, verbatim.</summary>
     internal const string ContractTableHeading = "## 2. Contract table by input class";

@@ -1,5 +1,6 @@
 // rendlio-stub — contract-exact stand-in for the Rendlio CLI while M1 builds the real engine.
-// Scope: exactly the FS-10 surface the FS-16 converter-worker uses (convert / diagnose / version,
+// Scope: exactly the FS-10 surface the FS-16 converter-worker uses (`sheets convert` /
+// `sheets diagnose` / `sheets version` under the FS-10 §1 product-segment grammar,
 // the FS-10 §4 exit-code table, a report.json that validates against
 // schemas/compat-report.v1.schema.json; a clean convert reports no warnings and exits 0). Swap day: the real CLI replaces this binary in the
 // worker image; the conformance suite (apps/cli-conformance) must pass against BOTH.
@@ -19,6 +20,9 @@ using System.Xml;
 
 const string stubVersion = "0.0.1-stub";
 const string stubReleaseDate = "2026-10-07";
+// FS-10 §1: `rendlio sheets <command>`, and the segment is required in the documented grammar —
+// "one grammar everywhere", which is also why the container ENTRYPOINT is the bare binary.
+const string productSegment = "sheets";
 var sw = Stopwatch.StartNew();
 bool sandbox = Environment.GetEnvironmentVariable("RENDLIO_SANDBOX") == "1";
 string? forced = Environment.GetEnvironmentVariable("PLAY_STUB_EXIT");
@@ -31,7 +35,8 @@ int Usage(string? msg = null)
         Console.Error.WriteLine($"rendlio: {msg}");
     }
 
-    Console.Error.WriteLine("usage: rendlio <convert|diagnose|version> <input> [-o <output>] [options]  (stub build)");
+    Console.Error.WriteLine($"usage: rendlio {productSegment} <convert|diagnose|version> <input> [-o <output>] [options]  (stub build)");
+    Console.Error.WriteLine("       rendlio --version");
     return 3;
 }
 if (args.Length == 0)
@@ -39,10 +44,29 @@ if (args.Length == 0)
     return Usage();
 }
 
-string command = args[0];
+string versionLine = $"rendlio {stubVersion} ({stubReleaseDate}, stub) irVersion 1.0 reportSchemaVersion 1.0";
+
+// FS-10 §1 leaves exactly two forms at the top level: the product segment, and `--version`.
+// Anything else is a usage error — the pre-A2 bare verb (`rendlio convert …`) included, which is
+// the whole point of reserving the segment now rather than at swap day.
+if (args[0] == "--version")
+{
+    Console.Error.WriteLine(versionLine);
+    return 0;
+}
+if (args[0] != productSegment)
+{
+    return Usage($"unknown command '{args[0]}': the grammar is 'rendlio {productSegment} <command>'");
+}
+if (args.Length == 1)
+{
+    return Usage("missing <command>");
+}
+
+string command = args[1];
 if (command == "version")
 {
-    Console.Error.WriteLine($"rendlio {stubVersion} ({stubReleaseDate}, stub) irVersion 1.0 reportSchemaVersion 1.0");
+    Console.Error.WriteLine(versionLine);
     return 0;
 }
 if (command is not ("convert" or "diagnose"))
@@ -63,7 +87,7 @@ var valOpts = new HashSet<string> { "-o", "--output", "--format", "--pages", "--
 string? input = null;
 var opt = new Dictionary<string, string>();
 var seen = new HashSet<string>();
-for (int i = 1; i < args.Length; i++)
+for (int i = 2; i < args.Length; i++) // 0 is the product segment, 1 the command
 {
     string a = args[i];
     if (flagOpts.Contains(a))

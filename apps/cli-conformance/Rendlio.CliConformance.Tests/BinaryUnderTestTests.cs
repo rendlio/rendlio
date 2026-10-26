@@ -39,8 +39,10 @@ public sealed class BinaryUnderTestTests
     public void The_binary_under_test_answers_the_version_verb_on_stderr()
     {
         // A liveness probe with no fixture in it. If this fails, every row below it fails for a
-        // reason that has nothing to do with the contract, and the message says so once.
-        CliUnderTest.Result run = CliUnderTest.Run(["version"]);
+        // reason that has nothing to do with the contract, and the message says so once. Under the
+        // product segment, like every other invocation the suite makes: FS-10 §1 puts `version`
+        // among the commands, so the probe is `rendlio sheets version` and not the bare verb.
+        CliUnderTest.Result run = CliUnderTest.Run([Invocations.ProductSegment, "version"]);
 
         run.ExitCode.ShouldBe(0, run.StdErr);
         run.StdErr.ShouldContain("rendlio", Case.Insensitive);
@@ -61,7 +63,7 @@ public sealed class BinaryUnderTestTests
         // CLI_UNDER_TEST_KIND still says `stub`. The stub-hook rows (T8-T10) would then send
         // PLAY_* variables to a binary that ignores them and assert exit codes it never produces —
         // a red suite with a misleading reason. Caught here, once, with the reason named.
-        CliUnderTest.Result run = CliUnderTest.Run(["version"]);
+        CliUnderTest.Result run = CliUnderTest.Run([Invocations.ProductSegment, "version"]);
 
         if (string.Equals(CliUnderTest.Kind, CliUnderTest.StubKind, StringComparison.Ordinal))
         {

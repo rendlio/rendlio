@@ -883,7 +883,7 @@ so this service stores `uploads/{jobId}/in.xlsx` and nothing else, and there is 
 could write an artefact.
 
 **1. The queue message carries `mode: "diagnose"`.** Same queue, same six members, same
-`inputBlob` — the worker runs `rendlio diagnose` instead of a conversion, and the discriminator is
+`inputBlob` — the worker runs `rendlio sheets diagnose` instead of a conversion, and the discriminator is
 the whole of how it knows.
 
 **2. `options.pdfa` is refused — `400 bad_options`.** It is step 8's code because it is step 8's
@@ -923,7 +923,7 @@ exist at all.
 > `A_done_record_in_the_shape_the_worker_actually_writes_carries_its_own_mode`. **A record with no
 > `mode` is still answered as a convert** — see `[OPEN]` 3 for why that has to stay true.
 
-The end-to-end row (`play-diagnose-privacy`) against a real `rendlio diagnose` is B2-18's. This
+The end-to-end row (`play-diagnose-privacy`) against a real `rendlio sheets diagnose` is B2-18's. This
 lane's suite answers the API's own half of it, and says out loud where that half stops: the POST
 writes one blob and queues one `mode: "diagnose"` message, and a poll for a job whose record is the
 one the worker actually writes answers `reportUrl` alone having asked for exactly one grant. What is

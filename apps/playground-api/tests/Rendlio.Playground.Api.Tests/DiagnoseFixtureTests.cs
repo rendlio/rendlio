@@ -20,7 +20,8 @@ namespace Rendlio.Playground.Api.Tests;
 /// names the pipeline, and the row below that used to assert the breakage now asserts the contract,
 /// against a literal copied from that writer rather than invented here.</para>
 /// <para><b>What this suite can answer, and what it cannot.</b> "The report is structure-only" is a
-/// claim about the WORKER, and the end-to-end row against a real <c>rendlio diagnose</c> is B2-18's.
+/// claim about the WORKER, and the end-to-end row against a real <c>rendlio sheets diagnose</c> is
+/// B2-18's.
 /// What is decidable here is this API's own half: the POST writes one blob and enqueues one
 /// <c>mode: "diagnose"</c> message, and the poll answers <c>reportUrl</c> and nothing else, never
 /// having asked for a grant on <c>out.pdf</c> or on a thumbnail at all — both for the record the

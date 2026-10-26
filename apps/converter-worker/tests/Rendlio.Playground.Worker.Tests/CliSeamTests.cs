@@ -116,7 +116,7 @@ public sealed class CliSeamTests
         IReadOnlyList<string> vector = scenario.Invocations!.SingleVector();
         vector.ShouldBe(
         [
-            "convert",
+            "sheets", "convert",
             Path.Combine(scenario.JobDirectory(), JobMessage.InputFileName),
             "-o",
             Path.Combine(scenario.JobDirectory(), CliInvocation.OutputFileName),
@@ -177,7 +177,7 @@ public sealed class CliSeamTests
 
         scenario.Invocations!.SingleVector().ShouldBe(
         [
-            "diagnose",
+            "sheets", "diagnose",
             Path.Combine(scenario.JobDirectory(), JobMessage.InputFileName),
             "--report",
             Path.Combine(scenario.JobDirectory(), CliInvocation.ReportFileName),
