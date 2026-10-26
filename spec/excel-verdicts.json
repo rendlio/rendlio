@@ -849,6 +849,14 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/TXT/underline-variants/input.xlsx",
+      "sha256": "d396722bc25bc00fb8d2bbf177afd53c90a3523e8cf3c275c1ea039ce37eeba6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/TXT/underline-variants/README.md §Excel — \"Desktop Excel opens this workbook\": the same ordinary hand-authored package shape as its TXT/ siblings — content types, package and workbook relationships, one worksheet, a style table whose eight font records carry the u/strike/sz the cells ask for, and a schema-complete theme part (a:ea/a:cs beside a:latin, every a:fmtScheme style list at CT_StyleMatrix's minimum of three) — differing from the plain-cell siblings in carrying one inline rich-text cell for the FS-06 §7 case. Opened and rendered on build 16.0.20326: all eight cells draw what the README claims — one rule under A1, two under A2, one full-cell-width rule below the text in A3 and two in A4, a strike through A5, a small underlined and struck A6, a rule under A7's raised 2 only, and A8's rule running past the last glyph. The observation that moved the two accounting kinds onto the cell font is recorded in that README: on a rich-text run's rPr, u val=\"singleAccounting\" is read back by the object model and drawn as nothing. Generator: tests/Rendlio.Text.Tests/TextFixtures.cs.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/TXT/vertalign-super-sub/input.xlsx",
       "sha256": "33326c54dd8c297112663bd3dacbdaa9632acb57c847074605aebd5d5e647abd",
       "verdict": "opens",

@@ -188,6 +188,44 @@ internal static class CarlitoTables
     internal const int KernAV = -89;
 
     /// <summary>
+    /// <c>post.underlinePosition</c> — negative below the baseline, which is where an underline goes.
+    /// FS-06 §8 takes its magnitude: <c>pos = |UnderlinePos| × sizePt</c>.
+    /// </summary>
+    /// <remarks>
+    /// Read out of the vendored file's own <c>post</c> table (version 3.0, so the two fields sit at
+    /// offsets 8 and 10), in the stance this whole class takes. <c>FontMetricsTests.Vendored</c>
+    /// records the same four numbers for all eight bundled faces and holds
+    /// <c>FontMeasurement.ReadMetrics</c> to them; these four are here because FS-06 §8's fixture
+    /// needs Carlito Regular's in an expression rather than in a theory row.
+    /// </remarks>
+    internal const int UnderlinePosition = -103;
+
+    /// <summary><c>post.underlineThickness</c> — FS-06 §8's <c>t</c> before the 0.5 pt floor.</summary>
+    /// <remarks>
+    /// 194 over an em of 2048 is 0.0947265625 em, so the floor engages below
+    /// <c>0.5 × 2048 / 194</c> = 5.278… pt. That threshold is what
+    /// <c>TextFixtures.UnderlineFlooredSizePt</c> sits under.
+    /// </remarks>
+    internal const int UnderlineThickness = 194;
+
+    /// <summary>
+    /// <c>OS/2.yStrikeoutPosition</c> — above the baseline, which FS-06 §8 subtracts in a y-down
+    /// system: <c>y = yB − StrikePos × sizePt</c>.
+    /// </summary>
+    /// <remarks>
+    /// Exactly a quarter of the em (512 / 2048), which is worth naming: it makes the strike offset an
+    /// exact binary64 quarter of the size at every size the fixture uses, so half of that half of the
+    /// golden can be read without arithmetic.
+    /// </remarks>
+    internal const int StrikeoutPosition = 512;
+
+    /// <summary>
+    /// <c>OS/2.yStrikeoutSize</c> — the strikethrough's height, which FS-06 §8 states with no floor
+    /// beside it.
+    /// </summary>
+    internal const int StrikeoutSize = 134;
+
+    /// <summary>
     /// FS-06 §6.6's conversion, written in the FS's own order:
     /// <c>advPt = hb_advance / upem × sizePt</c>.
     /// </summary>

@@ -74,8 +74,7 @@ internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs)
 /// <param name="RichRuns">
 /// The rich-text runs the cell carries instead of a single string, for a fixture whose subject is
 /// what several differently-styled runs of one cell do (FS-01 §5, §6.4; FS-02 rich text).
-/// <see langword="null"/> — every fixture but <see cref="TextFixtures.VertAlignSuperSub"/> — writes
-/// <see cref="Text"/> as one <c>&lt;t&gt;</c> instead.
+/// <see langword="null"/> writes <see cref="Text"/> as one <c>&lt;t&gt;</c> instead.
 /// </param>
 /// <param name="TextRotation">
 /// What the run's <c>cellXfs/xf/alignment/@textRotation</c> states, for a fixture whose subject is a
@@ -84,6 +83,23 @@ internal sealed record FixtureSheet(string Name, IReadOnlyList<FixtureRun> Runs)
 /// <c>applyAlignment</c> at all, which is what keeps the other eight workbooks' committed bytes, and
 /// therefore their <c>spec/excel-verdicts.json</c> hashes, exactly where they were.
 /// </param>
+/// <param name="SizePt">
+/// The size the <c>font</c> record's <c>sz</c> states. 11 pt — Excel's default, and what every
+/// fixture but <see cref="TextFixtures.UnderlineVariants"/>'s floor cell asks for.
+/// </param>
+/// <param name="Underline">
+/// What the <c>font</c> record's <c>u</c> states (FS-01 §5). <see cref="UnderlineKind.None"/> writes
+/// no <c>u</c> element at all.
+/// </param>
+/// <param name="Strike">Whether the <c>font</c> record carries <c>&lt;strike/&gt;</c>.</param>
+/// <remarks>
+/// <see cref="SizePt"/>, <see cref="Underline"/> and <see cref="Strike"/> are the <b>cell font's</b>,
+/// which is where a workbook states a style that covers a whole cell — and, for the two accounting
+/// underline kinds, the only place desktop Excel draws one from at all
+/// (<c>spec/fixtures/TXT/underline-variants/README.md</c> §Excel records the observation). Their
+/// defaults write exactly the bytes every earlier fixture committed, so adding them moved no
+/// <c>sha256</c>.
+/// </remarks>
 internal sealed record FixtureRun(
     string Family,
     bool Bold = false,
@@ -91,7 +107,10 @@ internal sealed record FixtureRun(
     string? Text = null,
     bool Cell = true,
     IReadOnlyList<FixtureRichRun>? RichRuns = null,
-    int? TextRotation = null);
+    int? TextRotation = null,
+    double SizePt = 11.0,
+    UnderlineKind Underline = UnderlineKind.None,
+    bool Strike = false);
 
 /// <summary>
 /// One rich-text run inside a fixture cell's inline string: an <c>&lt;r&gt;</c> with its own
@@ -110,10 +129,22 @@ internal sealed record FixtureRun(
 /// What its <c>rPr/vertAlign</c> says. <see cref="VertAlignKind.Baseline"/> writes no
 /// <c>vertAlign</c> element at all, which is how a workbook spells a run on the baseline.
 /// </param>
+/// <param name="Underline">
+/// What its <c>rPr/u</c> says (FS-01 §5, §6.4) — the decoration FS-06 §8 draws.
+/// <see cref="UnderlineKind.None"/> writes no <c>u</c> element at all, which is how a workbook
+/// spells an undecorated run; <c>u val="none"</c> is a different spelling FS-01's own fixtures pin.
+/// </param>
+/// <param name="Strike">
+/// Whether its <c>rPr</c> carries <c>&lt;strike/&gt;</c>. FS-06 §8's strikethrough is the one
+/// decoration that is a toggle rather than an enum, so the workbook spells it by the element's
+/// presence.
+/// </param>
 internal sealed record FixtureRichRun(
     string Text,
     double SizePt,
-    VertAlignKind VertAlign = VertAlignKind.Baseline);
+    VertAlignKind VertAlign = VertAlignKind.Baseline,
+    UnderlineKind Underline = UnderlineKind.None,
+    bool Strike = false);
 
 /// <summary>
 /// The generator behind <c>spec/fixtures/TXT/*</c>: the workbooks, and the purpose-built faces
@@ -196,6 +227,12 @@ internal static class TextFixtures
     /// multi-code-point grapheme cluster followed by a pair that would ligate on a horizontal line.
     /// </summary>
     internal const string VerticalRotation255 = "TXT/vertical-255";
+    /// <summary>
+    /// FS-06 §8's geometry table — all four underline kinds, the strikethrough, the 0.5 pt
+    /// thickness floor, the §7 interaction and OPEN-6's trailing space — as <c>fillRect</c> ops
+    /// after the <c>text</c> ops they decorate.
+    /// </summary>
+    internal const string UnderlineVariants = "TXT/underline-variants";
 
     /// <summary>The subdirectory a fixture that ships faces puts them in.</summary>
     internal const string FontsDirectory = "fonts";
@@ -509,6 +546,54 @@ internal static class TextFixtures
     /// stays positive — the three advances at 11 pt are 5.47…, 3.35… and 2.52… pt.
     /// </remarks>
     internal const double VerticalAxisXPt = 21.25;
+    /// <summary>
+    /// The size every cell of <see cref="UnderlineVariants"/> but one asks for — Excel's default,
+    /// and a size at which none of FS-06 §8's rules is floored.
+    /// </summary>
+    /// <remarks>
+    /// Carlito's <c>post.underlineThickness</c> is 194 over an em of 2048, so <c>t</c> comes out at
+    /// 1.0419921875 pt here — comfortably above §8's 0.5 pt minimum, which is what makes the floor
+    /// case a claim about the floor rather than about every cell in the fixture.
+    /// </remarks>
+    internal const double UnderlineSizePt = 11.0;
+
+    /// <summary>
+    /// The size <see cref="UnderlineVariants"/>'s floor cell asks for: small enough that FS-06 §8's
+    /// <c>t = max(UnderlineThickness × sizePt, 0.5pt)</c> takes the minimum.
+    /// </summary>
+    /// <remarks>
+    /// The floor engages below <c>0.5 × 2048 / 194</c> = 5.278… pt, so 5 pt is inside it and is a
+    /// size Excel's own font-size box offers. At 5 pt the underline would be 0.4736328125 pt and is
+    /// floored to 0.5, while the strikethrough — which §8 states with no floor beside it — stays at
+    /// 0.3271484375 pt. One cell therefore pins both halves of that asymmetry.
+    /// </remarks>
+    internal const double UnderlineFlooredSizePt = 5.0;
+
+    /// <summary>
+    /// The left edge of the accounting span <see cref="UnderlineVariants"/>'s assertions supply, in
+    /// the segment's own coordinates (FS-06 §8, <c>CellContentSpan</c>).
+    /// </summary>
+    /// <remarks>
+    /// Negative, and readably so: FS-03 §8.1's horizontal text inset is 1.5 pt, so a content box
+    /// that begins 1.5 pt to the left of a left-aligned segment's origin is what a real caller would
+    /// pass. It is also unmistakably not a number this front could have derived — no run of the
+    /// fixture starts left of its own segment — which is the point: FS-06 §8's accounting span is
+    /// FS-03's to compute, and a golden built from a span the shaper could have invented would not
+    /// show that.
+    /// </remarks>
+    internal const double AccountingSpanXPt = -1.5;
+
+    /// <summary>
+    /// The width of that accounting span, in points: two inches, wider than any run the fixture
+    /// shapes.
+    /// </summary>
+    /// <remarks>
+    /// Wider than every run on purpose. FS-06 §8 spans the two accounting kinds over the cell
+    /// content width and the other three decorations over <c>wRun</c>, so a span that happened to
+    /// match a run's advance would let an implementation confuse the two and still produce this
+    /// golden.
+    /// </remarks>
+    internal const double AccountingSpanWidthPt = 144.0;
 
     /// <summary><c>OS/2.fsType</c> for installable embedding: no licence bit set at all.</summary>
     internal const int FsTypeInstallable = 0x0000;
@@ -591,14 +676,10 @@ internal static class TextFixtures
         ResolveFontsDir,
         ResolveFsTypeRestricted,
         ResolveMetricSubst,
-        CjkDetect,
-        ResolveAptos,
-        ResolveFontsDir,
-        ResolveFsTypeRestricted,
-        ResolveMetricSubst,
         RtlDetectM1,
         ShapeKernLiga,
         SubsetDeterminism,
+        UnderlineVariants,
         VertAlignSuperSub,
         VerticalRotation255,
     ];
@@ -650,6 +731,50 @@ internal static class TextFixtures
     /// </summary>
     internal static IReadOnlyList<IReadOnlyList<FixtureRichRun>> VertAlignCells { get; } =
         [SuperscriptCell, SubscriptCell, MixedSizeCell];
+
+    /// <summary>
+    /// <see cref="UnderlineVariants"/>'s eight cells, in sheet order — one declaration read by both
+    /// the workbook generator and the assertions, so the bytes and the golden cannot describe
+    /// different runs.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each cell's text is the <c>ST_UnderlineValues</c> token it asks for, the way the FS-06 §1 and
+    /// §3 fixtures spell their cells with the style they request: a human who opens the workbook can
+    /// read what each row is meant to show, and the four rules are then visibly different from one
+    /// another rather than four copies of one line.
+    /// </para>
+    /// <list type="table">
+    /// <listheader><term>cell</term><description>what it pins</description></listheader>
+    /// <item><term><c>A1</c></term><description><c>single</c>: one rule at <c>yB + pos</c>, height <c>t</c>, spanning <c>wRun</c></description></item>
+    /// <item><term><c>A2</c></term><description><c>double</c>: the second rule at <c>+2t</c>, which leaves a gap of exactly one <c>t</c></description></item>
+    /// <item><term><c>A3</c></term><description><c>singleAccounting</c>: <c>+t</c> lower (OPEN-5) and spanning the supplied cell content width, not <c>wRun</c></description></item>
+    /// <item><term><c>A4</c></term><description><c>doubleAccounting</c>: both of the above at once</description></item>
+    /// <item><term><c>A5</c></term><description>strikethrough alone: above the baseline, at the font's own <c>OS/2</c> position and size</description></item>
+    /// <item><term><c>A6</c></term><description>the 0.5 pt floor, at <see cref="UnderlineFlooredSizePt"/> — engaged for the underline and, in the same cell, not for the strike</description></item>
+    /// <item><term><c>A7</c></term><description>FS-06 §7's seam: a struck and underlined superscript, whose rules are measured at the reduced size off the shifted baseline</description></item>
+    /// <item><term><c>A8</c></term><description>OPEN-6's trailing space, which <c>wRun</c> includes — so the rule runs past the last visible glyph</description></item>
+    /// </list>
+    /// </remarks>
+    internal static IReadOnlyList<IReadOnlyList<FixtureRichRun>> UnderlineCells { get; } =
+    [
+        [new("single", UnderlineSizePt, Underline: UnderlineKind.Single)],
+        [new("double", UnderlineSizePt, Underline: UnderlineKind.Double)],
+        [new("singleAccounting", UnderlineSizePt, Underline: UnderlineKind.SingleAccounting)],
+        [new("doubleAccounting", UnderlineSizePt, Underline: UnderlineKind.DoubleAccounting)],
+        [new("strike", UnderlineSizePt, Strike: true)],
+        [new("tiny", UnderlineFlooredSizePt, Underline: UnderlineKind.Single, Strike: true)],
+        [
+            new("x", UnderlineSizePt),
+            new(
+                "2",
+                UnderlineSizePt,
+                VertAlignKind.Superscript,
+                Underline: UnderlineKind.Single,
+                Strike: true),
+        ],
+        [new("trail ", UnderlineSizePt, Underline: UnderlineKind.Single)],
+    ];
 
     /// <summary>
     /// <see cref="ResolveFontsDir"/>'s one face: <see cref="SansFamily"/> Regular, installable.
@@ -733,6 +858,7 @@ internal static class TextFixtures
         RtlDetectM1 => [],
         ShapeKernLiga => [],
         SubsetDeterminism => [],
+        UnderlineVariants => [],
         VertAlignSuperSub => [],
         VerticalRotation255 => [],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
@@ -772,6 +898,12 @@ internal static class TextFixtures
     /// which style a rich cell selects. Three identical Carlito records is what a workbook whose
     /// three cells share a base format may state, and each rich run states its own <c>sz</c>
     /// regardless.
+    /// </para>
+    /// <para>
+    /// <see cref="UnderlineVariants"/> does the same for eight cells, and for the same reason: FS-06
+    /// §8's decorations are stated per rich-text run — <c>rPr/u</c> and <c>rPr/strike</c> — so a
+    /// fixture whose kinds lived on the <c>cellXfs</c> entry instead could not carry a cell where one
+    /// run of two is underlined, which is what its §7 cell is.
     /// </para>
     /// </remarks>
     /// <param name="fixture">The fixture id, from <see cref="All"/>.</param>
@@ -857,6 +989,10 @@ internal static class TextFixtures
             ]),
         ],
         SubsetDeterminism => [new(FontsSheet, [new(ShapedFamily, Text: SubsetText)])],
+        UnderlineVariants =>
+        [
+            new(FontsSheet, [.. UnderlineCells.Select(static cell => UnderlineRun(cell))]),
+        ],
         VertAlignSuperSub =>
         [
             new(FontsSheet,
@@ -869,6 +1005,41 @@ internal static class TextFixtures
         ],
         _ => throw new ArgumentOutOfRangeException(nameof(fixture), fixture, null),
     };
+
+    /// <summary>
+    /// How one <see cref="UnderlineVariants"/> cell is spelled in the workbook: on the cell font when
+    /// the whole cell asks for one thing, as rich-text runs when it does not.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Excel-faithfulness, and for the accounting kinds a correctness requirement.</b> A workbook
+    /// states a style that covers a whole cell on the <c>cellXfs</c> entry's <c>font</c> record, and
+    /// that is the only place desktop Excel draws an accounting underline from: measured on build
+    /// 16.0.20326, <c>&lt;u val="singleAccounting"/&gt;</c> inside a rich-text run's <c>rPr</c> is read
+    /// back by the object model and <b>drawn as nothing at all</b>, while the same token on the cell
+    /// font draws a full-width rule. A fixture whose two accounting cells stated it per run would
+    /// therefore hand FS-06 OPEN-5's rig a workbook where the two cells the rig exists to measure show
+    /// nothing. The fixture's <c>README.md</c> §Excel records the observation and the follow-up it
+    /// belongs to.
+    /// </para>
+    /// <para>
+    /// Derived from the declaration rather than flagged beside it, so the two cannot drift: a cell of
+    /// one baseline-aligned run is one style and goes on the font; anything else — today the §7 cell,
+    /// whose second run alone is raised and decorated — has to be rich text, because a cell font
+    /// cannot say "this half".
+    /// </para>
+    /// </remarks>
+    /// <param name="cell">One of <see cref="UnderlineCells"/>.</param>
+    /// <returns>The run, and so the <c>font</c>, <c>xf</c> and cell the generator writes for it.</returns>
+    private static FixtureRun UnderlineRun(IReadOnlyList<FixtureRichRun> cell) =>
+        cell is [{ VertAlign: VertAlignKind.Baseline } only]
+            ? new FixtureRun(
+                ShapedFamily,
+                Text: only.Text,
+                SizePt: only.SizePt,
+                Underline: only.Underline,
+                Strike: only.Strike)
+            : new FixtureRun(ShapedFamily, RichRuns: cell);
 
     /// <summary>
     /// Every committed file of one fixture, as repo-relative-within-the-fixture paths.
@@ -1308,7 +1479,23 @@ internal static class TextFixtures
     /// is how a workbook says "on the baseline", and writing <c>val="baseline"</c> instead would make
     /// the fixture assert against the one spelling Excel does not use — while
     /// <c>RichTextReader</c>'s reading of an explicit <c>baseline</c> token is FS-01's fixture to
-    /// pin, not this one's.
+    /// pin, not this one's. <see cref="UnderlineKind.None"/> is absent for the same reason.
+    /// </para>
+    /// <para>
+    /// An underlined run, though, states its token even for <see cref="UnderlineKind.Single"/>, where
+    /// <c>&lt;u/&gt;</c> with no <c>@val</c> would say the same thing (FS-01 §5: an element with no
+    /// <c>@val</c> reads as <c>single</c>). All four kinds spelled the same way is what keeps FS-06
+    /// §8's fixture about §8: one row of four spelling its kind differently from the other three
+    /// would make the workbook-markup assertion read differently for that row for no geometric
+    /// reason, and the <c>&lt;u/&gt;</c> reading is FS-01's fixture to pin rather than this one's —
+    /// the same division of labour as the paragraph above.
+    /// </para>
+    /// <para>
+    /// <c>xml:space="preserve"</c> is written only where the text needs it: a run whose characters
+    /// begin or end with whitespace, which is FS-06 OPEN-6's trailing-space case, and nothing else.
+    /// Unconditionally would have been tidier and would have moved every committed workbook's
+    /// <c>sha256</c>, each of which is pinned against a desktop-Excel probe in
+    /// <c>spec/excel-verdicts.json</c>.
     /// </para>
     /// </remarks>
     /// <param name="run">The run whose cell this is.</param>
@@ -1317,13 +1504,28 @@ internal static class TextFixtures
     {
         if (run.RichRuns is null)
         {
-            return "<is><t>" + CellText(run) + "</t></is>";
+            string plain = CellText(run);
+            return plain.Length == plain.Trim().Length
+                ? "<is><t>" + plain + "</t></is>"
+                : """<is><t xml:space="preserve">""" + plain + "</t></is>";
         }
 
         var xml = new StringBuilder("<is>");
         foreach (FixtureRichRun rich in run.RichRuns)
         {
             xml.Append("<r><rPr>");
+            if (rich.Strike)
+            {
+                xml.Append("<strike/>");
+            }
+
+            if (rich.Underline != UnderlineKind.None)
+            {
+                xml.Append(
+                    CultureInfo.InvariantCulture,
+                    $"""<u val="{UnderlineToken(rich.Underline)}"/>""");
+            }
+
             if (rich.VertAlign != VertAlignKind.Baseline)
             {
                 xml.Append(
@@ -1334,12 +1536,28 @@ internal static class TextFixtures
             xml.Append(
                 CultureInfo.InvariantCulture,
                 $"""<sz val="{rich.SizePt}"/><color theme="1"/><rFont val="{run.Family}"/><family val="2"/>""");
-            xml.Append(CultureInfo.InvariantCulture, $"</rPr><t>{rich.Text}</t></r>");
+            string text = rich.Text.Length == rich.Text.Trim().Length
+                ? $"<t>{rich.Text}</t>"
+                : $"""<t xml:space="preserve">{rich.Text}</t>""";
+            xml.Append(CultureInfo.InvariantCulture, $"</rPr>{text}</r>");
         }
 
         xml.Append("</is>");
         return xml.ToString();
     }
+
+    /// <summary>The <c>ST_UnderlineValues</c> token one <see cref="UnderlineKind"/> is spelled as.</summary>
+    /// <param name="underline">The kind.</param>
+    /// <returns>The token.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The kind has no token of its own here.</exception>
+    private static string UnderlineToken(UnderlineKind underline) => underline switch
+    {
+        UnderlineKind.Single => "single",
+        UnderlineKind.Double => "double",
+        UnderlineKind.SingleAccounting => "singleAccounting",
+        UnderlineKind.DoubleAccounting => "doubleAccounting",
+        _ => throw new ArgumentOutOfRangeException(nameof(underline), underline, null),
+    };
 
     /// <summary>The <c>ST_VerticalAlignRun</c> token one <see cref="VertAlignKind"/> is spelled as.</summary>
     /// <param name="vertAlign">The kind.</param>
@@ -1379,10 +1597,12 @@ internal static class TextFixtures
     /// <c>font</c> and one <c>xf</c> per run, in the same order.
     /// </summary>
     /// <remarks>
-    /// The child order inside <c>font</c> is Excel's own — <c>b</c>, <c>i</c>, <c>sz</c>,
-    /// <c>color</c>, <c>name</c>, <c>family</c> — rather than an order <c>CT_Font</c>'s unbounded
-    /// choice would also admit, because the point of these packages is that Excel has no reason to
-    /// repair them (<c>spec/fixtures/README.md</c> §3).
+    /// The child order inside <c>font</c> is Excel's own — <c>b</c>, <c>i</c>, <c>strike</c>,
+    /// <c>u</c>, <c>sz</c>, <c>color</c>, <c>name</c>, <c>family</c> — rather than an order
+    /// <c>CT_Font</c>'s unbounded choice would also admit, because the point of these packages is
+    /// that Excel has no reason to repair them (<c>spec/fixtures/README.md</c> §3). The two new
+    /// children sit where a desktop-Excel-written package puts them, observed on build 16.0.20326:
+    /// <c>&lt;u val="singleAccounting"/&gt;&lt;sz val="20"/&gt;…</c>.
     /// </remarks>
     /// <param name="runs">The fixture's runs, in row order.</param>
     /// <returns>The styles part.</returns>
@@ -1397,10 +1617,15 @@ internal static class TextFixtures
             """<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>""");
         foreach (FixtureRun run in runs)
         {
-            string style = (run.Bold ? "<b/>" : string.Empty) + (run.Italic ? "<i/>" : string.Empty);
+            string style = (run.Bold ? "<b/>" : string.Empty)
+                + (run.Italic ? "<i/>" : string.Empty)
+                + (run.Strike ? "<strike/>" : string.Empty)
+                + (run.Underline == UnderlineKind.None
+                    ? string.Empty
+                    : string.Create(CultureInfo.InvariantCulture, $"""<u val="{UnderlineToken(run.Underline)}"/>"""));
             xml.Append(
                 CultureInfo.InvariantCulture,
-                $"""<font>{style}<sz val="11"/><color theme="1"/><name val="{run.Family}"/><family val="2"/></font>""");
+                $"""<font>{style}<sz val="{run.SizePt}"/><color theme="1"/><name val="{run.Family}"/><family val="2"/></font>""");
         }
 
         xml.Append("</fonts>");
