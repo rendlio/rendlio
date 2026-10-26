@@ -133,6 +133,20 @@ public sealed class HrnTableTests
         }
     }
 
+    [Fact]
+    public void An_argument_carrying_a_later_placeholder_is_not_substituted_a_second_time()
+    {
+        // The one way a rendered message could carry a brace, and the reason Format makes a single
+        // pass: an entry directory literally named "{reason}". Substituted by repeated Replace, the
+        // pass for {reason} rewrites the path this one just wrote, and the diagnostic ends up naming
+        // a directory nobody has — while the assertion above, that no message carries a brace, still
+        // holds. A harness bug that reads as a corpus problem is the worst shape a diagnostic has.
+        HarnessDiagnostic diagnostic = Hrn.Sidecar("public/{reason}", "meta.yaml is missing");
+
+        diagnostic.Line.ShouldBe(
+            "HRN005: meta.yaml missing or invalid for public/{reason}: meta.yaml is missing");
+    }
+
     private static List<(HrnCode Code, Row Row)> Pairs()
     {
         List<Row> rows = TableRows();

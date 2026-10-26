@@ -43,9 +43,12 @@ internal static class Program
             // transliterates them and a log stops matching the text the README documents.
             Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is not OutOfMemoryException and not StackOverflowException)
         {
-            // Redirected or closed stream — the bytes we write are still UTF-8.
+            // Redirected or closed stream (IOException, the documented one) — the bytes we write are
+            // still UTF-8. Caught wide rather than narrow because this is the one statement outside
+            // Run's catch-all: an escape from here leaves the process with an exit code that is
+            // none of FS-13 §4.2's three, from a console setting that changed no verdict.
         }
 
         return Run(args, Console.Out, Console.Error, Directory.GetCurrentDirectory());
@@ -83,7 +86,11 @@ internal static class Program
 
     private static int Dispatch(string[] args, TextWriter stdout, TextWriter stderr, string currentDirectory)
     {
-        if (args is ["--help" or "-h"])
+        // Anywhere on the line, not only as the whole of it. `harness validate --help` is the first
+        // thing typed after one of the seven routing verbs exits 2 pointing at the grammar, and
+        // answering it with "'validate' takes no option '--help'" sends the reader looking for a
+        // typo. A usage request is answered rather than parsed, so it never reaches the verb.
+        if (args.Contains("--help", StringComparer.Ordinal) || args.Contains("-h", StringComparer.Ordinal))
         {
             WriteUsage(stdout);
             return ExitPass;
@@ -171,6 +178,14 @@ internal static class Program
 
         CorpusValidator.Result result = CorpusValidator.Validate(corpusRoot, repoRoot, registry.Ids);
 
+        // Written before the empty-tree verdict below, not after it: a tree can hold no entry and
+        // still have produced diagnostics — a file lying directly in a tier is exactly that shape —
+        // and swallowing them would report "nothing was validated" without saying what was there.
+        foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
+        {
+            stderr.WriteLine(diagnostic.Line);
+        }
+
         if (result.Entries == 0)
         {
             // Not "nothing was wrong": nothing was looked at. A gate that passes on an empty tree is
@@ -180,11 +195,6 @@ internal static class Program
                     + "/<id>/ or " + CorpusScanner.ConfidentialTierDirectory + "/<id>/ entry, so"
                     + " nothing was validated.");
             return ExitInfrastructure;
-        }
-
-        foreach (HarnessDiagnostic diagnostic in result.Diagnostics)
-        {
-            stderr.WriteLine(diagnostic.Line);
         }
 
         if (result.Diagnostics.Any(diagnostic => diagnostic.IsError))

@@ -57,6 +57,71 @@ internal static class RepoLocator
     }
 
     /// <summary>
+    /// Absolute path of a repo-relative path that is required to stay inside the repo, or
+    /// <see langword="false"/> when the path is rooted or climbs out of it.
+    /// </summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <param name="relativePath">The candidate, as a document wrote it.</param>
+    /// <param name="absolute">The resolved absolute path, or null when the path was rejected.</param>
+    /// <returns><see langword="true"/> when the path resolves inside the repo.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <para><strong>Why this is not <see cref="Absolute"/>.</strong> <c>Path.Combine</c> returns its
+    /// second operand unchanged when that operand is rooted, on Windows and on Linux both. A caller
+    /// that means "a file the repo carries" and combines gets "a file anywhere on this machine" —
+    /// with no error, because the path it names does exist. Containment has to be asserted, not
+    /// assumed from the shape of the input.</para>
+    /// <para><strong>Rooted is decided by the string, not by the host.</strong>
+    /// <c>Path.IsPathRooted</c> answers differently on the two operating systems this repo gates on:
+    /// <c>C:/x</c> is rooted on Windows and an ordinary relative name on Linux. Deciding it here from
+    /// the characters means one input gets one verdict everywhere, which is the same reason entry
+    /// order is ordinal (<c>docs/DEVELOPMENT.md</c> §6 checklist row 2).</para>
+    /// <para><strong>What it does not do.</strong> Symbolic links are not resolved, so a link
+    /// committed inside the repo that points outside it still passes. Following them would make the
+    /// verdict depend on the checkout rather than on the bytes under review.</para>
+    /// </remarks>
+    internal static bool TryResolveInside(string repoRoot, string relativePath, out string? absolute)
+    {
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(relativePath);
+
+        absolute = null;
+        if (string.IsNullOrWhiteSpace(relativePath) || LooksRooted(relativePath))
+        {
+            return false;
+        }
+
+        string root;
+        string candidate;
+        try
+        {
+            root = Path.GetFullPath(repoRoot);
+            candidate = Path.GetFullPath(Absolute(root, relativePath));
+        }
+        catch (ArgumentException)
+        {
+            // An embedded NUL or another character the platform refuses. Rejected as a path, not
+            // raised: a sidecar is under review here, and its contents are a finding rather than a
+            // crash.
+            return false;
+        }
+        catch (IOException)
+        {
+            // PathTooLongException.
+            return false;
+        }
+
+        string back = Path.GetRelativePath(root, candidate).Replace('\\', '/');
+        if (Path.IsPathRooted(back) || back == ".." || back.StartsWith("../", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        absolute = candidate;
+        return true;
+    }
+
+    /// <summary>
     /// Repo-relative, forward-slashed form of an absolute path — or the path itself, forward-slashed,
     /// when it lies outside the repo.
     /// </summary>
@@ -79,4 +144,14 @@ internal static class RepoLocator
             ? absolutePath.Replace(Path.DirectorySeparatorChar, '/')
             : relative;
     }
+
+    /// <summary>
+    /// Whether a path is rooted under <em>either</em> platform's reading — a leading separator of
+    /// either kind, or a drive-letter prefix.
+    /// </summary>
+    /// <param name="path">A non-empty path.</param>
+    /// <returns><see langword="true"/> when it is not a plain relative path anywhere.</returns>
+    private static bool LooksRooted(string path) =>
+        path[0] is '/' or '\\'
+        || (path.Length >= 2 && path[1] == ':' && char.IsAsciiLetter(path[0]));
 }

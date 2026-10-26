@@ -265,6 +265,11 @@ internal static class HarnessConfigReader
 
     private static List<string> ReadFontProfiles(YamlMappingNode root, List<string> findings)
     {
+        // Counted from here, not from zero: `findings` is the whole file's list and already carries
+        // whatever the blocks read before this one added, so "no font profile survived" would
+        // otherwise go unsaid on any file that also has an unrelated problem.
+        int before = findings.Count;
+
         if (!TryChild(root, "fontProfiles", out YamlNode? node))
         {
             findings.Add(Finding("declares no 'fontProfiles'"));
@@ -304,7 +309,7 @@ internal static class HarnessConfigReader
             profiles.Add(profile);
         }
 
-        if (profiles.Count == 0 && findings.Count == 0)
+        if (profiles.Count == 0 && findings.Count == before)
         {
             findings.Add(Finding("names no font profile, so a run would score nothing"));
         }

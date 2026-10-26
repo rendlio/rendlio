@@ -51,12 +51,15 @@ internal sealed record CorpusEntry(
 /// Enumerates the entries of a corpus tree in the FS-13 §1.2 layout.
 /// </summary>
 /// <remarks>
-/// An entry is a directory directly under a tier directory, which is what §1.2's layout block and
-/// §1.1's <c>prefix &lt;id&gt;/</c> together state. Nothing is inferred from a file's presence: a
+/// <para>An entry is a directory directly under a tier directory, which is what §1.2's layout block
+/// and §1.1's <c>prefix &lt;id&gt;/</c> together state. Nothing is inferred from a file's presence: a
 /// directory with no <c>workbook.xlsx</c> and a directory with no <c>meta.yaml</c> are both entries,
 /// and both are the validator's business to report rather than the scanner's to hide. A scanner that
 /// skipped the incomplete ones would make a corpus shrink silently, which is the one outcome worse
-/// than a failing run.
+/// than a failing run.</para>
+/// <para>The same reasoning reaches a <em>file</em> lying directly in a tier directory, which §1.2's
+/// layout does not admit: it is named rather than skipped, because a corpus file that arrived one
+/// directory level too high is a file nothing measures and nothing reports missing.</para>
 /// </remarks>
 internal static class CorpusScanner
 {
@@ -81,13 +84,15 @@ internal static class CorpusScanner
 
     /// <summary>Every entry under a corpus root, public tier first, ordinal by id within a tier.</summary>
     /// <param name="corpusRoot">Absolute path of the corpus root — the directory holding the tiers.</param>
-    /// <returns>The entries. Empty when neither tier directory exists.</returns>
+    /// <returns>The entries and anything in a tier that is not one. Empty when neither tier exists.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="corpusRoot"/> is null.</exception>
-    internal static IReadOnlyList<CorpusEntry> Scan(string corpusRoot)
+    internal static Result Scan(string corpusRoot)
     {
         ArgumentNullException.ThrowIfNull(corpusRoot);
 
         var entries = new List<CorpusEntry>();
+        var strayFiles = new List<string>();
+
         foreach ((CorpusTier tier, string tierDirectory) in Tiers)
         {
             string absolute = Path.Combine(corpusRoot, tierDirectory);
@@ -105,8 +110,27 @@ internal static class CorpusScanner
                 string name = Path.GetFileName(entry);
                 entries.Add(new CorpusEntry(tier, name, entry, tierDirectory + "/" + name));
             }
+
+            foreach (string file in Directory
+                .EnumerateFiles(absolute)
+                .OrderBy(Path.GetFileName, StringComparer.Ordinal))
+            {
+                strayFiles.Add(tierDirectory + "/" + Path.GetFileName(file));
+            }
         }
 
-        return entries;
+        return new Result(entries, strayFiles);
     }
+
+    /// <summary>What one scan of a corpus tree found.</summary>
+    /// <param name="Entries">
+    /// Every <c>&lt;tier&gt;/&lt;id&gt;/</c> directory, public tier first, ordinal within a tier.
+    /// </param>
+    /// <param name="StrayFiles">
+    /// Files lying directly in a tier directory, named the way a diagnostic names an entry. §1.2's
+    /// layout gives a tier <c>&lt;id&gt;/</c> directories and nothing else.
+    /// </param>
+    internal sealed record Result(
+        IReadOnlyList<CorpusEntry> Entries,
+        IReadOnlyList<string> StrayFiles);
 }

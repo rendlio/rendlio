@@ -18,11 +18,12 @@ namespace Rendlio.Harness.Cli;
 /// "Sidecar validation failure", so they are reported under HRN005 with the failed rule as the
 /// reason. No sixth code is invented here: a new HRN is an edit to FS-13's table in the same change,
 /// and this file is not the place that decides one is needed.</para>
-/// <para><strong>Two things FS-13 does not state</strong> are marked <c>OPEN-9</c> and
-/// <c>OPEN-10</c> in FS-13's Open-decisions table, and implemented here as the documented fallback
-/// each row records — a workbook that is absent, and a declared <c>sizeClass</c> that disagrees with
-/// the bytes. Both fail the run under HRN005 rather than passing quietly, because a corpus entry
-/// that cannot be measured is not an entry that measured clean.</para>
+/// <para><strong>Three things FS-13 does not state</strong> are marked <c>OPEN-9</c>,
+/// <c>OPEN-10</c> and <c>OPEN-11</c> in FS-13's Open-decisions table, and implemented here as the
+/// documented fallback each row records — a workbook that is absent, a declared <c>sizeClass</c>
+/// that disagrees with the bytes, and a <c>permissionRef</c> that resolves outside the repo. All
+/// three fail the run under HRN005 rather than passing quietly, because a corpus entry that cannot
+/// be measured is not an entry that measured clean.</para>
 /// </remarks>
 internal static class CorpusValidator
 {
@@ -51,8 +52,9 @@ internal static class CorpusValidator
     /// <summary>Validates one corpus tree.</summary>
     /// <param name="corpusRoot">Absolute path of the corpus root — the directory holding the tiers.</param>
     /// <param name="repoRoot">
-    /// Absolute repo root. Rule 4 resolves <c>permissionRef</c> against it: FS-13 §1.5 scans written
-    /// permissions into <c>legal/permissions/</c>, which is a repo-root tree in the FS's vocabulary.
+    /// Absolute repo root. Rule 4 resolves <c>permissionRef</c> against it and requires the result to
+    /// stay under it: FS-13 §1.5 scans written permissions into <c>legal/permissions/</c>, which is a
+    /// repo-root tree in the FS's vocabulary, and §1.3's example writes the reference in that form.
     /// </param>
     /// <param name="registeredFeatureIds">Every id in <c>spec/features.yaml</c> (rule 3).</param>
     /// <returns>The verdict.</returns>
@@ -66,8 +68,20 @@ internal static class CorpusValidator
         ArgumentNullException.ThrowIfNull(repoRoot);
         ArgumentNullException.ThrowIfNull(registeredFeatureIds);
 
-        IReadOnlyList<CorpusEntry> entries = CorpusScanner.Scan(corpusRoot);
+        CorpusScanner.Result scan = CorpusScanner.Scan(corpusRoot);
         var diagnostics = new List<HarnessDiagnostic>();
+
+        // The tree's own shape first, then each entry's contents. A file one level too high is a
+        // corpus file nothing measures and nothing reports missing, so it is named under the same
+        // code the entries use — §1.2 gives a tier `<id>/` directories and nothing else, and no
+        // thirteenth HRN is invented for a case FS-13's table already covers as a layout failure.
+        foreach (string stray in scan.StrayFiles)
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                stray,
+                "§1.2 lays a tier out as <id>/ directories, so this file is in no entry and nothing"
+                    + " measures it"));
+        }
 
         // Rule 1's uniqueness half spans both tiers, so it needs the ids already seen. Keyed on the
         // id as the sidecar declares it, so two entries claiming one id collide even when their
@@ -75,7 +89,7 @@ internal static class CorpusValidator
         var claimed = new Dictionary<string, string>(StringComparer.Ordinal);
         int accepted = 0;
 
-        foreach (CorpusEntry entry in entries)
+        foreach (CorpusEntry entry in scan.Entries)
         {
             int before = diagnostics.Count;
             ValidateEntry(entry, repoRoot, registeredFeatureIds, claimed, diagnostics);
@@ -85,7 +99,7 @@ internal static class CorpusValidator
             }
         }
 
-        return new Result(diagnostics, entries.Count, accepted);
+        return new Result(diagnostics, scan.Entries.Count, accepted);
     }
 
     private static void ValidateEntry(
@@ -291,7 +305,20 @@ internal static class CorpusValidator
                 // Repo-relative, per §1.5's `legal/permissions/`. The tree does not exist in this
                 // repo yet and no contributed file does either; when the first one arrives, this is
                 // the check that requires its evidence to arrive with it.
-                if (!File.Exists(RepoLocator.Absolute(repoRoot, contributedRef)))
+                //
+                // FS-13 OPEN-11's documented fallback. Containment is asserted rather than assumed:
+                // resolved by Path.Combine alone, a rooted or `..`-climbing reference is satisfied by
+                // any file on the machine running the gate, and the evidence §1.5 step 1 exists to
+                // collect never has to be committed at all.
+                if (!RepoLocator.TryResolveInside(repoRoot, contributedRef, out string? evidence))
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 4: source.permissionRef '" + contributedRef
+                            + "' is not a repo-relative path inside the repo, so the evidence it"
+                            + " names is not committed (FS-13 OPEN-11)"));
+                }
+                else if (!File.Exists(evidence))
                 {
                     diagnostics.Add(Hrn.Sidecar(
                         entry.RelativePath,
