@@ -91,6 +91,57 @@ Plain ASCII fallback when the console lacks Unicode. `--quiet` suppresses all bu
 
 `RENDLIO_FONTS_DIR` (path-list), `RENDLIO_CULTURE`, `RENDLIO_RECALCULATE` (FS-11 §3.8), `RENDLIO_TIMEOUT`, `RENDLIO_MAX_MEMORY`, all `RENDLIO_MAX_*` limit overrides (FS-12 table), `RENDLIO_SANDBOX=1` (playground hardening, FS-12/FS-16), `NO_COLOR`. Precedence: flag > env > default. The effective values are echoed into `report.options`. Unrecognised `RENDLIO_*` names are ignored (FS-00 §2).
 
+### 7.1 Canonical options form — `canonicalizedOptionsJson`
+
+One definition, two consumers: the `options` object of the FS-09 §2 report envelope, and the byte string FS-07 §8.2 hashes with the input bytes to derive a `--deterministic` document ID. They are the **same value** — a report and a document ID that disagreed about what a run's options were would make the report useless as that document's provenance record.
+
+**Membership is decided per option row, once, here — never per run.** The key set is therefore fixed: every form carries every key, so two reports are diffable and a missing key is a defect rather than a default. Every row of §2 and §7 enters with its effective value (precedence flag > env > default, defaults included) except these three closed classes:
+
+1. **Stream endpoints** — `<input>` and `-o`/`--output`. Excluded because the Fixtures-table `CLI/stdin-stdout` row requires a piped run and a file-based run of the same bytes and options to canonicalize *identically*; a path in the form would make them differ by construction.
+2. **Diagnostic destinations** — `--report`, `--emit-ir`. Additional artifacts of a run, never inputs to it, and paths besides.
+3. **Presentation** — `--quiet`, `--verbose`, `--log-json`, `NO_COLOR`. **Excluded — ruling recorded here rather than left to each implementer.** How a run narrates itself on stderr cannot change the document it writes, and including these would let `--quiet` move the FS-07 §8.2 document ID of a `--deterministic` run: the same conversion would produce two different PDFs depending on how loudly it was asked to report itself.
+
+An option that is inert for the run's format still enters — `--dpi` under `--format pdf`, `--deterministic` under `--format png`. Membership is a property of the row, not of the value; the alternative is a key set that varies per run, which defeats the point.
+
+The `RENDLIO_MAX_*` rows of the FS-12 §5 registry **other than** `RENDLIO_TIMEOUT` and `RENDLIO_MAX_MEMORY` (which have §2 flags and enter through them) do **not** enter. FS-12 §5 is the single source of truth for those values, and a ceiling becomes observable only by firing — at which point it appears in `warnings` under its own W80xx code, with its limit named. `RENDLIO_SANDBOX` does enter, as `sandbox`: it is not a ceiling but a mode, and it changes which options are honoured at all (FS-12 §16).
+
+| §2 / §7 surface | key | value |
+|---|---|---|
+| `--format` | `format` | `"pdf"` \| `"pdfa"` \| `"png"` |
+| `--pages` | `pages` | `"all"`, or the §2 selection re-rendered ascending and de-duplicated: tokens `N` or `A-B`, comma-joined, no spaces |
+| `--sheets` | `sheets` | `null` for the default (all sheets with print content), else the names as given, as an array of strings |
+| `--dpi` | `dpi` | integer |
+| `--png-pattern` | `pngPattern` | string |
+| `--culture` | `culture` | string — the BCP-47 tag as resolved |
+| `--fonts-dir`, `RENDLIO_FONTS_DIR` | `fontsDirs` | array of strings in FS-06 §1 resolution order; `[]` when none |
+| `--use-system-fonts` | `useSystemFonts` | boolean |
+| `--recalculate` | `recalculate` | `"off"` \| `"strict-v1"` |
+| `--reference-date` | `referenceDate` | string, `yyyy-MM-dd` |
+| `--deterministic` | `deterministic` | boolean |
+| `--timeout` | `timeoutSeconds` | integer seconds |
+| `--max-memory` | `maxMemoryMb` | integer megabytes, or `null` when no cap is in force (the row's *default* is OPEN-3's; this table fixes only the key and the value shape) |
+| `--license`, `RENDLIO_LICENSE` | `licenseMode` | `"licensed:<tier>"` \| `"evaluation"` (FS-15 §12) |
+| `RENDLIO_SANDBOX` | `sandbox` | boolean |
+
+A row added to §2 is a row added to this table, in the same edit. Before first public release that is an ordinary change; from first public release it moves the `--deterministic` document ID of an unchanged command line, so it is governed by §9.
+
+**Form.** One flat JSON object — no nesting, so key order is a single comparison rather than a tree walk.
+
+1. Keys are this table's, **ordinal-ascending**. Not row order: ordinal is what the FS-09 report serializer already applies to this object, and one rule is what keeps the report's `options` block and the hashed byte string the same value.
+2. Strings are JSON strings with the JSON minimum escaped (`"`, `\`, U+0000–U+001F). Non-ASCII characters are written raw as UTF-8, never `\u`-escaped, so a sheet name or path has exactly one canonical spelling.
+3. Numbers are decimal integers: no sign on positives, no leading zeros, no fraction, no exponent. No value in the table is fractional.
+4. Booleans are `true` / `false`. "Not in force" is `null`, written explicitly — a key is never omitted.
+5. **Culture-free throughout.** Numbers and dates are formatted with the invariant culture and ASCII digits; nothing is case-folded, and every comparison is ordinal. Two runs of identical bytes and options on hosts with different `CurrentCulture` produce identical bytes (FS-00 §3 R4).
+6. The **byte form** — what FS-07 §8.2 hashes — is that object serialized with **no insignificant whitespace** (no spaces, no newlines, no trailing newline) as UTF-8 **without** a BOM. A report's `options` block is the same object rendered by the FS-09 §2 report form instead, so the two differ in indentation and in nothing else.
+
+For `rendlio sheets convert book.xlsm -o book.pdf --format pdfa --deterministic --reference-date 2026-08-19 --max-memory 512 --report report.json --quiet`:
+
+```json
+{"culture":"en-US","deterministic":true,"dpi":150,"fontsDirs":[],"format":"pdfa","licenseMode":"evaluation","maxMemoryMb":512,"pages":"all","pngPattern":"{stem}-{page}.png","recalculate":"off","referenceDate":"2026-08-19","sandbox":false,"sheets":null,"timeoutSeconds":300,"useSystemFonts":false}
+```
+
+Both paths, the report destination and `--quiet` are absent — the three exclusion classes, visible in one line.
+
 ## 8. Machine-readable CLI spec
 
 The build emits `cli-spec.json` (commands, flags, types, defaults, help text) as an artifact; the docs site renders the CLI reference from it (FS-17) — single source of truth, no hand-maintained flag docs. Snapshot-tested so accidental flag changes fail CI.
@@ -142,5 +193,6 @@ URS PKG-01/02/07, ENG-12/13/33/34/50, COM-10..12, PLAY-01 (worker runs this exac
 | # | Question | Discovery task |
 |---|---|---|
 | OPEN-1 | `--sheets` matching: exact-only vs glob | Ask the first early users at M3; exact-only until then |
+| OPEN-4 | §3's banner is `Rendlio Sheets <semver> (<release-date>, <commit>)`, but §3 does not say what the commit component reads when the build carries no source-control stamp. A build from an exported archive, or one where the SDK's source-control targets did not run, sets no `SourceRevisionId`, so there is no `+<sha>` suffix on `AssemblyInformationalVersion` to read back | Settle with the `version` command's own work whether the component is dropped, printed as a fixed token, or made a build-time failure for release artifacts only (`release.yml` builds from a checkout and always has a sha, so only local and archive builds are affected). Implemented meanwhile: the literal `unknown`, on the release-date stamp's precedent — an unstamped build prints a stated placeholder (`1970-01-01` there) rather than a shorter banner, so the banner's shape is one thing on every build |
 | OPEN-2 | Windows console Unicode summary details | Test on Windows Terminal + legacy conhost during M1 hardening |
 | OPEN-3 | `--max-memory`'s default. §2's table above prints `1024` MB; FS-12 §5 — which calls itself the single source of truth for every quantitative limit — gives the row `unset (no cap)`, and FS-14 §Options agrees (`MaxMemoryMb`, `int?`, default `null`). Two of the three say a conversion is uncapped unless someone asks for a cap, and that is what the engine implements (`ResourceLimits.Defaults.MaxMemoryBytes` is `null`), so today the CLI table is the outlier rather than the contract | Decide whether the CLI should differ from the library at all. Measure the working set of the corpus's largest workbooks through the convert path once it exists: if a 1 GB default would refuse real documents it is not a default, it is a trap, and §2's cell becomes `unset (no cap)`. If it would not, the argument for a safe default on the *command line* — where nobody has read FS-12 — is real, and then §5's Default column has to say "unset; 1024 MB when invoked through the CLI" and FS-14 has to say why the library differs. Either way one table changes: a normative contract cannot print a default the engine does not apply |
