@@ -7,7 +7,7 @@ namespace Rendlio.CliConformance.Tests;
 /// <para>§1 is the seam's premise: "These are the only invocation shapes the worker ever produces.
 /// The suite executes each shape verbatim (paths substituted)." <see cref="Invocations"/> is a
 /// hand-kept transcription of that table, and until this class existed nothing compared the two —
-/// so §1 could gain a flag, lose one, or change <c>--max-memory</c> with all seventeen §2 rows
+/// so §1 could gain a flag, lose one, or change <c>--max-memory</c> with all eighteen §2 rows
 /// still green over the old vector. Measured, not supposed: with §1's C1 cell edited to
 /// <c>--max-memory 4096</c> while the suite went on sending <c>3072</c>, the whole assembly passed.
 /// </para>

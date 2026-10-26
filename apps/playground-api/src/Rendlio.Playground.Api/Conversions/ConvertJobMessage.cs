@@ -40,7 +40,7 @@ internal sealed record ConvertJobMessage
     /// <summary>The <c>mode</c> the FS-16 §3.4 diagnose ladder enqueues.</summary>
     /// <remarks>
     /// One queue and two modes, which is why §4 has a discriminator rather than two queues: §3.4's
-    /// worker "runs <c>rendlio diagnose</c>" over the same upload, and the difference is the
+    /// worker "runs <c>rendlio sheets diagnose</c>" over the same upload, and the difference is the
     /// pipeline rather than the transport.
     /// </remarks>
     internal const string DiagnoseMode = "diagnose";

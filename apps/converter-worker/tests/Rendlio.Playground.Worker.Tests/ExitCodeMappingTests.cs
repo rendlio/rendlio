@@ -141,7 +141,8 @@ public sealed class ExitCodeMappingTests
     [Fact]
     public async Task Given_a_diagnose_job_When_it_runs_Then_no_document_is_asked_for_and_the_job_is_done()
     {
-        // FS-16 §3.4/§5: diagnose runs `rendlio diagnose {in} --report {report}` and writes no document
+        // FS-16 §3.4/§5: diagnose runs `rendlio sheets diagnose {in} --report {report}` (FS-10 §1's
+        // product segment; see CliContractTests' remarks) and writes no document
         // anywhere. The stub refuses -o on diagnose with exit 3 (CONFORMANCE.md row T13), so a worker
         // that added one would fail this row rather than quietly producing a file nobody asked for.
         using var scenario = WorkerScenario.Create(

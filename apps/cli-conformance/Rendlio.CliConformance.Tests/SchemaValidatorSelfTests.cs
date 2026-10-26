@@ -5,7 +5,7 @@ namespace Rendlio.CliConformance.Tests;
 /// <summary>
 /// The non-vacuity proof for <see cref="JsonSchemaValidator"/>. "Every emitted report validates
 /// against the schema" is worth exactly as much as the validator's ability to reject one that does
-/// not — a validator that passes everything would make all seventeen rows green while the reports
+/// not — a validator that passes everything would make all eighteen rows green while the reports
 /// were malformed, and nothing else in this suite would notice.
 /// </summary>
 /// <remarks>

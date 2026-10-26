@@ -115,14 +115,16 @@ jobs:
           fi
 
           # --entrypoint rendlio makes docker itself do the PATH lookup, so this line proves the
-          # same thing the worker's child-process invocation depends on. FS-10 §1 puts human text
+          # same thing the worker's child-process invocation depends on. The `sheets` segment is
+          # FS-10 §1's and is typed here exactly as the worker types it — one grammar everywhere,
+          # which is the whole reason the ENTRYPOINT is the bare binary. FS-10 §1 puts human text
           # on stderr, which is why it is redirected.
-          version=$(docker run --rm --entrypoint rendlio "$WORKER_TAG" version 2>&1) \
-            || { echo "::error::\`rendlio version\` exited non-zero in the image: $version"; exit 1; }
+          version=$(docker run --rm --entrypoint rendlio "$WORKER_TAG" sheets version 2>&1) \
+            || { echo "::error::\`rendlio sheets version\` exited non-zero in the image: $version"; exit 1; }
           echo "version line: $version"
           case "$version" in
             rendlio\ *) ;;
-            *) echo "::error::\`rendlio version\` did not print an FS-10 §5 version line"; exit 1 ;;
+            *) echo "::error::\`rendlio sheets version\` did not print an FS-10 §5 version line"; exit 1 ;;
           esac
 
       # The one check that catches a base-image "simplification". The worker host takes its generic

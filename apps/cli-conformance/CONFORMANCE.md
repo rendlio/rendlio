@@ -4,16 +4,18 @@
 
 **Monorepo home:** `apps/cli-conformance/` — a test project (xUnit, .NET 10) plus the fixture files below. The binary under test is selected by the `CLI_UNDER_TEST` environment variable (absolute path; deliberately NOT in the `RENDLIO_*` family — that namespace belongs to the engine, FS-00 §2 / WI-F); CI runs the suite twice at swap time, once per binary, and always at least against the binary baked into the current worker image.
 
-## 1. The exact command matrix (FS-16 §5; syntax per FS-10 §2)
+## 1. The exact command matrix (FS-16 §5; syntax per FS-10 §1–§2)
 
 These are the only invocation shapes the worker ever produces. The suite executes each shape verbatim (paths substituted):
 
 | # | Invocation | Env | Used for |
 |---|---|---|---|
-| C1 | `rendlio convert {in}.xlsx -o {out}.pdf --deterministic --timeout 60 --max-memory 3072 --report {report}.json` | `RENDLIO_SANDBOX=1` | every convert job (FS-16 §5 step 3) |
+| C1 | `rendlio sheets convert {in}.xlsx -o {out}.pdf --deterministic --timeout 60 --max-memory 3072 --report {report}.json` | `RENDLIO_SANDBOX=1` | every convert job (FS-16 §5 step 3) |
 | C2 | C1 + `--format pdfa` | `RENDLIO_SANDBOX=1` | convert job with `options.pdfa` (there is no `--pdfa` flag — FS-16 §5) |
-| C3 | `rendlio convert {in}.xlsx -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"` | `RENDLIO_SANDBOX=1` | thumbnails after a successful convert (FS-16 §5 step 5) |
-| C4 | `rendlio diagnose {in}.xlsx --report {report}.json` | `RENDLIO_SANDBOX=1` | diagnose-only privacy jobs (FS-16 §3.4/§5) |
+| C3 | `rendlio sheets convert {in}.xlsx -o {thumbs}/ --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"` | `RENDLIO_SANDBOX=1` | thumbnails after a successful convert (FS-16 §5 step 5) |
+| C4 | `rendlio sheets diagnose {in}.xlsx --report {report}.json` | `RENDLIO_SANDBOX=1` | diagnose-only privacy jobs (FS-16 §3.4/§5) |
+
+**The `sheets` product segment is part of every shape, and it is FS-10 §1's, not this file's.** §1 fixes the grammar as `rendlio sheets <command>` and states that the segment is "required in the documented grammar"; the container ENTRYPOINT is the bare binary precisely so that `docker run ghcr.io/rendlio/sheets sheets convert …` is typed the same way — one grammar everywhere. This header's own rule settles the disagreement it creates: FS-16 §5 (ops repository) still quotes the pre-A2 bare verb (`rendlio convert …`), and where this file and an FS disagree the FS governs — FS-10 for the CLI contract. So the vectors above, the worker's own (`apps/converter-worker`, `CliInvocation`) and the sample-gallery generator's carry the segment today, and the FS-16 amendment that catches its text up is the ops repository's to make (RE-642). Left as it was, the day `CLI_UNDER_TEST_KIND=real` is armed against a binary implementing FS-10 §1 every row below would fail on a usage error before reaching its own assertion.
 
 Standing assertions on every run of every row, both binaries:
 
@@ -42,7 +44,7 @@ Standing assertions on every run of every row, both binaries:
 | T10 | internal error | crash injection | C1 | **5** | worker maps to `failed/internal_error` + ops alert; message asks for an issue with `--verbose` | `PLAY_STUB_EXIT=5` | **[OPEN — decide via issue]** no defined way to force exit 5 on the real binary; acceptable to leave real-CLI T10 untested and rely on the worker-side poison/hard-kill integration tests (`play-poison-message`) |
 | T11 | diagnose, clean file | `valid.xlsx` | C4 | **0** | mode `diagnose`; `pages.count` == 0 (FS-09 §5); `rendered` entries present (diagnose-only, FS-09 §3); **no document written anywhere**; no cell content in any string (sentinel leak check, ENG-12) | same file | same file |
 | T12 | diagnose, VBA file | `vba.xlsm` | C4 | **2** | as T11 plus the VBA `unsupported` entry; still no document | same file | same file |
-| T13 | usage errors | n/a | unknown command; missing `-o`; `--recalculate strict-v1`; unknown `--sheets` name | **3** each | usage/message on stderr; no output; no report required | same commands | same commands |
+| T13 | usage errors | n/a | unknown command (`sheets transmogrify`); a bare verb with no `sheets` segment (`rendlio convert …`, the pre-A2 grammar); missing `-o`; `--recalculate strict-v1`; unknown `--sheets` name | **3** each | usage/message on stderr; no output; no report required | same commands | same commands |
 | T14 | sandbox acknowledgement | `valid.xlsx` | C1 (`RENDLIO_SANDBOX=1` is set on every row already) | as row | run does not fail because of the env var; real CLI additionally hard-disables fonts-dir/system fonts/strict-v1 (FS-12 §16) — asserted by the engine's own `SEC-sandbox-options` fixture, not re-tested here | acknowledge no-op | FS-12 §16 |
 
 The API-level 10 MB cap (`413 file_too_large`) is deliberately **not** in this table: the worker never sees an oversize upload — that check is FS-16 §3.1 step 2 and is covered by the service integration tests (`play-oversized-11mb`), not by the CLI seam.

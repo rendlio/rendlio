@@ -270,10 +270,12 @@ If the M1 lead prefers `rendlio.sln` membership after all, that is an M1-queue c
 
 `apps/stub-cli/` compiles to a binary named **`rendlio`** (pinned `AssemblyName`, so the worker's
 child-process invocation line is byte-identical against stub and real CLI) implementing exactly the
-FS-10 surface the worker uses. Zero NuGet dependencies, by design.
+FS-10 surface the worker uses, under FS-10 §1's product-segment grammar — `rendlio sheets <command>`,
+with `rendlio --version` the one form that stays top-level and anything else a usage error (exit 3).
+Zero NuGet dependencies, by design.
 
 ```
-dotnet run --project apps/stub-cli -- convert in.xlsx -o out.pdf --report report.json
+dotnet run --project apps/stub-cli -- sheets convert in.xlsx -o out.pdf --report report.json
 ```
 
 behaves per the FS-10 §4 exit-code table, writes a schema-valid `report.json`, emits a parseable
@@ -288,13 +290,16 @@ clean convert reports no warnings and exits 0.
    just its cheapest implementation.
 
 **Provenance.** `rendlio-stub.csproj` and `Program.cs` came from
-`Rendlio/ops` `bootstrap/apps/playground/stub-cli/` and were applied without a behaviour change.
+`Rendlio/ops` `bootstrap/apps/playground/stub-cli/` and were applied without a behaviour change of
+their own.
 The bootstrap source predates this repo's style gate, so it needed conforming: braces on every
 statement (`IDE0011`), explicit types where the type is not on the line (`IDE0008`), disposing the
 stdin stream (`CA2000`), and two top-level local constants renamed to camelCase (in a top-level
 program `const string StubVersion` is a *local*, so the root `.editorconfig`'s
-`locals_are_camelcase` rule applies). Every emitted string and every numeric constant is identical
-to the bootstrap file; the seventeen conformance rows are what hold that claim up.
+`locals_are_camelcase` rule applies). One behaviour change has landed since: RE-642 moved the
+grammar onto FS-10 §1's product segment, which the bootstrap file predates, so the usage line and
+the argument offset are this repository's. Every other emitted string and every numeric constant is
+identical to the bootstrap file; the eighteen conformance rows are what hold that claim up.
 
 **Swap day** (bootstrap README §3, CONFORMANCE.md §5). Two steps, and the first one is months
 earlier than the second:

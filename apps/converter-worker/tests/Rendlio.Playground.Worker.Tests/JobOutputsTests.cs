@@ -36,7 +36,7 @@ public sealed class JobOutputsTests
 
         scenario.ThumbnailInvocations!.SingleVector().ShouldBe(
         [
-            "convert",
+            "sheets", "convert",
             Path.Combine(scenario.JobDirectory(), JobMessage.InputFileName),
             "-o",
             Path.Combine(scenario.JobDirectory(), CliInvocation.ThumbnailDirectoryName),
@@ -570,7 +570,7 @@ public sealed class JobOutputsTests
         IReadOnlyList<string> vector = scenario.ThumbnailInvocations!.SingleVector();
         vector.ShouldBe(
         [
-            "convert",
+            "sheets", "convert",
             Path.Combine(scenario.JobDirectory(), JobMessage.InputFileName),
             "-o",
             Path.Combine(scenario.JobDirectory(), CliInvocation.ThumbnailDirectoryName),

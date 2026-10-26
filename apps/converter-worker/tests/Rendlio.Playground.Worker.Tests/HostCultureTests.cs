@@ -167,7 +167,7 @@ public sealed class HostCultureTests
         // Windows, so a hard-coded `\` would be a row that is green on exactly one of them.
         hostileVector.ShouldBe(
         [
-            "convert",
+            "sheets", "convert",
             Path.Combine(JobToken, JobMessage.InputFileName),
             "-o",
             Path.Combine(JobToken, Cli.CliInvocation.ThumbnailDirectoryName),

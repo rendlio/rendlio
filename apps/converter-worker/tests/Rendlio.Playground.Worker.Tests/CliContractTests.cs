@@ -11,7 +11,12 @@ namespace Rendlio.Playground.Worker.Tests;
 /// ever produces". Swap day is proven by replacing one binary in the image and re-running that suite,
 /// so a flag added, reordered or reworded here without a matching FS-16 amendment breaks the proof.
 /// Spelled as literal arrays rather than rebuilt from the production helper, because a test that
-/// derived the expectation from the code under test would agree with any change to it.
+/// derived the expectation from the code under test would agree with any change to it — the leading
+/// <c>sheets</c> included, which is why it is typed out below rather than taken from
+/// <c>CliInvocation.ProductSegment</c>.
+/// <para>That segment is FS-10 §1's, and it is the one place these vectors are ahead of FS-16 §5's
+/// own text: CONFORMANCE.md's header makes FS-10 the authority for the CLI contract, and the FS-16
+/// amendment is the ops repository's (RE-642).</para>
 /// </remarks>
 public sealed class CliContractTests
 {
@@ -23,7 +28,7 @@ public sealed class CliContractTests
 
         arguments.ShouldBe(
         [
-            "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/out.pdf",
+            "sheets", "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/out.pdf",
             "--deterministic",
             "--timeout", "60",
             "--max-memory", "3072",
@@ -41,7 +46,7 @@ public sealed class CliContractTests
 
         arguments.ShouldBe(
         [
-            "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/out.pdf",
+            "sheets", "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/out.pdf",
             "--deterministic",
             "--timeout", "60",
             "--max-memory", "3072",
@@ -56,7 +61,8 @@ public sealed class CliContractTests
     public void Given_a_thumbnail_run_When_the_vector_is_built_Then_it_is_row_C3_byte_for_byte()
     {
         // FS-16 §5 step 5, quoted: `rendlio convert /tmp/{jobId}/in.xlsx -o /tmp/{jobId}/thumbs/
-        // --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"`. The double quotes are
+        // --format png --dpi 96 --pages 1-3 --png-pattern "thumb-{page}.png"`, plus the FS-10 §1
+        // product segment that quotation predates (see this class's remarks). The double quotes are
         // shell quoting in a readable document; the VALUE is thumb-{page}.png, and `{page}` is the
         // CLI's own token (FS-10 §2) which the worker must pass through rather than substitute.
         string[] arguments = CliInvocation.Thumbnails(
@@ -67,7 +73,7 @@ public sealed class CliContractTests
 
         arguments.ShouldBe(
         [
-            "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/thumbs",
+            "sheets", "convert", "/tmp/j/in.xlsx", "-o", "/tmp/j/thumbs",
             "--format", "png",
             "--dpi", "96",
             "--pages", "1-3",
@@ -92,7 +98,8 @@ public sealed class CliContractTests
         // verbatim. So a worker that appended one would be sending a command line one character away
         // from the one swap day is proven against, and neither suite would see it. This row is the
         // whole of why not, spelled where someone would otherwise "fix" it.
-        CliInvocation.Thumbnails("/tmp/j/in.xlsx", "/tmp/j/thumbs", 96, "1-3")[3]
+        // Index 4, not 3: `sheets convert {in} -o {thumbs}` — the FS-10 §1 segment is element 0.
+        CliInvocation.Thumbnails("/tmp/j/in.xlsx", "/tmp/j/thumbs", 96, "1-3")[4]
             .ShouldBe("/tmp/j/thumbs");
     }
 
@@ -132,7 +139,7 @@ public sealed class CliContractTests
     {
         string[] arguments = CliInvocation.Diagnose("/tmp/j/in.xlsx", "/tmp/j/report.json");
 
-        arguments.ShouldBe(["diagnose", "/tmp/j/in.xlsx", "--report", "/tmp/j/report.json"]);
+        arguments.ShouldBe(["sheets", "diagnose", "/tmp/j/in.xlsx", "--report", "/tmp/j/report.json"]);
 
         // FS-10 §3: diagnose never writes documents, and the stub refuses -o outright (row T13).
         arguments.ShouldNotContain("-o");
