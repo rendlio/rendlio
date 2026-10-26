@@ -1,0 +1,125 @@
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// FS-10 §1's stream discipline: "All human/diagnostic text → <b>stderr</b>. <b>stdout</b> carries
+/// only document bytes when <c>-o -</c>."
+/// <para>
+/// Asserted at the source level, not only behaviourally, and for the same reason
+/// <c>EngineDeterminismSourceTests</c> scans the engine for clock reads: a behavioural test can show
+/// that stdout was silent for the invocations it thought to try, while the contract is that stdout is
+/// silent for every invocation that is not writing a document. One <c>Console.WriteLine</c> added to
+/// a future command would corrupt the piped output of <c>cat in.xlsx | rendlio sheets convert - -o -
+/// &gt; out.pdf</c> — a documented FS-10 §2 example — and no test of that command would notice,
+/// because the command would work.
+/// </para>
+/// <para>
+/// The other half is encoding. A published apphost writes redirected stderr in the console's OEM code
+/// page on Windows and UTF-8 on Linux (<c>docs/DEVELOPMENT.md</c> §6 row 5), so every string this
+/// build prints is ASCII: a usage block is read at the moment a user is already confused, and
+/// mojibake on one platform only is the worst place for this repo's Windows/Linux split to show.
+/// FS-10 §6's Unicode summary is the deliberate exception, and it carries a stated ASCII fallback.
+/// </para>
+/// </summary>
+public sealed class StreamDisciplineTests
+{
+    /// <summary>
+    /// Fragments that reach standard output. <c>Console.Error</c> is the one member of
+    /// <see cref="Console"/> this project may touch, so the list names the rest rather than
+    /// allowlisting.
+    /// </summary>
+    private static readonly string[] StandardOutputFragments =
+    [
+        "Console.Out",
+        "Console.Write",
+        "Console.OpenStandardOutput",
+        "Console.SetOut",
+    ];
+
+    /// <summary>
+    /// Command lines covering every branch that prints: the banner, each class of usage error, and
+    /// each interim refusal.
+    /// </summary>
+    public static TheoryData<string[]> PrintingInvocations { get; } = new()
+    {
+        new[] { "--version" },
+        Array.Empty<string>(),
+        new[] { "convert" },
+        new[] { "sheets" },
+        new[] { "sheets", "renderise" },
+        new[] { "sheets", "version", "--json" },
+        new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf" },
+        new[] { "sheets", "convert", "in.xlsx", "-o", "out.pdf", "--nope" },
+        new[] { "sheets", "convert", "in.xlsx", "-o" },
+        new[] { "sheets", "convert", "-o", "out.pdf" },
+        new[] { "sheets", "diagnose", "in.xlsx" },
+        new[] { "sheets", "fonts", "list" },
+        new[] { "sheets", "license", "info" },
+    };
+
+    [Fact]
+    public void No_source_in_the_cli_project_writes_to_standard_output()
+    {
+        string project = Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli");
+
+        // Authored sources only: obj/ holds SDK-generated files whose content is not this repo's.
+        string[] sources =
+        [
+            .. Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
+                .Where(static path => !path.Contains(
+                    Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal))
+                .Where(static path => !path.Contains(
+                    Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal)),
+        ];
+
+        sources.ShouldNotBeEmpty();
+        foreach (string source in sources)
+        {
+            string text = File.ReadAllText(source);
+            foreach (string fragment in StandardOutputFragments)
+            {
+                text.ShouldNotContain(
+                    fragment,
+                    Case.Sensitive,
+                    $"'{fragment}' in {Path.GetFileName(source)} reaches standard output, which "
+                    + "FS-10 §1 reserves for document bytes under '-o -'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_entry_point_still_writes_diagnostics_to_standard_error()
+    {
+        // The sweep above would pass a Program.cs that had stopped printing anything at all, and
+        // FS-10 §1's requirement is a routing rule and not a silence.
+        File.ReadAllText(Path.Combine(CliTestPaths.Root, "src", "Rendlio.Cli", "Program.cs"))
+            .ShouldContain("Console.Error");
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintingInvocations))]
+    public void Everything_the_build_prints_is_ascii(string[] args)
+    {
+        var run = CliRun.Of(args);
+
+        const char LastAscii = (char)0x7F;
+        char[] outside = [.. run.Diagnostics.Where(static character => character > LastAscii).Distinct()];
+
+        outside.ShouldBeEmpty(
+            $"'rendlio {string.Join(' ', args)}' printed {outside.Length} non-ASCII character(s). A "
+            + "published apphost writes redirected stderr in the OEM code page on Windows and UTF-8 "
+            + "on Linux, so they read correctly on one platform only.");
+    }
+
+    [Theory]
+    [MemberData(nameof(PrintingInvocations))]
+    public void Every_invocation_that_prints_says_something(string[] args)
+    {
+        // FS-10 §4: exit 3's message "says exactly what and the remedy", so an invocation that exits
+        // non-zero in silence fails the contract even though the code is right.
+        var run = CliRun.Of(args);
+
+        run.Diagnostics.ShouldNotBeNullOrWhiteSpace(string.Join(' ', args));
+    }
+}

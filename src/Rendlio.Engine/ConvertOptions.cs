@@ -1,0 +1,188 @@
+using Rendlio.Report;
+
+namespace Rendlio.Engine;
+
+/// <summary>
+/// What a conversion produces — the values of FS-10 §2's <c>--format</c>, which is the only thing
+/// that selects the format. An output path's extension never infers it (FS-10 §2, FS-14 §4.5).
+/// </summary>
+public enum OutputFormat
+{
+    /// <summary>PDF 1.7 (FS-07). The default.</summary>
+    Pdf,
+
+    /// <summary>PDF/A-2b (FS-07 §PDF/A).</summary>
+    PdfA,
+
+    /// <summary>PNG, one file per printed page (FS-07 §PNG).</summary>
+    Png,
+}
+
+/// <summary>
+/// The <c>--format</c> tokens, spelled once. The parser matches these and
+/// <see cref="CanonicalOptions"/> echoes them, so a rename cannot leave one of the two behind.
+/// </summary>
+public static class OutputFormatNames
+{
+    /// <summary>The token FS-10 §2 accepts for a format.</summary>
+    /// <param name="format">The format.</param>
+    /// <returns><c>pdf</c>, <c>pdfa</c> or <c>png</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="format"/> is not a declared value.</exception>
+    public static string ToToken(this OutputFormat format) => format switch
+    {
+        OutputFormat.Pdf => "pdf",
+        OutputFormat.PdfA => "pdfa",
+        OutputFormat.Png => "png",
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+    };
+}
+
+/// <summary>
+/// The effective options of one conversion — FS-10 §2's table after precedence (flag &gt; env
+/// &gt; default) has been applied, which is what FS-09 §2 means by "canonicalized effective
+/// options" and what <see cref="CanonicalOptions"/> turns into the FS-10 §7.1 form.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Every row carries its FS-10 §2 default</b>, so an instance is always a complete answer to
+/// "what were this run's options" whether or not the host has wired the flag that sets a given
+/// row. That is what makes the §7.1 form's key set fixed: a row nobody passed is not absent, it is
+/// at its default, and a report that omitted it would be describing a different run.
+/// </para>
+/// <para>
+/// Two FS-10 §2 rows are deliberately absent — <c>--timeout</c> and <c>--max-memory</c>. They are
+/// also rows of the FS-12 §5 limits registry, which calls itself the single source of truth for
+/// every quantitative limit, so they live on <see cref="Rendlio.Ooxml.ResourceLimits"/> and reach
+/// the echo from there. A second copy here could disagree with the registry the governor actually
+/// enforces.
+/// </para>
+/// <para>
+/// Nor are the input, the output destination, <c>--report</c> or <c>--emit-ir</c> here: they are
+/// where bytes come from and go to rather than options, they are excluded from the §7.1 form by
+/// classes 1 and 2, and <see cref="ConversionRequest"/> carries what the orchestrator needs of
+/// them.
+/// </para>
+/// <para>
+/// An <c>init</c>-property record and never a positional one, per FS-14 §7 rule 3: adding a row is
+/// then a minor change and existing callers keep compiling. Record equality is <b>not</b> a
+/// comparison of these options — <see cref="Sheets"/> and <see cref="FontsDirs"/> compare by
+/// reference, the same trait <c>DocumentIr</c> documents (FS-08 §3) — so two option sets are
+/// compared through <see cref="CanonicalOptions.ToJson(ConvertOptions, Rendlio.Ooxml.ResourceLimits)"/>,
+/// which is the form defined for exactly that.
+/// </para>
+/// </remarks>
+public sealed record ConvertOptions
+{
+    /// <summary>The FS-10 §2 default for <c>--pages</c>: every page the selection produced.</summary>
+    public const string AllPages = "all";
+
+    /// <summary>The FS-10 §2 default for <c>--culture</c>.</summary>
+    public const string DefaultCulture = "en-US";
+
+    /// <summary>The FS-10 §2 default for <c>--dpi</c>.</summary>
+    public const int DefaultDpi = 150;
+
+    /// <summary>The FS-10 §2 default for <c>--png-pattern</c>.</summary>
+    public const string DefaultPngPattern = "{stem}-{page}.png";
+
+    /// <summary>Output format — <c>--format</c>, default <see cref="OutputFormat.Pdf"/>.</summary>
+    public OutputFormat Format { get; init; } = OutputFormat.Pdf;
+
+    /// <summary>
+    /// Page selection after pagination — <c>--pages</c>, default <see cref="AllPages"/>.
+    /// </summary>
+    /// <remarks>
+    /// Held as the §2 selection string rather than an expanded page list, because the selection is
+    /// resolved against a page count the orchestrator does not have until LAYOUT has run. FS-10
+    /// §7.1 requires the echoed form to be ascending and de-duplicated; normalising an arbitrary
+    /// selection into it belongs with the flag's own validation, and until that lands the only
+    /// value this row can hold is <see cref="AllPages"/>, which is already canonical.
+    /// </remarks>
+    public string Pages { get; init; } = AllPages;
+
+    /// <summary>
+    /// Sheet filter by name, exact and case-sensitive — <c>--sheets</c>. <see langword="null"/> is
+    /// the default: every sheet with print content.
+    /// </summary>
+    public IReadOnlyList<string>? Sheets { get; init; }
+
+    /// <summary>Raster resolution for PNG — <c>--dpi</c>, default <see cref="DefaultDpi"/>.</summary>
+    /// <remarks>
+    /// Inert unless <see cref="Format"/> is <see cref="OutputFormat.Png"/>, and echoed anyway:
+    /// FS-10 §7.1 decides membership per row, not per run, so the form's key set does not vary
+    /// with the format.
+    /// </remarks>
+    public int Dpi { get; init; } = DefaultDpi;
+
+    /// <summary>
+    /// PNG file-name pattern — <c>--png-pattern</c>, default <see cref="DefaultPngPattern"/>.
+    /// </summary>
+    public string PngPattern { get; init; } = DefaultPngPattern;
+
+    /// <summary>
+    /// Locale for format tokens that carry no explicit <c>[$-LCID]</c> (FS-02) — <c>--culture</c>
+    /// or <c>RENDLIO_CULTURE</c>, default <see cref="DefaultCulture"/>.
+    /// </summary>
+    public string Culture { get; init; } = DefaultCulture;
+
+    /// <summary>
+    /// User font directories, in FS-06 §1 resolution order — <c>--fonts-dir</c> (repeatable) or
+    /// <c>RENDLIO_FONTS_DIR</c>. Empty by default.
+    /// </summary>
+    /// <remarks>
+    /// A path that <em>is</em> an input to resolution rather than a stream endpoint, so FS-10
+    /// §7.1's exclusion of paths does not reach it: which fonts resolve changes what is rendered.
+    /// </remarks>
+    public IReadOnlyList<string> FontsDirs { get; init; } = [];
+
+    /// <summary>
+    /// Whether OS fonts join resolution — <c>--use-system-fonts</c>, default off for determinism
+    /// (FS-06, FS-10 §2).
+    /// </summary>
+    public bool UseSystemFonts { get; init; }
+
+    /// <summary>
+    /// Recalculation mode — <c>--recalculate</c> or <c>RENDLIO_RECALCULATE</c>, default
+    /// <see cref="RecalcMode.Off"/> (FS-11 §3.8).
+    /// </summary>
+    public RecalcMode Recalculate { get; init; } = RecalcMode.Off;
+
+    /// <summary>
+    /// The date <c>timePeriod</c> conditional formats are evaluated against (FS-04) —
+    /// <c>--reference-date</c>.
+    /// </summary>
+    /// <remarks>
+    /// <see langword="null"/> means the host has not resolved one. FS-10 §2's default is today
+    /// UTC, which is a clock read and therefore the host's to make and not this record's: FS-00 §9
+    /// keeps the clock out of <c>src/Rendlio.*</c>, and a default computed here would make two
+    /// runs of the same workbook differ (FS-00 §3 R4).
+    /// </remarks>
+    public DateOnly? ReferenceDate { get; init; }
+
+    /// <summary>
+    /// Deterministic output — <c>--deterministic</c>, default off (ENG-33, FS-07 §8.2).
+    /// </summary>
+    public bool Deterministic { get; init; }
+
+    /// <summary>
+    /// The licence outcome in force, as FS-15 §12 spells it: <c>licensed:&lt;tier&gt;</c> or
+    /// <c>evaluation</c>. <see langword="null"/> until the host has resolved one.
+    /// </summary>
+    /// <remarks>
+    /// The <em>outcome</em> and never the licence: FS-15 §11 makes the licensee's identity
+    /// something the report never carries, and FS-10 §7.1 class 1 keeps the <c>--license</c> path
+    /// itself out of the echo. This is the whole of what licensing contributes to the options.
+    /// </remarks>
+    public string? LicenseMode { get; init; }
+
+    /// <summary>
+    /// Whether <c>RENDLIO_SANDBOX=1</c> is in force for this run (FS-12 §16).
+    /// </summary>
+    /// <remarks>
+    /// A mode rather than a ceiling, which is why FS-10 §7.1 gives it a key of its own: it decides
+    /// which options are honoured at all. Carried on the options rather than read from
+    /// <see cref="Rendlio.Ooxml.SandboxPolicy.Current"/> at echo time so the echo stays a pure
+    /// function of its input, the same reason <c>SandboxPolicy.FromEnvironment</c> takes a lookup.
+    /// </remarks>
+    public bool Sandbox { get; init; }
+}

@@ -5,4 +5,24 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- FS-15 §7 item 1's strongly-typed stamp, from the one $(RendlioReleaseDate) the repo-root
+         Directory.Build.props derives. Applied HERE and not repo-wide because the attribute type
+         is declared in this assembly and FS-00 §4 makes this a leaf library with no project
+         references — stamping every project would mean every project referencing this one, which
+         is the dependency direction that layout exists to prevent. The repo-wide
+         AssemblyMetadata item carries the same value onto every assembly for diagnostics;
+         RendlioBuild reads this one, and ReleaseDateStampTests asserts the two agree. -->
+    <AssemblyAttribute Include="Rendlio.Report.RendlioReleaseDateAttribute">
+      <_Parameter1>$(RendlioReleaseDate)</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- RendlioBuild.ReadReleaseDate's two failure branches — no stamp, and a stamp that is not
+         an ISO date — are the ones worth testing and neither is reachable through the public
+         property on a correctly built assembly. Same grant, same reason, as Rendlio.Engine's. -->
+    <InternalsVisibleTo Include="Rendlio.Report.Tests" />
+  </ItemGroup>
+
 </Project>

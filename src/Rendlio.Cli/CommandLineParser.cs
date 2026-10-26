@@ -1,0 +1,162 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Rendlio.Cli;
+
+/// <summary>
+/// One option as the command line carried it: the row it named, and the value that followed when
+/// the row takes one.
+/// </summary>
+/// <param name="Option">The FS-10 §2 row.</param>
+/// <param name="Value">The next token, or <see langword="null"/> for a flag.</param>
+public sealed record ParsedOption(CliOption Option, string? Value);
+
+/// <summary>
+/// A command line that matched the grammar: the positional arguments and every option occurrence,
+/// in the order they were typed.
+/// </summary>
+/// <param name="Arguments">Positional arguments — for <c>convert</c>, the input.</param>
+/// <param name="Options">
+/// Every occurrence, <b>not</b> collapsed to one per row. FS-10 §2 marks one option repeatable
+/// (<c>--fonts-dir</c>) and states no rule for any other row passed twice, so this type records what
+/// was typed and leaves the reading to whichever option's semantics are at stake — FS-10 OPEN-5.
+/// Collapsing here would be that rule, chosen silently and applied to every row at once.
+/// </param>
+public sealed record ParsedCommandLine(
+    IReadOnlyList<string> Arguments,
+    IReadOnlyList<ParsedOption> Options)
+{
+    /// <summary>The value of the last occurrence of an option, or <see langword="null"/>.</summary>
+    /// <param name="name">The option's long name.</param>
+    /// <returns>The value, or null when the option was not passed or is a flag.</returns>
+    /// <remarks>
+    /// "Last" is this accessor's convenience and not a ruling on FS-10 OPEN-5: a caller that needs
+    /// to know a row was passed twice reads <see cref="Options"/>, which keeps both.
+    /// </remarks>
+    public string? ValueOf(string name) => Options
+        .Where(option => string.Equals(option.Option.Name, name, StringComparison.Ordinal))
+        .Select(static option => option.Value)
+        .LastOrDefault();
+
+    /// <summary>Whether an option was passed at all.</summary>
+    /// <param name="name">The option's long name.</param>
+    /// <returns>Whether it occurs.</returns>
+    public bool Has(string name) =>
+        Options.Any(option => string.Equals(option.Option.Name, name, StringComparison.Ordinal));
+}
+
+/// <summary>
+/// Why a command line was refused. FS-10 §1 sends it to stderr; FS-10 §4 gives it exit 3 and
+/// requires the message to say exactly what is wrong and what to do about it.
+/// </summary>
+/// <param name="Message">
+/// One line, ASCII, without the program name — <c>RendlioCli</c> prefixes that.
+/// </param>
+/// <param name="ShowConvertOptions">
+/// Whether the usage block should list the FS-10 §2 option table as well as the commands. True for
+/// a failure inside <c>convert</c>, where the remedy is a flag the user has not seen.
+/// </param>
+public sealed record UsageError(string Message, bool ShowConvertOptions = false);
+
+/// <summary>
+/// Reads argv against an FS-10 §2 option table. Arity and option identity only: this is where
+/// "unknown option" and "option requires a value" are decided, and it is deliberately <b>not</b>
+/// where a value is validated.
+/// </summary>
+/// <remarks>
+/// The split matters, because the two halves belong to different parts of FS-10. That <c>--dpi</c>
+/// exists, takes one value and is spelled with two dashes is §2's option table, which
+/// <see cref="CliGrammar.ConvertOptionTable"/> mirrors. That the value must be 96–600 and that 700
+/// is exit 3 with no silent clamping is §2's semantics for that row, and belongs with the code that
+/// applies it — a parser that validated as well would have to know every row's meaning, and every
+/// later flag would edit this file.
+/// </remarks>
+public static class CommandLineParser
+{
+    /// <summary>
+    /// Parses the tokens after a command name.
+    /// </summary>
+    /// <param name="table">The command's FS-10 §2 option rows.</param>
+    /// <param name="tokens">The tokens after the command name, in order.</param>
+    /// <param name="commandLine">The parse, when the tokens matched the grammar.</param>
+    /// <param name="error">The usage error, when they did not.</param>
+    /// <returns>Whether the tokens matched the grammar.</returns>
+    /// <exception cref="ArgumentNullException">Either collection is null.</exception>
+    public static bool TryParse(
+        IReadOnlyList<CliOption> table,
+        IReadOnlyList<string> tokens,
+        [NotNullWhen(true)] out ParsedCommandLine? commandLine,
+        [NotNullWhen(false)] out UsageError? error)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(tokens);
+
+        List<string> arguments = [];
+        List<ParsedOption> options = [];
+
+        for (int index = 0; index < tokens.Count; index++)
+        {
+            string token = tokens[index];
+
+            if (table.FirstOrDefault(option => option.Matches(token)) is CliOption row)
+            {
+                if (row.Value == OptionValue.None)
+                {
+                    options.Add(new ParsedOption(row, null));
+                    continue;
+                }
+
+                if (index + 1 >= tokens.Count)
+                {
+                    commandLine = null;
+                    error = new UsageError(
+                        $"option '{token}' requires a value: {row.Syntax}",
+                        ShowConvertOptions: true);
+                    return false;
+                }
+
+                options.Add(new ParsedOption(row, tokens[++index]));
+                continue;
+            }
+
+            // A bare '-' is FS-10 §2's stream token on either side of a conversion, so it is an
+            // argument and not a malformed option. Everything else starting with a dash claims to
+            // be an option, and the table is the whole of what this build accepts.
+            if (string.Equals(token, CliGrammar.StreamToken, StringComparison.Ordinal)
+                || !token.StartsWith('-'))
+            {
+                arguments.Add(token);
+                continue;
+            }
+
+            commandLine = null;
+            error = UnknownOption(table, token);
+            return false;
+        }
+
+        commandLine = new ParsedCommandLine(arguments, options);
+        error = null;
+        return true;
+    }
+
+    /// <summary>
+    /// The message for a token that named no row — with the remedy FS-10 §4 asks for when the token
+    /// is a real option written in a form the grammar does not accept.
+    /// </summary>
+    private static UsageError UnknownOption(IReadOnlyList<CliOption> table, string token)
+    {
+        // `--format=pdf` is the near miss worth naming. FS-10 §2 writes every option and its value
+        // as two tokens and defines no `=` form, so this token really is unknown — but "unknown
+        // option '--format=pdf'" tells a user nothing they can act on, and §4 requires the message
+        // to state the remedy.
+        int equals = token.IndexOf('=', StringComparison.Ordinal);
+        if (equals > 0
+            && table.FirstOrDefault(option => option.Matches(token[..equals])) is CliOption row)
+        {
+            return new UsageError(
+                $"option '{row.Name}' takes its value as the next argument: {row.Syntax}",
+                ShowConvertOptions: true);
+        }
+
+        return new UsageError($"unknown option '{token}'", ShowConvertOptions: true);
+    }
+}

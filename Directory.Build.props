@@ -125,9 +125,14 @@
        Single source of truth is $(RendlioReleaseDate):
        - The AssemblyMetadata item below stamps every assembly for diagnostics
          (visible via AssemblyMetadataAttribute).
-       - src/Rendlio.Licensing additionally applies the strongly-typed
+       - src/Rendlio.Report additionally applies the strongly-typed
          [assembly: RendlioReleaseDate(...)] required by FS-15 §7 from this same
-         property, in its own project file. -->
+         property, in its own project file, and Rendlio.Report.RendlioBuild is
+         what reads it back. It lives there rather than in Rendlio.Licensing
+         because FS-00 §4 makes Rendlio.Report a leaf every engine project can
+         already see: the report envelope (FS-09 §2 engine.releaseDate), the CLI
+         version banner (FS-10 §3) and the licence release-date rule
+         (FS-15 §7 item 2) all read one value without a new reference. -->
   <PropertyGroup>
     <RendlioReleaseDate Condition="'$(SOURCE_DATE_EPOCH)' != ''">$([System.DateTimeOffset]::FromUnixTimeSeconds($(SOURCE_DATE_EPOCH)).UtcDateTime.ToString('yyyy-MM-dd'))</RendlioReleaseDate>
     <RendlioReleaseDate Condition="'$(RendlioReleaseDate)' == ''">1970-01-01</RendlioReleaseDate>

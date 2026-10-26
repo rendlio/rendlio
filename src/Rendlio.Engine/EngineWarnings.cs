@@ -1,0 +1,36 @@
+using Rendlio.Ooxml;
+using Rendlio.Recalc;
+using Rendlio.Report;
+using Rendlio.Text;
+
+namespace Rendlio.Engine;
+
+/// <summary>
+/// Every warning code the engine can raise, in one table. FS-09 §6 has each module contribute its
+/// own range (FS-00 §8) and the engine compose them; this is that composition, and the orchestrator
+/// is where it belongs because it is the only project that references everything (FS-00 §4).
+/// </summary>
+/// <remarks>
+/// <para>
+/// A <see cref="ReportBuilder"/> can only record a code its table knows — <c>Warn</c> throws
+/// otherwise — and FS-12 §10.4 makes the report unconditional, so a run whose builder was composed
+/// from the wrong subset would reach the one place a warning may not be lost. Composing all of
+/// them once, here, is what makes that impossible to get wrong per call site.
+/// </para>
+/// <para>
+/// The set is the tables that exist. <c>Rendlio.Layout</c>, <c>Rendlio.Charts</c> and the two
+/// emitters have no code yet and so no table; <c>Rendlio.Licensing</c>'s W9001–W9007 arrive with
+/// the FS-15 verification core. <b>A module that gains a table joins this expression in the same
+/// change</b> — <see cref="WarningMessageTable.Combine"/> throws on a duplicate code, so two
+/// modules claiming one code fails the build's own tests rather than resolving silently.
+/// </para>
+/// </remarks>
+public static class EngineWarnings
+{
+    /// <summary>The composed code → template table for a conversion.</summary>
+    public static WarningMessageTable Messages { get; } = ParseWarnings.Messages
+        .Combine(NumberFormatMessages.Messages)
+        .Combine(SecurityWarnings.Messages)
+        .Combine(TextWarnings.Messages)
+        .Combine(RecalcWarnings.Messages);
+}

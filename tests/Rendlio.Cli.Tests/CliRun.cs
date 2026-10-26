@@ -1,0 +1,42 @@
+namespace Rendlio.Cli.Tests;
+
+/// <summary>
+/// One invocation of the binary, in process: the exit code it returned and everything it wrote to
+/// its diagnostics writer.
+/// </summary>
+/// <remarks>
+/// <para>
+/// In process and not as a spawned executable, deliberately. FS-10 §1 splits the two streams by
+/// purpose — every human line to stderr, stdout reserved for document bytes under <c>-o -</c> — and
+/// what a test can observe of that split from outside is limited by which invocations it thought to
+/// try. Driving <see cref="RendlioCli.Run"/> with a writer of its own asserts the routing directly,
+/// and <c>StreamDisciplineTests</c> asserts the other half at the source level, where "nothing in
+/// this project touches standard output" is a statement about the whole project rather than about a
+/// sample of it.
+/// </para>
+/// <para>
+/// It also keeps these tests runnable under the no-build step CI drives this project with
+/// (<c>build.yml</c>'s "CLI spec snapshot check"): a referenced executable's assembly is copied into
+/// this project's output but its host configuration is not, so a spawn would be testing whatever
+/// happened to be on disk.
+/// </para>
+/// </remarks>
+/// <param name="ExitCode">The process exit code the run would have returned.</param>
+/// <param name="Diagnostics">Everything written to the diagnostics writer, newlines normalised to LF.</param>
+internal sealed record CliRun(int ExitCode, string Diagnostics)
+{
+    /// <summary>Runs the binary with the given arguments.</summary>
+    /// <param name="args">The arguments, without the executable name.</param>
+    /// <returns>The run.</returns>
+    internal static CliRun Of(params string[] args)
+    {
+        using var diagnostics = new StringWriter();
+        int exitCode = RendlioCli.Run(args, diagnostics);
+
+        // Normalised because StringWriter uses the host's line ending and these assertions are read
+        // on both platforms this repo gates on.
+        return new CliRun(
+            exitCode,
+            diagnostics.ToString().Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+}
