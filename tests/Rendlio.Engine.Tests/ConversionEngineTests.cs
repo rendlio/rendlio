@@ -135,6 +135,43 @@ public sealed class ConversionEngineTests
     }
 
     [Fact]
+    public void A_host_token_that_is_already_cancelled_stops_the_run_at_its_first_checkpoint()
+    {
+        // The entry-time half of FS-12 §9. The two tests above trip the token while the pipeline is
+        // running; a host that hands in a token that is *already* cancelled — a sidecar shutting
+        // down, a queued job cancelled before it was picked up — reaches the governor's constructor
+        // rather than its watchdog, and a linked source built from an already-cancelled token is
+        // the easy thing to get wrong. Nothing else here drives that path.
+        using var host = new CancellationTokenSource();
+        host.Cancel();
+        using var directory = new OutputDirectory();
+        CompatibilityReport? emitted = null;
+        bool worked = false;
+
+        ConversionOutcome outcome = ConversionEngine.Convert(
+            Request(),
+            (context, outputs) =>
+            {
+                // What FS-12 §6 item 1 has every stage do on entry, and the whole of how a stop
+                // request reaches work that has already started.
+                context.Governor.Checkpoint(PipelineStage.Parse);
+
+                worked = true;
+                outputs.Write(directory.PathTo("invoice.pdf"), OutputFixtures.Document("pdf"));
+                return context.Envelope;
+            },
+            report => emitted = report,
+            host.Token);
+
+        worked.ShouldBeFalse("the first checkpoint has to throw, or the run does its work anyway.");
+        outcome.ExitCode.ShouldBe(ReportStatus.ResourceLimit.ToExitCode());
+        outcome.Outputs.ShouldBeEmpty();
+        directory.FileNames().ShouldBeEmpty();
+        emitted.ShouldNotBeNull();
+        emitted.Warnings.Select(static warning => warning.Code).ShouldContain(SecurityWarnings.Cancelled);
+    }
+
+    [Fact]
     public void The_envelope_carries_the_build_stamp_the_input_and_the_canonical_options()
     {
         var options = new ConvertOptions { Format = OutputFormat.PdfA, Deterministic = true };
@@ -243,9 +280,13 @@ public sealed class ConversionEngineTests
     public void The_governor_is_disposed_when_the_run_ends()
     {
         // The entry point's own docs give this as one of the four mistakes it exists to make
-        // unrepeatable — "a governor not disposed leaves a timer armed" — and it is the one nothing
-        // else here would see: a run whose watchdog survived it would pass every other assertion in
-        // this file, and the leak would only show as a test host that grows a timer per conversion.
+        // unrepeatable — "a governor not disposed leaves a timer armed". Measured rather than
+        // assumed: deleting the `using` outright is caught by the BUILD (CA2000 is an error here),
+        // so what these two add is the observable end state — the governor a run handed its
+        // pipeline is dead when the run returns, on the success path and on the failing one. A
+        // dispose moved out of the `using` to the last line of the method satisfies both, because
+        // OutputProtocol.Run does not rethrow; that shape leaks only on a throw before the
+        // protocol starts, and nothing can observe it from out here.
         ResourceGovernor? governor = null;
 
         ConversionEngine.Convert(
