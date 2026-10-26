@@ -327,22 +327,93 @@ public sealed class ValidateTests
         run.Stderr.ShouldContain("names no file under the repo root");
     }
 
-    [Fact]
-    public void Rule_four_accepts_a_contributed_file_whose_evidence_is_committed()
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("docs/FS/FS-13-corpus-oracle-harness.md")]
+    public void Rule_four_accepts_a_contributed_file_whose_evidence_is_committed(string permissionRef)
     {
-        // README.md at the repo root stands in for the legal document: the check is that the path
-        // resolves, and no repo file is a better stand-in than one every checkout has.
+        // Committed repo files stand in for the legal document — the check is that the path resolves
+        // inside the repo, and no file is a better stand-in than one every checkout has. The nested
+        // one is here so a containment check that was too strict would fail something, rather than
+        // leaving `legal/permissions/<x>.pdf` unreachable for the first real contributed file.
         using var corpus = new TestCorpus();
         corpus.Write(
             CorpusScanner.PublicTierDirectory,
             "PUB-0001",
-            Contributed("PUB-0001", TestCorpus.Hash(Workbook), "README.md"),
+            Contributed("PUB-0001", TestCorpus.Hash(Workbook), permissionRef),
             Workbook);
 
         ToolRun run = corpus.Validate();
 
         run.Stderr.ShouldBeEmpty();
         run.ExitCode.ShouldBe(Program.ExitPass);
+    }
+
+    [Theory]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("/etc/hostname")]
+    [InlineData(@"\\server\share\2026-03-ACME.pdf")]
+    [InlineData("../../../../../../../../../Windows/win.ini")]
+    public void Rule_four_rejects_evidence_that_does_not_resolve_inside_the_repo(string permissionRef)
+    {
+        // FS-13 OPEN-11. Resolved by Path.Combine alone, a rooted reference comes back unchanged —
+        // on Windows AND on Linux — so each of these named a file that exists on the box running the
+        // gate and rule 4 passed with no permission evidence committed anywhere. Both readings of
+        // "rooted" are rejected on both platforms, so the four cases give one verdict everywhere
+        // rather than four that depend on the runner.
+        using var corpus = new TestCorpus();
+        corpus.Write(
+            CorpusScanner.PublicTierDirectory,
+            "PUB-0001",
+            Contributed("PUB-0001", TestCorpus.Hash(Workbook), permissionRef),
+            Workbook);
+
+        ToolRun run = corpus.Validate();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+        run.Stderr.ShouldContain("is not a repo-relative path inside the repo");
+        run.Stderr.ShouldContain("FS-13 OPEN-11");
+
+        // Distinct from the "the path is fine, the file is not there" reason: the two send a reader
+        // to different places, and only one of them is fixed by committing the document.
+        run.Stderr.ShouldNotContain("names no file under the repo root");
+    }
+
+    [Fact]
+    public void A_file_lying_directly_in_a_tier_is_named_rather_than_skipped()
+    {
+        // §1.2 gives a tier `<id>/` directories and nothing else. A workbook that arrived one level
+        // too high is a corpus file nothing measures and nothing reports missing — the silent shrink
+        // the scanner exists to prevent, in its other form.
+        using var corpus = new TestCorpus();
+        corpus.WriteValidPublicEntry("PUB-0001");
+        corpus.WriteTierFile(CorpusScanner.PublicTierDirectory, "stray.txt", "one level too high");
+
+        ToolRun run = corpus.Validate();
+
+        run.ExitCode.ShouldBe(Program.ExitGateFailure);
+        run.Codes.ShouldBe(["HRN005"]);
+        run.Stderr.ShouldContain("public/stray.txt");
+        run.Stderr.ShouldContain("§1.2 lays a tier out as <id>/ directories");
+        run.Stdout.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_tier_holding_only_a_stray_file_says_what_was_there_before_saying_nothing_was_validated()
+    {
+        using var corpus = new TestCorpus();
+        corpus.WriteTierFile(CorpusScanner.ConfidentialTierDirectory, "workbook.xlsx", "one level too high");
+
+        ToolRun run = corpus.Validate();
+
+        // Still 2: no entry was judged. But the diagnostic has to reach the log, or a run reports
+        // "nothing was validated" about a tree that was not empty — and the operator goes looking
+        // for a fetch that did not fail.
+        run.ExitCode.ShouldBe(Program.ExitInfrastructure);
+        run.Codes.ShouldBe(["HRN005"]);
+        run.Stderr.ShouldContain("confidential/workbook.xlsx");
+        run.Stderr.ShouldContain("holds no public/<id>/ or confidential/<id>/ entry");
     }
 
     [Fact]

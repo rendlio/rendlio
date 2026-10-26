@@ -130,6 +130,25 @@ internal sealed class TestCorpus : IDisposable
     }
 
     /// <summary>
+    /// Writes a file directly into a tier directory — the shape §1.2's layout does not admit, since
+    /// a tier holds <c>&lt;id&gt;/</c> directories and nothing else.
+    /// </summary>
+    /// <param name="tier">The tier directory, <c>public</c> or <c>confidential</c>.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <param name="content">Its text.</param>
+    /// <returns>This, so calls chain.</returns>
+    internal TestCorpus WriteTierFile(string tier, string fileName, string content)
+    {
+        string directory = Path.Combine(Root, tier);
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(
+            Path.Combine(directory, fileName),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
+
+        return this;
+    }
+
+    /// <summary>
     /// Writes a <c>public/</c> entry whose sidecar satisfies every rule against the bytes it is
     /// given.
     /// </summary>

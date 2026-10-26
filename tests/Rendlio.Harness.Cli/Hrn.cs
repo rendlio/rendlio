@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Rendlio.Harness.Cli;
 
@@ -37,29 +38,36 @@ internal sealed record HrnCode(string Id, HrnSeverity Severity, string Template)
     /// <returns>The message body, without the code prefix.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is null.</exception>
     /// <exception cref="ArgumentException">The count does not match the template's placeholders.</exception>
+    /// <remarks>
+    /// One pass over the template, splitting on the same <c>{</c> that <see cref="Placeholders"/>
+    /// splits on, so the two can never disagree about what a placeholder is. Substituting by repeated
+    /// <c>Replace</c> would let an earlier argument's own text be rewritten by a later pass — an
+    /// entry directory named <c>{reason}</c> is all it takes — and <c>HrnTableTests</c> asserts that
+    /// no rendered message carries a brace.
+    /// </remarks>
     internal string Format(params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        IReadOnlyList<string> placeholders = Placeholders;
-        if (arguments.Length != placeholders.Count)
+        string[] parts = Template.Split('{');
+        if (arguments.Length != parts.Length - 1)
         {
             throw new ArgumentException(
-                $"{Id} takes {placeholders.Count} argument(s) ({string.Join(", ", placeholders)}) "
+                $"{Id} takes {parts.Length - 1} argument(s) ({string.Join(", ", Placeholders)}) "
                     + $"but {arguments.Length} were given.",
                 nameof(arguments));
         }
 
-        string message = Template;
-        for (int index = 0; index < placeholders.Count; index++)
+        var message = new StringBuilder(parts[0]);
+        for (int index = 1; index < parts.Length; index++)
         {
-            message = message.Replace(
-                "{" + placeholders[index] + "}",
-                arguments[index],
-                StringComparison.Ordinal);
+            message.Append(arguments[index - 1]);
+
+            int close = parts[index].IndexOf('}');
+            message.Append(close < 0 ? string.Empty : parts[index][(close + 1)..]);
         }
 
-        return message;
+        return message.ToString();
     }
 }
 

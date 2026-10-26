@@ -79,6 +79,11 @@ beside the table:
 | `--corpus <dir>` | `paths.corpus` from `spec/harness-config.yaml` |
 | `--repo-root <dir>` | the nearest ancestor directory holding `rendlio.sln` |
 
+`--help` (or `-h`) **anywhere** on the line writes the grammar and exits `0`, before the verb is
+parsed — so `harness rebaseline --help` answers the question rather than reporting an option
+`rebaseline` does not take. It is the first thing typed after one of the seven routing verbs exits
+`2` pointing at the grammar.
+
 ## 3. Exit codes
 
 FS-13 §4.2, and **not** the engine's ladder of FS-10 §4:
@@ -118,6 +123,7 @@ it produces exactly one `HRN005` and the entry is excluded, which is §1.3's own
 | 4 | `permissionRef` present, and the document exists, for `kind: contributed`; present for `kind: confidential` | `HRN005` |
 | 5 | `kind: public-licence` carries `url` and an SPDX `licence` from the approved redistribution list | `HRN005` |
 | §1.4 | the declared `sizeClass` agrees with the workbook's length | `HRN005` |
+| §1.2 | a tier directory holds `<id>/` directories and nothing else — a file lying directly in one is named, not skipped | `HRN005` |
 
 Rules 1, 2, 4, 5 and the §1.4 check ride on `HRN005` because FS-13's table gives them no code of
 their own and HRN005's own "When" column reads "Sidecar validation failure". Rule 3 has `HRN006` by
@@ -133,19 +139,27 @@ An undeclared key is a violation, not a shrug — the rule `tools/gen-features` 
 
 ### Rule 4, and what `validate` cannot see
 
-`permissionRef` resolves against the repo root, per FS-13 §1.5's `legal/permissions/`. That tree does
-not exist in this repo yet and no `kind: contributed` corpus file does either; this is the check that
-makes the evidence arrive with the first one.
+`permissionRef` resolves against the repo root, per FS-13 §1.5's `legal/permissions/` and §1.3's own
+example. That tree does not exist in this repo yet and no `kind: contributed` corpus file does
+either; this is the check that makes the evidence arrive with the first one.
+
+**Containment is asserted, not assumed** (`OPEN-11`). `Path.Combine` returns its second operand
+unchanged when that operand is rooted — on Windows and on Linux both — so a reference of
+`C:/Windows/win.ini` or `../../../../etc/hostname` would otherwise satisfy the rule against a file
+the repo does not carry, on whichever box happened to run the gate. A reference that is rooted or
+climbs out with `..` is `HRN005` under its own reason. Rooted is judged from the characters rather
+than by `Path.IsPathRooted`, which answers differently on the two operating systems this repo gates
+on (`docs/DEVELOPMENT.md` §6 checklist row 2): one sidecar gets one verdict everywhere.
 
 For `kind: confidential`, §1.3 rule 4 asks a deliberately different question — the document is
 "present in the confidential legal store", which §1.6 places in a separate container this process
 cannot reach. So presence of the reference is all `validate` asserts. Asserting more would be a check
 that passes by pretending.
 
-### Two things FS-13 does not state
+### Three things FS-13 does not state
 
-Both are `OPEN-9` and `OPEN-10` in FS-13's Open-decisions table, implemented here as the fallback
-each row documents, and both fail the run under `HRN005` rather than passing quietly:
+They are `OPEN-9`, `OPEN-10` and `OPEN-11` in FS-13's Open-decisions table, implemented here as the
+fallback each row documents, and all three fail the run under `HRN005` rather than passing quietly:
 
 - **A sidecar with no `workbook.xlsx`.** §1.3 covers the mirror case (a workbook with no sidecar) and
   not this one. Rule 2 cannot be evaluated without the bytes, so the sidecar is not valid *for that
@@ -153,6 +167,10 @@ each row documents, and both fail the run under `HRN005` rather than passing qui
 - **A declared `sizeClass` that disagrees with the bytes.** §1.4 defines the bands; §1.3's rule list
   does not say who checks the declaration against them. Unchecked, the field is decoration — and it
   is the field a run budget is planned from.
+- **A `permissionRef` that resolves outside the repo.** §1.3's example writes it repo-relative and
+  §1.5 step 1 scans permission into `legal/permissions/`, but rule 4 says only that the document
+  "exists". Unconstrained, the rule is satisfied by any file on the machine running the gate, and the
+  evidence never has to be committed at all.
 
 ## 5. `spec/harness-config.yaml`
 

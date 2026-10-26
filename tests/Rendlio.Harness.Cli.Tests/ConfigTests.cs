@@ -163,6 +163,30 @@ public sealed class ConfigTests
     }
 
     [Fact]
+    public void A_config_naming_no_font_profile_says_so_even_beside_an_unrelated_problem()
+    {
+        // The guard on this finding counts what the fontProfiles block itself added, not the whole
+        // file's list. Counted from zero it would go unsaid on any config that also had an earlier
+        // problem — and the oracle block is read first, so "pins only half the oracle" is enough to
+        // hide it.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid()
+                .Replace("  build: null", "  build: 16.0.19029.20144", StringComparison.Ordinal)
+                .Replace(
+                    "fontProfiles:\n  - ms-fonts\n  - ofl-only\n",
+                    "fontProfiles: []\n",
+                    StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(
+            finding => finding.Contains("pins only half the oracle", StringComparison.Ordinal));
+        loaded.Findings.ShouldContain(
+            finding => finding.Contains("names no font profile", StringComparison.Ordinal),
+            "an empty fontProfiles is a run that would score nothing, whatever else is wrong with "
+                + "the file.");
+    }
+
+    [Fact]
     public void An_undeclared_config_key_is_rejected()
     {
         HarnessConfigReader.Result loaded = HarnessConfigReader.Read(Valid() + "ssimFloor: 0.97\n");

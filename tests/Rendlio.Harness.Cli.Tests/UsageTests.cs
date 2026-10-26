@@ -102,6 +102,26 @@ public sealed class UsageTests
         run.Stdout.ShouldContain("0 pass, 1 gate failure, 2 infrastructure error");
     }
 
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("validate --help")]
+    [InlineData("rebaseline --help")]
+    [InlineData("score -h")]
+    [InlineData("run --nightly --help")]
+    public void Help_is_answered_wherever_it_appears_on_the_line(string commandLine)
+    {
+        // `harness rebaseline --help` is the first thing typed after one of the seven routing verbs
+        // exits 2 pointing at the grammar. Parsed as an option of the verb it comes back as "takes
+        // no option '--help'" under exit 2, which reads exactly like a typo — and `rebaseline
+        // --help` would additionally be told it is missing --old and --new, neither of which the
+        // reader has yet been shown.
+        ToolRun run = TestCorpus.Run(commandLine.Split(' '));
+
+        run.ExitCode.ShouldBe(Program.ExitPass);
+        run.Stderr.ShouldBeEmpty();
+        run.Stdout.ShouldContain("usage: harness <verb> [options]");
+    }
+
     [Fact]
     public void A_bare_invocation_writes_usage_to_stderr_and_exits_two()
     {
