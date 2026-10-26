@@ -179,14 +179,14 @@ public sealed class NightlyWorkflowTests
                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]));
         }
 
-        // Self-check rather than a bare foreach over nothing: every assertion in this class is a
-        // loop over this list, so a workflow reshaped past the pattern above has to fail here and
-        // not silently everywhere.
-        steps.Count.ShouldBe(
-            2,
-            $"{Workflow} should run the harness exactly twice — `validate`, then `run --nightly`. "
-                + "A third step, or a reshaped `dotnet run` line this scan cannot read, makes every "
-                + "other assertion in this class vacuous.");
+        // Self-check rather than a bare foreach over nothing: every assertion in this class is a loop
+        // over this list, so a workflow whose `dotnet run` lines this scan cannot read has to fail
+        // here and not silently everywhere. A floor and not an equality: which verbs the nightly runs
+        // is the business of the two tests below, and a sibling child adding a step should red on
+        // what its command line says rather than on the number of them.
+        steps.ShouldNotBeEmpty(
+            $"{Workflow} runs no `harness` verb this scan can read — every assertion in this class "
+                + "would pass over nothing.");
 
         return steps;
     }
