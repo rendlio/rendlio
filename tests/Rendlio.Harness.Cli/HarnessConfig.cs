@@ -1,0 +1,460 @@
+using System.Globalization;
+using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>
+/// The one oracle build a run scores against — FS-13 §2.3.
+/// </summary>
+/// <param name="Build">Excel build number, e.g. <c>16.0.19029.20144</c>, or null while unpinned.</param>
+/// <param name="Channel">Channel code, e.g. <c>MEC</c> for Monthly Enterprise Channel, or null.</param>
+/// <remarks>
+/// Both halves are nullable and both are null today, deliberately. §2.1 sets these at rig
+/// registration and §2.4 step 5 moves them only after a reviewed re-baseline; the rig itself is the
+/// operator's own machine and is not registered yet. Writing FS-13 §2.3's worked example into the
+/// file as though it were the pin would make a fabricated build number look like a measurement — and
+/// §2.3 makes scoring against an unpinned build HRN003, which is exactly the failure a plausible
+/// wrong value would hide.
+/// </remarks>
+internal sealed record OraclePin(string? Build, string? Channel)
+{
+    /// <summary>Whether a build has been pinned at all.</summary>
+    internal bool IsPinned => Build is not null && Channel is not null;
+
+    /// <summary>
+    /// The <c>&lt;build&gt;-&lt;channelCode&gt;</c> directory of §2.3, or null while unpinned.
+    /// </summary>
+    internal string? BaselineDirectory => IsPinned ? Build + "-" + Channel : null;
+}
+
+/// <summary>The working directories of FS-13 §1.2, relative to the repo root unless rooted.</summary>
+/// <param name="Corpus">Local mirror of the blob containers; holds <c>public/</c> and <c>confidential/</c>.</param>
+/// <param name="Oracle">Oracle PDFs, keyed by <see cref="OraclePin.BaselineDirectory"/>.</param>
+/// <param name="Runs">Candidate renders and scores, per engine version.</param>
+internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs);
+
+/// <summary>
+/// Which version of <c>docs/RUBRIC.md</c> a run is entitled to score against, and whether it has
+/// been signed yet.
+/// </summary>
+/// <param name="Version">The rubric version, matching the header of <c>docs/RUBRIC.md</c>.</param>
+/// <param name="SignedDate">
+/// The date all three signatures were obtained, or null while the rubric is unsigned.
+/// </param>
+/// <remarks>
+/// RUBRIC v1.0.0 §12 carries three blank signature rows. The rubric is signed BEFORE any fidelity
+/// result exists precisely so it cannot be adjusted to fit one, so no scoring output may exist while
+/// this is null — the check belongs to the verb that emits scores, and this is the slot it reads.
+/// </remarks>
+internal sealed record RubricAttestation(string Version, DateOnly? SignedDate)
+{
+    /// <summary>Whether the three signatures of RUBRIC §12 are on record.</summary>
+    internal bool IsSigned => SignedDate is not null;
+}
+
+/// <summary>
+/// <c>spec/harness-config.yaml</c> — everything a harness run is pinned to that is not a corpus
+/// file: the oracle build, the candidate font profiles, the §1.2 paths, the reference date candidate
+/// renders are anchored to, and the rubric attestation.
+/// </summary>
+/// <param name="Version">Schema version of the file. <c>1</c>.</param>
+/// <param name="Oracle">The §2.3 pin.</param>
+/// <param name="FontProfiles">The §2.5 candidate profiles this rig runs, in run order.</param>
+/// <param name="Paths">The §1.2 working directories.</param>
+/// <param name="ReferenceDate">
+/// The <c>--reference-date</c> every candidate render is given (FS-10, FS-04 §5.7). Pinned in the
+/// file rather than defaulted in code: this project must contain no clock, and a corpus scored
+/// against "today" would drift its own time-period conditional formatting overnight.
+/// </param>
+/// <param name="Rubric">The rubric version and its signature state.</param>
+internal sealed record HarnessConfig(
+    int Version,
+    OraclePin Oracle,
+    IReadOnlyList<string> FontProfiles,
+    HarnessPaths Paths,
+    DateOnly ReferenceDate,
+    RubricAttestation Rubric);
+
+/// <summary>
+/// Reads <c>spec/harness-config.yaml</c>.
+/// </summary>
+/// <remarks>
+/// <para>A config problem is an <em>infrastructure</em> error, not a gate failure: the corpus has
+/// said nothing yet. So this returns findings that <see cref="Program"/> turns into exit code 2,
+/// separately from the HRN diagnostics a corpus produces.</para>
+/// <para>Same reader discipline as the sidecars — YamlDotNet's representation model, undeclared keys
+/// rejected. A config is the one file where a typo is silent by construction: every field here is a
+/// pin, and a pin nothing reads is a pin nobody moved.</para>
+/// <para><strong>No secret ever lives here.</strong> Not a storage key, not a SAS token, not a
+/// connection string. The corpus containers are reached with the workflow's federated OIDC identity
+/// (see <c>.github/workflows/corpus-nightly.yml</c>), and this file is committed.</para>
+/// </remarks>
+internal static class HarnessConfigReader
+{
+    /// <summary>The only schema version this reader understands.</summary>
+    internal const int SupportedVersion = 1;
+
+    /// <summary>The keys the file declares, in the order they are written.</summary>
+    internal static readonly string[] TopLevelFields =
+        ["version", "oracle", "fontProfiles", "paths", "referenceDate", "rubric"];
+
+    /// <summary>The keys under <c>oracle:</c>.</summary>
+    internal static readonly string[] OracleFields = ["build", "channel"];
+
+    /// <summary>The keys under <c>paths:</c>.</summary>
+    internal static readonly string[] PathFields = ["corpus", "oracle", "runs"];
+
+    /// <summary>The keys under <c>rubric:</c>.</summary>
+    internal static readonly string[] RubricFields = ["version", "signedDate"];
+
+    /// <summary>
+    /// The candidate font profiles FS-13 §2.5 defines. A config naming anything else is a config
+    /// error: a third profile is an FS-13 §2.5 amendment, and a misspelled one silently scores
+    /// nothing.
+    /// </summary>
+    internal static readonly string[] KnownFontProfiles = ["ms-fonts", "ofl-only"];
+
+    private static readonly string[] NullTokens = ["", "~", "null", "Null", "NULL"];
+
+    /// <summary>The outcome of one read: a config, or the reasons there is not one.</summary>
+    /// <param name="Config">The configuration, or null.</param>
+    /// <param name="Findings">One line per problem, each already naming the file.</param>
+    internal sealed record Result(HarnessConfig? Config, IReadOnlyList<string> Findings);
+
+    /// <summary>Reads the configuration from the repo.</summary>
+    /// <param name="repoRoot">Absolute repo root.</param>
+    /// <returns>The configuration, or the reasons it could not be read.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="repoRoot"/> is null.</exception>
+    internal static Result Load(string repoRoot)
+    {
+        ArgumentNullException.ThrowIfNull(repoRoot);
+
+        string path = RepoLocator.Absolute(repoRoot, RepoLocator.ConfigRelativePath);
+        if (!File.Exists(path))
+        {
+            return Failed("is missing");
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(path);
+        }
+        catch (IOException ex)
+        {
+            return Failed("cannot be read — " + ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Failed("cannot be read — " + ex.Message);
+        }
+
+        return Read(text);
+    }
+
+    /// <summary>Reads the configuration from its text. Exposed so the tests can drive it directly.</summary>
+    /// <param name="yaml">The file's text.</param>
+    /// <returns>The configuration, or the reasons it could not be read.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="yaml"/> is null.</exception>
+    internal static Result Read(string yaml)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+
+        YamlMappingNode root;
+        try
+        {
+            var stream = new YamlStream();
+            using var reader = new StringReader(yaml);
+            stream.Load(reader);
+
+            if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode mapping)
+            {
+                return Failed("is not a mapping of the documented fields");
+            }
+
+            root = mapping;
+        }
+        catch (YamlException ex)
+        {
+            return Failed("line " + ex.Start.Line.ToString(CultureInfo.InvariantCulture) + ": " + ex.Message);
+        }
+
+        var findings = new List<string>();
+        Undeclared(root, TopLevelFields, string.Empty, findings);
+
+        int? version = ReadVersion(root, findings);
+        OraclePin oracle = ReadOracle(root, findings);
+        IReadOnlyList<string> profiles = ReadFontProfiles(root, findings);
+        HarnessPaths? paths = ReadPaths(root, findings);
+        DateOnly? referenceDate = ReadDate(root, "referenceDate", required: true, findings);
+        RubricAttestation? rubric = ReadRubric(root, findings);
+
+        if (findings.Count > 0 || version is null || paths is null || referenceDate is null || rubric is null)
+        {
+            return new Result(
+                null,
+                findings.Count > 0 ? findings : [Finding("is not a complete configuration")]);
+        }
+
+        return new Result(
+            new HarnessConfig(version.Value, oracle, profiles, paths, referenceDate.Value, rubric),
+            []);
+    }
+
+    private static Result Failed(string reason) => new(null, [Finding(reason)]);
+
+    private static string Finding(string reason) => RepoLocator.ConfigRelativePath + " " + reason;
+
+    private static int? ReadVersion(YamlMappingNode root, List<string> findings)
+    {
+        string? token = Scalar(root, "version");
+        if (token is null)
+        {
+            findings.Add(Finding("declares no 'version'"));
+            return null;
+        }
+
+        if (!int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out int version))
+        {
+            findings.Add(Finding("has a non-numeric 'version' ('" + token + "')"));
+            return null;
+        }
+
+        if (version != SupportedVersion)
+        {
+            findings.Add(Finding(
+                "declares version " + version.ToString(CultureInfo.InvariantCulture)
+                    + "; this harness reads version " + SupportedVersion.ToString(CultureInfo.InvariantCulture)));
+            return null;
+        }
+
+        return version;
+    }
+
+    private static OraclePin ReadOracle(YamlMappingNode root, List<string> findings)
+    {
+        if (!TryChild(root, "oracle", out YamlNode? node))
+        {
+            findings.Add(Finding("declares no 'oracle' block"));
+            return new OraclePin(null, null);
+        }
+
+        if (node is not YamlMappingNode mapping)
+        {
+            findings.Add(Finding("has an 'oracle' that is not a mapping"));
+            return new OraclePin(null, null);
+        }
+
+        Undeclared(mapping, OracleFields, "oracle.", findings);
+
+        string? build = Scalar(mapping, "build");
+        string? channel = Scalar(mapping, "channel");
+
+        // Half a pin is worse than none: a build with no channel names a directory §2.3 cannot
+        // spell, and a channel with no build is a claim about a rig nobody registered.
+        if ((build is null) != (channel is null))
+        {
+            findings.Add(Finding(
+                "pins only half the oracle: build '" + (build ?? "null") + "', channel '"
+                    + (channel ?? "null") + "'. FS-13 §2.3 keys a baseline on both."));
+        }
+
+        return new OraclePin(build, channel);
+    }
+
+    private static List<string> ReadFontProfiles(YamlMappingNode root, List<string> findings)
+    {
+        if (!TryChild(root, "fontProfiles", out YamlNode? node))
+        {
+            findings.Add(Finding("declares no 'fontProfiles'"));
+            return [];
+        }
+
+        if (node is not YamlSequenceNode sequence)
+        {
+            findings.Add(Finding("has a 'fontProfiles' that is not a sequence"));
+            return [];
+        }
+
+        var profiles = new List<string>();
+        foreach (YamlNode entry in sequence)
+        {
+            string? profile = Text(entry);
+            if (profile is null)
+            {
+                findings.Add(Finding("has an empty entry in 'fontProfiles'"));
+                continue;
+            }
+
+            if (!KnownFontProfiles.Contains(profile, StringComparer.Ordinal))
+            {
+                findings.Add(Finding(
+                    "names font profile '" + profile + "', which FS-13 §2.5 does not define (expected "
+                        + string.Join(", ", KnownFontProfiles) + ")"));
+                continue;
+            }
+
+            if (profiles.Contains(profile, StringComparer.Ordinal))
+            {
+                findings.Add(Finding("names font profile '" + profile + "' twice"));
+                continue;
+            }
+
+            profiles.Add(profile);
+        }
+
+        if (profiles.Count == 0 && findings.Count == 0)
+        {
+            findings.Add(Finding("names no font profile, so a run would score nothing"));
+        }
+
+        return profiles;
+    }
+
+    private static HarnessPaths? ReadPaths(YamlMappingNode root, List<string> findings)
+    {
+        if (!TryChild(root, "paths", out YamlNode? node))
+        {
+            findings.Add(Finding("declares no 'paths' block"));
+            return null;
+        }
+
+        if (node is not YamlMappingNode mapping)
+        {
+            findings.Add(Finding("has a 'paths' that is not a mapping"));
+            return null;
+        }
+
+        Undeclared(mapping, PathFields, "paths.", findings);
+
+        string? corpus = Scalar(mapping, "corpus");
+        string? oracle = Scalar(mapping, "oracle");
+        string? runs = Scalar(mapping, "runs");
+
+        foreach ((string field, string? value) in new[]
+        {
+            ("paths.corpus", corpus),
+            ("paths.oracle", oracle),
+            ("paths.runs", runs),
+        })
+        {
+            if (value is null)
+            {
+                findings.Add(Finding("declares no '" + field + "'"));
+            }
+        }
+
+        return corpus is null || oracle is null || runs is null
+            ? null
+            : new HarnessPaths(corpus, oracle, runs);
+    }
+
+    private static RubricAttestation? ReadRubric(YamlMappingNode root, List<string> findings)
+    {
+        if (!TryChild(root, "rubric", out YamlNode? node))
+        {
+            findings.Add(Finding("declares no 'rubric' block"));
+            return null;
+        }
+
+        if (node is not YamlMappingNode mapping)
+        {
+            findings.Add(Finding("has a 'rubric' that is not a mapping"));
+            return null;
+        }
+
+        Undeclared(mapping, RubricFields, "rubric.", findings);
+
+        string? version = Scalar(mapping, "version");
+        if (version is null)
+        {
+            findings.Add(Finding("declares no 'rubric.version'"));
+        }
+
+        DateOnly? signedDate = ReadDate(mapping, "signedDate", required: false, findings);
+
+        return version is null ? null : new RubricAttestation(version, signedDate);
+    }
+
+    private static DateOnly? ReadDate(
+        YamlMappingNode mapping,
+        string field,
+        bool required,
+        List<string> findings)
+    {
+        string? token = Scalar(mapping, field);
+        if (token is null)
+        {
+            if (required)
+            {
+                findings.Add(Finding("declares no '" + field + "'"));
+            }
+
+            return null;
+        }
+
+        if (DateOnly.TryParseExact(
+                token,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out DateOnly value))
+        {
+            return value;
+        }
+
+        findings.Add(Finding("has a '" + field + "' of '" + token + "', not an ISO yyyy-MM-dd date"));
+        return null;
+    }
+
+    private static void Undeclared(
+        YamlMappingNode mapping,
+        string[] declared,
+        string prefix,
+        List<string> findings)
+    {
+        foreach (KeyValuePair<YamlNode, YamlNode> pair in mapping)
+        {
+            string? key = Text(pair.Key);
+            if (key is not null && !declared.Contains(key, StringComparer.Ordinal))
+            {
+                findings.Add(Finding(
+                    "declares '" + prefix + key + "', which is not one of " + string.Join(", ", declared)));
+            }
+        }
+    }
+
+    private static string? Scalar(YamlMappingNode mapping, string key) =>
+        TryChild(mapping, key, out YamlNode? node) ? Text(node) : null;
+
+    private static bool TryChild(YamlMappingNode mapping, string key, out YamlNode? node)
+    {
+        foreach (KeyValuePair<YamlNode, YamlNode> pair in mapping)
+        {
+            if (string.Equals(Text(pair.Key), key, StringComparison.Ordinal))
+            {
+                node = pair.Value;
+                return true;
+            }
+        }
+
+        node = null;
+        return false;
+    }
+
+    private static string? Text(YamlNode? node)
+    {
+        if (node is not YamlScalarNode scalar)
+        {
+            return null;
+        }
+
+        if (scalar.Style != ScalarStyle.Plain)
+        {
+            return string.IsNullOrEmpty(scalar.Value) ? null : scalar.Value;
+        }
+
+        return NullTokens.Contains(scalar.Value, StringComparer.Ordinal) ? null : scalar.Value;
+    }
+}

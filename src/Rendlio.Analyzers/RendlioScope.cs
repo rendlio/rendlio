@@ -15,10 +15,14 @@ namespace Rendlio.Analyzers;
 /// need to be — the <c>src/</c>-only wiring already keeps it out of reach. Referencing this package
 /// from there would need an exemption row in FS-12 §13 first; do not widen the list here to make it
 /// build.</para>
-/// <para>The decision is made from the assembly name because that is what an analyzer can see; the
-/// repo's projects and their assemblies are named identically (no project sets
-/// <c>AssemblyName</c>), so <c>Rendlio.Ooxml.Tests</c> the project and <c>Rendlio.Ooxml.Tests</c>
-/// the assembly are the same string.</para>
+/// <para>The decision is made from the assembly name because that is what an analyzer can see. Every
+/// project under <c>src/</c> — the only tree the analyzers are wired into — leaves
+/// <c>AssemblyName</c> at its project name, so <c>Rendlio.Ooxml</c> the project and
+/// <c>Rendlio.Ooxml</c> the assembly are the same string. Outside <c>src/</c> that no longer holds:
+/// the harness CLI project <c>tests/Rendlio.Harness.Cli</c> builds as <c>harness</c>, which FS-13 §7
+/// is written against, and every tool under <c>tools/</c> does the same. None of them is a
+/// <c>Rendlio.*</c> assembly, so none reaches the exemption list below — which is the outcome FS-12
+/// §13 wants and not a gap in it.</para>
 /// </remarks>
 internal static class RendlioScope
 {

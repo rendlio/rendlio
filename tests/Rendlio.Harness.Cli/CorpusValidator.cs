@@ -1,0 +1,410 @@
+using System.Globalization;
+using System.Security.Cryptography;
+
+namespace Rendlio.Harness.Cli;
+
+/// <summary>
+/// <c>harness validate</c> — FS-13 §1.3's five rules, plus §1.4's declared size band, over every
+/// entry of a corpus tree.
+/// </summary>
+/// <remarks>
+/// <para><strong>Every violation is reported.</strong> §1.3 says "all violations are errors", so a
+/// sidecar with three problems produces three HRN005 lines rather than the first one and a stop. The
+/// exception is a sidecar that would not parse: nothing after that can be read, so it produces
+/// exactly one and the entry is excluded (§1.3's own consequence for an invalid sidecar).</para>
+/// <para><strong>Which code carries which rule.</strong> Rule 3 has a code of its own in FS-13's
+/// table — HRN006, "Feature tag {featureId} in {id} not present in spec/features.yaml" — so unknown
+/// tags are reported under it. Rules 1, 2, 4 and 5 have none, and HRN005's own "When" column reads
+/// "Sidecar validation failure", so they are reported under HRN005 with the failed rule as the
+/// reason. No sixth code is invented here: a new HRN is an edit to FS-13's table in the same change,
+/// and this file is not the place that decides one is needed.</para>
+/// <para><strong>Two things FS-13 does not state</strong> are marked <c>OPEN-9</c> and
+/// <c>OPEN-10</c> in FS-13's Open-decisions table, and implemented here as the documented fallback
+/// each row records — a workbook that is absent, and a declared <c>sizeClass</c> that disagrees with
+/// the bytes. Both fail the run under HRN005 rather than passing quietly, because a corpus entry
+/// that cannot be measured is not an entry that measured clean.</para>
+/// </remarks>
+internal static class CorpusValidator
+{
+    /// <summary>
+    /// FS-13 §1.3 rule 5's approved redistribution list. Pinned against the FS by
+    /// <c>Rendlio.Harness.Cli.Tests</c>: the same list is quoted in ADR-009 and asserted against
+    /// FS-13 there, so a revision has to move every copy at once.
+    /// </summary>
+    internal static readonly string[] ApprovedRedistributionLicences =
+        ["CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0"];
+
+    /// <summary>How many digits follow the tier prefix in an id (FS-13 §1.3: <c>^(PUB|CNF)-\d{4}$</c>).</summary>
+    private const int IdDigits = 4;
+
+    /// <summary>What one <c>validate</c> run concluded.</summary>
+    /// <param name="Diagnostics">
+    /// Every HRN occurrence, in entry order then rule order. Empty means the corpus is sound.
+    /// </param>
+    /// <param name="Entries">How many entry directories the tree held.</param>
+    /// <param name="Accepted">How many of them came through every rule clean.</param>
+    internal sealed record Result(
+        IReadOnlyList<HarnessDiagnostic> Diagnostics,
+        int Entries,
+        int Accepted);
+
+    /// <summary>Validates one corpus tree.</summary>
+    /// <param name="corpusRoot">Absolute path of the corpus root — the directory holding the tiers.</param>
+    /// <param name="repoRoot">
+    /// Absolute repo root. Rule 4 resolves <c>permissionRef</c> against it: FS-13 §1.5 scans written
+    /// permissions into <c>legal/permissions/</c>, which is a repo-root tree in the FS's vocabulary.
+    /// </param>
+    /// <param name="registeredFeatureIds">Every id in <c>spec/features.yaml</c> (rule 3).</param>
+    /// <returns>The verdict.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    internal static Result Validate(
+        string corpusRoot,
+        string repoRoot,
+        IReadOnlySet<string> registeredFeatureIds)
+    {
+        ArgumentNullException.ThrowIfNull(corpusRoot);
+        ArgumentNullException.ThrowIfNull(repoRoot);
+        ArgumentNullException.ThrowIfNull(registeredFeatureIds);
+
+        IReadOnlyList<CorpusEntry> entries = CorpusScanner.Scan(corpusRoot);
+        var diagnostics = new List<HarnessDiagnostic>();
+
+        // Rule 1's uniqueness half spans both tiers, so it needs the ids already seen. Keyed on the
+        // id as the sidecar declares it, so two entries claiming one id collide even when their
+        // directories differ.
+        var claimed = new Dictionary<string, string>(StringComparer.Ordinal);
+        int accepted = 0;
+
+        foreach (CorpusEntry entry in entries)
+        {
+            int before = diagnostics.Count;
+            ValidateEntry(entry, repoRoot, registeredFeatureIds, claimed, diagnostics);
+            if (diagnostics.Count == before)
+            {
+                accepted++;
+            }
+        }
+
+        return new Result(diagnostics, entries.Count, accepted);
+    }
+
+    private static void ValidateEntry(
+        CorpusEntry entry,
+        string repoRoot,
+        IReadOnlySet<string> registeredFeatureIds,
+        Dictionary<string, string> claimed,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        if (!File.Exists(entry.SidecarPath))
+        {
+            diagnostics.Add(Hrn.Sidecar(entry.RelativePath, CorpusScanner.SidecarFileName + " is missing"));
+            return;
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(entry.SidecarPath);
+        }
+        catch (IOException ex)
+        {
+            diagnostics.Add(Hrn.Sidecar(entry.RelativePath, "cannot be read — " + ex.Message));
+            return;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            diagnostics.Add(Hrn.Sidecar(entry.RelativePath, "cannot be read — " + ex.Message));
+            return;
+        }
+
+        CorpusMetaReader.Result read = CorpusMetaReader.Read(text);
+        if (read.Meta is null)
+        {
+            foreach (string reason in read.Reasons)
+            {
+                diagnostics.Add(Hrn.Sidecar(entry.RelativePath, reason));
+            }
+
+            return;
+        }
+
+        CorpusMeta meta = read.Meta;
+
+        RuleOneIdentity(entry, meta, claimed, diagnostics);
+        RuleTwoWorkbookHash(entry, meta, diagnostics);
+        RuleThreeFeatureTags(meta, registeredFeatureIds, diagnostics);
+        RulesFourAndFivePermission(entry, meta, repoRoot, diagnostics);
+    }
+
+    /// <summary>Rule 1 — the id's shape, its tier, its directory, and its uniqueness.</summary>
+    private static void RuleOneIdentity(
+        CorpusEntry entry,
+        CorpusMeta meta,
+        Dictionary<string, string> claimed,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        if (!IsWellFormedId(meta.Id))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 1: id '" + meta.Id + "' does not match ^(PUB|CNF)-\\d{4}$"));
+        }
+        else if (!meta.Id.StartsWith(entry.RequiredIdPrefix, StringComparison.Ordinal))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 1: id '" + meta.Id + "' does not carry the '" + entry.RequiredIdPrefix
+                    + "' prefix of the " + Tier(entry.Tier) + " tier"));
+        }
+
+        // FS-13 §1.1 makes the blob prefix the file's id, so the directory name is not an
+        // independent fact about the entry — it IS the id, and a sidecar that disagrees means one of
+        // the two is about a different file.
+        if (!string.Equals(meta.Id, entry.DirectoryName, StringComparison.Ordinal))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 1: id '" + meta.Id + "' does not match its directory '" + entry.DirectoryName
+                    + "' (§1.1: the blob prefix is the id)"));
+        }
+
+        if (claimed.TryGetValue(meta.Id, out string? earlier))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 1: id '" + meta.Id + "' is already claimed by " + earlier
+                    + " — ids are unique across both tiers"));
+        }
+        else
+        {
+            claimed[meta.Id] = entry.RelativePath;
+        }
+    }
+
+    /// <summary>Rule 2 — the recorded hash against the workbook bytes; §1.4 against its length.</summary>
+    private static void RuleTwoWorkbookHash(
+        CorpusEntry entry,
+        CorpusMeta meta,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        if (!IsSha256Hex(meta.Sha256))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: sha256 '" + meta.Sha256 + "' is not 64 hexadecimal characters"));
+            return;
+        }
+
+        var workbook = new FileInfo(entry.WorkbookPath);
+        if (!workbook.Exists)
+        {
+            // FS-13 OPEN-9's documented fallback. §1.3 states the consequence of a sidecar without a
+            // workbook nowhere, and rule 2 cannot be evaluated at all without the bytes, so the
+            // sidecar is not valid FOR THIS ENTRY and the run fails. Reported rather than skipped:
+            // a corpus that quietly shrinks is the failure mode §1.3 exists to prevent.
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: " + CorpusScanner.WorkbookFileName
+                    + " is missing, so the recorded sha256 cannot be verified (FS-13 OPEN-9)"));
+            return;
+        }
+
+        string actual;
+        try
+        {
+            using FileStream stream = workbook.OpenRead();
+            actual = Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        catch (IOException ex)
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: " + CorpusScanner.WorkbookFileName + " cannot be read — " + ex.Message));
+            return;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: " + CorpusScanner.WorkbookFileName + " cannot be read — " + ex.Message));
+            return;
+        }
+
+        // Case-insensitive: FS-13 writes the example hash in lower case but states no canonical
+        // case, and inventing one here would fail a sidecar that records the right bytes.
+        if (!string.Equals(actual, meta.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "rule 2: sha256 records " + meta.Sha256 + " but "
+                    + CorpusScanner.WorkbookFileName + " hashes to " + actual));
+        }
+
+        SizeClass measured = SizeClasses.Classify(workbook.Length);
+        if (measured != meta.SizeClass)
+        {
+            // FS-13 OPEN-10's documented fallback. §1.4 defines the bands; §1.3's rule list does not
+            // say who checks the declaration against them. Left unchecked the field is decoration,
+            // and it is the field the run budget is planned from.
+            diagnostics.Add(Hrn.Sidecar(
+                entry.RelativePath,
+                "§1.4: sizeClass declares " + meta.SizeClass + " but "
+                    + CorpusScanner.WorkbookFileName + " is "
+                    + workbook.Length.ToString(CultureInfo.InvariantCulture) + " bytes, which is "
+                    + measured + " (FS-13 OPEN-10)"));
+        }
+    }
+
+    /// <summary>Rule 3 — every feature tag is in the registry, else HRN006.</summary>
+    private static void RuleThreeFeatureTags(
+        CorpusMeta meta,
+        IReadOnlySet<string> registeredFeatureIds,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        foreach (string tag in meta.Features)
+        {
+            if (!registeredFeatureIds.Contains(tag))
+            {
+                diagnostics.Add(Hrn.UnknownTag(tag, meta.Id));
+            }
+        }
+    }
+
+    /// <summary>Rules 4 and 5 — the permission evidence each <c>source.kind</c> requires.</summary>
+    private static void RulesFourAndFivePermission(
+        CorpusEntry entry,
+        CorpusMeta meta,
+        string repoRoot,
+        List<HarnessDiagnostic> diagnostics)
+    {
+        switch (meta.Source.Kind)
+        {
+            case SourceKind.Contributed:
+                if (meta.Source.PermissionRef is not { } contributedRef)
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 4: source.kind is contributed, which requires source.permissionRef"));
+                    break;
+                }
+
+                // Repo-relative, per §1.5's `legal/permissions/`. The tree does not exist in this
+                // repo yet and no contributed file does either; when the first one arrives, this is
+                // the check that requires its evidence to arrive with it.
+                if (!File.Exists(RepoLocator.Absolute(repoRoot, contributedRef)))
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 4: source.permissionRef '" + contributedRef
+                            + "' names no file under the repo root"));
+                }
+
+                break;
+
+            case SourceKind.Confidential:
+                // §1.3 rule 4 asks for a different check on this half: the document is "present in
+                // the confidential legal store", which §1.6 places in a separate container this
+                // process cannot see. So presence of the reference is all `validate` can assert, and
+                // asserting more would be a check that passes by pretending.
+                if (meta.Source.PermissionRef is null)
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 4: source.kind is confidential, which requires source.permissionRef"
+                            + " naming the document in the confidential legal store"));
+                }
+
+                break;
+
+            case SourceKind.PublicLicence:
+                if (meta.Source.Url is null)
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 5: source.kind is public-licence, which requires source.url"));
+                }
+
+                if (meta.Source.Licence is not { } licence)
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 5: source.kind is public-licence, which requires an SPDX source.licence"
+                            + " from " + string.Join(", ", ApprovedRedistributionLicences)));
+                }
+                else if (!ApprovedRedistributionLicences.Contains(licence, StringComparer.Ordinal))
+                {
+                    diagnostics.Add(Hrn.Sidecar(
+                        entry.RelativePath,
+                        "rule 5: source.licence '" + licence + "' is not on the approved"
+                            + " redistribution list (" + string.Join(", ", ApprovedRedistributionLicences)
+                            + ")"));
+                }
+
+                break;
+
+            case SourceKind.Synthetic:
+            default:
+                // Authored by us: §1.5's permission evidence has nothing to prove.
+                break;
+        }
+    }
+
+    /// <summary>Whether an id matches <c>^(PUB|CNF)-\d{4}$</c>.</summary>
+    /// <param name="id">The candidate.</param>
+    /// <returns><see langword="true"/> when the shape holds.</returns>
+    /// <remarks>
+    /// Hand-checked rather than a <c>Regex</c>: the shape is four characters and four digits, and
+    /// <c>tests/Rendlio.Cli.Tests/RegexMatchTimeoutPolicyTests</c> is a standing reminder that a
+    /// regex in this tree is a decision with a policy attached to it.
+    /// </remarks>
+    internal static bool IsWellFormedId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        if (id.Length != 4 + IdDigits)
+        {
+            return false;
+        }
+
+        if (!id.StartsWith("PUB-", StringComparison.Ordinal) && !id.StartsWith("CNF-", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        for (int index = 4; index < id.Length; index++)
+        {
+            if (!char.IsAsciiDigit(id[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether a recorded hash is 64 hexadecimal characters.</summary>
+    /// <param name="value">The recorded <c>sha256</c>.</param>
+    /// <returns><see langword="true"/> when it could be a SHA-256 in hex.</returns>
+    internal static bool IsSha256Hex(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (value.Length != 64)
+        {
+            return false;
+        }
+
+        foreach (char character in value)
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string Tier(CorpusTier tier) =>
+        tier == CorpusTier.Public ? CorpusScanner.PublicTierDirectory : CorpusScanner.ConfidentialTierDirectory;
+}

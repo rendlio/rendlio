@@ -50,6 +50,13 @@ corpus/                       # LOCAL working mirror of the blob containers — 
 spec/
   corpus-baseline.json        # per-file band baseline used by the nightly gate (§4.2) — committed
   corpus-waivers.yaml         # recorded regression waivers (§4.2) — committed
+  harness-config.yaml         # the pins a run may not choose for itself — committed. Holds the one
+                              # current oracle build + channel (§2.3), the active candidate font
+                              # profiles (§2.5), the three paths below, the fixed --reference-date
+                              # every candidate render is given (FS-10; FS-04 §5.7), and the rubric
+                              # version + signature date the scoring verbs check before emitting a
+                              # score. No secret, SAS token or storage key, ever: the containers are
+                              # reached with the workflow's federated OIDC identity.
 oracle/                       # oracle PDFs, keyed by Excel build (§2.3) — blob container `corpus-public`, prefix oracle/ (git-ignored locally)
   16.0.19029.20144-MEC/
     PUB-0001.pdf
@@ -311,6 +318,18 @@ Harness process exit codes (distinct from engine exit codes): 0 = pass, 1 = gate
 | `harness competitors [--name <n>]` | Competitor runs (§6) |
 | `harness export-benchmarks` | Aggregate to `data/benchmarks/` (§5) |
 
+Two options are global rather than verb-specific, so they are not rows of the table above; every verb
+accepts both. `--corpus <dir>` overrides the corpus root, which otherwise comes from `paths.corpus`
+in `spec/harness-config.yaml`; `--repo-root <dir>` overrides the walk that locates `rendlio.sln`.
+`--help` prints the grammar and exits 0. A command line that does not parse is an infrastructure
+error (exit 2 per §4.2) and never a gate failure: the corpus has said nothing.
+
+The grammar is settled once, complete. A verb whose work has not landed still parses and routes, and
+exits 2 naming itself — a dispatcher grown a verb at a time answers `harness rebaseline` with
+"unknown verb", which reads exactly like a typo. The implementation lives in
+`tests/Rendlio.Harness.Cli` (assembly `harness`); its README records the choices this section
+delegates.
+
 ---
 
 ## Feature registry entries
@@ -391,3 +410,5 @@ Harness self-test fixtures live under `spec/fixtures/HARNESS/` (directory reserv
 | OPEN-6 | Competitor list + EULA benchmark-clause clearance (candidates: LibreOffice headless, Aspose.Cells, Syncfusion XlsIO, GemBox.Spreadsheet, SpreadsheetGear) | Legal review per COR-30/GOV-03 of each licence's benchmark-publication terms; record cleared set + basis in `legal/benchmark-clearance.md` |
 | OPEN-7 | SSIM parameter sensitivity vs the fixed 0.97 floor (window size, σ) | Parameter sweep over 50 seed pairs with known-good and known-bad renders; confirm the floor separates them; fix parameters in harness config (the RUBRIC floor itself does not move) |
 | OPEN-8 | Oracle VM interactive-session reliability (auto-logon persistence, lock/screensaver suppression, update reboots) | 72-hour soak test of the runner across forced reboots; document the surviving configuration in `docs/ops/oracle-rig.md` |
+| OPEN-9 | Which code a corpus entry gets when `meta.yaml` is present and `workbook.xlsx` is not. §1.3 states the mirror case (a file without a sidecar) and not this one. **Documented fallback, implemented:** HRN005 against the entry, reason "workbook.xlsx is missing, so the recorded sha256 cannot be verified" — rule 2 cannot be evaluated without the bytes, so the sidecar is not valid *for that entry*; the entry is excluded and the run fails, matching §1.3's consequence. The message names meta.yaml, which is the wording that would be wrong if this were settled the other way. | Decide at first corpus intake (§1.5), when it is known whether the case arises from a partial blob fetch (infrastructure, arguably exit 2) or from an authoring mistake (a gate failure). If the former, this wants a code of its own in the Warning-codes table rather than HRN005's wording stretched over it. |
+| OPEN-10 | Whether `harness validate` enforces that the declared `sizeClass` agrees with the workbook's length. §1.4 defines the four bands; §1.3's rule list does not name a rule for the declaration. **Documented fallback, implemented:** a disagreement is HRN005 with the declared band, the measured length and the band it falls in. Unenforced the field is decoration, and it is the field a run budget is planned from. | Confirm at the first ≥100-file corpus (§1.7): if the field turns out to be derivable rather than declared, the sidecar drops it and this rule with it; if it stays declared, add it to §1.3's numbered rules as rule 6 so it is no longer riding on HRN005 by inference. |

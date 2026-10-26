@@ -1,0 +1,201 @@
+namespace Rendlio.Harness.Cli.Tests;
+
+/// <summary>
+/// <c>spec/harness-config.yaml</c> — that it loads, that the two deliberately-unset pins are still
+/// unset, and that the values it repeats from other documents still agree with them.
+/// </summary>
+public sealed class ConfigTests
+{
+    private const string Rubric = "docs/RUBRIC.md";
+
+    private static HarnessConfig Committed
+    {
+        get
+        {
+            HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+            loaded.Findings.ShouldBeEmpty();
+            return loaded.Config.ShouldNotBeNull();
+        }
+    }
+
+    [Fact]
+    public void The_committed_config_loads()
+    {
+        Committed.Version.ShouldBe(HarnessConfigReader.SupportedVersion);
+    }
+
+    [Fact]
+    public void The_oracle_pin_is_unset_because_the_rig_is_not_registered()
+    {
+        // FS-13 §2.1 registers the machine, its Windows build, and its Excel build + channel in
+        // docs/ops/oracle-rig.md, and §2.3 copies the last two here. Nothing is registered yet.
+        // A plausible-looking build number would be indistinguishable from a measured one — and
+        // §2.3 makes scoring against an unpinned build HRN003, which is exactly what a fabricated
+        // value would hide.
+        //
+        // When the rig IS registered this test changes to assert the pin matches the ops record.
+        // It is not a test to delete: it is the one that says which state the repo is in.
+        Committed.Oracle.Build.ShouldBeNull();
+        Committed.Oracle.Channel.ShouldBeNull();
+        Committed.Oracle.IsPinned.ShouldBeFalse();
+        Committed.Oracle.BaselineDirectory.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_pinned_oracle_names_the_directory_fs13_keys_baselines_on()
+    {
+        // §2.3's worked example, exercised on the type rather than committed as data.
+        var pinned = new OraclePin("16.0.19029.20144", "MEC");
+
+        pinned.IsPinned.ShouldBeTrue();
+        pinned.BaselineDirectory.ShouldBe("16.0.19029.20144-MEC");
+    }
+
+    [Fact]
+    public void The_rubric_is_recorded_as_unsigned_while_its_signature_rows_are_blank()
+    {
+        // RUBRIC §12 carries three signature rows. No scoring output may exist before all three, so
+        // the harness records the fact rather than assuming it.
+        string rubric = File.ReadAllText(Absolute(Rubric));
+        int section = rubric.IndexOf("## 12. Signature", StringComparison.Ordinal);
+        section.ShouldBeGreaterThan(-1, $"{Rubric} has no '## 12. Signature' heading.");
+
+        bool blank = rubric[section..].Contains("| ______________________ |", StringComparison.Ordinal);
+
+        Committed.Rubric.IsSigned.ShouldBe(
+            !blank,
+            blank
+                ? $"{Rubric} §12 still has blank signature rows, so rubric.signedDate must stay null."
+                : $"{Rubric} §12 has been signed — record the date in spec/harness-config.yaml.");
+    }
+
+    [Fact]
+    public void The_rubric_version_matches_the_rubric_document()
+    {
+        // The version travels into every score.json (FS-13 §3.1 RubricVersion) and into the
+        // scoreboard. Two copies of a version number is one copy too many unless something checks
+        // them.
+        string header = File.ReadAllText(Absolute(Rubric))
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n')
+            .First(line => line.StartsWith("**Version:**", StringComparison.Ordinal));
+
+        header.ShouldContain(Committed.Rubric.Version);
+    }
+
+    [Fact]
+    public void The_font_profiles_are_the_two_fs13_defines()
+    {
+        Committed.FontProfiles.ShouldBe(["ms-fonts", "ofl-only"], ignoreOrder: false);
+        HarnessConfigReader.KnownFontProfiles.ShouldBe(["ms-fonts", "ofl-only"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void The_paths_are_the_fs13_layout_and_the_two_git_ignored_ones_are_ignored()
+    {
+        Committed.Paths.Corpus.ShouldBe("corpus");
+        Committed.Paths.Oracle.ShouldBe("oracle");
+        Committed.Paths.Runs.ShouldBe("runs");
+
+        // The corpus is real-world workbooks we have no right to publish and the oracle renders are
+        // real Excel output; both are the project's moat (FS-13 §1.1, URS SEC-07). A committed one
+        // would be a licensing incident, not a mistake.
+        string gitignore = File.ReadAllText(Absolute(".gitignore"));
+        gitignore.ShouldContain("corpus/");
+        gitignore.ShouldContain("/oracle/");
+        gitignore.ShouldContain("/runs/");
+    }
+
+    [Fact]
+    public void The_reference_date_is_the_deterministic_anchor_fs04_already_defines()
+    {
+        // FS-04 §5.7: with no --reference-date, a --deterministic run anchors to 2000-01-01, and
+        // FS-13 §3 step 1 renders with --deterministic. Stating it here rather than defaulting to it
+        // is what keeps a clock out of this project.
+        Committed.ReferenceDate.ShouldBe(new DateOnly(2000, 1, 1));
+
+        File.ReadAllText(Absolute("docs/FS/FS-04-conditional-formatting.md"))
+            .ShouldContain("in `--deterministic` mode 2000-01-01");
+    }
+
+    [Fact]
+    public void No_secret_shaped_value_is_in_the_committed_config()
+    {
+        // The file is committed and the repo goes public at M2. The corpus containers are reached
+        // with the nightly workflow's federated OIDC identity, so there is nothing here to leak —
+        // which is a property worth asserting rather than remembering.
+        string text = File.ReadAllText(Absolute("spec/harness-config.yaml"));
+
+        foreach (string shape in new[]
+        {
+            "AccountKey",
+            "sig=",
+            "sv=20",
+            "DefaultEndpointsProtocol",
+            "SharedAccessSignature",
+            "client_secret",
+        })
+        {
+            text.ShouldNotContain(shape, Case.Insensitive);
+        }
+    }
+
+    [Fact]
+    public void A_config_naming_an_undefined_font_profile_is_rejected()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("  - ofl-only", "  - ofl-onlt", StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("ofl-onlt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_pinning_half_an_oracle_is_rejected()
+    {
+        // A build with no channel names a directory §2.3 cannot spell; a channel with no build is a
+        // claim about a rig nobody registered.
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("  build: null", "  build: 16.0.19029.20144", StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("pins only half the oracle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_undeclared_config_key_is_rejected()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(Valid() + "ssimFloor: 0.97\n");
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("'ssimFloor'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_of_another_schema_version_is_rejected_rather_than_read_anyway()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read(
+            Valid().Replace("version: 1\n", "version: 2\n", StringComparison.Ordinal));
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldContain(finding => finding.Contains("declares version 2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_config_that_will_not_parse_names_the_line()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Read("version: 1\noracle: \"never closed\n");
+
+        loaded.Config.ShouldBeNull();
+        loaded.Findings.ShouldHaveSingleItem();
+        loaded.Findings[0].ShouldContain("line ");
+    }
+
+    /// <summary>The committed file's text — the starting point every negative case breaks one line of.</summary>
+    private static string Valid() =>
+        File.ReadAllText(Absolute("spec/harness-config.yaml"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private static string Absolute(string relativePath) =>
+        Path.Combine(TestCorpus.RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+}

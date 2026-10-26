@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Suite for tests/Rendlio.Harness.Cli. The tool is driven in-process (Program.Run) so assertions
+    can see the exact bytes it writes, and temp trees stand in for a corpus — the corpus is not in
+    this repo and never will be (FS-13 §1.1). The same arrangement tools/test-gate.Tests,
+    tools/sec-status.Tests and tools/gen-features.Tests use.
+
+    Two suites here deliberately read committed files rather than temp trees: FixtureTests drives
+    spec/fixtures/HARNESS/harness-meta-invalid, and HrnTableTests / ConfigTests hold the code against
+    docs/FS/FS-13-corpus-oracle-harness.md and docs/RUBRIC.md. A table that IS the contract has to be
+    asserted against the document that states it, or the code quietly becomes the source of truth.
+
+    The reference to src/Rendlio.Report is test-only and exists for exactly one assertion: that the
+    harness's view of spec/features.yaml equals the engine's generated Features.All. Nothing in the
+    tool references it, which is what keeps HRN codes structurally unable to reach a compat report.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- DeterminismTests forces de-DE and tr-TR to prove that neither the ordinal entry sort nor
+         any count in a diagnostic ever reads the current culture. The repo-wide
+         InvariantGlobalization would turn both into the invariant culture and make those assertions
+         vacuous, so this project opts out — the same reason test-gate.Tests does. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rendlio.Harness.Cli\Rendlio.Harness.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Rendlio.Report\Rendlio.Report.csproj" />
+  </ItemGroup>
+
+</Project>
