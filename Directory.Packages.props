@@ -84,6 +84,39 @@
          by the first run of tools/licence-gate (DEP003 on the pin); the licence check
          for the real package is recorded in spec/dependency-policy.json. -->
     <PackageVersion Include="PdfPig" Version="0.1.15" />
+    <!-- MIT. PDF *rasterisation* (pdfium) for the FS-13 §3 step 2 diff pipeline, in
+         tests/Rendlio.Harness ONLY. Full licence chain of the native binaries —
+         per component, with each one's attribution duty — in
+         docs/adr/012-pdfium-rasteriser-licence-chain.md, which resolves FS-13 OPEN-1.
+         The package id is `PDFtoImage` (author David Sungaila), verified against
+         nuget.org the way the PdfPig pin above had to be.
+
+         5.1.1 and NOT the latest 5.4.0, deliberately: PDFtoImage takes SkiaSharp as a
+         hard dependency, CentralPackageTransitivePinningEnabled means one SkiaSharp
+         version for the whole tree, and 5.3.0+ raise its floor to 4.150.1. Taking the
+         latest would let a harness-only test package force a SkiaSharp 3.x -> 4.x major
+         bump on the ENGINE (src/Rendlio.Text, src/Rendlio.Render.Png). 5.1.1 is the
+         newest release satisfied by the 3.119.0 pin already above; even 5.2.x rewrites
+         the locked graph of three src/ projects. Moving off it is a change to the
+         engine's SkiaSharp, with the PNG goldens re-read, not a dependency bump. -->
+    <PackageVersion Include="PDFtoImage" Version="5.1.1" />
+    <!-- Apache-2.0 (the packager's build scripts; the binaries inside are upstream
+         pdfium — BSD-3-Clause AND Apache-2.0 — plus FreeType, libjpeg-turbo, OpenJPEG,
+         zlib, ICU, lcms2, AGG, Abseil and libc++. Enumerated from the shipped natives,
+         not from upstream docs, in ADR-012 §"Per-component licence table".) Pinned
+         centrally so a pdfium bump is a visible one-line diff and never arrives
+         silently through PDFtoImage's floor: a bump can move antialiasing by a pixel,
+         which is a corpus-wide re-baseline of the FS-13 diff pipeline. -->
+    <PackageVersion Include="bblanchon.PDFium.Linux" Version="139.0.7215" />
+    <PackageVersion Include="bblanchon.PDFium.Win32" Version="139.0.7215" />
+    <PackageVersion Include="bblanchon.PDFium.macOS" Version="139.0.7215" />
+    <!-- MIT / Apache-2.0. Dead weight on the win/linux RIDs the harness runs on, and
+         not declinable: PDFtoImage 5.1.1's non-browser dependency group has not yet
+         been split, so both arrive with it. Sungaila.PDFium.BlazorWebAssembly is a
+         SECOND, older pdfium build (134.0.6982) — attested in ADR-012 for that reason.
+         Both disappear at 5.2.1, which splits the browser target framework out. -->
+    <PackageVersion Include="SkiaSharp.NativeAssets.WebAssembly" Version="3.119.0" />
+    <PackageVersion Include="Sungaila.PDFium.BlazorWebAssembly" Version="134.0.6982" />
     <!-- MIT. AFL++/libFuzzer bridge for tests/Rendlio.Fuzz ONLY (FS-12 §14.1).
          Licence check recorded in docs/adr/005-sharpfuzz-fuzzing.md. The harness is
          a console app that is never packed and never referenced from src/ — the
