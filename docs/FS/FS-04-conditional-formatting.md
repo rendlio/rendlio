@@ -129,7 +129,7 @@ Blank test: cell is Blank, or is Text consisting solely of U+0020 characters (in
 
 ### 5.4 duplicateValues / uniqueValues
 
-Scope: the rule's own range union. Key per cell: Text → `"T:" + caseFold(s)`; Number → `"N:" + v.ToString("G15", invariant)` (15-significant-digit equality); Boolean → `"B:TRUE"/"B:FALSE"`. Blank and Error cells are never counted and never match. duplicateValues matches cells whose key occurs ≥2 times; uniqueValues matches key count == 1. Number never equals Text ("1" ≠ 1 — see Open 4).
+Scope: the rule's own range union. Key per cell: Text → `"T:" + caseFold(s)`; Number → `"N:" + v.ToString("G15", invariant)` (15-significant-digit equality); Boolean → `"B:TRUE"/"B:FALSE"`. **The text key is a sketch of "group case-insensitively", not an instruction to materialise a folded string** — group through the shared comparer instead (`Rendlio.Layout.CfTextFold.Comparer`). Open 12 records the measurement: the only candidate fold-to-string primitive, `ToUpperInvariant`, answers differently under ICU and under globalization-invariant mode, so a materialised key would make duplicate detection depend on how the host runtime was built and break FS-00 §3 R4. The comparison itself answers the same in both. Blank and Error cells are never counted and never match. duplicateValues matches cells whose key occurs ≥2 times; uniqueValues matches key count == 1. Number never equals Text ("1" ≠ 1 — see Open 4).
 
 ### 5.5 top10
 
