@@ -68,7 +68,7 @@ public sealed class Adr012RasteriserPinTests
         // an attestation against a file nobody opened.
         Assert.Contains($"nuspec {pin}:", Evidence("PDFtoImage"), StringComparison.Ordinal);
 
-        // FS-13 §3 step 2 is the normative renderer sentence an implementer reads.
+        // FS-13 §3 step 2 is the normative renderer sentence the diff pipeline is built from.
         Assert.Contains(pin, Step2(), StringComparison.Ordinal);
     }
 
@@ -185,8 +185,8 @@ public sealed class Adr012RasteriserPinTests
         Assert.Contains(Harness, open1, StringComparison.Ordinal);
 
         // The register is not the only place that called the chain unaudited. §3 step 2 named
-        // OPEN-1 in the normative sentence, and that is the copy an implementer of the diff
-        // pipeline actually reads.
+        // OPEN-1 in the normative sentence, and that is the copy whoever builds the diff pipeline
+        // actually reads.
         Assert.Contains(Adr, Step2(), StringComparison.Ordinal);
         Assert.DoesNotContain("licence chain audit is OPEN-1", Read(Fs13), StringComparison.Ordinal);
     }
