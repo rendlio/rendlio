@@ -44,6 +44,42 @@ internal readonly record struct DecoratedRun(
     CellContentSpan ContentSpan);
 
 /// <summary>
+/// Which kinds of rule FS-06 §8 actually drew — what §8's report is a claim about.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Drawn, and not asked for.</b> The two are different facts about one run, and neither stands in
+/// for the other: a rule that would paint nothing is not emitted
+/// (<see cref="DecorationGeometry.Append"/>), and the two halves of a run's request are dropped
+/// independently — a face stating <c>OS/2.yStrikeoutSize</c> 0 draws the run's underline and no
+/// strike, and an accounting kind over a <see cref="CellContentSpan.Unavailable"/> span draws the
+/// run's strike and no underline. So the answer is one flag per kind, taken in the branch that
+/// appended the rectangle: a count of the ops a run added cannot say <em>which</em> of the two
+/// survived, and what the run asked for cannot say either. FS-09 §6's <c>rendered</c> is the claim
+/// that a feature was drawn at a location, so either substitute makes that claim about a cell where
+/// the feature drew nothing.
+/// </para>
+/// <para>
+/// <see cref="Or"/> because the unit widens on the way to the report — rule, run, segment, cell —
+/// while the claim does not: a cell is underlined if any run of any of its segments drew an
+/// underline (<see cref="TextDecorator"/>).
+/// </para>
+/// </remarks>
+/// <param name="Underline">Whether an underline rule was emitted.</param>
+/// <param name="Strike">Whether a strikethrough rule was emitted.</param>
+internal readonly record struct DrawnKinds(bool Underline, bool Strike)
+{
+    /// <summary>Nothing drawn — where an accumulation over runs or segments starts.</summary>
+    internal static DrawnKinds None => default;
+
+    /// <summary>The kinds either of two units drew.</summary>
+    /// <param name="other">The other unit's kinds.</param>
+    /// <returns>The union of the two.</returns>
+    internal DrawnKinds Or(DrawnKinds other) =>
+        new(Underline || other.Underline, Strike || other.Strike);
+}
+
+/// <summary>
 /// FS-06 §8's geometry table: the rectangles one decorated run becomes, in the segment's own
 /// coordinates and in the y-down convention FS-00 §6 fixes.
 /// </summary>
@@ -219,16 +255,23 @@ internal static class DecorationGeometry
     /// arise: <see cref="CellContentSpan"/> and the advance are non-negative at the boundary, and
     /// <c>t</c> has a positive floor.
     /// </para>
+    /// <para>
+    /// <b>Which of them survived is the return value</b>, and it is returned rather than inferred
+    /// because this switch is the only place that knows: the caller's report is about what was drawn
+    /// (<see cref="DrawnKinds"/>), and from outside, a run that asked for an underline and a strike
+    /// and appended one rectangle is indistinguishable from one that appended the other.
+    /// </para>
     /// </remarks>
     /// <param name="into">The op list to append to, already carrying the run's <c>text</c> ops.</param>
     /// <param name="decoration">What the run asks for.</param>
     /// <param name="metrics">FS-06 §5's metrics of the face the rules are measured from.</param>
     /// <param name="run">Where and at what size the run's glyphs were drawn.</param>
+    /// <returns>Which kinds of rule were emitted — not which were asked for.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="decoration"/>'s <see cref="RunDecoration.Underline"/> is not one of the five
     /// <c>ST_UnderlineValues</c>.
     /// </exception>
-    internal static void Append(
+    internal static DrawnKinds Append(
         List<IrOp> into,
         RunDecoration decoration,
         FontMetrics metrics,
@@ -240,18 +283,22 @@ internal static class DecorationGeometry
         double pos = Math.Abs(metrics.UnderlinePos) * run.SizePt;
         double t = Math.Max(metrics.UnderlineThickness * run.SizePt, MinimumUnderlineThicknessPt);
 
+        // Each branch answers for itself whether it drew: |= and not `underlined || Rule(…)`, which
+        // would stop calling Rule — and so stop appending the second rule — the moment the first
+        // one had drawn.
+        bool underlined = false;
         switch (decoration.Underline)
         {
             case UnderlineKind.None:
                 break;
 
             case UnderlineKind.Single:
-                Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
+                underlined = Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
                 break;
 
             case UnderlineKind.Double:
-                Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
-                Rule(
+                underlined = Rule(into, run, run.XPt, run.AdvancePt, run.YBaselinePt + pos, t);
+                underlined |= Rule(
                     into,
                     run,
                     run.XPt,
@@ -261,12 +308,24 @@ internal static class DecorationGeometry
                 break;
 
             case UnderlineKind.SingleAccounting:
-                Rule(into, run, AccountingXPt(run), AccountingWidthPt(run), AccountingYPt(run, pos, t), t);
+                underlined = Rule(
+                    into,
+                    run,
+                    AccountingXPt(run),
+                    AccountingWidthPt(run),
+                    AccountingYPt(run, pos, t),
+                    t);
                 break;
 
             case UnderlineKind.DoubleAccounting:
-                Rule(into, run, AccountingXPt(run), AccountingWidthPt(run), AccountingYPt(run, pos, t), t);
-                Rule(
+                underlined = Rule(
+                    into,
+                    run,
+                    AccountingXPt(run),
+                    AccountingWidthPt(run),
+                    AccountingYPt(run, pos, t),
+                    t);
+                underlined |= Rule(
                     into,
                     run,
                     AccountingXPt(run),
@@ -282,11 +341,13 @@ internal static class DecorationGeometry
                     "A run's underline must be one of the five ST_UnderlineValues (FS-01 §5).");
         }
 
+        bool struck = false;
         if (decoration.Strike)
         {
             // §8's strikethrough: above the baseline, which in a y-down system is a subtraction, and
-            // with no floor on the height — see the type's remarks.
-            Rule(
+            // with no floor on the height — see the type's remarks. So this is the one rule that a
+            // face can drop on its own, at any size, by stating a zero strikeout.
+            struck = Rule(
                 into,
                 run,
                 run.XPt,
@@ -294,6 +355,8 @@ internal static class DecorationGeometry
                 run.YBaselinePt - (metrics.StrikePos * run.SizePt),
                 metrics.StrikeThickness * run.SizePt);
         }
+
+        return new DrawnKinds(underlined, struck);
     }
 
     /// <summary>
@@ -334,7 +397,8 @@ internal static class DecorationGeometry
     /// <param name="widthPt">Width.</param>
     /// <param name="yPt">Top edge, y-down.</param>
     /// <param name="heightPt">Height.</param>
-    private static void Rule(
+    /// <returns><see langword="true"/> if a rect was appended — the one fact the report needs.</returns>
+    private static bool Rule(
         List<IrOp> into,
         DecoratedRun run,
         double xPt,
@@ -344,9 +408,10 @@ internal static class DecorationGeometry
     {
         if (widthPt <= 0.0 || heightPt <= 0.0)
         {
-            return;
+            return false;
         }
 
         into.Add(new IrFillRectOp(new IrRect(xPt, yPt, widthPt, heightPt), run.Rgba));
+        return true;
     }
 }
