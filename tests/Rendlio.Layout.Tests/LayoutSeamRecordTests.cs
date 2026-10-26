@@ -1,7 +1,9 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Rendlio.Ir;
+using Rendlio.Model;
 using Rendlio.NumberFormats;
+using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
 
@@ -20,7 +22,8 @@ public sealed class LayoutSeamRecordTests
     private const string Fs03 = "docs/FS/FS-03-layout-print.md";
 
     /// <summary>
-    /// Every type §13 declares as a record, with a canonical argument vector. The vectors are written
+    /// Every record this assembly exports, with a canonical argument vector — §13's eight, and the
+    /// five FS-04 §3's evaluation module publishes into the same assembly. The vectors are written
     /// out rather than generated so that the perturbation sweep below reads as data: each one is one
     /// plausible instance, and no value coincides with another of the same type in the same vector
     /// (which would make a transposition invisible).
@@ -54,6 +57,21 @@ public sealed class LayoutSeamRecordTests
             true,
             HeaderFooterSpec.Defaults,
         ]),
+
+        // FS-04 §3's records. FS-00 §4 puts conditional-format evaluation in LAYOUT, so they are
+        // exported from this assembly and are swept by the same three tests as §13's own.
+        (typeof(CfWarning), ["W2599", WarningSeverity.Error, "a template with one hole: {0}"]),
+        (typeof(CfFacetClaim), [CfFacet.Fill, Rule(2), DxfRecord.None]),
+        (typeof(CfDataBarPlan), [Rule(3), Bar(), 12.5]),
+        (typeof(CfIconPlan), [Rule(4), Icons(), 13.5]),
+        (typeof(CfResolvedFacets),
+        [
+            (CfRule[])[Rule(5)],
+            (CfFacetClaim[])[new CfFacetClaim(CfFacet.FontBold, Rule(6), DxfRecord.None)],
+            new CfDataBarPlan(Rule(7), Bar(), 14.5),
+            new CfIconPlan(Rule(8), Icons(), 15.5),
+            true,
+        ]),
     ];
 
     [Fact]
@@ -67,12 +85,24 @@ public sealed class LayoutSeamRecordTests
         // exercised by hand in its own test below. RenderOptions is not a positional record — it
         // validates, so it has a hand-written constructor — and it has its own tests for the same
         // reason.
+        //
+        // The filter is "is a record", and it used to be spelled "not an interface, not an enum"
+        // because that was the same set while this assembly held §13's eight records and nothing
+        // else. FS-04's evaluation module (FS-00 §4 puts CF in LAYOUT) publishes two static tables,
+        // a service class and a singleton beside its five records, and none of those four has a
+        // public constructor at all — so the canonical vector this test demands, and the
+        // member-by-member equality sweep it feeds, are unsatisfiable for them rather than merely
+        // unwritten. They are not thereby unswept: the sealed-and-immutable test below takes every
+        // exported type with no exclusions at all, which is the half of this contract a type
+        // without compiler-generated equality has. And narrowing cannot make this census vacuous —
+        // a filter that matched nothing would leave `published` empty against a Records table that
+        // is not, and fail here naming all thirteen.
         string[] excluded = [nameof(LayoutResult), nameof(RenderOptions)];
 
         string[] published =
         [
             .. typeof(ILayoutEngine).Assembly.GetExportedTypes()
-                .Where(static type => !type.IsInterface && !type.IsEnum)
+                .Where(IsRecord)
                 .Select(static type => type.Name)
                 .Where(name => !excluded.Contains(name, StringComparer.Ordinal))
                 .Order(StringComparer.Ordinal),
@@ -464,6 +494,80 @@ public sealed class LayoutSeamRecordTests
         UseFirstPageNumber: false,
         Hf: HeaderFooterSpec.Defaults);
 
+    /// <summary>
+    /// Whether the compiler generated value equality for this type — which is what the sweeps
+    /// perturb, and what "record" means to them. A record class carries the <c>&lt;Clone&gt;$</c>
+    /// copy method a <c>with</c> expression compiles to, whose name no hand-written member can take
+    /// because it is not a C# identifier; a record struct has no clone method but carries the same
+    /// generated <c>PrintMembers</c>. Over-matching is harmless — the type is then simply required
+    /// to bring a canonical vector — and under-matching cannot pass unnoticed, because the table
+    /// this feeds is compared against, and is not empty.
+    /// </summary>
+    private static bool IsRecord(Type type) =>
+        type.GetMethod(
+            "<Clone>$",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is not null
+        || type.GetMethod(
+            "PrintMembers",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is not null;
+
+    /// <summary>
+    /// A minimal <see cref="CfRule"/> as FS-01's reader produces one: <c>containsBlanks</c> is the
+    /// rule type that needs no operand, no text and no visual child, so the vector says nothing
+    /// beyond the shape. The priority is a parameter so two rules in the same vector differ.
+    /// </summary>
+    private static CfRule Rule(int priority) => new(
+        Priority: priority,
+        Type: CfRuleType.ContainsBlanks,
+        StopIfTrue: false,
+        DxfId: null,
+        Ranges: [new CellRange(new CellRef(1, 1), new CellRef(4, 2))],
+        Operator: null,
+        Text: null,
+        TimePeriod: null,
+        Rank: null,
+        Percent: false,
+        Bottom: false,
+        AboveAverage: false,
+        EqualAverage: false,
+        StdDev: null,
+        Operands: [],
+        ColorScale: null,
+        DataBar: null,
+        IconSet: null,
+        TwinId: null);
+
+    /// <summary>A <c>dataBar</c> spec at FS-04 §1's classic defaults, with an opaque fill.</summary>
+    private static DataBarSpec Bar() => new(
+        Min: new Cfvo(CfvoType.Min, null, false),
+        Max: new Cfvo(CfvoType.Max, null, false),
+        Fill: new Rgba(0x63_8E_C6_FFu),
+        MinLength: 10,
+        MaxLength: 90,
+        ShowValue: true,
+        Gradient: true,
+        Border: false,
+        BorderColor: null,
+        NegativeFill: null,
+        NegativeBorderColor: null,
+        AxisColor: null,
+        Direction: DataBarDirection.Context,
+        AxisPosition: DataBarAxisPosition.Automatic,
+        NegativeSameAsPositive: false,
+        NegativeBorderSameAsPositive: true);
+
+    /// <summary>An <c>iconSet</c> spec at §1's defaults, with the three cfvos a three-icon set carries.</summary>
+    private static IconSetSpec Icons() => new(
+        SetName: "3TrafficLights1",
+        Cfvos:
+        [
+            new Cfvo(CfvoType.Percent, 0.0, true),
+            new Cfvo(CfvoType.Percent, 33.0, true),
+            new Cfvo(CfvoType.Percent, 67.0, true),
+        ],
+        ShowValue: true,
+        Reverse: false);
+
     private static object Construct(Type type, object?[] arguments) =>
         type.GetConstructors().Single().Invoke(arguments);
 
@@ -481,6 +585,14 @@ public sealed class LayoutSeamRecordTests
         HeaderFooterSpec header => header with { OddHeader = header.OddHeader + "-perturbed" },
         ColMetric[] => new ColMetric[] { new(99, 1.0, true) },
         RowMetric[] => new RowMetric[] { new(99, 1.0, true, true) },
+        CfRule rule => rule with { Priority = rule.Priority + 1 },
+        DataBarSpec bar => bar with { MinLength = bar.MinLength + 1 },
+        IconSetSpec icons => icons with { SetName = icons.SetName + "-perturbed" },
+        DxfRecord dxf => dxf with { Font = DxfFont.None },
+        CfDataBarPlan plan => plan with { Value = plan.Value + 1.0 },
+        CfIconPlan plan => plan with { Value = plan.Value + 1.0 },
+        CfRule[] => new CfRule[] { Rule(99) },
+        CfFacetClaim[] => new CfFacetClaim[] { new(CfFacet.NumberFormat, Rule(99), DxfRecord.None) },
         _ when type.IsEnum => Enum.GetValues(type).Cast<object>().First(candidate => !candidate.Equals(value)),
         _ => throw new InvalidOperationException(
             $"No perturbation for '{type.Name}'. Add one rather than dropping the member from the "
