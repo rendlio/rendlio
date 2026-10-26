@@ -439,7 +439,7 @@ internal static class CfFixtures
     /// three spaces are blank; a non-breaking space (U+00A0), a tab and <c>" a "</c> are not. Those
     /// three are what separates §5.3's rule from <c>string.IsNullOrWhiteSpace</c>, which would
     /// swallow all of them.</para>
-    /// <para>The error half carries all nine kinds FS-04 §2 names. Six of the nine are literals
+    /// <para>The error half carries all nine kinds FS-04 §2 names. Two of the nine are literals
     /// desktop Excel will not load from a cached <c>t="e"</c> cell, which is why this workbook's
     /// ledger verdict is a declared refusal rather than an accident — see its README and
     /// <c>spec/fixtures/NUM/bool-error</c>, which is the same trade made for the same reason.
