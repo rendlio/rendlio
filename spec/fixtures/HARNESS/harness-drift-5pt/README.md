@@ -48,6 +48,7 @@ tokenisation question is a cluster this fixture would be arguing about instead o
 | `forbiddenCodes` `N-DRIFT` | The same observation must not also produce the MINOR. RUBRIC §11 rule 1: where several rules match one observation, record the highest severity only. A pipeline that emitted both would inflate every drifting file's MINOR count. |
 | `forbiddenCodes` `M-ROW-FLOW` | Relative vertical order is untouched and no region's line count changes; a horizontal shift is not a flow change. |
 | `forbiddenCodes` `M-SSIM-FLOOR` | Derived below. |
+| `forbiddenCodes` `M-COLOUR` | Moving a column moves ink inside the oracle's word boxes, so a mean CIEDE2000 over those text regions would be past 5.0. RUBRIC's colour rules are scoped to fills, chart and CF regions — `../README.md` §3 "Why no text row expects a colour finding" — and this page paints no fill, strokes no path and has no workbook behind it, so it has no probed region of those kinds at all. Without the scope, the drift rows could never be anything but MAJOR and this pair's twin could not be band A. |
 | `criticalCodes` `[]` | Every token matches, on the same page, in the same order. |
 | `verdict` band B, acceptable | RUBRIC §6: 0 CRITICAL, 1 MAJOR. RUBRIC §5 makes 1 MAJOR acceptable — which is worth noticing, because a 5 pt column shift is a real defect that the rubric deliberately does not treat as disqualifying. |
 

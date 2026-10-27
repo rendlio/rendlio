@@ -38,8 +38,21 @@ public sealed class HarnessFixtureManifestTests
     /// <summary>One row of FS-13's Fixtures table.</summary>
     private sealed record FsRow(string Id, string Exercises, string KeyAssertions);
 
+    /// <summary>RUBRIC §3.2 M4's threshold: a CF probe region above this is a MAJOR.</summary>
+    /// <remarks>
+    /// Lives here rather than in a fragment because it is the RUBRIC's number, not a fixture's — the
+    /// same reason the band derivation below recomputes RUBRIC §6 instead of trusting a stated
+    /// letter. A fragment states the value its own pair carries; this decides what that value means.
+    /// </remarks>
+    private const double CfColourErrorThreshold = 5.0;
+
     /// <summary>One constrained page of a fragment's <c>ssimPerPage</c>.</summary>
     private sealed record SsimBound(int Page, string Kind, double Value);
+
+    /// <summary>The colour error a fragment's probed region carries, and how far it may drift.</summary>
+    /// <param name="Expected">The pair's own mean CIEDE2000 over the region.</param>
+    /// <param name="Tolerance">How far an implementation may land from it.</param>
+    private sealed record ColourError(double Expected, double Tolerance);
 
     /// <summary>One <c>expected.score.json</c>, materialised.</summary>
     private sealed record Fragment(
@@ -51,7 +64,7 @@ public sealed class HarnessFixtureManifestTests
         int[] StepsSkipped,
         IReadOnlyList<SsimBound>? SsimPerPage,
         string? ProbeRegions,
-        double? RegionColourErrorAtLeast,
+        ColourError? RegionColourError,
         string[] CriticalCodes,
         string[] MajorCodes,
         string[] MinorCodesAtLeast,
@@ -376,12 +389,53 @@ public sealed class HarnessFixtureManifestTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
+    public void A_stated_colour_error_produces_the_finding_its_own_fragment_expects(string fixtureId)
+    {
+        Fragment fragment = Read(fixtureId);
+
+        // The same discipline as the band derivation: a fragment may not state a number that
+        // contradicts its own findings. RUBRIC §3.2 M4 fires on a CF probe region STRICTLY above
+        // 5.0, so an interval that reaches down to 5.0 or below is satisfiable in a state where M4
+        // does not fire — which would falsify the exhaustive majorCodes sitting beside it.
+        bool expectsCfVisual = fragment.MajorCodes.Contains("M-CF-VISUAL", StringComparer.Ordinal);
+
+        if (fragment.RegionColourError is not { } error)
+        {
+            expectsCfVisual.ShouldBeFalse(
+                $"{fixtureId} expects M-CF-VISUAL without stating the colour error that raises it.");
+            fragment.ProbeRegions.ShouldBeNull(
+                $"{fixtureId} names a probe-region file but constrains no colour over it.");
+            return;
+        }
+
+        error.Tolerance.ShouldBeGreaterThan(0.0, fixtureId);
+        fragment.ProbeRegions.ShouldNotBeNull(
+            $"{fixtureId} constrains a region colour error but names no region file to measure over.");
+
+        (error.Expected - error.Tolerance).ShouldBeGreaterThan(
+            CfColourErrorThreshold,
+            $"{fixtureId}: every value the fragment admits must be strictly above RUBRIC §3.2 M4's "
+                + "threshold, or the fragment could be satisfied while M-CF-VISUAL does not fire.");
+
+        expectsCfVisual.ShouldBeTrue(
+            $"{fixtureId} states a colour error past M4's threshold but does not expect M-CF-VISUAL.");
+    }
+
     [Fact]
     public void The_only_region_file_in_the_tree_is_the_shape_its_readme_documents()
     {
         Fragment fragment = Read(HarnessPairs.ColourDelta);
         fragment.ProbeRegions.ShouldBe(HarnessPairs.RegionsFileName);
-        fragment.RegionColourErrorAtLeast.ShouldBe(5.0, "RUBRIC §3.2 M4's threshold");
+
+        // The pair's OWN colour difference, not RUBRIC M4's threshold — FS-13 §Fixtures row 10 says
+        // CIEDE2000 ≈ 8 and this is where that 8 is committed. The tolerance is sized in the
+        // fixture's README: nine times the spread across the three legitimate D65 white points, and
+        // small enough that an implementation which reached for D50 instead (5.86) is rejected.
+        fragment.RegionColourError.ShouldNotBeNull();
+        fragment.RegionColourError.Expected.ShouldBe(8.0);
+        fragment.RegionColourError.Tolerance.ShouldBe(0.05);
 
         using var regions = JsonDocument.Parse(
             File.ReadAllText(
@@ -442,9 +496,7 @@ public sealed class HarnessFixtureManifestTests
             [.. root.GetProperty("stepsSkipped").EnumerateArray().Select(step => step.GetInt32())],
             ssim.ValueKind == JsonValueKind.Null ? null : [.. ssim.EnumerateArray().Select(Bound)],
             root.GetProperty("probeRegions").GetString(),
-            root.GetProperty("regionColourErrorAtLeast") is { ValueKind: JsonValueKind.Null }
-                ? null
-                : root.GetProperty("regionColourErrorAtLeast").GetDouble(),
+            ReadColourError(root.GetProperty("regionColourError")),
             Codes(root, "criticalCodes"),
             Codes(root, "majorCodes"),
             Codes(root, "minorCodesAtLeast"),
@@ -455,6 +507,16 @@ public sealed class HarnessFixtureManifestTests
             verdict.GetProperty("band").GetString() ?? string.Empty,
             verdict.GetProperty("acceptable").GetBoolean());
     }
+
+    /// <summary>Reads the <c>regionColourError</c> object, or null where a row constrains none.</summary>
+    /// <param name="element">The property's value.</param>
+    /// <returns>The stated colour error, or null.</returns>
+    private static ColourError? ReadColourError(JsonElement element) =>
+        element.ValueKind == JsonValueKind.Null
+            ? null
+            : new ColourError(
+                element.GetProperty("expected").GetDouble(),
+                element.GetProperty("tolerance").GetDouble());
 
     /// <summary>Reads one <c>ssimPerPage</c> entry, whose single bound names its own kind.</summary>
     /// <param name="entry">The entry.</param>

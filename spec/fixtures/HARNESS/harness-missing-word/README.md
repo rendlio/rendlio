@@ -39,7 +39,8 @@ resynchronising on the wrong row.
 |---|---|
 | `pages` 1 / 1 | The committed bytes. |
 | `criticalCodes` `["C-TEXT-MISSING"]` | RUBRIC §3.1 C3 via FS-13 §3 step 5c. |
-| `majorCodes` `[]` | Nothing moved. Column 1's edge cluster is formed from the **oracle**'s four word left-edges (FS-13 §3 step 5e), so removing one candidate word leaves three matched pairs in it, all with `dx = 0`; a median of zero is below the 0.5 pt noise floor and is ignored. No other rule of RUBRIC §3.2 has an observation. |
+| `majorCodes` `[]` | Nothing moved. Column 1's edge cluster is formed from the **oracle**'s four word left-edges (FS-13 §3 step 5e), so removing one candidate word leaves three matched pairs in it, all with `dx = 0`; a median of zero is below the 0.5 pt noise floor and is ignored. The page paints no fill and strokes no path, and with no workbook there is no chart or CF probe — so the only probed region with an observation in it is the vacated word box, and that is `M-COLOUR`'s row below. |
+| `forbiddenCodes` `M-COLOUR` | The candidate paints the oracle's `South` box white, so a mean CIEDE2000 over that text region would be far past 5.0. It raises no finding for two independent reasons, both in `../README.md` §3 "Why no text row expects a colour finding": M7's colour rules are scoped to fills, chart and CF regions (FS-13 §Fixtures row 8's band A forces that reading), and RUBRIC §11 rule 1 records one finding per observation — the vacated box *is* the missing word, not a second defect beside it. |
 | `forbiddenCodes` `C-TEXT-NUM` | The wrong answer, and the one that hides: it is CRITICAL too, so the band would still be D. |
 | `forbiddenCodes` `C-TEXT-EXTRA` | A deletion is not an insertion. An aligner that resynchronised badly would report both. |
 | `forbiddenCodes` `M-SSIM-FLOOR` | RUBRIC §3.2 M6's exception for a page already carrying a CRITICAL. |

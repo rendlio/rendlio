@@ -6,7 +6,7 @@
   "stepsSkipped": [4, 5],
   "ssimPerPage": [],
   "probeRegions": null,
-  "regionColourErrorAtLeast": null,
+  "regionColourError": null,
   "criticalCodes": ["C-PAGE-COUNT"],
   "majorCodes": [],
   "minorCodesAtLeast": [],

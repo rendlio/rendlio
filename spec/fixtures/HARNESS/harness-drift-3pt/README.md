@@ -44,7 +44,8 @@ theory.
 | `forbiddenCodes` `M-EDGE-DRIFT` | The row's whole point: 3.0 is not past 4.0. |
 | `forbiddenCodes` `M-ROW-FLOW` | Relative vertical order is untouched and no region's line count changes. |
 | `forbiddenCodes` `M-SSIM-FLOOR` | Derived below. |
-| `majorCodes` `[]` | Follows from the three rows above; there is no other observation on the page. |
+| `forbiddenCodes` `M-COLOUR` | **This is the row the scope question turns on.** Moving a column moves ink inside the oracle's word boxes, so a mean CIEDE2000 over those text regions would be past 5.0 — and M-COLOUR is MAJOR, which would make this pair band B. FS-13 §Fixtures row 8 says band A, and band A admits no MAJOR (RUBRIC §6), so the FS itself settles that a positional-only difference inside a text region raises no colour finding. `../README.md` §3 "Why no text row expects a colour finding" writes the argument out; every other row in this tree inherits it from here. |
+| `majorCodes` `[]` | Follows from the four rows above. The page paints no fill, strokes no path and has no workbook behind it, so its text regions are the only probed regions there are. |
 | `criticalCodes` `[]` | Every token matches, on the same page, in the same order. |
 | `verdict` band A, acceptable | RUBRIC §6: 0 CRITICAL, 0 MAJOR — the MINOR does not enter. RUBRIC §5. |
 

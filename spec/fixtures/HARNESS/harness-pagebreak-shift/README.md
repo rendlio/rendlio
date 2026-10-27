@@ -53,9 +53,30 @@ baselines on both sides.
 | `forbiddenCodes` `C-TEXT-MISSING` / `C-TEXT-EXTRA` | The row's whole point, and the pre-reclassification state of the very same observation: a pipeline with step 5d missing produces exactly these two and nothing else. |
 | `forbiddenCodes` `M-EDGE-DRIFT` | Nothing drifted, by construction. Column 1's edge cluster on each page is formed from the oracle's word left-edges (FS-13 §3 step 5e) and every matched pair in it has `dx = 0`; the row lines likewise have `dy = 0` for every pair that stayed. A finding here would mean the pipeline paired tokens across pages positionally. |
 | `forbiddenCodes` `M-ROW-FLOW` | RUBRIC M2's second clause — "a cell/paragraph region wraps to a different line count" — could be read onto the page that lost a row. RUBRIC §11 rule 1 settles it: several rules matching **one observation** yield the highest-severity finding only, and `C-PAGE-BREAK` is CRITICAL. Reporting both would count the moved row twice. |
-| `majorCodes` `[]` | Follows from the two rows above; there is no other observation on either page. |
-| `ssimPerPage` `null` | Unconstrained. Both pages carry a CRITICAL, so RUBRIC §3.2 M6's exception applies whatever the values are, and the FS row states none. |
+| `forbiddenCodes` `M-COLOUR` | Page 1 loses the moved row's ink and page 2 gains it, so both pages carry a raster difference inside an oracle text region — on page 2 the region is the candidate's own new ink, which no oracle box covers, and on page 1 it is the box the row vacated. Neither raises a colour finding, for the two reasons in `../README.md` §3 "Why no text row expects a colour finding". |
+| `majorCodes` `[]` | Follows from the four `forbiddenCodes` rows above, which between them account for every observation on either page. Neither page paints a fill or strokes a path, and with no workbook there is no chart or CF probe, so the text regions are the only probed regions there are. |
+| `ssimPerPage` `null` | Unconstrained, and the FS row states none — but not left to the CRITICAL carve-out either, because that carve-out may not apply. See below. |
 | `verdict` band D, not acceptable | RUBRIC §6, §5. |
+
+### Why the SSIM floor cannot be reached on either page
+
+RUBRIC §3.2 M6 exempts "a page already carrying a CRITICAL", and it is tempting to stop there. It is
+not safe to: FS-13 §3.1's `Finding` carries a single `int? Page`, and step 5d does not say which page
+a reclassified pair is attributed to. If the answer is the oracle's page 1, then page 2 carries no
+CRITICAL, M6 is live on it, and this row's exhaustive `majorCodes: []` would rest on an attribution
+nobody has decided. So it is derived instead, the same way the drift rows are:
+
+- At 150 dpi the page is 1275 × 1650 px, so an 11 × 11 window at stride 1 has
+  **(1275 − 10) × (1650 − 10) = 2 074 600** positions.
+- The moved row spans all three columns: from x = 72 pt to the right edge of `1 002,45`, which is
+  38.92 pt wide at 10 pt Helvetica (advances 556 + 278 + 556 + 556 + 556 + 278 + 556 + 556 per 1000
+  em) — **326.92 pt** in all, and **9.25 pt** tall from cap height to descender.
+- That is 681.1 × 19.3 px, so on each page the windows that can differ number
+  (681.1 + 10) × (19.3 + 10) ≈ **20 230**, a fraction **f ≈ 0.00975**.
+- A window whose two rasters are pixel-identical scores exactly 1 and none is below −1, so each
+  page's mean is at least `1 − 2f` ≈ **0.9805**, against a floor of 0.9700.
+
+Both pages clear it, so `M-SSIM-FLOOR` is excluded whichever page the reclassified finding lands on.
 
 ## Provenance
 

@@ -137,7 +137,7 @@ internal static class MinimalPdf
     /// rather than as itself, so it is visible in a diff: a literal no-break space in source reads
     /// as an ordinary one.
     /// </summary>
-    internal const char NoBreakSpace = ' ';
+    internal const char NoBreakSpace = '\u00A0';
 
     /// <summary>Renders a document to PDF bytes.</summary>
     /// <param name="document">The model to write.</param>

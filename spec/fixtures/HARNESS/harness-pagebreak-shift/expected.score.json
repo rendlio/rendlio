@@ -6,11 +6,11 @@
   "stepsSkipped": [],
   "ssimPerPage": null,
   "probeRegions": null,
-  "regionColourErrorAtLeast": null,
+  "regionColourError": null,
   "criticalCodes": ["C-PAGE-BREAK"],
   "majorCodes": [],
   "minorCodesAtLeast": [],
-  "forbiddenCodes": ["C-PAGE-COUNT", "C-TEXT-MISSING", "C-TEXT-EXTRA", "M-EDGE-DRIFT", "M-ROW-FLOW"],
+  "forbiddenCodes": ["C-PAGE-COUNT", "C-TEXT-MISSING", "C-TEXT-EXTRA", "M-EDGE-DRIFT", "M-ROW-FLOW", "M-COLOUR"],
   "totalFindings": null,
   "verdict": { "band": "D", "acceptable": false }
 }

@@ -6,11 +6,11 @@
   "stepsSkipped": [],
   "ssimPerPage": null,
   "probeRegions": null,
-  "regionColourErrorAtLeast": null,
+  "regionColourError": null,
   "criticalCodes": ["C-TEXT-MISSING"],
   "majorCodes": [],
   "minorCodesAtLeast": [],
-  "forbiddenCodes": ["C-TEXT-NUM", "C-TEXT-EXTRA", "M-SSIM-FLOOR"],
+  "forbiddenCodes": ["C-TEXT-NUM", "C-TEXT-EXTRA", "M-SSIM-FLOOR", "M-COLOUR"],
   "totalFindings": null,
   "verdict": { "band": "D", "acceptable": false }
 }
