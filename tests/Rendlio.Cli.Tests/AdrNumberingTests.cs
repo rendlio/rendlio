@@ -225,6 +225,18 @@ public class AdrNumberingTests
         Assert.Contains(sources, source => source.StartsWith("docs/FS/", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.StartsWith("docs/adr/", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.StartsWith(".github/", StringComparison.Ordinal));
+
+        // The four code roots cite ADRs as well, and none of them was pinned here until RE-614
+        // put an ADR path citation in tools/font-profiles/README.md and a bare ADR number in
+        // tests/Rendlio.Harness.Cli.Tests/FontProfileSelectionTests.cs. That gap was measured
+        // before these rows were written: adding "tools" and "tests" to PrunedDirectories left
+        // this test green while a dangling ADR path citation planted in
+        // tools/font-profiles/README.md passed all six rows of this suite. A guard that cannot
+        // see the walk stop reaching a citing surface is the one failure it exists to prevent.
+        Assert.Contains(sources, source => source.StartsWith("src/", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.StartsWith("tools/", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.StartsWith("tests/", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.StartsWith("apps/", StringComparison.Ordinal));
     }
 
     /// <summary>
