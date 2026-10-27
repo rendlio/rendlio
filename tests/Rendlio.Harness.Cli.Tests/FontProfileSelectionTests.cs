@@ -147,7 +147,7 @@ public sealed class FontProfileSelectionTests
     }
 
     /// <summary>
-    /// The whole of the plumbing this work item is measured on: the profile decides
+    /// The whole of the selection plumbing RE-614 delivers: the profile decides
     /// <c>--fonts-dir</c>, and the run is deterministic and culture-pinned.
     /// </summary>
     [Fact]

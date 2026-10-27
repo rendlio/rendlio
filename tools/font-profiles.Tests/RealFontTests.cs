@@ -32,7 +32,7 @@ public sealed class RealFontTests
         string path = RepoLocator.Absolute(repoRoot, relativePath);
         if (!File.Exists(path))
         {
-            // ADR-011's assets moved. That is a different work item's business, and failing here
+            // ADR-011's assets moved. That is that ADR's business to restate, and failing here
             // would report it as a defect in this reader.
             return;
         }
