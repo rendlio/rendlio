@@ -30,9 +30,17 @@ namespace Rendlio.Layout.Tests;
 /// <c>Rendlio.Text.Tests.DefaultRowHeightTests</c>'s, for the same reason it gives.
 /// </para>
 /// <para>
-/// The model is built here rather than parsed because this project does not reference
-/// <c>Rendlio.Ooxml</c> — FS-03 consumes the model, not the file — which is also why the markup half
-/// walks the XML directly.
+/// The model is built here rather than parsed so that each case isolates §2/§3.1's resolution
+/// orders from the parse: FS-03 consumes the model, not the file, and a hand-written
+/// <see cref="Rendlio.Model.Sheet"/> is what lets a case state one input and vary one thing. That
+/// is also why the markup half walks the XML directly.
+/// </para>
+/// <para>
+/// It used to say this project could not parse, because it referenced only <c>Rendlio.Layout</c>.
+/// FS-04 §3's evaluation front has since added the <c>Rendlio.Ooxml</c> edge for the CF fixtures, so
+/// the composed route — committed bytes through <c>WorksheetReader</c> into the builder — is
+/// reachable from here after all, and <see cref="LayFixtureGridTests"/> takes it for all five
+/// fixtures. The two classes are complements: that one pins the chain, this one pins the rules.
 /// </para>
 /// </remarks>
 public sealed class SheetGridTests
