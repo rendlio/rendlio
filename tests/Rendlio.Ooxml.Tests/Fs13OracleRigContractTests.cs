@@ -18,10 +18,12 @@ namespace Rendlio.Ooxml.Tests;
 /// same choice. <c>tests/Rendlio.Harness</c> would have been the topical home and is the wrong
 /// one: it runs only on a corpus checkout (CI nightly), so a pin placed there would not run in
 /// the pre-merge suite that has to catch this.</para>
-/// <para>Not covered, deliberately: FS-01 §6.7.2 asks the rig to pin its Windows <em>theme</em>
-/// ("the rig must pin its Windows theme or `sysClr` baselines will not reproduce either") and
-/// §2.1 pins only the version. That gap predates RE-493's amendment and is filed, not asserted
-/// here — a test authored red would block the branch that revealed it.</para>
+/// <para>FS-01 §6.7.2 asks the rig for <em>two</em> pins, not one — "the rig must pin its Windows
+/// theme or `sysClr` baselines will not reproduce either" — and §2.1 pinned only the version. That
+/// gap predated RE-493's amendment and was filed rather than asserted here, because a test authored
+/// red would have blocked the branch that revealed it. RE-608 added the theme row to §2.1, so the
+/// assertion is now here too:
+/// <see cref="The_rig_pins_its_desktop_theme_and_not_only_its_Windows_version"/>.</para>
 /// </remarks>
 public sealed class Fs13OracleRigContractTests
 {
@@ -76,6 +78,43 @@ public sealed class Fs13OracleRigContractTests
                 + "palette on the strength of what this rig runs, so a rig on another Windows "
                 + "version silently invalidates every `sysClr` baseline. Moving the rig is an "
                 + "amendment to both sections.");
+    }
+
+    [Fact]
+    public void The_rig_pins_its_desktop_theme_and_not_only_its_Windows_version()
+    {
+        // The other half of the coupling the test above pins, closed by RE-608. §6.7.2 asks for
+        // both, because Excel resolves `a:sysClr` from the live OS palette at export time — and the
+        // version pin does not imply this one: Windows 11 has a dark theme and a high-contrast
+        // mode, and on either of them all 14 pinned constants re-export to different values with
+        // nothing failing anywhere.
+        //
+        // Asserted on the registry value rather than on the words "light theme". The value is what
+        // an operator sets and what the registration record reads back, and loose prose about a
+        // theme is precisely what this pin has to survive being rewritten into.
+        string[] requirements = RigRequirements();
+
+        requirements.ShouldContain(
+            static line => line.Contains("AppsUseLightTheme = 1", StringComparison.Ordinal),
+            $"No bullet of {Fs13} §2.1 pins the rig's desktop theme. {Fs01} §6.7.2 pins 14 "
+                + "`a:sysClr` constants to the Windows 11 LIGHT palette and asks this section for "
+                + "the pin that keeps them reproducible; without it a re-themed rig re-exports "
+                + "every one of them to a different value and nothing goes red.");
+
+        requirements.ShouldContain(
+            static line => line.Contains("high contrast off", StringComparison.Ordinal),
+            $"{Fs13} §2.1 pins the light theme but not high contrast, which overrides the system "
+                + "palette independently of the light/dark setting — so the pin would have a hole "
+                + "the exact size of the thing it exists to prevent.");
+
+        // Self-check the far end of the coupling: this assertion exists only because §6.7.2 asks
+        // for the pin. A §6.7.2 that stopped asking should retire this test, not leave it
+        // enforcing a rule with no author.
+        Subsection(Doc(Fs01), ThemeColours).ShouldContain(
+            "pin its Windows theme",
+            Case.Sensitive,
+            $"{Fs01} §6.7.2 no longer asks the rig to pin its Windows theme, so the requirement "
+                + "this test holds §2.1 to has lost its source.");
     }
 
     [Fact]

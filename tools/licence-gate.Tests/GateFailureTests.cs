@@ -178,7 +178,12 @@ public sealed class GateFailureTests
         }
     }
 
-    /// <summary>The committed policy's banned-id patterns, as a JSON array body.</summary>
+    /// <summary>
+    /// Banned-id patterns for the synthetic policies below, as a JSON array body. Three of the
+    /// committed policy's, not a mirror of it: these repos are built to make one matched pattern
+    /// (<c>iText*</c>) fire, so a pattern the committed file gains for a decision this suite knows
+    /// nothing about — <c>Microsoft.Office.Interop.*</c>, ADR-012 — belongs there and not here.
+    /// </summary>
     private const string BannedIds = "\"*GPL*\", \"HyperFormula*\", \"iText*\"";
 
     /// <summary>A repo whose graph the whole self-test matrix can run against cleanly.</summary>
