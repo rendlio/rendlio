@@ -122,6 +122,22 @@ public sealed class Fs13OracleRigContractTests
         // theme is precisely what this pin has to survive being rewritten into.
         string[] requirements = RigRequirements();
 
+        // Stated once, and the count is the assertion. A ShouldContain over the bullets is
+        // satisfied by any occurrence, so a section that names the value twice — once as the pin,
+        // once in the prose citing the evidence it came from — can have the pin itself rewritten
+        // with this test still green. That is not hypothetical: RE-608's own second pass put the
+        // value in both halves of this bullet, and corrupting the requirement passed 4/4 until
+        // this line existed. One canonical mention, and the mutation has nowhere to hide.
+        requirements
+            .Sum(line => line.Split("AppsUseLightTheme = 1").Length - 1)
+            .ShouldBe(
+                1,
+                $"{Fs13} §2.1 states `AppsUseLightTheme = 1` other than exactly once across its "
+                    + "requirement bullets. Prose may describe the pinned theme in words as often "
+                    + "as it needs to, but the registry value an operator sets and the "
+                    + "registration record reads back is stated once — a second copy is what "
+                    + "makes an edit to the first one invisible here.");
+
         requirements.ShouldContain(
             static line => line.Contains("AppsUseLightTheme = 1", StringComparison.Ordinal),
             $"No bullet of {Fs13} §2.1 pins the rig's desktop theme. {Fs01} §6.7.2 pins 14 "
