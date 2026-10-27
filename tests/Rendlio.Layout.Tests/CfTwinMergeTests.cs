@@ -428,6 +428,27 @@ public sealed class CfTwinMergeTests
     }
 
     [Fact]
+    public void Two_twins_selecting_one_rule_are_applied_in_document_order()
+    {
+        // The mirror of "more than one classic rule": two x14:cfRules stating one GUID over one
+        // block, which §1 says nothing about. Applying §1's override per twin is the only reading a
+        // rule-list pass has, so the later twin's attributes are what remain — and the order is the
+        // file's, not a hash's, which is what makes it deterministic rather than merely defined.
+        DataBarSpec merged = MergedBar(
+            [Bar(1, TwinId, "C1:C10")],
+            [
+                Twin(Unstated with { MinLength = 0, Border = true }, TwinId, "C1:C10"),
+                Twin(Unstated with { MinLength = 5 }, TwinId, "C1:C10"),
+            ]);
+
+        merged.MinLength.ShouldBe(5);
+
+        // And the first twin's other attribute is still there: each twin overrides what it states,
+        // so the second does not reset the first back to the classic column.
+        merged.Border.ShouldBeTrue();
+    }
+
+    [Fact]
     public void The_merge_never_adds_drops_or_reorders_a_rule()
     {
         // The seam's contract, over a list where every outcome happens at once: one rule merged,
