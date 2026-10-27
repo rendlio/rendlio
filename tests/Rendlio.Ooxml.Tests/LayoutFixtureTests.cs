@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
+using Rendlio.Model;
 
 namespace Rendlio.Ooxml.Tests;
 
@@ -187,6 +188,63 @@ public sealed class LayoutFixtureTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_committed_fixture_reads_back_as_the_sheetFormatPr_the_LAY_expectations_assume(
+        string fixture)
+    {
+        // The bridge nothing else crosses. FS-03's expectations are written twice over in
+        // tests/Rendlio.Layout.Tests — once against the raw markup, once against a hand-built model
+        // — and this reader sits between the two halves without either of them running it, because
+        // that project does not reference Rendlio.Ooxml. So a reader that dropped @zeroHeight, or
+        // read @defaultColWidth into @baseColWidth's member, would leave both halves green while
+        // every LAY fixture asserted nothing whatever about the file it names.
+        //
+        // Every other fixture area already crosses it exactly this way — CellTypesFixtureTests,
+        // DateSystemFixtureTests, CfBlocksFixtureTests, FormulaCachedFixtureTests all read their
+        // committed input through WorksheetRun.BuildFile. LAY was the one that did not.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture));
+
+        run.Fault.ShouldBeNull(fixture);
+        run.Only.Sheet.Format.ShouldBe(ExpectedFormat(fixture), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_committed_fixture_reads_back_as_the_cols_spans_the_LAY_expectations_assume(
+        string fixture)
+    {
+        // Document order is the assertion, not incidental to it. FS-03 §2.4 step 1's tie-break is
+        // "last in document order wins" and the builder implements it by stamping the spans in list
+        // order, so Sheet.Columns being the file's order (FS-01 §4.1) is load-bearing: a reader
+        // that sorted the spans by @min, merged the overlap, or dropped the width="0" one would
+        // move two columns of col-hidden-outline with nothing anywhere going red.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture));
+
+        run.Fault.ShouldBeNull(fixture);
+        run.Only.Sheet.Columns
+            .Select(span => (span.Min, span.Max, span.WidthChars, span.Hidden, span.OutlineLevel))
+            .ShouldBe(ExpectedSpans(fixture), fixture);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllFixtures))]
+    public void Every_committed_fixture_reads_back_as_the_row_entries_the_LAY_expectations_assume(
+        string fixture)
+    {
+        // Ascending and sparse (FS-01 §4.1), which the grid builder's forward cursor leans on the
+        // same way the column pass leans on document order. And sparse is the whole of row-heights:
+        // rows 4 and 6 must be ABSENT from the model, because @zeroHeight's entire effect is on
+        // rows that have no entry — a reader that materialised them would make the fixture's
+        // subject unobservable while every assertion about it still passed.
+        WorksheetRunResult run = WorksheetRun.BuildFile(RepoPaths.FixtureInput(fixture));
+
+        run.Fault.ShouldBeNull(fixture);
+        run.Only.Sheet.Rows
+            .Select(row => (row.Index1, row.HeightPt, row.Hidden, row.CustomHeight))
+            .ShouldBe(ExpectedRows(fixture), fixture);
+    }
+
     [Fact]
     public void An_id_the_generator_does_not_know_is_refused()
     {
@@ -200,6 +258,91 @@ public sealed class LayoutFixtureTests
         // directory on the write path.
         Should.Throw<ArgumentOutOfRangeException>(() => LayoutFixtures.Build("lay/col-width-mdw"));
     }
+
+    /// <summary>
+    /// The <c>sheetFormatPr</c> FS-03's expectations for a fixture assume, as the model carries it.
+    /// </summary>
+    /// <remarks>
+    /// Spelled as literals rather than derived from <see cref="LayoutFixtures"/>'s constants on
+    /// purpose: an expectation that reads the generator's own numbers moves whenever the generator
+    /// does, which is the one thing it exists not to do. These are the same four values
+    /// <c>SheetGridTests</c> hands the builder.
+    /// </remarks>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The expected defaults.</returns>
+    private static SheetFormat ExpectedFormat(string fixture) => fixture switch
+    {
+        // §2.3 branch 1: the only fixture stating @defaultColWidth, and it must land in that member
+        // rather than in @baseColWidth's — the two take different arms of the branch, and 10 read
+        // as a base would give 8×… → 75 px where the branch owes 70.
+        LayoutFixtures.ColDefaultExplicit =>
+            new SheetFormat(15.0, CustomHeight: false, BaseColumnWidth: null, DefaultColumnWidthChars: 10.0, ZeroHeight: false),
+
+        // §3.1's hidden-by-default sheet: the one fixture whose subject is an attribute that was
+        // not in the model at all until this front, and whose effect is invisible in the rows.
+        LayoutFixtures.RowHeights =>
+            new SheetFormat(15.0, CustomHeight: false, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: true),
+
+        // The other three state @defaultRowHeight and nothing else — which for col-default-base is
+        // the entire fixture: §2.3 branch 2 is chosen by both column members being null.
+        _ => new SheetFormat(15.0, CustomHeight: false, BaseColumnWidth: null, DefaultColumnWidthChars: null, ZeroHeight: false),
+    };
+
+    /// <summary>
+    /// The <c>cols/col</c> spans FS-03's expectations for a fixture assume, in document order.
+    /// </summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The expected spans as (min, max, width, hidden, outline level).</returns>
+    private static (int Min, int Max, double? Width, bool Hidden, int OutlineLevel)[] ExpectedSpans(
+        string fixture) => fixture switch
+        {
+            // §2.2's worked example, as the exact double the formula is stated at: 10.7109375 is
+            // 2742/256, so it survives a round trip through a decimal literal — but only the reader
+            // can say whether the file's digits reached the model unrounded, and 75 px is what
+            // depends on it.
+            LayoutFixtures.ColWidthMdw => [(1, 1, 10.7109375, false, 0)],
+
+            // §2.4's collapsed group and its two overlap cases. Six spans, and the last three are
+            // the tie-break: the wide 255 covers E and F first, then E is narrowed to width="0" and
+            // F given an ordinary 12. Both later spans must survive, in this order, or the
+            // last-wins rule has nothing to act on.
+            LayoutFixtures.ColHiddenOutline =>
+            [
+                (1, 1, 12.0, false, 0),
+                (2, 3, 12.0, true, 1),
+                (4, 4, 12.0, false, 0),
+                (5, 6, 255.0, false, 0),
+                (5, 5, 0.0, false, 0),
+                (6, 6, 12.0, false, 0),
+            ],
+
+            // The two default-width fixtures state no `cols` at all, which is what keeps a stated
+            // width from shadowing the derivation each of them is about.
+            _ => [],
+        };
+
+    /// <summary>The <c>row</c> entries FS-03's expectations for a fixture assume, ascending.</summary>
+    /// <param name="fixture">The <c>AREA/name</c> id.</param>
+    /// <returns>The expected rows as (index, height, hidden, customHeight).</returns>
+    private static (int Index, double? Height, bool Hidden, bool CustomHeight)[] ExpectedRows(
+        string fixture) => fixture switch
+        {
+            // §3.1's five rules. Rows 4 and 6 are absent by design and must stay absent; row 5
+            // states BOTH @hidden and @ht="40", so the model has to carry the height the builder
+            // then overrides — an entry that arrived with no height would satisfy §3.1's hidden
+            // rule for the wrong reason.
+            LayoutFixtures.RowHeights =>
+            [
+                (1, 30.0, false, true),
+                (2, 24.0, false, false),
+                (3, null, false, false),
+                (5, 40.0, true, false),
+            ],
+
+            // The four column fixtures carry one row stating no height of its own, so that a
+            // derived row height cannot be mistaken for a stated one.
+            _ => [(1, null, false, false)],
+        };
 
     /// <summary>One XML part of a committed fixture, as its root element.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
