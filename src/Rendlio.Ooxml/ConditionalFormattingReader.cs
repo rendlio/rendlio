@@ -321,19 +321,27 @@ internal sealed class ConditionalFormattingReader
             path + "/@maxLength",
             _report,
             location);
-        bool border = XmlAttributes.ReadBoolean(reader.GetAttribute("border"), path + "/@border", _report, location);
-        bool gradient = XmlAttributes.ReadBoolean(
+        // Five of the six flags are read *optionally* — an absent attribute is null and not the x14
+        // schema default. FS-04 §1's twin merge is keyed on which attributes the element states
+        // ("an attribute the x14 element omits overrides nothing") and its no-twin column for two
+        // of these is not the x14 default, so a default written in here would be a value the file
+        // never stated and the merge could not tell from one it did. See CfDataBarExtension.
+        bool? border = XmlAttributes.ReadOptionalBoolean(
+            reader.GetAttribute("border"),
+            path + "/@border",
+            _report,
+            location);
+        bool? gradient = XmlAttributes.ReadOptionalBoolean(
             reader.GetAttribute("gradient"),
             path + "/@gradient",
             _report,
-            location,
-            fallback: true);
-        DataBarDirection direction = DirectionOf(reader.GetAttribute("direction"), path + "/@direction", location);
-        DataBarAxisPosition axis = AxisPositionOf(
+            location);
+        DataBarDirection? direction = DirectionOf(reader.GetAttribute("direction"), path + "/@direction", location);
+        DataBarAxisPosition? axis = AxisPositionOf(
             reader.GetAttribute("axisPosition"),
             path + "/@axisPosition",
             location);
-        bool negativeFillSame = XmlAttributes.ReadBoolean(
+        bool? negativeFillSame = XmlAttributes.ReadOptionalBoolean(
             reader.GetAttribute("negativeBarColorSameAsPositive"),
             path + "/@negativeBarColorSameAsPositive",
             _report,
@@ -1128,23 +1136,34 @@ internal sealed class ConditionalFormattingReader
         _ => OutOfSet(value, attribute, location, CfvoType.Num),
     };
 
-    private DataBarDirection DirectionOf(string? value, string attribute, ReportLocation location) => value switch
+    /// <summary>
+    /// An <c>x14:dataBar/@direction</c>, or <see langword="null"/> when the element states none or
+    /// states one outside its set. Null and not <see cref="DataBarDirection.Context"/>: FS-04 §1's
+    /// twin merge owns the default, and it needs to see that the attribute was absent.
+    /// </summary>
+    private DataBarDirection? DirectionOf(string? value, string attribute, ReportLocation location) => value switch
     {
-        null => DataBarDirection.Context,
+        null => null,
         "context" => DataBarDirection.Context,
         "leftToRight" => DataBarDirection.LeftToRight,
         "rightToLeft" => DataBarDirection.RightToLeft,
-        _ => OutOfSet(value, attribute, location, DataBarDirection.Context),
+        _ => OutOfSet<DataBarDirection?>(value, attribute, location, null),
     };
 
-    private DataBarAxisPosition AxisPositionOf(string? value, string attribute, ReportLocation location) =>
+    /// <summary>
+    /// An <c>x14:dataBar/@axisPosition</c>, or <see langword="null"/> when unstated or out of set.
+    /// The reading that matters most of the six: §1's no-twin column is <c>none</c> and this
+    /// attribute's own x14 default is <c>automatic</c>, and §5.9 draws an axis line under one and
+    /// not the other.
+    /// </summary>
+    private DataBarAxisPosition? AxisPositionOf(string? value, string attribute, ReportLocation location) =>
         value switch
         {
-            null => DataBarAxisPosition.Automatic,
+            null => null,
             "automatic" => DataBarAxisPosition.Automatic,
             "middle" => DataBarAxisPosition.Middle,
             "none" => DataBarAxisPosition.None,
-            _ => OutOfSet(value, attribute, location, DataBarAxisPosition.Automatic),
+            _ => OutOfSet<DataBarAxisPosition?>(value, attribute, location, null),
         };
 
     /// <summary>

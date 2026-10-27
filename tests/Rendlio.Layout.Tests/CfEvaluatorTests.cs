@@ -42,21 +42,22 @@ public sealed class CfEvaluatorTests
 
         run.At("B2").DataBar.ShouldNotBeNull().Bar.MaxLength.ShouldBe(100);
 
-        // And the classic value is what the identity pass leaves, so the assertion above is a
-        // change rather than a coincidence.
+        // And the classic value is what the real pass leaves on a sheet with no x14 half, so the
+        // assertion above is a change rather than a coincidence.
         CfRun.Of(CfFixtureNames.PriorityStop).At("B2").DataBar.ShouldNotBeNull().Bar.MaxLength.ShouldBe(90);
     }
 
     [Fact]
-    public void The_identity_pre_pass_returns_the_rules_untouched_and_reports_nothing()
+    public void The_pre_pass_returns_the_rules_untouched_when_the_sheet_has_no_twin()
     {
-        // Its own contract, asserted directly: FS-04 §1's W2514 belongs to a twin that cannot be
-        // matched, and this pass matches none — raising one here would say the file was malformed
-        // when what is missing is our own code.
+        // The other end of the same contract, and the case nearly every workbook takes: FS-04 §1's
+        // W2514 belongs to a twin that cannot be matched, and a sheet with no x14 carrier has none
+        // — raising one would say the file was malformed when it states nothing at all. The same
+        // list comes back, so the pass costs such a sheet nothing.
         var report = new ReportBuilder(CfWarnings.Messages);
         IReadOnlyList<CfRule> rules = CfRun.Of(CfFixtureNames.PriorityStop).Rules;
 
-        CfIdentityTwinMerge.Instance.Merge(rules, [], "Sheet1", report).ShouldBeSameAs(rules);
+        CfTwinMerge.Instance.Merge(rules, [], "Sheet1", report).ShouldBeSameAs(rules);
         Seal(report).ShouldBeEmpty();
     }
 
@@ -222,16 +223,7 @@ public sealed class CfEvaluatorTests
     private static string Join<T>(IEnumerable<T> values) =>
         string.Join(',', values.Select(static value => Convert.ToString(value, CultureInfo.InvariantCulture)));
 
-    private static IReadOnlyList<ReportWarning> Seal(ReportBuilder report) => report.Build(
-        new ReportEnvelope(
-            new EngineInfo("0.0.0", "1970-01-01"),
-            new InputInfo(new string('0', 64), 0, "input.xlsx"),
-            new System.Text.Json.Nodes.JsonObject(),
-            ReportMode.Diagnose,
-            PageCount: 0,
-            new FormulaReport(0, 0, RecalcMode.Off, null),
-            Timings.Zero,
-            TerminalCondition.None)).Warnings;
+    private static IReadOnlyList<ReportWarning> Seal(ReportBuilder report) => CfRun.Seal(report).Warnings;
 
     /// <summary>A pre-pass that changes nothing and records what it was handed.</summary>
     private sealed class RecordingTwinMerge : ICfTwinMerge
