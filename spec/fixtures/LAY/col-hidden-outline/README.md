@@ -84,6 +84,12 @@ what the workbook is a picture of.
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
+**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
+16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
+width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
+Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
+[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+
 Nothing in the package is out of contract: overlapping `cols` spans are legal markup (they are what
 §2.4 step 1's tie-break exists for), `@collapsed` and `@outlineLevel` are ordinary
 `CT_Col` attributes, and `width="0"` is inside `@width`'s domain.
@@ -108,7 +114,9 @@ under any culture, and the package carries the Normal font the arithmetic is key
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is on purpose** — see
+**There is no `expected.ir.json`, and that is a deferral rather than a waiver** — FS-03's fixture
+table defaults to a golden and marks none of these rows *assertions*; the golden is backfilled by
+this front's §12 assembly child. See
 [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone). FS-03's
 fixture table also names *"pagination unaffected"* for this row: that half needs §6.3, which is a
 sibling child, and lands with it. What this front owes it is the property §6.3 leans on — the hidden

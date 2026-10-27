@@ -575,6 +575,8 @@ Severity `warn` rows above whose feature occurrence is `unsupported` participate
 
 All under `spec/fixtures/LAY/<id>/` with `input.xlsx`, `README.md`, and golden `expected.ir.json` (canonical serializer, FS-08 §6) unless marked *assertions* (targeted asserts instead of full golden).
 
+**Five rows carry targeted assertions today and their golden is deferred, not waived.** `col-width-mdw`, `col-default-base`, `col-default-explicit`, `col-hidden-outline` and `row-heights` landed with §2 and §3.1 (RE-609), which produces a `SheetGrid` and no pages — so there is no display list for a golden to be of, and their expectations are targeted assertions over that grid. This is **not** the *assertions* marker above, which means "instead of": §12's page-assembly child is the first point at which these workbooks can be rendered end to end, and backfilling their `expected.ir.json` is part of that child's work. Until it lands, nothing in the tree enforces the golden for these five; that is the gap this paragraph exists to keep visible.
+
 | Fixture id | Exercises | Key assertions |
 |---|---|---|
 | col-width-mdw | §2.2 formula, Calibri 11 | width 10.7109375 → 75 px → 56.25 pt exactly |
