@@ -13,9 +13,13 @@ rig. Required families, verbatim from §2.5:
 | Times New Roman | `times.ttf`, `timesbd.ttf`, `timesi.ttf`, `timesbi.ttf` |
 
 The file names are what to expect, not what is asserted: the recorder selects by the family each
-file *declares* in its OpenType `name` table (ID 16, else ID 1 — FS-06 §1), because `seguisb.ttf`
-is Segoe UI Semibold and `ARIALN.TTF` is Arial Narrow, and neither is a family §2.5 asked for.
-Whatever it finds is what the lock records.
+file *declares* in its OpenType `name` table (ID 16, else ID 1 — FS-06 §1). The two faces that show
+what that means point opposite ways. `ARIALN.TTF` declares Arial Narrow, which §2.5 does not ask
+for, so it is left out however much the file name looks like Arial's. `seguisb.ttf` declares ID 1
+"Segoe UI Semibold" and ID 16 "Segoe UI", and ID 16 is read first — so **expect it in the lock,
+recorded under Segoe UI**, alongside the four faces the table above names. That is the rule working
+rather than misfiring: ID 16 is the family the engine matches a workbook's request against. Whatever
+the recorder finds is what the lock records, and the lock is not hand-edited afterwards.
 
 ## No Microsoft font binary is ever committed here
 

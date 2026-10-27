@@ -37,8 +37,14 @@
     pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
 
 .NOTES
-    Exit codes match tools/font-profiles: 0 the profile is materialised and verified, 2 anything
-    else. There is no 1 — nothing here has looked at a workbook (FS-13 §4.2).
+    Exit codes match tools/font-profiles: 0 the profile is materialised and verified, 2 every
+    failure this script detects. There is no 1 — nothing here has looked at a workbook (FS-13 §4.2),
+    and a 1 in this repository is a gate failure, which is a statement about the corpus and is
+    precisely what a failed provisioning step is not.
+
+    PowerShell's own parameter binder is the one rung this cannot cover: an unknown parameter, or a
+    -ProfileName outside the set, is refused before the body runs and pwsh exits 1 with a binding
+    error on stderr. That is the shell declining the call, not this script returning a verdict.
 #>
 [CmdletBinding()]
 param(
@@ -59,6 +65,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# The whole body is one try, and the exit code is chosen in exactly one place, because under `Stop`
+# almost every failure here arrives as a TERMINATING error — `throw`, and `Write-Error` too. A
+# script that wrote `exit 2` after one of those would never reach the line, and pwsh would return 1
+# for it: the code this repository reserves for a gate failure. `$code` starts at 2 so a path that
+# somehow assigns nothing still fails closed.
+$code = 2
+$client = $null
+$staging = $null
+
 function Get-RepoRoot {
     $directory = Get-Item -LiteralPath $PSScriptRoot
     while ($null -ne $directory) {
@@ -72,31 +87,6 @@ function Get-Sha256([string]$path) {
     return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-$repo = Get-RepoRoot
-$specDirectory = Join-Path $repo (Join-Path 'spec' (Join-Path 'font-profiles' $ProfileName))
-if (-not $Destination) { $Destination = Join-Path $repo (Join-Path 'fonts' $ProfileName) }
-if (-not $CacheDirectory) { $CacheDirectory = Join-Path $repo (Join-Path 'fonts' '.cache') }
-
-$lock = Get-Content -LiteralPath (Join-Path $specDirectory 'fonts.lock.json') -Raw | ConvertFrom-Json
-$sources = Get-Content -LiteralPath (Join-Path $specDirectory 'sources.lock.json') -Raw | ConvertFrom-Json
-
-if ($lock.state -ne 'locked') {
-    Write-Error "profile '$ProfileName' is $($lock.state); there is nothing to fetch against."
-    exit 2
-}
-
-$expected = @{}
-foreach ($row in $lock.fonts) { $expected[$row.file] = $row }
-
-New-Item -ItemType Directory -Force -Path $CacheDirectory | Out-Null
-$staging = Join-Path $CacheDirectory "staging-$ProfileName"
-if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
-New-Item -ItemType Directory -Force -Path $staging | Out-Null
-
-$client = [System.Net.Http.HttpClient]::new()
-$client.Timeout = [TimeSpan]::FromMinutes(15)
-$client.DefaultRequestHeaders.Add('User-Agent', 'rendlio-font-profiles')
-
 function Save-Url([string]$url, [string]$target) {
     $response = $client.GetAsync($url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
     if (-not $response.IsSuccessStatusCode) { throw "HTTP $([int]$response.StatusCode) for $url" }
@@ -109,6 +99,30 @@ function Save-Url([string]$url, [string]$target) {
 }
 
 try {
+    $repo = Get-RepoRoot
+    $specDirectory = Join-Path $repo (Join-Path 'spec' (Join-Path 'font-profiles' $ProfileName))
+    if (-not $Destination) { $Destination = Join-Path $repo (Join-Path 'fonts' $ProfileName) }
+    if (-not $CacheDirectory) { $CacheDirectory = Join-Path $repo (Join-Path 'fonts' '.cache') }
+
+    $lock = Get-Content -LiteralPath (Join-Path $specDirectory 'fonts.lock.json') -Raw | ConvertFrom-Json
+    $sources = Get-Content -LiteralPath (Join-Path $specDirectory 'sources.lock.json') -Raw | ConvertFrom-Json
+
+    if ($lock.state -ne 'locked') {
+        throw "profile '$ProfileName' is $($lock.state); there is nothing to fetch against."
+    }
+
+    $expected = @{}
+    foreach ($row in $lock.fonts) { $expected[$row.file] = $row }
+
+    New-Item -ItemType Directory -Force -Path $CacheDirectory | Out-Null
+    $staging = Join-Path $CacheDirectory "staging-$ProfileName"
+    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $staging | Out-Null
+
+    $client = [System.Net.Http.HttpClient]::new()
+    $client.Timeout = [TimeSpan]::FromMinutes(15)
+    $client.DefaultRequestHeaders.Add('User-Agent', 'rendlio-font-profiles')
+
     # ---- archives ---------------------------------------------------------
     # Extracted into the cache once. The archive's own hash is checked BEFORE anything is unpacked:
     # an archive is code as far as a tar reader is concerned, and unpacking one nobody vouched for
@@ -190,15 +204,29 @@ try {
     if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destination) | Out-Null
     Move-Item -LiteralPath $staging -Destination $Destination
+
+    Write-Host "materialised $($lock.fonts.Count) fonts into $Destination"
+
+    # The verdict is the tool's, not this script's. A fetch that thought it was fine and a verifier
+    # that disagrees is the case worth catching, and it is the verifier a scoring run will consult.
+    # Its ladder is this script's, so anything but 0 leaves as 2 rather than as itself.
+    & dotnet run --project (Join-Path $repo (Join-Path 'tools' 'font-profiles')) -- verify --profile $ProfileName --dir $Destination --repo-root $repo
+    $code = if ($LASTEXITCODE -eq 0) { 0 } else { 2 }
+}
+catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    $code = 2
 }
 finally {
-    $client.Dispose()
-    if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force }
+    if ($null -ne $client) { $client.Dispose() }
+
+    # A cleanup failure may not change the verdict. The profile is either materialised and verified
+    # or it is not, and a staging directory a virus scanner still holds a handle on says nothing
+    # about which — so this is swallowed, and the next run clears the directory before it stages.
+    if ($staging -and (Test-Path -LiteralPath $staging)) {
+        try { Remove-Item -LiteralPath $staging -Recurse -Force }
+        catch { [Console]::Error.WriteLine("could not remove the staging directory: $($_.Exception.Message)") }
+    }
 }
 
-Write-Host "materialised $($lock.fonts.Count) fonts into $Destination"
-
-# The verdict is the tool's, not this script's. A fetch that thought it was fine and a verifier that
-# disagrees is the case worth catching, and it is the verifier that a scoring run will consult.
-& dotnet run --project (Join-Path $repo (Join-Path 'tools' 'font-profiles')) -- verify --profile $ProfileName --dir $Destination --repo-root $repo
-exit $LASTEXITCODE
+exit $code

@@ -110,6 +110,36 @@ public sealed class RecordAndBindTests
         FontLockReader.Load(tree.Root, FontProfile.MsFonts).Lock!.Fonts.Single().Sha256.ShouldBe(expected);
     }
 
+    /// <summary>
+    /// The example the rig commissioning checklist turns on, asserted rather than described. The
+    /// two faces point opposite ways: <c>ARIALN.TTF</c> declares Arial Narrow, which §2.5 does not
+    /// ask for, and stays out however much its file name looks like Arial's; <c>seguisb.ttf</c>
+    /// declares ID 1 "Segoe UI Semibold" and ID 16 "Segoe UI", and FS-06 §1 reads ID 16 first, so
+    /// it IS recorded — under Segoe UI. An operator who finds it in the lock is looking at the rule
+    /// working, and the README says so because this test says so.
+    /// </summary>
+    [Fact]
+    public void A_semibold_face_whose_id_16_is_the_required_family_is_recorded_under_it()
+    {
+        using var tree = TestProfile.Create(FontProfile.MsFonts);
+        WriteUnregistered(tree, "Segoe UI");
+        string installs = Path.Combine(tree.Root, "windows-fonts");
+        Directory.CreateDirectory(installs);
+        File.WriteAllBytes(Path.Combine(installs, "seguisb.ttf"), SfntBuilder.Font(
+            SfntBuilder.Windows(1, "Segoe UI Semibold"),
+            SfntBuilder.Windows(16, "Segoe UI")));
+        File.WriteAllBytes(Path.Combine(installs, "ARIALN.TTF"), SfntBuilder.Font(
+            SfntBuilder.Windows(1, "Arial Narrow"),
+            SfntBuilder.Windows(16, "Arial Narrow")));
+
+        tree.Run(out _, out string stderr, "record", "--profile", FontProfile.MsFonts, "--from", installs)
+            .ShouldBe(Program.ExitOk, stderr);
+
+        FontLockEntry row = FontLockReader.Load(tree.Root, FontProfile.MsFonts).Lock!.Fonts.Single();
+        row.File.ShouldBe("seguisb.ttf");
+        row.Family.ShouldBe("Segoe UI");
+    }
+
     [Fact]
     public void An_unreadable_font_is_named_rather_than_skipped_in_silence()
     {
@@ -223,6 +253,55 @@ public sealed class RecordAndBindTests
         code.ShouldBe(Program.ExitInfrastructure);
         stderr.ShouldContain("FNT005");
         Directory.EnumerateFiles(tree.Materialised(FontProfile.MsFonts)).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// A bind that reported "materialised" and left the very next <c>verify</c> red was the defect:
+    /// the locked set was copied in and nothing was ever taken out, so a face that left the lock
+    /// stayed in the directory as FNT006. Refused rather than deleted — nothing here repairs what
+    /// it checks, and a mistyped <c>--dir</c> is not a directory to start removing font files from.
+    /// </summary>
+    [Fact]
+    public void Binding_over_a_directory_holding_a_face_the_lock_dropped_is_refused()
+    {
+        using var tree = TestProfile.Create(FontProfile.MsFonts);
+        WriteUnregistered(tree, "Arial", "Calibri");
+        string both = Installs(tree, ("arial.ttf", "Arial"), ("calibri.ttf", "Calibri"));
+        tree.Run(out _, out _, "record", "--profile", FontProfile.MsFonts, "--from", both);
+        tree.Run(out _, out _, "bind", "--profile", FontProfile.MsFonts, "--from", both);
+
+        // Calibri leaves the profile: re-recorded against a contract, and a machine, without it.
+        WriteUnregistered(tree, "Arial");
+        string one = Installs(tree, ("arial.ttf", "Arial"));
+        tree.Run(out _, out _, "record", "--profile", FontProfile.MsFonts, "--from", one);
+
+        int code = tree.Run(out _, out string stderr, "bind", "--profile", FontProfile.MsFonts, "--from", one);
+
+        code.ShouldBe(Program.ExitInfrastructure);
+        stderr.ShouldContain("FNT006");
+        stderr.ShouldContain("calibri.ttf");
+        stderr.ShouldContain("fonts/ms-fonts", Case.Sensitive, "a finding names the directory repo-relatively");
+    }
+
+    /// <summary>
+    /// The other side of the same rule: re-binding an unchanged lock over the directory it already
+    /// wrote is not "an undeclared extra", it is the normal before-a-run step FS-13 §2.5 asks for.
+    /// </summary>
+    [Fact]
+    public void Binding_twice_over_an_unchanged_lock_is_allowed()
+    {
+        using var tree = TestProfile.Create(FontProfile.MsFonts);
+        WriteUnregistered(tree, "Arial");
+        string installs = Installs(tree, ("arial.ttf", "Arial"));
+        tree.Run(out _, out _, "record", "--profile", FontProfile.MsFonts, "--from", installs);
+        tree.Run(out _, out _, "bind", "--profile", FontProfile.MsFonts, "--from", installs);
+
+        tree.Run(out string stdout, out string stderr, "bind", "--profile", FontProfile.MsFonts, "--from", installs)
+            .ShouldBe(Program.ExitOk, stderr);
+
+        stdout.ShouldContain("1 font materialised");
+        tree.Run(out _, out string verifyErr, "verify", "--profile", FontProfile.MsFonts)
+            .ShouldBe(Program.ExitOk, verifyErr);
     }
 
     [Fact]

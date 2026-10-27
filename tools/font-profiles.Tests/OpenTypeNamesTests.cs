@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace Rendlio.Tools.FontProfiles.Tests;
 
 /// <summary>
@@ -154,11 +156,25 @@ public sealed class OpenTypeNamesTests
         Reason(result).ShouldContain("not a font collection");
     }
 
-    [Fact]
-    public void A_collection_whose_offsets_point_outside_the_file_is_refused()
+    /// <summary>
+    /// A <c>ttcf</c> font offset is a <c>uint32</c>, and the values that hurt are not the obviously
+    /// huge ones — they are the four just below <c>int.MaxValue</c>. Read into an <c>int</c> those
+    /// stay positive, so a guard that adds the header length before comparing wraps negative and
+    /// waves the read through. <c>0x7FFFFFF4</c> and <c>0x7FFFFFF8</c> are that shape, and they
+    /// threw an <c>ArgumentOutOfRangeException</c> out of a class whose contract is that a hostile
+    /// file is a finding rather than an exception.
+    /// </summary>
+    [Theory]
+    [InlineData(0x7F000000u)]
+    [InlineData(0x7FFFFFF4u)]
+    [InlineData(0x7FFFFFF8u)]
+    [InlineData(0x7FFFFFFFu)]
+    [InlineData(0x80000000u)]
+    [InlineData(0xFFFFFFFFu)]
+    public void A_collection_whose_offsets_point_outside_the_file_is_refused(uint offset)
     {
         byte[] file = SfntBuilder.Collection([SfntBuilder.Windows(1, "One")]);
-        file[12] = 0x7F;
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12), offset);
 
         OpenTypeNames.Result result = OpenTypeNames.Read(file);
 

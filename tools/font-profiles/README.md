@@ -52,14 +52,19 @@ font-profiles hash-list (--profile <p> | --dir <d>)
 Global: `--repo-root <d>` (default: the nearest ancestor with `rendlio.sln`). `--help` prints the
 grammar and exits 0.
 
-- **`verify`** — the gate. Reads the profile's lock, then the materialised directory, and reports
-  every disagreement. Exit 0 or 2.
+- **`verify`** — the gate. Reads the profile's lock, holds it against the profile's fetch manifest
+  where there is one, then reads the materialised directory, and reports every disagreement. Exit 0
+  or 2.
 - **`record`** — writes the lock from font files already on this machine. Selects by the family each
-  file *declares* (OpenType `name` ID 16, else ID 1 — FS-06 §1), never by its file name, because
-  `seguisb.ttf` is Segoe UI Semibold and `ARIALN.TTF` is Arial Narrow. Refuses to write when the
-  machine lacks a family the profile requires.
+  file *declares* (OpenType `name` ID 16, else ID 1 — FS-06 §1), never by its file name, and the two
+  faces that show why point opposite ways: `ARIALN.TTF` declares Arial Narrow and is left out, while
+  `seguisb.ttf` declares ID 1 "Segoe UI Semibold" and ID 16 "Segoe UI" and so is recorded, under
+  Segoe UI. Refuses to write when the machine lacks a family the profile requires.
 - **`bind`** — resolves the locked files out of local directories, checks every one against the
-  lock, and only then copies the set in. Nothing is copied unless everything resolves.
+  lock, and only then copies the set in. Nothing is copied unless everything resolves — including
+  the destination, which is refused (`FNT006`) when it still holds a face the lock has since
+  dropped, so a bind that succeeds means the next `verify` will too. It removes nothing: clear the
+  directory and bind again.
 - **`hash-list`** — prints the FS-13 §2.5 font-list hash (below).
 
 `--from` is repeatable and ordered: the first directory that offers a file name wins, so a per-user

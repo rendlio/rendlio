@@ -13,7 +13,9 @@ namespace Rendlio.Tools.FontProfiles;
 /// missing file (FNT004) is a fetch that did not finish; a hash mismatch (FNT005) is a byte that
 /// changed under a name that did not; an undeclared extra (FNT006) is the closed set leaking; a
 /// required family with no file (FNT007) is a lock that was recorded on a machine that did not have
-/// what §2.5 asks for. They have different fixes, so they read differently in a log.</para>
+/// what §2.5 asks for. They have different fixes, so they read differently in a log. FNT009 is the
+/// odd one out and is checked separately: it is a disagreement between two COMMITTED records, so it
+/// is true of the repository rather than of any directory.</para>
 /// <para>Pure over an inventory. The filesystem is <see cref="FontDirectory"/>'s job, which is what
 /// lets the tests hand this a tampered inventory the tree does not have — the arrangement
 /// <c>tools/licence-gate</c>'s evaluator and scanner already use.</para>
@@ -66,6 +68,52 @@ internal static class FontLockVerifier
         foreach (string family in fontLock.MissingRequiredFamilies())
         {
             findings.Add(Finding.Of(Message.Fnt007MissingFamily(fontLock.Profile, family, lockPath)));
+        }
+
+        return findings;
+    }
+
+    /// <summary>
+    /// Holds a profile's two committed records to the same file set.
+    /// </summary>
+    /// <param name="fontLock">The lock — what each file must be.</param>
+    /// <param name="sources">The fetch manifest — where each file comes from.</param>
+    /// <returns>One finding per file only one of the two describes.</returns>
+    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
+    /// <remarks>
+    /// <para>The join between FS-13 §2.5's two records. There is exactly one SHA-256 and it is the
+    /// lock's, so this is what keeps a URL from pointing at a file nothing verifies, and a locked
+    /// file from having no way to be obtained — the two shapes that would otherwise sit in the tree
+    /// looking correct.</para>
+    /// <para>A profile whose bytes are the rig's own installs has nowhere to fetch them from and
+    /// commits no manifest at all. That absence is the <c>ms-fonts</c> arrangement and not drift, so
+    /// the caller asks this only when the file is there.</para>
+    /// </remarks>
+    internal static IReadOnlyList<Finding> VerifySources(FontLock fontLock, SourcesLock sources)
+    {
+        ArgumentNullException.ThrowIfNull(fontLock);
+        ArgumentNullException.ThrowIfNull(sources);
+
+        var locked = new HashSet<string>(
+            fontLock.Fonts.Select(static font => font.File),
+            StringComparer.Ordinal);
+        var fetched = new HashSet<string>(
+            sources.Files.Select(static file => file.File),
+            StringComparer.Ordinal);
+
+        var findings = new List<Finding>();
+        foreach (string file in fetched.Except(locked, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            findings.Add(Finding.Of(Message.Fnt009SourcesDrift(
+                fontLock.Profile,
+                $"'{file}' is fetched and not locked, so nothing would check the bytes it places")));
+        }
+
+        foreach (string file in locked.Except(fetched, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            findings.Add(Finding.Of(Message.Fnt009SourcesDrift(
+                fontLock.Profile,
+                $"'{file}' is locked and not fetched, so no machine could obtain it")));
         }
 
         return findings;
