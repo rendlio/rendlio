@@ -11,6 +11,12 @@ namespace LicenceGate.Tests;
 /// </summary>
 public sealed class RealRepositoryTests
 {
+    /// <summary>
+    /// The Office interop glob ADR-012 adds. Named once because two assertions read it — the
+    /// policy has to carry it, and an ADR has to still argue it.
+    /// </summary>
+    private const string InteropBan = "Microsoft.Office.Interop.*";
+
     [Fact]
     public void Check_passes_against_the_committed_dependency_graph()
     {
@@ -114,6 +120,42 @@ public sealed class RealRepositoryTests
         policy.BannedLicencePatterns.ShouldContain("GPL-*");
         policy.BannedLicencePatterns.ShouldContain("LGPL-*");
         policy.BannedLicencePatterns.ShouldContain("AGPL-*");
+    }
+
+    [Fact]
+    public void The_committed_policy_still_bans_the_interop_package_an_ADR_declined_to_take()
+    {
+        // ADR-012 decides that the Excel oracle runner reaches Excel over late-bound COM and takes
+        // no Office interop package, and it stakes that decision on exactly this glob: "Without
+        // it, this decision is prose that a later change can contradict silently; with it, adding
+        // the PIA is DEP006 in seconds, before the build."
+        //
+        // Nothing in the tree matches the pattern today. That is the point of it and also the
+        // hazard — a banned pattern that fires on nothing looks like a dead row, the gate runs
+        // clean whether or not it is there, and the whole enforcement mechanism the ADR relies on
+        // can be deleted without a single command changing its output. Only this assertion sees it.
+        DependencyPolicy policy = LoadPolicy();
+
+        policy.BannedPackagePatterns.ShouldContain(
+            InteropBan,
+            $"spec/dependency-policy.json no longer bans '{InteropBan}'. That pattern is how an "
+                + "ADR's decision not to take an interop package is enforced rather than merely "
+                + "written down: the package's licence is outside the FS-00 §5 allow-list, so "
+                + "adding it has to be a DEP006 at the gate and not a quiet PackageReference.");
+
+        // And the ban keeps an author. An allow-list exception is argued in an ADR, so a banned
+        // pattern whose record has gone is a rule nobody can look up the reason for — and the next
+        // person to meet it at a red gate has no way to tell a decision from an accident.
+        string[] recordedIn =
+        [
+            .. Directory.EnumerateFiles(Path.Combine(RepoRoot.Path, "docs", "adr"), "*.md")
+                .Where(static adr => File.ReadAllText(adr).Contains(InteropBan, StringComparison.Ordinal)),
+        ];
+
+        recordedIn.ShouldNotBeEmpty(
+            $"no document under docs/adr/ states the banned pattern '{InteropBan}'. FS-00 §5 puts "
+                + "the licence reasoning in an ADR; a ban with no ADR behind it is a gate failure "
+                + "no one can act on.");
     }
 
     [Fact]

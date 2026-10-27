@@ -43,6 +43,47 @@ public sealed class Fs13OracleRigContractTests
     private const string ProbeInputs = "## 2. Probe inputs";
     private const string ProbeReRun = "## 6. Re-running the RE-33 probes";
 
+    // Runbook headings, sliced by number rather than by title: the number is the anchor every
+    // cross-reference in that file and in FS-13 uses, and the titles are prose.
+    private const string RegistrationRecord = "## 1. Registration record";
+    private const string RunProfile = "## 2. Run profile";
+    private const string SoakResults = "### 4.4";
+    private const string ChannelMeasurement = "### 5.2";
+
+    /// <summary>
+    /// The banner §1 carries while the table under it is still empty. Its presence is a claim
+    /// about the machine, not a decoration — see
+    /// <see cref="The_registration_record_is_blank_exactly_while_it_says_it_is_not_commissioned"/>.
+    /// </summary>
+    private const string NotCommissioned = "Status: not commissioned";
+
+    /// <summary>
+    /// FS-13 §2.1's own enumeration of what the registration record holds, quoted exactly. Read as
+    /// a self-check rather than as an assertion: if this sentence moves, the row list in
+    /// <see cref="The_runbook_carries_a_registration_row_for_every_field_the_FS_enumerates"/> has
+    /// to be re-derived from the new one instead of continuing to enforce this one.
+    /// </summary>
+    private const string RegisteredFields =
+        "name, Windows build, Excel build + channel (§2.3), font-list hash (§2.5), operator, date";
+
+    /// <summary>The half of §2.1's theme pin that is a separate OS setting from the light/dark switch.</summary>
+    private const string HighContrast = "high contrast off";
+
+    /// <summary>
+    /// A backticked registry pin — <c>`AppsUseLightTheme = 1`</c>. Key and value are captured
+    /// separately so a mirror can be held to whatever value the FS states, rather than to a second
+    /// copy of the literal kept here.
+    /// </summary>
+    private static readonly Regex BacktickedRegistryPin =
+        new(@"`(?<key>[A-Za-z][A-Za-z0-9]*) = (?<value>[0-9]+)`", RegexOptions.None);
+
+    /// <summary>
+    /// The same value stated anywhere, backticks optional and spacing free — the shape the runbook
+    /// repeats it in, once inside a registry path and once inside a table cell.
+    /// </summary>
+    private static readonly Regex StatedRegistryValue =
+        new(@"(?<key>[A-Za-z][A-Za-z0-9]*)\s*=\s*(?<value>[0-9]+)", RegexOptions.None);
+
     /// <summary>
     /// A probe-record §2 row — <c>| probe | `path` | `sha256` | verdict |</c>.
     /// </summary>
@@ -236,6 +277,251 @@ public sealed class Fs13OracleRigContractTests
                 + "editing the copy: the record is the evidence, and three of these rows are "
                 + "refusals that the re-run has to expect in order to interpret them.");
     }
+
+    [Fact]
+    public void The_runbook_states_the_same_theme_pin_the_FS_does()
+    {
+        // The pin above is held in the FS. It is also written out in docs/ops/oracle-rig.md, which
+        // is the document an operator actually follows while configuring the machine — and nothing
+        // held that copy. A runbook that said `AppsUseLightTheme = 0`, or a §1 registration row
+        // reading back a different value than §2 rule 8 sets, would send the rig to a palette
+        // FS-01 §6.7.2's constants were never read on, with the FS still green and the operator
+        // still doing exactly what the document told them.
+        //
+        // The value is read OUT of the FS rather than restated here, so the two move together:
+        // whatever §2.1 pins is what every copy in the runbook has to carry. A literal in this
+        // test would be a third copy, and the third copy drifts the same way the second one does.
+        // Cast because MatchCollection's public GetEnumerator is the non-generic one, so a bare
+        // spread yields object.
+        Match[] pins =
+        [
+            .. BacktickedRegistryPin.Matches(string.Join('\n', RigRequirements())).Cast<Match>(),
+        ];
+
+        Match pin = pins.ShouldHaveSingleItem(
+            $"{Fs13} §2.1 states {pins.Length} backticked `Key = value` registry pins, not one. "
+                + "This test mirrors the pin into the runbook and cannot tell which of several is "
+                + "the theme pin — split them into their own assertions or give this one a "
+                + "narrower anchor.");
+
+        string key = pin.Groups["key"].Value;
+        string[] mirrored =
+        [
+            .. StatedRegistryValue.Matches(Doc(Runbook))
+                .Where(match => match.Groups["key"].Value == key)
+                .Select(static match => match.Groups["value"].Value),
+        ];
+
+        mirrored.ShouldNotBeEmpty(
+            $"{Runbook} never states `{key}`, so the runbook does not carry the theme pin "
+                + $"{Fs13} §2.1 makes. §2.1 is the requirement and this file is what the operator "
+                + "reads while setting the machine up; a requirement that reaches neither the "
+                + "registration record nor the run-profile rules is one nobody will apply.");
+
+        // Every copy, not the first one found. The runbook states the value twice — in §1's
+        // read-back row and in §2 rule 8's registry path — and a ShouldContain over the file is
+        // satisfied by either, which is precisely how this WI's own second pass shipped a
+        // corrupted pin under a green assertion.
+        mirrored.ShouldAllBe(
+            value => value == pin.Groups["value"].Value,
+            $"{Runbook} states `{key}` with a value {Fs13} §2.1 does not pin. Every place the "
+                + "runbook repeats this pin has to repeat the same number: §1 is what the "
+                + "registration reads back and §2 rule 8 is what the operator sets, so a "
+                + "disagreement between them is a rig configured one way and recorded another.");
+
+        // The other half of the pin, which is a separate OS setting and separately unmeasured
+        // (FS-13 OPEN-9). Self-checked on the FS first: a §2.1 that stopped requiring it should
+        // retire this assertion rather than leave it enforcing a rule with no author.
+        string.Join('\n', RigRequirements()).ShouldContain(
+            HighContrast,
+            Case.Sensitive,
+            $"{Fs13} §2.1 no longer pins high contrast, so the requirement this test mirrors into "
+                + "the runbook has lost its source.");
+
+        Subsection(Doc(Runbook), RunProfile).ShouldContain(
+            HighContrast,
+            Case.Sensitive,
+            $"{Runbook} §2's run-profile rules pin the light theme but not high contrast, which "
+                + $"{Fs13} §2.1 requires. Reproducing one of the two settings the constants were "
+                + "read on is not reproducing the machine they were read on.");
+    }
+
+    [Fact]
+    public void The_runbook_carries_a_registration_row_for_every_field_the_FS_enumerates()
+    {
+        // §2.1 does not merely point at docs/ops/oracle-rig.md, it says what that file has to
+        // hold — and the sidecars (§2.2) cross-check against those fields. A record missing one of
+        // them is a rig whose baselines cannot be tied back to the machine that produced them, and
+        // the table is a document rather than a schema, so nothing else notices a dropped row.
+        string[] requirements = RigRequirements();
+
+        // Self-check both halves of the FS's sentence before holding the runbook to it: the list of
+        // fields, and the file named as the record.
+        requirements.ShouldContain(
+            static line => line.Contains(RegisteredFields, StringComparison.Ordinal),
+            $"{Fs13} §2.1 no longer enumerates the registration fields as \"{RegisteredFields}\". "
+                + "That sentence is where the rows below come from — re-derive them from the new "
+                + "wording rather than leaving this test enforcing the old one.");
+
+        requirements.ShouldContain(
+            static line => line.Contains(Runbook, StringComparison.Ordinal),
+            $"{Fs13} §2.1 no longer names {Runbook} as the registration record, so this test is "
+                + "holding a file the FS has stopped asking for.");
+
+        // The FS's term, and the row heading that answers it. Kept as a pair so a failure names
+        // the requirement rather than only the missing string.
+        (string Field, string Row)[] required =
+        [
+            ("name", "| Machine name"),
+            ("Windows build", "| Windows"),
+            ("Excel build + channel", "| Excel build"),
+            ("font-list hash", "| Font-list hash"),
+            ("operator", "| Operator"),
+            ("date", "| Registered on"),
+        ];
+
+        string[] rows = RegistrationRows();
+
+        foreach ((string field, string row) in required)
+        {
+            rows.ShouldContain(
+                candidate => candidate.StartsWith(row, StringComparison.OrdinalIgnoreCase),
+                $"{Runbook} §1 has no row for the \"{field}\" {Fs13} §2.1 registers. Every field "
+                    + "in that enumeration is one an `oracle.json` sidecar is checked against, so "
+                    + "a missing row is a cross-check that silently has nothing to compare with.");
+        }
+    }
+
+    [Fact]
+    public void The_registration_record_is_blank_exactly_while_it_says_it_is_not_commissioned()
+    {
+        // The runbook states this rule about itself — "a half-filled record is worse than an empty
+        // one: it reads as a commissioned rig" — and stating a rule is not enforcing it. The
+        // failure is specific and quiet: someone fills three rows from the machine in front of
+        // them, leaves the rest for later, and the banner above the table still says nothing has
+        // been registered while the table says otherwise.
+        //
+        // Written as an equivalence rather than as "the table is empty", so commissioning does not
+        // have to delete a test to proceed. Filling the record and striking the banner is one
+        // commit either way round; doing half of it is what this catches.
+        string[] values = [.. RegistrationRows().Select(ValueCell)];
+
+        values.ShouldNotBeEmpty($"{Runbook} §1 has no registration rows to read values from.");
+
+        bool banner = Doc(Runbook).Contains(NotCommissioned, StringComparison.Ordinal);
+        bool anyFilled = Array.Exists(values, static value => value.Length > 0);
+
+        anyFilled.ShouldBe(
+            !banner,
+            banner
+                ? $"{Runbook} §1 carries a filled-in value under a \"{NotCommissioned}\" banner. "
+                    + "One of the two is wrong: either the rig was commissioned and the banner "
+                    + "should be struck in the same commit that fills the record, or the value "
+                    + "came from somewhere that is not the registered machine — which is the one "
+                    + "thing this record must never hold."
+                : $"{Runbook} §1 has dropped its \"{NotCommissioned}\" banner while rows are still "
+                    + "blank. A record with no banner reads as registered; every value in it has "
+                    + "to be filled from the machine before the banner goes.");
+
+        // And the halves agree with each other, not just with the banner. A record that is
+        // half-filled reads as commissioned for the rows that are there, whichever way the banner
+        // points.
+        values.ShouldAllBe(
+            value => (value.Length > 0) == anyFilled,
+            $"{Runbook} §1 is half-filled — some values registered, some blank. The file says why "
+                + "that is worse than an empty table: it reads as a commissioned rig. Fill it in "
+                + "one pass, with the §3 checklist completed in the same commit.");
+    }
+
+    [Fact]
+    public void The_FS_and_the_runbook_agree_on_which_measurements_have_not_been_taken()
+    {
+        // Two open decisions are recorded in two places each: FS-13's OPEN row is the requirement,
+        // and the runbook section is where the answer lands when it is finally measured. While
+        // nothing has been measured both say so, and the WI that wrote them was under a rail —
+        // do not fabricate a soak result, do not fake churn data — that only holds for as long as
+        // the two documents cannot drift apart.
+        //
+        // The drift that matters runs one way: a result written into the runbook while the FS row
+        // still says "not run" is a measurement nobody promoted, and an FS row struck while the
+        // runbook still says "not run" is a closed decision with no evidence behind it. Asserted
+        // as an equivalence so whichever moves first drags the other along.
+        SaysUnmeasured(OpenRow("OPEN-8"), "Not yet run").ShouldBe(
+            SaysUnmeasured(Subsection(Doc(Runbook), SoakResults), "Not yet run"),
+            $"{Fs13} OPEN-8 and {Runbook} §4.4 disagree about whether the 72-hour soak has been "
+                + "run. OPEN-8 points at §4.4 for the surviving configuration, so the row is "
+                + "struck in the same commit that records the result — and until a result is "
+                + "recorded there, neither document may read as though one exists.");
+
+        SaysUnmeasured(OpenRow("OPEN-2"), "No churn figures").ShouldBe(
+            SaysUnmeasured(Subsection(Doc(Runbook), ChannelMeasurement), "No churn figures"),
+            $"{Fs13} OPEN-2 and {Runbook} §5.2 disagree about whether channel churn has been "
+                + "measured. The pin in force until it is measured is a documented fallback, not "
+                + "a resolution, and it stops being one the moment either document claims a "
+                + "figure the other does not have.");
+    }
+
+    /// <summary>
+    /// Whether a passage still states that its measurement has not been taken. Non-vacuous by
+    /// construction: an empty passage cannot answer, and would otherwise agree with anything.
+    /// </summary>
+    /// <param name="passage">The FS row or runbook section that records the state.</param>
+    /// <param name="claim">The phrase both documents use while nothing has been measured.</param>
+    /// <returns><see langword="true"/> while the passage says the measurement is outstanding.</returns>
+    private static bool SaysUnmeasured(string passage, string claim)
+    {
+        passage.ShouldNotBeNullOrWhiteSpace(
+            $"a passage that should record whether \"{claim}\" still holds is empty, so both "
+                + "sides of this comparison would agree by saying nothing");
+
+        return passage.Contains(claim, StringComparison.Ordinal);
+    }
+
+    /// <summary>One row of FS-13's open-decisions table, by its identifier.</summary>
+    /// <param name="open">The <c>OPEN-n</c> id in the row's first cell.</param>
+    /// <returns>The whole row, pipes included.</returns>
+    private static string OpenRow(string open)
+    {
+        string[] rows =
+        [
+            .. Doc(Fs13)
+                .Split('\n')
+                .Where(line => line.StartsWith($"| {open} |", StringComparison.Ordinal)),
+        ];
+
+        return rows.ShouldHaveSingleItem(
+            $"{Fs13}'s open-decisions table holds {rows.Length} rows for {open}, not one.");
+    }
+
+    /// <summary>
+    /// The body rows of §1's registration table — the header dropped, so a caller reads registered
+    /// fields rather than column titles. The <c>|---|</c> separator never starts with <c>"| "</c>
+    /// and falls out on its own.
+    /// </summary>
+    private static string[] RegistrationRows()
+    {
+        string[] rows =
+        [
+            .. Subsection(Doc(Runbook), RegistrationRecord)
+                .Split('\n')
+                .Select(static line => line.Trim())
+                .Where(static line => line.StartsWith("| ", StringComparison.Ordinal)),
+        ];
+
+        rows.ShouldNotBeEmpty($"{Runbook} §1 no longer holds a registration table.");
+        rows[0].ShouldStartWith(
+            "| Field | Value |",
+            Case.Sensitive,
+            $"{Runbook} §1's table no longer opens with the header this reads past — its columns "
+                + "have moved, and every row offset below is now pointing at the wrong cell.");
+
+        return [.. rows.Skip(1)];
+    }
+
+    /// <summary>The <c>Value</c> cell of a registration row — the one an operator fills in.</summary>
+    /// <param name="row">A row of §1's table, pipes included.</param>
+    /// <returns>The trimmed cell contents, empty while the field is unregistered.</returns>
+    private static string ValueCell(string row) => row.Split('|')[2].Trim();
 
     /// <summary>
     /// The <c>(path, verdict)</c> pairs one document's input table states, ordered by path so the
