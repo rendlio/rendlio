@@ -12,7 +12,7 @@ namespace LicenceGate.Tests;
 public sealed class RealRepositoryTests
 {
     /// <summary>
-    /// The Office interop glob ADR-012 adds. Named once because two assertions read it — the
+    /// The Office interop glob ADR-013 adds. Named once because two assertions read it — the
     /// policy has to carry it, and an ADR has to still argue it.
     /// </summary>
     private const string InteropBan = "Microsoft.Office.Interop.*";
@@ -125,7 +125,7 @@ public sealed class RealRepositoryTests
     [Fact]
     public void The_committed_policy_still_bans_the_interop_package_an_ADR_declined_to_take()
     {
-        // ADR-012 decides that the Excel oracle runner reaches Excel over late-bound COM and takes
+        // ADR-013 decides that the Excel oracle runner reaches Excel over late-bound COM and takes
         // no Office interop package, and it stakes that decision on exactly this glob: "Without
         // it, this decision is prose that a later change can contradict silently; with it, adding
         // the PIA is DEP006 in seconds, before the build."

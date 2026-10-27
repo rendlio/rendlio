@@ -1,4 +1,4 @@
-# ADR-012 — Late-bound COM for the Excel oracle runner; no interop package
+# ADR-013 — Late-bound COM for the Excel oracle runner; no interop package
 
 **Status:** accepted (`tools/fixture-verdicts`, and binding on `Rendlio.Harness.OracleRunner`
 before it takes any dependency)
