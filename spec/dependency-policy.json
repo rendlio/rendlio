@@ -20,7 +20,8 @@
   "bannedPackagePatterns": [
     "*GPL*",
     "HyperFormula*",
-    "iText*"
+    "iText*",
+    "Microsoft.Office.Interop.*"
   ],
   "ciOnlyTools": [
     {
