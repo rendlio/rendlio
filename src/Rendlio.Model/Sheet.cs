@@ -54,11 +54,19 @@ public enum SheetVisibility
 /// <c>@baseColWidth</c> in characters of the Normal font's maximum digit width (FS-00 §6).
 /// </param>
 /// <param name="DefaultColumnWidthChars"><c>@defaultColWidth</c> in the same character units.</param>
+/// <param name="ZeroHeight">
+/// <c>@zeroHeight</c>: the sheet's rows are hidden by default. Not a nullable, because unlike the
+/// four above it has a stated schema default (<c>false</c>) and absence therefore means something
+/// definite rather than "this sheet states nothing" — the same shape as
+/// <paramref name="CustomHeight"/>. What it <em>does</em> is FS-03 §3.1's: a row with no
+/// <c>row</c> entry of its own resolves to height 0.
+/// </param>
 public sealed record SheetFormat(
     double? DefaultRowHeightPt,
     bool CustomHeight,
     int? BaseColumnWidth,
-    double? DefaultColumnWidthChars)
+    double? DefaultColumnWidthChars,
+    bool ZeroHeight)
 {
     /// <summary>
     /// A sheet that states no formatting defaults — the value for a sheet with no
@@ -68,7 +76,8 @@ public sealed record SheetFormat(
         DefaultRowHeightPt: null,
         CustomHeight: false,
         BaseColumnWidth: null,
-        DefaultColumnWidthChars: null);
+        DefaultColumnWidthChars: null,
+        ZeroHeight: false);
 }
 
 /// <summary>

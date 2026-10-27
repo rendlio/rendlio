@@ -8,7 +8,7 @@ namespace Rendlio.Layout;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Seven of these ten values are provisional under an FS-03 OPEN row, and none of those seven
+/// <b>Seven of these fifteen values are provisional under an FS-03 OPEN row, and none of those seven
 /// may be tuned.</b> Each names its row below. The discovery tasks are measurements — an Excel
 /// print-to-PDF sampled on the oracle rig, glyph extents read off a rendered page — and no coding
 /// run can drive one. Until a row has reported, moving its value for any other reason is a guess
@@ -20,7 +20,8 @@ namespace Rendlio.Layout;
 /// <c>RowPaddingPx</c> already hold FS-06's provisional factors under.
 /// </para>
 /// <para>
-/// The other three — <see cref="Eps"/> and the two §8.1 insets — are FS-stated and carry no OPEN row.
+/// The other eight — <see cref="Eps"/>, the two §8.1 insets, and the five §2/§3 grid-metric values —
+/// are FS-stated and carry no OPEN row.
 /// They live here anyway because the reason for one home is the same either way: a constant with two
 /// spellings is a constant that a change can move in one of them (FS-06 OPEN-13's resolution, which
 /// says so).
@@ -56,6 +57,71 @@ internal static class LayoutConstants
     /// </para>
     /// </remarks>
     internal const double Eps = 0.005;
+
+    /// <summary>
+    /// FS-03 §2.3 step 2's <c>@baseColWidth</c> default, <b>8</b> characters of the Normal font's
+    /// maximum digit width.
+    /// </summary>
+    /// <remarks>
+    /// FS-stated, not provisional: §2.3 step 2 prints it as the value to use when the attribute is
+    /// absent. Note it is <em>not</em> the 8.43 Excel displays — that figure is the same column read
+    /// back out through <see cref="ColumnPaddingPx"/>, <c>(64−5)/7</c>, and §2.3's worked example
+    /// says so. A default expressed in the displayed units would be a third encoding of one column.
+    /// </remarks>
+    internal const int DefaultBaseColumnWidthChars = 8;
+
+    /// <summary>
+    /// FS-03 §2.3 step 2's column padding, <b>5</b> pixels — 2 px each side plus the 1 px gridline.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FS-stated, not provisional; §2.3 step 2 gives both the number and the decomposition.
+    /// </para>
+    /// <para>
+    /// <b>It belongs to exactly two expressions and must not spread to a third.</b> §2.3 step 2's
+    /// <c>rawPx = base × MDW + 5</c> adds it, and §2.2's reverse formula adds it again because a
+    /// stored width already has it folded in by the writer. §2.3 step 1 — the
+    /// <c>@defaultColWidth</c> branch — deliberately does <b>not</b>, and §2.3 says the asymmetry is
+    /// the file format's rather than ours. A "consistent" third use would silently widen every
+    /// column of every workbook that states the attribute.
+    /// </para>
+    /// </remarks>
+    internal const int ColumnPaddingPx = 5;
+
+    /// <summary>
+    /// FS-03 §2.3 step 2's quantization of the derived default column width: rounded <b>up</b> to a
+    /// multiple of <b>8</b> pixels.
+    /// </summary>
+    /// <remarks>
+    /// FS-stated, not provisional. Its whole load-bearing effect is §2.3's worked example: Calibri
+    /// 11 gives <c>rawPx = 61</c>, which is 64 only because of this step, and 64 px is the width
+    /// Excel's familiar 8.43 default is a rendering of. On §2.3 step 1's branch there is no
+    /// rounding at all — see <see cref="ColumnPaddingPx"/>.
+    /// </remarks>
+    internal const int DefaultColumnWidthQuantumPx = 8;
+
+    /// <summary>
+    /// FS-03 §2.4 step 5's upper clamp on a stored column width, <b>255</b> character units.
+    /// </summary>
+    /// <remarks>
+    /// FS-stated, not provisional. Applied <em>before</em> conversion, which is the half of step 5
+    /// that matters: the pixel value of a clamped 255 is not the clamp of a pixel value. Silent by
+    /// specification — §2 defines no W3xxx row for a width outside the range, so nothing is
+    /// reported and nothing may be invented (CONTRIBUTING.md's warning-codes rule).
+    /// </remarks>
+    internal const double MaxColumnWidthChars = 255.0;
+
+    /// <summary>
+    /// FS-03 §3.1's upper clamp on a stored row height, <b>409.5</b> points.
+    /// </summary>
+    /// <remarks>
+    /// FS-stated, not provisional: §3.1's first bullet gives the range outright. Silent on the same
+    /// terms as <see cref="MaxColumnWidthChars"/>. Points rather than pixels because §3.1 stores
+    /// row heights directly in points — the one length in this module that needs no conversion, and
+    /// <c>409.5 = 546 × 0.75</c> is why it looks like a pixel count that has already been through
+    /// one.
+    /// </remarks>
+    internal const double MaxRowHeightPt = 409.5;
 
     /// <summary>
     /// FS-03 §7's printed-gridline stroke width, <b>0.75 pt</b> (1 px).

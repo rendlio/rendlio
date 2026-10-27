@@ -21,7 +21,12 @@ public sealed class WorksheetStreamFixtureTests
             DefaultRowHeightPt: 15.75,
             CustomHeight: true,
             BaseColumnWidth: 10,
-            DefaultColumnWidthChars: 12.5));
+            DefaultColumnWidthChars: 12.5,
+
+            // The fixture's element states no @zeroHeight, and the schema default is false — so
+            // this slot is the one that says "absent" rather than "unstated", which is why it is
+            // a bool beside four nullables.
+            ZeroHeight: false));
     }
 
     [Fact]

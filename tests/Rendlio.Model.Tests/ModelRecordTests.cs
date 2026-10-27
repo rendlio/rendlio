@@ -186,7 +186,8 @@ public sealed class ModelRecordTests
         // Asserted field by field because a plausible-looking default — a 15 pt row height, a
         // zero-length name list that is not the same object — is exactly the silent approximation
         // FS-00 §10 forbids, and none of them has a reader that would notice.
-        SheetFormat.Unspecified.ShouldBe(new SheetFormat(null, CustomHeight: false, null, null));
+        SheetFormat.Unspecified.ShouldBe(
+            new SheetFormat(null, CustomHeight: false, null, null, ZeroHeight: false));
         SheetDetections.None.ShouldBe(new SheetDetections(false, 0, false, false, false));
         WorkbookDetections.None.ShouldBe(
             new WorkbookDetections(false, false, false, false, false, false, false, false));

@@ -33,7 +33,7 @@ public sealed class LayoutConstantsTests
     private const int ProvisionalMembers = 7;
 
     /// <summary>How many are FS-stated with no row questioning them.</summary>
-    private const int SettledMembers = 3;
+    private const int SettledMembers = 8;
 
     /// <summary>
     /// The marker each provisional member's remarks carry, with the OPEN number it cites. Both halves
@@ -186,12 +186,71 @@ public sealed class LayoutConstantsTests
     }
 
     [Fact]
-    public void The_class_holds_ten_members_and_says_which_seven_are_provisional()
+    public void The_four_grid_metric_constants_of_section_2_3_and_2_4_are_the_numbers_it_prints()
     {
-        // The class documents its own arithmetic ("Seven of these ten values are provisional…"), and
-        // prose that counts is prose that goes stale the moment a member is added. So the counts are
-        // read off the type and off the file, and the sentence has to agree with both — which also
-        // makes it impossible to add a constant here without classifying it.
+        // §2.3 step 2 is one sentence carrying three of them, and they are read out of it rather
+        // than out of the worked example beside it: the example (8×7+5 = 61 → 64) would be
+        // satisfied by several wrong triples, and it is the RULE that has to be encoded.
+        string defaults = Section(RepoPaths.Text(Fs03), "### 2.3 ", "### 2.4 ");
+
+        Match basis = Regex.Match(
+            defaults,
+            @"`base = sheetFormatPr/@baseColWidth` \(default \*\*(?<value>[0-9]+)\*\*\)",
+            RegexOptions.None);
+        basis.Success.ShouldBeTrue();
+        LayoutConstants.DefaultBaseColumnWidthChars.ShouldBe(Integer(basis.Groups["value"].Value));
+
+        Match padding = Regex.Match(
+            defaults,
+            @"`rawPx = base \* MDW \+ (?<value>[0-9]+)`",
+            RegexOptions.None);
+        padding.Success.ShouldBeTrue();
+        LayoutConstants.ColumnPaddingPx.ShouldBe(Integer(padding.Groups["value"].Value));
+
+        Match quantum = Regex.Match(
+            defaults,
+            @"`defaultPx = RoundUpToMultipleOf\(rawPx, (?<value>[0-9]+)\)`",
+            RegexOptions.None);
+        quantum.Success.ShouldBeTrue();
+        LayoutConstants.DefaultColumnWidthQuantumPx.ShouldBe(Integer(quantum.Groups["value"].Value));
+
+        // And the asymmetry the two branches carry, which is the thing a later tidy-up would erase:
+        // §2.3 step 1 states that its path has neither the rounding nor the padding, and says the
+        // asymmetry belongs to the file format. If that sentence goes, the constants above stop
+        // meaning what GridMath.DefaultColumnWidthPx does with them.
+        defaults.ShouldContain("**No** multiple-of-8 rounding on this path");
+        defaults.ShouldContain("deliberately contains no +5 padding");
+
+        Match clamp = Regex.Match(
+            Section(RepoPaths.Text(Fs03), "### 2.4 ", "## 3. "),
+            @"Clamp stored widths to \[0, (?<value>[0-9.]+)\] character units before conversion",
+            RegexOptions.None);
+        clamp.Success.ShouldBeTrue();
+        LayoutConstants.MaxColumnWidthChars.ShouldBe(Number(clamp.Groups["value"].Value));
+    }
+
+    [Fact]
+    public void The_row_height_clamp_is_the_range_section_3_1_states()
+    {
+        // Points, not pixels: §3.1's first bullet is emphatic that row heights are stored directly
+        // in points, and this is the one length in the module that needs no conversion. A ceiling
+        // read as pixels would be 409.5 px = 307.125 pt and would silently shorten every tall row.
+        Match stated = Regex.Match(
+            Section(RepoPaths.Text(Fs03), "### 3.1 ", "### 3.2 "),
+            @"`row/@ht` \(double, clamp to \[0, (?<value>[0-9.]+)\]\)",
+            RegexOptions.None);
+
+        stated.Success.ShouldBeTrue();
+        LayoutConstants.MaxRowHeightPt.ShouldBe(Number(stated.Groups["value"].Value));
+    }
+
+    [Fact]
+    public void The_class_holds_fifteen_members_and_says_which_seven_are_provisional()
+    {
+        // The class documents its own arithmetic ("Seven of these fifteen values are provisional…"),
+        // and prose that counts is prose that goes stale the moment a member is added. So the counts
+        // are read off the type and off the file, and the sentence has to agree with both — which
+        // also makes it impossible to add a constant here without classifying it.
         FieldInfo[] literals =
         [
             .. typeof(LayoutConstants)
@@ -208,8 +267,8 @@ public sealed class LayoutConstantsTests
         ProvisionalMarker.Count(source).ShouldBe(ProvisionalMembers);
         SettledMarker.Count(source).ShouldBe(SettledMembers);
 
-        source.ShouldContain("Seven of these ten values are provisional");
-        source.ShouldContain("The other three");
+        source.ShouldContain("Seven of these fifteen values are provisional");
+        source.ShouldContain("The other eight");
     }
 
     [Fact]
@@ -247,6 +306,8 @@ public sealed class LayoutConstantsTests
     }
 
     private static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+    private static int Integer(string text) => int.Parse(text, CultureInfo.InvariantCulture);
 
     private static byte Channel(Match match, string group) =>
         byte.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);

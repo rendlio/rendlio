@@ -722,6 +722,16 @@ public static class WorksheetReader
                     reader.GetAttribute("defaultColWidth"),
                     "sheetFormatPr/@defaultColWidth",
                     report,
+                    location),
+
+                // FS-03 §3.1's hidden-by-default sheets. Read here rather than derived downstream
+                // because it is the one row-height input that is *not* recoverable from the rows:
+                // its whole effect is on rows that have no `row` element at all, so a grid builder
+                // handed the sheet without it cannot tell a zeroHeight sheet from an ordinary one.
+                XmlAttributes.ReadBoolean(
+                    reader.GetAttribute("zeroHeight"),
+                    "sheetFormatPr/@zeroHeight",
+                    report,
                     location));
         }
 

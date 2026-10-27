@@ -165,7 +165,7 @@ public sealed record Sheet(
     SheetKind Kind,
     SheetVisibility Visibility,
     bool RightToLeft,
-    SheetFormat Format,                // defaultRowHeightPt, customHeight flag, baseColWidth, defaultColWidth (char units)
+    SheetFormat Format,                // defaultRowHeightPt, customHeight flag, baseColWidth, defaultColWidth (char units), zeroHeight flag
     IReadOnlyList<ColumnSpan> Columns, // min,max (1-based), widthChars?, hidden, customWidth, styleXf?, outlineLevel
     IReadOnlyList<Row> Rows,           // sparse, ascending Index1
     IReadOnlyList<CellRange> Merges,
