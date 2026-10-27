@@ -69,8 +69,16 @@ public class AdrNumberingTests
     /// precisely to describe the collision that renamed it to 007. Holding a historical record to today's filenames would make this suite fight the
     /// evidence it is documenting; a stale citation there misleads nobody, because the report is
     /// dated and closed.
+    /// <para>
+    /// The local working-notes tree is the same category of document and is excluded for the same
+    /// reason, but it reaches the walk by a different route: `.scratch/` is git-ignored, so most
+    /// of what is found there is un-committed scratch belonging to one machine. Scanning it makes
+    /// a renumber go red on the authoring checkout only — against a file that is not part of the
+    /// repository — while the branch being judged is green on a clean checkout and in CI. That is
+    /// the worst shape a gate can have: red where the evidence is not, green where it is.
+    /// </para>
     /// </summary>
-    private const string ReportTree = "docs/internal/";
+    private static readonly string[] ReportTrees = ["docs/internal/", ".scratch/working-notes/"];
 
     [Fact]
     public void Every_adr_number_is_claimed_by_exactly_one_document()
@@ -254,7 +262,7 @@ public class AdrNumberingTests
             {
                 string relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
                 if (ScannedExtensions.Contains(Path.GetExtension(relative), StringComparer.OrdinalIgnoreCase)
-                    && !relative.StartsWith(ReportTree, StringComparison.Ordinal))
+                    && !ReportTrees.Any(tree => relative.StartsWith(tree, StringComparison.Ordinal)))
                 {
                     yield return relative;
                 }

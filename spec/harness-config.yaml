@@ -44,7 +44,7 @@ fontProfiles:
 # real-world workbooks we have no right to publish, and the oracle renders are real Excel output.
 # fonts/ is git-ignored too, for two different reasons at once: fonts/ms-fonts holds Microsoft's
 # faces, which are never committed here under any circumstance, and fonts/ofl-only is ~51 MB of OFL
-# binaries fetched against the lock (tools/font-profiles/fetch.ps1, ADR-013).
+# binaries fetched against the lock (tools/font-profiles/fetch.ps1, ADR-014).
 paths:
   corpus: corpus
   oracle: oracle

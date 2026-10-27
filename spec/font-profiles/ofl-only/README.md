@@ -42,7 +42,7 @@ pwsh -File tools/font-profiles/fetch.ps1 -ProfileName ofl-only
 `sources.lock.json` says where each file comes from — a canonical URL, or an archive plus the member
 path inside it — and `fonts.lock.json` says what it must be. There is exactly one SHA-256 per file
 and it is the lock's; the fetch checks every byte against it before placing the file, and the two
-records are pinned to the same file set by `CommittedProfilesTests`. `docs/adr/013-ofl-only-font-profile-locked-fetch.md`
+records are pinned to the same file set by `CommittedProfilesTests`. `docs/adr/014-ofl-only-font-profile-locked-fetch.md`
 records why this route rather than in-repo vendoring.
 
 ## Licences

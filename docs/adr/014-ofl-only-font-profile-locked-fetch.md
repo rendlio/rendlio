@@ -1,4 +1,4 @@
-# ADR-013 — The `ofl-only` candidate font profile is locked-and-fetched, not vendored
+# ADR-014 — The `ofl-only` candidate font profile is locked-and-fetched, not vendored
 
 **Status:** accepted (`spec/font-profiles/ofl-only/`, `tools/font-profiles/`)
 **Context:** FS-13 §2.5 (dual candidate font profiles, URS ENG-22), FS-06 §1 (font resolution),
@@ -52,7 +52,7 @@ seventeen times that, in a repository whose own README tells contributors that f
 product for the same reason ("Noto Sans CJK is ~35 MB per weight; bundling would triple package
 size"). It also
 buys nothing the lock does not: these bytes are *test infrastructure*, fetched onto a CI runner or a
-developer's box once and cached, not shipped to a customer. Vendoring them would put 50 MB into
+developer's box once and cached, not shipped to a user. Vendoring them would put 50 MB into
 every clone of the repository forever so that a nightly job could avoid one download.
 
 FS-13 §2.5's own text sanctions the alternative, and this is it: a locked fetch manifest with
