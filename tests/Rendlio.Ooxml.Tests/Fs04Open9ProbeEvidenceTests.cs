@@ -74,17 +74,27 @@ public sealed class Fs04Open9ProbeEvidenceTests
         ];
 
     /// <summary>
-    /// The <b>third</b> column of the same table — "x14 default, for contrast" — and what
-    /// <c>ReadExtensionDataBar</c> produces for an <c>x14:dataBar</c> that states nothing, which is
-    /// the reading that column describes. <c>@border</c> is absent on purpose: §1 states no x14
-    /// default for it at all, so it has no value to compare and is asserted as that instead.
+    /// The <b>third</b> column of the same table — "x14 default, for contrast" — as the FS cell and
+    /// as the predicate a <see cref="DataBarSpec"/> satisfies when it carries that value.
+    /// <c>@border</c> is absent on purpose: §1 states no x14 default for it at all, so it has no
+    /// value to compare and is asserted as that instead.
     /// </summary>
-    private static readonly (string Attribute, string Cell, Func<CfDataBarExtension, bool> Holds)[] X14Defaults =
+    /// <remarks>
+    /// <b>No reader produces this column, and that is the point.</b> It used to be
+    /// <c>ReadExtensionDataBar</c>'s output for an <c>x14:dataBar</c> stating nothing, and pinning
+    /// it there was what made the column a live default rather than a contrast — after which §1's
+    /// "an attribute the x14 element omits overrides nothing" could not be honoured, because an
+    /// omitted attribute had already been given a value. The five are nullable now
+    /// (<see cref="The_x14_reader_materialises_none_of_the_contrast_column"/>), so this column is
+    /// carried here as CLR values, each pinned to its FS cell, and compared against the classic
+    /// column below.
+    /// </remarks>
+    private static readonly (string Attribute, string Cell, Func<DataBarSpec, bool> ClassicAgrees)[] X14Defaults =
         [
             ("@gradient", "1", static bar => bar.Gradient),
             ("@axisPosition", "automatic",
                 static bar => bar.AxisPosition == DataBarAxisPosition.Automatic),
-            ("@negativeBarColorSameAsPositive", "0", static bar => !bar.NegativeBarColorSameAsPositive),
+            ("@negativeBarColorSameAsPositive", "0", static bar => !bar.NegativeSameAsPositive),
             ("@direction", "context", static bar => bar.Direction == DataBarDirection.Context),
         ];
 
@@ -173,27 +183,19 @@ public sealed class Fs04Open9ProbeEvidenceTests
     }
 
     [Fact]
-    public void FS_04_1s_x14_contrast_column_states_what_the_x14_reader_produces()
+    public void FS_04_1s_x14_contrast_column_is_stated_cell_by_cell()
     {
         // The table's third column was the one leg of this trail nothing held. The double entry
         // above reads the row's SECOND cell deliberately — matching the whole row would let the two
-        // columns swap unnoticed — so the x14 cells stayed free prose, and
-        // `An_x14_dataBar_stating_nothing_takes_FS_04_1s_x14_defaults` pins the reader without ever
-        // binding it to the FS. Either side could drift alone.
-        //
-        // It matters more since the probe than before it. Two of the table's five rows now DIFFER
-        // from the classic column (see the test below), and §1's twin merge turns on the difference:
-        // "an attribute the x14 element omits overrides nothing", so a twinned bar whose x14 half
-        // is silent has to resolve to the classic column, not to this one.
+        // columns swap unnoticed — so the x14 cells stayed free prose. Pinned here, they cannot
+        // drift into agreeing with the classic column and quietly make the test below vacuous.
         string section = ClassicDefaultTable(Doc(Fs04));
-        CfDataBarExtension x14 = X14BarStatingNothing();
 
-        foreach ((string attribute, string cell, Func<CfDataBarExtension, bool> holds) in X14Defaults)
+        foreach ((string attribute, string cell, Func<DataBarSpec, bool> _) in X14Defaults)
         {
             // Exact, not `ShouldContain`: these cells are single tokens, and `0` is a substring of
             // every other number the column could grow.
             X14Cell(section, attribute).ShouldBe(cell, attribute);
-            holds(x14).ShouldBeTrue($"{attribute}: FS-04 §1 states x14 default {cell}, the reader disagrees.");
         }
 
         // §1 gives `@border` no x14 value to compare — that absence is itself the statement, and it
@@ -202,33 +204,55 @@ public sealed class Fs04Open9ProbeEvidenceTests
     }
 
     [Fact]
+    public void The_x14_reader_materialises_none_of_the_contrast_column()
+    {
+        // What changed with FS-04 §1's twin merge, and the reason it had to. §1's override turns on
+        // which attributes the x14 element STATES — "an attribute the x14 element omits overrides
+        // nothing" — so the reader that wrote this column's values onto an element that stated
+        // none of them made an absent attribute indistinguishable from an explicit one. For the two
+        // rows below that DIVERGE from the classic column, the difference is visible on the page:
+        // an axis line and sRGB(255,0,0) negatives where §5.9 otherwise draws plain leading-edge
+        // bars in the positive colour.
+        CfDataBarExtension x14 = X14BarStatingNothing();
+
+        x14.Gradient.ShouldBeNull();
+        x14.Border.ShouldBeNull();
+        x14.Direction.ShouldBeNull();
+        x14.AxisPosition.ShouldBeNull();
+        x14.NegativeBarColorSameAsPositive.ShouldBeNull();
+
+        // The sixth flag is deliberately NOT nullable, and its own default is the one §1's merge
+        // applies where no twin states it — so an explicit 1 and an absent attribute resolve alike
+        // and statedness carries no information for it. Asserted, so the asymmetry is a decision
+        // and not an oversight.
+        x14.NegativeBarBorderColorSameAsPositive.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Exactly_two_of_the_five_diverge_from_the_x14_default_and_FS_04_1_says_two()
     {
         // §1's lead-in states the count in prose — "not the x14 defaults, two of which Excel does
         // not apply here" — and that number is the whole reason this WI changed code rather than
-        // only documentation. Computed from both readers rather than read off the table, so the
-        // prose, the two columns and the two parse paths cannot drift apart: this is the count
-        // pinned the way the read-out-path count and the colour count already are.
+        // only documentation. Computed from the classic reader against the FS's own third column
+        // (pinned cell by cell above), so the prose, the two columns and the parse cannot drift
+        // apart: this is the count pinned the way the read-out-path count and the colour count
+        // already are.
         DataBarSpec classic = Bar();
-        CfDataBarExtension x14 = X14BarStatingNothing();
 
         (string Attribute, bool Diverges)[] compared =
         [
-            ("@gradient", classic.Gradient != x14.Gradient),
-            ("@border", classic.Border != x14.Border),
-            ("@axisPosition", classic.AxisPosition != x14.AxisPosition),
-            ("@negativeBarColorSameAsPositive",
-                classic.NegativeSameAsPositive != x14.NegativeBarColorSameAsPositive),
-            ("@direction", classic.Direction != x14.Direction),
+            .. X14Defaults.Select(entry => (entry.Attribute, !entry.ClassicAgrees(classic))),
         ];
 
-        // Named, not counted: which two diverge is the fact a merge has to act on. `MinLength` and
-        // `MaxLength` are nullable on CfDataBarExtension precisely so an omitted x14 attribute
-        // cannot override the classic 10/90; these two joined that class when the probe reversed
-        // them, and they are not nullable. Filed separately — this test names the pair so that
-        // work has something to fail against.
+        // Named, not counted: which two diverge is the fact §1's merge acts on. Both are nullable
+        // on CfDataBarExtension now, for exactly the reason MinLength and MaxLength always were —
+        // an omitted x14 attribute must not override what the classic element resolved to.
         compared.Where(static entry => entry.Diverges).Select(static entry => entry.Attribute)
             .ShouldBe(["@axisPosition", "@negativeBarColorSameAsPositive"]);
+
+        // `@border` is the fifth row and is not in the comparison at all: §1 gives it no x14 value,
+        // so there is nothing for the classic column to diverge from.
+        compared.Length.ShouldBe(4);
 
         ClassicDefaultTable(Doc(Fs04))
             .ShouldContain("two of which Excel does not apply here", Case.Sensitive);

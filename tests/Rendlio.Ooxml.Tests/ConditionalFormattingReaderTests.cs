@@ -455,11 +455,14 @@ public sealed class ConditionalFormattingReaderTests
     }
 
     [Fact]
-    public void An_x14_dataBar_stating_nothing_takes_FS_04_1s_x14_defaults()
+    public void An_x14_dataBar_stating_nothing_states_nothing()
     {
-        // §1's x14 default column, with the two length attributes deliberately left nullable — an
-        // absent @minLength must not arrive as the 0 that §1's override rule would then write over
-        // the classic 10.
+        // §1's override rule reads absence: "an attribute the x14 element omits overrides nothing".
+        // So seven of the eight attributes come back null — not §1's x14 default column, which is a
+        // contrast in that table and never a value this reader writes. An absent @minLength must
+        // not arrive as the 0 the override would then write over the classic 10, and an absent
+        // @axisPosition must not arrive as the `automatic` that would draw an axis line on a bar
+        // whose file asked for none.
         WorksheetRunResult run = Run(Ext(
             ConditionalFormattingReader.X14ConditionalFormattingUri,
             """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
@@ -469,13 +472,58 @@ public sealed class ConditionalFormattingReaderTests
 
         bar.MinLength.ShouldBeNull();
         bar.MaxLength.ShouldBeNull();
-        bar.Border.ShouldBeFalse();
-        bar.Gradient.ShouldBeTrue();
-        bar.Direction.ShouldBe(DataBarDirection.Context);
-        bar.AxisPosition.ShouldBe(DataBarAxisPosition.Automatic);
-        bar.NegativeBarColorSameAsPositive.ShouldBeFalse();
+        bar.Border.ShouldBeNull();
+        bar.Gradient.ShouldBeNull();
+        bar.Direction.ShouldBeNull();
+        bar.AxisPosition.ShouldBeNull();
+        bar.NegativeBarColorSameAsPositive.ShouldBeNull();
+
+        // The eighth is not nullable, and this is the reason: §1's merge gives it "this section's
+        // x14 defaults" — 1 — where no twin states it, which is the same value an explicit 1 would
+        // merge to. Its statedness carries nothing, so it is not modelled.
         bar.NegativeBarBorderColorSameAsPositive.ShouldBeTrue();
         entry.CarriesUnreadContent.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void An_x14_attribute_stating_its_classic_counterparts_value_still_comes_back_stated()
+    {
+        // The other half of the nullable reading, and the half a fallback would pass without: an
+        // attribute the element DOES state has to come back stated. Every value here is one §1's
+        // classic default column also carries, so a reader that resolved them to a default instead
+        // of reading them would still look right on a bar with no twin — and would silently drop
+        // the override on one that has a twin.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar border="0" gradient="1" direction="context" axisPosition="none" negativeBarColorSameAsPositive="1"/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfDataBarExtension bar = Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull();
+
+        bar.Border.ShouldBe(false);
+        bar.Gradient.ShouldBe(true);
+        bar.Direction.ShouldBe(DataBarDirection.Context);
+        bar.AxisPosition.ShouldBe(DataBarAxisPosition.None);
+        bar.NegativeBarColorSameAsPositive.ShouldBe(true);
+        run.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void An_x14_flag_outside_its_declared_set_is_reported_and_left_unstated()
+    {
+        // FS-01 OPEN-19's reading, applied to a nullable member: "the file stated nothing usable,
+        // W2010 says so, and the module that owns the default applies it". The module that owns
+        // these defaults is FS-04 §1, so the value it gets is null and not x14's own `automatic` —
+        // which would put a value on the merge that the file never wrote.
+        WorksheetRunResult run = Run(Ext(
+            ConditionalFormattingReader.X14ConditionalFormattingUri,
+            """<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type="dataBar" id="{Z}"><x14:dataBar axisPosition="sideways" gradient="True"/></x14:cfRule><xm:sqref>A1:A2</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"""));
+
+        CfDataBarExtension bar = Extensions(run).ShouldHaveSingleItem().DataBar.ShouldNotBeNull();
+
+        bar.AxisPosition.ShouldBeNull();
+        bar.Gradient.ShouldBeNull();
+        run.Warnings.Count(static warning =>
+            string.Equals(warning.Code, ParseWarnings.UnknownEnumValue, StringComparison.Ordinal)).ShouldBe(2);
     }
 
     [Fact]

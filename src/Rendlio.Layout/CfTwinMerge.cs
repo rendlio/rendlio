@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Model;
 using Rendlio.Report;
 
@@ -9,16 +10,15 @@ namespace Rendlio.Layout;
 /// into the rules the rest of the module evaluates.
 /// </summary>
 /// <remarks>
-/// <para>A seam rather than a call, because the merge is a sibling of this child in the FS-04
-/// front and the two land separately. Every call site — <see cref="CfRuleCollection"/> and through
-/// it <see cref="CfEvaluator"/> — already threads an implementation, so landing the real one is
-/// one constructor argument and no reshaping.</para>
-/// <para>What the implementation owes, when it lands: §1's twin key on <em>both</em> halves
+/// <para>A seam rather than a call, because the merge landed after the collection it runs inside;
+/// every call site — <see cref="CfRuleCollection"/> and through it <see cref="CfEvaluator"/> —
+/// threads an implementation, and <see cref="CfTwinMerge"/> is the one they take by default.</para>
+/// <para>What the implementation owes: §1's twin key on <em>both</em> halves
 /// (<c>x14:cfRule/@id</c> against <see cref="CfRule.TwinId"/>, ASCII case-insensitively, and
-/// <c>xm:sqref</c> against <see cref="CfRule.Ranges"/> compared as a cell set), the override rule
-/// ("the x14 attributes it <em>states</em> override the classic ones … an attribute the x14
-/// element omits overrides nothing"), and W2514 for a twin that selects no single classic rule.
-/// </para>
+/// <c>xm:sqref</c> against <see cref="CfRule.Ranges"/> compared as a cell set — see
+/// <see cref="CfTwinKey"/>), the override rule ("the x14 attributes it <em>states</em> override the
+/// classic ones … an attribute the x14 element omits overrides nothing"), and W2514 for a twin that
+/// selects no single classic rule.</para>
 /// </remarks>
 public interface ICfTwinMerge
 {
@@ -28,8 +28,9 @@ public interface ICfTwinMerge
     /// <param name="sheetName">The sheet's name, for W2514's location.</param>
     /// <param name="report">The run accumulator.</param>
     /// <returns>
-    /// The rules to sort and evaluate, in the same document order. A merge replaces a rule's
-    /// <see cref="CfRule.DataBar"/>; it never adds, drops or reorders one.
+    /// The rules to sort and evaluate, in the same document order. A merge rewrites what a rule
+    /// <em>applies</em> — its visual child, and on §1's refusal path its <c>@dxfId</c> and
+    /// <c>@stopIfTrue</c>; it never adds, drops or reorders a rule.
     /// </returns>
     public IReadOnlyList<CfRule> Merge(
         IReadOnlyList<CfRule> rules,
@@ -39,29 +40,44 @@ public interface ICfTwinMerge
 }
 
 /// <summary>
-/// The identity pre-pass: the rules go through untouched and no twin is read.
+/// FS-04 §1's twin merge: match, override, and report what will not merge.
 /// </summary>
 /// <remarks>
-/// <para>This is the honest state of the front until FS-04 §1's merge child lands, and it is not a
-/// silent approximation: FS-01 parses the x14 side into <see cref="CfRuleExtension"/> and
-/// <em>nothing is lost</em> — the classic rule still carries the 10/90/1 the file stated, and
-/// <see cref="DataBarSpec"/>'s ten x14-only members already hold §1's classic default column,
-/// which the oracle rig measured (FS-04 Open 9, resolved). So a twinless bar renders exactly as it
-/// will after the merge lands, and a bar <em>with</em> a twin renders from its classic attributes
-/// until then. No W2514 is owed either, because §1 raises it for a twin that cannot be matched and
-/// this pass matches none — reporting one here would say the file was malformed when what is
-/// missing is our own code.</para>
-/// <para>Whether a rule's x14 half is being ignored is a fact FS-04 §1's child reports when it
-/// lands; a code for "the merge has not been implemented" is not in FS-04's table and would be
-/// this module inventing one (FS-00 §8: W25xx is FS-04's, and a new case extends the FS table
-/// first).</para>
+/// <para><b>The match is tested first and independently of what the twin holds</b> (§1), which is
+/// what lets an <c>x14:cfRule</c> that is both unmatchable and outside §1's read list draw W2514
+/// for the failed match <em>and</em> the content code for its content. "Both, deliberately: they
+/// are two separate facts about the element, and suppressing either would leave the report silent
+/// about one of them."</para>
+/// <para><b>The converse is not an error and reports nothing.</b> A classic rule whose
+/// <see cref="CfRule.TwinId"/> names no <c>x14:cfRule</c> — "a producer may keep the ext after the
+/// x14 half is deleted" — simply has no twin, so this pass walks the twins and never the rules
+/// looking for a missing partner.</para>
+/// <para><b>No default is written down here.</b> §1's classic default column for the five
+/// attributes with no classic source is applied by the parse when it builds the classic
+/// <see cref="DataBarSpec"/> (FS-04 Open 9, resolved), so "the twin's value where it states one,
+/// otherwise the value the file already resolved to" is the whole of the override — one place for
+/// those constants, and a merged bar with a twin that states nothing is byte-identical to the same
+/// bar with no twin at all.</para>
 /// </remarks>
-public sealed class CfIdentityTwinMerge : ICfTwinMerge
+public sealed class CfTwinMerge : ICfTwinMerge
 {
-    /// <summary>The shared instance; the type holds no state.</summary>
-    public static CfIdentityTwinMerge Instance { get; } = new();
+    /// <summary>FS-09 §3 detail for a rule refused over x14 content §1 does not read.</summary>
+    internal const string UnreadContentDetail =
+        "the rule's x14 twin carries content FS-04 §1's read list does not name, so the rule is not "
+        + "applied (§1 routes any other x14-only rule content to W2507/W2501)";
 
-    private CfIdentityTwinMerge()
+    /// <summary>FS-09 §3 detail for a custom icon list on a matched iconSet twin.</summary>
+    internal const string CustomIconDetail =
+        "x14 per-position custom icons are M4 (FS-04 §5.10); the rule renders from its built-in "
+        + "@iconSet at M1";
+
+    /// <summary>W2501's <c>{formula}</c> hole on §1's x14-content path — see the remarks on <see cref="Refuse"/>.</summary>
+    internal const string UnreadContentSubject = "x14:cfRule content";
+
+    /// <summary>The shared instance; the type holds no state.</summary>
+    public static CfTwinMerge Instance { get; } = new();
+
+    private CfTwinMerge()
     {
     }
 
@@ -76,6 +92,244 @@ public sealed class CfIdentityTwinMerge : ICfTwinMerge
         ArgumentNullException.ThrowIfNull(twins);
         ArgumentException.ThrowIfNullOrEmpty(sheetName);
         ArgumentNullException.ThrowIfNull(report);
-        return rules;
+
+        if (twins.Count == 0)
+        {
+            // The overwhelmingly common sheet: no x14 half at all. The same list comes back, so a
+            // workbook that never mentions x14 pays nothing for this pass.
+            return rules;
+        }
+
+        // Copy-on-write: allocated the first time a twin actually changes a rule. The match below
+        // reads TwinId and Ranges, neither of which a merge touches, so matching against the
+        // original list and writing into the copy answer the same.
+        CfRule[]? merged = null;
+
+        foreach (CfRuleExtension twin in twins)
+        {
+            int at = Select(rules, twin, sheetName, report);
+            if (at < 0)
+            {
+                // §1's unmatchable twin: W2514 is already recorded, and "the block's classic rules
+                // render from their own attributes". The content still owes its own report.
+                ReportUnmatchedContent(twin, sheetName, report);
+                continue;
+            }
+
+            merged ??= [.. rules];
+            merged[at] = Apply(merged[at], twin, sheetName, report);
+        }
+
+        return merged ?? rules;
+    }
+
+    /// <summary>
+    /// §1's twin key: the index of the one classic rule both halves agree on, or −1 — with W2514
+    /// recorded for every outcome that is not exactly one.
+    /// </summary>
+    private static int Select(
+        IReadOnlyList<CfRule> rules,
+        CfRuleExtension twin,
+        string sheetName,
+        ReportBuilder report)
+    {
+        if (twin.Id is null)
+        {
+            // "An x14:cfRule with no @id … is not merged." Tested before the ranges, because a
+            // twin with no id cannot select a rule however its sqref is spelt.
+            Unmatchable(twin, "the x14:cfRule states no @id", sheetName, report);
+            return -1;
+        }
+
+        int selected = -1;
+        int matches = 0;
+        int idOnly = 0;
+
+        for (int at = 0; at < rules.Count; at++)
+        {
+            if (!CfTwinKey.SameId(rules[at].TwinId, twin.Id))
+            {
+                continue;
+            }
+
+            idOnly++;
+            if (!CfTwinKey.SameCells(twin.Ranges, rules[at].Ranges))
+            {
+                continue;
+            }
+
+            matches++;
+            selected = at;
+        }
+
+        if (matches == 1)
+        {
+            return selected;
+        }
+
+        Unmatchable(twin, Detail(matches, idOnly), sheetName, report);
+        return -1;
+    }
+
+    /// <summary>
+    /// W2514's <c>{detail}</c> hole: why the key selected no single rule, in the terms §1 states
+    /// the key in — so a reader can tell "no rule carries this GUID" from "one does, over other
+    /// cells" without opening the file.
+    /// </summary>
+    private static string Detail(int matches, int idOnly) => (matches, idOnly) switch
+    {
+        (0, 0) => "no classic rule states this id",
+        (0, 1) => "one classic rule states this id, over different cells",
+        (0, _) => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{idOnly} classic rules state this id, none over the same cells"),
+        _ => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{matches} classic rules state this id over the same cells"),
+    };
+
+    private static void Unmatchable(
+        CfRuleExtension twin,
+        string detail,
+        string sheetName,
+        ReportBuilder report) =>
+        CfWarnings.Warn(
+            report,
+            CfWarnings.UnmatchableTwin,
+            [twin.Id ?? string.Empty, detail],
+            CfRanges.Locate(sheetName, twin.Ranges));
+
+    /// <summary>
+    /// §1's twin merge for the one rule the key selected, plus the content routing for a twin that
+    /// holds more than §1 reads.
+    /// </summary>
+    private static CfRule Apply(
+        CfRule rule,
+        CfRuleExtension twin,
+        string sheetName,
+        ReportBuilder report)
+    {
+        if (twin.CarriesUnreadContent)
+        {
+            return Refuse(rule, sheetName, report);
+        }
+
+        // "A merge replaces a rule's DataBar": a twin holding no x14:dataBar has no attribute to
+        // override with, and a classic rule holding no dataBar has nothing to override — §1 states
+        // the merge over the data-bar members and nothing else, so neither case invents one.
+        return twin.DataBar is CfDataBarExtension extension && rule.DataBar is DataBarSpec classic
+            ? rule with { DataBar = Override(classic, extension) }
+            : rule;
+    }
+
+    /// <summary>
+    /// §1's twin-merge bullet, member by member: "the x14 attributes it <b>states</b> override the
+    /// classic ones (including minLength/maxLength); an attribute the x14 element omits overrides
+    /// nothing".
+    /// </summary>
+    /// <remarks>
+    /// <para>The five attributes with a <em>classic</em> default column and the two lengths read
+    /// the same way — <c>twin ?? classic</c> — because the parse has already put §1's no-twin value
+    /// on the classic spec. That is not a coincidence to be tidied away: it is what makes "x14's
+    /// own attribute defaults (automatic, 0, 0, 100) are never materialised into the merged spec"
+    /// true by construction rather than by a list of exceptions here.</para>
+    /// <para>The four colours and <c>NegativeBorderSameAsPositive</c> are taken from the twin
+    /// <em>unconditionally</em>, which is also §1: they "come from the twin where it states them",
+    /// and where it does not they take "this section's x14 defaults" — null and 1 — which is
+    /// exactly what <see cref="CfDataBarExtension"/> carries for an absent one.</para>
+    /// <para><c>Min</c>, <c>Max</c> and <c>ShowValue</c> are untouched. <c>@showValue</c> is not on
+    /// §1's x14 read list at all, and the <c>x14:cfvo</c> children are on it without §1 stating
+    /// whether they override the classic pair — <b>FS-04 Open 13</b>. The documented fallback is
+    /// this: the classic cfvos stand, and the twin's are carried unread on
+    /// <see cref="CfDataBarExtension.Cfvos"/>.</para>
+    /// </remarks>
+    private static DataBarSpec Override(DataBarSpec classic, CfDataBarExtension twin) => classic with
+    {
+        MinLength = twin.MinLength ?? classic.MinLength,
+        MaxLength = twin.MaxLength ?? classic.MaxLength,
+        Gradient = twin.Gradient ?? classic.Gradient,
+        Border = twin.Border ?? classic.Border,
+        Direction = twin.Direction ?? classic.Direction,
+        AxisPosition = twin.AxisPosition ?? classic.AxisPosition,
+        NegativeSameAsPositive = twin.NegativeBarColorSameAsPositive ?? classic.NegativeSameAsPositive,
+        NegativeBorderSameAsPositive = twin.NegativeBarBorderColorSameAsPositive,
+        BorderColor = twin.BorderColor,
+        NegativeFill = twin.NegativeFillColor,
+        NegativeBorderColor = twin.NegativeBorderColor,
+        AxisColor = twin.AxisColor,
+    };
+
+    /// <summary>
+    /// §1's content routing for a <b>matched</b> twin holding more than §1's read list names.
+    /// </summary>
+    /// <remarks>
+    /// <para>Two destinations, and the rule's own shape picks between them. A classic
+    /// <c>iconSet</c> is §5.10's case — "x14 per-position custom icons (<c>x14:cfIcon</c>) → M4; at
+    /// M1 the built-in <c>@iconSet</c> set is used, status approximated, W2507" — so the rule keeps
+    /// rendering and W2507 names the set it renders from. Everything else takes W2501, the code §1
+    /// and §4 route refused x14 rule content to, and the rule is not applied.</para>
+    /// <para><b>Not applied, in the sense §5 gives the phrase</b> for the other rule it uses it of:
+    /// an <c>expression</c> rule "stays in the sheet's sorted list and never matches, so it can
+    /// neither claim a facet nor stopIfTrue-truncate a cell's candidates". A pre-pass cannot stop a
+    /// rule matching, so it withholds everything a match would produce instead: the visual child,
+    /// the <c>@dxfId</c> whose facets §6 step 2 would claim, and the <c>@stopIfTrue</c> whose
+    /// truncation is itself an effect. The rule keeps its place, its priority and its ranges.</para>
+    /// <para><b>W2504 does not also fire for the cleared <c>@dxfId</c></b>, and should not: §3 step
+    /// 6's code says "formatting skipped", which W2501 has already said here with the reason. Two
+    /// codes for one fact would make the report count a refusal twice.</para>
+    /// <para><b>W2501's <c>{formula}</c> hole is the known rough edge</b> — see FS-04 Open 13. The
+    /// carrier records that unread content exists as a single flag, so the merge cannot name the
+    /// element, and W2501's template is worded for a <c>cellIs</c>/<c>cfvo</c> operand. The subject
+    /// used is a fixed one naming the subtree; the actionable text is the feature entry's detail.
+    /// </para>
+    /// </remarks>
+    private static CfRule Refuse(CfRule rule, string sheetName, ReportBuilder report)
+    {
+        ReportLocation location = CfRanges.Locate(sheetName, rule.Ranges);
+
+        if (rule.IconSet is IconSetSpec icons)
+        {
+            CfWarnings.Warn(report, CfWarnings.CustomIconsUnsupported, [icons.SetName], location);
+            report.Add(Features.F_CF_IconCustom, FeatureStatus.Approximated, location, CustomIconDetail);
+            return rule;
+        }
+
+        CfWarnings.Warn(report, CfWarnings.OperandNotLiteralOrCellRef, [UnreadContentSubject], location);
+        CfFeatures.Report(report, rule.Type, FeatureStatus.Unsupported, location, UnreadContentDetail);
+
+        return rule with
+        {
+            ColorScale = null,
+            DataBar = null,
+            IconSet = null,
+            DxfId = null,
+            StopIfTrue = false,
+        };
+    }
+
+    /// <summary>
+    /// §1's content routing for an <b>unmatchable</b> twin: W2501, beside the W2514 already
+    /// recorded for the failed match.
+    /// </summary>
+    /// <remarks>
+    /// W2501 and never W2507, even for a twin whose own <c>@type</c> is <c>iconSet</c>: W2507's
+    /// whole message is "built-in set {name} used", and an unmatchable twin selects no classic rule
+    /// — there is no set it renders from and no rule that renders. Naming one would be a statement
+    /// about the file that is not true. No feature occurrence either: the classic rules of the
+    /// block render from their own attributes and their own sections record their statuses, and an
+    /// x14 rule that merged onto nothing changed no feature's status.
+    /// </remarks>
+    private static void ReportUnmatchedContent(CfRuleExtension twin, string sheetName, ReportBuilder report)
+    {
+        if (!twin.CarriesUnreadContent)
+        {
+            return;
+        }
+
+        CfWarnings.Warn(
+            report,
+            CfWarnings.OperandNotLiteralOrCellRef,
+            [UnreadContentSubject],
+            CfRanges.Locate(sheetName, twin.Ranges));
     }
 }

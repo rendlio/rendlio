@@ -327,7 +327,9 @@ public sealed class CfBlocksFixtureTests
         // The x14 read list in one assertion. @maxLength is absent and stays null: §1 gives the
         // x14 attribute a default of 100, and materialising it here would make an absent
         // attribute indistinguishable from an explicit one — after which §1's own override rule
-        // would replace the classic 90 with a number the file never wrote.
+        // would replace the classic 90 with a number the file never wrote. The same reading now
+        // covers the five per-element flags, which is why they arrive as nullables carrying the
+        // values this element states rather than as the x14 default column.
         CfDataBarExtension bar = Extensions()[0].DataBar.ShouldNotBeNull();
 
         bar.ShouldBe(new CfDataBarExtension(

@@ -127,6 +127,22 @@ internal static class CfRun
         return new CfRunResult(sheet, styles, evaluator, builder.Build(Envelope(container)));
     }
 
+    /// <summary>
+    /// Seals a builder no fixture filled — for a test that calls one stage of the front directly
+    /// and wants the warnings it recorded, in the order <see cref="ReportBuilder"/> publishes them.
+    /// </summary>
+    /// <param name="report">The accumulator.</param>
+    /// <returns>The sealed report.</returns>
+    internal static CompatibilityReport Seal(ReportBuilder report) => report.Build(new ReportEnvelope(
+        new EngineInfo("0.0.0", "1970-01-01"),
+        new InputInfo(new string('0', 64), 0, "input.xlsx"),
+        new JsonObject(),
+        ReportMode.Diagnose,
+        PageCount: 0,
+        new FormulaReport(0, 0, RecalcMode.Off, null),
+        Timings.Zero,
+        TerminalCondition.None));
+
     private static ReportEnvelope Envelope(byte[] container) => new(
         new EngineInfo("0.0.0", "1970-01-01"),
         new InputInfo(

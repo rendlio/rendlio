@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rendlio.Report;
 
 namespace Rendlio.Layout.Tests;
@@ -121,5 +122,59 @@ public sealed class Fs04FixtureWiringTests
         {
             row.ShouldContain(code, Case.Sensitive);
         }
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_13_records_the_unstated_rule_for_a_twins_cfvos()
+    {
+        // §1's twin-merge bullet states the override for the x14 attributes and for the ten members
+        // with no classic source, and says nothing about the twin's two x14:cfvo children — while
+        // §1's read list and §5.9 both name autoMin/autoMax. `CfTwinMerge.Override` implements the
+        // documented fallback (the classic pair stands) and this row is what says so out loud; a
+        // row that quietly disappeared would leave the merge silently answering an open question.
+        OpenRow(13).ShouldContain("autoMin", Case.Sensitive);
+        OpenRow(13).ShouldContain("x14:cfvo", Case.Sensitive);
+    }
+
+    [Fact]
+    public void FS_04s_open_decision_14_records_what_the_unread_content_flag_cannot_carry()
+    {
+        // §1 routes "any other x14-only rule content" to W2507/W2501 and §2 records the fact as one
+        // boolean, which cannot separate §5.10's custom icons (approximated, still rendered) from
+        // §4's formula cfvo (unsupported, not applied). The routing shipped keys on the matched
+        // classic rule instead, and W2501's operand-shaped template takes a fixed subject — both
+        // inferences, so both are written down here rather than left in a code comment.
+        OpenRow(14).ShouldContain("CarriesUnreadContent", Case.Sensitive);
+        OpenRow(14).ShouldContain("W2507", Case.Sensitive);
+        OpenRow(14).ShouldContain("W2501", Case.Sensitive);
+    }
+
+    [Fact]
+    public void Every_open_decision_row_of_FS_04_carries_a_number_no_other_row_carries()
+    {
+        // Two branches off one base both pick "the next number" and git merges both rows with no
+        // conflict, after which two questions share an id and one of the pins above starts reading
+        // the other's row. Cheap to assert, and it fails at the rebase rather than in review.
+        string[] ids =
+        [
+            .. LayoutRepoPaths.Doc(Fs04).Split('\n')
+                .Where(static line => line.StartsWith("| ", StringComparison.Ordinal))
+                .Select(static line => line.Split('|')[1].Trim().Trim('~'))
+                .Where(static cell => cell.Length > 0 && cell.All(char.IsAsciiDigit)),
+        ];
+
+        ids.ShouldBeUnique();
+        ids.Length.ShouldBe(14);
+    }
+
+    /// <summary>The open-decisions row with a given number.</summary>
+    private static string OpenRow(int number)
+    {
+        string prefix = string.Create(CultureInfo.InvariantCulture, $"| {number} |");
+
+        return Array.Find(
+                LayoutRepoPaths.Doc(Fs04).Split('\n'),
+                line => line.StartsWith(prefix, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"FS-04 has no open-decision row {number}.");
     }
 }

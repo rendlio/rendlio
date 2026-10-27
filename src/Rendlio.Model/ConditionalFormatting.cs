@@ -455,19 +455,21 @@ public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRu
 /// <c>@maxLength</c>, or <see langword="null"/> — the same reading, against a classic 90 and an
 /// x14 default of 100.
 /// </param>
-/// <param name="Border"><c>@border</c>; §1 states no default, so an absent attribute is <see langword="false"/>.</param>
-/// <param name="Gradient"><c>@gradient</c>, default <see langword="true"/> (§1).</param>
-/// <param name="Direction"><c>@direction</c>, default <see cref="DataBarDirection.Context"/> (§1).</param>
-/// <param name="AxisPosition">
-/// <c>@axisPosition</c>, default <see cref="DataBarAxisPosition.Automatic"/> (§1).
+/// <param name="Border">
+/// <c>@border</c>, or <see langword="null"/> when the element states none. Nullable for the same
+/// reason as <paramref name="MinLength"/> — see the remarks.
 /// </param>
+/// <param name="Gradient"><c>@gradient</c>, or <see langword="null"/> when unstated.</param>
+/// <param name="Direction"><c>@direction</c>, or <see langword="null"/> when unstated.</param>
+/// <param name="AxisPosition"><c>@axisPosition</c>, or <see langword="null"/> when unstated.</param>
 /// <param name="NegativeBarColorSameAsPositive">
-/// <c>@negativeBarColorSameAsPositive</c>, default <see langword="false"/> (§1).
+/// <c>@negativeBarColorSameAsPositive</c>, or <see langword="null"/> when unstated.
 /// </param>
 /// <param name="NegativeBarBorderColorSameAsPositive">
 /// <c>@negativeBarBorderColorSameAsPositive</c>, default <see langword="true"/> (§1) — the x14
 /// side of what §5.9 reads off <see cref="DataBarSpec.NegativeBorderSameAsPositive"/>, kept here
-/// unmerged like every other attribute of this record.
+/// unmerged like every other attribute of this record. The one attribute of the six that is
+/// <b>not</b> nullable; the remarks say why.
 /// </param>
 /// <param name="BorderColor"><c>x14:borderColor</c>, resolved to sRGB, or <see langword="null"/>.</param>
 /// <param name="NegativeFillColor"><c>x14:negativeFillColor</c>, or <see langword="null"/>.</param>
@@ -477,14 +479,41 @@ public sealed record CfBlock(IReadOnlyList<CellRange> Ranges, IReadOnlyList<CfRu
 /// The <c>x14:cfvo</c> children in document order — where §1's <see cref="CfvoType.AutoMin"/>
 /// and <see cref="CfvoType.AutoMax"/> appear.
 /// </param>
+/// <remarks>
+/// <para><b>Statedness is what this record is for.</b> FS-04 §1's twin merge turns on which
+/// attributes the x14 element <em>stated</em> — "an attribute the x14 element omits overrides
+/// nothing" — so every attribute whose absence the merge has to see is nullable, and an absent one
+/// arrives <see langword="null"/> rather than as the x14 schema default. Materialising that
+/// default here would make an absent attribute indistinguishable from an explicitly written one,
+/// after which the merge could not tell them apart. That is the hazard <paramref name="MinLength"/>
+/// and <paramref name="MaxLength"/> have always been nullable for, and for
+/// <paramref name="AxisPosition"/> and <paramref name="NegativeBarColorSameAsPositive"/> it is
+/// <b>observable</b>: §1's classic default column reads <c>none</c> and <c>1</c> where the x14
+/// defaults read <c>automatic</c> and <c>0</c>, and those two between them draw an axis line and
+/// paint negative bars sRGB(255,0,0) on data §5.9 otherwise renders as plain leading-edge bars in
+/// the positive colour. <paramref name="Border"/>, <paramref name="Gradient"/> and
+/// <paramref name="Direction"/> are nullable for the same honesty rather than for a difference:
+/// their two columns happen to agree.</para>
+/// <para><b>Why <paramref name="NegativeBarBorderColorSameAsPositive"/> alone is not.</b> It is
+/// the one member of the class whose x14 default (<c>1</c>) is also the value §1's merge applies
+/// when no twin states it — that bullet sends it to "this section's x14 defaults", not to the
+/// classic default column. Its statedness therefore carries no information: an explicit
+/// <c>1</c> and an absent attribute merge to the same <see langword="true"/>, and a nullable
+/// member would offer a distinction with nothing behind it.</para>
+/// <para><b>A malformed value reads as unstated.</b> <c>axisPosition="sideways"</c> is reported
+/// (W2010) and arrives <see langword="null"/> — the answer
+/// <c>XmlAttributes.ReadOptionalBoolean</c>, <c>ReadIndex</c> and <c>ReadDouble</c> already give:
+/// "the file stated nothing usable, W2010 says so, and the module that owns the default applies
+/// it". The module that owns these defaults is FS-04 §1.</para>
+/// </remarks>
 public sealed record CfDataBarExtension(
     int? MinLength,
     int? MaxLength,
-    bool Border,
-    bool Gradient,
-    DataBarDirection Direction,
-    DataBarAxisPosition AxisPosition,
-    bool NegativeBarColorSameAsPositive,
+    bool? Border,
+    bool? Gradient,
+    DataBarDirection? Direction,
+    DataBarAxisPosition? AxisPosition,
+    bool? NegativeBarColorSameAsPositive,
     bool NegativeBarBorderColorSameAsPositive,
     Rgba? BorderColor,
     Rgba? NegativeFillColor,

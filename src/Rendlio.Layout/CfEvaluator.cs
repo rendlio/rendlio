@@ -45,9 +45,8 @@ public sealed class CfEvaluator
     /// <param name="styles">The workbook's style table, for §3 step 6's <c>@dxfId</c> resolution.</param>
     /// <param name="report">The run accumulator; W2502, W2504 and W2513 land here.</param>
     /// <param name="twinMerge">
-    /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes
-    /// <see cref="CfIdentityTwinMerge"/>, which is the front's honest state until §1's child lands
-    /// — see that type's remarks.
+    /// FS-04 §1's twin-merge pre-pass. <see langword="null"/> takes <see cref="CfTwinMerge"/>,
+    /// which is §1's merge; the parameter stays so a test can watch or stand in for it.
     /// </param>
     /// <returns>The evaluator.</returns>
     /// <exception cref="ArgumentNullException">
@@ -67,7 +66,7 @@ public sealed class CfEvaluator
             sheet,
             styles,
             report,
-            twinMerge ?? CfIdentityTwinMerge.Instance);
+            twinMerge ?? CfTwinMerge.Instance);
 
         return new CfEvaluator(sheet, rules);
     }
