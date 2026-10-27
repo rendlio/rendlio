@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Rendlio.Ooxml.Tests;
 
 /// <summary>
@@ -24,14 +26,36 @@ namespace Rendlio.Ooxml.Tests;
 /// red would have blocked the branch that revealed it. RE-608 added the theme row to §2.1, so the
 /// assertion is now here too:
 /// <see cref="The_rig_pins_its_desktop_theme_and_not_only_its_Windows_version"/>.</para>
+/// <para>The third pin is one step further out: §2.1 names <c>docs/ops/oracle-rig.md</c> as the
+/// registration record, and that file restates the probe record's nine inputs because a public
+/// path cannot cite an internal one. <see cref="The_runbook_restates_the_probe_record_inputs_and_their_verdicts_exactly"/>
+/// holds the copy to its source.</para>
 /// </remarks>
 public sealed class Fs13OracleRigContractTests
 {
     private const string Fs01 = "docs/FS/FS-01-parsing-model-styles.md";
     private const string Fs13 = "docs/FS/FS-13-corpus-oracle-harness.md";
+    private const string Runbook = "docs/ops/oracle-rig.md";
+    private const string ProbeRecord = "docs/internal/oracle-probes/FS-01-open-1-6-7-9.md";
 
     private const string ThemeColours = "#### 6.7.2 Theme colours";
     private const string MachineAndLicensing = "### 2.1 Machine and licensing";
+    private const string ProbeInputs = "## 2. Probe inputs";
+    private const string ProbeReRun = "## 6. Re-running the RE-33 probes";
+
+    /// <summary>
+    /// A probe-record §2 row — <c>| probe | `path` | `sha256` | verdict |</c>.
+    /// </summary>
+    private static readonly Regex RecordedInput = new(
+        @"^\|[^|]*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*`[0-9a-f]{64}`\s*\|\s*(?<verdict>[^|]+?)\s*\|",
+        RegexOptions.Multiline);
+
+    /// <summary>
+    /// A runbook §6 row — the same pair, numbered instead of hashed: <c>| n | `path` | verdict |</c>.
+    /// </summary>
+    private static readonly Regex RestatedInput = new(
+        @"^\|\s*[0-9]+\s*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*(?<verdict>[^|]+?)\s*\|",
+        RegexOptions.Multiline);
 
     [Fact]
     public void The_palette_FS_01_pins_still_rests_on_a_rig_that_pins_its_Windows()
@@ -86,8 +110,12 @@ public sealed class Fs13OracleRigContractTests
         // The other half of the coupling the test above pins, closed by RE-608. §6.7.2 asks for
         // both, because Excel resolves `a:sysClr` from the live OS palette at export time — and the
         // version pin does not imply this one: Windows 11 has a dark theme and a high-contrast
-        // mode, and on either of them all 14 pinned constants re-export to different values with
-        // nothing failing anywhere.
+        // mode, the probe run behind the 14 constants varied neither, and a rig that resolved any
+        // of them differently would do it with nothing failing anywhere.
+        //
+        // What either mode actually does to those values is unmeasured — FS-13 OPEN-9 — which is
+        // why §2.1 pins the whole theme state rather than the switch someone reasoned was the
+        // operative one, and why this test reads the pin and makes no claim about the palette.
         //
         // Asserted on the registry value rather than on the words "light theme". The value is what
         // an operator sets and what the registration record reads back, and loose prose about a
@@ -98,8 +126,8 @@ public sealed class Fs13OracleRigContractTests
             static line => line.Contains("AppsUseLightTheme = 1", StringComparison.Ordinal),
             $"No bullet of {Fs13} §2.1 pins the rig's desktop theme. {Fs01} §6.7.2 pins 14 "
                 + "`a:sysClr` constants to the Windows 11 LIGHT palette and asks this section for "
-                + "the pin that keeps them reproducible; without it a re-themed rig re-exports "
-                + "every one of them to a different value and nothing goes red.");
+                + "the pin that keeps them reproducible; without it the baselines are produced on "
+                + "whatever palette the rig happens to carry and nothing goes red.");
 
         requirements.ShouldContain(
             static line => line.Contains("high contrast off", StringComparison.Ordinal),
@@ -157,6 +185,56 @@ public sealed class Fs13OracleRigContractTests
                 + "by Microsoft in interactive sessions only — the local rig needs it exactly as "
                 + "the VMs did.");
     }
+
+    [Fact]
+    public void The_runbook_restates_the_probe_record_inputs_and_their_verdicts_exactly()
+    {
+        // §2.1 names docs/ops/oracle-rig.md as the registration record, and that file's §6 — the
+        // step that re-runs the RE-33 probes on the commissioned rig — has to carry its own copy
+        // of the nine inputs and their verdicts, because a public path cannot cite the internal
+        // record they come from. A second copy of a table is a second thing to keep true, and
+        // nothing else reads this one: Fs01ProbeEvidenceTests scans the record, the FS and the
+        // fixture READMEs, and stops there.
+        //
+        // The verdicts are the half worth pinning. Three of the nine are refusals, and the runbook
+        // says so — "a rig that opens input 6 or input 7 disagrees with the reading FS-01
+        // encodes". A verdict that drifts in the copy sends the re-run looking for the wrong
+        // result, which is the one failure this step cannot afford.
+        (string Path, string Verdict)[] recorded = InputRows(RecordedInput, ProbeRecord, ProbeInputs);
+        (string Path, string Verdict)[] restated = InputRows(RestatedInput, Runbook, ProbeReRun);
+
+        // Self-check both ends before comparing them: a renamed heading or a reshaped table would
+        // otherwise let the two agree by being empty together.
+        recorded.ShouldNotBeEmpty($"{ProbeRecord} §2 no longer tabulates its probe inputs.");
+        restated.ShouldNotBeEmpty($"{Runbook} §6 no longer tabulates the inputs to re-run.");
+
+        // Set equality rather than a count, so a tenth probe input has to reach both documents
+        // instead of just the number in a sentence. Ordering is deliberately not pinned: the
+        // record groups by probe and the runbook numbers a worklist, and neither order is a fact.
+        restated.ShouldBe(
+            recorded,
+            $"{Runbook} §6 no longer lists exactly what {ProbeRecord} §2 recorded. That table is a "
+                + "copy of the record — same inputs, same verdicts — kept because docs/ops is a "
+                + "public path and cannot cite the record directly. Re-copy it rather than "
+                + "editing the copy: the record is the evidence, and three of these rows are "
+                + "refusals that the re-run has to expect in order to interpret them.");
+    }
+
+    /// <summary>
+    /// The <c>(path, verdict)</c> pairs one document's input table states, ordered by path so the
+    /// two tables compare on content rather than on the order each has its own reason to keep.
+    /// </summary>
+    private static (string Path, string Verdict)[] InputRows(Regex row, string document, string heading) =>
+    [
+        .. row.Matches(Subsection(Doc(document), heading))
+            .Select(static match => (
+                Path: match.Groups["path"].Value,
+
+                // Both documents bold their refusals and leave "opens" plain, so the emphasis is
+                // the markdown's and not the verdict's.
+                Verdict: match.Groups["verdict"].Value.Replace("*", string.Empty, StringComparison.Ordinal)))
+            .OrderBy(static pair => pair.Path, StringComparer.Ordinal),
+    ];
 
     /// <summary>
     /// §2.1's bullet list — the live requirement, as distinct from the dated amendment note above
