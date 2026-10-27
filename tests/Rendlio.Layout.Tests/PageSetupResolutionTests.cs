@@ -629,7 +629,7 @@ public sealed class PageSetupResolutionTests
             with
         {
             RightToLeft = true,
-            Format = new SheetFormat(20.0, true, 8, 12.0),
+            Format = new SheetFormat(20.0, true, 8, 12.0, ZeroHeight: true),
         };
 
         PageSetupRunResult run = PageSetupRun.Resolve(sheet);
