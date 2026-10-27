@@ -580,8 +580,16 @@ public sealed class Fs13OracleRigContractTests
         //
         // "high contrast off" is deliberately absent: it is the theme pin's other half and
         // The_runbook_states_the_same_theme_pin_the_FS_does owns it, on both documents already.
+        //
+        // Read from the numbered rules rather than from §2 as a whole. The section closes with a
+        // commentary paragraph explaining what the rules are for, and prose that talks ABOUT a
+        // requirement is not the operator's copy of it — rule 6 already cites BitLocker while
+        // being a different rule, so a section-wide search would let that aside stand in for the
+        // rule itself. What a deleted rule costs the count is
+        // The_commissioning_checklist_counts_the_run_profile_rules_it_sends_the_operator_to's;
+        // this test owns whether each rule still says what the FS requires.
         string[] requirements = RigRequirements();
-        string profile = Subsection(Doc(Runbook), RunProfile);
+        string profile = string.Join('\n', RunProfileRules());
 
         // The FS's term, and what the requirement is, so a failure names the rule rather than only
         // the missing string.
@@ -627,14 +635,7 @@ public sealed class Fs13OracleRigContractTests
         //
         // The same failure the theme pin had (a value stated twice, one copy edited), one section
         // over and in a form that reads as prose rather than as data.
-        string[] rules =
-        [
-            .. Subsection(Doc(Runbook), RunProfile)
-                .Split('\n')
-                .Where(static line => NumberedRule.IsMatch(line)),
-        ];
-
-        rules.ShouldNotBeEmpty($"{Runbook} §2 no longer holds a numbered list of run-profile rules.");
+        string[] rules = RunProfileRules();
 
         // The rules are numbered 1..n and the checklist counts them, so a list that skips or
         // repeats a number is counted wrongly by anything, this test included.
@@ -817,6 +818,61 @@ public sealed class Fs13OracleRigContractTests
                 Verdict: match.Groups["verdict"].Value.Replace("*", string.Empty, StringComparison.Ordinal)))
             .OrderBy(static pair => pair.Path, StringComparer.Ordinal),
     ];
+
+    /// <summary>
+    /// The runbook §2's numbered rules, one string per rule and each carrying its whole body — the
+    /// operator's copy of FS-13 §2.1's operating requirements. The section's closing commentary
+    /// paragraph is not one of them and falls outside the last rule's block only because it is not
+    /// numbered; that is deliberate, since prose explaining the rules must not be able to stand in
+    /// for a rule that was removed.
+    /// </summary>
+    /// <returns>The rules in document order.</returns>
+    private static string[] RunProfileRules()
+    {
+        string section = Subsection(Doc(Runbook), RunProfile);
+        Match[] starts = [.. NumberedRule.Matches(section).Cast<Match>()];
+
+        starts.ShouldNotBeEmpty($"{Runbook} §2 no longer holds a numbered list of run-profile rules.");
+
+        // Each rule runs to the next one; the last runs to the commentary that follows the list,
+        // which is the first line after it that is neither indented nor a numbered rule.
+        return
+        [
+            .. starts.Select((start, index) =>
+            {
+                int end = index + 1 < starts.Length ? starts[index + 1].Index : Commentary(section, start.Index);
+                return section[start.Index..end];
+            }),
+        ];
+    }
+
+    /// <summary>
+    /// Where the last numbered rule stops — the first unindented line after it that does not
+    /// continue the list. Markdown continuation lines are indented; the paragraph that follows the
+    /// list is not.
+    /// </summary>
+    /// <param name="section">The whole of §2.</param>
+    /// <param name="lastRule">Offset of the last rule's first character.</param>
+    /// <returns>The offset the last rule's text ends at.</returns>
+    private static int Commentary(string section, int lastRule)
+    {
+        int offset = lastRule;
+        while (true)
+        {
+            int newline = section.IndexOf('\n', offset);
+            if (newline < 0 || newline + 1 >= section.Length)
+            {
+                return section.Length;
+            }
+
+            offset = newline + 1;
+            char first = section[offset];
+            if (first is not (' ' or '\t' or '\n' or '\r'))
+            {
+                return offset;
+            }
+        }
+    }
 
     /// <summary>
     /// §2.1's bullet list — the live requirement, as distinct from the dated amendment note above
