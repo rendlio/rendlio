@@ -336,4 +336,77 @@ public sealed class FontProfileSelectionTests
         result.Findings.ShouldBeEmpty();
         result.Profile!.Directory.ShouldBe(tree.Materialised);
     }
+
+    /// <summary>
+    /// Two lists of profile names in two assemblies is one list too many unless something holds them
+    /// together. The harness gates <c>spec/harness-config.yaml</c> on its own; the lock tool gates
+    /// its command line on <c>FontProfile.All</c>; and a name only one of them knew would be either
+    /// a profile the config accepts and no lock can be found for, or a lock nothing may select.
+    /// </summary>
+    [Fact]
+    public void The_profile_names_the_harness_gates_on_are_the_lock_tools()
+    {
+        HarnessConfigReader.KnownFontProfiles.ShouldBe(FontProfile.All, ignoreOrder: false);
+    }
+
+    /// <summary>
+    /// <c>paths.fonts</c> is committed, and what it names is committed to never being committed.
+    /// The sibling assertion for <c>corpus/</c> and <c>oracle/</c> calls a committed one a licensing
+    /// incident rather than a mistake; this root is the same shape twice over — one half would be
+    /// Microsoft's faces, which may not be redistributed at all, and the other is ~51 MB of OFL
+    /// binaries that ADR-013 decided to fetch precisely so they would not be here.
+    /// </summary>
+    [Fact]
+    public void The_materialised_profile_root_is_configured_and_never_committed()
+    {
+        HarnessConfigReader.Result loaded = HarnessConfigReader.Load(TestCorpus.RepoRoot);
+        loaded.Findings.ShouldBeEmpty(string.Join("; ", loaded.Findings));
+
+        loaded.Config.ShouldNotBeNull().Paths.Fonts.ShouldBe(FontProfile.DefaultRoot);
+
+        File.ReadAllText(Path.Combine(TestCorpus.RepoRoot, ".gitignore"))
+            .ShouldContain("/" + FontProfile.DefaultRoot + "/");
+    }
+
+    /// <summary>
+    /// Every option the vector carries is a row FS-10 §2 defines. The CLI is a stub in this build,
+    /// so nothing executes this command line yet and a misspelling would sit in the tree until the
+    /// first pipeline run — at which point it is an engine invocation that fails, or worse, one that
+    /// silently ignores the option that makes the profile a closed set.
+    /// </summary>
+    [Fact]
+    public void Every_option_the_candidate_render_passes_is_a_row_fs10_2_defines()
+    {
+        string cli = File.ReadAllText(
+            Path.Combine(TestCorpus.RepoRoot, "docs", "FS", "FS-10-cli.md"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        int start = cli.IndexOf("\n## 2. ", StringComparison.Ordinal);
+        start.ShouldBeGreaterThan(-1, "FS-10 has no §2");
+        int end = cli.IndexOf("\n## 3. ", start, StringComparison.Ordinal);
+        end.ShouldBeGreaterThan(start, "FS-10 §2 does not end");
+
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (System.Text.RegularExpressions.Match match in
+            System.Text.RegularExpressions.Regex.Matches(cli[start..end], "--[a-z][a-z-]*"))
+        {
+            declared.Add(match.Value);
+        }
+
+        // A scan that found nothing would pass every assertion below without reading anything, and
+        // a scan that matched everything would pass them without meaning anything.
+        declared.Count.ShouldBeGreaterThan(15, "the §2 option scan found almost nothing");
+        declared.ShouldContain(CandidateRender.SystemFontsOption);
+        declared.ShouldNotContain("--font-dir");
+
+        using Tree tree = Verified(out ActiveFontProfile profile);
+        IReadOnlyList<string> args = CandidateRender.Arguments(
+            profile, "in.xlsx", "out.pdf", "report.json", "en-US", Reference);
+
+        foreach (string option in args.Where(argument => argument.StartsWith("--", StringComparison.Ordinal)))
+        {
+            declared.ShouldContain(option, option + " is not an option FS-10 §2 defines");
+        }
+
+        args.ShouldNotContain(CandidateRender.SystemFontsOption);
+    }
 }
