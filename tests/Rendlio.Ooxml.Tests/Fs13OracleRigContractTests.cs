@@ -85,6 +85,12 @@ public sealed class Fs13OracleRigContractTests
         new(@"(?<key>[A-Za-z][A-Za-z0-9]*)\s*=\s*(?<value>[0-9]+)", RegexOptions.None);
 
     /// <summary>
+    /// An open-decisions citation — <c>OPEN-12</c>. Upper case only, so the probe record's
+    /// filename (<c>FS-01-open-1-6-7-9.md</c>) is not read as four of them.
+    /// </summary>
+    private static readonly Regex CitedOpenRow = new(@"\bOPEN-[0-9]+\b", RegexOptions.None);
+
+    /// <summary>
     /// A probe-record §2 row — <c>| probe | `path` | `sha256` | verdict |</c>.
     /// </summary>
     private static readonly Regex RecordedInput = new(
@@ -201,6 +207,53 @@ public sealed class Fs13OracleRigContractTests
             Case.Sensitive,
             $"{Fs01} §6.7.2 no longer asks the rig to pin its Windows theme, so the requirement "
                 + "this test holds §2.1 to has lost its source.");
+    }
+
+    [Fact]
+    public void The_theme_pin_cites_the_open_row_that_actually_carries_its_measurement()
+    {
+        // A bare OPEN-n resolves against whatever holds that number today, so a citation into this
+        // module's own table goes on reading as live while naming a different decision entirely.
+        // It is the duplicate-ADR-number failure one table down, and it has already happened here:
+        // this pin's row was OPEN-9 until RE-605 landed the FS-13 §7 harness foundation and
+        // claimed OPEN-9, OPEN-10 and OPEN-11 in the same table. The two rows sat at different
+        // offsets, so git raised no conflict over them, and the renumber that followed moved the
+        // runbook's four citations and this class's three while leaving §2.1's own behind —
+        // pointing at a decision about `meta.yaml`. Nothing went red at any point.
+        //
+        // So the assertion is a relation rather than a number: whatever id the pin cites, the row
+        // it names has to be the one about the palette. Renumber both ends and this stays green;
+        // renumber one and it cannot.
+        string themePin = RigRequirements()
+            .Where(static line => BacktickedRegistryPin.IsMatch(line))
+            .ToArray()
+            .ShouldHaveSingleItem(
+                $"{Fs13} §2.1 states a backticked registry pin in other than exactly one "
+                    + "requirement bullet, so the bullet whose citation this test follows is not "
+                    + "identifiable.");
+
+        string[] cited =
+        [
+            .. CitedOpenRow.Matches(themePin)
+                .Select(static match => match.Value)
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        string open = cited.ShouldHaveSingleItem(
+            $"{Fs13} §2.1's theme pin cites {cited.Length} open-decision rows rather than one, so "
+                + "which row carries the measurement that could narrow the pin is ambiguous.");
+
+        // `sysClr` rather than the row's full text: it is the one token no other decision in this
+        // table can borrow, and the row may be reworded freely as long as it stays about the
+        // palette. OpenRow itself reds if the id matches no row, or more than one.
+        OpenRow(open).ShouldContain(
+            "sysClr",
+            Case.Sensitive,
+            $"{Fs13} §2.1's theme pin cites {open}, but that row is not about the `sysClr` "
+                + "palette — it is whichever decision holds that number today. The pin's own "
+                + "evidence row moves when the table is renumbered, and every citation of it has "
+                + "to move in the same commit: a bare OPEN-n that resolves is not evidence that it "
+                + "resolves to the right thing.");
     }
 
     [Fact]
