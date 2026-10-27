@@ -22,7 +22,7 @@
     { "assembly": "Rendlio.Report.Tests", "framework": "net8.0", "minimumExecuted": 123 },
     { "assembly": "Rendlio.Text.Tests", "framework": "net10.0", "minimumExecuted": 1 },
     { "assembly": "fixture-verdicts.Tests", "framework": "net10.0", "minimumExecuted": 112 },
-    { "assembly": "font-profiles.Tests", "framework": "net10.0", "minimumExecuted": 119 },
+    { "assembly": "font-profiles.Tests", "framework": "net10.0", "minimumExecuted": 139 },
     { "assembly": "gen-cultures.Tests", "framework": "net10.0", "minimumExecuted": 40 },
     { "assembly": "gen-features.Tests", "framework": "net10.0", "minimumExecuted": 101 },
     { "assembly": "licence-gate.Tests", "framework": "net10.0", "minimumExecuted": 127 },

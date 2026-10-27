@@ -127,7 +127,13 @@ internal static class OpenTypeNames
     private static string? FamilyAt(ReadOnlySpan<byte> file, int sfnt, out string? error)
     {
         error = null;
-        if (sfnt < 0 || sfnt + 12 > file.Length)
+
+        // Widened deliberately, and the `name`-table check below is widened for the same reason: a
+        // ttcf font offset is a uint32, so one in [0x7FFFFFF4, 0x7FFFFFFF] survives the cast to int
+        // as a positive number and then makes `sfnt + 12` wrap NEGATIVE in int arithmetic. Compared
+        // that way the guard passes, and the read four lines down throws — an exception out of a
+        // class whose whole contract is that a hostile file is a finding.
+        if (sfnt < 0 || (long)sfnt + 12 > file.Length)
         {
             error = "a font offset points outside the file";
             return null;
@@ -138,13 +144,16 @@ internal static class OpenTypeNames
         int nameLength = 0;
         for (int i = 0; i < tables; i++)
         {
-            int record = sfnt + 12 + (i * 16);
-            if (record + 16 > file.Length)
+            // `tables` is a uint16 and sfnt may sit just inside the buffer, so the product is
+            // computed in long and narrowed only once it is known to be inside the file.
+            long start = (long)sfnt + 12 + ((long)i * 16);
+            if (start + 16 > file.Length)
             {
                 error = "the table directory runs past the end of the file";
                 return null;
             }
 
+            int record = (int)start;
             if (U32(file, record) == NameTag)
             {
                 nameOffset = (int)U32(file, record + 8);

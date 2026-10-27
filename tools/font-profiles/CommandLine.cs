@@ -146,6 +146,25 @@ internal static class CommandLine
             return Failed("'hash-list' needs --profile <name> or --dir <dir>");
         }
 
+        // An option a verb does not use is refused rather than dropped. The grammar already says
+        // so for an option it has never heard of, and an operator who typed `record --dir out`, or
+        // asked `hash-list` for both a profile and a directory, is owed the same sentence: silently
+        // preferring one of the two answers a question that was not the one asked.
+        if (verb is VerifyVerb or HashListVerb && sources.Count > 0)
+        {
+            return Failed($"'{verb}' takes no --from");
+        }
+
+        if (verb == RecordVerb && directory is not null)
+        {
+            return Failed($"'{RecordVerb}' takes no --dir; it writes {FontProfile.LockPath("<profile>")}");
+        }
+
+        if (verb == HashListVerb && profile is not null && directory is not null)
+        {
+            return Failed("'hash-list' takes --profile <name> or --dir <dir>, not both");
+        }
+
         return new Result(new Invocation(verb, profile, directory, sources, repoRoot), null);
     }
 

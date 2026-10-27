@@ -47,7 +47,8 @@ records why this route rather than in-repo vendoring.
 
 ## Licences
 
-All eight families are SIL OFL 1.1, and that was **read from the text actually fetched, not assumed**
+Every family in the table above is SIL OFL 1.1, and that was **read from the text actually fetched,
+not assumed**
 — the ADR-011 discipline. The trap here is real: `notofonts.github.io`'s repository-root `LICENSE`
 is Apache-2.0, covering the project's build tooling and not the fonts, and vendoring that file as
 the fonts' licence would have looked exactly like doing this properly. Each family's own OFL text

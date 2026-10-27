@@ -134,6 +134,15 @@ internal static class Program
             return ExitInfrastructure;
         }
 
+        // The two committed records held against each other, before any directory is looked at. A
+        // lock and a fetch manifest that describe different file sets is a defect in the repository
+        // rather than in the materialisation, and it survives re-fetching — so it is reported first
+        // and on its own, rather than as whatever FNT004s it happens to produce downstream.
+        if (!TryVerifySources(repoRoot, profile, fontLock, stderr))
+        {
+            return ExitInfrastructure;
+        }
+
         if (!Directory.Exists(directory))
         {
             stderr.WriteLine(Message.Fnt001NoDirectory(profile, name));
@@ -218,7 +227,8 @@ internal static class Program
         ProfileBinder.Result result = ProfileBinder.Bind(
             fontLock,
             [.. invocation.Sources.Select(Path.GetFullPath)],
-            directory);
+            directory,
+            RepoLocator.Display(repoRoot, directory));
         if (!result.Ok)
         {
             Report(result.Findings, stderr);
@@ -255,6 +265,30 @@ internal static class Program
 
         stdout.WriteLine(FontListHash.OfDirectory(FontDirectory.List(directory)));
         return ExitOk;
+    }
+
+    /// <summary>
+    /// Cross-checks a profile's fetch manifest against its lock, where it has one. Absence is the
+    /// <c>ms-fonts</c> arrangement — the rig's own installs come from nowhere — and not drift.
+    /// </summary>
+    private static bool TryVerifySources(string repoRoot, string profile, FontLock fontLock, TextWriter stderr)
+    {
+        if (!File.Exists(RepoLocator.Absolute(repoRoot, FontProfile.SourcesPath(profile))))
+        {
+            return true;
+        }
+
+        SourcesLockReader.Result sources = SourcesLockReader.Load(repoRoot, profile);
+        IReadOnlyList<Finding> findings = sources.Sources is null
+            ? sources.Findings
+            : FontLockVerifier.VerifySources(fontLock, sources.Sources);
+        if (findings.Count == 0)
+        {
+            return true;
+        }
+
+        Report(findings, stderr);
+        return false;
     }
 
     private static bool TryLoad(string repoRoot, string profile, TextWriter stderr, out FontLock fontLock)

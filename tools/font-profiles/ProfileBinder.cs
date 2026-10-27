@@ -12,7 +12,8 @@ namespace Rendlio.Tools.FontProfiles;
 /// directory is the worst outcome available here: it verifies as "some files missing" on a good
 /// day and, on a bad one, as a profile whose absent faces silently become substitutions that the
 /// scoreboard then attributes to the engine. So the resolve pass is complete and clean before the
-/// first byte is written.</para>
+/// first byte is written — and that pass includes what the destination already holds, so a
+/// successful bind means the directory IS the locked set rather than a superset of it.</para>
 /// <para>The verdict is the same <c>FNT0nn</c> vocabulary the verifier uses, because the questions
 /// are the same ones: is the file there, and are its bytes the locked bytes.</para>
 /// </remarks>
@@ -31,17 +32,20 @@ internal static class ProfileBinder
     /// <param name="fontLock">The lock.</param>
     /// <param name="sources">Directories to resolve from, in preference order.</param>
     /// <param name="destination">Absolute path of the profile directory to write.</param>
+    /// <param name="destinationName">How the destination is named in findings.</param>
     /// <returns>What happened.</returns>
     /// <exception cref="ArgumentNullException">Any argument is null.</exception>
     /// <exception cref="IOException">A file could not be read or written.</exception>
     internal static Result Bind(
         FontLock fontLock,
         IReadOnlyList<string> sources,
-        string destination)
+        string destination,
+        string destinationName)
     {
         ArgumentNullException.ThrowIfNull(fontLock);
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(destinationName);
 
         var findings = new List<Finding>(FontLockVerifier.VerifyLock(fontLock));
         if (findings.Count > 0)
@@ -90,6 +94,21 @@ internal static class ProfileBinder
             }
 
             resolved.Add((entry, file));
+        }
+
+        // What the destination ALREADY holds, before anything is written. Copying the locked set in
+        // over a directory that still carries a face the lock has since dropped would report "N
+        // fonts materialised" and leave the very next `verify` red with FNT006 — a bind whose
+        // success does not mean the profile is the profile. Reported and refused rather than
+        // deleted: nothing here repairs what it checks, and a `--dir` an operator mistyped is not a
+        // directory to start removing font files from.
+        var locked = new HashSet<string>(
+            fontLock.Fonts.Select(static font => font.File),
+            StringComparer.Ordinal);
+        foreach (FontFile stale in FontDirectory.List(destination).Where(file => !locked.Contains(file.FileName)))
+        {
+            findings.Add(Finding.Of(
+                Message.Fnt006Undeclared(fontLock.Profile, stale.FileName, destinationName)));
         }
 
         if (findings.Count > 0)

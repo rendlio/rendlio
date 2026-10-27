@@ -56,6 +56,14 @@ public sealed class UsageTests
     [InlineData(new[] { "record", "--profile", "ms-fonts" }, "needs at least one --from")]
     [InlineData(new[] { "bind", "--profile", "ms-fonts" }, "needs at least one --from")]
     [InlineData(new[] { "hash-list" }, "needs --profile <name> or --dir <dir>")]
+
+    // An option a verb does not use is refused, not dropped. Each of these parsed and was then
+    // silently ignored, and the last one silently preferred the profile over the directory —
+    // answering a question that was not the one asked.
+    [InlineData(new[] { "verify", "--profile", "ofl-only", "--from", "d" }, "'verify' takes no --from")]
+    [InlineData(new[] { "hash-list", "--dir", "d", "--from", "e" }, "'hash-list' takes no --from")]
+    [InlineData(new[] { "record", "--profile", "ms-fonts", "--from", "d", "--dir", "e" }, "'record' takes no --dir")]
+    [InlineData(new[] { "hash-list", "--profile", "ofl-only", "--dir", "d" }, "not both")]
     public void A_line_that_does_not_parse_exits_two_and_says_why(string[] args, string expected)
     {
         Run(out string stdout, out string stderr, args).ShouldBe(Program.ExitInfrastructure);

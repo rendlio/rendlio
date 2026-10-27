@@ -12,8 +12,12 @@ namespace Rendlio.Tools.FontProfiles;
 /// let one be: the recorder writes hashes and names, and copies nothing into the tree.</para>
 /// <para><strong>What it selects.</strong> Only files whose declared OpenType family is one the
 /// lock's <c>requiredFamilies</c> names — read from each file's <c>name</c> table, never from its
-/// file name, because <c>seguisb.ttf</c> is Segoe UI Semibold and <c>ARIALN.TTF</c> is Arial
-/// Narrow, which is a different family and not what §2.5 asked for.</para>
+/// file name. The two faces on a Windows rig that show why point opposite ways.
+/// <c>ARIALN.TTF</c> declares Arial Narrow, which §2.5 does not ask for, so it is left out however
+/// much its file name looks like Arial's. <c>seguisb.ttf</c> declares ID 1 "Segoe UI Semibold" and
+/// ID 16 "Segoe UI", and ID 16 is read first (FS-06 §1), so it IS recorded — under Segoe UI, which
+/// is the family the engine matches a workbook's request against. Going by file name would get
+/// both wrong, in opposite directions.</para>
 /// <para><strong>Deterministic.</strong> Source directories are searched in the order given, the
 /// first hit for a file name wins, and rows come out ordinal by file name — so recording twice on
 /// an unchanged machine writes identical bytes, and a one-line diff means one face moved.</para>
