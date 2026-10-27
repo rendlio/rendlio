@@ -27,14 +27,32 @@
                            the layout stage carries has to be the one the format engine takes; a
                            second representation of it would let the two disagree.
 
-         Deliberately NOT referenced: Rendlio.Text. FS-03 leans on FS-06 for MDW measurement
-         (§2.1), line heights (§3.2) and shaping (§8.5), but nothing in the §13 seam names a type
-         from it — §8.4's indent unit is carried here as a multiplier of the space advance, not as
-         a measurement — so the edge lands with the child that first needs it. -->
+         Rendlio.Text is the fifth, and it arrived later than these four on purpose: nothing in the
+         §13 seam names a type from it — §8.4's indent unit is carried here as a multiplier of the
+         space advance, not as a measurement — so this file used to say the edge would "land with
+         the child that first needs it". §2's grid metrics is that child. See below. -->
     <ProjectReference Include="..\Rendlio.Ir\Rendlio.Ir.csproj" />
     <ProjectReference Include="..\Rendlio.Model\Rendlio.Model.csproj" />
     <ProjectReference Include="..\Rendlio.NumberFormats\Rendlio.NumberFormats.csproj" />
     <ProjectReference Include="..\Rendlio.Report\Rendlio.Report.csproj" />
+
+    <!-- FS-03 §2.1 step 3 and §3.1. Unlike the four above this one is NOT in a public signature
+         here — it reaches only as far as SheetGridBuilder, which is internal — but the module
+         cannot compute a grid without it and the two entry points it uses are FS-06's public
+         measurements, both stated by FS-03's own text:
+
+         §2.1 step 3   — FontMeasurement.MeasureMaxDigitWidthPx, for a Normal font the calibration
+                         table has no row for. FS-06 §4's method documents this very caller.
+         §3.1          — FontMeasurement.DefaultRowHeightPt, for a sheet with no sheetFormatPr at
+                         all. FS-06 §5 owns that derivation and its remarks say FS-03 "consumes
+                         this method and never re-derives", so that the padding provisional under
+                         FS-06 OPEN-2 has one home when a rig moves it.
+
+         FS-00 §4 gives Rendlio.Text no stage number and every project it references (Ooxml, Model,
+         Ir, Report) is upstream of LAYOUT, so the downward rule holds and no cycle is possible.
+         It brings SkiaSharp and HarfBuzzSharp into this project's lock file transitively; both are
+         already recorded in spec/dependency-policy.json, and neither is called from here. -->
+    <ProjectReference Include="..\Rendlio.Text\Rendlio.Text.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -796,6 +796,44 @@ public sealed class WorksheetReaderTests
         run.Only.Sheet.Format.DefaultRowHeightPt.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("true", true)]
+    [InlineData("0", false)]
+    [InlineData(null, false)]
+    public void The_zeroHeight_flag_comes_back_off_sheetFormatPr(string? stated, bool expected)
+    {
+        // The attribute whose whole effect is on rows that are not in the file: FS-03 §3.1 gives a
+        // zeroHeight sheet's row-less rows a height of 0, so a grid builder handed the sheet
+        // without this flag cannot tell one from an ordinary sheet — there is no row to look at.
+        // Read here with the other four sheetFormatPr attributes; what it MEANS is FS-03's.
+        WorksheetRunResult run = Run(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"""<sheetFormatPr defaultRowHeight="15"{(stated is null ? "" : $""" zeroHeight="{stated}" """)}/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>"""));
+
+        run.Only.Sheet.Format.ZeroHeight.ShouldBe(expected);
+
+        // The row that IS in the file is untouched by it — §3.1 scopes the rule to rows without an
+        // entry, and the reader must not fold the sheet flag into the rows it read.
+        run.Only.Sheet.Rows.ShouldHaveSingleItem().Hidden.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_malformed_zeroHeight_is_W2010_and_defaults_to_false()
+    {
+        // xsd:boolean's lexical space, on the same terms as every other flag the pass reads
+        // (W2010, FS-01 OPEN-19). False rather than true is the direction that matters: the
+        // failure mode of the other reading is a sheet whose every unstated row silently
+        // disappears from the page.
+        WorksheetRunResult run = Run(
+            """<sheetFormatPr defaultRowHeight="15" zeroHeight="maybe"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>""");
+
+        run.Count(ParseWarnings.UnknownEnumValue).ShouldBe(1);
+        run.Warning(ParseWarnings.UnknownEnumValue).Message.ShouldContain("sheetFormatPr/@zeroHeight");
+        run.Only.Sheet.Format.ZeroHeight.ShouldBeFalse();
+    }
+
     [Fact]
     public void A_malformed_cell_ph_is_read_once_and_reported_once()
     {

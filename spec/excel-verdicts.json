@@ -58,11 +58,51 @@
       "excelBuild": "16.0.20326"
     },
     {
+      "path": "spec/fixtures/LAY/col-default-base/input.xlsx",
+      "sha256": "dc6abf4f8034927a529a903fcfcf76fd0e3f7b0dba1b18059c965759ea6cbcf3",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/col-default-base/README.md §Provenance — \"Desktop Excel's verdict\": an ordinary hand-authored six-part package whose whole subject is two ABSENT sheetFormatPr attributes; nothing in it is meant to be refused, and Excel opens it and reports the derived default column width the fixture is about.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/col-default-explicit/input.xlsx",
+      "sha256": "2efc6f71e4497b59d82c7feb74bbc4de3b0b53f7abec8f9079f095367022a733",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/col-default-explicit/README.md §Provenance — \"Desktop Excel's verdict\": the same package shape stating sheetFormatPr/@defaultColWidth=\"10\"; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/col-hidden-outline/input.xlsx",
+      "sha256": "f61e17be5efefc0eb80da98104f92f4120ca85d4ddbe079e3a56f91fd6cf92c6",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/col-hidden-outline/README.md §Provenance — \"Desktop Excel's verdict\": overlapping cols spans, @collapsed on a summary column and width=\"0\" are all legal CT_Col markup — FS-03 §2.4 step 1's tie-break is what overlaps exist for — so nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/col-width-mdw/input.xlsx",
+      "sha256": "6272ead2043f83fd1abdac6da52dd355a9044a51f99fefd0d8064d9277bbb1cb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/col-width-mdw/README.md §Provenance — \"Desktop Excel's verdict\": an ordinary hand-authored six-part package carrying FS-03 §2.2's worked-example column width; nothing in it is meant to be refused.",
+      "excelBuild": "16.0.20326"
+    },
+    {
       "path": "spec/fixtures/LAY/paper-orientation/input.xlsx",
       "sha256": "afc95c29eacb2fd7af63775d2c0e446ef400bd531a143d52e949bcca44cf4c7c",
       "verdict": "opens",
       "unsafeToProbe": false,
       "evidence": "spec/fixtures/LAY/paper-orientation/README.md §Intent — four sheets of FS-03 §5.1/§5.2 markup, all of it schema-valid: paperSize 9 and 99 are both xsd:unsignedInt, paperWidth/paperHeight are ST_PositiveUniversalMeasure, and the §10 artefacts (tabColor, frozen pane, zoom, view type) are ordinary sheetView/sheetPr content. Nothing here is out of contract, so an open was expected and observed.",
+      "excelBuild": "16.0.20326"
+    },
+    {
+      "path": "spec/fixtures/LAY/row-heights/input.xlsx",
+      "sha256": "eb07762162aefbd4fdfadada784c44de38adb3805f25c99b1f585eafdc4f8dbb",
+      "verdict": "opens",
+      "unsafeToProbe": false,
+      "evidence": "spec/fixtures/LAY/row-heights/README.md §Provenance — \"Desktop Excel's verdict\": sparse sheetData with two absent row indices and sheetFormatPr/@zeroHeight=\"1\" are the normal shape of a hidden-by-default worksheet; nothing in it is meant to be refused.",
       "excelBuild": "16.0.20326"
     },
     {

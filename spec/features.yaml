@@ -92,9 +92,9 @@ features:
   - { id: F-LAY-bw-draft,        area: LAY, title: "blackAndWhite / draft options",                     milestone: M5,  fs: FS-03 }
   - { id: F-LAY-centering,       area: LAY, title: "horizontal/vertical centering",                     milestone: M1,  fs: FS-03 }
   - { id: F-LAY-chartsheet,      area: LAY, title: "chartsheet single-page print",                      milestone: M1S, fs: FS-03 }
-  - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-col-default,     area: LAY, title: "default column width (defaultColWidth / baseColWidth)", milestone: M1,  fs: FS-03, fixtures: [LAY/col-default-base, LAY/col-default-explicit] }
+  - { id: F-LAY-col-hidden,      area: LAY, title: "hidden columns & collapsed outline groups",         milestone: M1,  fs: FS-03, fixtures: [LAY/col-hidden-outline] }
+  - { id: F-LAY-col-width,       area: LAY, title: "per-column widths (cols/col)",                      milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw, LAY/col-hidden-outline] }
   - { id: F-LAY-comments-print,  area: LAY, title: "printed cell comments (cellComments ≠ none)",       milestone: M6,  fs: FS-03 }
   - { id: F-LAY-fit,             area: LAY, title: "fit-to-width/height",                               milestone: M1,  fs: FS-03 }
   - { id: F-LAY-gridlines,       area: LAY, title: "printed gridlines",                                 milestone: M1,  fs: FS-03 }
@@ -109,7 +109,7 @@ features:
   - { id: F-LAY-hf-variants,     area: LAY, title: "differentFirst / differentOddEven",                 milestone: M1,  fs: FS-03 }
   - { id: F-LAY-indent,          area: LAY, title: "indent",                                            milestone: M1,  fs: FS-03 }
   - { id: F-LAY-margins,         area: LAY, title: "page + header/footer margins",                      milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-mdw,             area: LAY, title: "MDW measurement & px/pt conversion",                milestone: M1,  fs: FS-03, fixtures: [LAY/col-width-mdw] }
   - { id: F-LAY-merge,           area: LAY, title: "merged-cell layout",                                milestone: M1,  fs: FS-03 }
   - { id: F-LAY-page-order,      area: LAY, title: "downThenOver / overThenDown",                       milestone: M1,  fs: FS-03 }
   - { id: F-LAY-pagination,      area: LAY, title: "automatic pagination",                              milestone: M1,  fs: FS-03 }
@@ -118,8 +118,8 @@ features:
   - { id: F-LAY-print-errors,    area: LAY, title: "pageSetup/@errors display",                         milestone: M1,  fs: FS-03 }
   - { id: F-LAY-rotation,        area: LAY, title: "text rotation 1–180",                               milestone: M1,  fs: FS-03 }
   - { id: F-LAY-row-auto,        area: LAY, title: "auto row height (wrap / LF / rotation / large fonts)", milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03 }
-  - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03 }
+  - { id: F-LAY-row-height,      area: LAY, title: "explicit & default row heights, zeroHeight",        milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
+  - { id: F-LAY-row-hidden,      area: LAY, title: "hidden rows",                                       milestone: M1,  fs: FS-03, fixtures: [LAY/row-heights] }
   - { id: F-LAY-scale,           area: LAY, title: "fixed scale 10–400",                                milestone: M1,  fs: FS-03, fixtures: [LAY/scale-clamp] }
   - { id: F-LAY-shrink,          area: LAY, title: "shrink-to-fit",                                     milestone: M1,  fs: FS-03 }
   - { id: F-LAY-spill,           area: LAY, title: "text overflow into neighbours",                     milestone: M1,  fs: FS-03 }
