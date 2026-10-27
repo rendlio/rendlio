@@ -84,7 +84,7 @@ internal static class CfRun
 
     /// <summary>Parses a fixture and builds its evaluator.</summary>
     /// <param name="fixture">The <c>AREA/name</c> id.</param>
-    /// <param name="twinMerge">FS-04 §1's pre-pass; the identity one when omitted.</param>
+    /// <param name="twinMerge">FS-04 §1's pre-pass; <see cref="CfTwinMerge"/> when omitted.</param>
     /// <returns>The outcome.</returns>
     internal static CfRunResult Of(string fixture, ICfTwinMerge? twinMerge = null)
     {
