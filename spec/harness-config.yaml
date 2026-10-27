@@ -30,16 +30,26 @@ oracle:
 # side by side (URS ENG-22). Only these two names exist; a third is an amendment to §2.5.
 #   ms-fonts  mirrors a Windows user with the Office fonts installed
 #   ofl-only  mirrors a Linux/container user without them (ghcr.io/rendlio/sheets)
+#
+# A profile is a named, hash-locked font DIRECTORY: spec/font-profiles/<name>/fonts.lock.json
+# records (family, file, sha256) and tools/font-profiles verifies the materialised directory against
+# it before a run may score. Naming a profile here does NOT make it scorable — ms-fonts is
+# committed `unregistered` until the rig registration of §2.1 records it, and a run under an
+# unverified profile is an infrastructure error (§4.2 exit 2), never a band.
 fontProfiles:
   - ms-fonts
   - ofl-only
 
 # FS-13 §1.2 — repo-relative unless rooted. corpus/ and oracle/ are git-ignored: the corpus is
 # real-world workbooks we have no right to publish, and the oracle renders are real Excel output.
+# fonts/ is git-ignored too, for two different reasons at once: fonts/ms-fonts holds Microsoft's
+# faces, which are never committed here under any circumstance, and fonts/ofl-only is ~51 MB of OFL
+# binaries fetched against the lock (tools/font-profiles/fetch.ps1, ADR-013).
 paths:
   corpus: corpus
   oracle: oracle
   runs: runs
+  fonts: fonts
 
 # The --reference-date every candidate render is given (FS-10 "Options"; FS-04 §5.7). It is stated
 # rather than defaulted because the harness contains no clock: a corpus scored against "today"

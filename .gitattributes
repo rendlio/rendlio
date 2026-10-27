@@ -49,6 +49,14 @@
 # already covered by `*.ttf binary`, and manifest.json is ordinary text that must stay LF.
 src/Rendlio.Text/Assets/Licenses/** -text
 
+# The FS-13 §2.5 ofl-only profile's licence texts, for exactly the same reason. Their bytes are
+# pinned by a sha256 in spec/font-profiles/ofl-only/manifest.json and asserted by
+# tools/font-profiles.Tests/CommittedProfilesTests, so a checkout that rewrote their line endings
+# would redden a build over a diff nobody can see. All four arrived from upstream as LF, so this
+# changes no byte today; it makes byte-exactness definitional rather than incidental. The profile's
+# font binaries are not here at all — .gitignore keeps the materialised directory out of git.
+spec/font-profiles/*/licenses/** -text
+
 # Golden IR files and compat reports are JSON text and must diff cleanly in PRs —
 # they are the unit-level oracle (FS-00).
 *.ir.json text eol=lf

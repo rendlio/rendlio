@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "profile": "ms-fonts",
+  "state": "unregistered",
+  "requiredFamilies": ["Aptos", "Arial", "Calibri", "Cambria", "Segoe UI", "Times New Roman"],
+  "fonts": []
+}

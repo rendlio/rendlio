@@ -130,6 +130,9 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "font-profiles": {
+        "type": "Project"
+      },
       "gen-features": {
         "type": "Project",
         "dependencies": {
@@ -140,6 +143,7 @@
         "type": "Project",
         "dependencies": {
           "YamlDotNet": "[16.3.0, )",
+          "font-profiles": "[1.0.0, )",
           "gen-features": "[1.0.0, )"
         }
       },

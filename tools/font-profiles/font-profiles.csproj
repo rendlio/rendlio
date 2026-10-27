@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    tools/font-profiles — the candidate font profiles of FS-13 §2.5: a profile is a named,
+    hash-locked directory of font files, and this is the machinery that locks one, verifies one,
+    and hashes one into a run record. Contract: README.md.
+
+    CLUSTER: FAMILY-SHARED HARNESS. Nothing here knows what a spreadsheet is. A profile is a
+    directory, a lock is (family, file, sha256), and the verifier compares bytes to a record — so
+    the same mechanism serves any renderer this family ever measures. What is product-specific is
+    the CONTENT of a profile, and that lives in spec/font-profiles/<name>/ where a reader can see
+    the boundary rather than infer it.
+
+    The mechanism is here rather than in tests/Rendlio.Harness.Cli for the reason every other gate
+    in this repo is a tools/X + tools/X.Tests pair: the harness CLI's verb grammar is FS-13 §7's,
+    settled and closed at eight verbs, and locking a font directory is not one of them. The harness
+    CLI references this project the same way it references tools/gen-features — so profile
+    selection and the lock have one implementation, not two that can disagree.
+
+    Not under src/, so the RENDLIO001-005 analyzers do not see it. It MUST behave as if they did:
+    no clock, no randomness, no Process.Start — and no network. Fetching the ofl-only bytes is the
+    one job that needs the network and it is deliberately NOT here: fetch.ps1 does it, opt-in,
+    never inside a gate. A verifier that could fetch what it is missing would verify nothing.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Rendlio.Tools.FontProfiles</RootNamespace>
+    <AssemblyName>font-profiles</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="font-profiles.Tests" />
+    <!-- tests/Rendlio.Harness.Cli: FS-13 §2.5 makes the active profile the thing that selects the
+         font directory a candidate render is given, and §3.1 records its name in every score.json.
+         The harness reads the lock through this loader rather than a second one, so a profile the
+         harness thought was verified and the gate thought was not cannot both be true. -->
+    <InternalsVisibleTo Include="harness" />
+    <!-- And that project's suite, which has to build a lock to exercise the selection: the harness's
+         own ActiveFontProfile surfaces a FontLock, so a test of "which profile may this run score
+         under" cannot avoid naming the type. The alternative — hand-written lock JSON in the test —
+         would be a second implementation of the canonical form, which is the one thing
+         FontLockWriter exists to prevent. -->
+    <InternalsVisibleTo Include="Rendlio.Harness.Cli.Tests" />
+  </ItemGroup>
+
+</Project>

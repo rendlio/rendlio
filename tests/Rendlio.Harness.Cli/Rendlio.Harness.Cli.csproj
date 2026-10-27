@@ -46,6 +46,13 @@
          registry's own loader rather than a second yaml parser that could disagree with it — the
          arrangement tools/sec-status already uses, and for the same reason. -->
     <ProjectReference Include="..\..\tools\gen-features\gen-features.csproj" />
+    <!-- FS-13 §2.5's candidate font profiles. The lock, the verifier and the font-list hash live in
+         tools/font-profiles because a profile is a named, hash-locked directory and nothing about
+         that is Excel-specific; what lives HERE is the selection: which profile a run scores under
+         and what that makes the engine's font-directory argument. The lock is read through that
+         project's own reader rather than a second one, so a profile the harness thought was
+         verified and the gate thought was not cannot both be true. -->
+    <ProjectReference Include="..\..\tools\font-profiles\font-profiles.csproj" />
   </ItemGroup>
 
   <ItemGroup>
