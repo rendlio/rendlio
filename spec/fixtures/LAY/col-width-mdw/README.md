@@ -78,6 +78,12 @@ than only Rendlio's forward read, so the parts are written in order: `dimension`
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
+**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
+16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
+width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
+Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
+[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+
 Nothing in the package is out of contract: the sheet carries one `sheetView` and a `sheetData` (an
 empty `sheetViews` and a missing `sheetData` are each on their own enough for Excel to refuse a
 package — RE-141), and the style part is the minimal shape `TXT/metrics-default-row-height` already
@@ -105,11 +111,14 @@ and neither of the two omissions Excel refuses is present.
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is on purpose.** FS-03's own fixture table marks this row
-*assertions*: a grid metric is not a display list, and no producer exists yet that could emit one —
-pages arrive with this front's §12 assembly child, and the full-IR golden is backfilled there. The
-targeted assertions above are this fixture's expectations until then
-(`FEATURE-REGISTRY-TOOLING.md` §6.5, REG005).
+**There is no `expected.ir.json`, and that is a deferral rather than a waiver.** FS-03's fixture
+table defaults to a golden and does **not** mark this row *assertions* — that marker means "instead
+of", and this fixture's golden is coming. What makes it impossible today is that §2 produces a
+`SheetGrid` and no pages: a grid metric is not a display list, and no producer exists yet that could
+emit one. Pages arrive with this front's §12 assembly child, which is what backfills the golden;
+FS-03's Fixtures section records the deferral for all five of these rows. The targeted assertions
+above are this fixture's expectations until then (`FEATURE-REGISTRY-TOOLING.md` §6.5, REG005), and
+until §12 lands nothing in the tree enforces the golden.
 
 No W-code. FS-03 §2 defines no `W3xxx` row: a column width resolved by the rule is not an
 approximation of anything, so there is nothing to report at the moment of decision beyond the

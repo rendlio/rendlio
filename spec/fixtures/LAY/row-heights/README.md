@@ -94,6 +94,12 @@ holds all five to it.
 ### Desktop Excel's verdict
 
 Recorded in [`spec/excel-verdicts.json`](../../../excel-verdicts.json) against the committed bytes.
+**What was observed, and only that:** `fixture-verdicts probe` opened these bytes in desktop Excel
+16.0.20326 and the package loaded with no repair prompt. Nothing was read back out of Excel — every
+width and height in this file is FS-03's arithmetic rather than an Excel reading, and deriving
+Excel's MDW from stored widths is FS-03 OPEN-1's rig work, tabled in
+[`docs/internal/oracle-probes/FS-03-open-1-mdw.md`](../../../../docs/internal/oracle-probes/FS-03-open-1-mdw.md).
+
 Nothing in the package is out of contract: `@zeroHeight` is an ordinary `CT_SheetFormatPr` attribute,
 sparse `sheetData` with absent row indices is the normal shape of a worksheet, and rows 4 and 6 are
 absent rather than malformed.
@@ -125,8 +131,10 @@ provisional paddings cannot drift apart while they sit in two modules.
 
 ## Expectation at this milestone
 
-**There is no `expected.ir.json`, and that is on purpose** — see
-[`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
+**There is no `expected.ir.json`, and that is a deferral rather than a waiver** — FS-03's fixture
+table defaults to a golden and marks none of these rows *assertions*; the golden is backfilled by
+this front's §12 assembly child, which is the first point at which the workbook renders end to end.
+See [`col-width-mdw/README.md`](../col-width-mdw/README.md#expectation-at-this-milestone).
 
 No W-code: FS-03 §3.1 defines no `W3xxx` row, and the `[0, 409.5]` clamp is silent by specification.
 The occurrences are `F-LAY-row-height` (`rendered`: once for the sheet's default, then once for each

@@ -13,10 +13,14 @@ namespace Rendlio.Layout.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Targeted assertions rather than a golden IR, and the FS says so</b> — its fixture table marks
-/// these five metric-level. The full-IR form is backfilled by this front's §12 assembly child once
-/// pages exist; each fixture's README repeats that, so the absence of an <c>expected.ir.json</c> is
-/// a stated decision rather than an omission.
+/// <b>Targeted assertions rather than a golden IR — a deferral this front decided, not one the FS
+/// granted.</b> FS-03's fixture table defaults to a golden <c>expected.ir.json</c> and marks none of
+/// these five *assertions*; what makes the golden impossible today is that §2 and §3.1 produce a
+/// <see cref="SheetGrid"/> and no pages, so there is no display list for one to be of. §12's
+/// page-assembly child is the first point at which these workbooks render end to end and is what
+/// backfills them. The deferral is recorded in FS-03's own Fixtures section and in each fixture's
+/// README, so the absence of an <c>expected.ir.json</c> is a stated decision rather than an
+/// omission — but until §12 lands, nothing in the tree enforces the golden for these five.
 /// </para>
 /// <para>
 /// <b>Each fixture is read twice.</b> First its markup is walked out of the committed bytes and
@@ -359,6 +363,66 @@ public sealed class SheetGridTests
         expected.ShouldBe(15.0);
     }
 
+    [Theory]
+
+    // The floor §3.1 states for a stored height, applied to the default because RowMetric's
+    // "never negative" is an invariant of the seam and xsd:double admits this.
+    [InlineData(-1.0, 0.0)]
+
+    // NaN and the infinities take the same exit. Math.Max(0.0, NaN) is NaN and NaN compares false
+    // to everything, so it would reach EVERY RowMetric of the grid and make every comparison
+    // downstream quietly false — the hole GridMath's two clamps already special-case, in the one
+    // place that was still taking Math.Max on its own.
+    [InlineData(double.NaN, 0.0)]
+    [InlineData(double.PositiveInfinity, 0.0)]
+    [InlineData(double.NegativeInfinity, 0.0)]
+
+    // And the ordinary values are untouched — including one past the 409.5 pt ceiling §3.1 states
+    // for row/@ht, which is NOT imported onto an attribute the FS does not name.
+    [InlineData(15.0, 15.0)]
+    [InlineData(0.0, 0.0)]
+    [InlineData(500.0, 500.0)]
+    public void A_stated_default_row_height_reaches_the_grid_finite_and_non_negative(
+        double stated,
+        double expected)
+    {
+        SheetGrid grid = Build(
+            Sheet(Format(defaultRowHeightPt: stated), columns: [], rows: []), columns: 1, rows: 2);
+
+        grid.DefaultRowHeightPt.ShouldBe(expected);
+        grid.Rows.ShouldAllBe(row => row.HeightPt == expected);
+    }
+
+    [Fact]
+    public void The_last_span_in_document_order_wins_however_the_spans_overlap()
+    {
+        // §2.4 step 1's tie-break, over the shapes a per-column search and a stamping pass could
+        // disagree on: a later span that covers strictly less than an earlier one, a later span
+        // that covers strictly more, and a chain of three where only the last may be seen. The
+        // widths are 12, 20 and 30 characters — 63, 105 and 157.5 pt at MDW 7 — so no two readings
+        // can produce the same answer.
+        SheetGrid grid = Build(Sheet(
+            Format(defaultRowHeightPt: 15.0),
+            columns:
+            [
+                new ColumnSpan(1, 4, 12.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+                new ColumnSpan(2, 2, 20.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+                new ColumnSpan(1, 3, 30.0, Hidden: false, CustomWidth: true, StyleXf: null, OutlineLevel: 0),
+            ],
+            rows: []),
+            columns: 5,
+            rows: 1);
+
+        grid.Cols.Select(column => column.WidthPt).ShouldBe(
+        [
+            157.5,                   // 1: the third span, which is last and covers it
+            157.5,                   // 2: the third span again — it beats the narrower second one
+            157.5,                   // 3: the third span
+            63.0,                    // 4: only the first span reaches this far
+            DerivedDefaultWidthPt,   // 5: no span at all
+        ]);
+    }
+
     [Fact]
     public void The_grid_is_a_pure_function_of_its_inputs()
     {
@@ -476,11 +540,61 @@ public sealed class SheetGridTests
         entries[Features.F_LAY_RowHidden].Count.ShouldBe(2);
 
         // The locations name the column and the row, as ranges over the grid — a fact about a
-        // whole column reported at one cell of it would be misleading.
-        entries[Features.F_LAY_ColHidden].Locations.Select(where => where.Ref)
-            .ShouldBe(["B1:B3", "C1:C3"]);
-        entries[Features.F_LAY_RowHidden].Locations.Select(where => where.Ref)
-            .ShouldBe(["A2:D2", "A3:D3"]);
+        // whole column reported at one cell of it would be misleading — and each names the SHEET.
+        // Asserted as the pair, because a location that carries only the ref reads "B1:B3" with
+        // nothing saying where: two sheets hiding the same column would emit two indistinguishable
+        // retained locations, and FS-09 §6 sorts an absent sheet first, ahead of every located
+        // entry any other stage records.
+        entries[Features.F_LAY_ColHidden].Locations.Select(where => (where.Sheet, where.Ref))
+            .ShouldBe([("Grid", "B1:B3"), ("Grid", "C1:C3")]);
+        entries[Features.F_LAY_RowHidden].Locations.Select(where => (where.Sheet, where.Ref))
+            .ShouldBe([("Grid", "A2:D2"), ("Grid", "A3:D3")]);
+
+        // And no entry anywhere in the report is missing one, so a call site added later cannot
+        // reintroduce the hole one id at a time.
+        entries.Values.SelectMany(entry => entry.Locations)
+            .ShouldAllBe(where => where.Sheet == "Grid");
+    }
+
+    [Fact]
+    public void Two_sheets_hiding_the_same_column_are_told_apart_in_the_report()
+    {
+        // The consequence the assertion above forecloses, stated as its own case: without the sheet
+        // name these two occurrences are byte-identical locations, and the report would say a
+        // column is hidden twice without saying where either time.
+        ReportBuilder report = Builder();
+
+        foreach (string name in (string[])["Alpha", "Beta"])
+        {
+            SheetGridBuilder.Build(
+                new Sheet(
+                    Index: 0,
+                    SheetId: 1,
+                    name,
+                    SheetKind.Worksheet,
+                    SheetVisibility.Visible,
+                    RightToLeft: false,
+                    Format(defaultRowHeightPt: 15.0),
+                    Columns: [new ColumnSpan(1, 1, null, Hidden: true, CustomWidth: false, StyleXf: null, OutlineLevel: 0)],
+                    Rows: [],
+                    Merges: [],
+                    Hyperlinks: [],
+                    ConditionalFormatting: [],
+                    ConditionalFormattingExtensions: [],
+                    Print: null,
+                    SheetDetections.None),
+                Range(columns: 1, rows: 1),
+                MdwCalibrationTests.Font(NormalFamily, "Carlito"),
+                NormalSizePt,
+                report);
+        }
+
+        FeatureEntry hidden = Seal(report).Features
+            .Single(entry => entry.Id == Features.F_LAY_ColHidden);
+
+        hidden.Count.ShouldBe(2);
+        hidden.Locations.Select(where => (where.Sheet, where.Ref))
+            .ShouldBe([("Alpha", "A1:A1"), ("Beta", "A1:A1")]);
     }
 
     [Fact]

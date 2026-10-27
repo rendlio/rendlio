@@ -191,24 +191,35 @@ internal static class SheetGridBuilder
     /// row says) in one place when a rig finally moves it.
     /// </para>
     /// <para>
-    /// <b>Floored at zero.</b> <see cref="RowMetric"/> states "never negative" as an invariant of
-    /// the seam, and <c>xsd:double</c> admits a negative <c>@defaultRowHeight</c> that no reader
-    /// rejects. §3.1's own floor for a stored height is 0, so that is the floor applied — and only
-    /// the floor: §3.1 says the stored number "is used as stored", so the 409.5 pt ceiling it states
-    /// for <c>row/@ht</c> is not imported onto an attribute it does not name. Silent, because §3
-    /// defines no W3xxx row for it.
+    /// <b>Floored at zero, and non-finite values refused.</b> <see cref="RowMetric"/> states "never
+    /// negative" as an invariant of the seam, and <c>xsd:double</c> admits a negative
+    /// <c>@defaultRowHeight</c> that no reader rejects. §3.1's own floor for a stored height is 0,
+    /// so that is the floor applied — and only the floor: §3.1 says the stored number "is used as
+    /// stored", so the 409.5 pt ceiling it states for <c>row/@ht</c> is not imported onto an
+    /// attribute it does not name. Silent, because §3 defines no W3xxx row for it.
+    /// </para>
+    /// <para>
+    /// A <see cref="double.NaN"/> or an infinity takes the same exit, for the reason
+    /// <see cref="GridMath.ClampStoredWidth"/> and <see cref="GridMath.ClampStoredHeight"/> give for
+    /// the two clamps: <c>Math.Max(0.0, NaN)</c> is <c>NaN</c> and NaN compares false to
+    /// everything, so it would reach <em>every</em> <see cref="RowMetric"/> of the grid and make
+    /// every comparison downstream quietly false — and an infinity would be an infinitely tall row.
+    /// Not reachable from a file today (<c>XmlAttributes.ReadDouble</c> rejects a non-finite value,
+    /// reports W2010 and yields null, so the derived branch below runs instead), but
+    /// <see cref="SheetFormat"/> is public API in <c>Rendlio.Model</c> and a caller can construct
+    /// one — which is exactly the argument the two clamps already make one layer down.
     /// </para>
     /// </remarks>
     /// <param name="format">The sheet's <c>sheetFormatPr</c> defaults.</param>
     /// <param name="normalFace">The Normal cell style's resolved font.</param>
     /// <param name="normalSizePt">The size the Normal font record states, in points.</param>
-    /// <returns>The default row height in points.</returns>
+    /// <returns>The default row height in points; finite and never negative.</returns>
     private static double DefaultRowHeightPt(
         SheetFormat format,
         ResolvedFont normalFace,
         double normalSizePt) =>
         format.DefaultRowHeightPt is double stated
-            ? Math.Max(0.0, stated)
+            ? double.IsFinite(stated) ? Math.Max(0.0, stated) : 0.0
             : FontMeasurement.DefaultRowHeightPt(FontMeasurement.ReadMetrics(normalFace), normalSizePt);
 
     /// <summary>§2.4, applied to every column of the range in ascending order.</summary>
@@ -226,10 +237,11 @@ internal static class SheetGridBuilder
         ReportBuilder report)
     {
         List<ColMetric> columns = new(range.To.Col1 - range.From.Col1 + 1);
+        ColumnSpan?[] winners = WinningSpans(sheet.Columns, range);
 
         for (int index = range.From.Col1; index <= range.To.Col1; index++)
         {
-            ColumnSpan? span = InnermostSpan(sheet.Columns, index);
+            ColumnSpan? span = winners[index - range.From.Col1];
 
             // Step 2. Both tests are on what the file STATES: @hidden, or a width written as zero.
             // A width that merely converts to zero pixels — a very small one, or one the clamp
@@ -241,7 +253,7 @@ internal static class SheetGridBuilder
             if (span is { Hidden: true } or { WidthChars: 0.0 })
             {
                 columns.Add(new ColMetric(index, 0.0, Hidden: true));
-                report.Add(Features.F_LAY_ColHidden, FeatureStatus.Rendered, ColumnAt(range, index));
+                report.Add(Features.F_LAY_ColHidden, FeatureStatus.Rendered, ColumnAt(sheet.Name, range, index));
                 continue;
             }
 
@@ -253,7 +265,7 @@ internal static class SheetGridBuilder
                     GridMath.PixelsFromCharacters(GridMath.ClampStoredWidth(stated), mdwPx));
 
                 columns.Add(new ColMetric(index, widthPt, Hidden: false));
-                report.Add(Features.F_LAY_ColWidth, FeatureStatus.Rendered, ColumnAt(range, index));
+                report.Add(Features.F_LAY_ColWidth, FeatureStatus.Rendered, ColumnAt(sheet.Name, range, index));
                 continue;
             }
 
@@ -308,7 +320,7 @@ internal static class SheetGridBuilder
                 if (sheet.Format.ZeroHeight)
                 {
                     rows.Add(new RowMetric(index, 0.0, Hidden: true, AutoGrown: false));
-                    report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(range, index));
+                    report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(sheet.Name, range, index));
                 }
                 else
                 {
@@ -324,7 +336,7 @@ internal static class SheetGridBuilder
             if (entry.Hidden)
             {
                 rows.Add(new RowMetric(index, 0.0, Hidden: true, AutoGrown: false));
-                report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(range, index));
+                report.Add(Features.F_LAY_RowHidden, FeatureStatus.Rendered, RowAt(sheet.Name, range, index));
                 continue;
             }
 
@@ -344,37 +356,62 @@ internal static class SheetGridBuilder
             // (§2.4 step 2) and gives rows no counterpart, so the two axes are asymmetric here and
             // the asymmetry is the document's.
             rows.Add(new RowMetric(index, heightPt, Hidden: false, AutoGrown: false));
-            report.Add(Features.F_LAY_RowHeight, FeatureStatus.Rendered, RowAt(range, index));
+            report.Add(Features.F_LAY_RowHeight, FeatureStatus.Rendered, RowAt(sheet.Name, range, index));
         }
 
         return rows;
     }
 
     /// <summary>
-    /// §2.4 step 1: the <c>cols/col</c> entry covering a column, <b>last</b> in document order when
-    /// writers overlap ranges.
+    /// §2.4 step 1 for the whole range at once: the <c>cols/col</c> entry covering each column,
+    /// <b>last</b> in document order when writers overlap ranges.
     /// </summary>
     /// <remarks>
-    /// A forward scan that keeps overwriting, which is the cheapest spelling of "the last match
-    /// wins" and the one that cannot get the tie-break backwards. <c>Sheet.Columns</c> is in
-    /// document order (FS-01 §4.1), and that order is the whole of the rule — a span is not
-    /// narrower or wider for winning.
+    /// <para>
+    /// One stamping pass over the spans in document order, each clipped to the range, with later
+    /// spans overwriting earlier ones. That is the tie-break exactly — <c>Sheet.Columns</c> is in
+    /// document order (FS-01 §4.1) and that order is the whole of the rule; a span is not narrower
+    /// or wider for winning — and it cannot get the direction backwards, because the overwrite
+    /// <em>is</em> "last wins".
+    /// </para>
+    /// <para>
+    /// <b>Why a pass rather than a search per column.</b> Searching the span list for each column of
+    /// the range costs range-width × spans, and nothing bounds the span count: one <c>col</c> per
+    /// column is legal markup, so a full-width sheet described column by column is ~2.7 × 10⁸
+    /// comparisons. The row loop above was written with a forward cursor for the same reason and
+    /// says so. This is the column side of that argument, landed now because the §4 and §6 children
+    /// inherit whatever shape it has.
+    /// </para>
+    /// <para>
+    /// The residual cost is the sum of the <em>clipped</em> span widths, so the ordinary file — where
+    /// Excel writes disjoint runs that partition the columns — is linear in the range. Spans that
+    /// each cover the whole range still multiply, which is a bound on the markup rather than on the
+    /// algorithm and is a resource-limit question (FS-12 §5 caps sheets, merged ranges, styles and
+    /// cells, but not <c>cols/col</c> entries).
+    /// </para>
     /// </remarks>
     /// <param name="spans">The sheet's <c>cols</c> spans, in document order.</param>
-    /// <param name="column">The 1-based column index.</param>
-    /// <returns>The winning span, or <see langword="null"/> when none covers the column.</returns>
-    private static ColumnSpan? InnermostSpan(IReadOnlyList<ColumnSpan> spans, int column)
+    /// <param name="range">The range being described.</param>
+    /// <returns>
+    /// One entry per column of the range, in ascending order: the winning span, or
+    /// <see langword="null"/> where none covers the column.
+    /// </returns>
+    private static ColumnSpan?[] WinningSpans(IReadOnlyList<ColumnSpan> spans, CellRange range)
     {
-        ColumnSpan? winner = null;
+        var winners = new ColumnSpan?[range.To.Col1 - range.From.Col1 + 1];
+
         foreach (ColumnSpan span in spans)
         {
-            if (span.Min <= column && column <= span.Max)
+            int from = Math.Max(span.Min, range.From.Col1);
+            int to = Math.Min(span.Max, range.To.Col1);
+
+            for (int index = from; index <= to; index++)
             {
-                winner = span;
+                winners[index - range.From.Col1] = span;
             }
         }
 
-        return winner;
+        return winners;
     }
 
     /// <summary>
@@ -382,24 +419,40 @@ internal static class SheetGridBuilder
     /// spanning rows 1 to 40.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// A range rather than a single cell, because the fact being reported is about the column and
     /// not about any cell in it, and rather than a bare <c>C:C</c> because the grid may describe a
     /// print area: the rows it names are the rows this metric was computed for.
+    /// </para>
+    /// <para>
+    /// <b>And the sheet, always.</b> A grid location without one reads <c>B1:B3</c> with nothing
+    /// saying where — which is the state <see cref="ReportLocation"/>'s own summary says the type
+    /// refuses to exist in ("a report entry without a location tells the user nothing actionable"),
+    /// and on a multi-sheet workbook two sheets hiding the same column would emit two
+    /// indistinguishable retained locations. FS-09 §6 also orders locations ordinally by
+    /// <c>(sheet, ref, objectId)</c> with an absent component first, so a sheetless grid entry would
+    /// sort ahead of every located entry any other stage records.
+    /// </para>
     /// </remarks>
+    /// <param name="sheet">The sheet's name.</param>
     /// <param name="range">The range being described.</param>
     /// <param name="column">The 1-based column index.</param>
     /// <returns>The location.</returns>
-    private static ReportLocation ColumnAt(CellRange range, int column) => ReportLocation.ForCell(
-        sheet: null,
-        $"{new CellRef(range.From.Row1, column).ToA1()}:{new CellRef(range.To.Row1, column).ToA1()}");
+    private static ReportLocation ColumnAt(string sheet, CellRange range, int column) =>
+        ReportLocation.ForCell(
+            sheet,
+            $"{new CellRef(range.From.Row1, column).ToA1()}:{new CellRef(range.To.Row1, column).ToA1()}");
 
     /// <summary>A whole row of the range as a report location — <c>A5:F5</c>.</summary>
+    /// <remarks>Carries the sheet for the reasons <see cref="ColumnAt"/> gives.</remarks>
+    /// <param name="sheet">The sheet's name.</param>
     /// <param name="range">The range being described.</param>
     /// <param name="row">The 1-based row index.</param>
     /// <returns>The location.</returns>
-    private static ReportLocation RowAt(CellRange range, int row) => ReportLocation.ForCell(
-        sheet: null,
-        $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
+    private static ReportLocation RowAt(string sheet, CellRange range, int row) =>
+        ReportLocation.ForCell(
+            sheet,
+            $"{new CellRef(row, range.From.Col1).ToA1()}:{new CellRef(row, range.To.Col1).ToA1()}");
 
     /// <summary>
     /// Rejects a range this method cannot describe: one naming a cell outside FS-01 §4.2's
