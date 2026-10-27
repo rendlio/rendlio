@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "profile": "ofl-only",
+  "archives": [
+    {
+      "id": "liberation-fonts-ttf-2.1.5",
+      "url": "https://github.com/liberationfonts/liberation-fonts/files/7261482/liberation-fonts-ttf-2.1.5.tar.gz",
+      "sha256": "7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0",
+      "sizeBytes": 2385008,
+      "root": "liberation-fonts-ttf-2.1.5"
+    }
+  ],
+  "files": [
+    {
+      "file": "Caladea-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/caladea/Caladea-Bold.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/caladea/Caladea-Bold.ttf"
+    },
+    {
+      "file": "Caladea-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/caladea/Caladea-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/caladea/Caladea-BoldItalic.ttf"
+    },
+    {
+      "file": "Caladea-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/caladea/Caladea-Italic.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/caladea/Caladea-Italic.ttf"
+    },
+    {
+      "file": "Caladea-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Caladea-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/caladea/Caladea-Regular.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/caladea/Caladea-Regular.ttf"
+    },
+    {
+      "file": "Carlito-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/carlito/Carlito-Bold.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/carlito/Carlito-Bold.ttf"
+    },
+    {
+      "file": "Carlito-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/carlito/Carlito-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/carlito/Carlito-BoldItalic.ttf"
+    },
+    {
+      "file": "Carlito-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/carlito/Carlito-Italic.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/carlito/Carlito-Italic.ttf"
+    },
+    {
+      "file": "Carlito-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "src/Rendlio.Text/Assets/Licenses/Carlito-OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/6a003b5eb672dc8bf5bff5937cf5863f8b175445/ofl/carlito/Carlito-Regular.ttf",
+      "upstreamRepo": "https://github.com/google/fonts",
+      "upstreamCommit": "6a003b5eb672dc8bf5bff5937cf5863f8b175445",
+      "upstreamPath": "ofl/carlito/Carlito-Regular.ttf"
+    },
+    {
+      "file": "LiberationMono-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationMono-Bold.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationMono-Bold.ttf"
+    },
+    {
+      "file": "LiberationMono-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationMono-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationMono-BoldItalic.ttf"
+    },
+    {
+      "file": "LiberationMono-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationMono-Italic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationMono-Italic.ttf"
+    },
+    {
+      "file": "LiberationMono-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationMono-Regular.ttf"
+    },
+    {
+      "file": "LiberationSans-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSans-Bold.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSans-Bold.ttf"
+    },
+    {
+      "file": "LiberationSans-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSans-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSans-BoldItalic.ttf"
+    },
+    {
+      "file": "LiberationSans-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSans-Italic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSans-Italic.ttf"
+    },
+    {
+      "file": "LiberationSans-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSans-Regular.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSans-Regular.ttf"
+    },
+    {
+      "file": "LiberationSerif-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSerif-Bold.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSerif-Bold.ttf"
+    },
+    {
+      "file": "LiberationSerif-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSerif-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSerif-BoldItalic.ttf"
+    },
+    {
+      "file": "LiberationSerif-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSerif-Italic.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSerif-Italic.ttf"
+    },
+    {
+      "file": "LiberationSerif-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Liberation-OFL.txt",
+      "archive": "liberation-fonts-ttf-2.1.5",
+      "member": "liberation-fonts-ttf-2.1.5/LiberationSerif-Regular.ttf",
+      "upstreamRepo": "https://github.com/liberationfonts/liberation-fonts",
+      "upstreamCommit": "4b0192046158094654e865245832c66d2104219e",
+      "upstreamPath": "LiberationSerif-Regular.ttf"
+    },
+    {
+      "file": "NotoSans-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSans/hinted/ttf/NotoSans-Bold.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSans/hinted/ttf/NotoSans-Bold.ttf"
+    },
+    {
+      "file": "NotoSans-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSans/hinted/ttf/NotoSans-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSans/hinted/ttf/NotoSans-BoldItalic.ttf"
+    },
+    {
+      "file": "NotoSans-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSans/hinted/ttf/NotoSans-Italic.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSans/hinted/ttf/NotoSans-Italic.ttf"
+    },
+    {
+      "file": "NotoSans-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSans/hinted/ttf/NotoSans-Regular.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSans/hinted/ttf/NotoSans-Regular.ttf"
+    },
+    {
+      "file": "NotoSansArabic-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/NotoSansArabic-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Bold.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Bold.ttf"
+    },
+    {
+      "file": "NotoSansArabic-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/NotoSansArabic-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf"
+    },
+    {
+      "file": "NotoSansCJK-Bold.ttc",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/NotoSansCJK-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Bold.ttc",
+      "upstreamRepo": "https://github.com/notofonts/noto-cjk",
+      "upstreamCommit": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+      "upstreamPath": "Sans/OTC/NotoSansCJK-Bold.ttc"
+    },
+    {
+      "file": "NotoSansCJK-Regular.ttc",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/NotoSansCJK-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc",
+      "upstreamRepo": "https://github.com/notofonts/noto-cjk",
+      "upstreamCommit": "f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+      "upstreamPath": "Sans/OTC/NotoSansCJK-Regular.ttc"
+    },
+    {
+      "file": "NotoSerif-Bold.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSerif/hinted/ttf/NotoSerif-Bold.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSerif/hinted/ttf/NotoSerif-Bold.ttf"
+    },
+    {
+      "file": "NotoSerif-BoldItalic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSerif/hinted/ttf/NotoSerif-BoldItalic.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSerif/hinted/ttf/NotoSerif-BoldItalic.ttf"
+    },
+    {
+      "file": "NotoSerif-Italic.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSerif/hinted/ttf/NotoSerif-Italic.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSerif/hinted/ttf/NotoSerif-Italic.ttf"
+    },
+    {
+      "file": "NotoSerif-Regular.ttf",
+      "licence": "OFL-1.1",
+      "licenceFile": "licenses/Noto-OFL.txt",
+      "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/3a06b1c521155492df224d33464b3c7b2852d861/fonts/NotoSerif/hinted/ttf/NotoSerif-Regular.ttf",
+      "upstreamRepo": "https://github.com/notofonts/notofonts.github.io",
+      "upstreamCommit": "3a06b1c521155492df224d33464b3c7b2852d861",
+      "upstreamPath": "fonts/NotoSerif/hinted/ttf/NotoSerif-Regular.ttf"
+    }
+  ]
+}

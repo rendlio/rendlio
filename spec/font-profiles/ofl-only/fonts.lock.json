@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "profile": "ofl-only",
+  "state": "locked",
+  "requiredFamilies": ["Caladea", "Carlito", "Liberation Mono", "Liberation Sans", "Liberation Serif", "Noto Sans", "Noto Sans Arabic", "Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Serif"],
+  "fonts": [
+    {
+      "family": "Caladea",
+      "file": "Caladea-Bold.ttf",
+      "sha256": "ae3cb2dcbc925809dd29d2a44e9802211cab66be541bacbfc9c08c74b27c3742",
+      "sizeBytes": 84492
+    },
+    {
+      "family": "Caladea",
+      "file": "Caladea-BoldItalic.ttf",
+      "sha256": "ccabaa7b7e2fdf253d2b1a5fa699dd8a3df8d835a9eb285ad82631a677eb76c0",
+      "sizeBytes": 83356
+    },
+    {
+      "family": "Caladea",
+      "file": "Caladea-Italic.ttf",
+      "sha256": "4359a8e24f748b6447b1ff6d7a174febe70961d29f8bb8634b56dacd740a3deb",
+      "sizeBytes": 83780
+    },
+    {
+      "family": "Caladea",
+      "file": "Caladea-Regular.ttf",
+      "sha256": "f1e899278b7b4491aba5b6a8253c4b04c050cc59b21865be5c37559a775153cd",
+      "sizeBytes": 81600
+    },
+    {
+      "family": "Carlito",
+      "file": "Carlito-Bold.ttf",
+      "sha256": "bb5d20f79b82599ec72983597437373a80f2d2085fa91fc144fd74e876a594db",
+      "sizeBytes": 682468
+    },
+    {
+      "family": "Carlito",
+      "file": "Carlito-BoldItalic.ttf",
+      "sha256": "b32928186c119599e03ca6a1ffc680fdcb7fac95772f4b95d989cf6cd3861517",
+      "sizeBytes": 808508
+    },
+    {
+      "family": "Carlito",
+      "file": "Carlito-Italic.ttf",
+      "sha256": "0b019225e58d702bfedcbd35c21696769f8ee115cb6343f84c2f240312450d1c",
+      "sizeBytes": 615236
+    },
+    {
+      "family": "Carlito",
+      "file": "Carlito-Regular.ttf",
+      "sha256": "f6418f708baede9789daef5d458c0f53d2a888af9820e8062934e504fedc6595",
+      "sizeBytes": 628032
+    },
+    {
+      "family": "Liberation Mono",
+      "file": "LiberationMono-Bold.ttf",
+      "sha256": "bd62a0672d0b9b6710b01df434c80ad54fa5f0835207eb7b17b7a761463067bb",
+      "sizeBytes": 307996
+    },
+    {
+      "family": "Liberation Mono",
+      "file": "LiberationMono-BoldItalic.ttf",
+      "sha256": "79451f3c09fe25116098853b7a2ca6e2436220ccc11af022979adbcf195be130",
+      "sizeBytes": 284068
+    },
+    {
+      "family": "Liberation Mono",
+      "file": "LiberationMono-Italic.ttf",
+      "sha256": "605c01c711b44480a7508d349dfbf3264e81fa43d69e61cfa7d10b86e764c4d1",
+      "sizeBytes": 281536
+    },
+    {
+      "family": "Liberation Mono",
+      "file": "LiberationMono-Regular.ttf",
+      "sha256": "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1",
+      "sizeBytes": 319508
+    },
+    {
+      "family": "Liberation Sans",
+      "file": "LiberationSans-Bold.ttf",
+      "sha256": "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173",
+      "sizeBytes": 414456
+    },
+    {
+      "family": "Liberation Sans",
+      "file": "LiberationSans-BoldItalic.ttf",
+      "sha256": "698da70fc191cc5f33ad4d6d3fe830fe4624b898ea2e3169955928b7c491f1ee",
+      "sizeBytes": 408996
+    },
+    {
+      "family": "Liberation Sans",
+      "file": "LiberationSans-Italic.ttf",
+      "sha256": "e5bae5c4cde31f22142753855f4f8fb86da6ff39955ed3c0a11248b0d16948b0",
+      "sizeBytes": 415816
+    },
+    {
+      "family": "Liberation Sans",
+      "file": "LiberationSans-Regular.ttf",
+      "sha256": "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8",
+      "sizeBytes": 410712
+    },
+    {
+      "family": "Liberation Serif",
+      "file": "LiberationSerif-Bold.ttf",
+      "sha256": "d754ba427cfe0bca54ae052384baa8f842da5bd6550ad4da024ac441e7a7d5ce",
+      "sizeBytes": 370096
+    },
+    {
+      "family": "Liberation Serif",
+      "file": "LiberationSerif-BoldItalic.ttf",
+      "sha256": "f17db8af71e24d2066b587546021d4f0b296be389512b658dec3c09affeb11a7",
+      "sizeBytes": 376772
+    },
+    {
+      "family": "Liberation Serif",
+      "file": "LiberationSerif-Italic.ttf",
+      "sha256": "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e",
+      "sizeBytes": 375632
+    },
+    {
+      "family": "Liberation Serif",
+      "file": "LiberationSerif-Regular.ttf",
+      "sha256": "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74",
+      "sizeBytes": 393576
+    },
+    {
+      "family": "Noto Sans",
+      "file": "NotoSans-Bold.ttf",
+      "sha256": "1df075a380fc7cb898acf64c1f7b3b4dd780de3caa860178bf929de35817a913",
+      "sizeBytes": 631484
+    },
+    {
+      "family": "Noto Sans",
+      "file": "NotoSans-BoldItalic.ttf",
+      "sha256": "1b602a9d6353be42c91df097a4857b69fa2696f26703d7a33b54a15d87c2622c",
+      "sizeBytes": 646092
+    },
+    {
+      "family": "Noto Sans",
+      "file": "NotoSans-Italic.ttf",
+      "sha256": "467e3f89eeca4108bb8710a2b9e0cf2281ac56d5b0609211a83776d0505eecb5",
+      "sizeBytes": 639124
+    },
+    {
+      "family": "Noto Sans",
+      "file": "NotoSans-Regular.ttf",
+      "sha256": "478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823",
+      "sizeBytes": 621572
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "file": "NotoSansArabic-Bold.ttf",
+      "sha256": "4e5462d2e8be880317b9f49b5b2da109ddb6a3563d91cc604b67f3535832a555",
+      "sizeBytes": 261460
+    },
+    {
+      "family": "Noto Sans Arabic",
+      "file": "NotoSansArabic-Regular.ttf",
+      "sha256": "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48",
+      "sizeBytes": 234892
+    },
+    {
+      "family": "Noto Sans CJK JP",
+      "file": "NotoSansCJK-Bold.ttc",
+      "sha256": "faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb",
+      "sizeBytes": 20050760,
+      "collectionFamilies": ["Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR", "Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", "Noto Sans Mono CJK HK"]
+    },
+    {
+      "family": "Noto Sans CJK JP",
+      "file": "NotoSansCJK-Regular.ttc",
+      "sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+      "sizeBytes": 19484784,
+      "collectionFamilies": ["Noto Sans CJK JP", "Noto Sans CJK KR", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR", "Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", "Noto Sans Mono CJK HK"]
+    },
+    {
+      "family": "Noto Serif",
+      "file": "NotoSerif-Bold.ttf",
+      "sha256": "96656aa5cec8f1d6fd0e804c1fad397e1a1cfa082e6642124e0bda68cd8363ce",
+      "sizeBytes": 747144
+    },
+    {
+      "family": "Noto Serif",
+      "file": "NotoSerif-BoldItalic.ttf",
+      "sha256": "c710c5b9cf354ae46e7a10472a08019b28220fafeb5887a482a76856f8f6fc0b",
+      "sizeBytes": 779236
+    },
+    {
+      "family": "Noto Serif",
+      "file": "NotoSerif-Italic.ttf",
+      "sha256": "749e80e313ef711f9373c6cce17c72297ef05490b3dcda7967d1d5d90bf1183f",
+      "sizeBytes": 756796
+    },
+    {
+      "family": "Noto Serif",
+      "file": "NotoSerif-Regular.ttf",
+      "sha256": "19e72cd8d595fae5bd74a5206f5d938512e1183d4fed7abb1ec1be1d7efa5f88",
+      "sizeBytes": 712444
+    }
+  ]
+}

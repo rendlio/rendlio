@@ -32,7 +32,14 @@ internal sealed record OraclePin(string? Build, string? Channel)
 /// <param name="Corpus">Local mirror of the blob containers; holds <c>public/</c> and <c>confidential/</c>.</param>
 /// <param name="Oracle">Oracle PDFs, keyed by <see cref="OraclePin.BaselineDirectory"/>.</param>
 /// <param name="Runs">Candidate renders and scores, per engine version.</param>
-internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs);
+/// <param name="Fonts">
+/// Root of the materialised candidate font profiles (§2.5): <c>&lt;fonts&gt;/&lt;profile&gt;/</c> is
+/// what a candidate render is given as <c>--fonts-dir</c>. Git-ignored like the three above, and
+/// for the same kind of reason — one half is Microsoft's fonts, the other is ~51 MB of OFL binaries
+/// — so what the repo carries is <c>spec/font-profiles/&lt;profile&gt;/fonts.lock.json</c> and what
+/// a run uses is a directory verified against it.
+/// </param>
+internal sealed record HarnessPaths(string Corpus, string Oracle, string Runs, string Fonts);
 
 /// <summary>
 /// Which version of <c>docs/RUBRIC.md</c> a run is entitled to score against, and whether it has
@@ -103,7 +110,7 @@ internal static class HarnessConfigReader
     internal static readonly string[] OracleFields = ["build", "channel"];
 
     /// <summary>The keys under <c>paths:</c>.</summary>
-    internal static readonly string[] PathFields = ["corpus", "oracle", "runs"];
+    internal static readonly string[] PathFields = ["corpus", "oracle", "runs", "fonts"];
 
     /// <summary>The keys under <c>rubric:</c>.</summary>
     internal static readonly string[] RubricFields = ["version", "signedDate"];
@@ -336,12 +343,14 @@ internal static class HarnessConfigReader
         string? corpus = Scalar(mapping, "corpus");
         string? oracle = Scalar(mapping, "oracle");
         string? runs = Scalar(mapping, "runs");
+        string? fonts = Scalar(mapping, "fonts");
 
         foreach ((string field, string? value) in new[]
         {
             ("paths.corpus", corpus),
             ("paths.oracle", oracle),
             ("paths.runs", runs),
+            ("paths.fonts", fonts),
         })
         {
             if (value is null)
@@ -350,9 +359,9 @@ internal static class HarnessConfigReader
             }
         }
 
-        return corpus is null || oracle is null || runs is null
+        return corpus is null || oracle is null || runs is null || fonts is null
             ? null
-            : new HarnessPaths(corpus, oracle, runs);
+            : new HarnessPaths(corpus, oracle, runs, fonts);
     }
 
     private static RubricAttestation? ReadRubric(YamlMappingNode root, List<string> findings)

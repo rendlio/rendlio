@@ -18,6 +18,16 @@ oracle-output/
 /oracle/
 /runs/
 
+# ---- Materialised candidate font profiles (FS-13 §2.5) ---------------------
+# The two profile directories the candidate is rendered under. Neither may be committed and for
+# different reasons: ms-fonts is Aptos/Calibri/Cambria/Arial/Times New Roman/Segoe UI, which are
+# Microsoft's and are never added to this repository under any circumstance; ofl-only is ~51 MB of
+# OFL binaries, of which Noto Sans CJK alone is 39.5 MB. What IS committed is the record —
+# spec/font-profiles/<name>/fonts.lock.json plus the fetch manifest and the licence texts — and
+# tools/font-profiles verifies a materialised directory against it before any run may score.
+# Root-anchored so the pattern cannot swallow a future source directory called `fonts`.
+/fonts/
+
 # ---- Build outputs ----------------------------------------------------------
 bin/
 obj/

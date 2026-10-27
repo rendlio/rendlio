@@ -94,6 +94,46 @@
       ],
       "evidence": "docs/adr/011-bundled-fonts-carlito-caladea.md §Licence check: Assets/Licenses/Carlito-OFL.txt carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' and google/fonts ofl/carlito/METADATA.pb reads license: \"OFL\". The Reserved Font Name clause is discharged in the same section: Rendlio never renames a bundled face.",
       "why": "FS-06 §3 metric substitute for Calibri, the §3 target for Aptos / Arial / Helvetica and the §1 step 6 last resort — four faces plus the family's full OFL text, vendored into src/Rendlio.Text/Assets and embedded in the assembly (ADR-011). Not a NuGet package, so nothing in the packages list above can see it: this entry is what puts it in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
+      "id": "Liberation",
+      "licence": "OFL-1.1",
+      "manifest": "spec/font-profiles/ofl-only/manifest.json",
+      "paths": [
+        "spec/font-profiles/ofl-only/licenses/Liberation-OFL.txt"
+      ],
+      "evidence": "docs/adr/013-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/Liberation-OFL.txt, taken from the LICENSE inside liberation-fonts-ttf-2.1.5.tar.gz, carries 'This Font Software is licensed under the SIL Open Font License, Version 1.1' under 'Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation'; and every face's own OpenType name ID 13 reads 'Licensed under the SIL Open Font License, Version 1.1' with name ID 14 http://scripts.sil.org/OFL. Read from the bytes fetched, not from a memory of what these fonts are licensed under.",
+      "why": "The Liberation Sans/Serif/Mono half of the FS-13 §2.5 ofl-only candidate font profile. The twelve faces themselves are NOT in this repository: they are fetched against spec/font-profiles/ofl-only/fonts.lock.json into a git-ignored directory (ADR-013), so this licence text is the only Liberation byte the tree carries and it is what puts the component in the SBOM and under the gate (docs/DEVELOPMENT.md §5)."
+    },
+    {
+      "id": "Noto",
+      "licence": "OFL-1.1",
+      "manifest": "spec/font-profiles/ofl-only/manifest.json",
+      "paths": [
+        "spec/font-profiles/ofl-only/licenses/Noto-OFL.txt"
+      ],
+      "evidence": "docs/adr/013-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/Noto-OFL.txt is google/fonts ofl/notosans/OFL.txt at commit 6a003b5eb672dc8bf5bff5937cf5863f8b175445, which carries 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' under 'Copyright 2022 The Noto Project Authors'; Noto Serif's OFL.txt at the same commit is byte-identical. Each face's own name ID 13 reads 'This Font Software is licensed under the SIL Open Font License, Version 1.1'. The notofonts.github.io repository root LICENSE is APACHE-2.0 and covers its build tooling, NOT the fonts — vendoring that file would have looked exactly like doing this properly, which is why the text was read rather than assumed.",
+      "why": "The Noto Sans and Noto Serif half of the FS-13 §2.5 ofl-only candidate font profile — one licence text for both, because upstream ships the two families one OFL text. The eight faces are fetched against fonts.lock.json and never committed (ADR-013)."
+    },
+    {
+      "id": "NotoSansArabic",
+      "licence": "OFL-1.1",
+      "manifest": "spec/font-profiles/ofl-only/manifest.json",
+      "paths": [
+        "spec/font-profiles/ofl-only/licenses/NotoSansArabic-OFL.txt"
+      ],
+      "evidence": "docs/adr/013-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/NotoSansArabic-OFL.txt is google/fonts ofl/notosansarabic/OFL.txt at commit 6a003b5eb672dc8bf5bff5937cf5863f8b175445, carrying 'SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007' under 'Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)'; the faces' own name ID 13 says the same and name ID 14 is https://openfontlicense.org. A separate row from Noto because the copyright header differs, so the two texts are not the same bytes.",
+      "why": "The Arabic half of FS-13 §2.5's 'Noto CJK/Arabic'. Two faces, fetched against fonts.lock.json and never committed (ADR-013)."
+    },
+    {
+      "id": "NotoSansCJK",
+      "licence": "OFL-1.1",
+      "manifest": "spec/font-profiles/ofl-only/manifest.json",
+      "paths": [
+        "spec/font-profiles/ofl-only/licenses/NotoSansCJK-OFL.txt"
+      ],
+      "evidence": "docs/adr/013-ofl-only-font-profile-locked-fetch.md §Licence check: licenses/NotoSansCJK-OFL.txt is Sans/LICENSE from notofonts/noto-cjk at commit f8d157532fbfaeda587e826d4cd5b21a49186f7c, carrying 'This Font Software is licensed under the SIL Open Font License, Version 1.1'; the collection's own name ID 13 says the same under name ID 0 '© 2014-2021 Adobe (http://www.adobe.com/).'",
+      "why": "The CJK half of FS-13 §2.5's 'Noto CJK/Arabic'. Two .ttc collections covering JP/KR/SC/TC/HK, 39.5 MB between them, fetched against fonts.lock.json and never committed — the size that made in-repo vendoring unreasonable and the locked fetch manifest the route (ADR-013)."
     }
   ],
   "packages": [

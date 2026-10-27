@@ -189,7 +189,7 @@ wb.Close(SaveChanges: false);
 Operational rules:
 1. One workbook at a time per VM; 300 s timeout per file; on timeout kill `EXCEL.EXE`, retry once, then record HRN001 and continue.
 2. `workbook.xlsm` files are opened with macros force-disabled (above); the oracle therefore reflects cached values, matching Rendlio Sheets' cached-value rendering model.
-3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`.
+3. After each export, write `<id>.oracle.json`: `{corpusId, sha256OfInput, excelBuild, channel, exportedAtUtc, machine, sha256OfPdf, fontListHash}`. `excelBuild` is read from `excel.Build` cross-checked against registry `ProductReleaseIds`/`VersionToReport`. `fontListHash` is §2.5's hash of the rig's installed font list, computed by `tools/font-profiles hash-list --dir <the machine's font directory>` and cross-checked against the machine's row in `docs/ops/oracle-rig.md` (§2.1); a baseline exported under a font set that is not the registered one is not a baseline of the registered rig.
 
 ### 2.3 Oracle versioning
 
@@ -213,6 +213,14 @@ The oracle is always desktop Excel on Windows with the stock Microsoft font set 
 | `ofl-only` | OFL/libre set only: Carlito, Caladea, Liberation family, Noto Sans/Serif + Noto CJK/Arabic | Linux/container user without Microsoft fonts | Linux CI runner, `ghcr.io/rendlio/sheets` image |
 
 Each profile directory carries a `fonts.lock.json` (family, file, sha256). Every corpus file yields two `score.json` results, one per profile; the scoreboard publishes both columns. Font substitutions in the `ofl-only` run must appear in the compat report `fonts.substitutions` — absence is an honest-flagging failure (RUBRIC §8).
+
+**A profile is a named, hash-locked font directory, and the lock is a gate.** The committed half is `spec/font-profiles/<name>/` — the lock, plus whatever record says where its bytes come from; the materialised half is a directory the candidate render is given as `--fonts-dir` (FS-10), and `--use-system-fonts` is never passed, which is what makes the set closed and the two scoreboard columns differ by their font sets and by nothing else. **Before any run under a profile, every locked file must exist and hash-match**; a mismatch, a missing file, a font the lock does not declare, or a profile whose lock records nothing is an infrastructure error (§4.2 exit 2) and never a score. The mechanism is `tools/font-profiles` (its README is the contract); it is format-agnostic and belongs to the family-shared harness, while the contents of a profile are rig-side.
+
+`family` is the family a file's own OpenType `name` table declares — ID 16 where present, else ID 1, the same rule FS-06 §1 matches a request against — never its file name: `NotoSansCJK-Regular.ttc` declares ten families and none of them is "Noto Sans CJK". A collection's remaining families are recorded alongside, so the profile can state which families it does and does not offer without opening a font.
+
+Neither profile's font binaries are committed to this repository, for two unrelated reasons. `ms-fonts` is Microsoft's stock set, which is not redistributable and is already installed on the rig (§2.1): its lock is *recorded* there at commissioning and is committed in a clearly-marked unregistered state until then — a fabricated hash would be indistinguishable from a measured one, and the lock exists precisely so that a font set nobody checked cannot produce a score. `ofl-only` is ~50 MB of OFL faces, of which Noto Sans CJK is three quarters; it carries a locked fetch manifest (canonical URLs plus, for a family upstream distributes as an archive, that archive's own hash) and is materialised against the lock. `docs/adr/013-ofl-only-font-profile-locked-fetch.md` records that decision and the licence check behind every family.
+
+**The font-list hash of this section** — the value §2.2 item 3 writes into every `oracle.json` as `fontListHash` and §2.1 registers for the machine — has one canonical form: one line per file, `family` TAB `file` TAB `sha256`, lines sorted ordinally as whole lines, LF-separated, UTF-8 without a BOM, then a single SHA-256 in lower-case hex. It is computed by the same helper on both sides, so a rig's installed set and a candidate profile are hashed by one implementation and not two.
 
 ---
 

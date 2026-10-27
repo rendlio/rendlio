@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Suite for tools/font-profiles. The tool is driven in-process (Program.Run) so assertions see the
+    exact bytes it writes, and temp trees holding synthetic fonts stand in for a materialised
+    profile — the arrangement tools/test-gate.Tests and tools/licence-gate.Tests already use.
+
+    THE FONTS ARE BUILT, NOT COLLECTED. SfntBuilder writes the two tables this tool reads, so a
+    fixture can be a collection, a truncated file, or a name record pointing outside its own table
+    without a single byte of anyone else's font in the tree. The deliberate exception is
+    RealFontTests, which reads the Carlito face src/Rendlio.Text/Assets already carries under
+    ADR-011: a parser proved only against its own writer proves the writer.
+
+    CommittedProfilesTests is the other deliberate exception to the temp-tree rule. It holds
+    spec/font-profiles/ against the records that describe it — the lock against the fetch manifest,
+    the licence texts against their provenance manifest, and both against
+    spec/dependency-policy.json — because those files are the deliverable and a suite that only
+    tested synthetic ones would be green on a tree where the real profile had rotted.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The canonical lock and the font-list hash must not read the current culture: a size
+         rendered as 1.234.567 or a de-DE line sort would produce a file nothing else can verify.
+         DeterminismTests forces de-DE and tr-TR to prove it, and the repo-wide
+         InvariantGlobalization would make those assertions vacuous — the same opt-out
+         tools/test-gate.Tests, gen-features.Tests and sec-status.Tests take, for the same reason. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\font-profiles\font-profiles.csproj" />
+  </ItemGroup>
+
+</Project>
