@@ -154,7 +154,7 @@ public sealed class Fs13OracleRigContractTests
         // mode, the probe run behind the 14 constants varied neither, and a rig that resolved any
         // of them differently would do it with nothing failing anywhere.
         //
-        // What either mode actually does to those values is unmeasured — FS-13 OPEN-9 — which is
+        // What either mode actually does to those values is unmeasured — FS-13 OPEN-12 — which is
         // why §2.1 pins the whole theme state rather than the switch someone reasoned was the
         // operative one, and why this test reads the pin and makes no claim about the palette.
         //
@@ -189,7 +189,7 @@ public sealed class Fs13OracleRigContractTests
         requirements.ShouldContain(
             static line => line.Contains("high contrast off", StringComparison.Ordinal),
             $"{Fs13} §2.1 pins the light theme but not high contrast — a separate OS setting from "
-                + "the light/dark switch, and no better measured than it is (FS-13 OPEN-9). "
+                + "the light/dark switch, and no better measured than it is (FS-13 OPEN-12). "
                 + "Pinning one and leaving the other free reproduces half of the machine the "
                 + "constants were read on, which is not the same as reproducing the machine.");
 
@@ -330,7 +330,7 @@ public sealed class Fs13OracleRigContractTests
                 + "disagreement between them is a rig configured one way and recorded another.");
 
         // The other half of the pin, which is a separate OS setting and separately unmeasured
-        // (FS-13 OPEN-9). Self-checked on the FS first: a §2.1 that stopped requiring it should
+        // (FS-13 OPEN-12). Self-checked on the FS first: a §2.1 that stopped requiring it should
         // retire this assertion rather than leave it enforcing a rule with no author.
         string.Join('\n', RigRequirements()).ShouldContain(
             HighContrast,
