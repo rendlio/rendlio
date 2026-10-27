@@ -21,6 +21,15 @@ internal static class HarnessRepoPaths
     internal static string Fs13 =>
         Path.Combine(Root, "docs", "FS", "FS-13-corpus-oracle-harness.md");
 
+    /// <summary>
+    /// The rubric — normative for every threshold and band an expected fragment states (FS-13
+    /// §Purpose defers all of them to it).
+    /// </summary>
+    internal static string Rubric => Path.Combine(Root, "docs", "RUBRIC.md");
+
+    /// <summary>The tree README, whose §3 table is the fragment schema.</summary>
+    internal static string HarnessFixturesReadme => Path.Combine(HarnessFixtures, "README.md");
+
     /// <summary>The harness fixture tree.</summary>
     internal static string HarnessFixtures =>
         Path.Combine(Root, "spec", "fixtures", HarnessPairs.Area);

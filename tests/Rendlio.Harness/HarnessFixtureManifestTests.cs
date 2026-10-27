@@ -46,6 +46,29 @@ public sealed class HarnessFixtureManifestTests
     /// </remarks>
     private const double CfColourErrorThreshold = 5.0;
 
+    /// <summary>RUBRIC §4's per-page SSIM floor: a page below it is RUBRIC §3.2 M6's MAJOR.</summary>
+    /// <remarks>
+    /// Here for the reason <see cref="CfColourErrorThreshold"/> gives — it is the RUBRIC's number,
+    /// not a fixture's. A fragment states the bound its own pair carries; this decides which side of
+    /// the floor that bound puts it on.
+    /// </remarks>
+    private const double SsimFloor = 0.9700;
+
+    /// <summary>RUBRIC §3.2 M1: edge drift strictly above this is a MAJOR.</summary>
+    private const double EdgeDriftMajorThresholdPt = 4.0;
+
+    /// <summary>RUBRIC §3.3 N2: drift at or below this is measurement noise and is ignored.</summary>
+    private const double EdgeDriftNoiseFloorPt = 0.5;
+
+    /// <summary>The line of a fixture README that quotes its FS row.</summary>
+    private const string ExercisesPrefix = "**Exercises:** ";
+
+    /// <summary>
+    /// The tree README section whose table is the fragment schema. Matched on the number alone: the
+    /// heading itself carries an em dash and backticks, and the section is what matters.
+    /// </summary>
+    private const string FragmentSchemaHeadingPrefix = "## 3. ";
+
     /// <summary>One constrained page of a fragment's <c>ssimPerPage</c>.</summary>
     private sealed record SsimBound(int Page, string Kind, double Value);
 
@@ -423,6 +446,183 @@ public sealed class HarnessFixtureManifestTests
             $"{fixtureId} states a colour error past M4's threshold but does not expect M-CF-VISUAL.");
     }
 
+    [Theory]
+    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
+    public void A_stated_ssim_bound_produces_the_finding_its_own_fragment_expects(string fixtureId)
+    {
+        // The theory above, one field over. `ssimPerPage` is the second number a fragment states,
+        // and it is stated against a threshold in exactly the same way: `atMost 0.98` beside
+        // `majorCodes: ["M-SSIM-FLOOR"]` is satisfiable at 0.975, where RUBRIC §3.2 M6 does not fire
+        // and the exhaustive set beside it is false. Nothing else in this suite reads the two
+        // together — the bound was only ever range-checked into [0, 1].
+        File.ReadAllText(HarnessRepoPaths.Rubric).ShouldContain(
+            "0.9700",
+            Case.Sensitive,
+            $"{HarnessRepoPaths.Relative(HarnessRepoPaths.Rubric)} §4 states the floor this "
+                + "measures against; a moved floor is an edit here too.");
+
+        Fragment fragment = Read(fixtureId);
+        IReadOnlyList<SsimBound> bounds = fragment.SsimPerPage ?? [];
+
+        if (fragment.MajorCodes.Contains("M-SSIM-FLOOR", StringComparer.Ordinal))
+        {
+            bounds.ShouldNotBeEmpty(
+                $"{fixtureId} expects M-SSIM-FLOOR and constrains no page's SSIM, so nothing the "
+                    + "fixture commits says the floor is crossed at all.");
+            bounds.Any(bound => bound.Value < SsimFloor).ShouldBeTrue(
+                $"{fixtureId}: M-SSIM-FLOOR needs a page whose every admitted value is below "
+                    + "RUBRIC §4's floor. Bounds: "
+                    + string.Join(", ", bounds.Select(Describe)));
+            return;
+        }
+
+        // RUBRIC §3.2 M6's carve-out: a page already carrying a CRITICAL raises no SSIM finding
+        // whatever its value, so a bound under the floor is not a contradiction on those rows.
+        if (fragment.CriticalCodes.Length > 0)
+        {
+            return;
+        }
+
+        foreach (SsimBound bound in bounds)
+        {
+            bound.Kind.ShouldBe(
+                "exactly",
+                $"{fixtureId} {Describe(bound)}: an atMost bound admits values under the floor, "
+                    + "which would raise the M-SSIM-FLOOR this fragment's exhaustive majorCodes "
+                    + "excludes. A page that must stay above the floor states its value.");
+            bound.Value.ShouldBeGreaterThanOrEqualTo(
+                SsimFloor,
+                $"{fixtureId} {Describe(bound)}: below RUBRIC §4's floor, on a page carrying no "
+                    + "CRITICAL, so M6 fires and majorCodes is not exhaustive.");
+        }
+    }
+
+    [Theory]
+    [InlineData(HarnessPairs.Drift5Pt)]
+    [InlineData(HarnessPairs.Drift3Pt)]
+    public void A_drift_pair_moves_by_the_distance_its_fs_row_states(string fixtureId)
+    {
+        // These two rows are the only ones whose finding turns on a MAGNITUDE, and the magnitude
+        // lived in a generator constant and a doc comment. Every assertion that read it took it as
+        // its own expectation, so a MinorDriftPt of 5.0 — or a MajorDriftPt of 3.0 — moved both
+        // fixtures to the wrong side of RUBRIC §3.2 M1 with the whole suite still green. Measured
+        // from the committed bytes, against the number the FS row itself states.
+        FsRow row = FixturesTable().Single(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
+        double statedPt = StatedDriftPt(row);
+        (double measuredPt, int movedWords) = MeasureColumnShift(fixtureId);
+
+        measuredPt.ShouldBe(
+            statedPt,
+            0.001,
+            $"{fixtureId}: FS-13 §Fixtures states dx = "
+                + statedPt.ToString("0.###", CultureInfo.InvariantCulture)
+                + " pt and the committed pair moves by "
+                + measuredPt.ToString("0.###", CultureInfo.InvariantCulture)
+                + " pt.");
+
+        // FS-13 §3 step 5e forms a column edge line from three or more word left-edges; a shift
+        // measured over fewer would not be an edge drift at all.
+        movedWords.ShouldBeGreaterThanOrEqualTo(3, $"{fixtureId}: words sharing the moved edge.");
+
+        string rubric = File.ReadAllText(HarnessRepoPaths.Rubric);
+        rubric.ShouldContain("> 4.0 pt", Case.Sensitive, "RUBRIC §3.2 M1's threshold.");
+        rubric.ShouldContain("(0.5, 4.0]", Case.Sensitive, "RUBRIC §3.3 N2's interval.");
+
+        Fragment fragment = Read(fixtureId);
+
+        fragment.MajorCodes.Contains("M-EDGE-DRIFT", StringComparer.Ordinal).ShouldBe(
+            measuredPt > EdgeDriftMajorThresholdPt,
+            $"{fixtureId}: RUBRIC §3.2 M1 fires strictly above "
+                + EdgeDriftMajorThresholdPt.ToString("0.#", CultureInfo.InvariantCulture)
+                + " pt, and the pair moves by "
+                + measuredPt.ToString("0.###", CultureInfo.InvariantCulture)
+                + " pt.");
+
+        fragment.MinorCodesAtLeast.Contains("N-DRIFT", StringComparer.Ordinal).ShouldBe(
+            measuredPt > EdgeDriftNoiseFloorPt && measuredPt <= EdgeDriftMajorThresholdPt,
+            $"{fixtureId}: RUBRIC §3.3 N2 covers (0.5, 4.0] pt, and the pair moves by "
+                + measuredPt.ToString("0.###", CultureInfo.InvariantCulture)
+                + " pt.");
+    }
+
+    [Theory]
+    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
+    public void Every_fragment_carries_exactly_the_keys_the_tree_readme_documents(string fixtureId)
+    {
+        // The tree README §3 says "Every fragment carries every key. `null` means unconstrained; it
+        // never means empty." Read() would throw on a key that went missing, but a key spelled
+        // wrongly ALONGSIDE the right one, or an extra one nothing reads, is silent — and on a set
+        // of files whose whole job is to be read by code that does not exist yet, an unread key is
+        // an expectation that will never be checked.
+        string[] documented = DocumentedFragmentKeys();
+
+        // Self-check: a moved section or a reformatted table would document nothing and pass.
+        documented.Length.ShouldBe(14, string.Join(", ", documented));
+
+        using var json = JsonDocument.Parse(
+            File.ReadAllText(HarnessRepoPaths.FixtureFile(fixtureId, HarnessPairs.FragmentFileName)));
+
+        string[] present =
+        [
+            .. json.RootElement.EnumerateObject()
+                .Select(property => property.Name)
+                .OrderBy(name => name, StringComparer.Ordinal),
+        ];
+
+        present.ShouldBe(
+            [.. documented.OrderBy(name => name, StringComparer.Ordinal)],
+            $"{fixtureId}/{HarnessPairs.FragmentFileName} must carry exactly the keys "
+                + $"{HarnessRepoPaths.Relative(HarnessRepoPaths.HarnessFixturesReadme)} §3 "
+                + "documents — no key missing, none added that nothing reads.");
+    }
+
+    [Theory]
+    [MemberData(nameof(MinimalPdfTests.Pairs), MemberType = typeof(MinimalPdfTests))]
+    public void Every_pair_readme_records_the_intent_and_provenance_of_its_own_fs_row(string fixtureId)
+    {
+        // FS-00 §11 requires a README per fixture and FS-13 §Fixtures does not lift that; the tree
+        // README calls it "intent and provenance: how the pair was made, why the numbers hold".
+        // Existence was checked and content was not, so an emptied README — or one still describing
+        // the row it was copied from — passed.
+        List<FsRow> rows = FixturesTable();
+        int index = rows.FindIndex(r => string.Equals(r.Id, fixtureId, StringComparison.Ordinal));
+        index.ShouldBeGreaterThanOrEqualTo(0, fixtureId);
+
+        string[] lines = File.ReadAllLines(HarnessRepoPaths.FixtureFile(fixtureId, "README.md"));
+
+        lines.Length.ShouldBeGreaterThan(0, $"{fixtureId}/README.md is empty.");
+        lines[0].ShouldBe($"# HARNESS/{fixtureId}", $"{fixtureId}/README.md must title its own row.");
+
+        string exercises = lines.FirstOrDefault(line =>
+            line.StartsWith(ExercisesPrefix, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException(
+                $"{fixtureId}/README.md states no '{ExercisesPrefix}' line.");
+
+        exercises.ShouldContain(
+            rows[index].Exercises,
+            Case.Sensitive,
+            $"{fixtureId}/README.md must quote FS-13 §Fixtures' Exercises cell.");
+
+        // The row NUMBER, so a README cannot point at a neighbour's row: the table's order is
+        // pinned by The_generator_knows_the_same_eleven_rows_in_the_fs_order, which makes the
+        // 1-based index a stable name for a row.
+        exercises.ShouldEndWith(
+            "FS-13 §Fixtures row " + (index + 1).ToString(CultureInfo.InvariantCulture) + ".",
+            customMessage: $"{fixtureId}/README.md must name its own row of the table.");
+
+        foreach (string heading in (string[])
+            ["## Intent", "## The pair", "## Why the expected values hold", "## Provenance"])
+        {
+            lines.ShouldContain(heading, $"{fixtureId}/README.md");
+        }
+
+        // And provenance is a section with something in it — the WI's "exactly how the pair was
+        // produced" is the half of a fixture README that cannot be re-derived from the bytes.
+        int provenance = Array.IndexOf(lines, "## Provenance");
+        lines.Skip(provenance + 1).Any(line => line.Trim().Length > 0).ShouldBeTrue(
+            $"{fixtureId}/README.md's Provenance section is empty.");
+    }
+
     [Fact]
     public void The_only_region_file_in_the_tree_is_the_shape_its_readme_documents()
     {
@@ -474,6 +674,112 @@ public sealed class HarnessFixtureManifestTests
     /// <returns>The opened document.</returns>
     private static PdfDocument OpenCommitted(string fixtureId, string fileName) =>
         PdfDocument.Open(File.ReadAllBytes(HarnessRepoPaths.FixtureFile(fixtureId, fileName)));
+
+    /// <summary>One SSIM bound, as a fragment states it.</summary>
+    /// <param name="bound">The bound.</param>
+    /// <returns>A phrase for an assertion message.</returns>
+    private static string Describe(SsimBound bound) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"page {bound.Page} {bound.Kind} {bound.Value:0.####}");
+
+    /// <summary>The drift an FS row states, in points.</summary>
+    /// <param name="row">The row, whose Key-assertions cell reads "… dx = N pt → …".</param>
+    /// <returns>The stated drift.</returns>
+    /// <remarks>
+    /// Hand-parsed rather than matched, for the reason the class remark gives about the tables: a
+    /// pattern engine would be a package reference under FS-00 §5 for two cells.
+    /// </remarks>
+    private static double StatedDriftPt(FsRow row)
+    {
+        const string Marker = "dx = ";
+        const string Unit = " pt";
+
+        int at = row.KeyAssertions.IndexOf(Marker, StringComparison.Ordinal);
+        at.ShouldBeGreaterThanOrEqualTo(
+            0,
+            $"{row.Id}: FS-13 §Fixtures' Key assertions cell states no drift — '{row.KeyAssertions}'.");
+
+        int from = at + Marker.Length;
+        int to = row.KeyAssertions.IndexOf(Unit, from, StringComparison.Ordinal);
+        to.ShouldBeGreaterThan(from, row.Id);
+
+        return double.Parse(
+            row.KeyAssertions[from..to],
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// How far a drift pair's candidate moved the words it moved, measured from the committed
+    /// bytes: the words that did not move must not have, and the ones that did must agree.
+    /// </summary>
+    /// <param name="fixtureId">The fixture.</param>
+    /// <returns>The shift in points, and how many words share it.</returns>
+    private static (double ShiftPt, int MovedWords) MeasureColumnShift(string fixtureId)
+    {
+        using PdfDocument oracle = OpenCommitted(fixtureId, HarnessPairs.OracleFileName);
+        using PdfDocument candidate = OpenCommitted(fixtureId, HarnessPairs.CandidateFileName);
+
+        oracle.NumberOfPages.ShouldBe(1, fixtureId);
+        candidate.NumberOfPages.ShouldBe(1, fixtureId);
+
+        Word[] before = [.. oracle.GetPage(1).GetWords()];
+        Word[] after = [.. candidate.GetPage(1).GetWords()];
+
+        after.Length.ShouldBe(before.Length, $"{fixtureId}: a drift pair moves words, it loses none.");
+
+        List<double> shifts = [];
+        for (int index = 0; index < before.Length; index++)
+        {
+            after[index].Text.ShouldBe(
+                before[index].Text,
+                $"{fixtureId}: word {index.ToString(CultureInfo.InvariantCulture)}.");
+
+            double dx = Math.Round(
+                after[index].Letters[0].StartBaseLine.X - before[index].Letters[0].StartBaseLine.X,
+                3);
+
+            if (dx != 0.0)
+            {
+                shifts.Add(dx);
+            }
+        }
+
+        // One magnitude, or the drift the fixture claims is not a single edge line's.
+        double[] distinct = [.. shifts.Distinct()];
+        distinct.Length.ShouldBe(
+            1,
+            $"{fixtureId}: the moved words must share one shift. Found: "
+                + string.Join(", ", distinct.Select(shift => shift.ToString("0.###", CultureInfo.InvariantCulture))));
+
+        return (distinct[0], shifts.Count);
+    }
+
+    /// <summary>The fragment keys the tree README's §3 table documents, in the README's order.</summary>
+    /// <returns>The keys.</returns>
+    private static string[] DocumentedFragmentKeys()
+    {
+        List<string> keys = [];
+        bool inSection = false;
+        foreach (string line in File.ReadLines(HarnessRepoPaths.HarnessFixturesReadme))
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                inSection = line.StartsWith(FragmentSchemaHeadingPrefix, StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inSection || !line.StartsWith("| `", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // The first cell is the key, backticked; later cells hold backticks of their own.
+            keys.Add(line.Split('|')[1].Trim().Trim('`'));
+        }
+
+        return [.. keys];
+    }
 
     /// <summary>Reads and materialises one fixture's expected fragment.</summary>
     /// <param name="fixtureId">The fixture.</param>
