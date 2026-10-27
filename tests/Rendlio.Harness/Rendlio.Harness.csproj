@@ -18,6 +18,20 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Shouldly" />
+    <!--
+      PDF *reading*, for the FS-13 §Fixtures HARNESS pairs. This is the one project
+      spec/dependency-policy.json permits it in ("restriction": "projects-only", "projects":
+      ["tests/Rendlio.Harness"]), and the reason is the same one FS-13 §3 step 5 gives: the
+      differential pipeline extracts the text layer of both PDFs with PdfPig, so the fixture
+      pairs have to be provably extractable by the very reader that will read them. A pair whose
+      text layer only *looks* right is a fixture that would fail the day the pipeline lands.
+
+      Nothing here references src/. The engine writes PDFs and never reads them (FS-00 §5), and
+      MinimalPdf below writes its own bytes rather than borrowing the emitter's — a fixture whose
+      bytes followed the code under test could not falsify it, the same rule ZipBuilder and
+      NumFixtures already live by.
+    -->
+    <PackageReference Include="PdfPig" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-ssim-degraded",
+  "exercises": "SSIM floor",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": [
+    { "page": 1, "atMost": 0.96 }
+  ],
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": [],
+  "majorCodes": ["M-SSIM-FLOOR"],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": ["C-TEXT-MISSING", "C-TEXT-EXTRA", "M-COLOUR", "M-EDGE-DRIFT"],
+  "totalFindings": null,
+  "verdict": { "band": "B", "acceptable": true }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-garbled-run",
+  "exercises": "Garble detector",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": [
+    { "page": 1, "exactly": 1.0 }
+  ],
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": ["C-GARBLED"],
+  "majorCodes": [],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": ["C-TEXT-MISSING", "C-TEXT-EXTRA", "M-SSIM-FLOOR", "N-AA"],
+  "totalFindings": null,
+  "verdict": { "band": "D", "acceptable": false }
+}

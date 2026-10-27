@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-missing-word",
+  "exercises": "Text diff",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": null,
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": ["C-TEXT-MISSING"],
+  "majorCodes": [],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": ["C-TEXT-NUM", "C-TEXT-EXTRA", "M-SSIM-FLOOR"],
+  "totalFindings": null,
+  "verdict": { "band": "D", "acceptable": false }
+}

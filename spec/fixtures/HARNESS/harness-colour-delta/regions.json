@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "units": "points, top-left origin, relative to the page media box",
+  "regions": [
+    {
+      "page": 1,
+      "kind": "cf",
+      "leftPt": 72.0,
+      "topPt": 240.0,
+      "widthPt": 180.0,
+      "heightPt": 48.0,
+      "note": "Exactly the rectangle both PDFs fill, so FS-13 §3 step 4's 1-px erosion leaves only interior pixels of the two flat fills and the mean CIEDE2000 over the region is the pair's own colour difference."
+    }
+  ]
+}
