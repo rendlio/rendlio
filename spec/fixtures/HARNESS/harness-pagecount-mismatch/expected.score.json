@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-pagecount-mismatch",
+  "exercises": "Step 3 early exit",
+  "pages": { "oracle": 2, "candidate": 1 },
+  "stepsSkipped": [4, 5],
+  "ssimPerPage": [],
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": ["C-PAGE-COUNT"],
+  "majorCodes": [],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": ["C-TEXT-MISSING", "C-TEXT-EXTRA", "M-SSIM-FLOOR"],
+  "totalFindings": 1,
+  "verdict": { "band": "D", "acceptable": false }
+}

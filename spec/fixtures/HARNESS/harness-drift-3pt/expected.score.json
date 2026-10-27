@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-drift-3pt",
+  "exercises": "Edge drift MINOR",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": null,
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": [],
+  "majorCodes": [],
+  "minorCodesAtLeast": ["N-DRIFT"],
+  "forbiddenCodes": ["M-EDGE-DRIFT", "M-SSIM-FLOOR", "M-ROW-FLOW"],
+  "totalFindings": null,
+  "verdict": { "band": "A", "acceptable": true }
+}

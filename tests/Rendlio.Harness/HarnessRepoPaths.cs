@@ -1,0 +1,62 @@
+namespace Rendlio.Harness;
+
+/// <summary>
+/// Locates the repo files this project treats as oracles: the FS-13 module and the
+/// <c>spec/fixtures/HARNESS/</c> tree.
+/// </summary>
+/// <remarks>
+/// Walks up from the test assembly rather than using compile-time source paths, which CI's
+/// deterministic-source-path rewriting erases. Same shape as
+/// <c>tests/Rendlio.Report.Tests/RepoPaths.cs</c> and
+/// <c>tests/Rendlio.Harness.Cli.Tests/TestCorpus.LocateRepoRoot</c>; it is copied rather than
+/// shared because this project deliberately references no other, and eight lines of directory walk
+/// are a smaller price than the reference.
+/// </remarks>
+internal static class HarnessRepoPaths
+{
+    /// <summary>The repo root, identified by <c>rendlio.sln</c>.</summary>
+    internal static string Root { get; } = Locate();
+
+    /// <summary>FS-13 — the module whose Fixtures table is the set these fixtures must be.</summary>
+    internal static string Fs13 =>
+        Path.Combine(Root, "docs", "FS", "FS-13-corpus-oracle-harness.md");
+
+    /// <summary>The harness fixture tree.</summary>
+    internal static string HarnessFixtures =>
+        Path.Combine(Root, "spec", "fixtures", HarnessPairs.Area);
+
+    /// <summary>One fixture's directory.</summary>
+    /// <param name="fixtureId">The fixture id, which is the directory name.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string Fixture(string fixtureId) => Path.Combine(HarnessFixtures, fixtureId);
+
+    /// <summary>A file inside one fixture's directory.</summary>
+    /// <param name="fixtureId">The fixture id.</param>
+    /// <param name="fileName">The file's name.</param>
+    /// <returns>The absolute path.</returns>
+    internal static string FixtureFile(string fixtureId, string fileName) =>
+        Path.Combine(Fixture(fixtureId), fileName);
+
+    /// <summary>A path as the repo names it: relative to the root, forward-slashed.</summary>
+    /// <param name="absolutePath">The absolute path.</param>
+    /// <returns>The repo-relative path.</returns>
+    internal static string Relative(string absolutePath) =>
+        Path.GetRelativePath(Root, absolutePath).Replace(Path.DirectorySeparatorChar, '/');
+
+    private static string Locate()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "rendlio.sln")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new InvalidOperationException(
+            $"Could not find rendlio.sln above '{AppContext.BaseDirectory}'.");
+    }
+}

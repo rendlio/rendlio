@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-drift-5pt",
+  "exercises": "Edge drift MAJOR",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": null,
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": [],
+  "majorCodes": ["M-EDGE-DRIFT"],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": ["N-DRIFT", "M-SSIM-FLOOR", "M-ROW-FLOW"],
+  "totalFindings": null,
+  "verdict": { "band": "B", "acceptable": true }
+}

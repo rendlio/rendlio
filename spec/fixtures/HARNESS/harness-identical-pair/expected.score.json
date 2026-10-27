@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "fixtureId": "harness-identical-pair",
+  "exercises": "Whole pipeline on byte-identical PDFs",
+  "pages": { "oracle": 1, "candidate": 1 },
+  "stepsSkipped": [],
+  "ssimPerPage": [
+    { "page": 1, "exactly": 1.0 }
+  ],
+  "probeRegions": null,
+  "regionColourErrorAtLeast": null,
+  "criticalCodes": [],
+  "majorCodes": [],
+  "minorCodesAtLeast": [],
+  "forbiddenCodes": [],
+  "totalFindings": 0,
+  "verdict": { "band": "A", "acceptable": true }
+}
