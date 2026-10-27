@@ -354,7 +354,7 @@ public sealed class FontProfileSelectionTests
     /// The sibling assertion for <c>corpus/</c> and <c>oracle/</c> calls a committed one a licensing
     /// incident rather than a mistake; this root is the same shape twice over — one half would be
     /// Microsoft's faces, which may not be redistributed at all, and the other is ~51 MB of OFL
-    /// binaries that ADR-013 decided to fetch precisely so they would not be here.
+    /// binaries that ADR-014 decided to fetch precisely so they would not be here.
     /// </summary>
     [Fact]
     public void The_materialised_profile_root_is_configured_and_never_committed()

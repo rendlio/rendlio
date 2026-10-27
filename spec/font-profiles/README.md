@@ -37,6 +37,6 @@ commissioned.
 
 **Moving anything here is a procedure, not an edit.** A new face, a re-vendored one, a moved
 upstream pin: re-record on the machine that has the bytes, re-run the fetch, and let the tests say
-whether the records still agree with each other. `docs/adr/013-ofl-only-font-profile-locked-fetch.md`
+whether the records still agree with each other. `docs/adr/014-ofl-only-font-profile-locked-fetch.md`
 records why `ofl-only` is fetched rather than vendored, and the licence check behind every family
 in it.

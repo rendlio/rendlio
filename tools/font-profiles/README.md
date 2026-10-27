@@ -37,7 +37,7 @@ fonts/<profile>/                     the MATERIALISED half — git-ignored, neve
 
 A profile's *bytes* are in neither repository half. `ms-fonts` is Microsoft's — **no Microsoft font
 binary is ever added to this repository, under any circumstance** — and `ofl-only` is ~51 MB of OFL
-binaries of which Noto Sans CJK alone is 39.5 MB. `docs/adr/013-ofl-only-font-profile-locked-fetch.md`
+binaries of which Noto Sans CJK alone is 39.5 MB. `docs/adr/014-ofl-only-font-profile-locked-fetch.md`
 records that decision and the licence check behind it.
 
 ## Verbs
