@@ -65,6 +65,23 @@ rather than 100 — materialising §1's x14 default would make an absent attribu
 indistinguishable from an explicit one, after which §1's own override rule would replace the
 classic 90 with a number no producer wrote.
 
+**The same reading now covers five more attributes.** `@border`, `@gradient`, `@direction`,
+`@axisPosition` and `@negativeBarColorSameAsPositive` were materialised at their x14 defaults and
+are nullable as of **RE-623**, which is when §1's merge landed and needed to tell an omitted
+attribute from a stated one. Two of the five are the observable case: §1's classic default column
+gives `axisPosition` **none** and `negativeBarColorSameAsPositive` **1** where the x14 defaults are
+`automatic` and `0`, and those two between them draw an axis line and paint negative bars
+sRGB(255,0,0) on data §5.9 otherwise renders as plain leading-edge bars in the positive colour. This
+fixture's twin states all five, so what it pins is the other half — a stated value reaching the
+merge intact.
+
+**And the merge itself is now asserted against this workbook**, from
+`tests/Rendlio.Layout.Tests/CfTwinMergeTests.cs`: twin 1 merges onto the `C1:C10` rule (0 / 90 / 1,
+border, solid, RTL, middle axis) and twin 2 draws W2514 for the failed match and W2501 for its
+content. The fixture stays registered under `F-PARSE-worksheet` — it is still FS-01's parse fixture,
+the golden-level pinning of §5.9's bars belongs to `CF/data-bar-x14`, and REG005 credits a fixture
+for being referenced by a test wherever that test lives.
+
 ## Ground truth
 
 **Not an oracle fixture, and it does not need to be.** Every row above is a rule FS-04 §1–§2 or
@@ -78,18 +95,18 @@ desktop Excel **opens** this workbook at 16.0.20326, which it did not when the f
 That is a claim about openability, not about rendering, so it takes no expectation here with it —
 §Provenance has the four causes it was refused over and what each fix was.
 
-Two things the FS did **not** state were reached while building it. One is still open; the other has
-since been settled, and this fixture already holds every shape its reading needs:
+Two things the FS did **not** state were reached while building it. Both have since been settled,
+and this fixture already held every shape either reading needed:
 
-- **FS-04 Open 9** — a classic-only `dataBar` has no stated value for the members §1 gives
+- **FS-04 Open 9, resolved** — a classic-only `dataBar` had no stated value for the members §1 gives
   defaults only on the x14 element (`Gradient`, `Border`, `Direction`, `AxisPosition`,
-  `NegativeSameAsPositive`, `NegativeBorderSameAsPositive` and the four nullable colours). The
-  documented fallback is applied and asserted
-  (`A_classic_dataBar_takes_the_x14_defaults_for_the_members_with_no_classic_source`): the x14
-  defaults, because they are the only values the spec states anywhere for those attributes —
-  including the one whose default is 1 rather than 0, `negativeBarBorderColorSameAsPositive` —
-  `Border` false because §1 states no default for `@border` even there, and the colours null. An
-  oracle probe is filed to settle it.
+  `NegativeSameAsPositive`, `NegativeBorderSameAsPositive` and the four nullable colours). §1 now
+  carries a *classic* default column, measured on the oracle rig — `gradient` 1, `border` 0,
+  `axisPosition` **none**, `negativeBarColorSameAsPositive` **1**, `direction` context — and two of
+  those five **reversed** what had been implemented from the x14 defaults.
+  `A_classic_dataBar_takes_the_classic_defaults_for_the_members_with_no_classic_source` asserts it
+  here; the remaining five keep §1's x14 defaults, which are still the only values the spec states
+  for them — `NegativeBorderSameAsPositive` true and the four colours null.
 - **FS-04 Open 10, resolved** — three facts §1/§5 named that §2's records could not hold:
   `negativeBarBorderColorSameAsPositive` (§5.9 renders from it, `DataBarSpec` had no member), the
   sheet part of a §5.1 `cellref` operand (`CfOperand.Ref` is a sheet-less `CellRef`), and the
