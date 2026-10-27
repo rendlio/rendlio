@@ -17,6 +17,13 @@ public sealed class RealRepositoryTests
     /// </summary>
     private const string InteropBan = "Microsoft.Office.Interop.*";
 
+    /// <summary>
+    /// The primary interop assembly ADR-013 declines to take, and the id the ban above exists to
+    /// catch. Spelled out rather than derived from the pattern: a glob checked against a string
+    /// built from the same glob would agree with itself whatever either said.
+    /// </summary>
+    private const string Pia = "Microsoft.Office.Interop.Excel";
+
     [Fact]
     public void Check_passes_against_the_committed_dependency_graph()
     {
@@ -156,6 +163,53 @@ public sealed class RealRepositoryTests
             $"no document under docs/adr/ states the banned pattern '{InteropBan}'. FS-00 §5 puts "
                 + "the licence reasoning in an ADR; a ban with no ADR behind it is a gate failure "
                 + "no one can act on.");
+    }
+
+    [Fact]
+    public void The_interop_ban_actually_fires_on_the_package_it_was_written_against()
+    {
+        // The test above pins the pattern's presence. Presence is not enforcement, and this is the
+        // one banned pattern in the committed policy where the difference can be observed: the
+        // other three match packages the graph would plausibly acquire, so a mistake in them
+        // surfaces the first time someone adds iText. This one matches nothing today and is meant
+        // to — ADR-013 stakes its whole decision on it ("adding the PIA is DEP006 in seconds,
+        // before the build"). A glob that quietly failed to match `Microsoft.Office.Interop.Excel`
+        // would leave every command in the repo printing exactly what it prints now, this suite
+        // included, right up until the day the package landed clean.
+        //
+        // So the committed policy is run through the real rule rather than inspected. Nothing is
+        // written to the repo: the graph is synthetic and the evaluator is pure.
+        DependencyPolicy policy = LoadPolicy();
+
+        var use = new PackageUse(
+            "tests/Rendlio.Harness.OracleRunner",
+            "tests/Rendlio.Harness.OracleRunner/packages.lock.json",
+            "net10.0",
+            Pia,
+            "15.0.4795.1001");
+
+        IReadOnlyList<Finding> findings = PolicyEvaluator.Evaluate(
+            policy,
+            new DependencyGraph([use], []),
+            new Dictionary<string, NuspecLicence>(StringComparer.Ordinal),
+            requireNuspec: false,
+            VendoredInventory.Empty);
+
+        Finding[] banned = [.. findings.Where(static finding => finding.Code == "DEP006")];
+
+        banned.ShouldHaveSingleItem(
+            $"the committed policy does not raise DEP006 for '{Pia}'. The pattern is in the file — "
+                + "the test above proves that — so it is present and inert, which is the one state "
+                + $"nothing else in the repo can distinguish: '{InteropBan}' matches no package in "
+                + "the tree today, so the gate's output is identical either way. ADR-013's "
+                + "decision not to take the interop package is enforced by this match and by "
+                + "nothing else.")
+            .Text.ShouldContain(
+                InteropBan,
+                Case.Sensitive,
+                $"DEP006 fired for '{Pia}' but names a different pattern, so the ban that caught "
+                    + "it is not the one ADR-013 argues. The message is what sends the next person "
+                    + "to that record.");
     }
 
     [Fact]

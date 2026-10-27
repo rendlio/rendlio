@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Rendlio.Ooxml.Tests;
@@ -47,8 +48,16 @@ public sealed class Fs13OracleRigContractTests
     // cross-reference in that file and in FS-13 uses, and the titles are prose.
     private const string RegistrationRecord = "## 1. Registration record";
     private const string RunProfile = "## 2. Run profile";
+    private const string CommissioningChecklist = "## 3. Commissioning checklist";
     private const string SoakResults = "### 4.4";
     private const string ChannelMeasurement = "### 5.2";
+
+    /// <summary>
+    /// The locale FS-01 OPEN-4's discovery task needs Excel to be able to display, and the one the
+    /// runbook makes a commissioning blocker over. Latin locales come with any Office install;
+    /// this one is the reason the item exists.
+    /// </summary>
+    private const string CjkLocale = "ja-JP";
 
     /// <summary>
     /// The banner §1 carries while the table under it is still empty. Its presence is a claim
@@ -103,6 +112,45 @@ public sealed class Fs13OracleRigContractTests
     private static readonly Regex RestatedInput = new(
         @"^\|\s*[0-9]+\s*\|\s*`(?<path>spec/fixtures/[^`]+\.xlsx)`\s*\|\s*(?<verdict>[^|]+?)\s*\|",
         RegexOptions.Multiline);
+
+    /// <summary>One numbered rule of the runbook's §2 list — <c>1. **A permanently …</c>.</summary>
+    private static readonly Regex NumberedRule = new(@"^(?<n>[0-9]+)\. ", RegexOptions.Multiline);
+
+    /// <summary>Any run of whitespace, for <see cref="Collapse"/>.</summary>
+    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.None);
+
+    /// <summary>
+    /// §3's count of those rules — the <c>eight</c> of "configured to all eight rules in §2". The
+    /// noun phrase is the anchor rather than the item number, so re-ordering the checklist does
+    /// not move it.
+    /// </summary>
+    private static readonly Regex CountedRules =
+        new(@"all (?<count>[a-z]+) rules in §2", RegexOptions.None);
+
+    /// <summary>
+    /// §3's citation of an FS-01 open row together with the words it quotes from it — <c>FS-01
+    /// OPEN-4's discovery task ("save fixtures under …")</c>. Both halves in one match, because the
+    /// assertion is that they agree with each other.
+    /// </summary>
+    private static readonly Regex QuotedDiscoveryTask =
+        new(@"FS-01 (?<open>OPEN-[0-9]+)'s discovery task \(""(?<task>[^""]+)""\)", RegexOptions.Singleline);
+
+    /// <summary>
+    /// Number words the checklist may count §2's rules in. Bounded deliberately: a list this far
+    /// past its own length is a different defect, and an unreadable word fails loudly rather than
+    /// being scored zero.
+    /// </summary>
+    private static readonly Dictionary<string, int> NumberWords = new(StringComparer.Ordinal)
+    {
+        ["five"] = 5,
+        ["six"] = 6,
+        ["seven"] = 7,
+        ["eight"] = 8,
+        ["nine"] = 9,
+        ["ten"] = 10,
+        ["eleven"] = 11,
+        ["twelve"] = 12,
+    };
 
     [Fact]
     public void The_palette_FS_01_pins_still_rests_on_a_rig_that_pins_its_Windows()
@@ -514,6 +562,171 @@ public sealed class Fs13OracleRigContractTests
                 + "figure the other does not have.");
     }
 
+    [Fact]
+    public void The_runbook_restates_every_operating_rule_the_FS_makes_a_requirement()
+    {
+        // §2.1's operating rules and the runbook's §2 are the same requirements written for two
+        // readers: the FS states them normatively, and §2 is what the operator actually configures
+        // the machine from. Only one of the eight was held by anything — the theme, by the test
+        // above — so the runbook could lose BitLocker, or the cloud-sync prohibition, or the rule
+        // that the session stays interactive, and the FS would still read as satisfied while the
+        // document a human follows had stopped asking for it.
+        //
+        // Matched on the one token per rule that no other rule can borrow, ignoring case: the FS
+        // writes these mid-sentence and the runbook opens a numbered rule with them, so "screen
+        // lock" and "Screen lock" are the same requirement and a case-sensitive compare would be
+        // pinning typography. The prose around each token is free to be rewritten in either
+        // document — what is pinned is that both still state the rule.
+        //
+        // "high contrast off" is deliberately absent: it is the theme pin's other half and
+        // The_runbook_states_the_same_theme_pin_the_FS_does owns it, on both documents already.
+        string[] requirements = RigRequirements();
+        string profile = Subsection(Doc(Runbook), RunProfile);
+
+        // The FS's term, and what the requirement is, so a failure names the rule rather than only
+        // the missing string.
+        (string Token, string Rule)[] operating =
+        [
+            ("interactive user session", "Excel COM is supported in interactive sessions only"),
+            ("screen lock", "the screen does not lock during a run"),
+            ("sleep", "the machine does not sleep during a run"),
+            ("focus", "nothing steals focus during a run"),
+            ("network boundary", "isolation is a property of the profile, not of the network"),
+            ("BitLocker", "the disk carrying the confidential corpus is encrypted"),
+            ("cloud-sync", "no sync client sees the corpus or oracle working directories"),
+            ("disabled in the run profile", "updates are off and the channel is pinned"),
+        ];
+
+        foreach ((string token, string rule) in operating)
+        {
+            // Self-check the FS end first. Every row below is here because §2.1 requires it; a
+            // §2.1 that stopped requiring one should retire that row rather than leave this test
+            // holding the runbook to a rule with no author.
+            requirements.ShouldContain(
+                line => line.Contains(token, StringComparison.OrdinalIgnoreCase),
+                $"{Fs13} §2.1 no longer states \"{token}\" — {rule}. Re-derive this test's row "
+                    + "list from the amended section instead of leaving it enforcing the old one.");
+
+            profile.ShouldContain(
+                token,
+                Case.Insensitive,
+                $"{Runbook} §2 does not restate {Fs13} §2.1's rule that {rule}. §2 is the list an "
+                    + "operator configures the machine from, and a requirement that reaches the FS "
+                    + "but not the runbook is one nobody will apply — the FS goes on reading as "
+                    + "satisfied while the machine is set up without it.");
+        }
+    }
+
+    [Fact]
+    public void The_commissioning_checklist_counts_the_run_profile_rules_it_sends_the_operator_to()
+    {
+        // §3's second item does not restate §2, it counts it — "configured to all eight rules in
+        // §2" — which makes the count a second copy of a fact held one section away. Add a ninth
+        // rule and the checklist tells the operator to configure eight, they tick it having done
+        // eight, and the record then says a run profile was verified that was not.
+        //
+        // The same failure the theme pin had (a value stated twice, one copy edited), one section
+        // over and in a form that reads as prose rather than as data.
+        string[] rules =
+        [
+            .. Subsection(Doc(Runbook), RunProfile)
+                .Split('\n')
+                .Where(static line => NumberedRule.IsMatch(line)),
+        ];
+
+        rules.ShouldNotBeEmpty($"{Runbook} §2 no longer holds a numbered list of run-profile rules.");
+
+        // The rules are numbered 1..n and the checklist counts them, so a list that skips or
+        // repeats a number is counted wrongly by anything, this test included.
+        rules
+            .Select(static (rule, index) => (
+                Stated: int.Parse(NumberedRule.Match(rule).Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture),
+                Expected: index + 1))
+            .ShouldAllBe(
+                pair => pair.Stated == pair.Expected,
+                $"{Runbook} §2's rules are not numbered 1..{rules.Length} in order, so the count "
+                    + "§3 item 2 states cannot be checked against them.");
+
+        Match counted = CountedRules.Match(Subsection(Doc(Runbook), CommissioningChecklist));
+
+        counted.Success.ShouldBeTrue(
+            $"{Runbook} §3 no longer says how many of §2's rules the run profile is configured to. "
+                + "Either restore the count — it is what tells an operator when that item is "
+                + "finished — or, if the item deliberately stopped claiming one, retire this test "
+                + "with it rather than leaving an unchecked number somewhere else.");
+
+        string word = counted.Groups["count"].Value;
+
+        NumberWords.ShouldContainKey(
+            word,
+            $"{Runbook} §3 item 2 counts §2's rules as \"{word}\", which this test cannot read as "
+                + $"a number. Spell it as one of: {string.Join(", ", NumberWords.Keys)}.");
+
+        NumberWords[word].ShouldBe(
+            rules.Length,
+            $"{Runbook} §3 item 2 sends the operator to \"{word}\" rules in §2, which holds "
+                + $"{rules.Length}. The checklist item is what an operator ticks; a count that "
+                + "trails the list it counts is a run profile signed off with rules nobody "
+                + "applied. Both move in the same commit.");
+    }
+
+    [Fact]
+    public void The_locale_requirement_quotes_the_FS_01_row_that_actually_carries_the_CJK_task()
+    {
+        // §3 item 5 makes ja-JP a commissioning blocker rather than a preference, and it earns
+        // that by quoting the discovery task it is a precondition for. The quote is the load-
+        // bearing part: this is a public path and cannot cite an internal record, so a reader
+        // checking whether the item is still justified has only the quoted words and the OPEN id.
+        //
+        // Both halves can go stale silently and in opposite directions. FS-01's row can be
+        // reworded — its task is unrun, so it is live text, not a settled record — leaving the
+        // runbook quoting a sentence that is nowhere; or the id can be renumbered, which is the
+        // failure that already happened once in this WI's own table and is the reason
+        // The_theme_pin_cites_the_open_row_that_actually_carries_its_measurement exists.
+        //
+        // So the assertion is a relation, as that test's is: whatever row the item cites has to be
+        // the row the item quotes. Reword both ends together and this stays green.
+        string item = Subsection(Doc(Runbook), CommissioningChecklist)
+            .Split("\n- [ ] ")
+            .Where(static entry => entry.Contains(CjkLocale, StringComparison.Ordinal))
+            .ToArray()
+            .ShouldHaveSingleItem(
+                $"{Runbook} §3 states {CjkLocale} in other than exactly one checklist item, so the "
+                    + "item whose citation this test follows is not identifiable.");
+
+        Match citation = QuotedDiscoveryTask.Match(item);
+
+        citation.Success.ShouldBeTrue(
+            $"{Runbook} §3's {CjkLocale} item no longer quotes an FS-01 OPEN row's discovery task. "
+                + "That quote is what makes the locale packs a commissioning blocker rather than a "
+                + "preference — this is a public path and cannot cite the internal probe record, "
+                + "so the quoted words are the whole justification a reader can check.");
+
+        string quoted = Collapse(citation.Groups["task"].Value);
+
+        // Non-vacuous: an empty capture would be contained by every row in the table.
+        quoted.ShouldNotBeNullOrWhiteSpace();
+        quoted.ShouldContain(
+            CjkLocale,
+            Case.Sensitive,
+            $"{Runbook} §3 quotes an FS-01 discovery task that does not mention {CjkLocale}, so the "
+                + "quote no longer supports the requirement it is attached to.");
+
+        string open = citation.Groups["open"].Value;
+
+        // Case-insensitively, and on whitespace collapsed out of both: the runbook wraps the quote
+        // across two indented lines and lower-cases its opening word to sit inside a sentence.
+        // Neither is a difference in what was cited.
+        Collapse(OpenRow(open, Fs01)).ShouldContain(
+            quoted,
+            Case.Insensitive,
+            $"{Runbook} §3's {CjkLocale} item quotes {open}'s discovery task as \"{quoted}\", and "
+                + $"{Fs01}'s {open} row does not say that. Either the row was reworded and the "
+                + "quote was left behind, or the citation was renumbered onto whichever decision "
+                + "holds that id today — a bare OPEN-n that resolves is not evidence it resolves "
+                + "to the right thing.");
+    }
+
     /// <summary>
     /// Whether a passage still states that its measurement has not been taken. Non-vacuous by
     /// construction: an empty passage cannot answer, and would otherwise agree with anything.
@@ -530,21 +743,34 @@ public sealed class Fs13OracleRigContractTests
         return passage.Contains(claim, StringComparison.Ordinal);
     }
 
-    /// <summary>One row of FS-13's open-decisions table, by its identifier.</summary>
+    /// <summary>One row of an FS module's open-decisions table, by its identifier.</summary>
     /// <param name="open">The <c>OPEN-n</c> id in the row's first cell.</param>
+    /// <param name="document">
+    /// The module holding the table. Defaults to FS-13, whose own table most callers read; OPEN
+    /// ids are scoped per module, so a cross-module citation has to say which one it means.
+    /// </param>
     /// <returns>The whole row, pipes included.</returns>
-    private static string OpenRow(string open)
+    private static string OpenRow(string open, string document = Fs13)
     {
         string[] rows =
         [
-            .. Doc(Fs13)
+            .. Doc(document)
                 .Split('\n')
                 .Where(line => line.StartsWith($"| {open} |", StringComparison.Ordinal)),
         ];
 
         return rows.ShouldHaveSingleItem(
-            $"{Fs13}'s open-decisions table holds {rows.Length} rows for {open}, not one.");
+            $"{document}'s open-decisions table holds {rows.Length} rows for {open}, not one.");
     }
+
+    /// <summary>
+    /// One line of text with every run of whitespace collapsed to a single space. Markdown wraps
+    /// prose and indents continuation lines, so a passage quoted across a line break is the same
+    /// quote — and comparing it raw would fail on the layout rather than on the words.
+    /// </summary>
+    /// <param name="text">The passage as the document stores it.</param>
+    /// <returns>The passage on one line, single-spaced and trimmed.</returns>
+    private static string Collapse(string text) => Whitespace.Replace(text, " ").Trim();
 
     /// <summary>
     /// The body rows of §1's registration table — the header dropped, so a caller reads registered
