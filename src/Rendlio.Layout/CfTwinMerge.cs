@@ -103,6 +103,12 @@ public sealed class CfTwinMerge : ICfTwinMerge
         // Copy-on-write: allocated the first time a twin actually changes a rule. The match below
         // reads TwinId and Ranges, neither of which a merge touches, so matching against the
         // original list and writing into the copy answer the same.
+        //
+        // Twins are applied in document order, so two x14:cfRules stating one GUID over one block —
+        // which selects the same classic rule twice, and which §1 says nothing about — leave the
+        // later one's attributes on the rule. That is the only reading available to a pass that
+        // applies §1's override per twin; refusing the pair would be a rule §1 does not state, and
+        // the order is the file's rather than a hash's.
         CfRule[]? merged = null;
 
         foreach (CfRuleExtension twin in twins)
