@@ -61,14 +61,15 @@ advice; a run that breaks one of them produces artefacts that must be discarded 
 
 1. **A permanently logged-in interactive desktop session.** Microsoft supports Excel COM
    automation in interactive user sessions only. A service account, a scheduled task running
-   without a desktop, or a headless session produces nothing regardless of how the machine is
-   configured.
+   without a desktop, or a headless session is outside that support regardless of how the machine
+   is configured, so whatever it produces is not an oracle artefact.
 2. **Screen lock disabled, sleep disabled.** Excel COM dies on lock and on sleep. This includes the
    screen saver's "on resume, display logon screen", the lock-on-idle policy, and both the AC and
    battery sleep timers.
 3. **Nothing steals focus during a run.** Excel COM dies on focus-stealing too. Notifications,
-   update prompts, another application launching into the foreground — all of it is a failed run,
-   and the failure mode is a partial artefact rather than an error.
+   update prompts, another application launching into the foreground — all of it is a failed run.
+   What the failure looks like is not recorded anywhere, so do not go looking for a particular
+   shape: treat a run the machine was touched during as discarded, whatever it left behind.
 4. **Profile isolation.** The run profile's only jobs are Excel, the export runner and the artefact
    uploads. Nothing else is installed in it, and the machine is not used for anything else while a
    run executes. Isolation here is a property of the profile, not of a network boundary.
@@ -82,9 +83,13 @@ advice; a run that breaks one of them produces artefacts that must be discarded 
 8. **Theme pinned: Windows 11 light, high contrast off.**
    `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme = 1`.
    Excel resolves `a:sysClr` from the live OS palette at export time, so the desktop theme is an
-   input to every baseline that touches a theme colour. FS-01 §6.7.2 pins its 14 `sysClr` constants
-   to exactly this palette; a dark-themed or high-contrast rig re-exports every one of them to a
-   different value with nothing failing anywhere.
+   input to every baseline that touches a theme colour. FS-01 §6.7.2's 14 `sysClr` constants were
+   read on this palette and on no other — the probe run varied neither switch, so what a re-themed
+   rig resolves is unmeasured in both directions, and high contrast is a separate OS setting from
+   the light/dark switch. The pin is therefore the whole theme state the constants were read on,
+   not the one switch someone reasoned was the operative one. Switching theme and seeing nothing
+   change is **not** grounds to relax it: that observation is the measurement FS-13 OPEN-9 asks
+   for, it is recorded in §6 step 4, and it settles one switch rather than both.
 
 Rules 1–3 are why the rig cannot be shared with a machine anyone works on, and rule 4 is why it
 cannot be shared with a profile anyone works in. Rules 5 and 6 are why it cannot be a machine that
@@ -114,7 +119,8 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 - [ ] **8. Registration record (§1) filled in and committed.**
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
 - [ ] **10. Channel pin decided and recorded** (§5).
-- [ ] **11. RE-33 probe re-run** (§6), once `Rendlio.Harness.OracleRunner` (FS-13 §2.2) exists.
+- [ ] **11. RE-33 probe re-run** (§6), once `Rendlio.Harness.OracleRunner` (FS-13 §2.2) exists —
+      including §6 step 4, the three-state theme reading FS-13 OPEN-9 asks for.
 
 Items 9 and 11 are the two that cannot be completed in a single sitting: item 9 takes three days of
 wall-clock, and item 11 waits on a component that does not exist yet. Both are still commissioning
@@ -209,8 +215,8 @@ diff (FS-13 §2.4 step 3), and pin the lower-churn channel.
 
 The one Excel build this repo has observations from is a **dev-workstation** reading, not a rig
 baseline: **Excel 16.0.20228.20190, Current Channel**, recorded during the RE-33 probe run that
-resolved FS-01 OPEN-1, OPEN-6, OPEN-7 and OPEN-9. FS-01 §6.7.2 cites that record and states the
-build alongside every value it pins.
+resolved FS-01 OPEN-1, OPEN-6, OPEN-7 and OPEN-9. FS-01 §6.7.2 cites that record and records the
+build its table was read at.
 
 It is written down here for one reason: it is what "Current Channel" looked like at that date, and
 whoever runs §5.2 will want the number. It is **not** a pin, it was **not** produced on this rig,
@@ -227,19 +233,21 @@ tolerates a stand-in driver because it measures the session; this step does not,
 certifies is that the pinned rig reproduces the recorded tables through the runner that will produce
 every future baseline.
 
-The nine committed probe inputs, all under `spec/fixtures/`:
+The nine committed probe inputs. This table is a **copy** — the source is the probe record FS-01
+§6.7.2 cites, and `Fs13OracleRigContractTests` holds the two in agreement so the copy cannot drift
+into a different set of inputs or a different set of verdicts:
 
 | # | Input | Recorded outcome |
 |---|---|---|
-| 1 | `STY/xf-apply-flags/input.xlsx` | opens |
-| 2 | `STY/xf-apply-flags/input-loud-normal.xlsx` | opens |
-| 3 | `STY/fill-color-defaults/input.xlsx` | opens |
-| 4 | `STY/theme-sysclr-no-lastclr/input.xlsx` | opens |
-| 5 | `STY/theme-sysclr-no-lastclr/input-rare-names.xlsx` | opens |
-| 6 | `STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx` | **refuses to open** |
-| 7 | `PARSE/sheetdata-unordered/input.xlsx` | **refuses to open** |
-| 8 | `PARSE/sheetdata-unordered/input-cells-unordered.xlsx` | **refuses to open** |
-| 9 | `PARSE/sheetdata-unordered/input-implicit-r.xlsx` | opens |
+| 1 | `spec/fixtures/STY/xf-apply-flags/input.xlsx` | opens |
+| 2 | `spec/fixtures/STY/xf-apply-flags/input-loud-normal.xlsx` | opens |
+| 3 | `spec/fixtures/STY/fill-color-defaults/input.xlsx` | opens |
+| 4 | `spec/fixtures/STY/theme-sysclr-no-lastclr/input.xlsx` | opens |
+| 5 | `spec/fixtures/STY/theme-sysclr-no-lastclr/input-rare-names.xlsx` | opens |
+| 6 | `spec/fixtures/STY/theme-sysclr-no-lastclr/input-out-of-enum.xlsx` | **refuses to open** |
+| 7 | `spec/fixtures/PARSE/sheetdata-unordered/input.xlsx` | **refuses to open** |
+| 8 | `spec/fixtures/PARSE/sheetdata-unordered/input-cells-unordered.xlsx` | **refuses to open** |
+| 9 | `spec/fixtures/PARSE/sheetdata-unordered/input-implicit-r.xlsx` | opens |
 
 Steps:
 
@@ -249,9 +257,17 @@ Steps:
    input 7 disagrees with the reading FS-01 encodes.
 3. Confirm the `a:sysClr` resolutions specifically against §1's registered palette hash. This is
    the step that turns rule 8 of §2 from a configuration into a verified one.
-4. Only if all nine reproduce: strike the dev-box caveat from the FS-01 rows and cite this rig's
+4. **While the rig is already in front of someone, settle FS-13 OPEN-9.** Re-read the 14 `sysClr`
+   values through inputs 4 and 5 above in three states — the pinned light theme, dark theme, and
+   high contrast — recording which values move in which state; then restore the pin and re-read
+   once more to confirm the pinned reading returns. This is the one part of §2 rule 8 that no
+   evidence covers: the probe run varied neither switch, so the point here is to record what
+   happens rather than to confirm an expectation, and a state in which nothing moves is as much a
+   result as one in which everything does. Report it to FS-13 OPEN-9. Until that row is closed the
+   pin stays whole — settling one switch does not license dropping the other.
+5. Only if all nine reproduce: strike the dev-box caveat from the FS-01 rows and cite this rig's
    registration in its place.
-5. If any diverge: that is an FS-01 finding, not a rig fault to paper over. Record it and stop —
+6. If any diverge: that is an FS-01 finding, not a rig fault to paper over. Record it and stop —
    the divergence is the discovery.
 
 Two things this step needs that do not exist yet, both tracked:
