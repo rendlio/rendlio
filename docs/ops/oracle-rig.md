@@ -88,7 +88,7 @@ advice; a run that breaks one of them produces artefacts that must be discarded 
    rig resolves is unmeasured in both directions, and high contrast is a separate OS setting from
    the light/dark switch. The pin is therefore the whole theme state the constants were read on,
    not the one switch someone reasoned was the operative one. Switching theme and seeing nothing
-   change is **not** grounds to relax it: that observation is the measurement FS-13 OPEN-9 asks
+   change is **not** grounds to relax it: that observation is the measurement FS-13 OPEN-12 asks
    for, it is recorded in §6 step 4, and it settles one switch rather than both.
 
 Rules 1–3 are why the rig cannot be shared with a machine anyone works on, and rule 4 is why it
@@ -120,7 +120,7 @@ Work top to bottom. Nothing below may be ticked from memory or from another mach
 - [ ] **9. OPEN-8 soak run** (§4) — 72 hours, results recorded in §4.4.
 - [ ] **10. Channel pin decided and recorded** (§5).
 - [ ] **11. RE-33 probe re-run** (§6), once `Rendlio.Harness.OracleRunner` (FS-13 §2.2) exists —
-      including §6 step 4, the three-state theme reading FS-13 OPEN-9 asks for.
+      including §6 step 4, the three-state theme reading FS-13 OPEN-12 asks for.
 
 Items 9 and 11 are the two that cannot be completed in a single sitting: item 9 takes three days of
 wall-clock, and item 11 waits on a component that does not exist yet. Both are still commissioning
@@ -257,13 +257,13 @@ Steps:
    input 7 disagrees with the reading FS-01 encodes.
 3. Confirm the `a:sysClr` resolutions specifically against §1's registered palette hash. This is
    the step that turns rule 8 of §2 from a configuration into a verified one.
-4. **While the rig is already in front of someone, settle FS-13 OPEN-9.** Re-read the 14 `sysClr`
+4. **While the rig is already in front of someone, settle FS-13 OPEN-12.** Re-read the 14 `sysClr`
    values through inputs 4 and 5 above in three states — the pinned light theme, dark theme, and
    high contrast — recording which values move in which state; then restore the pin and re-read
    once more to confirm the pinned reading returns. This is the one part of §2 rule 8 that no
    evidence covers: the probe run varied neither switch, so the point here is to record what
    happens rather than to confirm an expectation, and a state in which nothing moves is as much a
-   result as one in which everything does. Report it to FS-13 OPEN-9. Until that row is closed the
+   result as one in which everything does. Report it to FS-13 OPEN-12. Until that row is closed the
    pin stays whole — settling one switch does not license dropping the other.
 5. Only if all nine reproduce: strike the dev-box caveat from the FS-01 rows and cite this rig's
    registration in its place.
