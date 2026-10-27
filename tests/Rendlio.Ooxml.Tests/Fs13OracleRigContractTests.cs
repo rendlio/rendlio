@@ -147,9 +147,10 @@ public sealed class Fs13OracleRigContractTests
 
         requirements.ShouldContain(
             static line => line.Contains("high contrast off", StringComparison.Ordinal),
-            $"{Fs13} §2.1 pins the light theme but not high contrast, which overrides the system "
-                + "palette independently of the light/dark setting — so the pin would have a hole "
-                + "the exact size of the thing it exists to prevent.");
+            $"{Fs13} §2.1 pins the light theme but not high contrast — a separate OS setting from "
+                + "the light/dark switch, and no better measured than it is (FS-13 OPEN-9). "
+                + "Pinning one and leaving the other free reproduces half of the machine the "
+                + "constants were read on, which is not the same as reproducing the machine.");
 
         // Self-check the far end of the coupling: this assertion exists only because §6.7.2 asks
         // for the pin. A §6.7.2 that stopped asking should retire this test, not leave it
