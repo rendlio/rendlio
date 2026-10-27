@@ -8,7 +8,7 @@
     { "page": 1, "atMost": 0.96 }
   ],
   "probeRegions": null,
-  "regionColourErrorAtLeast": null,
+  "regionColourError": null,
   "criticalCodes": [],
   "majorCodes": ["M-SSIM-FLOOR"],
   "minorCodesAtLeast": [],

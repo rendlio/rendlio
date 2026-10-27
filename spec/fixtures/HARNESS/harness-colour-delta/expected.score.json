@@ -6,7 +6,7 @@
   "stepsSkipped": [],
   "ssimPerPage": null,
   "probeRegions": "regions.json",
-  "regionColourErrorAtLeast": 5.0,
+  "regionColourError": { "expected": 8.0, "tolerance": 0.05 },
   "criticalCodes": [],
   "majorCodes": ["M-CF-VISUAL"],
   "minorCodesAtLeast": [],

@@ -75,7 +75,7 @@ Every fragment carries every key. `null` means *unconstrained*; it never means "
 | `stepsSkipped` | FS-13 §3 step numbers the run must **not** reach. `[]` for a run that goes all the way. |
 | `ssimPerPage` | `null`, `[]` (must be empty — step 4 never ran), or one entry per constrained page: `{page, exactly}` or `{page, atMost}`. |
 | `probeRegions` | `null`, or the name of the region file to feed the step-4 probe-region seam. |
-| `regionColourErrorAtLeast` | `null`, or the CIEDE2000 floor the row's finding turns on. |
+| `regionColourError` | `null`, or `{expected, tolerance}` — the **pair's own** mean CIEDE2000 over its probed region, and how far an implementation may land from it. |
 | `criticalCodes` | The **exhaustive** set of distinct CRITICAL codes. |
 | `majorCodes` | The **exhaustive** set of distinct MAJOR codes. |
 | `minorCodesAtLeast` | A **lower bound** on the distinct MINOR codes. |
@@ -83,7 +83,7 @@ Every fragment carries every key. `null` means *unconstrained*; it never means "
 | `totalFindings` | `null`, or the exact total where the FS row fixes it. |
 | `verdict` | `{band, acceptable}` per RUBRIC §6 and §5. |
 
-Four rules that make those fields mean one thing each:
+Five rules that make those fields mean one thing each:
 
 1. **Exhaustive at CRITICAL and MAJOR, a lower bound at MINOR.** Bands depend on nothing else
    (RUBRIC §6), so the two severities that decide a verdict are stated completely and the one that
@@ -99,11 +99,42 @@ Four rules that make those fields mean one thing each:
 4. **The band is derived, not asserted.** Given the two exhaustive sets, RUBRIC §6 fixes the letter
    and RUBRIC §5 fixes `acceptable`. `HarnessFixtureManifestTests` recomputes both from the sets, so
    a fragment cannot state a band its own findings do not produce.
+5. **A stated number states the pair's value, not the rule's threshold.** `regionColourError` is
+   what the committed bytes carry, with a tolerance; the threshold that turns it into a finding is
+   RUBRIC's and lives in the manifest test. Stating the threshold instead would be the same defect
+   rule 4 exists to prevent, one field over: RUBRIC §3.2 M4 fires *strictly above* 5.0, so a
+   fragment reading "at least 5.0" is satisfiable at exactly 5.0 — where M4 does not fire and the
+   exhaustive `majorCodes` beside it is false.
+   `A_stated_colour_error_produces_the_finding_its_own_fragment_expects` checks that every value the
+   interval admits is above the threshold, and that the two fields agree in both directions.
 
 Fragments are written **from the FS and the RUBRIC**, never from an implementation's output — there
 is no implementation yet, which is the point (DEVELOPMENT §2.2: fixtures precede the code they
 exercise). Where a value rests on the pair's geometry rather than on a rule, the fixture's README
 derives it.
+
+### Why no text row expects a colour finding
+
+FS-13 §3 step 4 measures a mean CIEDE2000 over **every** probed region, and RUBRIC §2's list of
+probed regions opens with "a text region". Five rows here differ inside an oracle text region — the
+two drift rows move a column, and number-typo, missing-word and pagebreak-shift change what is drawn
+in one — so on the most literal reading of RUBRIC M7 ("colour error > 5.0 over any other probed
+region (fills, chart regions)") each of them would raise `M-COLOUR`. All five forbid it. Two
+independent reasons, and the first is the FS's own:
+
+1. **FS-13 §Fixtures row 8 fixes band A for a 3.0 pt column drift**, and band A admits no MAJOR
+   (RUBRIC §6). A positional-only difference inside a text region therefore does not raise a colour
+   finding — if it did, that row's stated band would be unreachable, and with it RUBRIC N2's whole
+   MINOR band, since every drift large enough to measure moves ink inside some word box. So M7's
+   parenthetical is a scope and not an example list, and the colour rules (M4, M7, N3) are about
+   fills, chart regions and CF ranges. Text regions are measured for SSIM and for drift.
+2. **Where the row also carries a CRITICAL, RUBRIC §11 rule 1 settles it independently:** several
+   rules matching *one* observation record the highest severity only. The missing `South` and the
+   colour error over the box it vacated are one observation, not two.
+
+Neither reason is stated in FS-13, which is why all five rows name `M-COLOUR` in `forbiddenCodes`
+rather than excluding it by omission: the reading is the fixture's, so it is written where a pipeline
+child reads it. It is also filed as a follow-up against FS-13's Open-decisions table.
 
 ## 4. `regions.json` — probe regions as fixture data
 

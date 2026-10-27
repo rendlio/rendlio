@@ -6,11 +6,11 @@
   "stepsSkipped": [],
   "ssimPerPage": null,
   "probeRegions": null,
-  "regionColourErrorAtLeast": null,
+  "regionColourError": null,
   "criticalCodes": [],
   "majorCodes": ["M-EDGE-DRIFT"],
   "minorCodesAtLeast": [],
-  "forbiddenCodes": ["N-DRIFT", "M-SSIM-FLOOR", "M-ROW-FLOW"],
+  "forbiddenCodes": ["N-DRIFT", "M-SSIM-FLOOR", "M-ROW-FLOW", "M-COLOUR"],
   "totalFindings": null,
   "verdict": { "band": "B", "acceptable": true }
 }

@@ -49,7 +49,7 @@ is on none of it, which is why `M-COLOUR` is forbidden.
 |---|---|
 | `pages` 1 / 1 | The committed bytes. |
 | `majorCodes` `["M-SSIM-FLOOR"]` | RUBRIC §3.2 M6 / §4: the page is below 0.9700, derived below. |
-| `ssimPerPage` `[{1, atMost 0.96}]` | The derivation gives ≤ 0.9528; 0.96 is that with headroom for the anti-aliasing of the stripe edges, which can only raise the value and cannot raise it far. Stated as a bound rather than a point value because the point value is a measurement and no measurement exists yet — the rasteriser lands with the pipeline, not with this fixture. |
+| `ssimPerPage` `[{1, atMost 0.96}]` | The derivation below gives ≤ 0.9529 under the Gaussian window the FS pins; 0.96 is that with headroom for the anti-aliasing of the stripe edges, which can only raise the value and cannot raise it far. Stated as a bound rather than a point value because the point value is a measurement and no measurement exists yet — the rasteriser lands with the pipeline, not with this fixture. |
 | `forbiddenCodes` `C-TEXT-MISSING` / `C-TEXT-EXTRA` | The text layer is byte-identical between the two halves: the same twelve runs at the same twelve positions. |
 | `forbiddenCodes` `M-EDGE-DRIFT` | Every matched pair has `dx = dy = 0`, and the media boxes agree. |
 | `forbiddenCodes` `M-COLOUR` | RUBRIC §2's "probed region" is a closed list — text region, table mask, chart frame, CF range — and the field is on none of it. A region metric that fired here would be inventing a region. |
@@ -58,16 +58,30 @@ is on none of it, which is why `M-COLOUR` is forbidden.
 
 ### Where 0.95 comes from
 
+FS-13 §3 step 4 pins an 11 × 11 **Gaussian** window at σ = 1.5, so the statistics below are the
+Gaussian-weighted ones, not the unweighted ones a uniform window would give. The stripes are vertical
+and the field is uniform down its height, so only the horizontal marginal of the kernel matters and
+the weighting reduces to one dimension.
+
 - At 150 dpi the page is 1275 × 1650 px, so an 11 × 11 window at stride 1 has
   **(1275 − 10) × (1650 − 10) = 2 074 600** positions.
 - The field is 458.33 × 229.17 px, so **(458.33 − 10) × (229.17 − 10) ≈ 98 262** windows lie wholly
   inside it — a fraction **f ≈ 0.04736**.
 - Inside the field the candidate is flat, so `σy = 0` and `σxy = 0`, and SSIM collapses to
-  `luminance × C₂/(σx² + C₂)` with `C₂ = (0.03 × 255)² = 58.52`. An 11 px window over a 4 pt period
-  is between 38 % and 57 % black, so `σx² ≥ 255² × 0.2356 ≈ 15 300` and the second factor is
-  **≤ 0.0039**. The luminance factor is at most 1.
+  `luminance × C₂/(σx² + C₂)` with `C₂ = (0.03 × 255)² = 58.52`.
+- The **best case for the oracle** — the window position that looks flattest, and so scores highest —
+  is one centred on a stripe, where the nearest opposite ink is 2.083 px away (half of the 4.167 px
+  ink width). With σ = 1.5 px that leaves `2 × (1 − Φ(2.083 / 1.5)) ≈ 0.165` of the weight on the
+  other colour, so the weighted `σx² ≈ 255² × 0.165 × 0.835 ≈ 8 960` and the second factor is
+  **≈ 0.0065**. Centred on white the luminance factor is ≈ 0.883 and centred on black ≈ 0.594, so the
+  worst (highest) in-field window scores **≈ 0.0057**.
 - Every window outside the field sees two identical rasters and scores exactly 1. So the mean is
-  **at most** `(1 − 0.04736) × 1 + 0.04736 × 0.0039 ≈ 0.9528`.
+  **at most** `(1 − 0.04736) × 1 + 0.04736 × 0.0057 ≈ 0.9529`.
+
+An unweighted window would give a smaller number still — over a 4 pt period an 11 px window is
+between 38 % and 62 % black, so `σx² ≥ 255² × 0.2356 ≈ 15 300` and the factor is ≤ 0.0039 — but the
+FS names the Gaussian, so the Gaussian is what the bound is stated for. The conclusion is the same
+either way and survives with room.
 
 That is a proof of the floor breach, and it also explains the field's size: at 220 × 110 pt roughly
 5 % of the page's window positions are destroyed, and 1 − 0.05 is where FS-13's "≈ 0.95" comes from.

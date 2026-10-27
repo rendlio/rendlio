@@ -265,6 +265,39 @@ public sealed class MinimalPdfTests
     }
 
     [Fact]
+    public void No_source_file_here_writes_a_no_break_space_or_a_replacement_character_as_itself()
+    {
+        // Both characters are load-bearing in this generator and both are invisible in review: a raw
+        // U+00A0 reads as an ordinary space, and a raw U+FFFD renders as whatever the viewer picks.
+        // The escapes are the point -- MinimalPdf's own NoBreakSpace comment says exactly that, and
+        // the constant beside it held a raw U+00A0 anyway until this test existed. Every other
+        // non-ASCII character in these files is prose in a comment and is left alone.
+        string sources = Path.Combine(HarnessRepoPaths.Root, "tests", "Rendlio.Harness");
+        string[] files = [.. Directory.EnumerateFiles(sources, "*.cs", SearchOption.TopDirectoryOnly)];
+
+        // Self-check: a moved or renamed project would sweep nothing and pass.
+        files.Length.ShouldBeGreaterThan(5, sources);
+
+        List<string> offenders = [];
+        foreach (string file in files)
+        {
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains('\u00A0') || lines[i].Contains('\uFFFD'))
+                {
+                    offenders.Add(
+                        $"{Path.GetFileName(file)}:{(i + 1).ToString(CultureInfo.InvariantCulture)}");
+                }
+            }
+        }
+
+        string report = string.Join(", ", offenders);
+        report.ShouldBeEmpty(
+            "write U+00A0 as \\u00A0 and U+FFFD as \\uFFFD; a raw one is invisible in review.");
+    }
+
+    [Fact]
     public void The_identical_pair_is_byte_identical()
     {
         HarnessPairs.CandidateBytes(HarnessPairs.IdenticalPair)

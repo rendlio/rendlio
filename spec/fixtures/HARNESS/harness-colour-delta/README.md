@@ -11,9 +11,12 @@ Two things at once, and they are separable only in a fixture:
 
 1. **The metric.** RUBRIC M4 turns on a colour error above 5.0, where colour error is "mean CIEDE2000
    over a probed region's pixels after 1-px mask erosion, sRGB→Lab (D65)". The pair's two fills are
-   **ΔE00 = 8.000** apart, so the rule fires and does so with margin on both sides — not so close to
-   5.0 that a rounding difference decides it, not so far that a wrong ΔE formula would still clear
-   the bar.
+   **ΔE00 = 8.000** apart, comfortably clear of the threshold — and the fragment commits that 8.000
+   with a tolerance rather than committing the threshold, so an implementation that reaches the
+   right verdict by the wrong arithmetic is caught. A fixture that asked only for "above 5.0" would
+   accept a metric returning 5.2, 35 % low; this one accepts 7.95 to 8.05, and the last section
+   below shows that is nine times the spread a correct implementation can have and still narrow
+   enough to reject the wrong white point.
 2. **The attribution.** FS-13 §3.1: "a finding whose `Region` intersects a chart probe box is
    chart-attributed; likewise CF." The same colour error over a CF probe region is `M-CF-VISUAL`
    (M4), and over anything else `M-COLOUR` (M7). Both are MAJOR, so the band cannot tell them apart —
@@ -66,7 +69,7 @@ child; nothing about it is settled here.
 |---|---|
 | `pages` 1 / 1 | The committed bytes. |
 | `probeRegions` `"regions.json"` | The step-4 probe-region seam, above. |
-| `regionColourErrorAtLeast` `5.0` | RUBRIC §3.2 M4's threshold — the number the finding turns on. The pair's actual 8.000 is stated here rather than in the fragment, because what the pipeline must reproduce is the rule, and the exact ΔE00 is a property of the committed bytes that this README derives. |
+| `regionColourError` `{expected 8.0, tolerance 0.05}` | The pair's **own** mean CIEDE2000 over the eroded probe region — FS-13 §Fixtures row 10's "≈ 8", committed somewhere machine-readable. Not RUBRIC M4's 5.0 threshold: M4 fires *strictly above* 5.0, so a fragment reading "at least 5.0" would be satisfiable at exactly 5.0, where M4 does not fire and the exhaustive `majorCodes` beside it is false. The threshold is the RUBRIC's and lives in `HarnessFixtureManifestTests`, which checks that every value this interval admits is above it. Tolerance sized below. |
 | `majorCodes` `["M-CF-VISUAL"]` | RUBRIC §3.2 M4, attributed per FS-13 §3.1 because the finding's region is the CF probe. |
 | `forbiddenCodes` `M-COLOUR` | The attribution half of the row. A colour error over a CF region reported as M7 would be indistinguishable in the band and wrong in every per-area rollup. |
 | `forbiddenCodes` `M-SSIM-FLOOR` | Derived below. |
@@ -100,3 +103,23 @@ tabulated above so it can be recomputed by hand rather than taken on trust. It i
 calculation over two stated sRGB triples, not an implementation's output: no part of the
 differential pipeline exists yet, and `../README.md` §3 is explicit that fragments come from the FS
 and the RUBRIC.
+
+### Where the tolerance of 0.05 comes from
+
+The mean over the region is the pair's own ΔE00 exactly, not an average diluted by anything: pdfium
+maps the operand `0.388235` to the 8-bit channel 99 with no rounding to spare, and step 4's 1-px
+erosion discards the anti-aliased boundary, so every pixel the metric sees is one of the two stated
+triples. What is left to vary is the implementation's own colour science, and it was measured rather
+than guessed — the same ΔE00 recomputed under three legitimate readings of "D65":
+
+| white point | ΔE00 |
+|---|---|
+| IEC 61966-2-1 / ASTM (0.9504559, 1, 1.0890578) | 8.000336 |
+| CIE D65 2° (0.95047, 1, 1.08883) | 7.997303 |
+| the same, with a 4-decimal sRGB matrix | 7.994465 |
+
+The spread is **0.0059** and every value is within **0.0056** of 8.0, so 0.05 is roughly nine times
+the room a correct implementation needs. It is also tight enough to be worth something: the same pair
+under a **D50** white point — the classic wrong turn, since ICC profiles are D50-adapted and FS-13
+§3 step 4 says D65 — comes out at **5.86**, which the old `atLeast 5.0` form accepted and this one
+rejects.

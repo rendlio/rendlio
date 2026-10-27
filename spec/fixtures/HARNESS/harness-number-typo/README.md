@@ -51,7 +51,8 @@ number, and this fixture is not the place to decide it. It does not have to be d
 |---|---|
 | `pages` 1 / 1 | The committed bytes. |
 | `criticalCodes` `["C-TEXT-NUM"]` | RUBRIC §3.1 C2 via FS-13 §3 step 5c. |
-| `majorCodes` `[]` | Nothing moved and nothing was painted differently, so no rule of RUBRIC §3.2 has an observation to match. |
+| `majorCodes` `[]` | Nothing moved, so M1/M2 have no observation, and there is no probed region other than the text ones — no workbook, so no chart or CF probe, and the page paints no fill and strokes no path. What is left is the changed word's own text region, and that is `M-COLOUR`'s row below. |
+| `forbiddenCodes` `M-COLOUR` | The digits do swap places, so the raster inside the oracle's word box differs and a mean CIEDE2000 over it would be well past 5.0. It raises no finding for two independent reasons, both in `../README.md` §3 "Why no text row expects a colour finding": M7's colour rules are scoped to fills, chart and CF regions (FS-13 §Fixtures row 8's band A forces that reading), and RUBRIC §11 rule 1 records one finding per observation — the CRITICAL. |
 | `forbiddenCodes` `C-TEXT-MISSING` / `C-TEXT-EXTRA` | The wrong answer: a token-level differ that never asked whether the token was numeric would report the change as a deletion and an insertion. Both are CRITICAL too, so the band would still be D and the mistake would be invisible in the verdict — which is exactly why it is forbidden by name. |
 | `forbiddenCodes` `M-SSIM-FLOOR` | RUBRIC §3.2 M6 and FS-13 §3 step 4 both carve out a page that already carries a CRITICAL. This page does, so no SSIM finding may be added to it. Pinning it here is cheap and the exception is easy to forget. |
 | `ssimPerPage` `null` | Unconstrained. Two digits swap places inside one word, so the rasters differ over a few dozen square points; the value is not what this row is about and the FS states none for it. |
