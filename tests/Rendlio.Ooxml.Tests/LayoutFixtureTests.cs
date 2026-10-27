@@ -15,7 +15,7 @@ namespace Rendlio.Ooxml.Tests;
 /// <para>
 /// What each workbook is <em>for</em> is asserted in <c>tests/Rendlio.Layout.Tests</c>, where FS-03
 /// is implemented. This file asserts only what this project owns: how the package is put together —
-/// plus the one input every LAY expectation is keyed to, the Normal font, because a fixture that
+/// plus the one input every grid-metric expectation is keyed to, the Normal font, because a fixture that
 /// silently changed it would move every column width in the area at once and the failure would
 /// surface as five unrelated arithmetic errors.
 /// </para>
@@ -31,18 +31,30 @@ public sealed class LayoutFixtureTests
     private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     /// <summary>One row per fixture the LAY generator knows about.</summary>
-    public static TheoryData<string> AllFixtures
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (string fixture in LayoutFixtures.All)
-            {
-                data.Add(fixture);
-            }
+    public static TheoryData<string> AllFixtures => Rows(LayoutFixtures.All);
 
-            return data;
+    /// <summary>One row per FS-03 §2/§3 grid-metric fixture.</summary>
+    /// <remarks>
+    /// The §5 page-setup fixtures are LAY packages and are held to every package assertion in this
+    /// file, but they state four sheets apiece and no grid metric. The theories below that read a
+    /// fixture back into the model, and the one that pins the Normal font, are keyed to a single
+    /// sheet and to FS-03 §2's arithmetic respectively, so they run over these five; what the §5
+    /// pair is <em>for</em> is asserted in <c>tests/Rendlio.Layout.Tests</c>, beside FS-03 §5.
+    /// </remarks>
+    public static TheoryData<string> GridMetricFixtures => Rows(LayoutFixtures.GridMetrics);
+
+    /// <summary>One theory row per fixture id.</summary>
+    /// <param name="fixtures">The ids, in the generator's order.</param>
+    /// <returns>The rows.</returns>
+    private static TheoryData<string> Rows(IReadOnlyList<string> fixtures)
+    {
+        var data = new TheoryData<string>();
+        foreach (string fixture in fixtures)
+        {
+            data.Add(fixture);
         }
+
+        return data;
     }
 
     [Theory]
@@ -89,7 +101,7 @@ public sealed class LayoutFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(GridMetricFixtures))]
     public void Every_committed_package_declares_the_one_Normal_font_the_LAY_expectations_assume(string fixture)
     {
         // FS-03 §2's whole arithmetic is keyed to the Normal font: §2.1 step 2's calibration table
@@ -171,7 +183,16 @@ public sealed class LayoutFixtureTests
         // `sheetFormatPr` is a repair prompt rather than a parse warning. These parts are written
         // by hand, so the order is this generator's to get right and worth pinning where it is
         // cheap: the alternative is discovering it on the ledger probe run.
-        string[] expected = ["dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData"];
+        //
+        // Every child either half of the LAY generator emits, as a subsequence of CT_Worksheet's
+        // own: the grid-metric fixtures state dimension..sheetData, and the §5 pair adds sheetPr in
+        // front and the print tail behind. Listing both is what lets one assertion cover all seven —
+        // a member either side stops emitting still has to appear in the right place.
+        string[] expected =
+        [
+            "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData",
+            "printOptions", "pageMargins", "pageSetup",
+        ];
 
         foreach ((string where, XElement root) in XmlParts(fixture))
         {
@@ -189,7 +210,7 @@ public sealed class LayoutFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(GridMetricFixtures))]
     public void Every_committed_fixture_reads_back_as_the_sheetFormatPr_the_LAY_expectations_assume(
         string fixture)
     {
@@ -210,7 +231,7 @@ public sealed class LayoutFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(GridMetricFixtures))]
     public void Every_committed_fixture_reads_back_as_the_cols_spans_the_LAY_expectations_assume(
         string fixture)
     {
@@ -228,7 +249,7 @@ public sealed class LayoutFixtureTests
     }
 
     [Theory]
-    [MemberData(nameof(AllFixtures))]
+    [MemberData(nameof(GridMetricFixtures))]
     public void Every_committed_fixture_reads_back_as_the_row_entries_the_LAY_expectations_assume(
         string fixture)
     {
